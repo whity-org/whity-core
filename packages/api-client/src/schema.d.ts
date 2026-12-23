@@ -8176,6 +8176,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-area/{handle}/private-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer's chats with the staff who look after them (design section 51)
+         * @description What `/me/private-chats` answers, in the workspace of the handle.
+         */
+        get: operations["get_api_v1_customer_area_handle_private_chats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/private-chats/{rest}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Private chats in the customer area: what `GET /me/private-chats/{rest}` does
+         * @description The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.
+         */
+        get: operations["get_api_v1_customer_area_handle_private_chats_rest"];
+        put?: never;
+        /**
+         * Private chats in the customer area: what `POST /me/private-chats/{rest}` does
+         * @description The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.
+         */
+        post: operations["post_api_v1_customer_area_handle_private_chats_rest"];
+        /**
+         * Private chats in the customer area: what `DELETE /me/private-chats/{rest}` does
+         * @description The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.
+         */
+        delete: operations["delete_api_v1_customer_area_handle_private_chats_rest"];
+        options?: never;
+        head?: never;
+        /**
+         * Private chats in the customer area: what `PATCH /me/private-chats/{rest}` does
+         * @description The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.
+         */
+        patch: operations["patch_api_v1_customer_area_handle_private_chats_rest"];
+        trace?: never;
+    };
     "/api/v1/customer-area/{handle}/referral": {
         parameters: {
             query?: never;
@@ -15278,6 +15330,42 @@ export interface paths {
         patch: operations["patch_api_v1_me_workspaces_workspaceid"];
         trace?: never;
     };
+    "/api/v1/me/workspaces/{workspaceId}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting a workspace I own takes, or when it is deleted */
+        get: operations["get_api_v1_me_workspaces_workspaceid_deletion"];
+        put?: never;
+        /** Close a workspace I own; everything in it is deleted 14 days later unless an owner keeps it */
+        post: operations["post_api_v1_me_workspaces_workspaceid_deletion"];
+        /** Keep a workspace that is closing, with everything in it */
+        delete: operations["delete_api_v1_me_workspaces_workspaceid_deletion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/workspaces/{workspaceId}/deletion/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start "confirm it is you" before deleting a workspace */
+        post: operations["post_api_v1_me_workspaces_workspaceid_deletion_identity_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/workspaces/{workspaceId}/export": {
         parameters: {
             query?: never;
@@ -22044,7 +22132,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a tenant (the system tenant is protected) */
+        /** Delete a tenant, from the System workspace and after "confirm it is you" (the system tenant is protected). It closes for 14 days first; asked again while it is closing, it is deleted now. */
         delete: operations["delete_api_v1_tenants_id"];
         options?: never;
         head?: never;
@@ -22084,6 +22172,23 @@ export interface paths {
         /** Set or clear a tenant's custom branding hostname */
         put: operations["put_api_v1_tenants_id_branding_host"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{id}/deletion/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start "confirm it is you" before deleting a tenant, or before ending the 14 days of one that is closing */
+        post: operations["post_api_v1_tenants_id_deletion_identity_check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -37502,6 +37607,8 @@ export interface components {
             /** @description Null for a customer or a private person. */
             staff_count: number | null;
             can_invite: boolean;
+            /** @description It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise. */
+            closes_at: string | null;
             /** @description On one workspace, for its owners: when the handle may change again. Null for now. */
             handle_change_allowed_at?: string | null;
             /** @description On one workspace: the roles the caller may invite somebody into. */
@@ -39411,6 +39518,8 @@ export interface components {
             /** @description Your own message, sent less than 2 days ago */
             can_edit: boolean;
             can_delete: boolean;
+            /** @description A message of somebody else. One that is gone can be reported for 30 days */
+            can_report: boolean;
             files: components["schemas"]["PrivateChatFile"][];
             edited_at: string | null;
             /**
@@ -39637,6 +39746,8 @@ export interface components {
             last_message_at: string;
             /** @description The open lists that join the two */
             lists: components["schemas"]["PrivateChatName"][];
+            /** @description Whether they may send files here */
+            files: boolean;
             /** @description For a private person: what the member of staff says about answering */
             staff: {
                 takes_messages?: boolean;
@@ -39669,6 +39780,8 @@ export interface components {
             /** @description Your own message, sent less than 2 days ago */
             can_edit: boolean;
             can_delete: boolean;
+            /** @description A message of somebody else. One that is gone can be reported for 30 days */
+            can_report: boolean;
             files: components["schemas"]["PrivateChatFile"][];
             edited_at: string | null;
             /**
@@ -45046,6 +45159,8 @@ export interface components {
             slug: string | null;
             userCount: number;
             createdAt: string | null;
+            /** @description It is being deleted: when everything in it goes. Null otherwise. */
+            closesAt: string | null;
             plan: {
                 key: string;
                 name: string;
@@ -46483,6 +46598,66 @@ export interface components {
                 } | null;
             };
         };
+        WorkspaceDeletionRequest: {
+            /** @description Typed by the owner: `type_to_confirm`. */
+            handle: string;
+            /** @description The owner says they need no copy. */
+            without_copy?: boolean;
+            /** @description From their authenticator, or the one emailed by the identity check. Not sent when starting that. */
+            code?: string;
+        };
+        WorkspaceDeletionState: {
+            /** @description Whether owners may delete workspaces on this installation. */
+            available: boolean;
+            /** @description Null unless it is being deleted. */
+            closing: {
+                requested_by: string | null;
+                requested_at: string;
+                /** @description Until then any owner can keep it. */
+                purge_at: string;
+                /** @description Its time has come, and something still stands in the way. It can still be kept. */
+                is_late: boolean;
+            } | null;
+            /** @description How long it stays closed before it is deleted. */
+            days: number;
+            /** @description The handle, or the name when it has none. */
+            type_to_confirm: string;
+            /** @description What has to end first. */
+            blocks: ("platform" | "payment" | "refund" | "tax_invoice" | "renewal")[];
+            /** @description A copy of it was downloaded in the last 7 days. */
+            has_copy: boolean;
+            counts: {
+                members: number;
+                contacts: number;
+                documents: number;
+                conversations: number;
+                invoices: number;
+                bookings: number;
+                file_bytes: number;
+            };
+            /** @description Bookings before it is deleted; the first 20 in full. */
+            bookings: {
+                count: number;
+                first: {
+                    id: number;
+                    starts_at: string;
+                    customer_name: string;
+                    /** @description Language code => text. */
+                    service_name: {
+                        [key: string]: string;
+                    };
+                }[];
+            };
+            /** @description Plugins whose data "Download everything" does not hold. */
+            plugins_without_copy: string[];
+            /** @description Its files are in its own storage, where they stay. */
+            own_storage: boolean;
+            /** @description After how many days no backup holds it any more. Null when the operator has not said. */
+            backup_days: number | null;
+        };
+        WorkspaceDeletionStateResponse: {
+            data: components["schemas"]["WorkspaceDeletionState"];
+        };
         WorkspaceExport: {
             id: number;
             /** @enum {string} */
@@ -46512,6 +46687,15 @@ export interface components {
                 export: components["schemas"]["WorkspaceExport"] | null;
                 /** @description One copy a day: when the next may be asked for, or null for now. */
                 next_allowed_at: string | null;
+            };
+        };
+        WorkspaceKeptResponse: {
+            data: {
+                /**
+                 * @description `off`: the subscription could not be renewed again, so subscribe again.
+                 * @enum {string}
+                 */
+                renewal: "on" | "off" | "untouched";
             };
         };
         WorkspaceLeavePreviewResponse: {
@@ -89783,6 +89967,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             can_start: boolean;
+                            private_chats: boolean;
                             conversations: {
                                 id: number;
                                 subject?: string | null;
@@ -90058,6 +90243,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_private_chats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The chats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatListResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_private_chats_rest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                /** @description The rest of the address, such as `12/messages`. */
+                rest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As the call it stands for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_customer_area_handle_private_chats_rest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                /** @description The rest of the address, such as `12/messages`. */
+                rest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As the call it stands for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_customer_area_handle_private_chats_rest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                /** @description The rest of the address, such as `12/messages`. */
+                rest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As the call it stands for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_customer_area_handle_private_chats_rest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                /** @description The rest of the address, such as `12/messages`. */
+                rest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As the call it stands for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
             /** @description Not signed in */
@@ -128407,6 +129012,421 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_workspaces_workspaceid_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What goes, and what stands in the way */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDeletionStateResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Only an owner can do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_workspaces_workspaceid_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description It is closing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDeletionStateResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Only an owner can do this, workspaces are not deleted here, or the identity check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many wrong codes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Confirming it is you is not available, or the renewal could not be stopped (`billing_unavailable`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_workspaces_workspaceid_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is open again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceKeptResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Only an owner can do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It is not closing (`not_closing`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_workspaces_workspaceid_deletion_identity_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description The check to make */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Only an owner can do this, or workspaces are not deleted here (`deletion_not_available`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many codes were sent lately */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Confirming it is you is not available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_workspaces_workspaceid_export: {
         parameters: {
             query?: never;
@@ -165559,7 +166579,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatedApprovalRequest"];
+            };
+        };
         responses: {
             /** @description Deletion confirmation */
             200: {
@@ -165588,7 +166612,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description Only the System workspace can do this, or the identity check failed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -165615,7 +166639,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Tenant still has users */
+            /** @description Tenant still has users, or something has to end first (`deletion_blocked`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -165969,6 +166993,109 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tenants_id_deletion_identity_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check to make */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityCheckResponse"];
+                };
+            };
+            /** @description The system tenant cannot be deleted */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Only the System workspace can do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tenant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tenant still has users */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many codes were sent lately */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Confirming it is you is not available */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

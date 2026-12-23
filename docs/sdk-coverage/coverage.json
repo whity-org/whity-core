@@ -1557,6 +1557,10 @@
                     "since": "1.124"
                 },
                 {
+                    "what": "workspace.deletion_scheduled and workspace.deletion_cancelled, and Billing\\RenewalControl: a workspace closes for 14 days before its data goes",
+                    "since": "1.245"
+                },
+                {
                     "what": "Contribute\\WorkspaceExportPart: the plugin's data in \"Download everything\", written through Workspace\\ExportWriter",
                     "since": "1.244"
                 },

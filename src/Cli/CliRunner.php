@@ -27,6 +27,8 @@ class CliRunner
         // Section 33 §5: the usage ledger's stored bytes and snapshots.
         'usage:storage-rebuild' => 'Whity\Cli\Commands\UsageCommand',
         'usage:snapshot' => 'Whity\Cli\Commands\UsageCommand',
+        // WHIT-1368: workspaces whose owners deleted them, and those a restored backup brought back.
+        'workspace:purge' => 'Whity\Cli\Commands\WorkspacePurgeCommand',
         // WHIT-1339: the audit trail's hash chain.
         'audit:seal' => 'Whity\Cli\Commands\AuditCommand',
         'audit:verify' => 'Whity\Cli\Commands\AuditCommand',

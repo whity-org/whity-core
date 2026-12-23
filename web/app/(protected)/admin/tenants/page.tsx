@@ -44,8 +44,9 @@ const SYSTEM_TENANT_ID = 0;
 export type { Tenant };
 
 /** The card's four words for a workspace's status (TplTenants). */
-function TenantStatus({ status }: { status: Tenant['status'] }) {
+function TenantStatus({ status, closing }: Pick<Tenant, 'status'> & { closing: boolean }) {
   const t = useTranslation('admin');
+  if (closing) return <Badge variant="destructive">{t('tenants.status.closing', 'Closing')}</Badge>;
   switch (status.state) {
     case 'trial':
       return (
@@ -79,7 +80,6 @@ export default function TenantsPage() {
   const router = useRouter();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
 
   // Search runs on the server (`q` matches name and slug, and the total it
@@ -123,7 +123,6 @@ export default function TenantsPage() {
 
   const handleDeleteClick = (tenant: Tenant) => {
     setSelectedTenant(tenant);
-    setIsDeleteModalOpen(true);
   };
 
   const columns: DataTableColumn<Tenant>[] = [
@@ -163,7 +162,7 @@ export default function TenantsPage() {
     {
       id: 'status',
       header: t('tenants.table.status', 'Status'),
-      cell: (tenant) => <TenantStatus status={tenant.status} />,
+      cell: (tenant) => <TenantStatus status={tenant.status} closing={tenant.closesAt !== null} />,
     },
     // #1068, and the same two changes the users list needed: gated on the
     // tenant preference, and formatted at all rather than rendered as the raw
@@ -296,17 +295,8 @@ export default function TenantsPage() {
       {/* Delete stays a dialog on the LIST. A confirmation is not a record
           surface — it has no fields, nothing to link to and nothing to come back
           to afterwards, because the record it names is about to stop existing. */}
-      {selectedTenant && (
-        <DeleteTenantModal
-          isOpen={isDeleteModalOpen}
-          onOpenChange={setIsDeleteModalOpen}
-          tenant={selectedTenant}
-          onSuccess={() => {
-            setIsDeleteModalOpen(false);
-            setSelectedTenant(null);
-            fetchTenants();
-          }}
-        />
+      {canDelete && (
+        <DeleteTenantModal tenant={selectedTenant} onClose={() => setSelectedTenant(null)} onSuccess={fetchTenants} />
       )}
     </div>
   );

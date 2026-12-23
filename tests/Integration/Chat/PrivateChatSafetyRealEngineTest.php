@@ -313,6 +313,8 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         $file = $this->directs->upload(self::LEARNCO, self::CARLA, $chat, self::PNG . 'threat', 'image/png', 'threat.png')['id'];
         $bad = $this->directs->post(self::LEARNCO, self::CARLA, $chat, 'Kumquat', files: [$file])['id'];
         $this->directs->remove(self::LEARNCO, self::CARLA, $chat, $bad);
+        $trace = fn (int $who): array => array_column($this->directs->messages(self::LEARNCO, $who, $chat, null, null), null, 'id')[$bad];
+        self::assertSame(['', true, false], [$trace(self::LINA)['body'], $trace(self::LINA)['can_report'], $trace(self::CARLA)['can_report']]);
         $id = $this->reports->report(self::LEARNCO, self::LINA, $chat, $bad, 'threat', null)['id'];
 
         $shown = $this->reports->show(self::LEARNCO, self::ADAM, $id);

@@ -47,8 +47,10 @@ final class PrivateDirects
         private readonly PrivateGroups $groups,
         private readonly ?AuditLogger $audit = null,
         ?ChatAttachments $attachments = null,
+        /** @var (\Closure(int, int): void)|null {@see PrivateChatLines} */
+        private readonly ?\Closure $changed = null,
     ) {
-        $this->lines = new PrivateChatLines($db, $repo, $attachments);
+        $this->lines = new PrivateChatLines($db, $repo, $attachments, $changed);
     }
 
     /**
@@ -144,8 +146,10 @@ final class PrivateDirects
     {
         $row = $this->reach($tenantId, $me, $id);
         $other = (int) $row['other'];
-        $out = $this->summary($tenantId, $me, $row) + [
+        $out = $this->summary($tenantId, $me, $row);
+        $out += [
             'lists' => array_map(static fn (array $l): array => ['en' => $l['name_en'], 'ar' => $l['name_ar']], $this->rule->shared($tenantId, $me, $other)),
+            'files' => $out['my_role'] === self::STAFF || $this->settings->get($tenantId)['may_send_files'],
             'staff' => null,
         ];
         if ($out['my_role'] === PrivateChatRule::PERSON && $this->rule->isStaff($tenantId, $other)) {
@@ -262,6 +266,7 @@ final class PrivateDirects
         $stmt->execute([':as' => $as, ':by' => $by, ':tid' => $tenantId, ':id' => $id]);
         if ($stmt->rowCount() > 0) {
             $this->audit($tenantId, $by, 'private_chat.closed', $id);
+            $this->tell($tenantId, $id);
         }
     }
 
@@ -280,6 +285,7 @@ final class PrivateDirects
         $opened = $stmt->rowCount() > 0;
         if ($opened) {
             $this->audit($tenantId, $by, 'private_chat.opened_again', $id);
+            $this->tell($tenantId, $id);
         }
 
         return $opened;
@@ -335,6 +341,13 @@ final class PrivateDirects
     {
         if ($role === PrivateChatRule::PERSON && !$this->settings->get($tenantId)['may_send_files']) {
             throw new ChatException('Files can\'t be sent here.', 403);
+        }
+    }
+
+    private function tell(int $tenantId, int $id): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $id);
         }
     }
 
@@ -484,8 +497,9 @@ final class PrivateDirects
                 ],
                 'mine' => $author === $me,
                 'can_edit' => $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
-                // A deleted announcement is no longer quoted.
                 'can_delete' => $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
+                'can_report' => PrivateChatLines::canReport($me, $line),
+                // A deleted announcement is no longer quoted.
                 'quote' => $line['deleted_at'] !== null || $quote === null || $quote['deleted_at'] !== null ? null : [
                     'id' => (int) $quote['id'],
                     'chat_id' => (int) $quote['conversation_id'],

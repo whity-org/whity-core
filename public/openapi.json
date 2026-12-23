@@ -57949,6 +57949,9 @@
                                                 "can_start": {
                                                     "type": "boolean"
                                                 },
+                                                "private_chats": {
+                                                    "type": "boolean"
+                                                },
                                                 "conversations": {
                                                     "type": "array",
                                                     "items": {
@@ -57978,6 +57981,7 @@
                                             },
                                             "required": [
                                                 "can_start",
+                                                "private_chats",
                                                 "conversations"
                                             ]
                                         }
@@ -58411,6 +58415,603 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/customer-area/{handle}/private-chats": {
+            "get": {
+                "operationId": "get_api_v1_customer_area_handle_private_chats",
+                "summary": "The customer's chats with the staff who look after them (design section 51)",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "What `/me/private-chats` answers, in the workspace of the handle.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The chats",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/customer-area/{handle}/private-chats/{rest}": {
+            "delete": {
+                "operationId": "delete_api_v1_customer_area_handle_private_chats_rest",
+                "summary": "Private chats in the customer area: what `DELETE /me/private-chats/{rest}` does",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The rest of the address, such as `12/messages`."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "As the call it stands for",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_customer_area_handle_private_chats_rest",
+                "summary": "Private chats in the customer area: what `GET /me/private-chats/{rest}` does",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The rest of the address, such as `12/messages`."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "As the call it stands for",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "patch_api_v1_customer_area_handle_private_chats_rest",
+                "summary": "Private chats in the customer area: what `PATCH /me/private-chats/{rest}` does",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The rest of the address, such as `12/messages`."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "As the call it stands for",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_customer_area_handle_private_chats_rest",
+                "summary": "Private chats in the customer area: what `POST /me/private-chats/{rest}` does",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "The same call with the same body and answer, in the workspace of the handle. A customer's session can be in another workspace.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    },
+                    {
+                        "name": "rest",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The rest of the address, such as `12/messages`."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "As the call it stands for",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
                                 }
                             }
                         }
@@ -108226,6 +108827,532 @@
                 }
             }
         },
+        "/api/v1/me/workspaces/{workspaceId}/deletion": {
+            "delete": {
+                "operationId": "delete_api_v1_me_workspaces_workspaceid_deletion",
+                "summary": "Keep a workspace that is closing, with everything in it",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "It is open again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceKeptResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is not closing (`not_closing`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_me_workspaces_workspaceid_deletion",
+                "summary": "What deleting a workspace I own takes, or when it is deleted",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What goes, and what stands in the way",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceDeletionStateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_workspaces_workspaceid_deletion",
+                "summary": "Close a workspace I own; everything in it is deleted 14 days later unless an owner keeps it",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceDeletionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "It is closing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceDeletionStateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this, workspaces are not deleted here, or the identity check failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many wrong codes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available, or the renewal could not be stopped (`billing_unavailable`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/workspaces/{workspaceId}/deletion/identity-check": {
+            "post": {
+                "operationId": "post_api_v1_me_workspaces_workspaceid_deletion_identity_check",
+                "summary": "Start \"confirm it is you\" before deleting a workspace",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceDeletionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The check to make",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdentityCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this, or workspaces are not deleted here (`deletion_not_available`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes were sent lately",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/workspaces/{workspaceId}/export": {
             "get": {
                 "operationId": "get_api_v1_me_workspaces_workspaceid_export",
@@ -157248,7 +158375,7 @@
         "/api/v1/tenants/{id}": {
             "delete": {
                 "operationId": "delete_api_v1_tenants_id",
-                "summary": "Delete a tenant (the system tenant is protected)",
+                "summary": "Delete a tenant, from the System workspace and after \"confirm it is you\" (the system tenant is protected). It closes for 14 days first; asked again while it is closing, it is deleted now.",
                 "tags": [
                     "tenants"
                 ],
@@ -157262,6 +158389,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GatedApprovalRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Deletion confirmation",
@@ -157294,7 +158431,7 @@
                         }
                     },
                     "403": {
-                        "description": "Insufficient permissions",
+                        "description": "Only the System workspace can do this, or the identity check failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -157324,7 +158461,7 @@
                         }
                     },
                     "409": {
-                        "description": "Tenant still has users",
+                        "description": "Tenant still has users, or something has to end first (`deletion_blocked`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -157776,6 +158913,132 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/tenants/{id}/deletion/identity-check": {
+            "post": {
+                "operationId": "post_api_v1_tenants_id_deletion_identity_check",
+                "summary": "Start \"confirm it is you\" before deleting a tenant, or before ending the 14 days of one that is closing",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The check to make",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdentityCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The system tenant cannot be deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only the System workspace can do this",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Tenant not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Tenant still has users",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes were sent lately",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -215814,6 +217077,11 @@
                     "can_invite": {
                         "type": "boolean"
                     },
+                    "closes_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise."
+                    },
                     "handle_change_allowed_at": {
                         "type": "string",
                         "nullable": true,
@@ -215855,7 +217123,8 @@
                     "owners",
                     "plan",
                     "staff_count",
-                    "can_invite"
+                    "can_invite",
+                    "closes_at"
                 ]
             },
             "MyWorkspaceResponse": {
@@ -222633,6 +223902,10 @@
                     "can_delete": {
                         "type": "boolean"
                     },
+                    "can_report": {
+                        "type": "boolean",
+                        "description": "A message of somebody else. One that is gone can be reported for 30 days"
+                    },
                     "files": {
                         "type": "array",
                         "items": {
@@ -222670,6 +223943,7 @@
                     "mine",
                     "can_edit",
                     "can_delete",
+                    "can_report",
                     "files",
                     "edited_at",
                     "removed",
@@ -223498,6 +224772,10 @@
                         },
                         "description": "The open lists that join the two"
                     },
+                    "files": {
+                        "type": "boolean",
+                        "description": "Whether they may send files here"
+                    },
                     "staff": {
                         "type": "object",
                         "nullable": true,
@@ -223551,6 +224829,7 @@
                     "unread",
                     "last_message_at",
                     "lists",
+                    "files",
                     "staff"
                 ]
             },
@@ -223611,6 +224890,10 @@
                     "can_delete": {
                         "type": "boolean"
                     },
+                    "can_report": {
+                        "type": "boolean",
+                        "description": "A message of somebody else. One that is gone can be reported for 30 days"
+                    },
                     "files": {
                         "type": "array",
                         "items": {
@@ -223658,6 +224941,7 @@
                     "mine",
                     "can_edit",
                     "can_delete",
+                    "can_report",
                     "files",
                     "edited_at",
                     "removed",
@@ -241701,6 +242985,11 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "closesAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "It is being deleted: when everything in it goes. Null otherwise."
+                    },
                     "plan": {
                         "type": "object",
                         "nullable": true,
@@ -241748,6 +243037,7 @@
                     "slug",
                     "userCount",
                     "createdAt",
+                    "closesAt",
                     "plan",
                     "status"
                 ]
@@ -246589,6 +247879,207 @@
                     "data"
                 ]
             },
+            "WorkspaceDeletionRequest": {
+                "type": "object",
+                "properties": {
+                    "handle": {
+                        "type": "string",
+                        "description": "Typed by the owner: `type_to_confirm`."
+                    },
+                    "without_copy": {
+                        "type": "boolean",
+                        "description": "The owner says they need no copy."
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "From their authenticator, or the one emailed by the identity check. Not sent when starting that."
+                    }
+                },
+                "required": [
+                    "handle"
+                ]
+            },
+            "WorkspaceDeletionState": {
+                "type": "object",
+                "properties": {
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether owners may delete workspaces on this installation."
+                    },
+                    "closing": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "Null unless it is being deleted.",
+                        "properties": {
+                            "requested_by": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "requested_at": {
+                                "type": "string"
+                            },
+                            "purge_at": {
+                                "type": "string",
+                                "description": "Until then any owner can keep it."
+                            },
+                            "is_late": {
+                                "type": "boolean",
+                                "description": "Its time has come, and something still stands in the way. It can still be kept."
+                            }
+                        },
+                        "required": [
+                            "requested_by",
+                            "requested_at",
+                            "purge_at",
+                            "is_late"
+                        ]
+                    },
+                    "days": {
+                        "type": "integer",
+                        "description": "How long it stays closed before it is deleted."
+                    },
+                    "type_to_confirm": {
+                        "type": "string",
+                        "description": "The handle, or the name when it has none."
+                    },
+                    "blocks": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "platform",
+                                "payment",
+                                "refund",
+                                "tax_invoice",
+                                "renewal"
+                            ]
+                        },
+                        "description": "What has to end first."
+                    },
+                    "has_copy": {
+                        "type": "boolean",
+                        "description": "A copy of it was downloaded in the last 7 days."
+                    },
+                    "counts": {
+                        "type": "object",
+                        "properties": {
+                            "members": {
+                                "type": "integer"
+                            },
+                            "contacts": {
+                                "type": "integer"
+                            },
+                            "documents": {
+                                "type": "integer"
+                            },
+                            "conversations": {
+                                "type": "integer"
+                            },
+                            "invoices": {
+                                "type": "integer"
+                            },
+                            "bookings": {
+                                "type": "integer"
+                            },
+                            "file_bytes": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "members",
+                            "contacts",
+                            "documents",
+                            "conversations",
+                            "invoices",
+                            "bookings",
+                            "file_bytes"
+                        ]
+                    },
+                    "bookings": {
+                        "type": "object",
+                        "properties": {
+                            "count": {
+                                "type": "integer"
+                            },
+                            "first": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "starts_at": {
+                                            "type": "string"
+                                        },
+                                        "customer_name": {
+                                            "type": "string"
+                                        },
+                                        "service_name": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "description": "Language code => text."
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "starts_at",
+                                        "customer_name",
+                                        "service_name"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "count",
+                            "first"
+                        ],
+                        "description": "Bookings before it is deleted; the first 20 in full."
+                    },
+                    "plugins_without_copy": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Plugins whose data \"Download everything\" does not hold."
+                    },
+                    "own_storage": {
+                        "type": "boolean",
+                        "description": "Its files are in its own storage, where they stay."
+                    },
+                    "backup_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "After how many days no backup holds it any more. Null when the operator has not said."
+                    }
+                },
+                "required": [
+                    "available",
+                    "closing",
+                    "days",
+                    "backup_days",
+                    "type_to_confirm",
+                    "blocks",
+                    "has_copy",
+                    "counts",
+                    "bookings",
+                    "plugins_without_copy",
+                    "own_storage"
+                ]
+            },
+            "WorkspaceDeletionStateResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/WorkspaceDeletionState"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "WorkspaceExport": {
                 "type": "object",
                 "properties": {
@@ -246711,6 +248202,31 @@
                         "required": [
                             "export",
                             "next_allowed_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "WorkspaceKeptResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "renewal": {
+                                "type": "string",
+                                "enum": [
+                                    "on",
+                                    "off",
+                                    "untouched"
+                                ],
+                                "description": "`off`: the subscription could not be renewed again, so subscribe again."
+                            }
+                        },
+                        "required": [
+                            "renewal"
                         ]
                     }
                 },

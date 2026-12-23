@@ -7,6 +7,7 @@ namespace Tests\Integration\Chat;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\CustomerPrivateChats;
 use Whity\Api\PrivateChatsApiHandler;
 use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\AuditLogger;
@@ -20,15 +21,21 @@ use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\HostChatLists;
 use Whity\Core\Chat\Lists\PrivateChatRule;
+use Whity\Core\Chat\PrivateChats\PrivateChatHome;
 use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
+use Whity\Core\Chat\PrivateChats\PrivateChatNews;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
+use Whity\Core\Chat\PrivateChats\PrivateChatStaff;
+use Whity\Core\Chat\PrivateChats\PrivateDirects;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
 use Whity\Core\Messaging\ConversationRepository;
 use Whity\Core\Plugin\Workspace\PluginWorkspaceGate;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
+use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpPrincipal;
@@ -365,6 +372,70 @@ final class PrivateGroupsRealEngineTest extends TestCase
         self::assertSame(200, $handler->settings($this->request('GET', '/api/private-chats/settings', self::ADAM))->getStatusCode());
     }
 
+    /** A change is told to those in the group, with the chat's id and not a word of it. */
+    public function testAnOpenScreenHearsThatTheGroupChanged(): void
+    {
+        $told = [];
+        $hub = new RealtimeHub(str_repeat('k', 32), static function (array $topics, string $data) use (&$told): void {
+            $told[] = [array_map(static fn (string $t): int => (int) basename($t), $topics), json_decode($data, true)];
+        });
+        $rule = new PrivateChatRule($this->pdo, $this->registry);
+        $id = $this->group();
+        $groups = new PrivateGroups($this->pdo, $this->repo, $rule, $this->settings, $this->registry, $this->copy, changed: (new PrivateChatNews($this->pdo, $rule, $hub))->changed(...));
+        $groups->post(self::LEARNCO, self::CARLA, $id, 'Kumquat');
+
+        self::assertCount(1, $told);
+        self::assertEqualsCanonicalizing([self::CARLA, self::HALA, self::LINA, self::NOUR], $told[0][0]);
+        self::assertSame(['chat' => $id, 'kind' => 'message'], $told[0][1]);
+        $groups->change(self::LEARNCO, self::CARLA, $id, ['files' => false]);
+        self::assertCount(2, $told, 'a setting too');
+    }
+
+    public function testTheCustomerAreaAnswersTheSameCallsAndNoOthers(): void
+    {
+        $id = $this->group();
+        $this->groups->post(self::LEARNCO, self::CARLA, $id, 'Hello all');
+        $rule = new PrivateChatRule($this->pdo, $this->registry);
+        $staff = new PrivateChatStaff($this->pdo, static fn (): \DateTimeZone => new \DateTimeZone('UTC'));
+        $home = new PrivateChatHome($rule, $this->groups, new PrivateDirects($this->pdo, $this->repo, $rule, $this->settings, $staff, $this->groups));
+        $handler = new PrivateChatsApiHandler($this->groups, $this->settings, static fn (): bool => true);
+        $router = new Router();
+        $router->register('GET', '/api/me/private-chats', [$handler, 'list'], null);
+        $router->register('GET', '/api/me/private-chats/{id:\d+}/messages', [$handler, 'messages'], null);
+        $router->register('GET', '/api/me/private-chats/secret', [$handler, 'list'], null, null, 'settings:read');
+        $router->register('GET', '/api/private-chats/settings', [$handler, 'settings'], null);
+        $door = new CustomerPrivateChats($router, $home);
+        TenantContext::setTenantId(self::LEARNCO);
+        $ask = fn (string $rest, int $who, string $method = 'GET'): Response => $door->answer(new Request($method, '/api/v1/customer-area/learnco/private-chats/' . $rest), ['profile_id' => $who, 'type' => 'access'], $rest);
+
+        self::assertSame([$id], array_column($this->data($ask('', self::LINA))['groups'], 'id'));
+        self::assertSame(['Hello all'], array_column($this->data($ask("{$id}/messages", self::LINA)), 'body'));
+        // Older ones, asked for in the address as a server passes it on and in the path.
+        $last = $this->groups->post(self::LEARNCO, self::CARLA, $id, 'Page 12')['id'];
+        $older = fn (string $path): array => array_column($this->data($door->answer(new Request('GET', $path), ['profile_id' => self::LINA, 'type' => 'access'], "{$id}/messages")), 'body');
+        self::assertSame(['Hello all'], $older("/api/v1/customer-area/learnco/private-chats/{$id}/messages?before={$last}"));
+        $_GET = ['before' => (string) $last];
+        try {
+            self::assertSame(['Hello all'], $older("/api/v1/customer-area/learnco/private-chats/{$id}/messages"));
+        } finally {
+            $_GET = [];
+        }
+        self::assertSame(404, $ask("{$id}/messages", self::OMAR)->getStatusCode(), 'not in the group');
+        foreach (['secret', 'nothing', '../private-chats/settings', 'settings'] as $not) {
+            self::assertSame(404, $ask($not, self::ADAM)->getStatusCode(), $not);
+        }
+        self::assertSame(404, $ask("{$id}/messages", self::LINA, 'DELETE')->getStatusCode());
+        $agent = new Request('GET', '/api/v1/customer-area/learnco/private-chats');
+        $agent->setAttribute(Request::ATTR_ACTOR_KIND, Request::ACTOR_AGENT);
+        self::assertSame(403, $door->answer($agent, ['profile_id' => self::LINA, 'type' => 'access'], "{$id}/messages")->getStatusCode());
+
+        self::assertSame([1, 1, null, null], array_map(fn (int $who): ?int => $door->waiting(self::LEARNCO, $who), [self::LINA, self::NOUR, self::OMAR, self::ADAM]));
+        self::assertSame([true, true, false, false], array_map(static fn (int $who): bool => $home->inMenu($who, self::LEARNCO), [self::LINA, self::HALA, self::CARLA, self::OMAR]));
+        $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => false]);
+        self::assertNull($door->waiting(self::LEARNCO, self::LINA));
+        self::assertFalse($home->inMenu(self::NOUR, self::LEARNCO));
+    }
+
     public function testConnectedAppsAreNeverOfferedTheseRoutes(): void
     {
         $checked = 0;
@@ -375,7 +446,7 @@ final class PrivateGroupsRealEngineTest extends TestCase
                 $checked++;
             }
         }
-        self::assertSame(40, $checked);
+        self::assertSame(45, $checked);
     }
 
     // ── Learnco ──────────────────────────────────────────────────────────────

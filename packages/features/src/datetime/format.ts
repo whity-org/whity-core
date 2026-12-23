@@ -168,6 +168,7 @@ export function formatDateTime(value: string | null | undefined, locale: DateLoc
  * The parts of a date a calendar heads its columns and pages with, under
  * {@see formatDate}'s rules (Western digits, Levantine Arabic months):
  *  - `weekday`: "Sat" / "السبت", for a column;
+ *  - `weekdayLong`: "Saturday" / "السبت", inside a sentence;
  *  - `weekdayDay`: "Sat 14" / "السبت 14", for a column on a wider screen;
  *  - `dayMonth`: "14 Nov" / "14 تشرين الثاني", for a list grouped by day;
  *  - `monthYear`: "November 2026" / "تشرين الثاني 2026", for a page title;
@@ -175,10 +176,11 @@ export function formatDateTime(value: string | null | undefined, locale: DateLoc
  *  - `dayMonthLong`: "14 November" / "14 تشرين الثاني", for a range title;
  *  - `month`: "November" / "تشرين الثاني", for a month in a year.
  */
-export type CalendarLabelStyle = 'weekday' | 'weekdayDay' | 'dayMonth' | 'dayMonthLong' | 'month' | 'monthYear' | 'dayNumber' | 'fullDate'
+export type CalendarLabelStyle = 'weekday' | 'weekdayLong' | 'weekdayDay' | 'dayMonth' | 'dayMonthLong' | 'month' | 'monthYear' | 'dayNumber' | 'fullDate'
 
 const CALENDAR_LABELS: Record<CalendarLabelStyle, Intl.DateTimeFormatOptions> = {
   weekday: { weekday: 'short' },
+  weekdayLong: { weekday: 'long' },
   weekdayDay: { weekday: 'short', day: 'numeric' },
   dayMonth: { day: 'numeric', month: 'short' },
   dayMonthLong: { day: 'numeric', month: 'long' },

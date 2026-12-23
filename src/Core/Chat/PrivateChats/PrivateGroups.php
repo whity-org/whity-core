@@ -51,9 +51,11 @@ final class PrivateGroups
         private readonly ChatListCopy $copy,
         private readonly ?AuditLogger $audit = null,
         ?ChatAttachments $attachments = null,
+        /** @var (\Closure(int, int): void)|null {@see PrivateChatLines} */
+        private readonly ?\Closure $changed = null,
     ) {
         $this->switch = new PrivateChatSwitch($db, $registry, $settings);
-        $this->lines = new PrivateChatLines($db, $repo, $attachments);
+        $this->lines = new PrivateChatLines($db, $repo, $attachments, $changed);
         $this->stops = new PrivateChatStops($db);
     }
 
@@ -398,6 +400,9 @@ final class PrivateGroups
             $paused ? $this->lines->say($tenantId, $id, 'paused', 'Writing is paused for now.') : $this->lines->say($tenantId, $id, 'resumed', 'You can write again.');
         }
         $this->audit($tenantId, $me, 'private_chat.group_changed', $id, $set);
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $id);
+        }
 
         return $this->show($tenantId, $me, $id);
     }
@@ -623,6 +628,7 @@ final class PrivateGroups
                 'mine' => $event === null && $author === $me,
                 'can_edit' => $event === null && $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
                 'can_delete' => $event === null && $line['deleted_at'] === null && ($reads === PrivateChatRule::MANAGER || PrivateChatLines::canChange($me, $line)),
+                'can_report' => $event === null && PrivateChatLines::canReport($me, $line),
                 'created_at' => PrivateChatLines::iso((string) $line['created_at']),
             ] + $details[(int) $line['id']];
             if ($staffReads && $event === null) {

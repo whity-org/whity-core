@@ -157,6 +157,11 @@ GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}
+GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats
+DELETE /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
+GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
+PATCH /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
+POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/x/{screen:[a-z][a-z0-9-]{0,63}}
@@ -335,6 +340,10 @@ POST /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies
 GET /api/imports/kinds
 POST /api/labels/resolve
 PATCH /api/me/workspaces/{workspaceId:\d+}
+DELETE /api/me/workspaces/{workspaceId:\d+}/deletion
+GET /api/me/workspaces/{workspaceId:\d+}/deletion
+POST /api/me/workspaces/{workspaceId:\d+}/deletion
+POST /api/me/workspaces/{workspaceId:\d+}/deletion/identity-check
 GET /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export/identity-check

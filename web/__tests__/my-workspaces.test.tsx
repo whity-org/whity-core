@@ -37,11 +37,13 @@ jest.mock('@/lib/use-workspace-create', () => ({
 const mockGet = jest.fn();
 const mockPost = jest.fn();
 const mockPatch = jest.fn();
+const mockDelete = jest.fn();
 jest.mock('@/lib/api/client', () => ({
   api: {
     GET: (...args: unknown[]) => mockGet(...args),
     POST: (...args: unknown[]) => mockPost(...args),
     PATCH: (...args: unknown[]) => mockPatch(...args),
+    DELETE: (...args: unknown[]) => mockDelete(...args),
   },
 }));
 
@@ -76,6 +78,7 @@ const northwind = {
   plan: { name: 'Team', state: 'read_only', trial_ends_at: null },
   staff_count: 4,
   can_invite: true,
+  closes_at: null,
   invite_roles: [{ id: 3, name: 'user' }],
 };
 const orbit = { ...northwind, id: 8, name: 'Orbit', names: { en: 'Orbit' }, handle: 'orbit', is_owner: false, can_invite: false, invite_roles: [], owners: [{ profile_id: 9, name: 'Omar' }], plan: null };
@@ -92,10 +95,26 @@ const invitation = {
   created_at: '2026-12-22 10:00:00',
 };
 
+const deletion = {
+  available: false,
+  closing: null,
+  days: 14,
+  type_to_confirm: 'northwind',
+  blocks: [],
+  has_copy: false,
+  counts: { members: 4, contacts: 120, documents: 0, conversations: 0, invoices: 3, bookings: 2, file_bytes: 0 },
+  bookings: { count: 1, first: [{ id: 5, starts_at: '2027-01-01T09:00:00Z', customer_name: 'Rana', service_name: { en: 'Haircut', ar: 'قص شعر' } }] },
+  plugins_without_copy: ['Stock'],
+  own_storage: false,
+  backup_days: null as number | null,
+};
+let deletionState: unknown = deletion;
+
 function serve(mine: { workspaces?: unknown[]; offers?: unknown[]; invitations?: unknown[] }, one: unknown = northwind) {
   mockGet.mockImplementation((path: string) => {
     if (path === '/api/v1/me/workspaces') return Promise.resolve(ok({ workspaces: [], offers: [], invitations: [], ...mine }));
     if (path === '/api/v1/me/workspaces/{workspaceId}') return Promise.resolve(one === null ? refused(404, 'not_found') : ok(one));
+    if (path.endsWith('/deletion')) return Promise.resolve(ok(deletionState));
     if (path.endsWith('/export')) return Promise.resolve(ok({ export: null, next_allowed_at: null }));
     if (path.endsWith('/owners')) return Promise.resolve(ok({ owners: [], offers: [], candidates: [], is_owner: true }));
     throw new Error(`unexpected ${path}`);
@@ -106,6 +125,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   forgetWaiting();
   routeId = '7';
+  deletionState = deletion;
   memberships = [{ tenant_id: 7, role: 'user' }];
   createState = { allowed: false, reason: 'disabled' };
   canCreate = false;
@@ -131,7 +151,7 @@ describe('the list', () => {
     const customer = screen.getByTestId('my-workspace-9');
     expect(within(customer).getByText('Customer')).toBeInTheDocument();
     expect(within(customer).queryByText(/Staff/)).toBeNull();
-    // Deleting comes later: nothing here promises it.
+    // Deleting is on the workspace's own page.
     expect(screen.queryByText(/delete/i)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Create workspace' })).toBeNull();
   });
@@ -211,6 +231,80 @@ describe('one workspace', () => {
     render(<MyWorkspacePage />);
     expect(await screen.findByTestId('my-workspace-missing')).toBeInTheDocument();
     expect(mockGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleting', () => {
+  const at = { params: { path: { workspaceId: 7 } } };
+  const closing = { requested_by: 'Sara', requested_at: '2026-12-22T10:00:00Z', purge_at: '2027-01-05T10:00:00Z', is_late: false };
+
+  it('is not mentioned where workspaces are not deleted', async () => {
+    render(<MyWorkspacePage />);
+    await screen.findByTestId('my-workspace-leave');
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}/deletion', expect.anything()));
+    expect(screen.queryByTestId('my-workspace-delete')).toBeNull();
+    expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
+  });
+
+  it('takes the handle and a word about the copy, then an identity check', async () => {
+    deletionState = { ...deletion, available: true };
+    mockPost.mockImplementation((path: string) =>
+      Promise.resolve(ok(path.endsWith('identity-check') ? { method: 'totp', email_hint: null, sign_in_url: null } : deletionState)),
+    );
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByTestId('delete-workspace');
+    expect(within(dialog).getByTestId('delete-bookings')).toHaveTextContent('Rana');
+    expect(within(dialog).getByText(/data of these plugins: Stock/)).toBeInTheDocument();
+    expect(within(dialog).queryByText('Documents')).toBeNull();
+    expect(within(dialog).getByText('Backup copies may still hold this workspace until whoever runs this site deletes them.')).toBeInTheDocument();
+    const go = within(dialog).getByRole('button', { name: 'Delete workspace' });
+    await userEvent.type(within(dialog).getByLabelText('Type northwind to confirm'), '@Northwind');
+    expect(go).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('checkbox'));
+    await userEvent.click(go);
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}/deletion/identity-check', {
+        ...at,
+        body: { handle: '@Northwind', without_copy: true },
+      }),
+    );
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what has to end first, in plain words', async () => {
+    deletionState = { ...deletion, available: true, blocks: ['renewal'] };
+    render(<MyWorkspacePage />);
+    expect(await screen.findByTestId('delete-blocks')).toHaveTextContent('Cancel it in billing');
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  it('shows an owner when it goes, and keeps it', async () => {
+    deletionState = { ...deletion, closing };
+    serve({}, { ...northwind, closes_at: closing.purge_at });
+    mockDelete.mockResolvedValue(ok({ renewal: 'off' }));
+    render(<MyWorkspacePage />);
+    const card = await screen.findByTestId('my-workspace-closing');
+    expect(card).toHaveTextContent('Sara asked for it');
+    for (const gone of ['my-workspace-name', 'my-workspace-leave', 'my-workspace-delete']) expect(screen.queryByTestId(gone)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep the workspace' }));
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('subscribe again'), 'success'));
+    expect(mockDelete).toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}/deletion', at);
+  });
+
+  it('tells everyone else that it is closed, and nothing about who asked', async () => {
+    serve({}, { ...orbit, id: 7, closes_at: closing.purge_at });
+    render(<MyWorkspacePage />);
+    expect(await screen.findByTestId('my-workspace-closed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(mockGet).not.toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}/deletion', expect.anything());
+  });
+
+  it('marks it in the list', async () => {
+    serve({ workspaces: [{ ...northwind, closes_at: closing.purge_at }] });
+    render(<MyWorkspacesPage />);
+    expect(await screen.findByText(/^Closing, deleted on/)).toBeInTheDocument();
   });
 });
 
