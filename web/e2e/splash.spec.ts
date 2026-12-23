@@ -272,10 +272,12 @@ test('a splash a plugin brings starts a draft with its words and picture', async
   expect(uploaded.ok(), await uploaded.text()).toBeTruthy();
   const enabled = await operator.post('/api/v1/plugins/SplashFixture/enable');
   expect(enabled.ok(), await enabled.text()).toBeTruthy();
-  // Each server process loads it in its own time.
-  await expect
-    .poll(async () => ((await dataOf<{ ready: { id: string }[] }>(admin.get('/api/v1/splashes/settings'))).ready ?? []).map((one) => one.id), { timeout: 30_000 })
-    .toContain('SplashFixture/exams-are-here');
+  // Offered only where the plugin is on, and each workspace turns it on itself.
+  const offered = async () => (await dataOf<{ ready: { id: string }[] }>(admin.get('/api/v1/splashes/settings'))).ready.map((one) => one.id);
+  expect(await offered()).toEqual([]);
+  // Each server process loads the plugin in its own time.
+  await expect.poll(async () => (await admin.post('/api/v1/workspace/code-plugins/SplashFixture/enable')).status(), { timeout: 30_000 }).toBe(200);
+  await expect.poll(offered, { timeout: 30_000 }).toContain('SplashFixture/exams-are-here');
 
   const page = await newPage(browser);
   await signIn(page, ADMIN);
