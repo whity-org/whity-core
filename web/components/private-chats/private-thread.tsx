@@ -412,6 +412,7 @@ export function PrivateThread({
         <ReportDialog
           group={chat.type === 'group'}
           name={reporting.author?.name ?? ''}
+          whoHandles={() => api.whoHandles(type, id, reporting.id)}
           onReport={async (reason, note) => {
             await api.report(type, id, reporting.id, reason, note);
             loadReports();

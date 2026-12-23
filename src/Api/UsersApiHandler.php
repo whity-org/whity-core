@@ -165,6 +165,14 @@ class UsersApiHandler
         $this->logger = $logger;
     }
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /** Where Make staff records itself. `public/index.php` always wires it. */
     private ?\Whity\Core\Audit\AuditLogger $audit = null;
 
@@ -1036,6 +1044,20 @@ class UsersApiHandler
      * @return Response JSON updated user under the `data` key (200) or an error.
      */
     public function update(Request $request, array $params): Response
+    {
+        // Only a change of role or place can take the permission away. Deactivating somebody never waits.
+        $body = JsonBody::parsed($request);
+        $leaves = ($body['accountStatus'] ?? 'active') !== 'active' && $body['accountStatus'] !== '';
+        if ($leaves || (!isset($body['role']) && !isset($body['role_id']) && !array_key_exists('ou_id', $body))) {
+            return $this->updateNow($request, $params);
+        }
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
     {
         try {
             $id = $params['id'] ?? null;
@@ -2125,6 +2147,14 @@ class UsersApiHandler
      * @param array<string, mixed> $params  Route params (`id` = profile_id, `membershipId`).
      */
     public function removeMembership(Request $request, array $params): Response
+    {
+        $change = fn (): Response => $this->removeMembershipNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function removeMembershipNow(Request $request, array $params): Response
     {
         try {
             $profileId    = (int) ($params['id'] ?? 0);

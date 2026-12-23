@@ -10104,7 +10104,7 @@ $privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators
     $privateChatRule,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_MODERATE),
 );
-$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators);
+$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators, $settingsService);
 $privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
 $privateChatChanged = (new \Whity\Core\Chat\PrivateChats\PrivateChatNews($db->getPdo(), $privateChatRule, $realtimeHub))->changed(...);
 $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
@@ -10171,13 +10171,23 @@ $privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
     new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles, $privateChatChanged),
     $privateChatModerators,
     new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
+    $privateChatSettings,
     $auditLogger,
 );
+// Taking `chat:moderate` away never leaves nobody, while private chats are on.
+$lastReportHandler = new \Whity\Core\Chat\PrivateChats\LastReportHandler($db->getPdo(), $privateChatModerators, $privateGroups->on(...), $hookManager);
+$rolesHandler->keepAReportHandler($lastReportHandler);
+$usersHandler->keepAReportHandler($lastReportHandler);
+$usersBulkHandler->keepAReportHandler($lastReportHandler);
+$ousHandler->keepAReportHandler($lastReportHandler);
+$pluginCoreGrantsHandler->keepAReportHandler($lastReportHandler);
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource::KEY,
     new \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource(static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatReports => $privateChatReports)
 );
 $privateChatSafetyHandler = new \Whity\Api\PrivateChatSafetyApiHandler($privateGroups, $privateDirects, $privateChatReports);
+$router->register('GET',    '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',            [$privateChatSafetyHandler, 'whoHandles'],      null);
+$router->register('GET',    '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',     [$privateChatSafetyHandler, 'whoHandles'],      null);
 $router->register('POST',   '/api/me/private-chats/{id:\d+}/files',                                    [$privateChatSafetyHandler, 'upload'],          null);
 $router->register('GET',    '/api/me/private-chats/{id:\d+}/files/{file:\d+}',                         [$privateChatSafetyHandler, 'file'],            null);
 $router->register('PATCH',  '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',                   [$privateChatSafetyHandler, 'edit'],            null);

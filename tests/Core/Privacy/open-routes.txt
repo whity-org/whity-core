@@ -426,11 +426,13 @@ POST /api/me/private-chats/{id:\d+}/files
 GET /api/me/private-chats/{id:\d+}/files/{file:\d+}
 PATCH /api/me/private-chats/{id:\d+}/messages/{message:\d+}
 DELETE /api/me/private-chats/{id:\d+}/messages/{message:\d+}
+GET /api/me/private-chats/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/direct/{id:\d+}/files
 GET /api/me/private-chats/direct/{id:\d+}/files/{file:\d+}
 PATCH /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}
 DELETE /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}
+GET /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/{id:\d+}/stopped
 DELETE /api/me/private-chats/{id:\d+}/stopped/{person:\d+}

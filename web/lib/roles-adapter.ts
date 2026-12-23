@@ -14,6 +14,7 @@
  * `plugins/DemoCatalog/web/whity-web-extension.tsx`.
  */
 
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { apiFetch } from '@/lib/api/client';
 import type {
   Permission,
@@ -280,20 +281,22 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       }
     },
 
-    async updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable'> {
+    async updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable' | 'last-report-handler'> {
       const { status, body } = await transport.request('PATCH', `/api/v1/roles/${id}`, input);
       // 404 ⇒ the role is a global base role not manageable by this tenant
       // (WC-110/WC-222).
       if (status === 404) return 'not-manageable';
+      if (isLastReportHandler(body)) return 'last-report-handler';
       if (!isOk(status)) {
         throw new Error(serverMessage(body));
       }
       return 'ok';
     },
 
-    async deleteRole(id: number): Promise<'ok' | 'not-manageable'> {
+    async deleteRole(id: number): Promise<'ok' | 'not-manageable' | 'last-report-handler'> {
       const { status, body } = await transport.request('DELETE', `/api/v1/roles/${id}`);
       if (status === 404) return 'not-manageable';
+      if (isLastReportHandler(body)) return 'last-report-handler';
       if (!isOk(status)) {
         throw new Error(serverMessage(body));
       }

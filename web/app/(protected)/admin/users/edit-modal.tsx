@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useMemo, useState, useEffect } from 'react';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import {
@@ -119,7 +120,11 @@ export function EditUserModal({
       });
 
       if (error !== undefined || !response.ok) {
-        throw new Error(error?.error ?? t('users.edit.error', 'Failed to update user'));
+        throw new Error(
+          isLastReportHandler(error)
+            ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
+            : (error?.error ?? t('users.edit.error', 'Failed to update user'))
+        );
       }
 
       // Confirm the change actually persisted before claiming success: the

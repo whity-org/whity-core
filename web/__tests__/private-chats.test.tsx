@@ -70,6 +70,7 @@ beforeEach(() => {
     'GET /contacts': { data: { staff: [], lists: [] } },
     'GET /reports': { data: [] },
     'GET /4': { data: groupDetail },
+    'GET /4/messages/70/report': { data: { somebody: true, outside_contact: null } },
     'GET /4/messages': { data: [line({})] },
     'GET /direct/9': { data: directDetail },
     'GET /direct/9/messages': { data: [] },
@@ -220,6 +221,24 @@ test('whoever deletes or edits is told that a report still shows it, and a delet
 
   await userEvent.click(gone);
   expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Report']);
+});
+
+test('a report nobody here can read says so before it is sent, with who to turn to', async () => {
+  serve(AREA);
+  answers['GET /4/messages/70/report'] = { data: { somebody: false, outside_contact: 'help@example.com' } };
+  answers['POST /4/messages/70/report'] = { status: 201, data: { id: 1 } };
+  render(<Home start={4} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Actions for this message' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Report' }));
+
+  const warning = await screen.findByTestId('private-report-nobody');
+  expect(warning).toHaveTextContent('Nobody else in this workspace can read this report now');
+  expect(warning).toHaveTextContent('help@example.com');
+  expect(asked(`POST ${AREA}/4/messages/70/report`)).toHaveLength(0);
+  await userEvent.click(screen.getAllByRole('radio')[1]);
+  await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+  expect(await screen.findByText(/Nobody else here can read it yet/)).toBeInTheDocument();
+  expect(screen.getByText('help@example.com')).toBeInTheDocument();
 });
 
 test('an address of a chat that is gone says so', async () => {

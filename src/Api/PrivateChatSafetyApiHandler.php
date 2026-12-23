@@ -114,6 +114,12 @@ final class PrivateChatSafetyApiHandler extends PrivateChatsHandler
     }
 
     /** @param array<string, string> $params */
+    public function whoHandles(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $tenantId, int $me): Response => Response::json(['data' => $this->reports->whoHandles($tenantId, $me, self::id($params), self::id($params, 'message'))]));
+    }
+
+    /** @param array<string, string> $params */
     public function myReports(Request $request, array $params = []): Response
     {
         return $this->guard($request, fn (int $tenantId, int $me): Response => Response::json(['data' => $this->reports->mine($tenantId, $me)]));

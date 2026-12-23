@@ -14773,7 +14773,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Whether anybody here could handle a report of this message */
+        get: operations["get_api_v1_me_private_chats_direct_id_messages_message_report"];
         put?: never;
         /** Report a message */
         post: operations["post_api_v1_me_private_chats_direct_id_messages_message_report"];
@@ -15015,7 +15016,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Whether anybody here could handle a report of this message */
+        get: operations["get_api_v1_me_private_chats_id_messages_message_report"];
         put?: never;
         /** Report a message */
         post: operations["post_api_v1_me_private_chats_id_messages_message_report"];
@@ -39674,6 +39676,8 @@ export interface components {
             private_messages: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb: number;
+            /** @description Who outside the workspace to turn to when nobody inside can handle a report */
+            outside_contact: string | null;
             /** @description How many people handle reported messages. Turning private chats on needs two */
             moderators: number;
         };
@@ -39688,6 +39692,7 @@ export interface components {
             private_messages?: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb?: number;
+            outside_contact?: string | null;
         };
         PrivateChatSettingsResponse: {
             data: components["schemas"]["PrivateChatSettings"];
@@ -39696,6 +39701,14 @@ export interface components {
             profile_id: number;
             /** @enum {string} */
             for: "day" | "week" | "undone";
+        };
+        PrivateChatWhoHandlesResponse: {
+            data: {
+                /** @description Somebody here who is not named in the report can read it */
+                somebody: boolean;
+                /** @description When nobody can: who outside the workspace to turn to, if it says */
+                outside_contact: string | null;
+            };
         };
         PrivateDirect: {
             id: number;
@@ -125711,6 +125724,74 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_private_chats_direct_id_messages_message_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                message: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether somebody could, and who outside to turn to if not */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatWhoHandlesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_me_private_chats_direct_id_messages_message_report: {
         parameters: {
             query?: never;
@@ -127108,6 +127189,74 @@ export interface operations {
             };
             /** @description The message is empty or too long */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_private_chats_id_messages_message_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                message: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether somebody could, and who outside to turn to if not */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatWhoHandlesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

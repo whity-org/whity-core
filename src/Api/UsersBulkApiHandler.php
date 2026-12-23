@@ -75,10 +75,25 @@ final class UsersBulkApiHandler
         $this->policies = new TwoFactorPoliciesRepository($db);
     }
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /**
      * POST /api/users/bulk/role — body `{role_id: int, targets: [{profile_id, tenant_id?}]}`.
      */
     public function changeRole(Request $request): Response
+    {
+        $change = fn (): Response => $this->changeRoleNow($request);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    private function changeRoleNow(Request $request): Response
     {
         $tenantId = TenantContext::getTenantId();
         if ($tenantId === null) {
