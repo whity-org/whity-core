@@ -266,14 +266,20 @@ export function PrivateThread({
 
   return (
     <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="private-thread">
-      <header className="flex min-h-16 items-center gap-3 border-b border-border px-4 py-2.5">
+      <header className="flex min-h-16 items-center gap-3 border-b border-border px-4 py-2.5 max-sm:gap-1.5 max-sm:px-2">
         <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden max-sm:[&_button]:size-12" onClick={onBack} />
         <PrivateAvatar row={chat} title={title} size={40} />
         <div className="min-w-0 flex-1">
           <h2 dir="auto" className="truncate text-start text-base font-semibold">
             {title}
           </h2>
-          <p className="truncate text-sm text-muted-foreground">
+          {chat.type === 'group' && (
+            // A phone has no room for the names too: who manages is behind the button at the end.
+            <p className="truncate text-sm text-muted-foreground sm:hidden" data-testid="private-thread-people">
+              {t('private.group.count', '{count} people', { count: String(chat.people_count) })}
+            </p>
+          )}
+          <p className={cn('truncate text-sm text-muted-foreground', chat.type === 'group' && 'max-sm:hidden')}>
             {chat.type === 'group'
               ? t('private.groupLine', '{count} people · managed by {names}', { count: String(chat.people_count), names: chat.managers.map((m) => m.name).join(lang.startsWith('ar') ? '، ' : ', ') })
               : chat.lists.map(nameOf).join(' · ')}
