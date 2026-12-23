@@ -102,7 +102,7 @@ final class ChatListInvitesRealEngineTest extends TestCase
         $this->invites = $this->invites();
         $hooks = new HookManager();
         $hooks->listen('membership.customer_joined', function (array $payload): void {
-            $this->joined[] = $payload;
+            $this->joined[] = $payload + ['workspace' => TenantContext::getTenantId()];
         });
         $this->invitations = new InvitationService($this->pdo, new ProfileProvisioner($this->pdo), $hooks);
         $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true, 'may_invite' => true, 'invite_role_id' => self::LEARNER, 'invite_any_address' => true]);
@@ -244,6 +244,9 @@ final class ChatListInvitesRealEngineTest extends TestCase
         self::assertEquals(['kind' => 'customer', 'role_id' => self::LEARNER, 'status' => 'active', 'display_name' => 'Sara Haddad'], $stmt === false ? null : $stmt->fetch(PDO::FETCH_ASSOC));
         self::assertSame(['type' => self::CLASS_TYPE, 'id' => '42', 'person' => 's-1', 'name' => 'Sara Haddad'], $this->joined[0]['annotations']['chat_list'] ?? null);
         self::assertSame($done['profile_id'], $this->joined[0]['profile_id']);
+        // Nobody is signed in on the link's page, and the plugin still calls ChatLists::changed().
+        self::assertSame(self::LEARNCO, $this->joined[0]['workspace'] ?? null);
+        self::assertNull(TenantContext::getTenantId());
         self::assertSame('account', $this->state('Sara Haddad'));
 
         self::assertSame(InvitationService::ACCEPT_INVALID, $this->invitations->accept($token, 'hash')['result']);

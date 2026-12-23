@@ -6,6 +6,7 @@ namespace Whity\Core\Identity;
 
 use PDO;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Core\Security\PublicToken;
 
 /**
@@ -1025,7 +1026,10 @@ final class InvitationService
                     // The same event a sign-up raises, so a plugin hears of every
                     // customer joining in one place; `via` says how, and the
                     // inviter and annotations let it bind the newcomer (#1872).
-                    $this->announce('membership.customer_joined', [
+                    // Told inside the workspace: the link is opened with no session,
+                    // and a plugin that notes who joined asks core for more
+                    // (WHIT-1749).
+                    InWorkspace::run($tenantId, fn () => $this->announce('membership.customer_joined', [
                         'tenant_id' => $tenantId,
                         'profile_id' => $profileId,
                         'membership_id' => $granted['membership_id'],
@@ -1036,7 +1040,7 @@ final class InvitationService
                         'invitation_id' => (int) $invitation['id'],
                         'invited_by' => $granted['invited_by'],
                         'annotations' => $this->decodeAnnotations($invitation['annotations'] ?? null),
-                    ]);
+                    ]));
                 }
             }
 
