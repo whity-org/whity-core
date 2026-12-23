@@ -7343,7 +7343,7 @@
         "settings.meta.workspaces.backup_days.label": "Days until backups are gone",
         "settings.meta.workspaces.first_trial.help": "For an installation with no free plan: a person’s first workspace also starts on the plan above, in its trial, and is asked to pay when the trial ends. Off: their first workspace starts on the default plan.",
         "settings.meta.workspaces.first_trial.label": "First workspace starts in that trial too",
-        "settings.meta.workspaces.max_owned_per_person.help": "The most workspaces one person may own, counting ones they co-own. 0 means no limit.",
+        "settings.meta.workspaces.max_owned_per_person.help": "The most free or trial workspaces one person may own, counting ones they co-own. Paid workspaces don't count; one whose payment stopped, or that is being deleted, does. 0 means no limit.",
         "settings.meta.workspaces.max_owned_per_person.label": "Workspaces one person may own",
         "settings.meta.workspaces.self_create_enabled.help": "Let anyone signed in create another workspace from the workspace switcher and own it. It starts on the default plan, unless a plan for each further workspace is set below.",
         "settings.meta.workspaces.self_create_enabled.label": "People create their own workspaces",

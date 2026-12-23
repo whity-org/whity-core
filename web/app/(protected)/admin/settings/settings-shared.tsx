@@ -452,7 +452,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.workspaces.max_owned_per_person.label', 'Workspaces one person may own'),
       help: t(
         'settings.meta.workspaces.max_owned_per_person.help',
-        'The most workspaces one person may own, counting ones they co-own. 0 means no limit.'
+        "The most free or trial workspaces one person may own, counting ones they co-own. Paid workspaces don't count; one whose payment stopped, or that is being deleted, does. 0 means no limit."
       ),
     },
     'workspaces.self_delete': {

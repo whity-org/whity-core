@@ -47308,7 +47308,11 @@ export interface components {
                 allowed: boolean;
                 /** @enum {string|null} */
                 reason: "disabled" | "limit_reached" | null;
+                /** @description Every workspace this person owns, paid or not. */
                 owned: number;
+                /** @description The owned workspaces that count towards `limit`: free, trial, unpaid or being deleted. Paid ones don't count. */
+                counted: number;
+                /** @description The most of those one person may own here. 0 means no limit. */
                 limit: number;
                 next_plan: {
                     plan_key: string;

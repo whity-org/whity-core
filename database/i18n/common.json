@@ -696,7 +696,7 @@
         "workspaceNew.error.choice": "Pick a language and a colour from the choices.",
         "workspaceNew.error.notAllowed": "Creating workspaces isn’t possible on this {product} right now.",
         "workspaceNew.language.label": "Main language",
-        "workspaceNew.limit": "You already own {limit} workspaces, the most this {product} allows. Hand one over to someone else to make room.",
+        "workspaceNew.limit": "Free or trial workspaces you own: {counted}. This {product} allows {limit}. Paid workspaces don’t count. To make room, pay for one or hand one over to someone else.",
         "workspaceNew.name.hint": "The company’s or team’s name. You can change it later.",
         "workspaceNew.name.label": "Workspace name",
         "workspaceNew.name.required": "Type a name for the workspace.",

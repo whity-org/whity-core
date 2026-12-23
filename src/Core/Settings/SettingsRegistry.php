@@ -168,7 +168,8 @@ final class SettingsRegistry
     public const WORKSPACES_SELF_CREATE_ENABLED = 'workspaces.self_create_enabled';
 
     // How many workspaces one person may own (WHIT-1169). Global/operator-level.
-    // Counted over workspace_owners, so co-owned workspaces count for each owner.
+    // Counted over workspace_owners, so co-owned workspaces count for each owner,
+    // without the paid ones (WHIT-1817): free, trial, lapsed and closing ones count.
     // '0' means no limit (the self-hosted default); app.whity.dev uses 3.
     public const WORKSPACES_MAX_OWNED_PER_PERSON = 'workspaces.max_owned_per_person';
 

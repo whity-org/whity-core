@@ -697,7 +697,7 @@
         "workspaceNew.error.choice": "اختر لغة ولونًا من الخيارات.",
         "workspaceNew.error.notAllowed": "لا يمكن إنشاء مساحات عمل على {product} هذا الآن.",
         "workspaceNew.language.label": "اللغة الرئيسية",
-        "workspaceNew.limit": "تملك الآن {limit} مساحات عمل، وهو أقصى ما يسمح به {product} هذا. سلّم ملكية إحداها لشخص آخر لتتمكن من إنشاء غيرها.",
+        "workspaceNew.limit": "مساحات العمل المجانية أو التجريبية التي تملكها: {counted}. أقصى ما يسمح به {product} هذا: {limit}. المساحات المدفوعة لا تُحتسب. لتتمكن من إنشاء غيرها، ادفع اشتراك إحداها أو سلّم ملكيتها لشخص آخر.",
         "workspaceNew.name.hint": "اسم الشركة أو الفريق. يمكنك تغييره لاحقًا.",
         "workspaceNew.name.label": "اسم مساحة العمل",
         "workspaceNew.name.required": "اكتب اسمًا لمساحة العمل.",

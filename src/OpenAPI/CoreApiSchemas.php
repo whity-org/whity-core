@@ -6330,8 +6330,9 @@ final class CoreApiSchemas
             'WorkspaceCreateStateResponse' => self::dataEnvelope(self::object([
                 'allowed' => self::bool(),
                 'reason' => ['type' => 'string', 'nullable' => true, 'enum' => ['disabled', 'limit_reached', null]],
-                'owned' => self::int(),
-                'limit' => self::int(),
+                'owned' => ['type' => 'integer', 'description' => 'Every workspace this person owns, paid or not.'],
+                'counted' => ['type' => 'integer', 'description' => 'The owned workspaces that count towards `limit`: free, trial, unpaid or being deleted. Paid ones don\'t count.'],
+                'limit' => ['type' => 'integer', 'description' => 'The most of those one person may own here. 0 means no limit.'],
                 // WHIT-1203: null = the default plan; else the paid plan a second
                 // or later owned workspace starts on, its trial, and its monthly
                 // price in minor units (null when the plan has no such price).
@@ -6355,7 +6356,7 @@ final class CoreApiSchemas
                     ],
                     'required' => ['plan_key', 'plan_name', 'trial_days', 'price'],
                 ],
-            ], ['allowed', 'reason', 'owned', 'limit', 'next_plan'])),
+            ], ['allowed', 'reason', 'owned', 'counted', 'limit', 'next_plan'])),
             // A caller's linked external identity (connected account). `email` and
             // `last_login_at` may be null (asserted-at-link email; never-since-linked).
             'MeIdentity' => self::object([
