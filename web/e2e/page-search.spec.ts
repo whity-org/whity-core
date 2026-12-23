@@ -83,7 +83,8 @@ test.describe('One search field on every page', () => {
 
       await field(page).fill('zzz');
       await expect(main(page).getByRole('button', { name: 'Search everywhere' })).toBeVisible();
-      await expect(main(page).getByText(/zzz/), 'said once').toHaveCount(1);
+      // The computer's top bar has the line too, hidden on a phone.
+      await expect(main(page).getByText(/zzz/).filter({ visible: true }), 'said once').toHaveCount(1);
     });
   });
 
