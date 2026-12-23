@@ -45,6 +45,7 @@ function shown(value: unknown): string | null {
  * or a change has no plain word, or there are too many. Then it is opened.
  */
 export function changesInFull(proposal: AgentProposal): RowChange[] | null {
+  if (proposal.previewFailed) return null;
   const previewed = proposal.diff as unknown;
   if (previewed !== null && previewed !== undefined && !Array.isArray(previewed)) return null;
   const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;

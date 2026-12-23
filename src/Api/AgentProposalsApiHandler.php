@@ -37,6 +37,7 @@ use Whity\Mcp\Tools\ToolsCallHandler;
  *                                                (and the check's `code` when it is Needs verifying);
  *                                                for a list of calls, the `items` the person kept
  *   POST /api/me/agent-proposals/{id}/decline    don't
+ *   POST /api/me/agent-proposals/{id}/preview    show again what it would change, when that failed
  *   POST /api/me/agent-proposals/bulk-approve    several Ordinary (tier-1) ones together (AQ.1)
  *
  * ONLY THE GRANTING PERSON DECIDES (owner decision 10), because approving runs
@@ -137,6 +138,11 @@ final class AgentProposalsApiHandler
         $proposal = $this->proposals->find($id, $tenantId);
         if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
             return Response::error('Proposal not found', 404);
+        }
+        // Before the person is asked to prove who they are for nothing.
+        $blocked = self::previewRefusal($proposal);
+        if ($blocked !== null) {
+            return $blocked;
         }
         $method = null;
         if (self::isGated($proposal)) {
@@ -244,7 +250,7 @@ final class AgentProposalsApiHandler
             }
             // WHIT-1042: an impact plan that failed its tests or deletes data
             // is decided on its own, with its tick.
-            $blocked = self::impactPlanRefusal($proposal, false);
+            $blocked = self::previewRefusal($proposal) ?? self::impactPlanRefusal($proposal, false);
             if ($blocked !== null) {
                 $refused[] = ['id' => $id, 'reason' => 'open_on_its_own'];
                 continue;
@@ -279,7 +285,7 @@ final class AgentProposalsApiHandler
         if ($identityCheck === null && self::isGated($proposal)) {
             return Response::error('Confirm it is you first, then approve this on its own.', 403, ['reason' => GatedApprovalHttp::REASON_FAILED]);
         }
-        $blocked = self::impactPlanRefusal($proposal, $acknowledgedDestructive);
+        $blocked = self::previewRefusal($proposal) ?? self::impactPlanRefusal($proposal, $acknowledgedDestructive);
         if ($blocked !== null) {
             return $blocked;
         }
@@ -510,6 +516,65 @@ final class AgentProposalsApiHandler
     }
 
     /**
+     * Try again to show what a waiting proposal would change (WHIT-1641), when
+     * its preview failed. Runs the preview only, never the call.
+     *
+     * @param array<string, string> $params
+     */
+    public function previewAgain(Request $request, array $params = []): Response
+    {
+        $caller = $this->caller($request);
+        if ($caller instanceof Response) {
+            return $caller;
+        }
+        [$tenantId, $profileId] = $caller;
+        $id = (int) ($params['id'] ?? 0);
+
+        $proposal = $this->proposals->find($id, $tenantId);
+        if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
+            return Response::error('Proposal not found', 404);
+        }
+        if ($proposal['status'] !== AgentProposalRepository::WAITING) {
+            return Response::error('This proposal is no longer waiting', 409);
+        }
+        if ($proposal['preview_failed']) {
+            $agent = new McpPrincipal($profileId, $profileId, $tenantId, AgentScopeGrant::AGENT_KIND, $proposal['scope'], $proposal['agent_principal_id']);
+            $list  = $proposal['item_list'];
+            $diff  = null;
+            if ($list === null) {
+                $diff = $this->toolsCall->previewAgain($agent, $proposal['tool'], $proposal['arguments'], $proposal['permissions']);
+            }
+            $shown = $diff !== null;
+            foreach ($list['items'] ?? [] as $i => $item) {
+                if (($item['previewFailed'] ?? false) !== true) {
+                    continue;
+                }
+                $of = $this->toolsCall->previewAgain($agent, $proposal['tool'], (array) $item['arguments'], $proposal['permissions']);
+                if ($of === null) {
+                    // One that fails is enough to stop the answer: no waiting for the rest.
+                    break;
+                }
+                unset($list['items'][$i]['previewFailed']);
+                $list['items'][$i]['diff'] = $of;
+                $list['items'][$i]['name'] ??= ProposalList::nameFrom($of);
+                $shown = true;
+            }
+            if ($shown && !$this->proposals->savePreview($id, $tenantId, $profileId, $diff, $list)) {
+                return Response::error('This proposal is no longer waiting', 409);
+            }
+        }
+
+        $fresh = $this->proposals->find($id, $tenantId) ?? $proposal;
+
+        return Response::json(['data' => self::present(
+            $fresh,
+            $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
+            subject: $this->subjects?->one($tenantId, $fresh),
+            itemNames: $this->itemNames($tenantId, $fresh),
+        )], 200);
+    }
+
+    /**
      * Undo a decline just made (WHIT-1816): the proposal waits for the same
      * person again. Nothing ran when it was declined, and nothing runs now.
      *
@@ -544,6 +609,18 @@ final class AgentProposalsApiHandler
             $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
             subject: $this->subjects?->one($tenantId, $fresh),
         ) : null], 200);
+    }
+
+    /**
+     * Nobody approves what could not be shown to them (WHIT-1641).
+     *
+     * @param array<string, mixed> $proposal
+     */
+    private static function previewRefusal(array $proposal): ?Response
+    {
+        return ($proposal['preview_failed'] ?? false) === true
+            ? Response::error('What this changes could not be shown, so it can not be approved. Try again to see it, or decline it.', 409, ['code' => 'preview_failed'])
+            : null;
     }
 
     /**
@@ -624,6 +701,8 @@ final class AgentProposalsApiHandler
             'subject'           => $subject,
             'arguments'         => $proposal['arguments'] === [] ? new \stdClass() : $proposal['arguments'],
             'diff'              => $proposal['diff'],
+            // WHIT-1641: it could not be shown, so it can be declined or tried again, not approved.
+            'previewFailed'     => ($proposal['preview_failed'] ?? false) === true,
             'permissions'       => $proposal['permissions'],
             'undoWindowSeconds' => $proposal['undo_window_seconds'],
             'result'            => $proposal['result'],

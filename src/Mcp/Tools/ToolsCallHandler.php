@@ -173,6 +173,32 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
+     * The preview of a waiting call once more, for the person who has to decide
+     * (WHIT-1641), or null when it still can't be shown. Never run for a plugin
+     * their workspace switched off, or a permission they no longer have. A
+     * preview that now answers nothing shows nothing, so it is no success.
+     *
+     * @param array<string, mixed> $arguments
+     * @param list<string>         $permissions what the call needs
+     * @return array<array-key, mixed>|null
+     */
+    public function previewAgain(McpPrincipal $principal, string $toolName, array $arguments, array $permissions): ?array
+    {
+        if ($this->authoredTools?->get($toolName) !== null
+            && $this->workspaceGate?->isToolsetOffForWorkspace($this->authoredTools->toolsetOf($toolName), $principal->tenantId) === true) {
+            return null;
+        }
+        foreach ($permissions as $permission) {
+            if (!$this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId)) {
+                return null;
+            }
+        }
+        $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+
+        return $diff === [] ? null : $diff;
+    }
+
+    /**
      * Run a call for a workspace agent that core itself drives (WHIT-1633: the
      * Whity app's assistant), exactly as if the agent had sent it over MCP:
      * exposure, toolsets, the person's grant (Off refuses, Ask first answers
@@ -1221,6 +1247,7 @@ final class ToolsCallHandler implements MethodHandler
             return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
+        $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
         $id = $this->proposals->create(
             $principal->tenantId,
             $principal->agentPrincipalId(),
@@ -1230,7 +1257,8 @@ final class ToolsCallHandler implements MethodHandler
             array_values(array_filter($principal->scope, 'is_string')),
             $permission !== null ? [$permission] : [],
             $summary,
-            diff: $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId)),
+            diff: $preview['diff'] ?? null,
+            previewFailed: $preview['failed'] ?? false,
             // WHIT-812: the card says how long it can be undone once it runs.
             undoWindowSeconds: is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null,
             argumentsHash: $hash,
@@ -1407,11 +1435,13 @@ final class ToolsCallHandler implements MethodHandler
 
         $rows = [];
         foreach ($checked as $i => $arguments) {
-            $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $context);
+            $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $context);
+            $diff    = $preview['diff'] ?? null;
             if (AgentProposalsApiHandler::hasImpactPlan($toolName, $diff)) {
                 return self::notAsked("{$toolName} can't be asked for in a list: its plan is read on its own.");
             }
-            $rows[] = ['arguments' => $arguments === [] ? new \stdClass() : $arguments, 'name' => ProposalList::nameFrom($diff), 'diff' => $diff, 'version' => $versions[$i], 'status' => ProposalList::WAITING];
+            $rows[] = ['arguments' => $arguments === [] ? new \stdClass() : $arguments, 'name' => ProposalList::nameFrom($diff), 'diff' => $diff, 'version' => $versions[$i], 'status' => ProposalList::WAITING]
+                + (($preview['failed'] ?? false) ? ['previewFailed' => true] : []);
         }
         // One name for all of them names none of them.
         if (count($rows) > 1 && count(array_unique(array_column($rows, 'name'))) === 1) {

@@ -21,6 +21,7 @@ import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
 import { EmptyState } from '@whity/ui/empty-state';
 import { useTranslation } from '@whity/features/i18n';
 import { changesInFull, RowChanges } from '@/components/agents/decide-in-row';
+import { PreviewFailedLine } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, opensAlone, plainSummary, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { proposalAmount, proposalMoney, waitedWords, type WaitedWords } from './list-helpers';
@@ -88,6 +89,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
               </div>
             )}
             <RowChanges changes={changesInFull(proposal) ?? []} />
+            {proposal.previewFailed && <PreviewFailedLine />}
             <div className="truncate text-sm text-muted-foreground">
               {agentName(proposal, words)} · {t('approvals.list.forYou', 'for you')}
             </div>

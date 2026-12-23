@@ -17,6 +17,9 @@ use PDO;
  */
 final class AgentProposalRepository
 {
+    /** What `diff` holds when the tool's preview failed (WHIT-1641); read back as `preview_failed`. */
+    private const NO_PREVIEW = ['previewFailed' => true];
+
     public const WAITING  = 'waiting';
     public const APPROVED = 'approved';
     public const DECLINED = 'declined';
@@ -73,6 +76,8 @@ final class AgentProposalRepository
         ?array $itemList = null,
         // SDK 1.249: the version of what the call acts on, when its plugin names one.
         ?string $itemVersion = null,
+        // WHIT-1641: the tool has a preview and it could not be shown.
+        bool $previewFailed = false,
     ): int {
         $stmt = $this->db->prepare(
             'INSERT INTO agent_proposals
@@ -94,7 +99,7 @@ final class AgentProposalRepository
             ':profile'     => $onBehalfOfProfileId,
             ':tool'        => $tool,
             ':arguments'   => self::encode($arguments === [] ? new \stdClass() : $arguments),
-            ':diff'        => $diff !== null ? self::encode($diff) : null,
+            ':diff'        => $previewFailed ? self::encode(self::NO_PREVIEW) : ($diff !== null ? self::encode($diff) : null),
             ':scope'       => self::encode($scope),
             ':permissions' => self::encode($permissions),
             ':summary'     => $summary,
@@ -439,6 +444,27 @@ final class AgentProposalRepository
         return $stmt->rowCount() === 1;
     }
 
+    /**
+     * Keep what a preview shows now, for a proposal whose preview failed
+     * (WHIT-1641). Only while it waits for this person.
+     *
+     * @param array<array-key, mixed>|null $diff     for one call
+     * @param array<string, mixed>|null    $itemList for a list
+     */
+    public function savePreview(int $id, int $tenantId, int $profileId, ?array $diff, ?array $itemList): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals SET ' . ($itemList !== null ? 'item_list' : 'diff') . ' = :shown
+              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile AND status = :waiting'
+        );
+        $stmt->execute([
+            ':shown' => self::encode($itemList ?? $diff), ':id' => $id, ':tenant_id' => $tenantId,
+            ':profile' => $profileId, ':waiting' => self::WAITING,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
     /** Record what running an approved proposal answered. */
     public function recordResult(int $id, int $tenantId, mixed $result): void
     {
@@ -510,6 +536,9 @@ final class AgentProposalRepository
             return $decoded ?? $default;
         };
 
+        $diff  = $json($row['diff'], null);
+        $items = $json($row['item_list'] ?? null, null);
+
         return [
             'id'                      => (int) $row['id'],
             'tenant_id'               => (int) $row['tenant_id'],
@@ -517,7 +546,9 @@ final class AgentProposalRepository
             'on_behalf_of_profile_id' => (int) $row['on_behalf_of_profile_id'],
             'tool'                    => (string) $row['tool'],
             'arguments'               => (array) $json($row['arguments'], []),
-            'diff'                    => $json($row['diff'], null),
+            'diff'                    => $diff === self::NO_PREVIEW ? null : $diff,
+            // WHIT-1641: what it would change could not be shown, for it or for an item of its list.
+            'preview_failed'          => $diff === self::NO_PREVIEW || in_array(true, array_column((array) ($items['items'] ?? []), 'previewFailed'), true),
             'scope'                   => array_values(array_filter((array) $json($row['scope'], []), 'is_string')),
             'permissions'             => array_values(array_filter((array) $json($row['permissions'], []), 'is_string')),
             'summary'                 => (string) $row['summary'],
@@ -530,7 +561,7 @@ final class AgentProposalRepository
             'created_at'              => (string) $row['created_at'],
             'decline_reason'          => isset($row['decline_reason']) && $row['decline_reason'] !== '' ? (string) $row['decline_reason'] : null,
             // WHIT-1766: the calls of a list; null for a proposal of one call.
-            'item_list'               => $json($row['item_list'] ?? null, null),
+            'item_list'               => $items,
             'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
         ];
     }

@@ -15,6 +15,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
 import { proposalChanges, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
 import { readDecided, routingHref, type DocumentRoute, type RouteVerdictName } from '@/components/documents/routing-wire';
 import {
@@ -77,7 +78,7 @@ export function EasyAnswer() {
     void waiting.refetch();
   };
 
-  if (chosen?.proposal && answersInOneStep(chosen.proposal)) return <Suggestion row={chosen} proposal={chosen.proposal} onDone={done} />;
+  if (chosen?.proposal && answersInOneStep(chosen.proposal)) return <Suggestion row={chosen} proposal={chosen.proposal} onDone={done} onShown={() => void waiting.refetch()} />;
   if (chosen?.decision) return <Request row={chosen} decision={chosen.decision} onDone={done} />;
 
   if (key !== null && chosen === undefined) {
@@ -168,14 +169,23 @@ function useStep() {
 }
 
 /** An agent's suggestion: Yes runs it at once and can be undone. */
-function Suggestion({ row, proposal, onDone }: { row: EasyWaiting; proposal: AgentProposal; onDone: (result: Answered) => void }) {
+function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; proposal: AgentProposal; onDone: (result: Answered) => void; onShown: () => void }) {
   const t = useTranslation('common');
   const step = useStep();
-  const [busy, setBusy] = useState<'approve' | 'decline' | null>(null);
+  const words = usePreviewFailedWords();
+  const [busy, setBusy] = useState<'approve' | 'decline' | 'preview' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const who = row.who ?? t('easy.agent', 'An agent');
   // Only a change the server previewed has words a person can read; the raw arguments don't.
   const changes = Array.isArray(proposal.diff) ? proposalChanges(proposal).slice(0, 6) : [];
+
+  const again = async () => {
+    setBusy('preview');
+    setProblem(null);
+    if (await previewAgain(proposal)) onShown();
+    else setProblem(words.stillFailed);
+    setBusy(null);
+  };
 
   const decide = async (verdict: 'approve' | 'decline') => {
     setBusy(verdict);
@@ -235,9 +245,14 @@ function Suggestion({ row, proposal, onDone }: { row: EasyWaiting; proposal: Age
         />
         <EasyLink href={`/admin/approvals?${WHOLE_PAGE}`} label={t('easy.answer.wholeRequest', 'See the whole request')} />
       </EasyCard>
+      {proposal.previewFailed && problem === null && <EasyNote>{words.failed}</EasyNote>}
       {problem && <EasyProblem>{problem}</EasyProblem>}
       <EasyButtons>
-        <EasyButton main label={t('easy.answer.yesDo', 'Yes, do it')} onClick={() => void decide('approve')} loading={busy === 'approve'} />
+        {proposal.previewFailed ? (
+          <EasyButton main label={words.tryAgain} onClick={() => void again()} loading={busy === 'preview'} />
+        ) : (
+          <EasyButton main label={t('easy.answer.yesDo', 'Yes, do it')} onClick={() => void decide('approve')} loading={busy === 'approve'} />
+        )}
         <EasyButton label={t('easy.answer.noDont', 'No, don’t do it')} onClick={step.toNo} disabled={busy !== null} />
         <EasyBack href={EASY_ANSWER_PATH} />
       </EasyButtons>

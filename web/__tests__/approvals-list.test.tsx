@@ -113,6 +113,28 @@ it('says what each one is about, and opens an ordinary one it cannot show in ful
   expect(screen.getAllByRole('button', { name: 'Open' })).toHaveLength(2);
 });
 
+it('says when a change could not be shown, with Try again and Decline but no Approve (WHIT-1641)', async () => {
+  let shown = false;
+  mockApiClient.mockImplementation((url: string) => {
+    if (url === '/api/v1/me/agent-proposals/1/preview') {
+      shown = true;
+      return jsonResponse(200, { data: proposal(1, 1) });
+    }
+    if (url === '/api/v1/me/agent-proposals') return jsonResponse(200, { data: [proposal(1, 1, { previewFailed: !shown, arguments: { id: 4711 } })] });
+    if (url === '/api/v1/me/agent-actions') return jsonResponse(200, { data: [] });
+    return jsonResponse(404, {});
+  });
+
+  render(<ApprovalsPage />);
+  expect(await screen.findByText('Whity couldn’t show what this changes.')).toBeInTheDocument();
+  expect(screen.queryByText('4711')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument();
+});
+
 it('helpers: amount in normal units, and how long it waited', () => {
   expect(proposalAmount({ arguments: { amount: 312, currency: 'JOD' } } as unknown as AgentProposal)).toBe('JOD 312.000');
   expect(proposalAmount({ arguments: { name: 'x' } } as unknown as AgentProposal)).toBeNull();

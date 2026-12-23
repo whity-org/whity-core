@@ -9619,6 +9619,7 @@ $router->register('POST', '/api/me/agent-proposals/{id:\d+}/identity-check', [$a
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/approve',  [$agentProposalsHandler, 'approve'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline',  [$agentProposalsHandler, 'decline'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$agentProposalsHandler, 'takeBack'], null);
+$router->register('POST', '/api/me/agent-proposals/{id:\d+}/preview', [$agentProposalsHandler, 'previewAgain'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
 // WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
 // oldest first for Home, urgent and newest first for the Inbox. Session-gated and self-scoped like the two surfaces it reads.

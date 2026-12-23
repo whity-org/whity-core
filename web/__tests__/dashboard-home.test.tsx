@@ -168,6 +168,17 @@ describe('WaitingForYou', () => {
     expect(within(unnamed).getByRole('button', { name: 'Open' })).toBeInTheDocument();
   });
 
+  it('never offers Approve for a change that could not be shown, and tries again (WHIT-1641)', async () => {
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1, previewFailed: true } }]);
+    render(<WaitingForYou />);
+
+    expect(await screen.findByText('Whity couldn’t show what this changes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(mockApiClient).toHaveBeenCalledWith('/api/v1/me/agent-proposals/1/preview', expect.objectContaining({ method: 'POST' })));
+  });
+
   it('opens a reply to a customer instead of approving it here, as the Inbox does (WHIT-1816)', async () => {
     serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1, permissions: ['messages:reply'], arguments: { id: 5, body: 'Yes' } } }]);
     render(<WaitingForYou />);

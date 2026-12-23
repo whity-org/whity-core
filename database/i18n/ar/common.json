@@ -7,6 +7,8 @@
         "access.denied.permission": "يحتاج إلى الصلاحية {permission}.",
         "access.denied.title": "ليس لديك صلاحية الوصول إلى {area}",
         "access.retry": "حاول مرة أخرى",
+        "agents.preview.failed": "لم يستطع Whity عرض ما سيغيّره هذا الطلب.",
+        "agents.preview.stillFailed": "ما زال Whity لا يستطيع عرضه. ارفضه، أو حاول مجددًا لاحقًا.",
         "agents.row.field.address": "العنوان",
         "agents.row.field.contactPerson": "الشخص المسؤول",
         "agents.row.field.description": "الوصف",

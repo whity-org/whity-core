@@ -6,6 +6,8 @@
         "access.denied.permission": "Needs the {permission} permission.",
         "access.denied.title": "You don’t have access to {area}",
         "access.retry": "Try again",
+        "agents.preview.failed": "Whity couldn’t show what this changes.",
+        "agents.preview.stillFailed": "Whity still couldn’t show it. Decline it, or try again later.",
         "agents.row.field.address": "Address",
         "agents.row.field.contactPerson": "Contact person",
         "agents.row.field.description": "Description",

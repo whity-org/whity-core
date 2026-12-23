@@ -18,6 +18,7 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { RowChanges } from '@/components/agents/decide-in-row';
+import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useWhen } from '@/lib/use-when';
@@ -47,9 +48,10 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
 
   const answer = async (index: number, verdict: 'approve' | 'decline') => {
     const { row, words } = shown[index];
-    if (words.decides === null) return;
+    const proposal = words.decides ?? (verdict === 'decline' ? words.unshown : null);
+    if (proposal === null) return;
     setBusy(row.key);
-    if (await decide(words.decides, verdict)) focusNext.current = (shown[index + 1] ?? shown[index - 1])?.row.key ?? '';
+    if (await decide(proposal, verdict)) focusNext.current = (shown[index + 1] ?? shown[index - 1])?.row.key ?? '';
     setBusy(null);
   };
 
@@ -99,7 +101,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
         {shown.length > 0 && (
           <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
             {shown.map(({ row, words }, index) => (
-              <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} />
+              <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} />
             ))}
           </ul>
         )}
@@ -129,11 +131,13 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
   );
 }
 
-function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: RowWords; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void }) {
+function Row({ row, words, busy, locked, onAnswer, onShown }: { row: InboxRow; words: RowWords; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void }) {
   const t = useTranslation('documents');
   const tc = useTranslation('common');
   const dates = useDateDisplay();
   const when = useWhen()(row.at);
+  // It has buttons of its own, so the row isn't the button.
+  const answers = words.decides !== null || words.unshown !== null;
 
   return (
     <li className="group/row relative flex items-start gap-3 px-4 py-3 hover:bg-muted/50" data-row={row.key} data-testid={`inbox-row-${row.key}`}>
@@ -157,7 +161,7 @@ function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: Row
           >
             <bdi>{words.title}</bdi>
             {/* Said on every screen: a phone shows only an arrow. */}
-            {words.action !== null && words.decides === null && <span className="sr-only">. {words.action}</span>}
+            {words.action !== null && !answers && <span className="sr-only">. {words.action}</span>}
           </Link>
           {(words.urgent || words.state !== null || words.detail) && (
             <p className="line-clamp-2 text-sm text-muted-foreground">
@@ -171,6 +175,7 @@ function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: Row
             </p>
           )}
           <RowChanges changes={words.changes} />
+          {words.unshown !== null && <PreviewFailedLine />}
         </div>
         <p className="shrink-0 text-sm text-muted-foreground sm:w-40" title={dates.dateTime(row.at) ?? ''}>
           <bdi>{words.from}</bdi>
@@ -182,16 +187,20 @@ function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: Row
           )}
         </p>
         {words.action !== null && (
-          <div className={cn('flex gap-2 sm:w-48 sm:justify-end', words.decides === null ? 'max-sm:hidden' : 'max-sm:mt-1')}>
-            {words.decides !== null ? (
+          <div className={cn('flex gap-2 sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : 'max-sm:hidden')}>
+            {answers ? (
               // Above the row's own link.
               <div className="relative flex gap-2 max-sm:w-full">
                 <Button variant="ghost" className="max-sm:h-11 max-sm:flex-1" disabled={locked} onClick={() => onAnswer('decline')} aria-label={t('inbox.declineNamed', 'Decline: {title}', { title: words.title })}>
                   {tc('dashboard.waiting.decline', 'Decline')}
                 </Button>
-                <Button variant="outline" className="max-sm:h-11 max-sm:flex-1" disabled={locked} loading={busy} onClick={() => onAnswer('approve')} aria-label={t('inbox.approveNamed', 'Approve: {title}', { title: words.title })}>
-                  {tc('dashboard.waiting.approve', 'Approve')}
-                </Button>
+                {words.unshown !== null ? (
+                  <TryPreviewAgain proposal={words.unshown} onShown={onShown} disabled={locked} className="max-sm:h-11 max-sm:flex-1" />
+                ) : (
+                  <Button variant="outline" className="max-sm:h-11 max-sm:flex-1" disabled={locked} loading={busy} onClick={() => onAnswer('approve')} aria-label={t('inbox.approveNamed', 'Approve: {title}', { title: words.title })}>
+                    {tc('dashboard.waiting.approve', 'Approve')}
+                  </Button>
+                )}
               </div>
             ) : (
               // A word, not a button: the row is the button. Only Approve and Decline are ones of their own.
@@ -203,7 +212,7 @@ function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: Row
           </div>
         )}
       </div>
-      {words.decides === null && <Icon name="chevron-right" size={16} className="mt-2.5 text-muted-foreground sm:hidden" />}
+      {!answers && <Icon name="chevron-right" size={16} className="mt-2.5 text-muted-foreground sm:hidden" />}
     </li>
   );
 }

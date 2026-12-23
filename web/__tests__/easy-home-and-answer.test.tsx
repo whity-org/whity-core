@@ -299,3 +299,16 @@ it('says so when what was opened is no longer waiting', async () => {
   render(<EasyAnswer />);
   expect(await screen.findByRole('heading', { name: 'This is not waiting for you any more.' })).toBeInTheDocument();
 });
+
+it('offers Try again and No, never Yes, when the change could not be shown (WHIT-1641)', async () => {
+  mockSearch = 'answer=proposal%3A31';
+  mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, previewFailed: true } });
+  mockPost.mockResolvedValue({ response: { ok: true, status: 200 }, data: { data: { ...suggestion, previewFailed: true } } });
+  render(<EasyAnswer />);
+
+  expect(await screen.findByText('Whity couldn’t show what this changes.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Yes, do it' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'No, don’t do it' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Whity still couldn’t show it. Decline it, or try again later.')).toBeInTheDocument();
+});
