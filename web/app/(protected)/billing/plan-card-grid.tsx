@@ -71,6 +71,8 @@ export function PlanCardGrid({
           return t('billing.plans.feature.formPrintouts', 'Form printouts');
         case 'brand.remove_badge':
           return t('billing.plans.feature.removeBadge', 'No “Built on Whity” badge');
+        case 'brand.replace_product':
+          return t('billing.plans.feature.replaceProduct', 'Your logo and name in place of the product’s');
         case 'brand.custom_domain':
           return t('billing.plans.feature.customDomain', 'Your own web address');
         case 'brand.own_email_sender':

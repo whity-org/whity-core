@@ -533,6 +533,15 @@ final class RateLimits
         return RateLimitRule::keyed('plugin_webhook.webhook', 6000, self::HOUR);
     }
 
+    /**
+     * Calls to one plugin's sign-in exchange from one address, a minute
+     * (WHIT-1810). The plugin declares the number, up to this one.
+     */
+    public static function pluginSignInPerAddress(int $limit = \Whity\Core\Plugin\PluginPublicRoutes::TOKEN_MAX_PER_MINUTE): RateLimitRule
+    {
+        return RateLimitRule::keyed('plugin_sign_in.address', $limit, self::MINUTE);
+    }
+
     /** Pages Whity looks at for the links in one workspace's chats (WHIT-1502); past it, a link shows without a preview. */
     public static function chatLinkPreview(): RateLimitRule
     {

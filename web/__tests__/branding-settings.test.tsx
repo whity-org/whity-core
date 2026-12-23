@@ -64,7 +64,11 @@ const PLAIN: Branding = {
 const WITH_WIDE: Branding = { ...PLAIN, logoWideUrl: '/api/v1/branding/asset/1/logo_wide-abc.png' };
 const ORANGE: Branding = { ...PLAIN, mainColor: '#B74C05' };
 
-let mockHost: { branding_host: string | null; included_in_plan?: boolean } = { branding_host: null };
+let mockHost: {
+  branding_host: string | null;
+  included_in_plan?: boolean;
+  product_brand?: { name: string; own: { logoWideUrl: string | null; logoSquareUrl: string | null } };
+} = { branding_host: null };
 
 function serve(branding: Branding = PLAIN) {
   mockApiGet.mockImplementation((path: string) =>
@@ -113,6 +117,29 @@ describe('Branding — the card', () => {
     // Logos and the colour have no Save of their own any more.
     expect(screen.queryByText('Save colour')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button').filter((b) => b.getAttribute('data-variant') === 'default' && !b.closest('[inert]'))).toHaveLength(1);
+  });
+});
+
+describe('Branding — where the product’s own brand stays (WHIT-1808)', () => {
+  beforeEach(() => {
+    mockHost = {
+      branding_host: null,
+      product_brand: { name: 'Fernlight', own: { logoWideUrl: '/api/v1/branding/asset/1/logo_wide-own.png', logoSquareUrl: null } },
+    };
+  });
+
+  it('offers the logo for papers, and says what stays and how to replace it', async () => {
+    render(<BrandingSettings scope="tenant" canWrite />);
+    expect(await screen.findByRole('heading', { name: 'The Fernlight logo and name' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/billing');
+    expect(screen.getByRole('heading', { name: 'Your logo on papers' })).toBeInTheDocument();
+    expect(screen.getByTestId('branding-preview-logo_wide-tenant')).toHaveAttribute('src', '/api/v1/branding/asset/1/logo_wide-own.png');
+    expect(screen.getByTestId('branding-upload-btn-logo_square-tenant')).toBeInTheDocument();
+    for (const key of ['favicon', 'logo_wide_dark', 'logo_square_dark']) {
+      expect(screen.queryByTestId(`branding-upload-btn-${key}-tenant`)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByLabelText('Product name')).not.toBeInTheDocument();
+    expect(screen.getByTestId('branding-main-colour-tenant')).toBeInTheDocument();
   });
 });
 

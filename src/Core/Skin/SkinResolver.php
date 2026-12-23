@@ -27,11 +27,23 @@ final class SkinResolver
         Keys::BRANDING_LOGO_SQUARE_DARK => ['mark', 'dark'],
     ];
 
+    /** What makes up the product's own brand: a workspace's plan says whether it may replace these. */
+    public const BRAND = [
+        Keys::SITE_NAME,
+        Keys::BRANDING_LOGO_WIDE,
+        Keys::BRANDING_LOGO_WIDE_DARK,
+        Keys::BRANDING_LOGO_SQUARE,
+        Keys::BRANDING_LOGO_SQUARE_DARK,
+        Keys::BRANDING_FAVICON,
+    ];
+
     /**
      * Null when no skin is chosen, or the chosen one can't be used: the caller
      * then answers exactly what it did before skins.
      *
      * @param array<string, string> $values The workspace's effective settings.
+     * @param bool $keepBrand The installation's name and logos stay, whatever the workspace set or chose
+     *                        ({@see \Whity\Core\Branding\BrandingService::keepsProductBrand()}); `$values` has the installation's.
      * @return array{
      *   payload: array<string, mixed>,
      *   theme: array<string, mixed>,
@@ -41,7 +53,7 @@ final class SkinResolver
      *   logos: array<string, ?string>
      * }|null
      */
-    public static function resolve(int $tenantId, array $values, SettingsService $settings, SkinLibrary $library, ThemeLibrary $themes): ?array
+    public static function resolve(int $tenantId, array $values, SettingsService $settings, SkinLibrary $library, ThemeLibrary $themes, bool $keepBrand = false): ?array
     {
         $chosen = trim($values[Keys::BRANDING_SKIN] ?? '');
         if ($chosen === '' && $library->isEmpty()) {
@@ -61,9 +73,12 @@ final class SkinResolver
 
             // What was set by hand at the skin's own level or closer to the person wins over the skin.
             $set = $own !== null ? $overridden : [...$overridden, ...array_keys($settings->storedGlobals())];
+            if ($keepBrand) {
+                $set = [...array_diff($set, self::BRAND), ...array_intersect(self::BRAND, array_keys($settings->storedGlobals()))];
+            }
             $byHand = static fn (string $key): bool => in_array($key, $set, true) && trim($values[$key] ?? '') !== '';
 
-            return self::compile($skin, $product, $values, $byHand, $library, $themes, $tenantId);
+            return self::compile($skin, $product, $values, $byHand, $library, $themes, $tenantId, $keepBrand && $own !== null ? $product : null);
         } catch (\Throwable $e) {
             $library->report("skin {$chosen} can't be used: " . $e->getMessage());
 
@@ -76,9 +91,10 @@ final class SkinResolver
      * @param array<string, mixed>|null $product The installation's skin.
      * @param array<string, string> $values
      * @param \Closure(string): bool $byHand
+     * @param array<string, mixed>|null $brandOf The skin whose name and logos show, when not this one's.
      * @return array{payload: array<string, mixed>, theme: array<string, mixed>, high: array{light: array<string, string>, dark: array<string, string>}, mainColor: ?string, name: ?string, logos: array<string, ?string>}
      */
-    private static function compile(array $skin, ?array $product, array $values, \Closure $byHand, SkinLibrary $library, ThemeLibrary $themes, int $tenantId): array
+    private static function compile(array $skin, ?array $product, array $values, \Closure $byHand, SkinLibrary $library, ThemeLibrary $themes, int $tenantId, ?array $brandOf = null): array
     {
         $files = $skin;
         $theme = $byHand(Keys::BRANDING_THEME) ? $themes->find($tenantId, trim($values[Keys::BRANDING_THEME])) : null;
@@ -103,6 +119,9 @@ final class SkinResolver
         $url = static fn (string $path): string => $library->url($files, $path);
         $standard = SkinCompiler::compile($skin, $url, null, $overrides);
         $high = SkinCompiler::compile($skin, $url, null, $overrides, 'high')['theme'];
+        if ($brandOf !== null) {
+            $standard['payload']['brand'] = SkinCompiler::compile(array_diff_key($brandOf, ['extends' => 1]), static fn (string $path): string => $library->url($brandOf, $path))['payload']['brand'];
+        }
         $diff = static fn (string $mode): array => array_diff_assoc($high[$mode], $standard['theme'][$mode]);
 
         $logos = [];
@@ -119,7 +138,7 @@ final class SkinResolver
                 $standard['payload']['brand'][$art] = null;
             }
         }
-        $name = $skin['brand']['name'] ?? $skin['name'];
+        $name = ($brandOf ?? $skin)['brand']['name'] ?? ($brandOf ?? $skin)['name'];
         $named = $byHand(Keys::SITE_NAME) || \Whity\Core\Settings\ProductFile::value(Keys::SITE_NAME) !== null;
         if ($named && $values[Keys::SITE_NAME] !== $name['en']) {
             $standard['payload']['brand']['name'] = null;

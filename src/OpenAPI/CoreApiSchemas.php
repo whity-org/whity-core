@@ -7533,6 +7533,11 @@ final class CoreApiSchemas
                     'items' => SchemaBuilder::ref('DocumentSignature'),
                     'description' => 'Who signed the current version, in what capacity and when. Electronic signatures with an audit trail.',
                 ],
+                // WHIT-1807: on GET /api/documents/{id} only.
+                'key_facts' => self::object([
+                    'amounts' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                    'facts' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                ], ['amounts', 'facts']) + ['description' => 'What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none.'],
             ], ['id', 'tenant_id', 'template_name', 'title', 'created_at', 'artifacts']),
             // Not paginatedListEnvelope: the organizer echoes back WHICH view it
             // ran and what anchor it resolved to, so a client rendering a rail
@@ -14848,6 +14853,11 @@ final class CoreApiSchemas
             'BrandingHostReadResponse' => self::dataEnvelope(self::object([
                 'branding_host' => self::str(true) + ['description' => 'The workspace\'s own web address, or null when none is set.'],
                 'included_in_plan' => ['type' => 'boolean', 'description' => 'Whether the workspace\'s plan includes its own web address (WHIT-932). Absent for the system tenant.'],
+                'product_brand' => self::object([
+                    'name' => self::str() + ['description' => 'The product\'s name.'],
+                    'own' => self::object(['logoWideUrl' => self::str(true), 'logoSquareUrl' => self::str(true)], ['logoWideUrl', 'logoSquareUrl'])
+                        + ['description' => 'The workspace\'s own logos, which its papers use.'],
+                ], ['name', 'own']) + ['description' => 'Present when the product\'s own logo, name and icon stay because the workspace\'s plan doesn\'t include replacing them (brand.replace_product, WHIT-1808).'],
             ], ['branding_host'])),
             // PUT /api/tenants/{id}/branding-host response body.
             'BrandingHostResponse' => self::dataEnvelope(self::object([
