@@ -24,6 +24,12 @@ final class ChatListRegistry implements HostWiredService
     /** @var array<string, array{source: ChatListSource, plugin: string}> */
     private array $sources = [];
 
+    /** What a plugin may name (SDK 1.247), each in English and Arabic. */
+    public const LABELS = ['section', 'people'];
+
+    /** @var array<string, array<string, array{en: string, ar: string}>> plugin => its own words */
+    private array $labels = [];
+
     private ?PluginWorkspaceGate $gate = null;
 
     public function setWorkspaceGate(PluginWorkspaceGate $gate): void
@@ -59,6 +65,53 @@ final class ChatListRegistry implements HostWiredService
             $batch[$type] = ['source' => $source, 'plugin' => $plugin];
         }
         $this->sources = array_filter($this->sources, static fn (array $one): bool => $one['plugin'] !== $plugin) + $batch;
+    }
+
+    /**
+     * Take a plugin's own words, replacing those it gave before; none puts
+     * Whity's back. All are checked before any is kept.
+     *
+     * @param array<mixed, mixed> $labels
+     * @throws \InvalidArgumentException
+     */
+    public function label(string $plugin, array $labels): void
+    {
+        unset($this->labels[$plugin]);
+        $kept = [];
+        foreach ($labels as $key => $words) {
+            if (!in_array($key, self::LABELS, true)) {
+                throw new \InvalidArgumentException('a label is one of ' . implode(', ', self::LABELS));
+            }
+            $kept[$key] = [];
+            foreach (['en', 'ar'] as $language) {
+                $text = is_array($words) ? ($words[$language] ?? null) : null;
+                if (!is_string($text) || trim($text) === '' || preg_match('/^[^\p{Cc}]{1,40}$/u', trim($text)) !== 1) {
+                    throw new \InvalidArgumentException("the label {$key} needs English and Arabic words of 1 to 40 characters");
+                }
+                $kept[$key][$language] = trim($text);
+            }
+        }
+        if ($kept !== []) {
+            $this->labels[$plugin] = $kept;
+        }
+    }
+
+    /**
+     * The words to use in this workspace, null for Whity's own. Plugins that
+     * are on with lists must agree, one without words counting as Whity's.
+     *
+     * @return array{section: array{en: string, ar: string}|null, people: array{en: string, ar: string}|null}
+     */
+    public function labels(int $tenantId): array
+    {
+        $plugins = array_unique(array_map(fn (string $type): string => $this->sources[$type]['plugin'], $this->types($tenantId)));
+        $say = function (string $key) use ($plugins): ?array {
+            $all = array_unique(array_map(fn (string $plugin): ?array => $this->labels[$plugin][$key] ?? null, array_values($plugins)), SORT_REGULAR);
+
+            return count($all) === 1 ? $all[0] : null;
+        };
+
+        return ['section' => $say('section'), 'people' => $say('people')];
     }
 
     /** Whether some plugin supplies this type, on or off for the workspace. */

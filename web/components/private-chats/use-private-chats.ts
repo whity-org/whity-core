@@ -9,6 +9,7 @@ import type { PrivateChatApi, PrivateContacts, PrivateLists, PrivateRow } from '
 const LIST_MS = 30_000;
 const LIST_LIVE_MS = 60_000;
 
+const OURS: PrivateLists['labels'] = { section: null, people: null };
 const NOBODY: PrivateContacts = { staff: [], lists: [] };
 
 export interface PrivateChats {
@@ -17,6 +18,8 @@ export interface PrivateChats {
   /** The lists this person could make a group from. */
   lists: PrivateLists['lists'];
   contacts: PrivateContacts;
+  /** A plugin's own headings, null for Whity's words. */
+  labels: PrivateLists['labels'];
   error: string | null;
   /** Whether private chats have anything to do with this person. */
   any: boolean;
@@ -29,6 +32,7 @@ export interface PrivateChats {
 export function usePrivateChats(api: PrivateChatApi): PrivateChats {
   const [rows, setRows] = useState<PrivateRow[] | null>(null);
   const [lists, setLists] = useState<PrivateLists['lists']>([]);
+  const [labels, setLabels] = useState(OURS);
   const [contacts, setContacts] = useState(NOBODY);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
@@ -47,6 +51,7 @@ export function usePrivateChats(api: PrivateChatApi): PrivateChats {
       if (!alive.current) return;
       setRows([...mine.groups, ...directs].sort((a, b) => b.last_message_at.localeCompare(a.last_message_at)));
       setLists(mine.lists ?? []);
+      setLabels(mine.labels ?? OURS);
       setError(null);
     } catch (e) {
       if (alive.current) setError(chatErrorText(e, ''));
@@ -71,6 +76,7 @@ export function usePrivateChats(api: PrivateChatApi): PrivateChats {
     rows,
     lists,
     contacts,
+    labels,
     error,
     any: (rows ?? []).length + lists.length + contacts.staff.length + contacts.lists.length > 0,
     unread: (rows ?? []).filter((r) => r.unread > 0).length,
