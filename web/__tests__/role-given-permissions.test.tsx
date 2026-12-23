@@ -141,7 +141,7 @@ const editableRole = (over: object) =>
     ...over,
   }) as unknown as RoleWithPermissions;
 
-const screenFor = (role: RoleWithPermissions, updateRole = jest.fn()) => (
+const screenFor = (role: RoleWithPermissions, updateRole = jest.fn(), props: object = {}) => (
   <RoleRecordScreen
     adapter={
       {
@@ -155,6 +155,7 @@ const screenFor = (role: RoleWithPermissions, updateRole = jest.fn()) => (
     roleId={7}
     t={(key, fallback) => fallback ?? key}
     onBack={jest.fn()}
+    {...props}
   />
 );
 
@@ -171,4 +172,20 @@ it('says it too when only the server knew', async () => {
   fireEvent.click(await screen.findByRole('switch', { name: 'Keep these people private' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/can't be private/);
+});
+
+it('comes back to the code question after signing in again', async () => {
+  const check = { method: 'fresh_sign_in', email_hint: null, provider_key: 'id', purpose: 'role-permission:7-calendar-visit_notes' };
+  window.sessionStorage.setItem(
+    'whity.identity-check.resume',
+    JSON.stringify({ path: '/admin/roles/7', at: Date.now(), state: { action: 'give-visit-notes', roleId: 7, check } })
+  );
+  window.history.replaceState(null, '', '/admin/roles/7?identity_check=signed_in');
+  render(
+    screenFor(editableRole({}), jest.fn(), {
+      startOnAccess: true,
+      accessPanel: (panel: React.ComponentProps<typeof GivenPermissions>) => <GivenPermissions {...panel} />,
+    })
+  );
+  expect(await screen.findByText(/You signed in again/)).toBeInTheDocument();
 });
