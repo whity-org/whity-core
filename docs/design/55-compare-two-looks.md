@@ -25,10 +25,12 @@ Usage counts (`UsageMeters`) are for each workspace and month, for invoices. The
 - Drawn once, at the person's first visit after the start, and kept with their account. So it is the same on every device and in all their workspaces.
 - Drawn in blocks inside the workspace they are in at that moment, so a small workspace is split evenly too.
 - Somebody new joins during the month and is drawn the same way.
-- **Not in it:** customers and private people, API keys and agents, a workspace whose plan lets it replace the product's brand, and one that chose its own skin or theme.
+- **Not in it:** customers and private people, API keys and agents, and a workspace that looks like itself: it chose its own skin, theme or main colour, or shows its own name or logo and its plan lets it. A plan that would allow it, but where nothing was set, doesn't leave a workspace out.
 - **The same for everybody:** sign-in, public pages, emails, printed papers, and the product's name and logos. They follow the installation's skin.
 
 A small change to skins comes with it: the colour of the menu follows the person's look. Today it always follows the installation's skin, as the menu's entries do, and those stay. The logo in the menu is the supplied one for that colour, light or dark, never recoloured.
+
+**The first paint.** A page is drawn before the browser says who is signed in. So the browser keeps the name of the look, and nothing else, in a small cookie (`whity_look`), and the page is drawn with it. It counts only while that look is being compared, and it is removed on sign-out and at the end. The sign-in page after that is the same for everybody again.
 
 ## What people see
 

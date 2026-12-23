@@ -43,7 +43,6 @@ final class LooksApiSchemas
             self::route('POST', '/api/look-comparisons/{id:\d+}/stop', 'settings:manage', [
                 'summary' => 'Stop a comparison now',
                 'description' => 'Everybody has the installation\'s look again from their next page.',
-                'request' => 'LookStopRequest',
                 'responses' => [200 => self::json('The comparison', $comparison)] + $ended,
             ]),
             self::route('POST', '/api/look-comparisons/{id:\d+}/choose', 'settings:manage', [
@@ -85,7 +84,6 @@ final class LooksApiSchemas
                 'starts_on' => self::DAY + ['description' => 'Today when left out.'],
                 'ends_on' => self::DAY,
             ], ['looks', 'ends_on']),
-            'LookStopRequest' => ['type' => 'object'],
             'LookChoiceRequest' => self::object(['skin' => self::STR]),
         ];
     }

@@ -94,9 +94,11 @@ final class BrandingApiHandler
                 $who = new DisplayTenantResolver($this->hostResolver, $this->jwtParser);
                 $tenantId = $who->resolve($request);
                 $anonymous = TenantContext::getTenantId() === null && !$this->carriesCredentials($request);
-                $person = $this->looks === null ? null : $who->person($request);
-                $look = $person === null ? null : $this->looks?->look($tenantId, $person);
-                $remembered = $anonymous ? $this->looks?->offered($request->getHeader('X-Whity-Look')) : null;
+                if ($this->looks !== null) {
+                    $person = $who->person($request);
+                    $look = $person === null ? null : $this->looks->look($tenantId, $person);
+                    $remembered = $anonymous ? $this->looks->offered($request->getHeader('X-Whity-Look')) : null;
+                }
             }
 
             $effective = $this->branding->effective($tenantId, $look['shown'] ?? $remembered);

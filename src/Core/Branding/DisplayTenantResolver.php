@@ -82,9 +82,12 @@ final class DisplayTenantResolver
     /** @return array<string, mixed> none for a token that can't be read */
     private function claims(Request $request): array
     {
-        $token = $this->jwtParser === null ? null : $this->bearerOrCookieToken($request);
+        if ($this->jwtParser === null) {
+            return [];
+        }
+        $token = $this->bearerOrCookieToken($request);
 
-        return $token === null ? [] : ($this->jwtParser?->parse($token) ?? []);
+        return $token === null ? [] : ($this->jwtParser->parse($token) ?? []);
     }
 
     /**

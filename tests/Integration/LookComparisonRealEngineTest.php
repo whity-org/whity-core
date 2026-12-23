@@ -113,7 +113,7 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertArrayNotHasKey('look', $this->page(self::LEARNER));
         self::assertArrayNotHasKey('look', $this->page(self::CUSTOMER));
         self::assertArrayNotHasKey('look', $this->page(21, 2));
-        self::assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM look_comparison_people')->fetchColumn());
+        self::assertSame('0', $this->values('SELECT COUNT(*) FROM look_comparison_people')[0]);
     }
 
     public function testOnlyTheChosenWorkspacesTakePartAndOnlyFromTheFirstDayToTheLast(): void
@@ -136,7 +136,7 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertSame($other, $this->data($this->change(12, 'other'))['shown']);
         self::assertSame(['shown' => $other, 'given' => $given], array_diff_key($this->page(12)['look'], ['looks' => 1]));
         self::assertSame($given, $this->data($this->change(12, 'first'))['shown']);
-        self::assertSame('1', (string) $this->pdo->query('SELECT tries FROM look_comparison_people WHERE profile_id = 12')->fetchColumn());
+        self::assertSame('1', $this->values('SELECT tries FROM look_comparison_people WHERE profile_id = 12')[0]);
         self::assertSame(422, $this->change(12, 'third')->getStatusCode());
     }
 
@@ -147,7 +147,7 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertSame(self::BOLD, $this->read($this->pages->get(new Request('GET', '/api/branding')))['skin']['id']);
         $drawn = $this->pages->get(new Request('GET', '/api/branding', ['X-Whity-Look' => self::SOFT]));
         self::assertSame(self::SOFT, $this->read($drawn)['skin']['id']);
-        self::assertSame('no-store', $drawn->getHeaders()['Cache-Control'] ?? null);
+        self::assertSame('no-store', $drawn->getHeaders()['cache-control'] ?? null);
         self::assertSame(self::BOLD, $this->read($this->pages->get(new Request('GET', '/api/branding', ['X-Whity-Look' => 'sample.other'])))['skin']['id']);
     }
 
@@ -176,7 +176,7 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertSame(self::SOFT, $this->settings->getGlobal()['branding_skin']);
         self::assertSame(
             ['look_comparison.started', 'look_comparison.chosen'],
-            $this->pdo->query("SELECT action FROM audit_log WHERE action LIKE 'look_comparison.%' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN)
+            $this->values("SELECT action FROM audit_log WHERE action LIKE 'look_comparison.%' ORDER BY id")
         );
     }
 
@@ -210,6 +210,15 @@ final class LookComparisonRealEngineTest extends TestCase
     private function body(): array
     {
         return ['looks' => [['skin' => self::BOLD, 'share' => 50], ['skin' => self::SOFT, 'share' => 50]], 'ends_on' => '2027-02-10'];
+    }
+
+    /** @return list<string> */
+    private function values(string $sql): array
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /** @param array<string, mixed> $changes */
