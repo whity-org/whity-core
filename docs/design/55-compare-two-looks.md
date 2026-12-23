@@ -36,7 +36,7 @@ A small change to skins comes with it: the colour of the menu follows the person
 ## What people see
 
 - In the person's menu: **Try the other look**, and then **Go back to the first look**. It works at once, as often as they like.
-- After 14 days with a look, once, after a sign-in: "How easy is it to use?", 1 to 5, and a free line under it that says not to write names. **Not now** is an answer too, and it is never asked again.
+- After 14 days with a look, once, after a sign-in: "How easy is {the product} to use with this look?", 1 to 5, and a free line under it that says not to write names. **Not now** is an answer too, and it is never asked again.
 - No banner and no other message.
 
 ## What is measured
