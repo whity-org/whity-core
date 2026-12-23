@@ -93063,7 +93063,122 @@
                         }
                     },
                     "409": {
-                        "description": "One is running already, or the installation has no skin",
+                        "description": "One is running already, the installation has no skin, or nobody would take part",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Values that need fixing: `fields` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/look-comparisons/preview": {
+            "post": {
+                "operationId": "post_api_v1_look_comparisons_preview",
+                "summary": "See who would take part",
+                "tags": [
+                    "looks"
+                ],
+                "description": "Before the start: how many workspaces and people, and which workspaces are left out and why. Changes nothing.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LookPreviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Who would take part",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/LookPreview"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -217198,6 +217313,75 @@
                     "looks",
                     "ends_on"
                 ]
+            },
+            "LookPreview": {
+                "type": "object",
+                "properties": {
+                    "workspaces": {
+                        "type": "integer",
+                        "description": "Workspaces that take part."
+                    },
+                    "people": {
+                        "type": "integer",
+                        "description": "People who work in them. Somebody in two counts once."
+                    },
+                    "left_out": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "own": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "enum": [
+                                            "name",
+                                            "logo",
+                                            "look",
+                                            "theme",
+                                            "colour"
+                                        ]
+                                    },
+                                    "description": "What the workspace set itself. Empty when nobody works in it."
+                                },
+                                "people": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "own",
+                                "people"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "workspaces",
+                    "people",
+                    "left_out"
+                ]
+            },
+            "LookPreviewRequest": {
+                "type": "object",
+                "properties": {
+                    "tenant_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "nullable": true,
+                        "description": "The workspaces that take part; null for every one."
+                    }
+                },
+                "required": []
             },
             "LoyaltyAdjustRequest": {
                 "type": "object",
