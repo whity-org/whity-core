@@ -1882,6 +1882,12 @@ Declare `'public' => 'webhook'` on POST `/api/<your slug>/webhooks/<name>/{key}`
 
 See [Workspace webhooks](Plugin-Public-Forms.md#workspace-webhooks-sdk-1213).
 
+## Step 12d-1a — Sign in from your own app (SDK 1.255)
+
+Declare `'public' => 'token'` on POST `/api/<your slug>/auth/<name>`, with a `rateLimit` from 1 to 60, for the one call your desktop or phone app makes before it has a session: swapping a one-time code for a token. Nobody is signed in and no workspace is set, so your handler decides everything from the code.
+
+Read [Signing in from a plugin's own app](Plugin-Sign-In-Exchange.md) first. It has the rules, the checklist and how to keep working on older hosts.
+
 ## Step 12d-2 — Keep a field in Arabic and English (SDK 1.93)
 
 Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` screen shows the reader's language in lists and both languages in forms. See [Translatable fields for plugins](Plugin-Localized-Text.md) and `plugins/Glossary`.

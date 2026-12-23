@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 THE REST OF A BRAND'S PICTURES (WHIT-1772, WHIT-1773): `brand.icon` is the app's icon with its own background, for an installed app and the browser tab, with a file for phones that cut icons to a shape and one for 16 pixels; before, the mark was always put on white. `brand.standalone` is the logo where the product stands alone: signing in, an error, a public page, offline. `brand.loader` takes the place of the spinner while a page or a panel loads. `art.error` and `art.home` are drawings for error pages and for Home. An icon or logo a workspace sets by hand still wins over the skin's. In PHP: `Skin::icon()`, `standaloneLogo()`, `loader()`, `errorArt()` and `homeArt()`.
 
 Additive: a skin that sets none of these looks as before. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.256`.
+## 1.255
+
+SIGNING IN FROM A PLUGIN'S OWN APP (WHIT-1810): `'public' => 'token'` on POST `/api/<slug>/auth/<name>` opens one route to an app that has no session yet, so it can swap a one-time code for a token. A `rateLimit` from 1 to 60 calls a minute per address is required, and the route isn't registered without it. The host removes cookies and credentials, takes small JSON bodies only, refuses other sites' pages, sends the answer as `no-store` and keeps codes and tokens out of its logs. The handler decides everything from the code, which must be random, used once, short-lived and bound to the app with PKCE. A plugin installed from a store needs a live Verified mark. The rules and a checklist are in `docs/wiki/Plugin-Sign-In-Exchange.md`.
+
+Additive: one new value for `'public'`. An older host refuses a route that has it, so add the key only when `Sdk::VERSION` is 1.255.0 or higher.
 
 ## 1.253
 
