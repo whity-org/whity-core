@@ -9,7 +9,7 @@ use Whity\Core\Form\FormBanner;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
-use Whity\Core\Splash\OperatorNews;
+use Whity\Core\Splash\OperatorKinds;
 use Whity\Core\Splash\SplashRefused;
 use Whity\Core\Splash\Splashes;
 use Whity\Core\Splash\SplashForPerson;
@@ -30,7 +30,7 @@ final class SplashesApiHandler
     public function __construct(
         private readonly Splashes $splashes,
         private readonly SplashForPerson $person,
-        private readonly OperatorNews $news,
+        private readonly OperatorKinds $kinds,
         private readonly StorageDriverInterface $storage,
         private readonly ?AuditLogger $audit = null,
     ) {
@@ -180,16 +180,17 @@ final class SplashesApiHandler
     public function changeSettings(Request $request, array $params = []): Response
     {
         return $this->run($request, function (int $tenantId, ?int $me) use ($request): Response {
-            $hidden = self::body($request)['news_hidden'] ?? null;
-            if (!is_bool($hidden)) {
-                throw new SplashRefused('Some values need fixing.', 422, ['news_hidden' => 'Use true or false.']);
+            $shows = self::body($request)['shows'] ?? null;
+            if (!is_array($shows)) {
+                throw new SplashRefused('Some values need fixing.', 422, ['shows' => 'Give true or false for each kind.']);
             }
-            $was = $this->news->isHidden($tenantId);
-            $this->news->set($tenantId, $hidden);
-            if ($was !== $this->news->isHidden($tenantId)) {
-                $this->audit?->record('splash.news.changed', [
+            $was = $this->kinds->shows($tenantId);
+            $this->kinds->choose($tenantId, $shows);
+            $changed = array_diff_assoc($this->kinds->shows($tenantId), $was);
+            if ($changed !== []) {
+                $this->audit?->record('splash.kinds.changed', [
                     'tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'tenant', 'target_id' => $tenantId,
-                    'metadata' => ['hidden' => $hidden],
+                    'metadata' => ['shows' => $changed],
                 ]);
             }
 
@@ -202,8 +203,9 @@ final class SplashesApiHandler
     private function settingsJson(int $tenantId): Response
     {
         return Response::json(['data' => [
-            'news_hidden' => $this->news->isHidden($tenantId),
-            'may_hide_news' => $this->news->mayHide($tenantId),
+            'shows' => $this->kinds->shows($tenantId),
+            'may_choose' => $this->kinds->mayChoose($tenantId),
+            'hidden_in' => $tenantId === Splashes::OPERATOR ? $this->kinds->hiddenIn() : null,
             // The operator's splashes reach every workspace, and roles belong to one.
             'roles' => $tenantId === Splashes::OPERATOR ? [] : $this->splashes->rolesToChoose($tenantId),
         ]]);
@@ -217,6 +219,12 @@ final class SplashesApiHandler
     {
         $texts = is_array($splash['texts']) ? $splash['texts'] : [];
         $name = ($texts['en']['heading'] ?? '') !== '' ? $texts['en']['heading'] : ($texts['ar']['heading'] ?? '');
+        if ($splash['kind'] !== null) {
+            $extra += ['kind' => $splash['kind']];
+        }
+        if ($splash['kind'] === OperatorKinds::REQUIRED) {
+            $extra += ['notice_for' => $splash['notice_for'], 'reason' => $splash['reason']];
+        }
         $this->audit?->record($action, [
             'tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'splash', 'target_id' => $splash['id'],
             'metadata' => ['name' => $name === '' ? '#' . $splash['id'] : $name, 'reach' => $splash['reach'], 'link' => $splash['link']] + $extra,

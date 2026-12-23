@@ -155504,13 +155504,13 @@
         "/api/v1/splashes/settings": {
             "get": {
                 "operationId": "get_api_v1_splashes_settings",
-                "summary": "Read whether news from the operator is off, and the roles to choose from",
+                "summary": "Read which of the operator's splash screens show here, and the roles to choose from",
                 "tags": [
                     "splash screens"
                 ],
                 "responses": {
                     "200": {
-                        "description": "The choice, and whether the plan allows it",
+                        "description": "What shows, and whether the plan lets the workspace choose",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -155586,11 +155586,11 @@
             },
             "put": {
                 "operationId": "put_api_v1_splashes_settings",
-                "summary": "Turn news from the operator on or off",
+                "summary": "Choose which of the operator's splash screens show here",
                 "tags": [
                     "splash screens"
                 ],
-                "description": "Turning it off needs a plan with `splash.hide_news`. What people need to know is always shown.",
+                "description": "By kind; what you leave out stays. Needs a plan with `splash.hide_news`: without it every kind shows, and the choice is kept for later. A required notice always shows.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -244195,11 +244195,32 @@
                     },
                     "kind": {
                         "type": "string",
+                        "nullable": true,
                         "enum": [
-                            "news",
-                            "service"
+                            "required",
+                            "new",
+                            "tips",
+                            "offers",
+                            null
                         ],
-                        "description": "`service` is what people need to know; only the operator makes those."
+                        "description": "What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own."
+                    },
+                    "notice_for": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "security",
+                            "maintenance",
+                            "terms",
+                            "payment",
+                            null
+                        ],
+                        "description": "What a required notice is about. Null for the others."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 240,
+                        "description": "Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it."
                     },
                     "audience": {
                         "type": "string",
@@ -244272,6 +244293,8 @@
                     "id",
                     "status",
                     "kind",
+                    "notice_for",
+                    "reason",
                     "audience",
                     "reach",
                     "role_ids",
@@ -244331,11 +244354,32 @@
                 "properties": {
                     "kind": {
                         "type": "string",
+                        "nullable": true,
                         "enum": [
-                            "news",
-                            "service"
+                            "required",
+                            "new",
+                            "tips",
+                            "offers",
+                            null
                         ],
-                        "description": "`service` is what people need to know; only the operator makes those."
+                        "description": "What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own."
+                    },
+                    "notice_for": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "security",
+                            "maintenance",
+                            "terms",
+                            "payment",
+                            null
+                        ],
+                        "description": "What a required notice is about. Null for the others."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 240,
+                        "description": "Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it."
                     },
                     "audience": {
                         "type": "string",
@@ -244443,11 +244487,49 @@
             "SplashSettings": {
                 "type": "object",
                 "properties": {
-                    "news_hidden": {
-                        "type": "boolean"
+                    "shows": {
+                        "type": "object",
+                        "properties": {
+                            "new": {
+                                "type": "boolean"
+                            },
+                            "tips": {
+                                "type": "boolean"
+                            },
+                            "offers": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "new",
+                            "tips",
+                            "offers"
+                        ]
                     },
-                    "may_hide_news": {
-                        "type": "boolean"
+                    "may_choose": {
+                        "type": "boolean",
+                        "description": "Whether the plan lets the workspace choose. When not, every kind shows."
+                    },
+                    "hidden_in": {
+                        "type": "object",
+                        "properties": {
+                            "new": {
+                                "type": "integer"
+                            },
+                            "tips": {
+                                "type": "integer"
+                            },
+                            "offers": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "new",
+                            "tips",
+                            "offers"
+                        ],
+                        "nullable": true,
+                        "description": "For the operator: how many workspaces turned each kind off. Never which ones. Null for a workspace."
                     },
                     "roles": {
                         "type": "array",
@@ -244470,20 +244552,32 @@
                     }
                 },
                 "required": [
-                    "news_hidden",
-                    "may_hide_news",
+                    "shows",
+                    "may_choose",
+                    "hidden_in",
                     "roles"
                 ]
             },
             "SplashSettingsRequest": {
                 "type": "object",
                 "properties": {
-                    "news_hidden": {
-                        "type": "boolean"
+                    "shows": {
+                        "type": "object",
+                        "properties": {
+                            "new": {
+                                "type": "boolean"
+                            },
+                            "tips": {
+                                "type": "boolean"
+                            },
+                            "offers": {
+                                "type": "boolean"
+                            }
+                        }
                     }
                 },
                 "required": [
-                    "news_hidden"
+                    "shows"
                 ]
             },
             "SplashTexts": {

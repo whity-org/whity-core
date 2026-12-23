@@ -8275,16 +8275,16 @@ $router->register('GET',    '/api/branding',                        [$brandingHa
 // and answers their own; nothing shows until somebody with splash:manage
 // publishes one. The system workspace makes the operator's, for all.
 $splashToday = static fn (int $tenantId): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'))))->format('Y-m-d');
-$operatorNews = new \Whity\Core\Splash\OperatorNews($entitlementService, $settingsService);
+$operatorKinds = new \Whity\Core\Splash\OperatorKinds($db->getPdo(), $entitlementService, $settingsService);
 $splashesHandler = new \Whity\Api\SplashesApiHandler(
     new \Whity\Core\Splash\Splashes($db->getPdo(), $splashToday),
     new \Whity\Core\Splash\SplashForPerson(
         $db->getPdo(),
         $splashToday,
         static fn (int $tenantId, int $profileId): bool => $roleChecker->hasPermissionForProfile($profileId, CorePermissions::SETTINGS_WRITE, $tenantId),
-        $operatorNews,
+        $operatorKinds,
     ),
-    $operatorNews,
+    $operatorKinds,
     $storageDriver,
     $auditLogger,
 );

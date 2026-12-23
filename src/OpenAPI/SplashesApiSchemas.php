@@ -50,12 +50,12 @@ final class SplashesApiSchemas
                 'responses' => [201 => self::json('The draft', $splash)] + $refused,
             ]),
             self::route('GET', '/api/splashes/settings', $manage, [
-                'summary' => 'Read whether news from the operator is off, and the roles to choose from',
-                'responses' => [200 => self::json('The choice, and whether the plan allows it', $settings)],
+                'summary' => 'Read which of the operator\'s splash screens show here, and the roles to choose from',
+                'responses' => [200 => self::json('What shows, and whether the plan lets the workspace choose', $settings)],
             ]),
             self::route('PUT', '/api/splashes/settings', $manage, [
-                'summary' => 'Turn news from the operator on or off',
-                'description' => 'Turning it off needs a plan with `splash.hide_news`. What people need to know is always shown.',
+                'summary' => 'Choose which of the operator\'s splash screens show here',
+                'description' => 'By kind; what you leave out stays. Needs a plan with `splash.hide_news`: without it every kind shows, and the choice is kept for later. A required notice always shows.',
                 'request' => 'SplashSettingsRequest',
                 'responses' => [200 => self::json('The choice', $settings)] + $refused,
             ]),
@@ -100,7 +100,10 @@ final class SplashesApiSchemas
     public static function components(): array
     {
         $texts = self::object(['en' => SchemaBuilder::ref('SplashTexts'), 'ar' => SchemaBuilder::ref('SplashTexts')]);
-        $kind = self::STR + ['enum' => ['news', 'service'], 'description' => '`service` is what people need to know; only the operator makes those.'];
+        $kind = self::STR + ['nullable' => true, 'enum' => ['required', 'new', 'tips', 'offers', null], 'description' => 'What the operator\'s is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace\'s own.'];
+        $about = self::STR + ['nullable' => true, 'enum' => ['security', 'maintenance', 'terms', 'payment', null], 'description' => 'What a required notice is about. Null for the others.'];
+        $reason = self::STR + ['maxLength' => 240, 'description' => 'Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it.'];
+        $byKind = static fn (array $of, bool $some = false): array => self::object(['new' => $of, 'tips' => $of, 'offers' => $of], $some ? [] : null);
         $audience = self::STR + ['enum' => ['staff']];
         $reach = self::STR + ['enum' => ['all', 'roles', 'admins'], 'description' => '`roles` are the workspace\'s own; `admins`, those who run each workspace, is for the operator\'s.'];
         $place = self::STR + ['enum' => ['first', 'usual', 'last'], 'description' => 'Its place when several are waiting.'];
@@ -129,6 +132,8 @@ final class SplashesApiSchemas
                 'id' => self::INT,
                 'status' => self::STR + ['enum' => ['draft', 'published', 'ended'], 'description' => 'One whose last day has passed is ended.'],
                 'kind' => $kind,
+                'notice_for' => $about,
+                'reason' => $reason,
                 'audience' => $audience,
                 'reach' => $reach,
                 'role_ids' => $roles,
@@ -144,6 +149,8 @@ final class SplashesApiSchemas
                 + ['description' => 'People, not times. Never who.'],
             'SplashRequest' => self::object([
                 'kind' => $kind,
+                'notice_for' => $about,
+                'reason' => $reason,
                 'audience' => $audience,
                 'reach' => $reach,
                 'role_ids' => $roles,
@@ -154,11 +161,12 @@ final class SplashesApiSchemas
                 'ends_on' => self::DAY + ['description' => 'The last day. Until ended when null.'],
             ], []),
             'SplashSettings' => self::object([
-                'news_hidden' => self::BOOL,
-                'may_hide_news' => self::BOOL,
+                'shows' => $byKind(self::BOOL),
+                'may_choose' => self::BOOL + ['description' => 'Whether the plan lets the workspace choose. When not, every kind shows.'],
+                'hidden_in' => $byKind(self::INT) + ['nullable' => true, 'description' => 'For the operator: how many workspaces turned each kind off. Never which ones. Null for a workspace.'],
                 'roles' => self::list(self::object(['id' => self::INT, 'name' => self::STR])) + ['description' => 'The roles a splash screen can be for.'],
             ]),
-            'SplashSettingsRequest' => self::object(['news_hidden' => self::BOOL]),
+            'SplashSettingsRequest' => self::object(['shows' => $byKind(self::BOOL, some: true)]),
         ];
     }
 

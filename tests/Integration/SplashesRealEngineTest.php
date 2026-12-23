@@ -17,7 +17,7 @@ use Whity\Core\Response;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
-use Whity\Core\Splash\OperatorNews;
+use Whity\Core\Splash\OperatorKinds;
 use Whity\Core\Splash\Splashes;
 use Whity\Core\Splash\SplashForPerson;
 use Whity\Core\Tenant\TenantContext;
@@ -64,7 +64,7 @@ final class SplashesRealEngineTest extends TestCase
 
         $this->entitlements = new EntitlementService(new TenantEntitlementRepository($this->pdo));
         $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
-        $news = new OperatorNews($this->entitlements, $settings);
+        $kinds = new OperatorKinds($this->pdo, $this->entitlements, $settings);
         $today = fn (int $tenantId): string => $this->today;
         $storage = $this->createStub(StorageDriverInterface::class);
         $storage->method('put')->willReturnCallback(function (string $key, string $contents): void {
@@ -75,8 +75,8 @@ final class SplashesRealEngineTest extends TestCase
         });
         $this->api = new SplashesApiHandler(
             new Splashes($this->pdo, $today),
-            new SplashForPerson($this->pdo, $today, static fn (int $tenantId, int $profileId): bool => $profileId === self::AMRO, $news),
-            $news,
+            new SplashForPerson($this->pdo, $today, static fn (int $tenantId, int $profileId): bool => $profileId === self::AMRO, $kinds),
+            $kinds,
             $storage,
             new AuditLogger($this->pdo),
         );
@@ -175,39 +175,90 @@ final class SplashesRealEngineTest extends TestCase
         self::assertSame(422, $this->call('create', [], ['reach' => 'roles', 'role_ids' => [201]])->getStatusCode());
     }
 
-    public function testTheOperatorsReachEveryWorkspaceAndItsNewsCanBeTurnedOff(): void
+    public function testTheOperatorsReachEveryWorkspaceAndAPaidOneChoosesTheKinds(): void
     {
         $this->tenant = 0;
-        $news = $this->published();
-        $service = $this->published(['kind' => 'service', 'reach' => 'admins', 'place' => 'last']);
+        $offer = $this->published(['kind' => 'offers']);
+        $tips = $this->published(['kind' => 'tips', 'place' => 'last']);
         $this->tenant = 1;
 
         $first = $this->waiting(self::AWSS);
-        self::assertSame([$news, 'operator'], [$first['id'] ?? null, $first['from'] ?? null]);
-        self::assertSame($news, $this->waiting(self::ELSEWHERE, 2)['id'] ?? null);
+        self::assertSame([$offer, 'operator'], [$first['id'] ?? null, $first['from'] ?? null]);
+        self::assertSame($offer, $this->waiting(self::ELSEWHERE, 2)['id'] ?? null);
         $own = $this->published();
         self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'The workspace\'s own goes first');
-        $this->call('end', ['id' => (string) $own]);
 
-        $settings = $this->data($this->call('changeSettings', [], ['news_hidden' => true]));
-        self::assertSame([true, true], [$settings['news_hidden'], $settings['may_hide_news']]);
+        $settings = $this->data($this->call('settings'));
+        self::assertSame([['new' => true, 'tips' => true, 'offers' => true], true, null], [$settings['shows'], $settings['may_choose'], $settings['hidden_in']]);
         self::assertContains(['id' => 102, 'name' => 'staff'], $settings['roles']);
         self::assertNotContains(103, array_column($settings['roles'], 'id'), 'Never a private role');
-        self::assertNull($this->waiting(self::AWSS));
-        self::assertSame($service, $this->waiting(self::AMRO)['id'] ?? null, 'What people need to know stays');
-        self::assertSame($news, $this->waiting(self::ELSEWHERE, 2)['id'] ?? null);
 
+        $settings = $this->data($this->call('changeSettings', [], ['shows' => ['offers' => false]]));
+        self::assertSame(['new' => true, 'tips' => true, 'offers' => false], $settings['shows']);
+        self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'Its own are not touched');
+        $this->call('end', ['id' => (string) $own]);
+        self::assertSame($tips, $this->waiting(self::AWSS)['id'] ?? null, 'The other kinds still show');
+        self::assertSame($offer, $this->waiting(self::ELSEWHERE, 2)['id'] ?? null, 'Another workspace chooses for itself');
+        self::assertSame(['new' => 0, 'tips' => 0, 'offers' => 1], $this->hiddenIn());
+
+        // Back on a plan without the choice: everything shows, and the choice waits.
         $this->entitlements->set(1, EntitlementRegistry::SPLASH_HIDE_NEWS, 'false');
         $settings = $this->data($this->call('settings'));
-        self::assertSame([false, false], [$settings['news_hidden'], $settings['may_hide_news']]);
-        self::assertSame($news, $this->waiting(self::AWSS)['id'] ?? null);
-        self::assertSame(403, $this->call('changeSettings', [], ['news_hidden' => true])->getStatusCode());
+        self::assertSame([['new' => true, 'tips' => true, 'offers' => true], false], [$settings['shows'], $settings['may_choose']]);
+        self::assertSame($offer, $this->waiting(self::AWSS)['id'] ?? null);
+        self::assertSame(['new' => 0, 'tips' => 0, 'offers' => 0], $this->hiddenIn());
+        self::assertSame(403, $this->call('changeSettings', [], ['shows' => ['tips' => false]])->getStatusCode());
+        self::assertSame(403, $this->call('changeSettings', [], ['shows' => ['offers' => true]])->getStatusCode(), 'Locked both ways, so the choice is kept');
+        $this->entitlements->set(1, EntitlementRegistry::SPLASH_HIDE_NEWS, 'true');
+        self::assertSame($tips, $this->waiting(self::AWSS)['id'] ?? null);
+
+        foreach ([['shows' => ['required' => false]], ['shows' => ['offers' => 'no']], ['shows' => false], []] as $body) {
+            self::assertSame(422, $this->call('changeSettings', [], $body)->getStatusCode(), (string) json_encode($body));
+        }
+        self::assertSame([['splash.kinds.changed', ['shows' => ['offers' => false]]]], $this->audited('splash.kinds.%', 1));
 
         // The operator reads one total for all workspaces.
-        $this->answer($news, 'dismissed', self::AWSS);
-        $this->answer($news, 'opened', self::ELSEWHERE, 2);
+        $this->answer($offer, 'dismissed', self::AWSS);
+        $this->answer($offer, 'opened', self::ELSEWHERE, 2);
         $this->tenant = 0;
-        self::assertSame(['shown' => 2, 'opened' => 1, 'dismissed' => 1, 'later' => 0], $this->data($this->call('get', ['id' => (string) $news]))['numbers']);
+        self::assertSame(['shown' => 2, 'opened' => 1, 'dismissed' => 1, 'later' => 0], $this->data($this->call('get', ['id' => (string) $offer]))['numbers']);
+    }
+
+    public function testARequiredNoticeShowsEverywhereFirstAndNeedsAReason(): void
+    {
+        $this->call('changeSettings', [], ['shows' => ['new' => false, 'tips' => false, 'offers' => false]]);
+        $own = $this->published(['place' => 'first']);
+
+        $this->tenant = 0;
+        $draft = $this->data($this->call('create', [], []), 201);
+        self::assertNull($draft['kind'], 'No kind by itself');
+        self::assertContains('kind', array_keys($this->json($this->call('publish', ['id' => (string) $draft['id']]))['details']['fields']));
+        $bare = $this->data($this->call('change', ['id' => (string) $draft['id']], ['kind' => 'required']));
+        $needs = array_keys($this->json($this->call('publish', ['id' => (string) $bare['id']]))['details']['fields']);
+        self::assertSame(['notice_for', 'reason'], array_slice($needs, 0, 2));
+        self::assertSame(422, $this->call('change', ['id' => (string) $bare['id']], ['notice_for' => 'offer'])->getStatusCode());
+
+        $about = ['kind' => 'required', 'notice_for' => 'security', 'reason' => 'Passwords must be changed by Sunday.'];
+        $notice = $this->published($about + ['place' => 'last']);
+        [$action, $metadata] = $this->audited('splash.published', 0)[0];
+        self::assertSame($about, array_intersect_key($metadata, $about), $action);
+
+        // An offer turned into a notice after publishing needs the reason too.
+        $offer = $this->published(['kind' => 'offers']);
+        self::assertSame(422, $this->call('change', ['id' => (string) $offer], ['kind' => 'required'])->getStatusCode());
+        self::assertSame(422, $this->call('change', ['id' => (string) $offer], ['kind' => null])->getStatusCode());
+        // A notice made into an offer loses what was said about it, and a copy asks again.
+        $copy = $this->data($this->call('copy', ['id' => (string) $notice]), 201);
+        self::assertSame(['required', null, ''], [$copy['kind'], $copy['notice_for'], $copy['reason']]);
+        $again = $this->data($this->call('change', ['id' => (string) $copy['id']], ['kind' => 'offers', 'reason' => 'x']));
+        self::assertSame(['offers', null, ''], [$again['kind'], $again['notice_for'], $again['reason']]);
+
+        self::assertSame($notice, $this->waiting(self::AWSS)['id'] ?? null, 'Before the workspace\'s own, though every switch is off');
+        self::assertArrayNotHasKey('reason', $this->waiting(self::AWSS) ?? []);
+        $this->answer($notice, 'later', self::AWSS);
+        self::assertSame($notice, $this->waiting(self::AWSS)['id'] ?? null);
+        $this->answer($notice, 'dismissed', self::AWSS);
+        self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'Dismiss is as for any other');
     }
 
     public function testWhatAnAuthorMayWrite(): void
@@ -219,7 +270,7 @@ final class SplashesRealEngineTest extends TestCase
             self::assertSame(201, $this->call('create', [], ['link' => $link])->getStatusCode(), $link);
         }
         foreach ([['texts' => ['en' => ['heading' => str_repeat('a', 61)]]], ['texts' => ['fr' => ['heading' => 'x']]], ['texts' => ['en' => ['html' => 'x']]],
-            ['kind' => 'service'], ['reach' => 'admins'], ['audience' => 'customers'], ['place' => 'now'], ['starts_on' => '2027-02-30'],
+            ['kind' => 'required'], ['kind' => 'news'], ['reach' => 'admins'], ['audience' => 'customers'], ['place' => 'now'], ['starts_on' => '2027-02-30'],
             ['starts_on' => '2027-02-02', 'ends_on' => '2027-02-01']] as $body) {
             self::assertSame(422, $this->call('create', [], $body)->getStatusCode(), (string) json_encode($body));
         }
@@ -298,6 +349,21 @@ final class SplashesRealEngineTest extends TestCase
         } finally {
             [$this->me, $this->tenant] = [$me, $was];
         }
+    }
+
+    /** @return array<string, int> */
+    private function hiddenIn(): array
+    {
+        return $this->as(self::AMRO, 0, fn (): array => $this->data($this->call('settings'))['hidden_in']);
+    }
+
+    /** @return list<array{0: string, 1: array<string, mixed>}> */
+    private function audited(string $action, int $tenant): array
+    {
+        $stmt = $this->pdo->prepare('SELECT action, metadata FROM audit_log WHERE tenant_id = :tid AND action LIKE :action ORDER BY id');
+        $stmt->execute([':tid' => $tenant, ':action' => $action]);
+
+        return array_values(array_map(static fn (array $row): array => [(string) $row['action'], (array) json_decode((string) $row['metadata'], true)], $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     private function upload(int $id, string $bytes): Response

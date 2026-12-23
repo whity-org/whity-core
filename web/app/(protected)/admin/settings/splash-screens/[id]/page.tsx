@@ -36,16 +36,17 @@ import { ForbiddenError } from '@/lib/forbidden';
 import { useToast } from '@/lib/toast-context';
 import { SYSTEM_TENANT_ID } from '../../settings-shared';
 import { Choice, Field } from '../fields';
+import { KindChoice } from '../kind-choice';
 import { SplashPreview } from '../splash-preview';
 import { StateBadge } from '../state-badge';
 import { SPLASHES_HREF, splashState, useSplashWords, type Splash, type SplashSettings } from '../splash-shared';
 
 type Language = 'en' | 'ar';
-type Draft = Pick<Splash, 'kind' | 'reach' | 'role_ids' | 'place' | 'texts' | 'link' | 'starts_on' | 'ends_on'>;
+type Draft = Pick<Splash, 'kind' | 'notice_for' | 'reason' | 'reach' | 'role_ids' | 'place' | 'texts' | 'link' | 'starts_on' | 'ends_on'>;
 type Asking = 'publish' | 'end' | 'delete' | null;
 
 const LIMITS: Record<keyof SplashTexts, number> = { heading: 60, body: 240, button: 30, alt: 160 };
-const FIELDS = ['kind', 'reach', 'role_ids', 'place', 'texts', 'link', 'starts_on', 'ends_on'] as const;
+const FIELDS = ['kind', 'notice_for', 'reason', 'reach', 'role_ids', 'place', 'texts', 'link', 'starts_on', 'ends_on'] as const;
 
 export default function SplashScreenPage() {
   const id = Number(useParams<{ id: string }>().id);
@@ -228,18 +229,25 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
       nextMonthLabel={t('splashes.day.next', 'Next month')}
     />
   );
-  const preview = (startOn: 'computer' | 'phone') => (
-    <SplashPreview
-      startOn={startOn}
-      language={language}
-      dark={isDark}
-      texts={now.texts}
-      from={operator ? productName : siteName}
-      link={now.link}
-      pictureUrl={now.picture_url}
-    />
-  );
   const who = say.who(now, settings.roles);
+  const reaches = operator ? say.reaches(now.kind, settings.hidden_in) : null;
+  const preview = (startOn: 'computer' | 'phone') => (
+    <div className="grid gap-3">
+      <SplashPreview
+        startOn={startOn}
+        language={language}
+        dark={isDark}
+        texts={now.texts}
+        from={operator ? productName : siteName}
+        link={now.link}
+        pictureUrl={now.picture_url}
+      />
+      <div className="grid gap-1 text-sm" data-testid="splash-seen-by">
+        <p>{t('splashes.seenBy', 'Seen by: {who}.', { who })}</p>
+        {reaches !== null && <p className="text-muted-foreground">{reaches}</p>}
+      </div>
+    </div>
+  );
 
   return (
     <div className="@container/page space-y-6 pb-16">
@@ -300,6 +308,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
 
       <div className="grid items-start gap-8 @min-[44rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className="@container grid min-w-0 gap-5">
+          {operator && <KindChoice splash={now} wrong={wrong} disabled={ended} onChange={update} />}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="grid gap-1.5">
               <span className="text-sm font-medium">{t('splashes.writeIn', 'Write in')}</span>
@@ -428,19 +437,6 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
                 ['last', t('splashes.place.last', 'This one last')],
               ]}
             />
-            {operator && (
-              <Choice
-                id="splash-kind"
-                label={t('splashes.kind', 'What it is')}
-                value={now.kind}
-                disabled={ended}
-                onChange={(kind) => update({ kind })}
-                options={[
-                  ['news', t('splashes.kind.news', 'News: workspaces may turn it off')],
-                  ['service', t('splashes.kind.serviceLong', 'Need to know: always shown')],
-                ]}
-              />
-            )}
           </div>
           {now.reach === 'roles' && (
             <fieldset className="grid gap-1 rounded-card border border-border bg-card p-4" aria-describedby={wrong.role_ids ? 'splash-roles-error' : undefined}>
@@ -505,7 +501,12 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
         onOpenChange={(open) => setAsking(open ? 'publish' : null)}
         variant="default"
         title={t('splashes.publishAsk', 'Publish this splash screen?')}
-        description={t('splashes.publishWhat', 'Seen by: {who}. Each person sees it at their next sign-in, until they dismiss it. You can end it at any time.', { who })}
+        description={[
+          t('splashes.publishWhat', 'Seen by: {who}. Each person sees it at their next sign-in, until they dismiss it. You can end it at any time.', { who }),
+          reaches,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         confirmLabel={t('splashes.publish', 'Publish')}
         cancelLabel={t('splashes.cancel', 'Cancel')}
         onConfirm={() => act('publish')}
