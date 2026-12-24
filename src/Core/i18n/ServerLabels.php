@@ -35,8 +35,15 @@ namespace Whity\Core\i18n;
  */
 final class ServerLabels
 {
-    public function __construct(private readonly LanguageRegistry $languages)
+    /** @param string|null $language Always this language; null for the caller's. */
+    public function __construct(private readonly LanguageRegistry $languages, private readonly ?string $language = null)
     {
+    }
+
+    /** The same words in one language, whoever is asking: what a paper in that language says. */
+    public function in(string $language): self
+    {
+        return new self($this->languages, $language);
     }
 
     /**
@@ -45,6 +52,10 @@ final class ServerLabels
      */
     public function languageCode(): string
     {
+        if ($this->language !== null) {
+            return $this->language;
+        }
+
         try {
             $code = $this->languages->getCurrentLanguageCode();
         } catch (\Throwable) {
@@ -66,7 +77,7 @@ final class ServerLabels
     public function label(string $domain, string $key, string $english): string
     {
         try {
-            $translated = ($this->languages->getTranslator($domain))($key);
+            $translated = ($this->languages->getTranslator($domain, $this->language))($key);
         } catch (\Throwable) {
             // A label is not worth failing a list endpoint over, and a registry
             // that cannot boot has already been reported once per worker by
