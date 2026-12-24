@@ -19,7 +19,7 @@ const WORDS = {
 
 async function showRoute(page: Page, language: 'en' | 'ar'): Promise<void> {
   const L = (en: string, ar: string) => (language === 'ar' ? ar : en);
-  const me = ((await (await page.request.get('/api/v1/me')).json()) as { data: { id: number } }).data.id;
+  const me = ((await (await page.request.get('/api/v1/me')).json()) as { user: { id: number } }).user.id;
   const name = L('Awss Haddad', 'أوس حداد');
   const final = L('Final decision', 'القرار النهائي');
   const first = L('First review', 'المراجعة الأولى');
