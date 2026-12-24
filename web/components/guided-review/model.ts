@@ -114,6 +114,14 @@ export function lastWritten(route: GuidedRoute, came: TrailEvent): TrailEvent {
   );
 }
 
+/** Somebody else holding the same stage was first: what they did, which closed the reader's own item. */
+export function firstByOther(route: GuidedRoute, viewerId: number | null): TrailEvent | null {
+  if (route.my_item != null) return null;
+  const mine = route.recipients.findLast((item) => item.profile_id === viewerId && item.role !== 'author');
+  const event = route.trail.find((one) => one.id === mine?.closed_by_event_id);
+  return event === undefined || event.actor_profile_id === null || event.actor_profile_id === viewerId ? null : event;
+}
+
 /** What was last asked of the applicant, for the page that shows the changes. */
 export function lastSentBack(route: GuidedRoute): TrailEvent | null {
   return route.trail.findLast((event) => event.action === 'sent_back' && event.note !== null) ?? null;
