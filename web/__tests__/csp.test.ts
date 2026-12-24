@@ -29,7 +29,7 @@ test('plugins, forms and the page base are held to this origin', () => {
   expect(directive(policy, 'form-action')).toEqual(["'self'"]);
   expect(directive(policy, 'frame-ancestors')).toEqual(["'none'"]);
   // TM-12: a plugin frame that navigates elsewhere is reported.
-  expect(directive(policy, 'frame-src')).toEqual(["'self'", 'https://challenges.cloudflare.com']);
+  expect(directive(policy, 'frame-src')).toEqual(["'self'", 'blob:', 'https://challenges.cloudflare.com']);
   expect(directive(policy, 'report-uri')).toEqual([CSP_REPORT_PATH]);
 });
 

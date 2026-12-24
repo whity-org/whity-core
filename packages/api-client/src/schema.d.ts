@@ -44493,7 +44493,7 @@ export interface components {
                     can_send_back: boolean;
                     /** @description Who sent it, while they belong to the workspace. The name is in `people`. */
                     author_profile_id?: number | null;
-                    /** @description On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`). */
+                    /** @description On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`). */
                     form?: {
                         [key: string]: unknown;
                     } | null;

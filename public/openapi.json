@@ -243383,7 +243383,7 @@
                                         "type": "object",
                                         "nullable": true,
                                         "additionalProperties": true,
-                                        "description": "On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`)."
+                                        "description": "On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`)."
                                     }
                                 },
                                 "required": [

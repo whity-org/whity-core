@@ -500,6 +500,14 @@
       "since": "0.1.0"
     },
     {
+      "path": "/admin/reviews",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.41"
+    },
+    {
       "path": "/admin/roles",
       "kind": "page",
       "area": "protected",

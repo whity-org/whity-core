@@ -1,0 +1,101 @@
+import { test, expect, type Page } from '@playwright/test';
+import { showApplication } from './support/easy-review';
+import { PICTURES, picture } from './support/pictures';
+
+/** WHIT-1858: an application read section by section on the easy review pages. */
+
+const main = (page: Page) => page.locator('main').first();
+const speak = (page: Page, language: 'en' | 'ar') => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+const link = (page: Page, name: string) => main(page).getByRole('link', { name, exact: true });
+const title = (page: Page) => main(page).getByRole('heading', { level: 1 });
+
+const WORDS = {
+  en: { question: 'See the question', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back' },
+  ar: { question: 'اعرض السؤال', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل' },
+} as const;
+
+test.describe('Easy review', () => {
+  test('from the list, through every section, to today’s page and back', async ({ page }) => {
+    const words = WORDS.en;
+    await showApplication(page, 'en', 'returned');
+    await page.goto('/admin/reviews');
+    await expect(title(page)).toHaveText('6 applications wait for you');
+    await link(page, words.question).click();
+
+    await expect(title(page)).toHaveText(words.about);
+    await expect(main(page)).toContainText('Returned by Awss Haddad:');
+    await expect(main(page).locator('[data-slot="review-line"] [aria-current="step"]:visible')).toContainText('Ibrahim Mansour (you)');
+    await link(page, words.next).click();
+    await expect(title(page)).toHaveText('The people taking part');
+    await link(page, words.next).click();
+    await expect(title(page)).toHaveText(words.files);
+    await main(page).getByRole('button', { name: words.open }).click();
+    await expect(main(page).getByRole('img', { name: 'Room.png' })).toBeVisible();
+    await page.goBack();
+    await expect(title(page)).toHaveText('The people taking part');
+
+    await link(page, words.all).click();
+    await expect(main(page).getByRole('button', { name: 'Send back for changes' })).toBeVisible();
+    await link(page, words.easy).click();
+    await expect(title(page)).toHaveText(words.about);
+  });
+
+  for (const width of [320, 390]) test.describe(`on a ${width}px phone`, () => {
+    test.use({ viewport: { width, height: 780 }, hasTouch: true, isMobile: true });
+    test('fits, with text and buttons large enough', async ({ page }) => {
+      await showApplication(page, 'en', 'changed');
+      for (const address of ['/admin/reviews', '/admin/routes/form_submission/14', '/admin/routes/form_submission/14?at=read.1', '/admin/routes/form_submission/14?at=read.3']) {
+        await page.goto(address);
+        await expect(title(page)).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+        const small = await main(page).locator('[data-easy-sizes]').evaluate((root) =>
+          [...root.querySelectorAll('a, button, summary')]
+            .filter((one) => one.getBoundingClientRect().height > 0 && one.getBoundingClientRect().height < 48)
+            .map((one) => one.textContent),
+        );
+        expect(small).toEqual([]);
+        expect(await main(page).locator('[data-easy-sizes] p').first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize))).toBeGreaterThanOrEqual(18);
+      }
+    });
+  });
+});
+
+test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
+  test.skip(!PICTURES, 'taken only when the workflow is started with pictures on');
+  test.afterEach(async ({ page }) => {
+    await speak(page, 'en');
+  });
+
+  for (const language of ['en', 'ar'] as const) for (const [device, theme, use] of [
+    ['phone', 'light', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
+    ['phone', 'dark', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
+    ['computer', 'light', { viewport: { width: 1280, height: 900 } }],
+    ['computer', 'dark', { viewport: { width: 1280, height: 900 } }],
+  ] as const) test.describe(`${device} ${theme}`, () => {
+    test.use({ ...use, colorScheme: theme, deviceScaleFactor: 2 });
+    test(language, async ({ page }, testInfo) => {
+      const words = WORDS[language];
+      const shot = (name: string) => picture(page, testInfo, `review-${device}-${theme}-${language}-${name}`);
+      await speak(page, language);
+      await showApplication(page, language, 'returned');
+      await page.goto('/admin/reviews');
+      await expect(link(page, words.question)).toBeVisible();
+      await shot('1-list');
+      await link(page, words.question).click();
+      await expect(title(page)).toHaveText(words.about);
+      await shot('2-returned');
+      if (device === 'phone') {
+        await main(page).locator('summary').click();
+        await shot('3-line-open');
+      }
+      await page.goto('/admin/routes/form_submission/14?at=read.3');
+      await expect(title(page)).toHaveText(words.files);
+      await shot('4-files');
+      await page.unrouteAll();
+      await showApplication(page, language, 'changed');
+      await page.goto('/admin/routes/form_submission/14');
+      await expect(title(page)).toHaveText(words.changed);
+      await shot('5-changed');
+    });
+  });
+});

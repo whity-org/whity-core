@@ -15,6 +15,8 @@
  */
 
 import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
@@ -36,6 +38,8 @@ import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
+import { GuidedReview } from '@/components/guided-review/guided-review';
+import { guidedRoute, type GuidedForm, type GuidedView } from '@/components/guided-review/model';
 
 type Localized = Record<string, string> | string | null | undefined;
 
@@ -129,6 +133,8 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   const preferArabic = dir === 'rtl';
   const { dateTime } = useDateDisplay();
   const viewerProfileId = user?.id ?? null;
+  const whole = useSearchParams().get('whole') === '1';
+  const pathname = usePathname() ?? '';
 
   const [view, setView] = useState<SubjectView | null>(null);
   const [failed, setFailed] = useState<'missing' | 'error' | null>(null);
@@ -186,6 +192,22 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
     return <p className="text-sm text-muted-foreground">{t('subject.loading', 'Loading…')}</p>;
   }
 
+  // WHIT-1858: where an administrator turned easy review on, its pages come
+  // first for the people of that route. `whole=1` is this page, as it always was.
+  const easy = view as unknown as GuidedView;
+  const easyRoute = guidedRoute(easy, viewerProfileId);
+  if (easyRoute !== null && !whole) {
+    return (
+      <GuidedReview
+        view={easy as GuidedView & { subject: { form: GuidedForm } }}
+        route={easyRoute}
+        viewerId={viewerProfileId}
+        version={version}
+        onChanged={() => setVersion((current) => current + 1)}
+      />
+    );
+  }
+
   const form = view.subject.form ?? null;
   const answers = form === null || Array.isArray(form.data) ? {} : form.data;
   const fieldByKey = new Map((form?.fields ?? []).map((field) => [field.field_key, field]));
@@ -195,6 +217,11 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
 
   return (
     <div className="space-y-6">
+      {easyRoute !== null && (
+        <Button asChild variant="outline">
+          <Link href={pathname}>{t('easyReview.toEasy', 'Back to the easy pages')}</Link>
+        </Button>
+      )}
       <PageHeader
         title={view.subject.title ?? t('subject.untitled', 'Request')}
         description={
