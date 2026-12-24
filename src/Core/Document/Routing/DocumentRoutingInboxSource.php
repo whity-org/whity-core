@@ -116,6 +116,11 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         $dealtWith = array_filter($rows, self::isDealtWith(...));
         $routeIds = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['route_id'], $dealtWith)));
         $now = $routeIds === [] ? [] : $this->recipients->whereabouts()->now($tenantId, $routeIds);
+        // WHIT-1856: what they still have, and the sender changed since it came.
+        $waiting = array_filter($rows, static fn (array $row): bool => $row['closed_by_event_id'] === null);
+        $changed = $waiting === []
+            ? []
+            : $this->recipients->whereabouts()->changedAt($tenantId, array_values(array_unique(array_map(static fn (array $row): int => (int) $row['route_id'], $waiting))));
         $takeable = $routeIds === [] ? [] : $this->recipients->whereabouts()->takeable($tenantId, $profileId, $routeIds);
 
         $for = [];
@@ -132,6 +137,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
                 // They passed it on themselves, rather than a colleague settling it.
                 'sent_on' => $dealt && $row['closed_by_action'] === RouteAction::FORWARDED && $row['closed_by_profile'] === $profileId,
                 'can_take_back' => $dealt && ($takeable[$routeId] ?? null) === (int) $row['closed_by_event_id'],
+                'changed_at' => $row['closed_by_event_id'] === null ? ($changed[$routeId] ?? null) : null,
             ]);
         }
 
@@ -173,7 +179,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
      * @param array<string, mixed> $row A row from {@see RouteRecipientRepository::listForProfile()}.
      * @param array{profile_id: int, name: string}|null $for Merge map A2: the
      *        person who is away, when the reader decides this item for them.
-     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool} $after
+     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string} $after
      */
     private static function toItem(array $row, bool $showReviewers, ?array $for, array $after): InboxItem
     {

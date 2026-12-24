@@ -17,6 +17,7 @@ use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
+use Database\Migrations\AddRouteChangedAndReturnAsked;
 use Database\Migrations\AddRouteTakenBack;
 
 /**
@@ -367,6 +368,8 @@ final class RouteTakeBackRealEngineTest extends TestCase
         $pdo = $this->flow->pdo;
         $db = Database::withFactory(static fn () => $pdo);
         $db->forceConnect();
+        // The later one first, as a rollback does.
+        AddRouteChangedAndReturnAsked::down($db);
         AddRouteTakenBack::up($db);
         AddRouteTakenBack::down($db);
         [, $route] = $this->flow->send();

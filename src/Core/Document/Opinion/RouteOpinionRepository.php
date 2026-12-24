@@ -310,6 +310,32 @@ final class RouteOpinionRepository
     }
 
     /**
+     * The addresses invited to a role that nobody has accepted yet (WHIT-1856).
+     *
+     * @return list<string>
+     */
+    public function invitedToRole(int $tenantId, int $roleId, string $now): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT email FROM invitations
+              WHERE tenant_id = :tenant_id AND role_id = :role_id AND status = 'pending' AND expires_at > :now
+              ORDER BY email ASC"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':role_id' => $roleId, ':now' => $now]);
+
+        return array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    public function roleName(int $tenantId, int $roleId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT name FROM roles WHERE id = :id AND (tenant_id = :tenant_id OR tenant_id IS NULL OR tenant_id = 0)');
+        $stmt->execute([':id' => $roleId, ':tenant_id' => $tenantId]);
+        $name = $stmt->fetchColumn();
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : null;
+    }
+
+    /**
      * Display names of this workspace's people, past members included.
      *
      * @param list<int> $ids

@@ -249,6 +249,13 @@ final class NotificationDispatcher
             'data'     => $data,
         ]);
 
+        if ($channel === EmailGate::CHANNEL && isset($data['subjectAr'], $data['bodyAr'])
+            && $rendered->subject === (string) ($options['subject'] ?? '') && $rendered->body === (string) ($options['body'] ?? '')) {
+            // WHIT-1856: no template of the workspace's own replaced the words, so
+            // an email in Arabic says the notice's Arabic ones.
+            $data['_own_words'] = true;
+        }
+
         $this->queue->dispatch(
             SendNotificationDeliveryJob::NAME,
             [

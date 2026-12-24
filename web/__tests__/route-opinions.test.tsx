@@ -162,6 +162,22 @@ describe('everybody else', () => {
   });
 });
 
+// WHIT-1856
+describe('when nobody can be asked', () => {
+  const nobody = (reason: string, more = {}) => ({ reason, role: 'Reviewer', invited: 0, invited_people: [], ...more });
+  it.each([
+    [nobody('no_holder'), /no one has the role “Reviewer” yet/],
+    [nobody('left_out'), /Only you, the person who applied/],
+    [nobody('all_asked'), /Everybody who can be asked has been asked/],
+    [nobody('invited', { invited: 2 }), /haven’t accepted: 2\./],
+    [nobody('invited', { invited: 1, invited_people: ['dana@example.test'] }), /Invited: dana@example\.test\./],
+  ])('says why: %j', async (why, words) => {
+    current = page({ reviewers: [], nobody: why });
+    render(<Panel />);
+    expect(await screen.findByText(words)).toBeInTheDocument();
+  });
+});
+
 describe('the person who was asked', () => {
   const mine = (overrides: Partial<MyOpinion> = {}): MyOpinion =>
     ({

@@ -70042,7 +70042,9 @@
                                                         "signed",
                                                         "stamped",
                                                         "declined",
-                                                        "taken_back"
+                                                        "taken_back",
+                                                        "changed",
+                                                        "return_asked"
                                                     ]
                                                 },
                                                 "stage_on": {
@@ -203316,9 +203318,11 @@
                             "sent_back",
                             "resubmitted",
                             "declined",
-                            "taken_back"
+                            "taken_back",
+                            "changed",
+                            "return_asked"
                         ],
-                        "description": "What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason) or `taken_back` (what you forwarded, while nobody in the next stage has acted). Signing has its own endpoint."
+                        "description": "What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason), `taken_back` (what you forwarded, while nobody in the next stage has acted), `changed` (your own note and values on what you forwarded, for as long as you can take it back: send all of them as they should be) or `return_asked` (asking the people who have it now to return it). Signing has its own endpoint."
                     },
                     "note": {
                         "type": "string",
@@ -206581,7 +206585,9 @@
                             "signed",
                             "stamped",
                             "declined",
-                            "taken_back"
+                            "taken_back",
+                            "changed",
+                            "return_asked"
                         ]
                     },
                     "from_ou_id": {
@@ -242708,6 +242714,44 @@
                             "note": {
                                 "type": "string",
                                 "description": "The kept notes joined, to start the note to the applicant from."
+                            },
+                            "nobody": {
+                                "type": "object",
+                                "properties": {
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "no_holder",
+                                            "invited",
+                                            "left_out",
+                                            "all_asked"
+                                        ]
+                                    },
+                                    "role": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "The role the stage asks."
+                                    },
+                                    "invited": {
+                                        "type": "integer",
+                                        "description": "How many people were invited to the role and have not accepted."
+                                    },
+                                    "invited_people": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "description": "Their addresses, for a caller who may read invitations."
+                                    }
+                                },
+                                "required": [
+                                    "reason",
+                                    "role",
+                                    "invited",
+                                    "invited_people"
+                                ],
+                                "nullable": true,
+                                "description": "Why nobody can be asked, when the caller would ask."
                             }
                         },
                         "required": [
@@ -242716,7 +242760,8 @@
                             "reviewers",
                             "opinions",
                             "undecided",
-                            "note"
+                            "note",
+                            "nobody"
                         ]
                     }
                 },
@@ -243326,13 +243371,97 @@
                                 ],
                                 "nullable": true,
                                 "description": "What the caller passed on last here, and whether they can still take it back. Null when there is nothing of theirs to take back."
+                            },
+                            "sent": {
+                                "type": "object",
+                                "properties": {
+                                    "step_id": {
+                                        "type": "integer"
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "values": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                            "type": "string"
+                                        },
+                                        "description": "What the caller filled in, by key."
+                                    },
+                                    "changed_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "can_change": {
+                                        "type": "boolean",
+                                        "description": "Whether `changed` is open to them now. False after they took it back, when this fills in what they send again."
+                                    }
+                                },
+                                "required": [
+                                    "step_id",
+                                    "note",
+                                    "values",
+                                    "changed_at",
+                                    "can_change"
+                                ],
+                                "nullable": true,
+                                "description": "The caller\u2019s own part of what they passed on, as it stands."
+                            },
+                            "changed": {
+                                "type": "object",
+                                "properties": {
+                                    "by": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "at": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "by",
+                                    "at"
+                                ],
+                                "nullable": true,
+                                "description": "When the sender last changed what the people who have it now were sent."
+                            },
+                            "return_asked": {
+                                "type": "object",
+                                "properties": {
+                                    "by": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "at": {
+                                        "type": "string"
+                                    },
+                                    "mine": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "by",
+                                    "at",
+                                    "mine"
+                                ],
+                                "nullable": true,
+                                "description": "Who asked the people who have it now to return it."
+                            },
+                            "can_ask_return": {
+                                "type": "boolean",
+                                "description": "Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet."
                             }
                         },
                         "required": [
                             "next",
                             "return_to",
                             "now",
-                            "take_back"
+                            "take_back",
+                            "sent",
+                            "changed",
+                            "return_asked",
+                            "can_ask_return"
                         ]
                     }
                 },
