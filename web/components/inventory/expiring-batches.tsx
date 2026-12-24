@@ -45,7 +45,7 @@ export function ExpiringBatches({ places, windowDays }: { places: InventoryLocat
       ),
     },
     {
-      id: 'code',
+      id: 'code', phone: 'second',
       header: t('inventory.lots.code', 'Batch'),
       cell: (row) => (
         <bdi dir="ltr" className="font-mono">
@@ -65,7 +65,7 @@ export function ExpiringBatches({ places, windowDays }: { places: InventoryLocat
       ),
     },
     {
-      id: 'where',
+      id: 'where', phoneHide: (row) => row.places.length === 0,
       header: t('inventory.lots.where', 'Where'),
       cell: (row) => (
         <span className="text-muted-foreground">
@@ -74,7 +74,7 @@ export function ExpiringBatches({ places, windowDays }: { places: InventoryLocat
       ),
     },
     {
-      id: 'on_hand',
+      id: 'on_hand', phone: 'second-end',
       header: t('inventory.column.total', 'All places'),
       className: 'text-end',
       cell: (row) => (

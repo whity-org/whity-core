@@ -1000,8 +1000,9 @@ export function DataTable<TData>({
             `aria-busy` is the standard signal for it and is additive, so no
             existing selector changes. Prefer waiting on a terminal state
             (a row, or the empty state's own text) over waiting on the table. */}
-        <Table aria-label={ariaLabel} aria-busy="true">
-          <TableHeader>
+        {/* On a phone the bars stand as the cards do: a name with a line under it. */}
+        <Table aria-label={ariaLabel} aria-busy="true" className={cn(stack && "max-sm:block")}>
+          <TableHeader className={cn(stack && "max-sm:hidden")}>
             <TableRow>
               {columns.map((column, index) => (
                 <TableHead key={column.id ?? column.accessorKey ?? index}>
@@ -1011,11 +1012,11 @@ export function DataTable<TData>({
               {rowActions && <TableHead>{rowActionsLabel}</TableHead>}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className={cn(stack && "max-sm:block")}>
             {Array.from({ length: 5 }).map((_, rowIndex) => (
-              <TableRow key={rowIndex}>
+              <TableRow key={rowIndex} className={cn(stack && "max-sm:block max-sm:h-auto max-sm:py-2")}>
                 {Array.from({ length: visibleCount }).map((__, colIndex) => (
-                  <TableCell key={colIndex}>
+                  <TableCell key={colIndex} className={cn(stack && (colIndex < 2 ? "max-sm:block max-sm:h-auto max-sm:py-2" : "max-sm:hidden"))}>
                     <Skeleton className="h-4 w-3/4" />
                   </TableCell>
                 ))}
@@ -1713,7 +1714,7 @@ const LABELLED = new Set<PhoneCellRole>(["line", "top-end", "second", "second-en
 
 const PHONE_CELL: Record<PhoneCellRole, string> = {
   select: "max-sm:order-1 max-sm:h-auto max-sm:p-0 max-sm:pt-0.5",
-  title: `${PAGE_SIDE} max-sm:order-2 max-sm:h-auto max-sm:min-w-20 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium`,
+  title: `${PAGE_SIDE} max-sm:order-2 max-sm:h-auto max-sm:min-w-20 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] max-sm:font-medium`,
   actions: "max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:p-0",
   "top-end": `max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:min-w-min max-sm:max-w-[60%] max-sm:p-0 max-sm:text-end max-sm:whitespace-normal ${QUIET_LABEL}`,
   second: `${PAGE_SIDE} max-sm:order-6 max-sm:h-auto max-sm:min-w-[35%] max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:pt-1 max-sm:whitespace-normal max-sm:break-words ${QUIET_LABEL}`,

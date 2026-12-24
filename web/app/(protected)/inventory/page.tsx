@@ -189,7 +189,7 @@ export default function InventoryPage() {
         <Icon name="package" size={16} />
       </span>
       <div className="min-w-0">
-        <UserText className="block truncate font-medium">{itemName(row)}</UserText>
+        <UserText className="block truncate font-medium max-sm:whitespace-normal">{itemName(row)}</UserText>
         <div className="text-xs text-muted-foreground">
           <bdi dir="ltr" className="font-mono">
             {skuText(row)}
@@ -218,7 +218,7 @@ export default function InventoryPage() {
     { id: 'item', header: t('inventory.column.item', 'Item'), cell: nameCell },
     ...places.map(
       (place): DataTableColumn<InventoryItem> => ({
-        id: `place-${place.id}`,
+        id: `place-${place.id}`, phoneHide: (row) => !onHand.get(`${row.id}:${place.id}`) && rules.get(`${row.id}:${place.id}`)?.is_below !== true,
         header: nameIn(place.names, place.name, language),
         cell: (row) => {
           const value = onHand.get(`${row.id}:${place.id}`);
@@ -227,7 +227,7 @@ export default function InventoryPage() {
       })
     ),
     {
-      id: 'reorder',
+      id: 'reorder', phoneHide: (row) => itemRules(row).length === 0,
       header: t('inventory.column.reorderAt', 'Reorder at'),
       cell: (row) => {
         // The low place's level when one place is low (as on the card), else each level once.
@@ -243,7 +243,7 @@ export default function InventoryPage() {
       },
     },
     {
-      id: 'badge',
+      id: 'badge', phone: 'top-end', phoneHide: (row) => !itemRules(row).some((r) => r.is_below),
       header: '',
       cell: (row) => {
         const ruled = itemRules(row);
@@ -263,12 +263,12 @@ export default function InventoryPage() {
   const itemColumns: DataTableColumn<InventoryItem>[] = [
     { id: 'item', header: t('inventory.column.item', 'Item'), cell: nameCell },
     {
-      id: 'onHand',
+      id: 'onHand', phone: 'second', phoneHide: (row) => row.kind === 'service',
       header: t('inventory.column.onHand', 'In stock'),
       cell: (row) => (row.kind === 'service' ? <span className="text-muted-foreground">–</span> : quantityCell(Number(row.on_hand), row.base_unit.code)),
     },
     {
-      id: 'price',
+      id: 'price', phone: 'second-end', phoneHide: (row) => row.sale_price_minor == null || !row.currency,
       header: t('inventory.column.price', 'Selling price'),
       cell: (row) =>
         row.sale_price_minor != null && row.currency ? (
@@ -278,7 +278,7 @@ export default function InventoryPage() {
         ),
     },
     {
-      id: 'state',
+      id: 'state', phone: 'top-end', phoneHide: (row) => !row.archived,
       header: '',
       cell: (row) => (row.archived ? <Badge variant="secondary">{t('inventory.archived', 'Archived')}</Badge> : null),
     },
@@ -294,9 +294,9 @@ export default function InventoryPage() {
             <Icon name="store" size={16} />
           </span>
           <div className="min-w-0">
-            <UserText className="block truncate font-medium">{nameIn(row.names, row.name, language)}</UserText>
+            <UserText className="block truncate font-medium max-sm:whitespace-normal">{nameIn(row.names, row.name, language)}</UserText>
             {row.address !== '' && (
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="truncate text-xs max-sm:whitespace-normal text-muted-foreground">
                 <UserText>{row.address}</UserText>
               </div>
             )}
@@ -305,7 +305,7 @@ export default function InventoryPage() {
       ),
     },
     {
-      id: 'code',
+      id: 'code', phone: 'top-end',
       header: t('inventory.column.code', 'Code'),
       cell: (row) => (
         <bdi dir="ltr" className="font-mono text-sm">
