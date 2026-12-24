@@ -5695,6 +5695,19 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\D
 ), $guidedReviewEmail, $documentRouter);
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
+// WHIT-1862: their own notes beside the answers, which nobody else can read.
+$reviewNotes = new \Whity\Core\Document\RouteTemplate\ReviewNotes(
+    $db->getPdo(),
+    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
+    $routeRepository,
+    $routeStepRepository,
+    $routeEdgeRepository,
+    $routeRecipientRepository,
+);
+$reviewNotes->subscribe($hookManager);
+$reviewNotesHandler = new \Whity\Api\ReviewNotesApiHandler($reviewNotes);
+$router->register('GET',  '/api/routes/{routeId:\d+}/notes',                    [$reviewNotesHandler, 'mine'], null);
+$router->register('PUT',  '/api/routes/{routeId:\d+}/notes',                    [$reviewNotesHandler, 'write'], null);
 // WHIT-1712: session-gated the same way: holding the step lets a person ask,
 // being asked lets a person answer, and everybody else gets a 404.
 $routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions, $roleChecker);

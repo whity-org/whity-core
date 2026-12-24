@@ -134,6 +134,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
+    if (path.endsWith('/notes')) return route.fulfill({ json: { data: route.request().method() === 'PUT' ? { ok: true } : { notes: { dates: NOTE[language] } } } });
     if (path.endsWith('/actions')) return route.fulfill({ json: { data: {} } });
     if (path.endsWith('/opinions')) return route.fulfill({ json: { data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [{ profile_id: 903, name: l('Ahmad Khalil', 'أحمد خليل') }], opinions: [] } } });
     if (/\/files\/\d+$/.test(path)) return route.fulfill({ contentType: 'image/png', body: Buffer.from(PIXELS, 'base64') });
@@ -179,6 +180,8 @@ export const SUMMARY = {
   en: 'The consent form and the way people are invited are clear. I suggest approving it.',
   ar: 'نموذج الموافقة وطريقة الدعوة واضحان. أقترح الموافقة.',
 };
+
+export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل إن كان يمكن البدء بعد الامتحانات.' };
 
 /** Two by two pixels, which a browser draws as a picture. */
 const PIXELS = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4//8/AwMDAAv+Af8xqR3rAAAAAElFTkSuQmCC';

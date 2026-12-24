@@ -430,6 +430,8 @@ final class TenantOwnedTables
         // WHIT-1712: opinions asked for at a route step, and their notes.
         'route_opinions'             => '465_create_route_opinions.php',
         'route_opinion_notes'        => '465_create_route_opinions.php',
+        // WHIT-1862: what a person writes beside the answers while they review.
+        'review_notes'               => '489_create_review_notes.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
         'saved_signatures'           => '232_add_route_signatures.php',

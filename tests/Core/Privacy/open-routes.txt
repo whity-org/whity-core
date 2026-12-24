@@ -386,6 +386,8 @@ POST /api/routes/{routeId:\d+}/actions
 GET /api/routes/{routeId:\d+}/files/{fileId:\d+}
 GET /api/routes/{routeId:\d+}/final-document
 POST /api/routes/{routeId:\d+}/final-document/retry
+GET /api/routes/{routeId:\d+}/notes
+PUT /api/routes/{routeId:\d+}/notes
 GET /api/routes/{routeId:\d+}/opinions
 POST /api/routes/{routeId:\d+}/opinions
 GET /api/routes/{routeId:\d+}/pass-on

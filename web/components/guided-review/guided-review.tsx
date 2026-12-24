@@ -22,6 +22,7 @@ import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { FileAnswer } from './file-answer';
 import { WhereLine } from './line';
+import { NoteBeside, useReviewNotes, type ReviewNotes } from './notes';
 import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
 import { answersOf, arrival, firstByOther, lastSentBack, lastWritten, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from './model';
 
@@ -75,6 +76,8 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const onward = decides
     ? { label: t('easyReview.toDecision', 'To the decision'), href: `${pathname}?${WHOLE_PAGE}` }
     : { label: t('easyReview.whatNow', 'What should happen now?'), href: page('choose') };
+  // Theirs alone, until they send them.
+  const notes = useReviewNotes(route.id, choosing);
   const returned = mine !== null && came?.action === 'returned' ? came : null;
   const passing = { view, route, pathname, page, nameOf, returned };
 
@@ -128,6 +131,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         section={sections[n - 1]}
         total={sections.length}
         previous={n > 1 ? page(`read.${n - 1}`) : mine === null || changed || summed ? pathname : REVIEWS_PATH}
+        notes={notes}
         note={
           n === 1 && mine !== null && came?.action === 'returned' && came.note ? (
             <EasyNote icon="undo">
@@ -172,7 +176,7 @@ interface Shared {
 }
 
 /** One of the form's own pages: each question with its answer. */
-function Section({ route, form, content, page, n, total, section, previous, note, last }: Shared & { n: number; total: number; section: ReturnType<typeof readingSections>[number]; previous: string; note: ReactNode; last: ReactNode }) {
+function Section({ route, form, content, page, n, total, section, previous, note, notes, last }: Shared & { notes: ReviewNotes; n: number; total: number; section: ReturnType<typeof readingSections>[number]; previous: string; note: ReactNode; last: ReactNode }) {
   const t = useTranslation('documents');
   const title = localizedText(section?.title ?? null, content.lang, 'en', '');
   const description = localizedText(section?.description ?? null, content.lang, 'en', '');
@@ -184,14 +188,16 @@ function Section({ route, form, content, page, n, total, section, previous, note
       above={total > 1 ? t('easyReview.section', 'Section {n} of {total}', { n, total }) : undefined}
     >
       {note}
+      {n === 1 && notes.notes !== null && <p>{t('easyReview.note.hint', 'Write a note beside any answer. Only you see it until you send it.')}</p>}
       <ContentDirection content={content} className="grid gap-4">
         {description !== '' && <p className="whitespace-pre-line">{description}</p>}
-        <dl className="grid gap-4">
+        <div className="grid gap-4">
           {(section?.fields ?? []).map((field) => {
             const files = field.field_type === 'file' ? form.files.filter((file) => file.field_key === field.field_key) : [];
-            return (
-              <div key={field.field_key} className="grid gap-1.5 rounded-card border border-border bg-card p-5 sm:p-6">
-                <dt className="text-sm font-medium">{localizedText(field.label, content.lang, 'en', field.field_key)}</dt>
+            const question = localizedText(field.label, content.lang, 'en', field.field_key);
+            const answer = (
+              <dl key={field.field_key} className="grid content-start gap-1.5 rounded-card border border-border bg-card p-5 sm:p-6">
+                <dt className="text-sm font-medium">{question}</dt>
                 <dd className="min-w-0 font-semibold break-words whitespace-pre-line">
                   {files.length > 0 ? (
                     <span className="grid gap-3 pt-1 font-normal whitespace-normal">
@@ -203,10 +209,18 @@ function Section({ route, form, content, page, n, total, section, previous, note
                     <AnswerText form={form} content={content} fieldKey={field.field_key} value={answers[field.field_key]} />
                   )}
                 </dd>
+              </dl>
+            );
+            return notes.notes === null ? (
+              answer
+            ) : (
+              <div key={field.field_key} className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-5">
+                {answer}
+                <NoteBeside field={field.field_key} question={question} state={notes} />
               </div>
             );
           })}
-        </dl>
+        </div>
       </ContentDirection>
       <EasyButtons>
         {n < total ? <EasyButton main label={t('easyReview.nextSection', 'Next section')} href={page(`read.${n + 1}`)} /> : last}

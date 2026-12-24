@@ -307,7 +307,7 @@ final class WorkspaceExportColumns
         'role_permissions' => 'id role_id permission_id created_at granted_by_plugin',
         'roles' => 'id name created_at description parent_id plugin_key private_set_by',
         'route_opinions' => 'id route_id step_id reviewer_profile_id requested_by message requested_at due_at reminded_at late_told_at answered_at subject_version '
-            . 'closed_at closed_reason closed_by used_event_id',
+            . 'closed_at closed_reason closed_by used_event_id overall',
         'route_signatures' => 'id document_id route_id event_id step_id subject_type subject_id subject_version content_hash signer_profile_id signer_name signer_email '
             . 'capacity on_behalf_of confirmed_by signed_at ip_address user_agent consent_version appearance appearance_hash record_hash seal seal_key_id '
             . 'kind stamp_id stamp_name stamp_legal_name',
