@@ -80,10 +80,13 @@ const sees = ['contacts:read', 'contacts:write', 'invoices:read', 'accounting:re
 async function openStatement(page: Page): Promise<void> {
   const part = page.getByTestId('contact-money');
   await expect(part.getByRole('tab').first()).toBeVisible();
-  const last = part.getByRole('tab').last();
-  const more = (await last.getAttribute('data-slot')) === 'tabs-more';
-  await last.click();
-  if (more) await page.getByRole('menuitem').last().click();
+  // The tabs are measured again when the person's permissions arrive, so More can come and go meanwhile.
+  await expect(async () => {
+    const last = part.getByRole('tab').last();
+    const more = (await last.getAttribute('data-slot')) === 'tabs-more';
+    await last.click({ timeout: 2_000 });
+    if (more) await page.getByRole('menuitem').last().click({ timeout: 2_000 });
+  }).toPass();
 }
 
 phonePages('Stock and customers', [
