@@ -299,6 +299,42 @@ final class InvitationsApiHandler
         return Response::json(['data' => $this->rowFor($id, $ctx['tenantId']) + $delivery], 200);
     }
 
+    /** Whether invitations are emailed at all here. */
+    public function canEmail(): bool
+    {
+        return $this->mailer !== null && $this->mailer->canSend();
+    }
+
+    /**
+     * Send one pending invitation again for somebody who may not manage
+     * invitations but may remind this one person (WHIT-1863). WHO THAT IS, AND
+     * WHICH INVITATION, IS THE CALLER'S TO CHECK. The same limits, link and email
+     * as {@see self::resend()}, and the answer says nothing about the invitation.
+     * Ask {@see self::canEmail()} first: the old link stops working either way.
+     */
+    public function remind(int $tenantId, int $actorId, int $invitationId): Response
+    {
+        $throttled = $this->throttle($tenantId, $actorId);
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+        $ttlDays = $this->ttlDays($tenantId);
+        $result = $this->service->resend($invitationId, $tenantId, $ttlDays);
+        if ($result === null) {
+            return Response::error('This invitation is no longer waiting.', 409);
+        }
+        $this->audit->record('tenant.invitation.resent', [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $actorId,
+            'target_type' => 'invitation',
+            'target_id' => $invitationId,
+        ]);
+
+        return $this->dispatchMail($result['email'], $tenantId, $result['token'], $ttlDays)['delivery'] === InvitationMailer::FAILED
+            ? Response::error('The email could not be sent. Tell an administrator.', 502)
+            : Response::json(['data' => ['ok' => true]]);
+    }
+
     /**
      * DELETE /api/v1/invitations/{id} — withdraw an outstanding invitation.
      *

@@ -5695,6 +5695,17 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\D
 ), $guidedReviewEmail, $documentRouter);
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
+// WHIT-1863: whom to ask for an opinion, the email they get, and an invited person's reminder.
+$guidedAskingHandler = new \Whity\Api\GuidedAskingApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedAsking(
+    $db->getPdo(),
+    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
+    $routeOpinions,
+    $routeRepository,
+    $routeStepRepository,
+    $routeEdgeRepository,
+), $invitationsHandler, $roleChecker);
+$router->register('GET',  '/api/routes/{routeId:\d+}/ask',                      [$guidedAskingHandler, 'page'], null);
+$router->register('POST', '/api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind', [$guidedAskingHandler, 'remind'], null);
 // WHIT-1862: their own notes beside the answers, which nobody else can read.
 $reviewNotes = new \Whity\Core\Document\RouteTemplate\ReviewNotes(
     $db->getPdo(),

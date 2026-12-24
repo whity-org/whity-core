@@ -134,6 +134,28 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
+    if (path.endsWith('/ask')) {
+      const days = Number(new URL(route.request().url()).searchParams.get('days') ?? 7);
+      const person = (profile_id: number, name: string, more = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, ...more });
+      return route.fulfill({
+        json: {
+          data: {
+            days,
+            default_days: 7,
+            due_at: ago(-days * DAY),
+            people: [person(903, l('Ahmad Khalil', 'أحمد خليل'), { reading: 2 }), person(904, l('Emad Nasser', 'عماد ناصر')), person(905, l('Rana Karam', 'رنا كرم'), { asked: true })],
+            invited: [{ id: 3, address: 'sa•••@example.edu', sent_at: ago(3 * DAY), can_remind: true }],
+            email: {
+              language,
+              subject: `${l('Your opinion is asked for: ', 'مطلوب رأيك: ')}${title}`,
+              body: l(`${names.me} asks for your opinion on “${title}” by 30 December 2026. Only the people handling it read your opinion, never the person who applied.`, `طلب ${names.me} رأيك في «${title}» قبل 30 كانون الأول 2026. لا يقرأ رأيك إلا من يتولى الطلب، ولا يصل إلى مقدّمه.`),
+              button: l('Read it and send your opinion', 'اقرأ وأرسل رأيك'),
+            },
+          },
+        },
+      });
+    }
+    if (path.endsWith('/remind')) return route.fulfill({ json: { data: { ok: true } } });
     if (path.endsWith('/notes')) return route.fulfill({ json: { data: route.request().method() === 'PUT' ? { ok: true } : { notes: { dates: NOTE[language] } } } });
     if (path.endsWith('/actions')) return route.fulfill({ json: { data: {} } });
     if (path.endsWith('/opinions')) return route.fulfill({ json: { data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [{ profile_id: 903, name: l('Ahmad Khalil', 'أحمد خليل') }], opinions: [] } } });
@@ -181,6 +203,7 @@ export const SUMMARY = {
   ar: 'نموذج الموافقة وطريقة الدعوة واضحان. أقترح الموافقة.',
 };
 
+export const QUESTION = { en: 'Is the way they invite people fair?', ar: 'هل طريقة دعوة المشاركين منصفة؟' };
 export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل إن كان يمكن البدء بعد الامتحانات.' };
 
 /** Two by two pixels, which a browser draws as a picture. */

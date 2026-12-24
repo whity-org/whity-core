@@ -5,19 +5,19 @@
  * the summary, the page that shows exactly what is sent, and the page after.
  * Nothing is sent before the last button.
  */
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import type { components } from '@whity/api-client';
-import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
 import { useChangedSince, useTakeBack, type RouteWhere } from '@/components/documents/route-where';
 import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText, WHOLE_PAGE } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
-import { REVIEWS_PATH, reviewHref, useGuidedReviews } from '@/lib/guided-reviews';
 import type { GuidedRoute, GuidedView, TrailEvent } from './model';
+import { EmailCard, Fact, Quoted, SentPage, useNames } from './parts';
 
 type PassOn = components['schemas']['GuidedReviewPassOnResponse']['data'];
 
@@ -32,19 +32,6 @@ interface Shared {
   nameOf: (id: number | null | undefined) => string;
   /** The return that brought it here, with its question. */
   returned: TrailEvent | null;
-}
-
-function useNames() {
-  const t = useTranslation('documents');
-  const comma = useFormattingLocale() === 'ar' ? '، ' : ', ';
-  return useCallback(
-    (people: { name: string }[], total: number) => {
-      const shown = people.slice(0, 3).map((one) => one.name || t('record.person.former', 'A former member'));
-      const names = shown.join(comma);
-      return total > shown.length ? t('where.andMore', '{names} and {count} more', { names, count: total - shown.length }) : names;
-    },
-    [t, comma],
-  );
 }
 
 function Question({ returned, nameOf }: Pick<Shared, 'returned' | 'nameOf'>) {
@@ -112,7 +99,7 @@ export function Choose({ view, route, pathname, page, nameOf, returned, where, o
                 icon: 'users' as const,
                 title: opinions.opinions.length > 0 ? t('easyReview.ask.again', 'Ask somebody else for an opinion') : t('easyReview.ask', 'Ask reviewers for their opinion'),
                 line: told(t('easyReview.ask.line', 'They read it and answer only you. It stays with you.'), t('easyReview.ask.told', 'Told: the reviewers you choose')),
-                href: whole,
+                href: page('ask'),
               }]
             : []),
           ...(canSendBack
@@ -246,26 +233,17 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
         </ul>
       )}
       {email !== null && emailed.length > 0 && (
-        <section className="grid gap-2">
-          <h2 className="font-semibold">{t('easyReview.check.email', 'The email to {who}', { who: names(emailed, emailed.length + total - people.length) })}</h2>
-          <EasyCard>
-            <div lang={email.language} dir={email.language === 'ar' ? 'rtl' : 'ltr'} data-slot="review-email" className="grid gap-4">
-              <p className="border-b border-border pb-3 text-sm break-words">
-                <bdi>{email.subject}</bdi>
-              </p>
-              <p className="font-semibold">{email.heading}</p>
-              <p className="break-words">
-                {email.before}
-                <strong className="font-semibold">
-                  <bdi>{email.title}</bdi>
-                </strong>
-                {email.after}
-              </p>
-              <blockquote dir="auto" className="border-s-4 border-input ps-4 break-words whitespace-pre-line">{text}</blockquote>
-              <p className="justify-self-start rounded-control border border-input px-4 py-2 font-medium">{email.button}</p>
-            </div>
-          </EasyCard>
-        </section>
+        <EmailCard to={names(emailed, emailed.length + total - people.length)} language={email.language} subject={email.subject} button={email.button}>
+          <p className="font-semibold">{email.heading}</p>
+          <p className="break-words">
+            {email.before}
+            <strong className="font-semibold">
+              <bdi>{email.title}</bdi>
+            </strong>
+            {email.after}
+          </p>
+          <Quoted>{text}</Quoted>
+        </EmailCard>
       )}
       {(email === null || emailed.length === 0) && total > 0 && (
         <EasyCard>
@@ -290,21 +268,11 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
   );
 }
 
-function Fact({ icon, children }: { icon: 'mail' | 'form' | 'user' | 'undo'; children: ReactNode }) {
-  return (
-    <li className="flex items-start gap-3.5">
-      <Icon name={icon} size={24} className="mt-0.5" />
-      <span className="min-w-0">{children}</span>
-    </li>
-  );
-}
-
 /** After it was sent: on to the next one, or take it back. */
 export function SentOn({ route, sent, onTakenBack }: { route: GuidedRoute; sent: Sent; onTakenBack: (back: boolean) => void }) {
   const t = useTranslation('documents');
   const takeBack = useTakeBack();
   const [busy, setBusy] = useState(false);
-  const next = useGuidedReviews().data?.find((one) => one.route_id !== route.id);
 
   async function run() {
     setBusy(true);
@@ -314,21 +282,9 @@ export function SentOn({ route, sent, onTakenBack }: { route: GuidedRoute; sent:
   }
 
   return (
-    <EasyPage
-      wide
-      title={t('where.sentTo', 'Sent to {who}', { who: sent.who })}
-      above={
-        <span aria-hidden="true" className="mb-2 grid size-16 place-items-center rounded-full bg-success-tint text-success-text">
-          <Icon name="check" size={32} />
-        </span>
-      }
-    >
-      <p>{t('easyReview.sent.line', 'Is something wrong? You can take it back until somebody there works on it.')}</p>
-      <EasyButtons>
-        {next ? <EasyButton main label={t('easyReview.sent.next', 'Next application')} href={reviewHref(next)} /> : <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />}
-        <EasyButton icon="undo" label={t('where.takeBack', 'Take it back')} loading={busy} disabled={busy} onClick={() => void run()} />
-      </EasyButtons>
-    </EasyPage>
+    <SentPage routeId={route.id} title={t('where.sentTo', 'Sent to {who}', { who: sent.who })} line={t('easyReview.sent.line', 'Is something wrong? You can take it back until somebody there works on it.')}>
+      <EasyButton icon="undo" label={t('where.takeBack', 'Take it back')} loading={busy} disabled={busy} onClick={() => void run()} />
+    </SentPage>
   );
 }
 

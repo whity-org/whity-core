@@ -12273,6 +12273,31 @@ final class CoreApiSchemas
                     'button' => self::str(),
                 ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
             ], ['people', 'total', 'decides', 'problem', 'email'])),
+            // WHIT-1863: whom to ask for an opinion, and the email they get.
+            'GuidedAskResponse' => self::dataEnvelope(self::object([
+                'days' => self::int(),
+                'default_days' => self::int() + ['description' => 'The stage\'s own number.'],
+                'due_at' => self::str() + ['description' => 'When an answer would be due, asked now (UTC).'],
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'name' => self::str(),
+                    'asked' => self::bool() + ['description' => 'Asked already, and has not answered.'],
+                    'reading' => self::int() + ['description' => 'Other applications they still have to give an opinion on.'],
+                    'emailed' => self::bool() + ['description' => 'False when the workspace or this person has emails off; they still find it in the app.'],
+                ], ['profile_id', 'name', 'asked', 'reading', 'emailed'])],
+                'invited' => ['type' => 'array', 'description' => 'Invited to the role this stage asks, and not joined yet.', 'items' => self::object([
+                    'id' => self::int(),
+                    'address' => self::str() + ['description' => 'Shortened for a caller who may not read invitations.'],
+                    'sent_at' => self::str() + ['description' => 'When they were last emailed (UTC).'],
+                    'can_remind' => self::bool() + ['description' => 'False for a day after an email.'],
+                ], ['id', 'address', 'sent_at', 'can_remind'])],
+                'email' => self::object([
+                    'language' => self::str(),
+                    'subject' => self::str(),
+                    'body' => self::str(),
+                    'button' => self::str(),
+                ], ['language', 'subject', 'body', 'button']) + ['nullable' => true, 'description' => 'The email that is sent; the caller\'s own words go under the body.'],
+            ], ['days', 'default_days', 'due_at', 'people', 'invited', 'email'])),
             // WHIT-1862: the caller's own notes beside the answers.
             'ReviewNotesResponse' => self::dataEnvelope(self::object([
                 'notes' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'By the question\'s key.'],
@@ -21390,6 +21415,42 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Who gets it, and what they are told', 'GuidedReviewPassOnResponse'),
                         404 => self::errorResponse('Not found, or nothing here to pass on'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/ask',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whom the caller can ask for an opinion, and the email they get',
+                    'description' => 'For whoever holds a stage of a route on the easy review pages that asks for opinions; everybody '
+                        . 'else gets a 404. Nothing is sent: `POST /api/v1/routes/{routeId}/opinions` asks.',
+                    'tags' => ['documents'],
+                    'parameters' => [
+                        self::queryParam('days', 'integer', 'Days to answer in, 1 to 90. The stage\'s own number when absent.', false),
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('Whom to ask, and what they are sent', 'GuidedAskResponse'),
+                        404 => self::errorResponse('Not found, or nobody here for the caller to ask'),
+                        422 => self::errorResponse('Not a number of days that can be given'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Email somebody who was invited to the role this stage asks their invitation again',
+                    'description' => 'For whoever may ask on this route. Once a day for each person; it replaces the link they had.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Sent', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not an invitation to the role this stage asks'),
+                        409 => self::errorResponse('Emailed today already, no longer waiting, or this workspace sends no emails'),
                     ] + self::authErrors(),
                 ],
             ],

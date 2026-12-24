@@ -21256,6 +21256,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the caller can ask for an opinion, and the email they get
+         * @description For whoever holds a stage of a route on the easy review pages that asks for opinions; everybody else gets a 404. Nothing is sent: `POST /api/v1/routes/{routeId}/opinions` asks.
+         */
+        get: operations["get_api_v1_routes_routeid_ask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/ask/invitations/{id}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email somebody who was invited to the role this stage asks their invitation again
+         * @description For whoever may ask on this route. Once a day for each person; it replaces the link they had.
+         */
+        post: operations["post_api_v1_routes_routeid_ask_invitations_id_remind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -35392,6 +35432,42 @@ export interface components {
         };
         GuestConversationResponse: {
             data: components["schemas"]["GuestConversation"];
+        };
+        GuidedAskResponse: {
+            data: {
+                days: number;
+                /** @description The stage's own number. */
+                default_days: number;
+                /** @description When an answer would be due, asked now (UTC). */
+                due_at: string;
+                people: {
+                    profile_id: number;
+                    name: string;
+                    /** @description Asked already, and has not answered. */
+                    asked: boolean;
+                    /** @description Other applications they still have to give an opinion on. */
+                    reading: number;
+                    /** @description False when the workspace or this person has emails off; they still find it in the app. */
+                    emailed: boolean;
+                }[];
+                /** @description Invited to the role this stage asks, and not joined yet. */
+                invited: {
+                    id: number;
+                    /** @description Shortened for a caller who may not read invitations. */
+                    address: string;
+                    /** @description When they were last emailed (UTC). */
+                    sent_at: string;
+                    /** @description False for a day after an email. */
+                    can_remind: boolean;
+                }[];
+                /** @description The email that is sent; the caller's own words go under the body. */
+                email: {
+                    language: string;
+                    subject: string;
+                    body: string;
+                    button: string;
+                } | null;
+            };
         };
         GuidedReviewItem: {
             route_id: number;
@@ -161803,6 +161879,162 @@ export interface operations {
             };
             /** @description The act is not available to the caller on this route */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_ask: {
+        parameters: {
+            query?: {
+                /** @description Days to answer in, 1 to 90. The stage's own number when absent. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whom to ask, and what they are sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedAskResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or nobody here for the caller to ask */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a number of days that can be given */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_ask_invitations_id_remind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not an invitation to the role this stage asks */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Emailed today already, no longer waiting, or this workspace sends no emails */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

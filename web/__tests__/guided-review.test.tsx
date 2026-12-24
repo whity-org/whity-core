@@ -165,7 +165,8 @@ beforeEach(() => {
   answers = {};
   mockFetch.mockReset();
   mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-    const path = Object.keys(answers).find((one) => url.includes(one));
+    // The longest that fits: `/ask/…/remind` is not `/ask`.
+    const path = Object.keys(answers).filter((one) => url.includes(one)).sort((a, b) => b.length - a.length)[0];
     return path ? answers[path](init) : json({}, 404);
   });
 });
@@ -307,7 +308,7 @@ describe('passing it on', () => {
     open('choose');
     render(element());
     expect(await screen.findByRole('link', { name: /Send it to Lina Head for the decision.*Told: Lina Head\. Not the applicant yet/ })).toHaveAttribute('href', `${BASE}?at=final`);
-    expect(screen.getByRole('link', { name: /Ask somebody else for an opinion/ })).toHaveAttribute('href', `${BASE}?whole=1`);
+    expect(screen.getByRole('link', { name: /Ask somebody else for an opinion/ })).toHaveAttribute('href', `${BASE}?at=ask`);
     expect(screen.getByRole('link', { name: /Send it back to the applicant.*Told: Huda Saleh/ })).toBeInTheDocument();
     expect(screen.getByText('1 opinion still needs you.')).toBeInTheDocument();
     expect(screen.getByText(/No answer yet from Reviewer 1\./)).toBeInTheDocument();
@@ -450,6 +451,130 @@ describe('passing it on', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();
     expect(screen.getByText('Fine to approve.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'I’ve read it' })).toHaveAttribute('href', `${BASE}?whole=1`);
+  });
+});
+
+describe('asking reviewers', () => {
+  const BASE = '/admin/routes/form_submission/14';
+  const email = { language: 'en', subject: 'Your opinion is asked for: Orbit study', body: 'Rana asks for your opinion on “Orbit study” by 28 December 2026.', button: 'Read it and send your opinion' };
+  const person = (profile_id: number, name: string, over: Record<string, unknown> = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, ...over });
+  const asks = (over: Record<string, unknown> = {}) => ({
+    data: { days: 7, default_days: 7, due_at: '2026-12-28 09:00:00', people: [person(30, 'Omar Sami'), person(31, 'Dana Nasser', { asked: true }), person(32, 'Emad Adel', { reading: 2 })], invited: [], email, ...over },
+  });
+  const opinion = (id: number, profile_id: number) => ({ id, status: 'waiting', can_cancel: true, reviewer: { profile_id, name: 'x' } });
+  const listed = (...some: unknown[]) => ({ data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [], opinions: some } });
+  const posted = (end: string) =>
+    mockFetch.mock.calls.filter(([url, init]) => String(url).endsWith(end) && (init as RequestInit | undefined)?.method === 'POST').map(([, init]) => ((init as RequestInit).body ? JSON.parse(String((init as RequestInit).body)) : null));
+  const element = (onChanged = jest.fn(), one = route({ state: 7 } as Partial<GuidedRoute>)) => <GuidedReview view={view(one)} route={one} viewerId={ME} version={0} onChanged={onChanged} />;
+  beforeEach(() => {
+    mockRouter.push.mockReset();
+    mockRouter.replace.mockReset();
+    mockSearch = 'at=ask';
+    answers['/ask'] = () => json(asks());
+    answers['/me/reviews'] = () => json({ data: [] });
+    answers['/routes/5/opinions'] = (init) => json(init?.method === 'POST' ? listed(opinion(3, 31), opinion(4, 30), opinion(5, 32)) : listed(opinion(3, 31)), init?.method === 'POST' ? 201 : 200);
+  });
+
+  /** Chooses two people and a question, and goes on to the page that checks it. */
+  async function toCheck(onChanged = jest.fn()) {
+    const user = userEvent.setup();
+    const shown = render(element(onChanged));
+    await user.click(await screen.findByRole('button', { name: 'Check before sending' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one person.');
+    expect(screen.getByRole('checkbox', { name: 'Emad Adel' })).toHaveAccessibleDescription('2 other applications to read');
+    await user.click(screen.getByRole('checkbox', { name: 'Omar Sami' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Emad Adel' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '7 days' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '3 days' }));
+    await user.type(screen.getByLabelText('What should they look at?'), 'The budget?');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`${BASE}?at=askcheck`);
+    answers['/ask'] = () => json(asks({ days: 3 }));
+    mockSearch = 'at=askcheck';
+    shown.rerender(element(onChanged));
+    return { user, shown };
+  }
+
+  it('shows whom, the email word for word, asks once, and can be taken back', async () => {
+    const onChanged = jest.fn();
+    const { user } = await toCheck(onChanged);
+    expect(await screen.findByRole('heading', { name: 'Ask Omar Sami, Emad Adel?' })).toBeInTheDocument();
+    expect(screen.getByText(email.body)).toBeInTheDocument();
+    expect(screen.getByText('The budget?')).toBeInTheDocument();
+    expect(screen.getByText('The applicant is told nothing.')).toBeInTheDocument();
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/ask?days=3'))).toBe(true);
+    expect(posted('/routes/5/opinions')).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Send to Omar Sami, Emad Adel' }));
+    expect(await screen.findByRole('heading', { name: 'Sent to Omar Sami, Emad Adel' })).toBeInTheDocument();
+    expect(posted('/routes/5/opinions')).toEqual([{ reviewers: [30, 32], days: 3, message: 'The budget?', seen: 7 }]);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+
+    answers['/cancel'] = () => json({ data: { ok: true } });
+    await user.click(screen.getByRole('button', { name: 'Take it back' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith(`${BASE}?at=choose`));
+    // Only the requests just made, not the one from before.
+    expect([posted('/route-opinions/3/cancel').length, posted('/route-opinions/4/cancel').length, posted('/route-opinions/5/cancel').length]).toEqual([0, 1, 1]);
+  });
+
+  it('shows what changed first when the application was changed after it was read', async () => {
+    const onChanged = jest.fn();
+    const { user } = await toCheck(onChanged);
+    answers['/routes/5/opinions'] = () => json({ error: 'Changed', changed_at: '2026-12-22T09:00:00Z' }, 409);
+    await user.click(await screen.findByRole('button', { name: 'Send to Omar Sami, Emad Adel' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/This was changed at .*Look at it first\./);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The budget?')).toBeInTheDocument();
+  });
+
+  it('can take one request back, and says when it was too late', async () => {
+    const user = userEvent.setup();
+    const onChanged = jest.fn();
+    render(element(onChanged));
+    answers['/cancel'] = () => json({ error: 'Dana has already answered.' }, 409);
+    await user.click(await screen.findByRole('button', { name: 'Take it back from Dana Nasser' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Dana has already answered.');
+    expect(onChanged).toHaveBeenCalled();
+    expect(screen.queryByRole('checkbox', { name: 'Dana Nasser' })).not.toBeInTheDocument();
+  });
+
+  it('can remind somebody invited, once a day', async () => {
+    const user = userEvent.setup();
+    answers['/ask'] = () => json(asks({ people: [], invited: [{ id: 9, address: 'da•••@example.test', sent_at: '2026-12-18 09:00:00', can_remind: true }, { id: 10, address: 'sa•••@example.test', sent_at: '2026-12-21 09:00:00', can_remind: false }] }));
+    answers['/invitations/9/remind'] = () => json({ error: 'This workspace can’t send emails right now.' }, 409);
+    render(element());
+    expect(await screen.findByText(/Nobody can be asked yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check before sending' })).not.toBeInTheDocument();
+    const remind = screen.getByRole('button', { name: 'Remind them' });
+    await user.click(remind);
+    expect(await screen.findByRole('alert')).toHaveTextContent('can’t send emails');
+    answers['/invitations/9/remind'] = () => json({ data: { ok: true } });
+    await user.click(remind);
+    await waitFor(() => expect(screen.getAllByText(/^Emailed today\./)).toHaveLength(2));
+    expect(posted('/routes/5/ask/invitations/9/remind')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Remind them' })).not.toBeInTheDocument();
+  });
+
+  it('asks whom again after a reload, and says when nobody is left', async () => {
+    mockSearch = 'at=askcheck';
+    const { unmount } = render(element());
+    expect(await screen.findByRole('heading', { name: 'Whose opinion do you want?' })).toBeInTheDocument();
+    unmount();
+    mockSearch = 'at=ask';
+    const { user } = await toCheck();
+    expect(user).toBeDefined();
+    await screen.findByRole('heading', { name: 'Ask Omar Sami, Emad Adel?' });
+  });
+
+  it('says when no email goes out', async () => {
+    answers['/ask'] = () => json(asks({ email: null, people: [person(30, 'Omar Sami', { emailed: false }), person(31, 'Dana Nasser', { asked: true }), person(32, 'Emad Adel', { reading: 2, emailed: false })] }));
+    const user = userEvent.setup();
+    const shown = render(element());
+    await user.click(await screen.findByRole('checkbox', { name: 'Omar Sami' }));
+    mockSearch = 'at=askcheck';
+    shown.rerender(element());
+    expect(await screen.findByText('No email goes to Omar Sami. It waits for them in Whity.')).toBeInTheDocument();
   });
 });
 

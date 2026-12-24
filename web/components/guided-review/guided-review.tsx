@@ -20,6 +20,7 @@ import type { Answer } from '@/components/forms/form-fields';
 import { EasyButton, EasyButtons, EasyLink, EasyNote, EasyPage, WHOLE_PAGE } from '@/components/easy/easy-parts';
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
+import { Ask, AskCheck, AskSent, NOTHING_ASKED, type AskedOf, type Asking } from './asking';
 import { FileAnswer } from './file-answer';
 import { WhereLine } from './line';
 import { NoteBeside, useReviewNotes, type ReviewNotes } from './notes';
@@ -43,6 +44,8 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   // Kept over the pages that ask for it and show it.
   const [summary, setSummary] = useState('');
   const [sent, setSent] = useState<Sent | null>(null);
+  const [asking, setAsking] = useState<Asking>(NOTHING_ASKED);
+  const [asked, setAsked] = useState<AskedOf | null>(null);
   const opinions = useRouteOpinions(route, viewerId, version);
   const where = useRouteWhere(route.id, version);
   const { form } = view.subject;
@@ -68,7 +71,8 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
     read ? 'read'
     : at === 'changed' && route.changes.changes.length > 0 ? 'changed'
     : at === 'check' && sent !== null ? 'sent'
-    : choosing && (at === 'choose' || at === 'final') ? at
+    : choosing && (at === 'choose' || at === 'final' || at === 'ask') ? at
+    : choosing && at === 'askcheck' ? (asked !== null ? 'asksent' : asking.people.length === 0 ? 'ask' : 'askcheck')
     // Opened again without the summary, such as after a reload: write it first.
     : choosing && at === 'check' ? (summary.trim() === '' ? 'final' : 'check')
     : first;
@@ -90,6 +94,52 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
     body = <Summary written={written} page={page} nameOf={nameOf} next={{ ...onward, label: t('easyReview.summary.done', 'I’ve read it') }} />;
   } else if (open === 'choose') {
     body = <Choose key="choose" {...passing} where={where.data} opinions={opinions.data} last={page(`read.${sections.length}`)} />;
+  } else if (open === 'ask') {
+    body = (
+      <Ask
+        key="ask"
+        route={route}
+        page={page}
+        version={version}
+        asking={asking}
+        opinions={opinions.data}
+        onAsking={(now) => {
+          setAsked(null);
+          setAsking(now);
+        }}
+        onChanged={onChanged}
+      />
+    );
+  } else if (open === 'askcheck') {
+    body = (
+      <AskCheck
+        key="askcheck"
+        route={route}
+        page={page}
+        version={version}
+        asking={asking}
+        onRefused={onChanged}
+        onSent={(done) => {
+          setAsked(done);
+          setAsking(NOTHING_ASKED);
+          onChanged();
+        }}
+      />
+    );
+  } else if (open === 'asksent' && asked !== null) {
+    body = (
+      <AskSent
+        key="asksent"
+        route={route}
+        page={page}
+        asked={asked}
+        onTakenBack={() => {
+          setAsked(null);
+          onChanged();
+          router.replace(page('choose'));
+        }}
+      />
+    );
   } else if (open === 'final') {
     body = <Final key="final" {...passing} where={where.data} summary={summary} onSummary={setSummary} />;
   } else if (open === 'check') {
