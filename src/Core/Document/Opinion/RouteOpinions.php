@@ -240,6 +240,7 @@ final class RouteOpinions
 
         return $this->notifier->requestEmail($tenantId, [
             'title' => $this->titleOf($tenantId, $route),
+            'title_ar' => $this->titleOf($tenantId, $route, true),
             'due_at' => $this->now()->modify("+{$days} days")->format('Y-m-d H:i:s'),
             'reviewer' => '',
             'requested_by' => $this->opinions->namesShown($tenantId, [$callerId])[$callerId] ?? '',
@@ -835,6 +836,7 @@ final class RouteOpinions
         $names = $this->opinions->names($tenantId, array_values(array_filter([$opinion['reviewer_profile_id'], $opinion['requested_by']])));
 
         $title = $this->titleOf($tenantId, $route);
+        $titleAr = $this->titleOf($tenantId, $route, true);
 
         $to = [$opinion['reviewer_profile_id']];
         if ($type === OpinionNotifier::ANSWERED || $type === OpinionNotifier::LATE) {
@@ -849,6 +851,7 @@ final class RouteOpinions
                 'subject_type' => (string) $route['subject_type'],
                 'subject_id' => (int) $route['subject_id'],
                 'title' => $title,
+                'title_ar' => $titleAr,
                 'due_at' => $opinion['due_at'],
                 'reviewer' => $names[$opinion['reviewer_profile_id']] ?? '',
                 'requested_by' => $names[(int) $opinion['requested_by']] ?? '',
@@ -863,12 +866,18 @@ final class RouteOpinions
      *
      * @param array<string, mixed> $route
      */
-    private function titleOf(int $tenantId, array $route): string
+    private function titleOf(int $tenantId, array $route, bool $arabic = false): string
     {
-        $study = $route['subject_type'] === FormSubmissionRouteSubject::TYPE
-            ? (new SubmissionNames($this->db))->of($tenantId, (int) $route['subject_id'])['title']
-            : null;
+        $study = null;
         $title = trim((string) $route['title']);
+        if ($route['subject_type'] === FormSubmissionRouteSubject::TYPE) {
+            $names = new SubmissionNames($this->db);
+            $id = (int) $route['subject_id'];
+            $study = $names->of($tenantId, $id)['title'];
+            if ($arabic) {
+                $title = SubmissionNames::inArabic($title, $names->forms($tenantId, [$id])[$id] ?? []);
+            }
+        }
 
         return $study === null || $title === '' ? ($study ?? $title) : "{$title}: {$study}";
     }

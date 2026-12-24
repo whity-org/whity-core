@@ -240,6 +240,9 @@ final class RoutesApiHandler
         if ($type === FormSubmissionRouteSubject::TYPE && $this->submissions !== null) {
             $subject['form'] = $this->submissions->contentForReviewer($tenantId, $subjectId);
         }
+        if ($provider instanceof FormSubmissionRouteSubject) {
+            $subject['names'] = (object) $provider->names($tenantId, $subjectId);
+        }
 
         $names = $this->names($tenantId, array_keys($people));
 

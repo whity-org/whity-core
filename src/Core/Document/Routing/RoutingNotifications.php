@@ -229,6 +229,7 @@ final class RoutingNotifications
             ? trim((string) $payload['title'])
             : null;
         $names = $this->namesOf($payload);
+        $titleAr = $this->titleInArabic($payload, $title);
         // Whoever it goes back to for changes is the person who sent it.
         $own = ($payload['action'] ?? null) === RouteAction::SENT_BACK;
 
@@ -284,7 +285,7 @@ final class RoutingNotifications
                     // second request, and nothing that is not already on the wire
                     // elsewhere. `satisfied_by` rides along so a template can vary
                     // on it without core shipping two of everything.
-                    'data' => self::arabic($type, $title, $names, $own) + [
+                    'data' => self::arabic($type, $titleAr, $names, $own) + [
                         'document_id' => $documentId,
                         'subject_type' => isset($payload['subject_type']) ? (string) $payload['subject_type'] : null,
                         'subject_id' => isset($payload['subject_id']) ? (int) $payload['subject_id'] : null,
@@ -323,7 +324,7 @@ final class RoutingNotifications
                 'channels' => $channels,
                 'subject' => $subject,
                 'body' => $body,
-                'data' => self::arabic($type, $title, $names, false) + [
+                'data' => self::arabic($type, $this->titleInArabic($payload, $title), $names, false) + [
                     'document_id' => isset($payload['document_id']) ? (int) $payload['document_id'] : null,
                     'subject_type' => (string) ($payload['subject_type'] ?? DocumentRouteSubject::TYPE),
                     'subject_id' => (int) ($payload['subject_id'] ?? 0),
@@ -343,6 +344,21 @@ final class RoutingNotifications
         return $this->submissions !== null && ($payload['subject_type'] ?? null) === FormSubmissionRouteSubject::TYPE
             ? $this->submissions->of((int) ($payload['tenant_id'] ?? 0), (int) ($payload['subject_id'] ?? 0))
             : ['title' => null, 'applicant' => null];
+    }
+
+    /**
+     * The form's Arabic name on a notice about a submission (WHIT-1869).
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function titleInArabic(array $payload, ?string $title): ?string
+    {
+        if ($title === null || $this->submissions === null || ($payload['subject_type'] ?? null) !== FormSubmissionRouteSubject::TYPE) {
+            return $title;
+        }
+        $id = (int) ($payload['subject_id'] ?? 0);
+
+        return SubmissionNames::inArabic($title, $this->submissions->forms((int) ($payload['tenant_id'] ?? 0), [$id])[$id] ?? []);
     }
 
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Opinion;
 
+use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\Form\SubmissionNames;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Sdk\Inbox\InboxSource;
 
@@ -17,8 +19,11 @@ final class OpinionsInboxSource implements InboxSource
 {
     public const KEY = 'opinions';
 
-    public function __construct(private readonly RouteOpinionRepository $opinions)
-    {
+    public function __construct(
+        private readonly RouteOpinionRepository $opinions,
+        /** WHIT-1869: the form's name in the reader's language. */
+        private readonly ?SubmissionNames $submissions = null,
+    ) {
     }
 
     public function label(): string
@@ -29,7 +34,14 @@ final class OpinionsInboxSource implements InboxSource
     /** @return list<InboxItem> */
     public function list(int $tenantId, int $profileId, bool $openOnly, int $limit, int $offset): array
     {
-        return array_map(static function (array $row): InboxItem {
+        $rows = $this->opinions->inbox($tenantId, $profileId, $openOnly, $limit, $offset);
+        $forms = $this->submissions?->forms($tenantId, array_column(
+            array_filter($rows, static fn (array $row): bool => $row['subject_type'] === FormSubmissionRouteSubject::TYPE),
+            'subject_id',
+        )) ?? [];
+
+        return array_map(static function (array $row) use ($forms): InboxItem {
+            $names = $row['subject_type'] === FormSubmissionRouteSubject::TYPE ? ($forms[$row['subject_id']] ?? []) : [];
             $asker = (string) ($row['asked_by'] ?? '');
 
             return new InboxItem(
@@ -46,12 +58,12 @@ final class OpinionsInboxSource implements InboxSource
                     'subject_id' => $row['subject_id'],
                     'due_at' => $row['due_at'],
                     'answered' => $row['answered_at'] !== null,
-                ],
+                ] + (in_array($row['route_title'], $names, true) ? ['names' => $names] : []),
                 sender: $asker !== '' && $row['requested_by'] !== null
                     ? ['kind' => 'person', 'profile_id' => (int) $row['requested_by'], 'name' => $asker]
                     : null,
             );
-        }, $this->opinions->inbox($tenantId, $profileId, $openOnly, $limit, $offset));
+        }, $rows);
     }
 
     public function count(int $tenantId, int $profileId, bool $openOnly): int

@@ -51,7 +51,7 @@ export function GivingOpinion({ view, opinion, onChanged }: { view: GuidedView &
   const asker = opinion.requested_by || t('opinions.mine.somebody', 'The person handling this');
   const due = date(opinion.due_at);
   const page = (to: string) => `${pathname}?at=${to}`;
-  const formName = view.subject.title ?? t('subject.untitled', 'Request');
+  const formName = localizedText(view.subject.names ?? null, arabic ? 'ar' : 'en', 'en', '') || (view.subject.title ?? t('subject.untitled', 'Request'));
   const whole = t('easyReview.asWhole', 'The application as a whole');
 
   const boxes = boxesOf(sections, notes.notes ?? {}, content, whole).map((box) => ({ ...box, text: typed[box.part] ?? box.text }));

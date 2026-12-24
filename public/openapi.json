@@ -245267,6 +245267,13 @@
                                         "nullable": true,
                                         "description": "Who sent it, while they belong to the workspace. The name is in `people`."
                                     },
+                                    "names": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                            "type": "string"
+                                        },
+                                        "description": "On a form submission: the form's name, by language."
+                                    },
                                     "form": {
                                         "type": "object",
                                         "nullable": true,

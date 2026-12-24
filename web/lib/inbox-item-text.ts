@@ -29,6 +29,9 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
         return typeof names[language] === 'string' && names[language] !== '' ? (names[language] as string) : part('name');
       };
 
+      // A form's own name, in the reader's language (WHIT-1869).
+      const title = (meta.names ? named() : '') || item.title;
+
       switch (meta.text) {
         case 'next_step': {
           const kinds: Record<string, string> = {
@@ -44,7 +47,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
           };
         }
         case 'opinion_requested':
-          return { title: item.title, subtitle: t('inbox.item.opinionRequested', 'Your opinion is asked for') };
+          return { title, subtitle: t('inbox.item.opinionRequested', 'Your opinion is asked for') };
         case 'referral_waiting':
           return {
             title: t('inbox.item.referralWaiting', '{referrer} invited {friend}', { referrer: part('referrer'), friend: part('friend') }),
@@ -155,7 +158,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             subtitle: t('inbox.item.stockNoCost', 'No cost yet, so this stock is not in the books. Give it a cost in Money, under Settings.'),
           };
         default:
-          return { title: item.title, subtitle: item.subtitle };
+          return { title, subtitle: item.subtitle };
       }
     },
     [t, language]

@@ -12,6 +12,9 @@ use Whity\Api\GuidedReviewsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentWithdrawal;
+use Whity\Core\Document\Embed\DocumentEmbedRegistry;
+use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\Print\SourceDocumentPrinter;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteFinalisationRepository;
@@ -26,6 +29,7 @@ use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Form\CertificateReadyEmail;
 use Whity\Core\Form\FormDecisionEmail;
 use Whity\Core\Form\FormSubmissionRepository;
+use Whity\Core\Form\Print\FormPrintoutService;
 use Whity\Core\Form\SubmissionNames;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
@@ -33,6 +37,7 @@ use Whity\Core\Mail\EmailGate;
 use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
 use Whity\Core\Response;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
 
@@ -99,6 +104,24 @@ final class GuidedDecisionRealEngineTest extends TestCase
     protected function tearDown(): void
     {
         TenantContext::reset();
+    }
+
+    /** WHIT-1869: the workspace's language, unless the applicant chose their own. */
+    public function testTheCertificateIsInTheWorkspacesLanguage(): void
+    {
+        [$submission, $route] = $this->passedOn();
+        $this->approve($route);
+        $pdo = $this->flow->pdo;
+        $prints = new FormPrintoutService($pdo, new SourceDocumentPrinter(new DocumentFieldRegistry(), new DocumentEmbedRegistry(), $this->flow->settings), null, $this->flow->settings);
+        $lang = static fn (bool $certificate = true): mixed => $prints->payload(Flow::TENANT, $submission, ['routeId' => (int) $route['id'], 'approved' => true, 'certificate' => $certificate])['lang'] ?? null;
+        self::assertSame('en', $lang());
+        (new TenantSettingsRepository($pdo))->set(Flow::TENANT, 'locale', 'ar');
+        self::assertSame(['ar', 'en'], [$lang(), $lang(false)]);
+        $pdo->exec("UPDATE profiles SET language_code = 'en' WHERE id = " . Flow::APPLICANT);
+        self::assertSame('en', $lang());
+        $pdo->exec('UPDATE profiles SET language_code = NULL WHERE id = ' . Flow::APPLICANT);
+        $pdo->exec('DELETE FROM route_certificates');
+        self::assertSame('en', $lang(), 'Any other final document stays as it was.');
     }
 
     public function testNothingTellsTheApplicantBeforeTheCertificateIsReady(): void
