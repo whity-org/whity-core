@@ -198,7 +198,7 @@ export function TellReady({ route, version, page, applicant, place, onPlace, onT
 }
 
 /** Once it was said: who told the applicant, when, and where it waits. */
-export function ToldReady({ route, page, nameOf }: { route: GuidedRoute; page: (to: string) => string; nameOf: (id: number | null | undefined) => string }) {
+export function ToldReady({ route, page, nameOf }: { route: GuidedRoute; page: (to: string) => string; nameOf: (id: number | null) => string }) {
   const t = useTranslation('documents');
   const told = useTold(route, nameOf);
   return (
@@ -216,15 +216,15 @@ export function ToldReady({ route, page, nameOf }: { route: GuidedRoute; page: (
   );
 }
 
-function useTold(route: GuidedRoute, nameOf: (id: number | null | undefined) => string): string | null {
+function useTold(route: GuidedRoute, nameOf: (id: number | null) => string): string | null {
   const t = useTranslation('documents');
   const { dateTime } = useDateDisplay();
   const at = route.certificate?.told_at ?? null;
-  return at === null ? null : t('easyReview.toldReady.by', '{name} told them on {when}.', { name: nameOf(route.certificate?.told_by), when: dateTime(at) ?? '' });
+  return at === null ? null : t('easyReview.toldReady.by', '{name} told them on {when}.', { name: nameOf(route.certificate?.told_by ?? null), when: dateTime(at) ?? '' });
 }
 
 /** On the ordinary page: where the certificate is, and the way to it for whoever signs. */
-export function CertificateNotice({ route, nameOf }: { route: GuidedRoute; nameOf: (id: number | null | undefined) => string }) {
+export function CertificateNotice({ route, nameOf }: { route: GuidedRoute; nameOf: (id: number | null) => string }) {
   const t = useTranslation('documents');
   const pathname = usePathname() ?? '';
   const told = useTold(route, nameOf);

@@ -110,7 +110,7 @@ final class GuidedReviewRealEngineTest extends TestCase
         self::assertSame(1, $this->flow->count('SELECT COUNT(*) FROM route_certificates'));
         $this->patch($id, ['certificate_by_hand' => false]);
         $this->flow->send(Flow::MEMBER);
-        self::assertSame(1, $this->flow->count('SELECT COUNT(*) FROM route_certificates'));
+        self::assertSame(1, $this->flow->count('SELECT COUNT(route_id) FROM route_certificates'));
     }
 
     public function testARunningRouteKeepsItsOwnShapeWhenTheTemplateIsRedrawnOrDeleted(): void

@@ -238,7 +238,7 @@ final class FormDecisionEmail
                 'subject' => $letter['subject'],
                 'heading' => $content->heading,
                 'lines' => $content->paragraphs,
-                'rows' => array_values(array_map(static fn (array $row): array => ['label' => (string) $row[0], 'value' => (string) $row[1]], $content->rows)),
+                'rows' => array_map(static fn (array $row): array => ['label' => (string) $row[0], 'value' => (string) $row[1]], $content->rows),
                 'button' => (string) $content->ctaLabel,
                 'footnote' => $content->footnote,
             ],
