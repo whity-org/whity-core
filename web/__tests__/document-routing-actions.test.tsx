@@ -683,6 +683,29 @@ describe('RouteActPanel says where it goes', () => {
     expect(screen.getByText('Ibrahim Mansour asks you to return it')).toBeInTheDocument();
   });
 
+  it('shows what differs, and what it was before', async () => {
+    answer({ next, changed: { by: 'Ibrahim Mansour', at: '2026-08-20T11:00:00Z', note: { before: 'First words', after: 'Better words' }, values: [{ key: 'file_no', before: '7', after: '' }] } });
+    show();
+    expect(await screen.findByText('Better words')).toBeInTheDocument();
+    expect(screen.getByText('First words').tagName).toBe('DEL');
+    expect(screen.getByText('Nothing').tagName).toBe('INS');
+  });
+
+  it('says what was seen, and when it changed since, keeps the note and reads it again', async () => {
+    answer({ next });
+    const onActed = show(true, { route: { ...ROUTE, state: 41 } });
+    await screen.findByRole('button', { name: 'Send to Awss Haddad' });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'My own words' } });
+    mockApiClient.mockImplementation(() => jsonResponse(409, { error: 'This was changed at 20 Aug 2026, 11:00 (UTC). Look at it first.', changed_at: '2026-08-20T11:00:00Z' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Awss Haddad' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(/^This was changed at .*Look at it first\.$/)).toBeInTheDocument();
+    expect(posted()).toEqual({ action: 'forwarded', note: 'My own words', seen: 41 });
+    expect(screen.getByRole('textbox')).toHaveValue('My own words');
+    expect(onActed).toHaveBeenCalled();
+  });
+
   it('has the note ready again after it was taken back', async () => {
     answer({ next, sent: { ...sent, can_change: false } });
     show();
