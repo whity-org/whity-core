@@ -144,16 +144,16 @@ export function RouteNews({ where }: { where: RouteWhere | null }) {
   const somebody = t('where.somebody', 'Somebody');
 
   return (
-    <div className="space-y-1 rounded-control border border-border p-3 text-sm" role="status" data-slot="route-news">
+    <div className="space-y-3 rounded-control border border-border p-3 text-sm" role="status" data-slot="route-news">
       {changed !== null && (
         <p>
-          <span className="font-medium">{t('where.changedAt', 'Changed at {when}', { when: dateTime(changed.at) ?? '' })}</span>{' '}
+          <span className="block font-medium">{t('where.changedAt', 'Changed at {when}', { when: dateTime(changed.at) ?? '' })}</span>
           {t('where.changed.detail', '{name} changed what they sent you. What they wrote is below, under What happened.', { name: changed.by || somebody })}
         </p>
       )}
       {asked !== null && !asked.mine && (
         <p>
-          <span className="font-medium">{t('where.asksReturn', '{name} asks you to return it', { name: asked.by || somebody })}</span>{' '}
+          <span className="block font-medium">{t('where.asksReturn', '{name} asks you to return it', { name: asked.by || somebody })}</span>
           {t('where.asksReturn.detail', 'Return it if something has to change. If not, go on with it.')}
         </p>
       )}
