@@ -13,7 +13,7 @@ export function ReviewsLine({ wanted }: { wanted: boolean }) {
   if (!data?.length) return null;
   return (
     <p data-slot="reviews-line" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-3 max-sm:mt-2">
-      <span className="font-medium">{titleOf(data.length)}</span>
+      <span className="font-medium">{titleOf(data)}</span>
       <Button asChild variant="outline" className="max-sm:h-12 max-sm:w-full">
         <Link href={REVIEWS_PATH}>{t('easyReview.list.goTo', 'Read them one by one')}</Link>
       </Button>

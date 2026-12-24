@@ -20,9 +20,10 @@ import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Checkbox } from '@whity/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
+import { localizedText } from '@whity/ui/localized-text';
 import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
@@ -49,6 +50,16 @@ export interface RouteOpinionsState {
   /** The form that asks people, opened from here or from the confirmation before sending (WHIT-1856). */
   asking: boolean;
   setAsking: (open: boolean) => void;
+}
+
+/** What a reviewer thinks of the whole application, when the easy pages asked (WHIT-1864). */
+export function useOverallWords(): Record<NonNullable<RouteOpinion['overall']>, string> {
+  const t = useTranslation('documents');
+  return {
+    good: t('opinions.overall.good', 'Good as it is'),
+    changes: t('opinions.overall.changes', 'It needs changes'),
+    against: t('opinions.overall.against', 'It should not go ahead'),
+  };
 }
 
 /** The server's own sentence for a refusal, or ours when it sent none. */
@@ -211,6 +222,7 @@ function StatusBadge({ opinion, t }: { opinion: RouteOpinion; t: Translate }) {
   }
   if (opinion.status === 'cancelled') return <Badge variant="secondary">{t('opinions.status.cancelled', 'Taken back')}</Badge>;
   if (opinion.status === 'moved_on') return <Badge variant="secondary">{t('opinions.status.movedOn', 'Ended without an answer')}</Badge>;
+  if (opinion.parts?.length === 0) return <Badge variant="success">{t('opinions.status.noNotes', 'Answered, no notes')}</Badge>;
   if (opinion.decision === 'kept') return <Badge variant="success">{t('opinions.status.kept', 'Kept')}</Badge>;
   if (opinion.decision === 'edited') return <Badge variant="success">{t('opinions.status.edited', 'Kept with your changes')}</Badge>;
   if (opinion.decision === 'removed') return <Badge variant="secondary">{t('opinions.status.removed', 'Removed')}</Badge>;
@@ -232,13 +244,16 @@ function historyWord(t: Translate, kind: RouteOpinion['history'][number]['kind']
 
 function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: () => Promise<void> }) {
   const t = useTranslation('documents');
+  const language = useLanguageCode();
   const { addToast } = useToast();
   const { date, dateTime } = useDateDisplay();
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const formerMember = t('record.person.former', 'A former member');
   const name = opinion.reviewer?.name || formerMember;
-  const original = opinion.history[0]?.text ?? '';
+  // Written section by section on the easy pages, it is several rows of the history.
+  const original = opinion.original ?? opinion.history[0]?.text ?? '';
+  const overall = useOverallWords();
 
   async function run(call: () => Promise<{ response: Response; error?: unknown }>, done: string) {
     setBusy(true);
@@ -291,7 +306,8 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
       {opinion.message !== null && (
         <p className="text-sm text-muted-foreground">{t('opinions.question', 'Asked: {message}', { message: opinion.message ?? '' })}</p>
       )}
-      {opinion.answered_at !== null && draft === null && (
+      {opinion.overall != null && <p className="text-sm font-medium">{overall[opinion.overall]}</p>}
+      {opinion.answered_at !== null && draft === null && original !== '' && (
         <p dir="auto" className={`whitespace-pre-wrap text-sm ${opinion.decision === 'removed' ? 'text-muted-foreground line-through' : ''}`}>
           {opinion.text ?? original}
         </p>
@@ -358,7 +374,7 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
             {opinion.history.map((entry, index) => (
               <li key={index} className="border-s border-border ps-3">
                 <p className="text-xs text-muted-foreground">
-                  {[entry.by?.name || formerMember, historyWord(t, entry.kind), dateTime(entry.at)].filter(Boolean).join(' · ')}
+                  {[entry.by?.name || formerMember, historyWord(t, entry.kind), localizedText(entry.title ?? null, language, 'en', ''), dateTime(entry.at)].filter(Boolean).join(' · ')}
                 </p>
                 {entry.text !== null && entry.kind !== 'kept' && (
                   <p dir="auto" className="whitespace-pre-wrap">
@@ -523,6 +539,7 @@ function MyOpinionCard({ opinion, onSent }: { opinion: MyOpinion; onSent: () => 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const overall = useOverallWords();
   const asker = opinion.requested_by || t('opinions.mine.somebody', 'The person handling this');
   const due = date(opinion.due_at);
 
@@ -555,7 +572,8 @@ function MyOpinionCard({ opinion, onSent }: { opinion: MyOpinion; onSent: () => 
           <CardTitle>{t('opinions.mine.sent', 'You sent your opinion')}</CardTitle>
           {when !== null && <CardDescription>{when}</CardDescription>}
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-1">
+          {opinion.overall != null && <p className="text-sm font-medium">{overall[opinion.overall]}</p>}
           <p dir="auto" className="whitespace-pre-wrap text-sm">
             {opinion.text}
           </p>

@@ -93,8 +93,13 @@ final class RouteOpinionsApiHandler
             if (!is_string($decision) || ($text !== null && !is_string($text))) {
                 return Response::error("'decision' is required, and 'text' must be text", 422);
             }
+            $part = $body['part'] ?? null;
+            $seen = $body['seen'] ?? null;
+            if (($part !== null && !is_string($part)) || ($seen !== null && !is_int($seen))) {
+                return Response::error("'part' must be text, and 'seen' the opinion's 'state'", 422);
+            }
 
-            return self::done($this->opinions->decide($tenantId, $callerId, (int) ($params['id'] ?? 0), $decision, $text));
+            return self::done($this->opinions->decide($tenantId, $callerId, (int) ($params['id'] ?? 0), $decision, $text, $part, $seen));
         });
     }
 
@@ -102,13 +107,36 @@ final class RouteOpinionsApiHandler
     public function answer(Request $request, array $params): Response
     {
         return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
-            $text = JsonBody::parsed($request)['text'] ?? null;
+            $body = JsonBody::parsed($request);
+            if (array_key_exists('overall', $body)) {
+                return $this->answerInParts($tenantId, $callerId, (int) ($params['id'] ?? 0), $body);
+            }
+            $text = $body['text'] ?? null;
             if ($text !== null && !is_string($text)) {
                 return Response::error("'text' must be text", 422);
             }
 
             return self::done($this->opinions->answer($tenantId, $callerId, (int) ($params['id'] ?? 0), $text));
         });
+    }
+
+    /** @param array<mixed> $body */
+    private function answerInParts(int $tenantId, int $callerId, int $id, array $body): Response
+    {
+        $written = $body['parts'] ?? [];
+        $seen = $body['seen_version'] ?? null;
+        if (!is_string($body['overall']) || !is_array($written) || !array_is_list($written) || ($seen !== null && !is_int($seen))) {
+            return Response::error("'overall' must be text, 'parts' a list, and 'seen_version' a whole number", 422);
+        }
+        $parts = [];
+        foreach ($written as $one) {
+            if (!is_array($one) || !is_string($one['part'] ?? null) || !is_string($one['text'] ?? null)) {
+                return Response::error("Each of 'parts' needs a 'part' and a 'text'", 422);
+            }
+            $parts[] = ['part' => $one['part'], 'text' => $one['text']];
+        }
+
+        return self::done($this->opinions->answerInParts($tenantId, $callerId, $id, $body['overall'], $parts, $seen));
     }
 
     private function shown(int $tenantId, int $callerId, int $routeId, int $status): Response

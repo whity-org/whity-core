@@ -90,7 +90,7 @@ describe('whose first page it is', () => {
     expect(guidedRoute(view(route({ my_item: null, recipients: [item({ profile_id: 99 })] })), ME)).toBeNull();
     expect(guidedRoute(view(route({ my_item: null, recipients: [item({ role: 'author' })] })), ME)).toBeNull();
     expect(guidedRoute(view(route({ superseded_by_route_id: 6 })), ME)).toBeNull();
-    expect(guidedRoute(view(route(), { my_opinions: [{ status: 'waiting' }] as never }), ME)).toBeNull();
+
   });
 });
 

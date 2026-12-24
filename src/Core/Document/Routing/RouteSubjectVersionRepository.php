@@ -91,6 +91,18 @@ final class RouteSubjectVersionRepository
         return ['version' => (int) $row['version'], 'content_hash' => (string) $row['content_hash']];
     }
 
+    /** When a version was recorded (UTC). */
+    public function recordedAt(int $tenantId, string $subjectType, int $subjectId, int $version): string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT created_at FROM route_subject_versions
+              WHERE tenant_id = :tenant_id AND subject_type = :subject_type AND subject_id = :subject_id AND version = :version'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':subject_type' => $subjectType, ':subject_id' => $subjectId, ':version' => $version]);
+
+        return substr((string) $stmt->fetchColumn(), 0, 19);
+    }
+
     /**
      * One version of a subject with its recorded content (WHIT-921: the version a
      * final document is made from), or null.

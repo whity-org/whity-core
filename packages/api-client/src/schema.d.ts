@@ -35484,9 +35484,11 @@ export interface components {
             sent_at: string;
             since: string;
             /** @enum {string} */
-            state: "returned" | "opinions" | "changed" | "decide" | "new" | "asked";
+            state: "give_opinion" | "returned" | "opinions" | "changed" | "decide" | "new" | "asked";
             /** @description Whose act brought it to the caller. */
             from: string | null;
+            /** @description When their opinion is due, with `give_opinion` (UTC). */
+            due_at: string | null;
             opinions: {
                 undecided: number;
                 waiting: number;
@@ -38642,6 +38644,19 @@ export interface components {
             late: boolean;
             answered_at: string | null;
             text: string | null;
+            /** @enum {string|null} */
+            overall: "good" | "changes" | "against" | null;
+            parts: {
+                /** @description The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it. */
+                part: string | null;
+                /** @description The section's title when it was written, by language. */
+                title: {
+                    [key: string]: string;
+                } | null;
+                text: string;
+            }[];
+            /** @description Whether they answer on the easy review pages first. */
+            guided: boolean;
         };
         MyWorkspace: {
             id: number;
@@ -44427,17 +44442,58 @@ export interface components {
             decision: "kept" | "edited" | "removed" | null;
             /** @description The note as it stands; null when removed or not answered. */
             text: string | null;
+            /** @description All the reviewer wrote, as they wrote it. */
+            original: string | null;
+            /**
+             * @description What they think of the whole application, when they were asked that.
+             * @enum {string|null}
+             */
+            overall: "good" | "changes" | "against" | null;
+            /** @description What they wrote about each section, and how each note stands. */
+            parts: {
+                /** @description The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it. */
+                part: string | null;
+                /** @description The section's title when it was written, by language. */
+                title: {
+                    [key: string]: string;
+                } | null;
+                original: string;
+                /** @enum {string|null} */
+                decision: "kept" | "edited" | "removed" | null;
+                text: string | null;
+            }[];
+            /** @description Send it back as `seen` with a choice about this opinion. */
+            state: number;
             /** @description The original first, then every choice made about it. Entries are only ever added. */
             history: {
                 /** @enum {string} */
                 kind: "original" | "kept" | "edited" | "removed";
                 text: string | null;
+                /** @description The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it. */
+                part: string | null;
+                /** @description The section's title when it was written, by language. */
+                title: {
+                    [key: string]: string;
+                } | null;
                 by: components["schemas"]["RouteOpinionPerson"];
                 at: string;
             }[];
         };
         RouteOpinionAnswerRequest: {
-            text: string;
+            /** @description The opinion as one text. Not used with `overall`. */
+            text?: string;
+            /**
+             * @description What they think of the whole application. Anything but `good` needs at least one of `parts`.
+             * @enum {string}
+             */
+            overall?: "good" | "changes" | "against";
+            parts?: {
+                /** @description A section's key, or empty for the application as a whole. */
+                part: string;
+                text: string;
+            }[];
+            /** @description The version of the application they read. If it changed since, the answer is 409 with `changed_at`. */
+            seen_version?: number | null;
         };
         RouteOpinionAskRequest: {
             /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
@@ -44457,6 +44513,10 @@ export interface components {
             decision: "kept" | "edited" | "removed";
             /** @description The new wording, with `edited`. */
             text?: string | null;
+            /** @description One of the opinion's `parts`; without it the choice is about all of it. */
+            part?: string | null;
+            /** @description The opinion's `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`. */
+            seen?: number | null;
         };
         RouteOpinionPerson: {
             profile_id: number;
@@ -161535,6 +161595,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The application changed since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
             /** @description No text, or it is no longer waiting for an opinion */
             422: {
                 headers: {
@@ -161698,6 +161767,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody chose something else since */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
                 };
             };
             /** @description Nothing answered yet, used already, or the step is no longer theirs */

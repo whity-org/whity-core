@@ -39,8 +39,9 @@ import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
+import { GivingOpinion } from '@/components/guided-review/giving-opinion';
 import { GuidedReview } from '@/components/guided-review/guided-review';
-import { guidedRoute, type GuidedForm, type GuidedView } from '@/components/guided-review/model';
+import { guidedOpinion, guidedRoute, type GuidedForm, type GuidedView } from '@/components/guided-review/model';
 
 type Localized = Record<string, string> | string | null | undefined;
 
@@ -197,6 +198,10 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   // first for the people of that route. `whole=1` is this page, as it always was.
   const easy = view as unknown as GuidedView;
   const easyRoute = guidedRoute(easy, viewerProfileId);
+  const asked = guidedOpinion(easy, easyRoute);
+  if (asked !== null && !whole) {
+    return <GivingOpinion view={easy as GuidedView & { subject: { form: GuidedForm } }} opinion={asked} onChanged={() => setVersion((current) => current + 1)} />;
+  }
   if (easyRoute !== null && !whole) {
     return (
       <GuidedReview
@@ -218,7 +223,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
 
   return (
     <div className="space-y-6">
-      {easyRoute !== null && (
+      {(easyRoute !== null || asked !== null) && (
         <Button asChild variant="outline">
           <Link href={pathname}>{t('easyReview.toEasy', 'Back to the easy pages')}</Link>
         </Button>

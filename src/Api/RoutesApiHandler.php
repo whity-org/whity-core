@@ -141,7 +141,7 @@ final class RoutesApiHandler
                 ],
                 'routes' => [],
                 'people' => new \stdClass(),
-                'my_opinions' => $this->opinions->forReviewer($tenantId, $type, $subjectId, $callerId),
+                'my_opinions' => $this->myOpinions($tenantId, $type, $subjectId, $callerId),
             ]]);
         }
 
@@ -239,8 +239,27 @@ final class RoutesApiHandler
             'routes' => $routes,
             'people' => $names === [] ? new \stdClass() : $names,
             // WHIT-1712: what this person was asked themselves, beside the step they held.
-            'my_opinions' => $this->opinions?->forReviewer($tenantId, $type, $subjectId, $callerId) ?? [],
+            'my_opinions' => $this->myOpinions($tenantId, $type, $subjectId, $callerId),
         ]]);
+    }
+
+    /**
+     * What the caller was asked themselves, and whether they answer it on the
+     * easy pages (WHIT-1864): a reviewer gets no route to read that from.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function myOpinions(int $tenantId, string $type, int $subjectId, int $callerId): array
+    {
+        $guided = [];
+        $mine = $this->opinions?->forReviewer($tenantId, $type, $subjectId, $callerId) ?? [];
+        foreach (array_unique(array_column($mine, 'route_id')) as $routeId) {
+            $route = $this->routes->findById($routeId, $tenantId);
+            $guided[$routeId] = $route !== null
+                && ($this->guided?->appliesTo($tenantId, $route, $this->steps->listForRoute($routeId, $tenantId), $this->edges->listForRoute($routeId, $tenantId)) ?? false);
+        }
+
+        return array_map(static fn (array $one): array => $one + ['guided' => $guided[$one['route_id']]], $mine);
     }
 
     /**
