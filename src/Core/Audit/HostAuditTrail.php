@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Audit;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Sdk\Audit\AuditEntry;
 use Whity\Sdk\Audit\AuditTrail;
 use Whity\Sdk\PluginNamespace;
@@ -15,6 +16,9 @@ use Whity\Sdk\PluginNamespace;
  * the actor and IP address are left for the logger to take from
  * {@see AuditContext}. The namespace on the action is the attribution, and a
  * bare name can't carry a colon to write its own.
+ *
+ * While the plugin runs for an AI app, its entries come without what it saved in
+ * them (WHIT-1849), as the activity log's do ({@see AuditPresenter::shown()}).
  */
 final class HostAuditTrail implements AuditTrail
 {
@@ -84,7 +88,7 @@ final class HostAuditTrail implements AuditTrail
     /** @param array<string, mixed> $row */
     private function entryOf(array $row): AuditEntry
     {
-        $metadata = json_decode((string) ($row['metadata'] ?? '{}'), true);
+        $metadata = PrivatePeople::areLeftOut() ? [] : json_decode((string) ($row['metadata'] ?? '{}'), true);
         $targetType = $row['target_type'] === null ? null : (string) $row['target_type'];
         if ($targetType !== null && str_starts_with($targetType, $this->prefix())) {
             $targetType = substr($targetType, strlen($this->prefix()));

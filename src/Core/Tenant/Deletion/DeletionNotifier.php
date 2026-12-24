@@ -266,8 +266,8 @@ final class DeletionNotifier
 
     private function when(int $tenantId, string $utc, string $language): string
     {
-        $zone = CalendarSettings::fromSettings($this->settings->effective($tenantId))->zone;
+        $calendar = CalendarSettings::fromSettings($this->settings->effective($tenantId));
 
-        return EmailBookingMessenger::when((new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone($zone), $language === 'ar');
+        return EmailBookingMessenger::when((new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone($calendar->zone), $language === 'ar', $calendar->arabicMonths());
     }
 }

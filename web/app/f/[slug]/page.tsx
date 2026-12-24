@@ -38,7 +38,7 @@ import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-c
 import { formSignInHref, joinHref, MY_SUBMISSIONS_PATH, readJoinSlug } from '@/lib/form-return';
 import { openPage } from '@/lib/open-page';
 import { useDirection } from '@/lib/direction-context';
-import { useDateDisplay } from '@whity/features/datetime';
+import { ArabicMonthsProvider, readArabicMonths, useDateDisplay, type ArabicMonths } from '@whity/features/datetime';
 import { LanguageSwitcher, useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { useThemeMode } from '@/lib/theme-mode-context';
@@ -75,6 +75,8 @@ interface PublicForm {
   form_id?: number | null;
   /** WHIT-932: false when the workspace's plan removes "Built on Whity". */
   built_on_whity?: boolean;
+  /** WHIT-1837: which Arabic month names the workspace's country uses. */
+  arabic_months?: string;
   /** WHIT-1688: the guided way (beta) is offered. */
   guided_mode?: boolean;
   /** WHIT-1707: the server says which version this visitor gets. */
@@ -135,7 +137,18 @@ function signInHref(slug: string, formId: number, join: string | null, choose = 
 /** Refusals another account can get past: trying again lets the person pick or add one. */
 const PICK_ANOTHER: readonly SsoOutcome[] = ['domain', 'refused', 'email_unverified'];
 
+/** The form names its workspace's Arabic months (WHIT-1837): on a shared address the page can't know them. */
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
+  const [months, setMonths] = useState<ArabicMonths | undefined>(undefined);
+
+  return (
+    <ArabicMonthsProvider months={months}>
+      <PublicFormScreen params={params} onMonths={setMonths} />
+    </ArabicMonthsProvider>
+  );
+}
+
+function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string }>; onMonths: (months: ArabicMonths) => void }) {
   const { slug } = use(params);
   const { dir } = useDirection();
   const preferArabic = dir === 'rtl';
@@ -217,6 +230,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           await askVersion();
           if (cancelled) return;
         }
+        if (body.data.arabic_months !== undefined) onMonths(readArabicMonths(body.data.arabic_months));
         setForm(body.data);
         setIntake(token);
         setKiosk(atTheDesk);
@@ -237,7 +251,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     return () => {
       cancelled = true;
     };
-  }, [slug, askVersion]);
+  }, [slug, askVersion, onMonths]);
 
   function labelOf(fieldKey: string): string {
     const field = form?.fields.find((candidate) => candidate.field_key === fieldKey);

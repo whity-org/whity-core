@@ -49,7 +49,7 @@ final class IssuedDocumentFieldProvider implements DocumentFieldProvider
                 ['path' => 'document.title', 'label' => $this->labels->get('fields.document.title', 'Document title'), 'sample' => 'Payment reminder'],
                 ['path' => 'document.number', 'label' => $this->labels->get('fields.document.number', 'Document number'), 'sample' => '1042', 'required' => true],
                 ['path' => 'document.template', 'label' => $this->labels->get('fields.document.template', 'Template'), 'sample' => 'Letters'],
-                ['path' => 'document.issued', 'label' => $this->labels->get('fields.document.issued', 'Issued on'), 'sample' => '29 October 2026'],
+                ['path' => 'document.issued', 'label' => $this->labels->get('fields.document.issued', 'Issued on'), 'sample' => $this->labels->date(new \DateTimeImmutable('2026-10-29'), $tenantId)],
             ],
         ]];
     }
@@ -64,7 +64,7 @@ final class IssuedDocumentFieldProvider implements DocumentFieldProvider
             return null;
         }
         $template = trim((string) ($document['template_name'] ?? ''));
-        $issued = $this->date((string) ($document['created_at'] ?? ''));
+        $issued = $this->date($tenantId, (string) ($document['created_at'] ?? ''));
 
         return [
             'label' => $this->recordName($document),
@@ -110,13 +110,13 @@ final class IssuedDocumentFieldProvider implements DocumentFieldProvider
         return '#' . (int) $document['id'] . ' · ' . (string) $document['title'];
     }
 
-    private function date(string $stamp): ?string
+    private function date(int $tenantId, string $stamp): ?string
     {
         if ($stamp === '') {
             return null;
         }
         try {
-            return $this->labels->date(new \DateTimeImmutable($stamp));
+            return $this->labels->date(new \DateTimeImmutable($stamp), $tenantId);
         } catch (\Exception) {
             return null;
         }

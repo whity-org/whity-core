@@ -38,13 +38,13 @@ final class TodayFieldProvider implements DocumentFieldProvider
     {
         return [[
             'group' => $this->recordLabel(),
-            'items' => [['path' => 'today', 'label' => $this->labels->get('fields.today', 'Today'), 'sample' => $this->today()]],
+            'items' => [['path' => 'today', 'label' => $this->labels->get('fields.today', 'Today'), 'sample' => $this->today($tenantId)]],
         ]];
     }
 
     public function values(int $tenantId, int $callerId, callable $hasPermission, ?string $recordId): array
     {
-        return ['label' => '', 'values' => ['today' => $this->today()]];
+        return ['label' => '', 'values' => ['today' => $this->today($tenantId)]];
     }
 
     public function records(int $tenantId, int $callerId, callable $hasPermission, string $query, int $limit): array
@@ -52,8 +52,8 @@ final class TodayFieldProvider implements DocumentFieldProvider
         return [];
     }
 
-    private function today(): string
+    private function today(int $tenantId): string
     {
-        return $this->labels->date(($this->now)());
+        return $this->labels->date(($this->now)(), $tenantId);
     }
 }

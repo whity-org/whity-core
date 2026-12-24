@@ -114,7 +114,7 @@ const EFFECTIVE = {
 
 const REGISTRY = [
   { key: 'site_name', type: 'string', default: 'Whity' },
-  { key: 'timezone', type: 'string', default: 'UTC' },
+  { key: 'timezone', type: 'string', default: 'UTC', levantMonthZones: ['Asia/Amman'] },
   { key: 'locale', type: 'string', default: 'en' },
   { key: 'support_email', type: 'string', default: '' },
   { key: 'ui.hide_dates', type: 'bool', default: 'false' },
@@ -215,6 +215,20 @@ describe('AdminSettingsPage (General) — RBAC gating', () => {
     expect(screen.getByLabelText(/^main language$/i)).toBeInTheDocument();
     // The product name (site_name) is on Branding with the logo and colour.
     expect(document.getElementById('tenant-site_name')).not.toBeInTheDocument();
+  });
+
+  it('says beside the time zone which Arabic month names it brings (WHIT-1837)', async () => {
+    grant('settings:read');
+    const { unmount } = render(<AdminSettingsPage />);
+    expect(await screen.findByTestId('tenant-timezone-months')).toHaveTextContent(/^Arabic month names follow this:.*يناير، فبراير … ديسمبر/);
+    unmount();
+
+    const usual = mockApiGet.getMockImplementation() as (path: string) => unknown;
+    const amman = settingsResponse();
+    amman.data.data.effective = { ...EFFECTIVE, timezone: 'Asia/Amman' };
+    mockApiGet.mockImplementation((path: string) => (path === '/api/v1/settings' ? Promise.resolve(amman) : usual(path)));
+    render(<AdminSettingsPage />);
+    expect(await screen.findByTestId('tenant-timezone-months')).toHaveTextContent('كانون الثاني، شباط … كانون الأول');
   });
 
   it('saves the main language with the rest of the tenant form', async () => {

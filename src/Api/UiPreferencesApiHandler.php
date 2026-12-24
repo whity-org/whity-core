@@ -7,10 +7,12 @@ namespace Whity\Api;
 use Whity\Auth\JwtParser;
 use Whity\Core\Branding\DisplayTenantResolver;
 use Whity\Core\Branding\HostResolver;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * How this tenant wants its interface to PRESENT itself (#1068).
@@ -45,6 +47,11 @@ use Whity\Core\Settings\SettingsService;
  * workspace reads 16:00 to everyone at the shop whatever their laptop says. A
  * business's zone is already shown on its public booking page; it is not a
  * secret either.
+ *
+ * `arabicMonths` (WHIT-1837) is which Arabic month names the workspace's
+ * country uses, `levant` (كانون الأول) or `gregorian` (ديسمبر), and `country`
+ * that country, for an app of its own. The rule is on the server
+ * ({@see WorkspaceCountry}); a screen only picks the names.
  *
  * WHY IT IS A PAYLOAD AND NOT ONE FIELD
  * -------------------------------------
@@ -97,6 +104,8 @@ final class UiPreferencesApiHandler
                 'data' => [
                     'hideDates' => ($effective[SettingsRegistry::UI_HIDE_DATES] ?? 'false') === 'true',
                     'timeZone' => self::zoneOf($effective[SettingsRegistry::TIMEZONE] ?? null),
+                    'country' => $country = WorkspaceCountry::of($effective),
+                    'arabicMonths' => ArabicMonths::forCountry($country)->set(),
                 ],
             ], 200)->withHeaders([
                 'Cache-Control' => 'no-store',
@@ -115,7 +124,7 @@ final class UiPreferencesApiHandler
             // This is not a confidentiality control — the timestamps are still
             // on the wire either way, and a reader who wants one can read it
             // from the API — so there is no secret to protect by failing shut.
-            return Response::json(['data' => ['hideDates' => false, 'timeZone' => null]], 200);
+            return Response::json(['data' => ['hideDates' => false, 'timeZone' => null, 'country' => null, 'arabicMonths' => ArabicMonths::GREGORIAN]], 200);
         }
     }
 

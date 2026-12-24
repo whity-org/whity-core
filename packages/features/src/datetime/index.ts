@@ -32,6 +32,7 @@ export {
   type DateDisplayPreferences,
   type DateDisplayProviderProps,
 } from './date-display-context'
+export { ArabicMonthsProvider, useDateLocale } from './arabic-months'
 export {
   useDateDisplay,
   type DateColumnSpec,
@@ -40,9 +41,13 @@ export {
   type RelativeAgeLabels,
 } from './useDateDisplay'
 export {
+  dateLocaleFor,
   isDateFieldName,
+  monthNames,
   parseWireDate,
+  readArabicMonths,
   relativeAge,
+  type ArabicMonths,
   type CalendarLabelStyle,
   type DateLocale,
   type RelativeAge,

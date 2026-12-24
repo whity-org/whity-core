@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Form\Print;
 
+use Whity\Sdk\I18n\ArabicMonths;
+
 /**
  * The words a form printout prints, in English and Arabic (design 3.4,
  * `DocFormPrintout`, `DocFormPrintoutMore`).
@@ -156,22 +158,24 @@ final class FormPrintLabels
         ],
     ];
 
-    private const MONTHS = [
-        'en' => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-        'ar' => ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'],
-    ];
+    private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     public readonly string $lang;
 
     /** Where the workspace is: a moment prints in its time, not UTC. */
     private readonly \DateTimeZone $zone;
 
+    private readonly ArabicMonths $arabicMonths;
+
     /**
      * @param ?string $timezone the workspace's IANA time zone (setting `timezone`);
      *        stored moments are UTC
+     * @param ?ArabicMonths $arabicMonths كانون الأول or ديسمبر, by the workspace's
+     *        country (WHIT-1837); ديسمبر when not given
      */
-    public function __construct(string $lang, ?string $timezone = null)
+    public function __construct(string $lang, ?string $timezone = null, ?ArabicMonths $arabicMonths = null)
     {
+        $this->arabicMonths = $arabicMonths ?? ArabicMonths::forCountry(null);
         $this->lang = $lang === 'ar' ? 'ar' : 'en';
         try {
             $this->zone = new \DateTimeZone($timezone !== null && $timezone !== '' ? $timezone : 'UTC');
@@ -223,7 +227,9 @@ final class FormPrintLabels
         if (!$day) {
             $at = $at->setTimezone($this->zone);
         }
-        $text = $at->format('j') . ' ' . self::MONTHS[$this->lang][(int) $at->format('n') - 1] . ' ' . $at->format('Y');
+        $text = $this->lang === 'ar'
+            ? $this->arabicMonths->date($at)
+            : $at->format('j') . ' ' . self::MONTHS[(int) $at->format('n') - 1] . ' ' . $at->format('Y');
 
         return $withTime && !$day ? $text . ($this->lang === 'ar' ? '، ' : ', ') . $at->format('H:i') : $text;
     }

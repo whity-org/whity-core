@@ -4,10 +4,14 @@
  * (lib/ui-preferences-context.tsx).
  */
 
+import type { ArabicMonths } from '@whity/features/datetime';
+
 export type UiPreferences = {
   hideDates: boolean;
   /** The workspace's IANA zone, which every time on a screen is shown in (WHIT-1536). */
   timeZone?: string;
+  /** Which Arabic month names its country uses (WHIT-1837). Left out by an older server. */
+  arabicMonths?: ArabicMonths;
 };
 
 /** The preferences in a `/api/v1/ui/preferences` body; anything malformed falls back. */
@@ -20,6 +24,7 @@ export function readUiPreferences(body: unknown): UiPreferences {
   return {
     hideDates: data.hideDates === true,
     ...(typeof zone === 'string' && zone !== '' && validZone(zone) ? { timeZone: zone } : {}),
+    ...(data.arabicMonths !== undefined ? { arabicMonths: data.arabicMonths === 'levant' ? 'levant' : 'gregorian' } : {}),
   };
 }
 

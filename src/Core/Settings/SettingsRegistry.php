@@ -9,6 +9,7 @@ use Whity\Core\Document\Routing\RouteQuorum;
 use Whity\Core\Document\Slots\BackgroundIssuing;
 use Whity\Core\Document\Slots\SlotBindings;
 use Whity\Core\Document\Theme\DocumentThemeRef;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Plan\PlanValidationException;
@@ -2041,7 +2042,7 @@ final class SettingsRegistry
      * Intended for the settings API handler so asset-kind keys are not published
      * on the GET /api/v1/settings surface.
      *
-     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}>
+     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}>
      */
     public static function describeText(): array
     {
@@ -2053,7 +2054,7 @@ final class SettingsRegistry
      * `options` list for enum-type keys and an `isFlag` marker for feature-flag
      * keys.
      *
-     * @return array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}
+     * @return array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}
      */
     private static function descriptorFor(string $key): array
     {
@@ -2066,6 +2067,12 @@ final class SettingsRegistry
         $options = self::optionsFor($key);
         if ($options !== null) {
             $descriptor['options'] = $options;
+        }
+
+        // WHIT-1837: the zones whose Arabic month names are كانون الثاني …, so
+        // the screen can say beside the setting which names a zone brings.
+        if ($key === self::TIMEZONE) {
+            $descriptor['levantMonthZones'] = WorkspaceCountry::levantZones();
         }
 
         // Mirrors `options`: only present (and only ever `true`) for keys the
@@ -2142,7 +2149,7 @@ final class SettingsRegistry
      * Like {@see describeText()} but restricted to the tenant-overridable keys
      * (excludes global-only governance keys) for the per-tenant settings API.
      *
-     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}>
+     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}>
      */
     public static function describeTenantText(): array
     {
@@ -2232,7 +2239,7 @@ final class SettingsRegistry
      * The registry descriptor list the API publishes alongside effective values:
      * one entry per key with its type and default (plus `options` for enums).
      *
-     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}>
+     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}>
      */
     public static function describe(): array
     {

@@ -12,6 +12,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Sdk\Hooks\Events;
@@ -137,6 +138,6 @@ final class FormReceivedEmail
             return null;
         }
 
-        return EmailBookingMessenger::when($local, $ar);
+        return EmailBookingMessenger::when($local, $ar, (new WorkspaceCountry($this->settings))->arabicMonths($tenantId));
     }
 }

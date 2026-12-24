@@ -1100,8 +1100,10 @@ public function designer(Request $request): Response
   never with the person's cookies; the route's `requiredPermission` is checked
   against the person as usual. A core route or another plugin's route answers
   401, so ask core for data on the server side, before you render.
-- `whity.ready()` gives `{ locale, dir, theme, apiBase }` so the page can match
-  the app's language, direction and light or dark theme.
+- `whity.ready()` gives `{ locale, dateLocale, dir, theme, apiBase }` so the page
+  can match the app's language, direction and light or dark theme. Write dates
+  with `new Intl.DateTimeFormat(ctx.dateLocale, …)` (SDK 1.262) and they read like
+  the app's, Arabic month names included.
 - `whity.resize()`, `whity.navigate('/admin/x/…')` (app pages only) and
   `whity.toast(message, 'success' | 'error' | 'warning' | 'info')`.
 - Keep the frame on your own pages. The app answers whatever page the frame
@@ -1571,6 +1573,8 @@ $entries = $trail->entries(limit: 20, action: 'order.refunded');
 
 Use bare names. The host stores `your_plugin:order.refunded`, and takes the actor, IP address and workspace from the request or job, so nothing you pass can write under another plugin's or core's name, or name someone else as the actor. `entries()` returns only your plugin's rows in the current workspace, including your declared events, newest first; pass the last id as `beforeId` for the next page. With no workspace in scope, both calls throw.
 
+While your code runs for an AI app, every entry comes with an empty `metadata` (SDK 1.263): the app may know what was done, when and by whom, not the values.
+
 ## Step 12 — Turn your content into a document (SDK 1.41)
 
 Before SDK 1.41 the SDK had **no rendering surface at all**. A plugin holding
@@ -1895,6 +1899,20 @@ Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` 
 
 ---
 
+## Step 12d-3 — Print a date in Arabic (SDK 1.262)
+
+Arabic has two sets of month names, and which one people read depends on their country. Don't write either into your plugin:
+
+```php
+$months = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates()->arabicMonths();
+$months->date($day);   // "6 ديسمبر 2026", or "6 كانون الأول 2026" in Jordan, Palestine, Syria, Lebanon and Iraq
+$months->name(12);
+```
+
+The date is read in its own zone, so convert it to the workspace's first. In a screen use `dateLocale`, from `useWhityHost()` or `whity.ready()`.
+
+---
+
 ## Step 12e — Read the workspace's agents (SDK 1.75)
 
 `Whity\Sdk\Agents\Agents` reads the workspace's AI agents and what they did, as the person whose request it is:
@@ -2003,6 +2021,16 @@ Left out, it is false: nobody gets that type by email until they turn it on in P
 Declared types and their labels are listed in `GET /api/me/notification-preferences` as `plugin_types`, with `email_default`.
 
 To react to routes and forms (SDK 1.94), listen to `Events::DOCUMENT_ROUTED`, `DOCUMENT_ROUTE_ACTED`, `ROUTE_SENT_BACK`, `ROUTE_RESUBMITTED`, `ROUTE_SIGNED`, `ROUTE_COMPLETED` (with `outcome`: `approved`, `rejected` or null) and `DOCUMENT_FINALISED`, and to `Events::FORM_SUBMITTED`, `SUBMISSION_REVIEWED` and `SUBMISSION_WITHDRAWN`. They fire after the change is saved and carry ids only, because a submission holds personal data and may be anonymous. A route payload names its `subject_type` and `subject_id`; `document_id` is null for a form submission with no document yet. A form submission's final document also fires `document.issuing` and `document.issued` with `origin: route`, so a listener can refuse it or read its id.
+
+### What your code reads for an AI app (SDK 1.263)
+
+When an AI app calls a tool or a resource you wrote, or a route of yours offered as a tool, core's services answer your code with what the app may read:
+
+- Lists of people leave out the ones the workspace keeps private.
+- `AuditTrail::entries()` has an empty `metadata`.
+- `WorkspaceSetup` needs a permission the app was given, not only its person's.
+
+A `preview` and a `version` follow the same rule, `peopleOnly` rows too, because the app reads a preview through `get_proposal`. For a person on the web, an API key or a job, nothing is left out. Your own tables are yours: core can't know what in them is private, so decide in your handler, where `McpToolContext` says who is calling.
 
 ### Prompts and resources for agents (SDK 1.80)
 

@@ -12,6 +12,9 @@
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
+import { LanguageContext } from '../../i18n/LanguageProvider'
+import type { LanguageContextValue } from '../../i18n/types'
+import { ArabicMonthsProvider } from '../arabic-months'
 import { DateDisplayProvider } from '../date-display-context'
 import { useDateDisplay } from '../useDateDisplay'
 
@@ -124,5 +127,35 @@ describe('useDateDisplay', () => {
 
     expect(screen.getByTestId('zoned-default')).toHaveTextContent('16:00')
     expect(screen.getByTestId('zoned-UTC')).toHaveTextContent('13:00')
+  })
+
+  /* WHIT-1837: the month names are the workspace's, and a nested provider keeps them. */
+  it('writes Arabic months by the workspace’s country, and yanayir when it isn’t known', () => {
+    const arabic = { currentLanguage: 'ar' } as LanguageContextValue
+    function Day({ id }: { id: string }) {
+      const { date } = useDateDisplay()
+      return <span data-testid={id}>{date('2026-12-06')}</span>
+    }
+    mount(
+      <LanguageContext.Provider value={arabic}>
+        <Day id="unknown" />
+        <ArabicMonthsProvider months="levant">
+          <Day id="levant" />
+          <DateDisplayProvider hidden={false}>
+            <ArabicMonthsProvider>
+              <Day id="nested" />
+            </ArabicMonthsProvider>
+          </DateDisplayProvider>
+          <ArabicMonthsProvider months="gregorian">
+            <Day id="other" />
+          </ArabicMonthsProvider>
+        </ArabicMonthsProvider>
+      </LanguageContext.Provider>
+    )
+
+    expect(screen.getByTestId('unknown')).toHaveTextContent('6 ديسمبر 2026')
+    expect(screen.getByTestId('levant')).toHaveTextContent('6 كانون الأول 2026')
+    expect(screen.getByTestId('nested')).toHaveTextContent('6 كانون الأول 2026')
+    expect(screen.getByTestId('other')).toHaveTextContent('6 ديسمبر 2026')
   })
 })

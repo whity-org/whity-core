@@ -159,10 +159,11 @@ final class CalendarInvites
         $effective = $this->settings->effective($tenantId);
         $arabic = str_starts_with((string) ($effective[SettingsRegistry::LOCALE] ?? 'en'), 'ar');
         $t = $arabic ? self::AR : self::EN;
-        $zone = CalendarSettings::fromSettings($effective)->zone;
+        $calendar = CalendarSettings::fromSettings($effective);
+        $zone = $calendar->zone;
         $start = Interval::fromApi($event['starts_at']) ?? new DateTimeImmutable();
         $end = Interval::fromApi($event['ends_at']) ?? $start;
-        $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic);
+        $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic, $calendar->arabicMonths());
         $where = trim((string) $event['location']);
         $organiser = $this->calendar->displayName((int) $event['profile_id']);
         $subject = sprintf($t[$what], (string) $event['title']);

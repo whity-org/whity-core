@@ -94,9 +94,9 @@ final class TradingEmails
         $both = $proposal['language'] === 'both';
         $ar = $both ? $this->arabic($tenantId) : $proposal['language'] === 'ar';
         $workspace = $this->workspace($tenantId);
-        $words = function (bool $inArabic) use ($proposal, $workspace): array {
+        $words = function (bool $inArabic) use ($tenantId, $proposal, $workspace): array {
             $total = self::money($proposal['total_minor'], $proposal['currency'], $inArabic);
-            $valid = self::date($proposal['valid_until'], $inArabic);
+            $valid = $this->date($tenantId, $proposal['valid_until'], $inArabic);
             $phases = $proposal['phases'] > 1
                 ? ($inArabic ? ' كل مرحلة تُقبل وحدها، فيمكنك أن تبدأ بما تحتاجه أولًا.' : ' Each phase is accepted on its own, so you can start with what you need first.')
                 : '';
@@ -149,8 +149,8 @@ final class TradingEmails
         $both = $setup['language'] === 'both';
         $ar = $both ? $this->arabic($tenantId) : $setup['language'] === 'ar';
         $workspace = $this->workspace($tenantId);
-        $words = function (bool $inArabic) use ($setup, $workspace): array {
-            $until = self::date($setup['open_until'], $inArabic);
+        $words = function (bool $inArabic) use ($tenantId, $setup, $workspace): array {
+            $until = $this->date($tenantId, $setup['open_until'], $inArabic);
 
             return $inArabic ? [
                 'subject' => 'بضعة أسئلة من ' . $workspace . ' لإعداد عرضك',
@@ -203,7 +203,7 @@ final class TradingEmails
         $ar = $this->arabic($tenantId);
         $workspace = $this->workspace($tenantId);
         $total = self::money($quote['total_minor'], $quote['currency'], $ar);
-        $valid = self::date($quote['valid_until'], $ar);
+        $valid = $this->date($tenantId, $quote['valid_until'], $ar);
         $what = trim($quote['what']);
 
         return $this->deliver($tenantId, $to, $ar, $ar
@@ -250,7 +250,7 @@ final class TradingEmails
         $ar = $language === 'ar' || ($language !== 'en' && $this->arabic($tenantId));
         $workspace = $this->workspace($tenantId);
         $total = self::money($invoice['total_minor'], $invoice['currency'], $ar);
-        $due = self::date($invoice['due_date'], $ar);
+        $due = $this->date($tenantId, $invoice['due_date'], $ar);
 
         return $this->deliver($tenantId, $to, $ar, $ar
             ? 'فاتورة ' . $invoice['number'] . ' من ' . $workspace . ': ' . $total
@@ -287,7 +287,7 @@ final class TradingEmails
         if ($payment['for'] !== '') {
             $rows[] = [$ar ? 'عن' : 'For', $payment['for']];
         }
-        $rows[] = [$ar ? 'بتاريخ' : 'On', self::date($payment['paid_on'], $ar)];
+        $rows[] = [$ar ? 'بتاريخ' : 'On', $this->date($tenantId, $payment['paid_on'], $ar)];
         if ($payment['method'] !== '') {
             $rows[] = [$ar ? 'بواسطة' : 'By', self::method($payment['method'], $ar)];
         }
@@ -320,7 +320,7 @@ final class TradingEmails
         }
         $ar = $this->arabic($tenantId);
         $total = self::money($invoice['total_minor'], $invoice['currency'], $ar);
-        $due = self::date($invoice['due_date'], $ar);
+        $due = $this->date($tenantId, $invoice['due_date'], $ar);
 
         return $this->deliver($tenantId, $to, $ar, $ar ? 'تذكير بالفاتورة ' . $invoice['number'] : 'A reminder about invoice ' . $invoice['number'], new EmailContent(
             heading: $ar ? 'تذكير لطيف' : 'A friendly reminder',
@@ -387,7 +387,7 @@ final class TradingEmails
         return $ar ? "\u{2066}" . $amount . "\u{2069}" : $amount;
     }
 
-    private static function date(string $ymd, bool $ar): string
+    private function date(int $tenantId, string $ymd, bool $ar): string
     {
         $d = \DateTimeImmutable::createFromFormat('!Y-m-d', substr($ymd, 0, 10));
         if ($d === false) {
@@ -396,9 +396,8 @@ final class TradingEmails
         if (!$ar) {
             return $d->format('j F Y');
         }
-        $months = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
 
-        return $d->format('j') . ' ' . $months[(int) $d->format('n') - 1] . ' ' . $d->format('Y');
+        return $this->sender->arabicMonths($tenantId)->date($d);
     }
 
     private static function method(string $method, bool $ar): string

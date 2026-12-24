@@ -6,6 +6,7 @@ namespace Whity\Core\Branding;
 
 use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Storage\MimeTypes;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -15,6 +16,7 @@ use Whity\Core\Skin\SkinResolver;
 use Whity\Core\Theme\ThemeLibrary;
 use Whity\Core\Theme\ThemeRepository;
 use Whity\Core\Theme\ThemeResolver;
+use Whity\Sdk\I18n\ArabicMonths;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageKey;
 
@@ -206,7 +208,7 @@ final class BrandingService
      * brand on any host (verify, join, booking) drops it as the workspace's
      * own host does.
      *
-     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool, skin?: array<string, mixed>}
+     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool, country: ?string, arabic_months: string, skin?: array<string, mixed>}
      */
     public function forPublicPage(int $tenantId, string $workspaceName): array
     {
@@ -222,10 +224,20 @@ final class BrandingService
             'main_color' => $effective->mainColor,
             'theme' => $effective->theme,
             'built_on_whity' => $effective->builtOnWhity,
+            // WHIT-1837: the page may be on another workspace's address, so its
+            // dates can't take the names from there.
+            'country' => $country = (new WorkspaceCountry($this->settings))->country($tenantId),
+            'arabic_months' => ArabicMonths::forCountry($country)->set(),
         ];
 
         // Only with a skin, so the answer without one is what it always was.
         return $effective->skin === null ? $brand : [...$brand, 'skin' => $effective->skin];
+    }
+
+    /** Which Arabic month names the workspace uses (WHIT-1837), for a public page that shows no brand. */
+    public function arabicMonths(int $tenantId): string
+    {
+        return (new WorkspaceCountry($this->settings))->arabicMonths($tenantId)->set();
     }
 
     /**

@@ -29,6 +29,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 use Whity\Http\UploadedFilePart;
 use Whity\Http\UploadedFilePartException;
+use Whity\Sdk\I18n\ArabicMonths;
 use Whity\Storage\StorageException;
 
 /**
@@ -342,6 +343,8 @@ final class PublicFormsApiHandler
                 'intake' => ['name' => $intake['name'], 'email' => $intake['email'], 'phone' => $intake['phone']],
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
+                // WHIT-1837: كانون الأول or ديسمبر, by the workspace's country.
+                'arabic_months' => $this->branding?->arabicMonths((int) $form['tenant_id']) ?? ArabicMonths::GREGORIAN,
                 // WHIT-1688 (beta): the guided way is offered; WHIT-1707: or being tested.
                 ...($guided = GuidedMode::forPage($this->globalSettings, $form)),
                 // WHIT-1710: nobody is signed in, so nothing here is about the visitor.

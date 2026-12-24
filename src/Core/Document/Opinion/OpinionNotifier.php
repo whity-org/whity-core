@@ -12,6 +12,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Notification\NotificationDispatcher;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -156,6 +157,8 @@ final class OpinionNotifier
             // A zone nothing can read: the day in UTC is still the right week.
         }
 
-        return $at->format($language === 'ar' ? 'j/n/Y' : 'j F Y');
+        return $language === 'ar'
+            ? (new WorkspaceCountry($this->settings))->arabicMonths($tenantId)->date($at)
+            : $at->format('j F Y');
     }
 }

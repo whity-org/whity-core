@@ -186,6 +186,7 @@ final class SignaturesOnPaperRealEngineTest extends TestCase
 
         $arabic = (new SignatureEvidence($this->pdo))->blocksForRoute(self::TENANT, (int) $route['id'], 'ar');
         self::assertSame('التواقيع', $arabic[0]['text']);
+        self::assertDoesNotMatchRegularExpression('/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/', (string) json_encode($arabic, JSON_UNESCAPED_UNICODE), 'the month is in Arabic');
         self::assertSame($documentId, (int) $route['document_id']);
     }
 

@@ -20,6 +20,7 @@ use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -142,6 +143,7 @@ final class FormPrintoutService
             'marks' => $style['marks'],
             'names' => fn (string $type, int $id): ?string => $this->name($tenantId, $type, $id),
             'timezone' => $this->timezone($tenantId),
+            'arabicMonths' => (new WorkspaceCountry($this->settings))->arabicMonths($tenantId),
             'certificate' => ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null,
             'certificateStyle' => $certificateStyle,
         ]);

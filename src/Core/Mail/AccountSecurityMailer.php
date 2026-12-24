@@ -112,7 +112,7 @@ final class AccountSecurityMailer
         $w = self::WORDS[$lang];
         $device = DeviceLabel::from($userAgent, $lang);
         $name = $this->sender->branding($tenantId)->siteName;
-        $rows = [[$w['when'], self::when($at)], [$w['device'], $device]];
+        $rows = [[$w['when'], $this->when($at, $tenantId, $lang)], [$w['device'], $device]];
         if ($ip !== null && $ip !== '') {
             $rows[] = [$w['network'], $ip];
         }
@@ -144,7 +144,7 @@ final class AccountSecurityMailer
 
         return $this->sender->send($tenantId, $email, $w['off.subject'], new EmailContent(
             heading: $w['off.heading'],
-            paragraphs: [sprintf($w['off.body'], self::when($at), $email)],
+            paragraphs: [sprintf($w['off.body'], $this->when($at, $tenantId, $lang), $email)],
             ctaLabel: $w['off.cta'],
             ctaUrl: $this->securityUrl,
             callout: $w['off.note'],
@@ -186,7 +186,7 @@ final class AccountSecurityMailer
 
         return $this->sender->send($tenantId, $email, $w[$what . '.subject'], new EmailContent(
             heading: $w[$what . '.subject'],
-            paragraphs: [sprintf($w[$what . '.body'], self::when($at), $email), $w[$what . '.not_you']],
+            paragraphs: [sprintf($w[$what . '.body'], $this->when($at, $tenantId, $lang), $email), $w[$what . '.not_you']],
             preheader: $w[$what . '.preheader'],
             notice: sprintf($w['notice'], $email),
             language: $lang,
@@ -231,11 +231,13 @@ final class AccountSecurityMailer
         return $email !== '' ? $email : null;
     }
 
-    /** Western digits, UTC, plain: "12 Nov 2026, 18:02 UTC". */
-    private static function when(?\DateTimeImmutable $at): string
+    /** Western digits, UTC, plain: "12 Nov 2026, 18:02 UTC", with the workspace's month names in Arabic. */
+    private function when(?\DateTimeImmutable $at, int $tenantId, string $lang): string
     {
-        return ($at ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
-            ->setTimezone(new \DateTimeZone('UTC'))
-            ->format('j M Y, H:i') . ' UTC';
+        $utc = ($at ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'));
+
+        return ($lang === 'ar'
+            ? $this->sender->arabicMonths($tenantId)->date($utc) . '، ' . $utc->format('H:i')
+            : $utc->format('j M Y, H:i')) . ' UTC';
     }
 }

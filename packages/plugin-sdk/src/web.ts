@@ -55,6 +55,14 @@ export interface WhityHost {
   user: WhityHostUser | null;
   /** The reading language's code, such as `en` or `ar`. */
   language: string;
+  /**
+   * The locale to write dates in (SDK 1.262): `new Intl.DateTimeFormat(host.dateLocale, …)`.
+   * It is the reading language with the workspace's Arabic month names, كانون
+   * الأول or ديسمبر by its country, Western digits, and the day first in English,
+   * so the plugin's dates read like the app's. Absent on an older host: use
+   * {@link language}.
+   */
+  dateLocale?: string;
   /** The page's direction. Use logical CSS properties rather than branching on it where you can. */
   direction: 'ltr' | 'rtl';
   /** True when the person holds the permission. The server still checks every request. */

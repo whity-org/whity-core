@@ -10,6 +10,7 @@ import { Input } from "@whity/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@whity/ui/select"
 import { Switch } from "@whity/ui/switch"
 
+import { monthNames, useDateLocale } from "../datetime"
 import { useTranslation } from "../i18n"
 import { useFormLanguages } from "./form-languages"
 import { BannerPicker } from "./banner-picker"
@@ -84,6 +85,7 @@ export function FormSettingsTab({
   onSentBackEmail?: (on: boolean) => void
 }) {
   const t = useTranslation("forms")
+  const september = monthNames(useDateLocale())[8] ?? ""
   const { enabled, setEnabled } = useFormLanguages()
   const { currentLanguage } = useCurrentLanguage()
   const shownTitle =
@@ -271,7 +273,8 @@ export function FormSettingsTab({
             <p className="text-xs text-muted-foreground">
               {t(
                 "builder.settings.reference.more",
-                "Also: {AY:9} for the academic year starting in September, {ANSWER:question} for an answer, {ANSWER:question|yes=A|no=B} to turn an answer into text, and {STEP:key} for a value entered during review."
+                "Also: {AY:9} for the academic year starting in {month}, {ANSWER:question} for an answer, {ANSWER:question|yes=A|no=B} to turn an answer into text, and {STEP:key} for a value entered during review.",
+                { month: september }
               )}
             </p>
           </div>

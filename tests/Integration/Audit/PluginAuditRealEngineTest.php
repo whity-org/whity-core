@@ -12,6 +12,7 @@ use Whity\Core\Audit\AuditContext;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\HostPluginAudit;
 use Whity\Core\Plugin\PluginIdentity;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Sdk\Audit\AuditTrail;
 use Whity\Sdk\PluginInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -118,6 +119,25 @@ final class PluginAuditRealEngineTest extends TestCase
         self::assertSame('order.refunded', $entries[0]->action);
         self::assertSame('order', $entries[0]->targetType);
         self::assertSame(['amount' => 500], $entries[0]->metadata);
+    }
+
+    /** WHIT-1849: whatever a plugin runs for an AI app, a route of its own included. */
+    public function testAnAiAppIsToldWhatWasDoneWhenAndByWhomButNoValues(): void
+    {
+        AuditContext::setActor(Actor::person(self::ALICE), '203.0.113.9');
+        $trail = $this->trail('audit-acme');
+        $trail->record('order.refunded', 'order', 7, ['amount' => 500]);
+        $web = $trail->entries()[0];
+
+        $app = McpCallerScope::runAs((object) ['type' => 'mcp'], static fn (): array => $trail->entries())[0];
+
+        self::assertSame([], $app->metadata);
+        self::assertSame(
+            [$web->id, 'order.refunded', 'order', 7, 'person', self::ALICE, $web->createdAt],
+            [$app->id, $app->action, $app->targetType, $app->targetId, $app->actorKind, $app->actorProfileId, $app->createdAt],
+        );
+        self::assertSame(['amount' => 500], $web->metadata);
+        self::assertSame(['amount' => 500], $trail->entries()[0]->metadata, 'the web and API keys read on as before');
     }
 
     public function testAnUnderscoreInASlugDoesNotMatchALookalikePlugin(): void

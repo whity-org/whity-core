@@ -525,6 +525,8 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 'sign_in_required', 'form_id',
                 // WHIT-932: whether the page shows "Built on Whity".
                 'built_on_whity',
+                // WHIT-1837: كانون الأول or ديسمبر, for the dates on the page.
+                'arabic_months',
                 // WHIT-1688: whether the workspace offers the guided way (beta).
                 // A yes or no about how the page draws, nothing about who runs it.
                 'guided_mode', 'guided_test', 'suggestions',
