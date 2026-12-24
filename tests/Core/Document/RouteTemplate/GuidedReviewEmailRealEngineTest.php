@@ -20,8 +20,10 @@ use Whity\Core\Mail\EmailGate;
 use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
 use Whity\Core\Notification\NotificationPreferenceRepository;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\McpCallerScope;
 
 /**
  * WHIT-1859: what is read before an application is passed on is what is sent.
@@ -175,6 +177,16 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         $this->passOn($route);
         self::assertSame([], $this->sent);
         self::assertSame(['in_app'], $this->channelsTo(Flow::HEAD));
+    }
+
+    public function testAConnectedAiAppReadsNoPrivatePersonsName(): void
+    {
+        $this->flow->pdo->exec("UPDATE roles SET private_set_by = 'test' WHERE id = " . Flow::ROLE_MEMBER);
+        [, $route] = $this->sendForm();
+
+        $asked = McpCallerScope::runAs((object) ['profile_id' => Flow::COORDINATOR], fn (): array => $this->read($route, Flow::COORDINATOR));
+        self::assertSame(', from ' . PrivatePeople::NAME . '.', $asked['email']['after']);
+        self::assertSame(', from Applicant Huda.', $this->read($route, Flow::COORDINATOR)['email']['after']);
     }
 
     public function testAStageWithNobodyInItIsSaidBeforeSending(): void

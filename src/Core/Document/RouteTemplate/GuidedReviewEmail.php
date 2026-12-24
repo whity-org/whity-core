@@ -20,6 +20,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Sdk\Hooks\Events;
 
 /**
@@ -142,7 +143,7 @@ final class GuidedReviewEmail
         foreach (array_slice($members, 0, self::MOST_NAMED) as $member) {
             $people[] = [
                 'profile_id' => $member->profileId,
-                'name' => $this->nameOf($tenantId, $member->profileId),
+                'name' => $this->nameOf($tenantId, $member->profileId, true),
                 'emailed' => $this->sender->canDeliver() && $this->address($tenantId, $member->profileId) !== null,
             ];
         }
@@ -152,7 +153,7 @@ final class GuidedReviewEmail
             'total' => count($members),
             'decides' => $decides,
             'problem' => $plan['problem'],
-            'email' => $this->words($tenantId, $route, $decides, $callerId),
+            'email' => $this->words($tenantId, $route, $decides, $callerId, true),
         ];
     }
 
@@ -194,9 +195,10 @@ final class GuidedReviewEmail
      * Every word of the email but the summary, in the workspace's language.
      *
      * @param array<string, mixed> $route
+     * @param bool $shown for the caller to read, rather than to be sent
      * @return array{language: string, subject: string, heading: string, before: string, title: string, after: string, button: string}|null
      */
-    private function words(int $tenantId, array $route, bool $decides, int $senderId): ?array
+    private function words(int $tenantId, array $route, bool $decides, int $senderId, bool $shown = false): ?array
     {
         $stmt = $this->db->prepare(
             'SELECT s.form_id, s.data, s.submitted_by_profile_id, f.name AS form_name
@@ -213,8 +215,8 @@ final class GuidedReviewEmail
         $form = LocalizedText::decode((string) $row['form_name'], languages: LocalizedText::BILINGUAL);
         $title = SubmissionHeadline::of($this->fields->listForForm($tenantId, (int) $row['form_id']), json_decode((string) $row['data'], true))
             ?? (($form[$language] ?? '') !== '' ? $form[$language] : LocalizedText::resolve($form));
-        $applicant = $row['submitted_by_profile_id'] !== null ? $this->nameOf($tenantId, (int) $row['submitted_by_profile_id']) : '';
-        $sender = $this->nameOf($tenantId, $senderId);
+        $applicant = $row['submitted_by_profile_id'] !== null ? $this->nameOf($tenantId, (int) $row['submitted_by_profile_id'], $shown) : '';
+        $sender = $this->nameOf($tenantId, $senderId, $shown);
         $heading = match (true) {
             $decides => $ar ? 'طلب ينتظر قرارك' : 'An application waits for your decision',
             default => $ar ? 'طلب ينتظرك' : 'An application waits for you',
@@ -259,8 +261,12 @@ final class GuidedReviewEmail
         return $note !== '' ? $note : null;
     }
 
-    /** A member's own name: it is sent to somebody who may read the application. */
-    private function nameOf(int $tenantId, int $profileId): string
+    /**
+     * A member's name. In an email it is their own: it goes to somebody who may
+     * read the application. Shown to the caller, a private person's is kept back
+     * from connected AI apps.
+     */
+    private function nameOf(int $tenantId, int $profileId, bool $shown = false): string
     {
         $stmt = $this->db->prepare(
             'SELECT p.display_name FROM profiles p
@@ -268,6 +274,8 @@ final class GuidedReviewEmail
         );
         $stmt->execute([':id' => $profileId, ':tid' => $tenantId]);
 
-        return trim((string) $stmt->fetchColumn());
+        $name = trim((string) $stmt->fetchColumn());
+
+        return $shown && $name !== '' ? PrivatePeople::names($this->db, [$profileId => $name], $tenantId)[$profileId] : $name;
     }
 }
