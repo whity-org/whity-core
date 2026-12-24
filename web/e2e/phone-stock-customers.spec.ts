@@ -80,12 +80,13 @@ const sees = ['contacts:read', 'contacts:write', 'invoices:read', 'accounting:re
 async function openStatement(page: Page): Promise<void> {
   const part = page.getByTestId('contact-money');
   await expect(part.getByRole('tab').first()).toBeVisible();
-  // The tabs are measured again when the person's permissions arrive, so More can come and go meanwhile.
+  const items = page.getByRole('menuitem');
+  // The tabs are measured again when the person's permissions arrive, so the last
+  // one can turn into More between looking and clicking: go on until it shows.
   await expect(async () => {
-    const last = part.getByRole('tab').last();
-    const more = (await last.getAttribute('data-slot')) === 'tabs-more';
-    await last.click({ timeout: 2_000 });
-    if (more) await page.getByRole('menuitem').last().click({ timeout: 2_000 });
+    if ((await items.count()) === 0) await part.getByRole('tab').last().click({ timeout: 2_000 });
+    if ((await items.count()) > 0) await items.last().click({ timeout: 2_000 });
+    await expect(part.getByText('RCP-2026-0071').first()).toBeVisible({ timeout: 2_000 });
   }).toPass();
 }
 

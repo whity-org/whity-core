@@ -8,6 +8,7 @@ import { isResponsePath } from '@/lib/response-path';
 import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
+import { demoSetupPath } from '@/lib/demo-setup';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useBranding } from '@/lib/branding-context';
@@ -242,6 +243,12 @@ export default function LoginPage() {
   const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null, join: null });
   // Back to the form they came from: its own page, or its public link.
   const destination = returnTo.next ?? (returnTo.form !== null ? `/f/${returnTo.form}` : homePath);
+  // Signed in: a plugin sign-up link comes first, then what was built in the
+  // website's demo (WHIT-1860), unless the person was on their way somewhere.
+  const enter = async () => {
+    const onTheWay = returnTo.next !== null || returnTo.form !== null;
+    router.push((await continueSignupPlugin()) ?? (onTheWay ? null : await demoSetupPath()) ?? destination);
+  };
   const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
   const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
   useEffect(() => {
@@ -368,7 +375,7 @@ export default function LoginPage() {
         } else {
           // Single-membership: session cookie already set — redirect in.
           await refreshAuth();
-          router.push((await continueSignupPlugin()) ?? destination);
+          await enter();
         }
       } else {
         const errorData = ((loginError_ ?? {}) as unknown) as { message?: string };
@@ -403,7 +410,7 @@ export default function LoginPage() {
     } else if (result.kind === 'choose') setPendingMemberships(oneEntryPerWorkspace(result.memberships as never));
     else if (result.kind === 'signed-in') {
       await refreshAuth();
-      router.push((await continueSignupPlugin()) ?? destination);
+      await enter();
     } else setLoginError(t('emailCode.pending', 'Your request to join is waiting for approval. We will email you when it is decided.'));
   };
 
@@ -418,7 +425,7 @@ export default function LoginPage() {
       if (response.ok) {
         // Session issued for the chosen tenant — redirect in.
         await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? destination);
+        await enter();
       } else {
         const errorData = ((selectError ?? {}) as unknown) as { message?: string };
         const message =
@@ -488,7 +495,7 @@ export default function LoginPage() {
         }
         // 2FA successful - refresh auth state and redirect
         await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? destination);
+        await enter();
       } else if (response.status === 401) {
         const errorMsg = backupCodeMode
           ? t('recovery.error.invalid', 'Invalid recovery code. Please try again.')

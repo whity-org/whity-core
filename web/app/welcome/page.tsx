@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
+import { pendingDemoSetup } from '@/lib/demo-setup';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -109,7 +110,9 @@ export default function WelcomePage() {
         return;
       }
       setSetup(body.data);
-      setName((current) => (current === '' ? (body.data?.suggested_name ?? '') : current));
+      // The company named in the website's demo (WHIT-1860) before their own name.
+      const suggested = pendingDemoSetup()?.name || (body.data.suggested_name ?? '');
+      setName((current) => (current === '' ? suggested : current));
       setStatus('ready');
     } catch {
       setStatus('error');
