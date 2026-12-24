@@ -92,11 +92,15 @@ final class SourceDocumentPrinter
     /**
      * @param callable(string): bool $hasPermission
      * @param array<string, ?string> $values field path => value
+     * @param string $paper the document's own language: its words and its Today
+     *                      are in it, not in that of whoever prints it (WHIT-1855)
      */
-    public function printer(int $tenantId, int $callerId, callable $hasPermission, int $sourceId, array $values, ?string $recordType): WhityDocumentPrinter
+    public function printer(int $tenantId, int $callerId, callable $hasPermission, int $sourceId, array $values, ?string $recordType, string $paper): WhityDocumentPrinter
     {
+        $labels = TodayFieldProvider::issuedBefore($values) ? $this->printLabels : $this->printLabels->onPaper($paper);
+
         return new WhityDocumentPrinter(
-            $values,
+            TodayFieldProvider::valuesOnPaper($values, $paper),
             $this->fields->requiredPaths($tenantId, $recordType),
             function (array $ref) use ($tenantId, $callerId, $hasPermission): ?array {
                 return $this->embeds->recordProvider($ref['type'])?->resolve($tenantId, $callerId, $hasPermission, $ref['id']);
@@ -105,7 +109,7 @@ final class SourceDocumentPrinter
                 return $this->embeds->chartSource($key)?->load($tenantId, $callerId, $hasPermission, []);
             },
             fn (string $fileId): ?string => $this->imageData($tenantId, $sourceId, $fileId),
-            $this->printLabels,
+            $labels,
         );
     }
 

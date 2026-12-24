@@ -151,11 +151,12 @@ final class LanguageRegistry implements HostWiredService
      * The callable implements the fallback chain: tenant override → system default → key.
      *
      * @param string $domain The translation domain (e.g., 'common', 'email').
+     * @param string|null $languageCode Another language than the current one.
      * @return callable(string $key): string A translation function.
      */
-    public function getTranslator(string $domain): callable
+    public function getTranslator(string $domain, ?string $languageCode = null): callable
     {
-        $languageCode = $this->currentLanguageCode;
+        $languageCode ??= $this->currentLanguageCode;
         $tenantId = $this->tenantContext->getTenantId();
 
         return function (string $key) use ($languageCode, $domain, $tenantId): string {

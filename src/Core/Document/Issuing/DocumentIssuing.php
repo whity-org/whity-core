@@ -877,7 +877,7 @@ final class DocumentIssuing
     {
         $type = isset($source['record_type']) ? (string) $source['record_type'] : null;
 
-        return $this->print->printer($actor->tenantId, $actor->profileId, $actor->hasPermission, (int) $source['id'], $values, $type);
+        return $this->print->printer($actor->tenantId, $actor->profileId, $actor->hasPermission, (int) $source['id'], $values, $type, (string) $source['lang']);
     }
 
     /**

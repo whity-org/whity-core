@@ -654,6 +654,24 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
         self::assertSame(200, $this->printLabels(self::OWNER, $id, ['records' => ['document:' . $doc]])->getStatusCode());
     }
 
+    /** WHIT-1855: the day follows the template's language, except one the file gives itself. */
+    public function testTodayIsInTheTemplatesLanguageUnlessTheCsvGivesIt(): void
+    {
+        $id = $this->labelSheet([$this->para($this->field('document.title'), ' · ', $this->field('today'))]);
+        $this->save(self::OWNER, $id, '"1"', ['lang' => 'ar']);
+        self::assertSame(201, $this->publish(self::OWNER, $id, '"2"')->getStatusCode());
+        $doc = $this->issue(self::OWNER, 'Bread');
+
+        self::assertSame('29 أكتوبر 2026', $this->data($this->preview(self::OWNER, $id, 'document:' . $doc))['values']['today']);
+
+        $columns = ['Name' => 'document.title'];
+        self::assertSame(200, $this->printLabels(self::OWNER, $id, ['csv' => "Name\nBread\n", 'columns' => $columns])->getStatusCode());
+        self::assertSame('Bread · 29 أكتوبر 2026', $this->render->labelCalls[0]['labels'][0][0]['text']);
+
+        self::assertSame(200, $this->printLabels(self::OWNER, $id, ['csv' => "Name,Day\nBread,1 May\n", 'columns' => $columns + ['Day' => 'today']])->getStatusCode());
+        self::assertSame('Bread · 1 May', $this->render->labelCalls[1]['labels'][0][0]['text']);
+    }
+
     public function testOwnFieldsAreValidated(): void
     {
         $id = $this->labelSheet([$this->para('Hi')]);
