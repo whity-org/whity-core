@@ -86,15 +86,13 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         if ($covered === []) {
             $rows = $this->recipients->listForProfile($tenantId, $profileId, $openOnly, $limit, $offset);
 
-            return array_map(static fn (array $row): InboxItem => self::toItem($row, $showReviewers), $rows);
+            return $this->items($tenantId, $profileId, $rows, $showReviewers);
         }
 
         // Merge map A2: while people who named this person are away, their open
         // items wait here too, each saying whom it is for. Merged newest first.
         $rows = $this->recipients->listForProfile($tenantId, $profileId, $openOnly, $limit + $offset, 0);
-        $for = [];
         foreach ($covered as $awayId) {
-            $for[$awayId] = ['profile_id' => $awayId, 'name' => $this->recipients->memberName($tenantId, $awayId)];
             foreach ($this->recipients->listForProfile($tenantId, $awayId, true, $limit + $offset, 0) as $row) {
                 if (($row['role'] ?? RouteRecipientRepository::ROLE_STEP) === RouteRecipientRepository::ROLE_STEP) {
                     $rows[] = $row;
@@ -103,10 +101,49 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         }
         usort($rows, static fn (array $a, array $b): int => (int) $b['id'] <=> (int) $a['id']);
 
-        return array_map(
-            static fn (array $row): InboxItem => self::toItem($row, $showReviewers, $for[(int) $row['profile_id']] ?? null),
-            array_slice($rows, $offset, $limit),
-        );
+        return $this->items($tenantId, $profileId, array_slice($rows, $offset, $limit), $showReviewers);
+    }
+
+    /**
+     * WHIT-1856: an item the reader dealt with also says where it is now, and
+     * whether they can still take it back. Asked once for the whole page.
+     *
+     * @param array<array-key, array<string, mixed>> $rows
+     * @return list<InboxItem>
+     */
+    private function items(int $tenantId, int $profileId, array $rows, bool $showReviewers): array
+    {
+        $dealtWith = array_filter($rows, self::isDealtWith(...));
+        $routeIds = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['route_id'], $dealtWith)));
+        $now = $routeIds === [] ? [] : $this->recipients->whereabouts()->now($tenantId, $routeIds);
+        $takeable = $routeIds === [] ? [] : $this->recipients->whereabouts()->takeable($tenantId, $profileId, $routeIds);
+
+        $for = [];
+        $items = [];
+        foreach ($rows as $row) {
+            $holder = (int) $row['profile_id'];
+            if ($holder !== $profileId) {
+                $for[$holder] ??= ['profile_id' => $holder, 'name' => $this->recipients->memberName($tenantId, $holder)];
+            }
+            $routeId = (int) $row['route_id'];
+            $dealt = self::isDealtWith($row);
+            $items[] = self::toItem($row, $showReviewers, $for[$holder] ?? null, [
+                'now' => $dealt ? ($now[$routeId] ?? null) : null,
+                // They passed it on themselves, rather than a colleague settling it.
+                'sent_on' => $dealt && $row['closed_by_action'] === RouteAction::FORWARDED && $row['closed_by_profile'] === $profileId,
+                'can_take_back' => $dealt && ($takeable[$routeId] ?? null) === (int) $row['closed_by_event_id'],
+            ]);
+        }
+
+        return $items;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function isDealtWith(array $row): bool
+    {
+        return $row['closed_by_event_id'] !== null
+            && $row['role'] === RouteRecipientRepository::ROLE_STEP
+            && !RouteSatisfaction::isDelivery($row['step_satisfied_by'] ?? null);
     }
 
     /** WHIT-920: `forms.show_reviewer_names`, off unless the workspace turned it on. */
@@ -136,8 +173,9 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
      * @param array<string, mixed> $row A row from {@see RouteRecipientRepository::listForProfile()}.
      * @param array{profile_id: int, name: string}|null $for Merge map A2: the
      *        person who is away, when the reader decides this item for them.
+     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool} $after
      */
-    private static function toItem(array $row, bool $showReviewers = false, ?array $for = null): InboxItem
+    private static function toItem(array $row, bool $showReviewers, ?array $for, array $after): InboxItem
     {
         // WHIT-920 (A9): an item sent back to the person who SENT a form, on a
         // route with no document, comes from a reviewer the applicant does not
@@ -227,7 +265,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
                 // Merge map A2: set when the reader decides this for someone
                 // who is away ("For Amro Saleh"); null on their own items.
                 'on_behalf_of' => $for,
-            ],
+            ] + $after,
             sender: $sender,
         );
     }

@@ -18,7 +18,13 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 const mockApiClient = jest.fn();
-jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
+// WHIT-1856: the panel also asks where it goes; answered apart, so the acts can be counted.
+const mockWhere = jest.fn();
+jest.mock('@/lib/api/client', () =>
+  jest
+    .requireActual('./helpers/client-via-mock')
+    .clientVia(() => (url: string, options?: RequestInit) => (String(url).endsWith('/where') ? mockWhere(url) : mockApiClient(url, options)))
+);
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ apiClient: mockApiClient, user: { id: 7 } }),
 }));
@@ -262,9 +268,10 @@ describe('RouteActPanel', () => {
   it('offers exactly the engine’s recipient vocabulary — and no "Approve"', () => {
     renderPanel([recipient({ id: 1, step_id: 12, parent_recipient_id: 99 })]);
 
-    expect(screen.getByRole('button', { name: 'Forward' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Return to sender' })).toBeInTheDocument();
+    // Named after the stage it goes to until the server has said who is there.
+    expect(screen.getByRole('button', { name: 'Send to Final sign-off' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm you received it' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Return to the previous person' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add note' })).toBeInTheDocument();
     // Still no Approve, and the reason CHANGED with #1030 rather than going
     // away: approval is a verdict on a DECISION step, and this step is a
@@ -279,24 +286,24 @@ describe('RouteActPanel', () => {
   it('disables Forward WITH its reason on the last step', () => {
     renderPanel([recipient({ id: 1, step_id: 13, parent_recipient_id: 99 })]);
 
-    const forward = screen.getByRole('button', { name: 'Forward' });
+    const forward = screen.getByRole('button', { name: 'Send to the next stage' });
     expect(forward).toBeDisabled();
     // Not hidden — and the reason names what to do instead. It appears TWICE by
     // design: once visibly under the control, once as an `sr-only role="note"`,
     // because a native title on a disabled control is not reliably announced.
-    const reason = screen.getAllByText(/this is the last step of the route.*acknowledge it instead/i);
+    const reason = screen.getAllByText(/this is the last stage.*confirm you received it instead/i);
     expect(reason).toHaveLength(2);
     expect(reason.some((node) => node.getAttribute('role') === 'note')).toBe(true);
     // Acknowledge stays available: it is legal at any step.
-    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Confirm you received it' })).toBeEnabled();
   });
 
   it('disables Return WITH its reason at the first step', () => {
     renderPanel([recipient({ id: 1, step_id: 11, parent_recipient_id: null })]);
 
-    expect(screen.getByRole('button', { name: 'Return to sender' })).toBeDisabled();
-    expect(screen.getAllByText(/no earlier recipient to return it to/i)).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Forward' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Return to the previous person' })).toBeDisabled();
+    expect(screen.getAllByText(/there is nobody to return it to/i)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Send to the next stage' })).toBeEnabled();
   });
 
   it('disables all three WITH their reason when nothing is open for the viewer', () => {
@@ -306,15 +313,15 @@ describe('RouteActPanel', () => {
       recipient({ id: 2, profile_id: 7, open: false, closed_by_event_id: 9 }),
     ]);
 
-    expect(screen.getByRole('button', { name: 'Forward' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Return to sender' })).toBeDisabled();
-    expect(screen.getAllByText(/you have no open item on this route/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Send to the next stage' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Confirm you received it' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Return to the previous person' })).toBeDisabled();
+    expect(screen.getAllByText(/this is not with you now/i).length).toBeGreaterThan(0);
 
     // EVERY control still carries the reason for assistive technology — that is
     // #951 and it is per-control by definition.
     const notes = screen
-      .getAllByText(/you have no open item on this route/i)
+      .getAllByText(/this is not with you now/i)
       .filter((n) => n.getAttribute('role') === 'note');
     expect(notes).toHaveLength(3);
 
@@ -323,7 +330,7 @@ describe('RouteActPanel', () => {
     // a row buried what the person had actually come to read (#1041). Repeating
     // a sentence does not make it more findable.
     const visible = screen
-      .getAllByText(/you have no open item on this route/i)
+      .getAllByText(/this is not with you now/i)
       .filter((n) => n.tagName === 'P');
     expect(visible).toHaveLength(1);
   });
@@ -334,11 +341,11 @@ describe('RouteActPanel', () => {
     // there — the most eye-catching control on the panel.
     renderPanel([recipient({ id: 1, step_id: 13, parent_recipient_id: 99 })]);
 
-    const forward = screen.getByRole('button', { name: 'Forward' });
+    const forward = screen.getByRole('button', { name: 'Send to the next stage' });
     expect(forward).toBeDisabled();
     expect(forward).toHaveAttribute('data-variant', 'outline');
     // …while an available one keeps it.
-    expect(screen.getByRole('button', { name: 'Acknowledge' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Confirm you received it' })).toHaveAttribute(
       'data-variant',
       'default'
     );
@@ -368,7 +375,9 @@ describe('RouteActPanel', () => {
 
     renderPanel([recipient({ id: 1, step_id: 11 })]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to the next stage' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() => expect(addToast).toHaveBeenCalled());
     const message = String(addToast.mock.calls[0][0]);
@@ -386,7 +395,9 @@ describe('RouteActPanel', () => {
 
     renderPanel([recipient({ id: 1, step_id: 11 })]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to the next stage' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() =>
       expect(
@@ -535,19 +546,102 @@ describe('RouteComposer', () => {
   });
 });
 
+// WHIT-1856: the button says where it goes, the press is confirmed, and it can be taken back.
+describe('RouteActPanel says where it goes', () => {
+  const next = {
+    stage: 'Head', position: 2, asks: 'decide', people: [{ profile_id: 9, name: 'Awss Haddad' }], total: 1, told: 0, leaves_out: [], final_document: false, problem: null,
+  };
+  const now = { state: 'waiting', stage: 'Head', position: 2, people: ['Awss Haddad'], more: 0, since: '2026-08-20T10:00:00Z', outcome: null };
+  const answer = (where: Record<string, unknown>) =>
+    mockWhere.mockImplementation(() => jsonResponse(200, { data: { next: null, return_to: null, now: null, take_back: null, ...where } }));
+  const show = (open = true, more: Partial<React.ComponentProps<typeof RouteActPanel>> = {}) => {
+    const onActed = jest.fn();
+    const rows = [recipient({ id: 1, open, closed_by_event_id: open ? null : 9 })];
+    render(<RouteActPanel documentId={318} route={ROUTE} recipients={rows} viewerProfileId={7} onActed={onActed} {...more} />);
+    return onActed;
+  };
+
+  afterEach(() => mockWhere.mockReset());
+
+  it('names the person, and sends only after the confirmation', async () => {
+    answer({ next });
+    mockApiClient.mockImplementation(() => jsonResponse(201, { data: {}, resolved: 1, delivered: 1 }));
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Awss Haddad' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Send to Awss Haddad' });
+    expect(dialog).toHaveTextContent('Awss Haddad');
+    expect(dialog).toHaveTextContent('They approve or reject it.');
+    expect(mockApiClient).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(addToast).toHaveBeenCalled());
+    expect(addToast.mock.calls[0][0]).toBe('Sent to Awss Haddad, Head');
+    expect(addToast.mock.calls[0][3].label).toBe('Take it back');
+  });
+
+  it('says before the press that nobody is at the next stage', async () => {
+    answer({ next: { ...next, people: [], total: 0 } });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Head' }));
+    expect(screen.getAllByText(/Nobody is at Head yet/).length).toBeGreaterThan(1);
+    expect(screen.getByRole('button', { name: 'Send it anyway' })).toBeInTheDocument();
+  });
+
+  it('cannot be pressed when it would be refused, and says why', async () => {
+    answer({ next: { ...next, people: [], total: 0, problem: 'The final document could not be made.' } });
+    show();
+    expect(await screen.findByRole('button', { name: 'Send to Head' })).toBeDisabled();
+    expect(screen.getAllByText('The final document could not be made.').length).toBeGreaterThan(0);
+  });
+
+  it('offers to ask for an opinion when nobody was asked or answers are open', async () => {
+    answer({ next });
+    const onAsk = jest.fn();
+    show(true, { opinions: { asked: 2, waiting: 1, undecided: 1, onAsk } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Awss Haddad' }));
+    expect(await screen.findByText(/Opinions still not answered: 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for an opinion' }));
+    expect(onAsk).toHaveBeenCalled();
+    expect(mockApiClient).not.toHaveBeenCalled();
+  });
+
+  it('shows who has it afterwards, and takes it back', async () => {
+    answer({ now, take_back: { can: true, event_id: 9, sent_at: '2026-08-20T10:00:00Z', reason: null, by: null, at: null } });
+    mockApiClient.mockImplementation(() => jsonResponse(201, { data: {}, resolved: 1, delivered: 1 }));
+    const onActed = show(false);
+
+    expect(await screen.findByText('Sent to Awss Haddad, Head')).toBeInTheDocument();
+    // Nothing here is the reader's to press but taking it back and a note.
+    expect(screen.queryByRole('button', { name: /^Send to/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Take it back' }));
+    await waitFor(() => expect(onActed).toHaveBeenCalled());
+    expect(mockApiClient.mock.calls[0][0]).toBe('/api/v1/routes/5/actions');
+    expect(JSON.parse(String(mockApiClient.mock.calls[0][1].body))).toEqual({ action: 'taken_back' });
+    expect(addToast).toHaveBeenCalledWith('It is back with you.', 'success');
+  });
+
+  it('says who has worked on it once it is too late', async () => {
+    answer({ now, take_back: { can: false, event_id: 9, sent_at: '2026-08-20T10:00:00Z', reason: 'acted', by: 'Awss Haddad', at: '2026-08-20T11:00:00Z' } });
+    show(false);
+    expect(await screen.findByText(/Awss Haddad has worked on it since/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take it back' })).not.toBeInTheDocument();
+  });
+});
+
 // WHIT-1712: a step that prepares somebody else's decision.
 describe('RouteActPanel on a coordinator step', () => {
   const steps = ROUTE.steps.map((step) => (step.id === 11 ? { ...step, first_act_closes: true } : step));
   const show = (route: DocumentRoute, recipients: RouteRecipient[]) =>
     render(<RouteActPanel documentId={318} route={route} recipients={recipients} viewerProfileId={7} onActed={jest.fn()} />);
-  const acknowledge = () => screen.getByRole('button', { name: /acknowledge/i });
+  const acknowledge = () => screen.getByRole('button', { name: /^confirm you received it/i });
   const goBack = () => screen.getByRole('button', { name: /^return/i });
 
   it('passes on, and never ends the route or goes back to the applicant', () => {
     show({ ...ROUTE, steps }, [recipient({ id: 1, profile_id: 8, role: 'author', open: false }), recipient({ id: 2, parent_recipient_id: 1 })]);
     expect(acknowledge()).toBeDisabled();
     expect(goBack()).toBeDisabled();
-    expect(screen.getAllByText(/Pass it on to the next step/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Send it to the next stage, or send it back/).length).toBeGreaterThan(0);
   });
 
   it('goes back to somebody at a step, and leaves other steps as they were', () => {

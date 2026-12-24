@@ -117,6 +117,12 @@ final class RoutingNotifications
      */
     public const TYPE_DELIVERED = 'document.routing.delivered';
 
+    /**
+     * "The person who sent this to you took it back." (WHIT-1856). A type of its
+     * own, so it is not muted with the ones that ask for something.
+     */
+    public const TYPE_TAKEN_BACK = 'document.routing.taken_back';
+
     public function __construct(
         private readonly NotificationDispatcher $notifications,
         private readonly SettingsService $settings,
@@ -166,6 +172,11 @@ final class RoutingNotifications
      */
     private function announce(array $payload): void
     {
+        if (($payload['action'] ?? null) === RouteAction::TAKEN_BACK) {
+            $this->announceTakenBack($payload);
+
+            return;
+        }
         $recipients = $payload['recipients'] ?? null;
         if (!is_array($recipients) || $recipients === []) {
             // Every `noted`, and every act that opened nothing — a terminal
@@ -266,6 +277,35 @@ final class RoutingNotifications
                     ],
                 ]
             );
+        }
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function announceTakenBack(array $payload): void
+    {
+        $tenantId = (int) ($payload['tenant_id'] ?? 0);
+        $people = $payload['taken_from'] ?? null;
+        $channels = $tenantId > 0 ? self::channelsFor($this->settings, $tenantId) : [];
+        if (!is_array($people) || $channels === []) {
+            return;
+        }
+        $title = trim((string) ($payload['title'] ?? ''));
+        foreach ($people as $profileId) {
+            $this->notifications->dispatch($tenantId, (int) $profileId, self::TYPE_TAKEN_BACK, [
+                'channels' => $channels,
+                // The column holds 255 characters, and a form's name can be long.
+                'subject' => mb_substr('Taken back: ' . ($title !== '' ? $title : 'an item sent to you'), 0, 250),
+                'body' => 'The person who sent this to you took it back. There is nothing you need to do.',
+                'data' => [
+                    'subjectAr' => 'استُرجع: ' . ($title !== '' ? $title : 'طلب أُرسل إليك'),
+                    'bodyAr' => 'استرجعه من أرسله إليك. لا يلزمك شيء.',
+                    'document_id' => isset($payload['document_id']) ? (int) $payload['document_id'] : null,
+                    'subject_type' => (string) ($payload['subject_type'] ?? DocumentRouteSubject::TYPE),
+                    'subject_id' => (int) ($payload['subject_id'] ?? 0),
+                    'route_id' => (int) ($payload['route_id'] ?? 0),
+                    'action' => RouteAction::TAKEN_BACK,
+                ],
+            ]);
         }
     }
 

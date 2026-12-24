@@ -21,6 +21,7 @@ import { RowChanges } from '@/components/agents/decide-in-row';
 import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
+import { useTakeBack } from '@/components/documents/route-where';
 import { useWhen } from '@/lib/use-when';
 import { cn } from '@/lib/utils';
 import type { InboxRow, RowWords } from './inbox-kinds';
@@ -52,6 +53,15 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
     if (proposal === null) return;
     setBusy(row.key);
     if (await decide(proposal, verdict)) focusNext.current = (shown[index + 1] ?? shown[index - 1])?.row.key ?? '';
+    setBusy(null);
+  };
+
+  const takeBack = useTakeBack();
+  const bringBack = async (row: InboxRow, routeId: number) => {
+    setBusy(row.key);
+    await takeBack(routeId);
+    // Also when it was refused: somebody has worked on it, and the row says who has it.
+    await list.refetch();
     setBusy(null);
   };
 
@@ -101,7 +111,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
         {shown.length > 0 && (
           <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
             {shown.map(({ row, words }, index) => (
-              <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} />
+              <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} onTakeBack={(routeId) => void bringBack(row, routeId)} />
             ))}
           </ul>
         )}
@@ -131,7 +141,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
   );
 }
 
-function Row({ row, words, busy, locked, onAnswer, onShown }: { row: InboxRow; words: RowWords; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void }) {
+function Row({ row, words, busy, locked, onAnswer, onShown, onTakeBack }: { row: InboxRow; words: RowWords; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void; onTakeBack: (routeId: number) => void }) {
   const t = useTranslation('documents');
   const tc = useTranslation('common');
   const dates = useDateDisplay();
@@ -186,6 +196,21 @@ function Row({ row, words, busy, locked, onAnswer, onShown }: { row: InboxRow; w
             </>
           )}
         </p>
+        {words.takeBack !== null && (
+          // Above the row's own link, like Approve and Decline.
+          <div className="relative flex max-sm:mt-1 sm:w-48 sm:justify-end">
+            <Button
+              variant="outline"
+              className="max-sm:h-12 max-sm:w-full"
+              disabled={locked}
+              loading={busy}
+              onClick={() => words.takeBack !== null && onTakeBack(words.takeBack)}
+              aria-label={t('inbox.takeBackNamed', 'Take it back: {title}', { title: words.title })}
+            >
+              {t('where.takeBack', 'Take it back')}
+            </Button>
+          </div>
+        )}
         {words.action !== null && (
           <div className={cn('flex gap-2 sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : 'max-sm:hidden')}>
             {answers ? (

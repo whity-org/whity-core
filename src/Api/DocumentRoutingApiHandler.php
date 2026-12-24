@@ -556,7 +556,7 @@ final class DocumentRoutingApiHandler
             RouteAction::recipientActions(),
             // WHIT-922: declining to sign. Signing has its own endpoint, because it
             // needs consent, a drawn signature and a second check.
-            [RouteAction::NOTED, RouteAction::SENT_BACK, RouteAction::RESUBMITTED, RouteAction::DECLINED],
+            [RouteAction::NOTED, RouteAction::SENT_BACK, RouteAction::RESUBMITTED, RouteAction::DECLINED, RouteAction::TAKEN_BACK],
         );
         if (!in_array($action, $allowed, true)) {
             return Response::error(

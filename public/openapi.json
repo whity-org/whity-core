@@ -70041,7 +70041,8 @@
                                                         "resubmitted",
                                                         "signed",
                                                         "stamped",
-                                                        "declined"
+                                                        "declined",
+                                                        "taken_back"
                                                     ]
                                                 },
                                                 "stage_on": {
@@ -151044,6 +151045,88 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/where": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_where",
+                "summary": "Who gets a route next, who has it now, and whether the caller can take it back",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For somebody who may read the route. Nothing is written: asking who gets it next does not pass it on.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Where it goes and where it is",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteWhereResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not visible to the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routing-rules": {
             "get": {
                 "operationId": "get_api_v1_routing_rules",
@@ -203160,9 +203243,10 @@
                             "noted",
                             "sent_back",
                             "resubmitted",
-                            "declined"
+                            "declined",
+                            "taken_back"
                         ],
-                        "description": "What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back) or `declined` (declining to sign, with a reason). Signing has its own endpoint."
+                        "description": "What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason) or `taken_back` (what you forwarded, while nobody in the next stage has acted). Signing has its own endpoint."
                     },
                     "note": {
                         "type": "string",
@@ -206424,7 +206508,8 @@
                             "resubmitted",
                             "signed",
                             "stamped",
-                            "declined"
+                            "declined",
+                            "taken_back"
                         ]
                     },
                     "from_ou_id": {
@@ -242125,6 +242210,64 @@
                     "data"
                 ]
             },
+            "RouteNow": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "with_author",
+                            "finished",
+                            "withdrawn"
+                        ],
+                        "description": "`with_author`: back with the person who sent it, for changes."
+                    },
+                    "stage": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The stage that has it. Null when it has no name, or nobody has it."
+                    },
+                    "position": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Names of the people who have it, the first few."
+                    },
+                    "more": {
+                        "type": "integer",
+                        "description": "How many more have it."
+                    },
+                    "since": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When it got there (UTC)."
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "enum": [
+                            "approved",
+                            "rejected"
+                        ],
+                        "nullable": true,
+                        "description": "The last decision, once it is finished."
+                    }
+                },
+                "required": [
+                    "state",
+                    "stage",
+                    "position",
+                    "people",
+                    "more",
+                    "since",
+                    "outcome"
+                ]
+            },
             "RouteOpinion": {
                 "type": "object",
                 "properties": {
@@ -242815,6 +242958,154 @@
                         "nullable": true
                     }
                 }
+            },
+            "RouteWhereResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "next": {
+                                "type": "object",
+                                "properties": {
+                                    "stage": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "position": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "asks": {
+                                        "type": "string",
+                                        "enum": [
+                                            "decide",
+                                            "sign",
+                                            "stamp",
+                                            "pass_on",
+                                            "confirm"
+                                        ],
+                                        "nullable": true,
+                                        "description": "What they are asked to do. Null when nobody is asked: it ends there."
+                                    },
+                                    "people": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "profile_id": {
+                                                    "type": "integer"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "profile_id",
+                                                "name"
+                                            ]
+                                        }
+                                    },
+                                    "total": {
+                                        "type": "integer"
+                                    },
+                                    "told": {
+                                        "type": "integer",
+                                        "description": "People who are only told on the way."
+                                    },
+                                    "leaves_out": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "description": "Keys of the questions whose answer, a person, does not get it."
+                                    },
+                                    "final_document": {
+                                        "type": "boolean",
+                                        "description": "The final document is made next."
+                                    },
+                                    "problem": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "Why it cannot be passed on now, in words for the person."
+                                    }
+                                },
+                                "required": [
+                                    "stage",
+                                    "position",
+                                    "asks",
+                                    "people",
+                                    "total",
+                                    "told",
+                                    "leaves_out",
+                                    "final_document",
+                                    "problem"
+                                ],
+                                "nullable": true,
+                                "description": "Who gets it when the caller passes it on; null when they hold nothing to pass on."
+                            },
+                            "return_to": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Who it goes back to when the caller returns it."
+                            },
+                            "now": {
+                                "$ref": "#/components/schemas/RouteNow",
+                                "nullable": true
+                            },
+                            "take_back": {
+                                "type": "object",
+                                "properties": {
+                                    "can": {
+                                        "type": "boolean"
+                                    },
+                                    "event_id": {
+                                        "type": "integer"
+                                    },
+                                    "sent_at": {
+                                        "type": "string"
+                                    },
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "acted",
+                                            "finished"
+                                        ],
+                                        "nullable": true
+                                    },
+                                    "by": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "Who worked on it since."
+                                    },
+                                    "at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "can",
+                                    "event_id",
+                                    "sent_at",
+                                    "reason",
+                                    "by",
+                                    "at"
+                                ],
+                                "nullable": true,
+                                "description": "What the caller passed on last here, and whether they can still take it back. Null when there is nothing of theirs to take back."
+                            }
+                        },
+                        "required": [
+                            "next",
+                            "return_to",
+                            "now",
+                            "take_back"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "RoutesBySubjectResponse": {
                 "type": "object",

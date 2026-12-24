@@ -113,7 +113,17 @@ final class SubmissionProgress
         $openAuthorItem = null;
         $reached = [];
         $openAt = [];
+        // WHIT-1856: a stage it was taken back from was never dealt with there.
+        $takenBack = [];
+        foreach ($trail as $event) {
+            if ($event['action'] === RouteAction::TAKEN_BACK) {
+                $takenBack[(int) $event['id']] = true;
+            }
+        }
         foreach ($items as $item) {
+            if ($item['closed_by_event_id'] !== null && isset($takenBack[(int) $item['closed_by_event_id']])) {
+                continue;
+            }
             if ($item['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
                 if ($item['closed_by_event_id'] === null) {
                     $openAuthorItem = $item;

@@ -27,6 +27,7 @@ import type { components } from '@whity/api-client';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import type { OpinionsBeforeSending } from './route-where';
 import type { DocumentRoute, RouteRecipient } from './routing-wire';
 
 type RouteOpinion = components['schemas']['RouteOpinion'];
@@ -44,6 +45,9 @@ export interface RouteOpinionsState {
   data: RouteOpinions | null;
   failed: boolean;
   reload: () => Promise<void>;
+  /** The form that asks people, opened from here or from the confirmation before sending (WHIT-1856). */
+  asking: boolean;
+  setAsking: (open: boolean) => void;
 }
 
 /** The server's own sentence for a refusal, or ours when it sent none. */
@@ -66,6 +70,7 @@ export function useRouteOpinions(
     viewerProfileId !== null && route.recipients.some((item) => item.profile_id === viewerProfileId && collecting.includes(item.step_id ?? -1));
   const [data, setData] = useState<RouteOpinions | null>(null);
   const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState(false);
   const routeId = route.id;
 
   const reload = useCallback(async () => {
@@ -84,14 +89,25 @@ export function useRouteOpinions(
     void reload();
   }, [reload, version]);
 
-  return { data, failed, reload };
+  return { data, failed, reload, asking, setAsking };
+}
+
+/** What the confirmation before sending says about the opinions, or null where none are asked for. */
+export function opinionsBeforeSending({ data, setAsking }: RouteOpinionsState): OpinionsBeforeSending | null {
+  if (data === null || !data.can_ask) return null;
+  const thisRound = data.opinions.filter((opinion) => !opinion.used && (opinion.status === 'waiting' || opinion.status === 'answered'));
+  return {
+    asked: thisRound.length,
+    waiting: thisRound.filter((opinion) => opinion.status === 'waiting').length,
+    undecided: data.undecided,
+    onAsk: data.reviewers.length > 0 ? () => setAsking(true) : null,
+  };
 }
 
 /** What the holder of the step sees and does. Nothing at all where there is nothing to say. */
 export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state: RouteOpinionsState }) {
   const t = useTranslation('documents');
-  const [asking, setAsking] = useState(false);
-  const { data, failed, reload } = state;
+  const { data, failed, reload, asking, setAsking } = state;
 
   if (failed) {
     return (

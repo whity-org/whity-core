@@ -518,6 +518,7 @@ final class RouteRecipientRepository
                         e.action AS arrived_by, e.actor_profile_id AS arrived_from,
                         s.decision AS step_decision, s.satisfied_by AS step_satisfied_by,
                         ce.action AS closed_by_action, ce.verdict AS closed_by_verdict,
+                        ce.actor_profile_id AS closed_by_profile,
                         sp.id AS sender_profile_id, sp.display_name AS sender_display_name,
                         COALESCE((SELECT cm.contact_email FROM memberships cm
                                    WHERE cm.tenant_id = :tenant_id AND cm.profile_id = e.actor_profile_id AND cm.contact_email IS NOT NULL
@@ -558,6 +559,7 @@ final class RouteRecipientRepository
                         e.action AS arrived_by, e.actor_profile_id AS arrived_from,
                         s.decision AS step_decision, s.satisfied_by AS step_satisfied_by,
                         ce.action AS closed_by_action, ce.verdict AS closed_by_verdict,
+                        ce.actor_profile_id AS closed_by_profile,
                         sp.id AS sender_profile_id, sp.display_name AS sender_display_name,
                         COALESCE((SELECT cm.contact_email FROM memberships cm
                                    WHERE cm.tenant_id = :tenant_id AND cm.profile_id = e.actor_profile_id AND cm.contact_email IS NOT NULL
@@ -579,7 +581,9 @@ final class RouteRecipientRepository
                    LEFT JOIN profile_emails spe
                      ON spe.profile_id = sp.id AND spe.is_primary = true
                   WHERE r.tenant_id = :tenant_id
-                    AND r.profile_id = :profile_id
+                    AND (r.profile_id = :profile_id
+                         -- WHIT-1856: and what they dealt with for somebody who was away.
+                         OR (ce.actor_profile_id = :profile_id AND ce.on_behalf_of_profile_id = r.profile_id))
                   ORDER BY r.id DESC
                   LIMIT :limit OFFSET :offset'
             );
@@ -634,8 +638,11 @@ final class RouteRecipientRepository
             );
         } else {
             $stmt = $this->db->prepare(
-                'SELECT COUNT(*) FROM document_route_recipients
-                  WHERE tenant_id = :tenant_id AND profile_id = :profile_id'
+                'SELECT COUNT(*) FROM document_route_recipients r
+                   LEFT JOIN document_route_events ce ON ce.id = r.closed_by_event_id AND ce.tenant_id = :tenant_id
+                  WHERE r.tenant_id = :tenant_id
+                    AND (r.profile_id = :profile_id
+                         OR (ce.actor_profile_id = :profile_id AND ce.on_behalf_of_profile_id = r.profile_id))'
             );
         }
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
@@ -749,6 +756,78 @@ final class RouteRecipientRepository
         $name = $stmt->fetchColumn();
 
         return is_string($name) ? \Whity\Core\Privacy\PrivatePeople::names($this->db, [$profileId => $name], $tenantId)[$profileId] : '';
+    }
+
+    /** WHIT-1856: where routes are now, and which this person can take back. */
+    public function whereabouts(): RouteWhereabouts
+    {
+        return new RouteWhereabouts($this->db);
+    }
+
+    /**
+     * The step items one act closed that another act had opened (WHIT-1856):
+     * what the person who passed it on held, and their colleagues where the
+     * first to act settles it for all.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listClosedBy(int $tenantId, int $routeId, int $eventId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, tenant_id, document_id, route_id, step_id, profile_id, ou_id,
+                    parent_recipient_id, created_by_event_id, closed_by_event_id, role, created_at
+               FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND role = :role
+                AND closed_by_event_id = :event_id AND created_by_event_id <> :event_id
+              ORDER BY id ASC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP, ':event_id' => $eventId]);
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_map(self::normalize(...), $rows);
+    }
+
+    /**
+     * Close what one act opened and nobody has closed since (WHIT-1856).
+     *
+     * @return list<int> The people it was taken from.
+     */
+    public function closeOpenedBy(int $tenantId, int $routeId, int $openedBy, int $eventId): array
+    {
+        $held = $this->db->prepare(
+            'SELECT DISTINCT profile_id FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND created_by_event_id = :opened_by
+                AND closed_by_event_id IS NULL
+              ORDER BY profile_id ASC'
+        );
+        $held->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':opened_by' => $openedBy]);
+        $people = array_values(array_map(intval(...), $held->fetchAll(PDO::FETCH_COLUMN)));
+
+        $this->db->prepare(
+            'UPDATE document_route_recipients SET closed_by_event_id = :event_id
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND created_by_event_id = :opened_by
+                AND closed_by_event_id IS NULL'
+        )->execute([':event_id' => $eventId, ':tenant_id' => $tenantId, ':route_id' => $routeId, ':opened_by' => $openedBy]);
+
+        return $people;
+    }
+
+    /** Whether the newest item a person had on a route was taken back from them (WHIT-1856). */
+    public function wasTakenBackFrom(int $tenantId, int $routeId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT e.action FROM document_route_recipients r
+               LEFT JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = :tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.profile_id = :profile_id
+              ORDER BY r.id DESC LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':profile_id' => $profileId]);
+        $action = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $action === RouteAction::TAKEN_BACK;
     }
 
     /**
@@ -954,6 +1033,7 @@ final class RouteRecipientRepository
             // then discovers the difference from a 422 after clicking.
             'closed_by_action' => isset($row['closed_by_action']) ? (string) $row['closed_by_action'] : null,
             'closed_by_verdict' => isset($row['closed_by_verdict']) ? (string) $row['closed_by_verdict'] : null,
+            'closed_by_profile' => isset($row['closed_by_profile']) ? (int) $row['closed_by_profile'] : null,
             'sender_profile_id' => isset($row['sender_profile_id']) ? (int) $row['sender_profile_id'] : null,
             'sender_display_name' => $row['sender_display_name'] ?? null,
             'sender_email' => $row['sender_email'] ?? null,
