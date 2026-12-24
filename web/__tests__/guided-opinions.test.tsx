@@ -280,7 +280,7 @@ describe('sending it back to the applicant', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(posted('/actions')).toEqual([{ action: 'sent_back', note: LETTER, seen: 7 }]);
     shown.rerender(element({ my_item: null }, onChanged));
-    expect(screen.getByRole('heading', { level: 1, name: 'Sent to Huda Saleh' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sent to Huda Saleh' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Take it back' })).not.toBeInTheDocument();
   });
 

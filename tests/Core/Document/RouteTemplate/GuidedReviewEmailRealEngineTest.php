@@ -264,12 +264,12 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         [$submission, $route] = $this->sendForm();
         $read = Flow::body($this->sendBack($route, Flow::COORDINATOR))['data'];
         self::assertTrue($read['emailed']);
-        self::assertSame([], $this->sent, 'Reading it sends nothing.');
+        self::assertCount(0, $this->mails(), 'Reading it sends nothing.');
 
         $note = "Budget\nPlease raise it.\n\nSay who leads it.";
         $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::SENT_BACK, $note);
-        self::assertCount(1, $this->sent);
-        $mail = $this->sent[0];
+        self::assertCount(1, $this->mails());
+        [$mail] = $this->mails();
         self::assertSame(['applicant@example.test', $read['email']['subject']], [$mail['to'], $mail['subject']]);
         foreach ([$read['email']['heading'], $read['email']['before'] . $read['email']['title'] . $read['email']['after'], $read['email']['button'], $read['email']['footnote'], "> Budget\n> Please raise it.", 'https://app.example.test/forms/' . $this->flow->formId . '?edit=' . $submission] as $words) {
             self::assertStringContainsString($words, $mail['body']);
@@ -335,6 +335,12 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         }
         self::assertSame(['head@example.test'], array_column($this->sent, 'to'));
         self::assertFalse($this->flow->holds($route, Flow::APPLICANT));
+    }
+
+    /** @return list<array{to: string, subject: string, body: string}> */
+    private function mails(): array
+    {
+        return $this->sent;
     }
 
     /** @param array<string, mixed> $route */
