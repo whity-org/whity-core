@@ -105,6 +105,7 @@ type FileMatch = 'current' | 'earlier' | 'none';
  *   verify.stage.signed = Signed
  *   verify.stage.stamped = Stamped
  *   verify.stage.declined = Declined
+ *   verify.stage.taken_back = Taken back
  */
 const STAGE_LABELS: Record<string, { key: string; text: string }> = {
   issued: { key: 'verify.stage.issued', text: 'Issued' },
@@ -117,6 +118,7 @@ const STAGE_LABELS: Record<string, { key: string; text: string }> = {
   signed: { key: 'verify.stage.signed', text: 'Signed' },
   stamped: { key: 'verify.stage.stamped', text: 'Stamped' },
   declined: { key: 'verify.stage.declined', text: 'Declined' },
+  taken_back: { key: 'verify.stage.taken_back', text: 'Taken back' },
 };
 
 /**

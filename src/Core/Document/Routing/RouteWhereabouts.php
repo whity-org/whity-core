@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Document\Routing;
+
+use PDO;
+use Whity\Core\Db\DbBool;
+use Whity\Core\Privacy\PrivatePeople;
+
+/**
+ * Where a route is now, and whether somebody can take back what they passed on
+ * (WHIT-1856). Reads only: the trail and the open items are the record.
+ *
+ * For the people a route reached. The person who SENT a form reads its stages
+ * through {@see \Whity\Core\Form\SubmissionProgress} instead, without names.
+ *
+ * TAKING BACK is open to one person, for one act: whoever made the newest move
+ * on the route by passing it on, while nobody it reached has acted. A note is no
+ * move. Asking for an opinion is one: people were asked to work on it.
+ *
+ * Stateless — worker-safe.
+ *
+ * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, since: ?string, outcome: ?string}
+ */
+final class RouteWhereabouts
+{
+    /** Somebody holds it. */
+    public const WAITING = 'waiting';
+    /** Back with the person who sent it, for changes. */
+    public const WITH_AUTHOR = 'with_author';
+    public const FINISHED = 'finished';
+    public const WITHDRAWN = 'withdrawn';
+
+    /** Names shown before "and N more". */
+    private const NAMES = 3;
+
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    /**
+     * Where each route is now, by route id. A route the office moved a form away
+     * from answers with where the form is now.
+     *
+     * @param list<int> $routeIds
+     * @return array<int, Now>
+     */
+    public function now(int $tenantId, array $routeIds): array
+    {
+        $current = $this->current($tenantId, $routeIds);
+        if ($current === []) {
+            return [];
+        }
+        $ids = array_values(array_unique($current));
+
+        $items = [];
+        foreach ($this->openItems($tenantId, $ids) as $row) {
+            $items[(int) $row['route_id']][] = $row;
+        }
+        $last = $this->lastMoves($tenantId, $ids);
+        $verdicts = $this->verdicts($tenantId, $ids);
+
+        $found = [];
+        foreach ($ids as $id) {
+            $open = $items[$id] ?? [];
+            if ($open === []) {
+                $withdrawn = isset($last[$id]) && DbBool::of($last[$id]['withdrawal'] ?? false);
+                $found[$id] = [
+                    'state' => $withdrawn ? self::WITHDRAWN : self::FINISHED,
+                    'stage' => null,
+                    'position' => null,
+                    'people' => [],
+                    'more' => 0,
+                    'since' => isset($last[$id]) ? (string) $last[$id]['occurred_at'] : null,
+                    'outcome' => $withdrawn ? null : ($verdicts[$id] ?? null),
+                ];
+                continue;
+            }
+            // Several stages can hold it at once: the furthest one is where it got to.
+            $position = max(array_map(static fn (array $row): int => (int) $row['position'], $open));
+            $at = array_values(array_filter($open, static fn (array $row): bool => (int) $row['position'] === $position));
+            $names = [];
+            foreach ($at as $row) {
+                $names[(int) $row['profile_id']] = trim((string) ($row['display_name'] ?? ''));
+            }
+            $names = array_values(array_filter(PrivatePeople::names($this->db, $names, $tenantId), static fn (string $name): bool => $name !== ''));
+            $label = trim((string) ($at[0]['label'] ?? ''));
+            $found[$id] = [
+                'state' => $at[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR ? self::WITH_AUTHOR : self::WAITING,
+                'stage' => $label !== '' ? $label : null,
+                'position' => $position,
+                'people' => array_slice($names, 0, self::NAMES),
+                'more' => max(0, count(array_unique(array_column($at, 'profile_id'))) - min(self::NAMES, count($names))),
+                'since' => min(array_map(static fn (array $row): string => (string) $row['since'], $at)),
+                'outcome' => null,
+            ];
+        }
+
+        $out = [];
+        foreach ($current as $routeId => $id) {
+            $out[$routeId] = $found[$id];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The routes on which this person can take back what they passed on, with the
+     * trail event that passed it on: route id => event id.
+     *
+     * @param list<int> $routeIds
+     * @return array<int, int>
+     */
+    public function takeable(int $tenantId, int $profileId, array $routeIds): array
+    {
+        $mine = array_filter(
+            $this->lastMoves($tenantId, $routeIds),
+            static fn (array $event): bool => $event['action'] === RouteAction::FORWARDED && (int) $event['actor_profile_id'] === $profileId,
+        );
+        $out = [];
+        foreach ($mine as $routeId => $event) {
+            if ($this->whyNot($tenantId, $routeId, (int) $event['id'], (string) $event['occurred_at']) === null) {
+                $out[$routeId] = (int) $event['id'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Whether this person can take it back, and if not, who acted since and when.
+     * Null when they passed nothing on here.
+     *
+     * @return array{can: bool, event_id: int, sent_at: string, reason: ?string, by: ?string, at: ?string}|null
+     */
+    public function takeBack(int $tenantId, int $profileId, int $routeId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, occurred_at FROM document_route_events
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND action = :forwarded AND actor_profile_id = :profile_id
+              ORDER BY id DESC LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':forwarded' => RouteAction::FORWARDED, ':profile_id' => $profileId]);
+        $sent = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        if (!is_array($sent)) {
+            return null;
+        }
+        $answer = ['event_id' => (int) $sent['id'], 'sent_at' => (string) $sent['occurred_at']];
+
+        // The first move after it. My own means it came back to me, or I took it back.
+        $after = $this->db->prepare(
+            "SELECT e.actor_profile_id, e.occurred_at, p.display_name FROM document_route_events e
+               LEFT JOIN profiles p ON p.id = e.actor_profile_id
+                AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id)
+              WHERE e.tenant_id = :tenant_id AND e.route_id = :route_id AND e.id > :event_id
+                AND (e.action <> 'noted' OR e.withdrawal = TRUE)
+              ORDER BY e.id ASC LIMIT 1"
+        );
+        $after->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $answer['event_id']]);
+        $next = $after->fetch(PDO::FETCH_ASSOC);
+        $after->closeCursor();
+        if (is_array($next)) {
+            if ((int) $next['actor_profile_id'] === $profileId) {
+                return null;
+            }
+
+            return ['can' => false] + $answer + [
+                'reason' => 'acted',
+                'by' => $this->name($tenantId, (int) $next['actor_profile_id'], $next['display_name']),
+                'at' => (string) $next['occurred_at'],
+            ];
+        }
+        $why = $this->whyNot($tenantId, $routeId, $answer['event_id'], $answer['sent_at']);
+
+        return ['can' => $why === null] + $answer + ($why ?? ['reason' => null, 'by' => null, 'at' => null]);
+    }
+
+    /**
+     * What stops taking back the newest move of a route, or null.
+     *
+     * @return array{reason: string, by: ?string, at: ?string}|null
+     */
+    private function whyNot(int $tenantId, int $routeId, int $eventId, string $sentAt): ?array
+    {
+        $finished = ['reason' => 'finished', 'by' => null, 'at' => null];
+        // The office moved it to another route, or the final document is on its way.
+        if ($this->current($tenantId, [$routeId])[$routeId] !== $routeId
+            || (new RouteFinalisationRepository($this->db))->findForRoute($tenantId, $routeId) !== null) {
+            return $finished;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
+               JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = :tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $eventId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $asked = array_filter($rows, static fn (array $row): bool => !RouteSatisfaction::isDelivery($row['satisfied_by']));
+        foreach ($asked as $row) {
+            if ($row['closed_by_event_id'] !== null) {
+                return $finished;
+            }
+        }
+        // It only told people, so there it ended. Nobody at all is another matter:
+        // that is a send worth undoing.
+        if ($rows !== [] && $asked === []) {
+            return $finished;
+        }
+        if ($asked === []) {
+            return null;
+        }
+        $steps = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['step_id'], $asked)));
+        $marks = implode(', ', array_fill(0, count($steps), '?'));
+        $opinion = $this->db->prepare(
+            "SELECT o.requested_by, o.requested_at, p.display_name FROM route_opinions o
+               LEFT JOIN profiles p ON p.id = o.requested_by
+              WHERE o.tenant_id = ? AND o.route_id = ? AND (o.closed_at IS NULL OR o.requested_at >= ?) AND o.step_id IN ({$marks})
+              ORDER BY o.id ASC LIMIT 1"
+        );
+        $opinion->execute([$tenantId, $routeId, $sentAt, ...$steps]);
+        $asker = $opinion->fetch(PDO::FETCH_ASSOC);
+        $opinion->closeCursor();
+
+        return is_array($asker)
+            ? ['reason' => 'acted', 'by' => $this->name($tenantId, (int) $asker['requested_by'], $asker['display_name']), 'at' => (string) $asker['requested_at']]
+            : null;
+    }
+
+    private function name(int $tenantId, int $profileId, mixed $name): ?string
+    {
+        $name = trim((string) $name);
+
+        return $name === '' ? null : PrivatePeople::names($this->db, [$profileId => $name], $tenantId)[$profileId];
+    }
+
+    /**
+     * Route asked about => the route that carries the subject now.
+     *
+     * @param list<int> $routeIds
+     * @return array<int, int>
+     */
+    private function current(int $tenantId, array $routeIds): array
+    {
+        $current = [];
+        foreach (array_unique($routeIds) as $id) {
+            $current[$id] = $id;
+        }
+        // A form moves a handful of times at most.
+        for ($i = 0; $i < 10 && $current !== []; $i++) {
+            $ids = array_values(array_unique($current));
+            $marks = implode(', ', array_fill(0, count($ids), '?'));
+            $stmt = $this->db->prepare(
+                "SELECT id, superseded_by_route_id FROM document_routes
+                  WHERE tenant_id = ? AND id IN ({$marks}) AND superseded_by_route_id IS NOT NULL"
+            );
+            $stmt->execute([$tenantId, ...$ids]);
+            $moved = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $moved[(int) $row['id']] = (int) $row['superseded_by_route_id'];
+            }
+            if ($moved === []) {
+                break;
+            }
+            $current = array_map(static fn (int $id): int => $moved[$id] ?? $id, $current);
+        }
+
+        return $current;
+    }
+
+    /**
+     * @param non-empty-list<int> $routeIds
+     * @return list<array<string, mixed>>
+     */
+    private function openItems(int $tenantId, array $routeIds): array
+    {
+        $marks = implode(', ', array_fill(0, count($routeIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT r.route_id, r.profile_id, r.role, s.label, s.position, e.occurred_at AS since, p.display_name
+               FROM document_route_recipients r
+               JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
+               JOIN document_route_events e ON e.id = r.created_by_event_id AND e.tenant_id = r.tenant_id
+               LEFT JOIN profiles p ON p.id = r.profile_id
+                AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = r.tenant_id)
+              WHERE r.tenant_id = ? AND r.route_id IN ({$marks}) AND r.closed_by_event_id IS NULL
+              ORDER BY r.id ASC"
+        );
+        $stmt->execute([$tenantId, ...$routeIds]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * The newest entry of each route that moved it, notes left out.
+     *
+     * @param list<int> $routeIds
+     * @return array<int, array<string, mixed>>
+     */
+    private function lastMoves(int $tenantId, array $routeIds): array
+    {
+        $routeIds = array_values(array_unique($routeIds));
+        if ($routeIds === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($routeIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT e.id, e.route_id, e.action, e.actor_profile_id, e.occurred_at, e.withdrawal
+               FROM document_route_events e
+              WHERE e.tenant_id = ? AND e.id IN (
+                    SELECT MAX(l.id) FROM document_route_events l
+                     WHERE l.tenant_id = ? AND l.route_id IN ({$marks}) AND (l.action <> 'noted' OR l.withdrawal = TRUE)
+                     GROUP BY l.route_id)"
+        );
+        $stmt->execute([$tenantId, $tenantId, ...$routeIds]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['route_id']] = $row;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The newest decision on each route.
+     *
+     * @param non-empty-list<int> $routeIds
+     * @return array<int, string>
+     */
+    private function verdicts(int $tenantId, array $routeIds): array
+    {
+        $marks = implode(', ', array_fill(0, count($routeIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT e.route_id, e.verdict FROM document_route_events e
+              WHERE e.tenant_id = ? AND e.id IN (
+                    SELECT MAX(v.id) FROM document_route_events v
+                     WHERE v.tenant_id = ? AND v.route_id IN ({$marks}) AND v.verdict IS NOT NULL
+                     GROUP BY v.route_id)"
+        );
+        $stmt->execute([$tenantId, $tenantId, ...$routeIds]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['route_id']] = (string) $row['verdict'];
+        }
+
+        return $out;
+    }
+}

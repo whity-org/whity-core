@@ -53,6 +53,8 @@ export const ROUTE_ACTIONS = [
   'noted',
   'sent_back',
   'resubmitted',
+  // WHIT-1856: whoever sent it took it back, so an item can arrive by it.
+  'taken_back',
 ] as const;
 
 export type RouteActionName = (typeof ROUTE_ACTIONS)[number];
@@ -582,6 +584,19 @@ export interface InboxListResponse {
   source: string;
 }
 
+/** WHIT-1856: who has a route now, from `RouteWhereabouts::now()`. */
+export interface RouteNow {
+  state: 'waiting' | 'with_author' | 'finished' | 'withdrawn';
+  /** The stage that has it, when it has a name. */
+  stage: string | null;
+  position: number | null;
+  /** The first few names; `more` counts the rest. */
+  people: string[];
+  more: number;
+  since: string | null;
+  outcome: RouteVerdictName | null;
+}
+
 /** The routing detail on an inbox item, when the item came from routing. */
 export interface RoutingItemMeta {
   route_id: number;
@@ -607,6 +622,11 @@ export interface RoutingItemMeta {
   decision: boolean;
   /** S5: the document was withdrawn, so this item was taken away rather than done. */
   document_withdrawn: boolean;
+  /** WHIT-1856: on an item the reader dealt with, where it is now. Null from an older server. */
+  now: RouteNow | null;
+  /** They passed it on themselves, rather than a colleague settling it. */
+  sent_on: boolean;
+  can_take_back: boolean;
 }
 
 /**
@@ -664,6 +684,9 @@ export function routingMeta(item: InboxItem): RoutingItemMeta | null {
     // absence of a verdict has never meant a verdict.
     decision: meta['decision'] === true,
     document_withdrawn: meta['document_withdrawn'] === true,
+    now: typeof meta['now'] === 'object' ? (meta['now'] as RoutingItemMeta['now']) : null,
+    sent_on: meta['sent_on'] === true,
+    can_take_back: meta['can_take_back'] === true,
   };
 }
 

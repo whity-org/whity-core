@@ -111,31 +111,12 @@ final class CoordinatorFlow
         $this->versions = new RouteSubjectVersionRepository($this->pdo);
         $this->templates = new RouteTemplateRepository($this->pdo);
 
-        $rules = new RoutingRuleRegistry();
-        $rules->registerCoreRoutingRules(
-            new RoleRuleResolver($this->pdo),
-            new RoleBelowActorRuleResolver($this->pdo),
-            new ExplicitRuleResolver(),
-            new GroupRuleResolver(new GroupResolver($this->pdo, new UserGroupRepository($this->pdo), static fn (): RoutingRuleRegistry => $rules))
-        );
         $this->subjects = new RouteSubjectRegistry();
         $this->subjects->register(new DocumentRouteSubject($this->pdo));
         $this->subjects->register(new FormSubmissionRouteSubject($this->pdo));
         $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
         $this->hooks = new HookManager();
-        $this->router = new DocumentRouter(
-            $this->pdo,
-            $this->routes,
-            $this->steps,
-            $this->events,
-            $this->recipients,
-            new RouteEdgeRepository($this->pdo),
-            $rules,
-            $this->settings,
-            $this->hooks,
-            $this->subjects,
-            $this->versions,
-        );
+        $this->router = $this->routerOn($this->pdo);
         $this->forms = new FormRepository($this->pdo);
         $this->fields = new FormFieldRepository($this->pdo);
         $this->submissions = new FormSubmissionRepository($this->pdo);
@@ -164,6 +145,32 @@ final class CoordinatorFlow
             fn (): DateTimeImmutable => $this->now,
         );
         $this->formId = $this->form($this->template());
+    }
+
+    /** The engine on a connection: the flow's own, or a second one to the same database. */
+    public function routerOn(PDO $pdo): DocumentRouter
+    {
+        $rules = new RoutingRuleRegistry();
+        $rules->registerCoreRoutingRules(
+            new RoleRuleResolver($pdo),
+            new RoleBelowActorRuleResolver($pdo),
+            new ExplicitRuleResolver(),
+            new GroupRuleResolver(new GroupResolver($pdo, new UserGroupRepository($pdo), static fn (): RoutingRuleRegistry => $rules))
+        );
+
+        return new DocumentRouter(
+            $pdo,
+            new RouteRepository($pdo),
+            new RouteStepRepository($pdo),
+            new RouteEventRepository($pdo),
+            new RouteRecipientRepository($pdo),
+            new RouteEdgeRepository($pdo),
+            $rules,
+            new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo)),
+            $this->hooks,
+            $this->subjects,
+            new RouteSubjectVersionRepository($pdo),
+        );
     }
 
     public function dispatcher(): NotificationDispatcher

@@ -387,6 +387,7 @@ GET /api/routes/{routeId:\d+}/final-document
 POST /api/routes/{routeId:\d+}/final-document/retry
 GET /api/routes/{routeId:\d+}/opinions
 POST /api/routes/{routeId:\d+}/opinions
+GET /api/routes/{routeId:\d+}/where
 POST /api/screens/{featureId:[a-z0-9-]+}/print
 GET /api/search
 GET /api/search/types

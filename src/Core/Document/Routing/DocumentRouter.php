@@ -186,6 +186,9 @@ final class DocumentRouter
      */
     private array $namingNow = [];
 
+    /** WHIT-1856: true while a next stage is only being looked at, so nothing is written. */
+    private bool $previewing = false;
+
     private readonly RouteFinalisationRepository $finalisations;
 
     private readonly RouteStepValueRepository $stepValues;
@@ -642,6 +645,13 @@ final class DocumentRouter
                 'Sending back and resubmitting carry no verdict. Approve or reject by answering the step itself.'
             );
         }
+        if ($action === RouteAction::TAKEN_BACK) {
+            if ($verdict !== null || $resumeFrom !== null) {
+                throw RoutingRejectedException::because('Taking something back carries no decision of its own.');
+            }
+
+            return $this->takeBack($tenantId, $actorId, $route, $note);
+        }
         if ($action === RouteAction::SENT_BACK) {
             return $this->sendBack($tenantId, $actorId, $route, $note, $resumeFrom ?? RouteResume::SENDER);
         }
@@ -717,6 +727,11 @@ final class DocumentRouter
                     $decidedBy === ''
                         ? 'This was already decided, so nothing more is needed from you.'
                         : "This was already decided by {$decidedBy}, so nothing more is needed from you."
+                );
+            }
+            if ($this->recipients->wasTakenBackFrom($tenantId, $routeId, $actorId)) {
+                throw RoutingRejectedException::because(
+                    'The person who sent this to you took it back, so nothing is needed from you.'
                 );
             }
             throw RoutingRejectedException::because(
@@ -1488,6 +1503,188 @@ final class DocumentRouter
             'resolved' => $outcome['resolved'],
             'delivered' => $outcome['delivered'],
             'decided' => null,
+        ];
+    }
+
+    /**
+     * Take back what was passed on (WHIT-1856), while nobody it reached has acted.
+     *
+     * An act like any other: it is ADDED to the trail, and the forward stays in
+     * it. It closes the items the forward opened, and opens again what the
+     * forward closed, as new items: the sender's, and their colleagues' where the
+     * first to act settles it for all. {@see RouteWhereabouts} says when.
+     *
+     * The route is held for the whole of it, so it never crosses the next
+     * person's own act: whoever comes second is told what happened.
+     *
+     * @param array<string, mixed> $route
+     *
+     * @return array{event: array<string, mixed>, resolved: int, delivered: int, decided: null}
+     *
+     * @throws RoutingRejectedException
+     */
+    public function takeBack(int $tenantId, int $actorId, array $route, ?string $note): array
+    {
+        $routeId = (int) $route['id'];
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+
+        $ownTransaction = !$this->db->inTransaction();
+        if ($ownTransaction) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $this->opinions->lockRoute($tenantId, $routeId);
+            $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
+
+            $sent = $this->recipients->whereabouts()->takeBack($tenantId, $actorId, $routeId);
+            if ($sent === null) {
+                throw RoutingRejectedException::because('Only the person who sent it on can take it back.');
+            }
+            if (!$sent['can']) {
+                throw RoutingRejectedException::because($sent['reason'] === 'acted'
+                    ? sprintf(
+                        '%s has already worked on this, so it can’t be taken back. Ask them to return it to you.',
+                        $sent['by'] ?? 'The next person'
+                    )
+                    : 'This has already gone all the way through, so it can’t be taken back.');
+            }
+            $forward = $this->events->findById($sent['event_id'], $tenantId);
+            if ($forward === null) {
+                throw new \RuntimeException('The act being taken back could not be read.');
+            }
+            $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
+
+            $eventId = $this->events->append($tenantId, $documentId, [
+                'route_id' => $routeId,
+                // The step it comes back to.
+                'step_id' => $forward['step_id'],
+                'actor_profile_id' => $actorId,
+                'action' => RouteAction::TAKEN_BACK,
+                'from_ou_id' => $forward['from_ou_id'],
+                'to_ou_id' => null,
+                'note' => $note !== null && trim($note) !== '' ? $note : null,
+                'verdict' => null,
+                'subject_version' => $version['version'],
+                'content_hash' => $version['content_hash'],
+                'on_behalf_of_profile_id' => $forward['on_behalf_of_profile_id'],
+            ]);
+
+            $takenFrom = $this->recipients->closeOpenedBy($tenantId, $routeId, (int) $forward['id'], $eventId);
+            $reopened = 0;
+            foreach ($this->recipients->listClosedBy($tenantId, $routeId, (int) $forward['id']) as $held) {
+                // A new item, never the old one opened again: see `returned`.
+                $opened = $this->recipients->create($tenantId, [
+                    'document_id' => $documentId,
+                    'route_id' => $routeId,
+                    'step_id' => (int) $held['step_id'],
+                    'profile_id' => (int) $held['profile_id'],
+                    'ou_id' => $held['ou_id'],
+                    // Whoever it came from before, so returning it still works.
+                    'parent_recipient_id' => $held['parent_recipient_id'],
+                    'created_by_event_id' => $eventId,
+                ]);
+                $reopened += $opened === null ? 0 : 1;
+            }
+            if ($reopened === 0) {
+                throw new \RuntimeException('Taking it back opened no item for the person who sent it.');
+            }
+
+            $event = $this->events->findById($eventId, $tenantId);
+
+            if ($ownTransaction) {
+                $this->db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        if ($event === null) {
+            throw new \RuntimeException('Routing event was appended but could not be read back.');
+        }
+
+        $this->broadcast(Events::DOCUMENT_ROUTE_ACTED, $tenantId, $documentId, [
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'route_id' => $routeId,
+            'title' => (string) $route['title'],
+            'action' => RouteAction::TAKEN_BACK,
+            'actor_profile_id' => $actorId,
+            'event_id' => $eventId,
+            // None: what a stage does when it is dealt with must not run again.
+            'step_id' => null,
+            'delivered' => $reopened,
+            'verdict' => null,
+            'decided' => null,
+            // Nobody is asked for anything new, so nobody is told it waits for
+            // them. The people it was taken from are told that.
+            'recipients' => [],
+            'taken_from' => $takenFrom,
+        ]);
+
+        return ['event' => $event, 'resolved' => $reopened, 'delivered' => $reopened, 'decided' => null];
+    }
+
+    /**
+     * Who this person's item goes back to when they return it (WHIT-1856), or null.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function returnsTo(int $tenantId, int $actorId, array $route): ?int
+    {
+        $routeId = (int) $route['id'];
+        $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $actorId) ?? $this->coveredItem($tenantId, $routeId, $actorId);
+        $from = $item === null || $item['parent_recipient_id'] === null
+            ? null
+            : $this->recipients->findById((int) $item['parent_recipient_id'], $tenantId);
+
+        return $from === null ? null : (int) $from['profile_id'];
+    }
+
+    /**
+     * Who gets it when this person passes it on (WHIT-1856): the stages it would
+     * reach, with the people, without writing anything. Null when they hold
+     * nothing here that is passed on.
+     *
+     * @param array<string, mixed> $route
+     *
+     * @return array{stops: list<array{step: array<string, mixed>, members: list<ResolvedRecipient>}>, final_document: bool, last: bool, problem: ?string}|null
+     */
+    public function previewForward(int $tenantId, int $actorId, array $route): ?array
+    {
+        $routeId = (int) $route['id'];
+        $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $actorId) ?? $this->coveredItem($tenantId, $routeId, $actorId);
+        if ($item === null || $item['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
+            return null;
+        }
+        $step = $this->steps->findById((int) $item['step_id'], $tenantId);
+        if ($step === null || ($step['decision'] ?? false) === true
+            || in_array($step['kind'] ?? null, [RouteStepKind::SIGN, RouteStepKind::STAMP], true)) {
+            return null;
+        }
+        $next = $this->steps->findNext($routeId, $tenantId, (int) $step['position']);
+        if ($next === null) {
+            return null;
+        }
+
+        $this->previewing = true;
+        try {
+            $plan = $this->planChain($tenantId, self::routeSubject($route)[0], $routeId, $next, $actorId, $item['ou_id']);
+        } catch (RoutingRejectedException $e) {
+            return ['stops' => [['step' => $next, 'members' => []]], 'final_document' => false, 'last' => false, 'problem' => $e->clientMessage];
+        } finally {
+            $this->previewing = false;
+        }
+        $end = $plan['stops'] === [] ? null : $plan['stops'][count($plan['stops']) - 1]['step'];
+
+        return [
+            'stops' => $plan['stops'],
+            'final_document' => $plan['finalise'] !== null,
+            'last' => $end === null || $this->steps->findNext($routeId, $tenantId, (int) $end['position']) === null,
+            'problem' => null,
         ];
     }
 
@@ -2623,7 +2820,9 @@ final class DocumentRouter
             $kept[] = $recipient;
         }
         // Design 3.4 P1: who was left out, for the printed "Not counted" line.
-        (new RouteLeftOut($this->db))->record($tenantId, (int) $step['id'], array_values($left));
+        if (!$this->previewing) {
+            (new RouteLeftOut($this->db))->record($tenantId, (int) $step['id'], array_values($left));
+        }
 
         return $kept;
     }
