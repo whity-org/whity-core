@@ -61,7 +61,7 @@ export function FileAnswer({ address, file }: { address: string; file: GuidedFil
       <a href={address} download>
         <Icon name="download" size={24} />
         {t('easyReview.file.download', 'Download')}
-        <span className="sr-only">{name}</span>
+        <span className="sr-only"> {name}</span>
       </a>
     </Button>
   );

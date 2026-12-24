@@ -62,7 +62,7 @@ final class CertificateReadyEmail
             new EmailContent(
                 heading: $words['heading'],
                 ctaLabel: $words['button'],
-                ctaUrl: rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions',
+                ctaUrl: rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions?id=' . (int) $route['subject_id'],
                 notice: implode(' · ', array_filter([$this->sender->branding($tenantId)->siteName, $address])),
                 language: $words['language'],
                 leadLine: ['before' => $words['before'], 'strong' => $words['title'], 'after' => $words['after']],

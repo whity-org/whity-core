@@ -15,7 +15,10 @@ use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -68,7 +71,8 @@ final class SubmissionProgress
      *
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
-     *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null}
+     *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null,
+     *               easy: bool, certificate: array{told_at: string, place: string}|null}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -86,6 +90,8 @@ final class SubmissionProgress
                 'resume_from' => null,
                 'shows_reviewers' => $showNames,
                 'final_document' => null,
+                'easy' => false,
+                'certificate' => null,
             ];
         }
 
@@ -94,6 +100,10 @@ final class SubmissionProgress
         $certificate = (new RouteCertificateRepository($this->db))->find($tenantId, $routeId);
         $untold = $certificate !== null && $certificate['told_at'] === null;
         $steps = $this->steps->listForRoute($routeId, $tenantId);
+        // WHIT-1867: read on the applicant's own easy page, where nobody is ever named.
+        $easy = (new GuidedReview(new RouteTemplateRepository($this->db)))
+            ->appliesTo($tenantId, $route, $steps, (new RouteEdgeRepository($this->db))->listForRoute($routeId, $tenantId));
+        $showNames = $showNames && !$easy;
         $trail = $this->events->listForRoute($routeId, $tenantId);
         $items = $this->recipients->listForRoute($routeId, $tenantId);
         // WHIT-1714: the notes written for the applicant before the office moved
@@ -221,7 +231,7 @@ final class SubmissionProgress
                     'position' => (int) $step['position'],
                     'label' => is_string($step['label'] ?? null) && $step['label'] !== '' ? (string) $step['label'] : null,
                     'kind' => RouteStepKind::FINALISE,
-                    'status' => match ($finalDocument['status'] ?? null) {
+                    'status' => $certificate !== null && !$untold ? self::STAGE_DONE : match ($finalDocument['status'] ?? null) {
                         'ready' => self::STAGE_DONE,
                         'waiting', 'failed' => self::STAGE_CURRENT,
                         default => self::STAGE_WAITING,
@@ -290,7 +300,36 @@ final class SubmissionProgress
             'resume_from' => $openAuthorItem !== null ? $resumeFrom : null,
             'shows_reviewers' => $showNames,
             'final_document' => $finalDocument,
+            'easy' => $easy,
+            // Signed by hand: where to collect it, once somebody said it is ready.
+            'certificate' => $certificate !== null && $certificate['told_at'] !== null
+                ? ['told_at' => $certificate['told_at'], 'place' => (string) $certificate['place']]
+                : null,
         ];
+    }
+
+    /**
+     * Which of these are on a route with easy review on, so a list opens their
+     * own page (WHIT-1867).
+     *
+     * @param list<int> $submissionIds
+     * @return array<int, true>
+     */
+    public function easyOnes(int $tenantId, array $submissionIds): array
+    {
+        if ($submissionIds === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($submissionIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT r.subject_id FROM document_routes r
+               JOIN document_route_templates t ON t.id = r.template_id AND t.tenant_id = r.tenant_id
+              WHERE r.tenant_id = ? AND r.subject_type = ? AND r.superseded_by_route_id IS NULL
+                AND t.guided_review = TRUE AND r.subject_id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, FormSubmissionRouteSubject::TYPE, ...$submissionIds]);
+
+        return array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
     }
 
     /** WHIT-921: whether the form lets the person who sent it open its final document. */

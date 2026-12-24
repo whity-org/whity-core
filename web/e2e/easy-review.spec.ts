@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
-import { NOTE, OPINION, PLACE, QUESTION, REASON, SUMMARY, showApplication, showRoute } from './support/easy-review';
+import { NOTE, OPINION, PLACE, QUESTION, REASON, SUMMARY, showApplication, showMine, showRoute } from './support/easy-review';
 import { PICTURES, picture } from './support/pictures';
 
-/** WHIT-1858 to WHIT-1866: an application read section by section on the easy review pages, passed on with a summary, and opinions about it. */
+/** WHIT-1858 to WHIT-1867: an application read section by section on the easy review pages, passed on with a summary, and opinions about it. */
 
 const main = (page: Page) => page.locator('main').first();
 const speak = (page: Page, language: 'en' | 'ar') => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -178,6 +178,21 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText(words.told);
   });
 
+  test('tells the applicant what is needed, and nobody’s name', async ({ page }) => {
+    await showMine(page, 'en', 'change');
+    await page.goto('/admin/x/my-form-submissions?id=14');
+    await expect(title(page)).toHaveText('Something needs to change first');
+    await expect(link(page, 'Change it and send it again')).toHaveAttribute('href', '/forms/7?edit=14');
+    await link(page, 'See what you sent').click();
+    await expect(title(page)).toHaveText('About the project');
+    await link(page, 'Next section').click();
+    await expect(main(page).getByRole('link', { name: 'Download Consent form.pdf' })).toBeVisible();
+    await page.unrouteAll();
+    await showMine(page, 'en', 'certificate');
+    await page.goto('/admin/x/my-form-submissions?id=14');
+    await expect(main(page)).toContainText(PLACE.en);
+  });
+
   test('is turned on by an administrator, for one route', async ({ page }) => {
     const turned = await showRoute(page, 'en');
     await page.goto('/admin/document-route-templates/9');
@@ -337,6 +352,13 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await main(page).getByRole('button', { name: words.tell }).click();
       await expect(title(page)).toHaveText(words.told);
       await shot('25-told');
+      for (const kind of ['reading', 'change', 'refused', 'certificate'] as const) {
+        await page.unrouteAll();
+        await showMine(page, language, kind);
+        await page.goto('/admin/x/my-form-submissions?id=14');
+        await expect(title(page)).toBeVisible();
+        await shot(`30-mine-${kind}`);
+      }
       if (device === 'computer') {
         await showRoute(page, language, [{ code: 'all_must_act', position: 1 }]);
         await page.goto('/admin/document-route-templates/9');

@@ -231,6 +231,8 @@ export interface SubmissionRow {
   submitted_at: string
   state?: string
   current_step?: string | null
+  /** In the person's own list: it opens on the easy page (WHIT-1867). */
+  easy?: boolean
   form_key?: string
   form_name?: LocalizedMap | null
 }

@@ -313,7 +313,8 @@ final class FormDecisionEmail
         if ($approved) {
             $rows[] = [$ar ? 'الشروط' : 'Conditions', $conditions ?? ($ar ? 'لا يوجد' : 'None')];
         }
-        $mine = rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions';
+        $easy = $this->guided?->route($tenantId, $routeId) !== null;
+        $mine = rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions' . ($easy ? '?id=' . $submissionId : '');
 
         $owed = $kind === self::PENDING && $toApplicant;
 
@@ -328,7 +329,7 @@ final class FormDecisionEmail
             $paragraphs[] = $ar ? 'ستصلك وثيقة الموافقة لاحقاً؛ وقد أُبلغ الموظفون.' : 'Your approval letter will follow; staff have been told.';
         }
         // On the easy pages the applicant reads why, under what was decided.
-        $reason = !$approved && !$shown && $this->guided?->route($tenantId, $routeId) !== null ? $this->reason($tenantId, $routeId) : null;
+        $reason = !$approved && !$shown && $easy ? $this->reason($tenantId, $routeId) : null;
         $lead = $reason !== null ? array_shift($paragraphs) : null;
         $heading = $kind === self::READY ? ($ar ? 'وثيقتك جاهزة' : 'Your document is ready') : $decision;
 

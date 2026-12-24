@@ -34706,6 +34706,8 @@ export interface components {
             /** @enum {string} */
             state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
+            /** @description In the caller's own list only: whether it opens on their easy page. */
+            easy?: boolean;
         };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
@@ -34734,6 +34736,17 @@ export interface components {
                 }[];
                 form_version_now?: number | null;
                 progress?: components["schemas"]["FormSubmissionProgress"];
+                /** @description On the caller's own submission, when `progress.easy`: how the form is read. */
+                reading?: {
+                    headline: string | null;
+                    sections: {
+                        [key: string]: unknown;
+                    }[];
+                    hidden: string[];
+                    references: {
+                        [key: string]: unknown;
+                    };
+                } | null;
             };
         };
         FormSubmissionListResponse: {
@@ -34771,6 +34784,13 @@ export interface components {
                 can_open: boolean;
                 /** @description Whether the form gives its final document to the person who sent it. False: do not tell them it will appear. */
                 to_applicant: boolean;
+            } | null;
+            /** @description Read on the applicant's easy page; nobody is named there. */
+            easy: boolean;
+            /** @description A certificate signed by hand, once it is ready to be collected. */
+            certificate: {
+                told_at: string;
+                place: string;
             } | null;
         };
         FormSubmissionResubmitRequest: {

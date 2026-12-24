@@ -84,7 +84,7 @@ export function GivingOpinion({ view, opinion, onChanged }: { view: GuidedView &
     body = (
       <Section
         key={n}
-        routeId={opinion.route_id}
+        files={`/api/v1/routes/${opinion.route_id}/files`}
         form={form}
         content={content}
         page={page}
