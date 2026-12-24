@@ -295,6 +295,12 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.goto('/admin/routes/form_submission/14?at=opinions');
       await expect(main(page).getByText(OPINION[language])).toBeVisible();
       await main(page).locator('label:has(input[type="radio"])').nth(1).click();
+      // Choosing scrolls the page itself at most, never the app around it.
+      expect(await main(page).evaluate((element) => {
+        let moved = 0;
+        for (let up = element.parentElement; up !== null; up = up.parentElement) moved += up.scrollTop;
+        return moved;
+      })).toBe(0);
       await shot('13-opinion');
       await page.goto('/admin/routes/form_submission/14?at=choose');
       await expect(link(page, words.read)).toBeVisible();
