@@ -206,6 +206,7 @@ final class WorkerDocumentServices
             $fields,
             new QueueService(new JobRepository($pdo)),
             $hooks,
+            $parts->printLabels(),
         );
     }
 }

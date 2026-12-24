@@ -15,6 +15,7 @@ use Whity\Core\Document\Issuing\DocumentIssuing;
 use Whity\Core\Document\Issuing\IssueRequest;
 use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\Fields\TodayFieldProvider;
 use Whity\Core\Document\Print\DocumentPublishCheck;
 use Whity\Core\Document\Print\LabelCsv;
 use Whity\Core\Document\Print\LetterheadLogo;
@@ -284,6 +285,9 @@ final class DocumentPublishingApiHandler
             return Response::error('Record not found', 404);
         }
 
+        // The day as the PDF will say it (WHIT-1855).
+        $resolved['values'] = TodayFieldProvider::valuesOnPaper($resolved['values'], (string) $row['lang']);
+
         return Response::json(['data' => $resolved]);
     }
 
@@ -388,7 +392,7 @@ final class DocumentPublishingApiHandler
             ], 201);
         }
 
-        $printer = $this->print->printer($tenantId, $callerId, $hasPermission, (int) $row['id'], $values, $type);
+        $printer = $this->print->printer($tenantId, $callerId, $hasPermission, (int) $row['id'], $values, $type, (string) $row['lang']);
 
         // E.27: refuse rather than print a document with a required field missing.
         $missing = $printer->missingRequired($doc['blocks']);
@@ -525,6 +529,10 @@ final class DocumentPublishingApiHandler
                 return Response::error($parsed, 422);
             }
             foreach ($parsed as $values) {
+                if (isset($values['today'])) {
+                    // The file's own date, as it is written there.
+                    $values += array_fill_keys(TodayFieldProvider::IN_LANGUAGE, $values['today']);
+                }
                 $rows[] = $values + ($shared['values'] ?? []);
             }
         } else {
@@ -535,7 +543,7 @@ final class DocumentPublishingApiHandler
         $labels = [];
         $missing = [];
         foreach ($rows as $n => $values) {
-            $printer = $this->print->printer($tenantId, $callerId, $hasPermission, $sourceId, $values, $type);
+            $printer = $this->print->printer($tenantId, $callerId, $hasPermission, $sourceId, $values, $type, (string) $row['lang']);
             $gaps = $printer->missingRequired($doc['blocks']);
             if ($gaps !== []) {
                 $missing[] = ['label' => $n + 1, 'fields' => $gaps];
@@ -703,7 +711,7 @@ final class DocumentPublishingApiHandler
             return null;
         }
         $type = $row['record_type'] !== null ? (string) $row['record_type'] : null;
-        $printer = $this->print->printer($tenantId, $callerId, $this->permissions($callerId, $tenantId), (int) $row['id'], [], $type);
+        $printer = $this->print->printer($tenantId, $callerId, $this->permissions($callerId, $tenantId), (int) $row['id'], [], $type, (string) $row['lang']);
         if ($row['kind'] === 'label') {
             $payload = ['labels' => [$printer->labelContent($blocks)], 'title' => (string) $row['title']];
         } else {
