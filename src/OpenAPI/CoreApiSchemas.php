@@ -9924,6 +9924,7 @@ final class CoreApiSchemas
                 'step_count' => self::int(),
                 // S5: how many routes were started from this design, finished or not.
                 'usage_count' => self::int(),
+                'guided_review' => self::bool() + ['description' => 'Whether people on routes started from it get the easy review pages first. Off until somebody turns it on.'],
                 // Null once the person who designed it has been deleted. The
                 // design survives them: it is the institution's process, not that
                 // person's private filing.
@@ -10010,6 +10011,14 @@ final class CoreApiSchemas
                 'id' => self::int(),
                 'name' => self::str(),
                 'description' => self::str(true),
+                'guided_review' => self::bool(),
+                'guided_problems' => ['type' => 'array', 'description' => "Why this design can't use the easy review pages; empty when it can.", 'items' => self::object([
+                    'code' => ['type' => 'string', 'enum' => [
+                        'no_stages', 'no_review', 'no_decision', 'after_decision', 'several_deciders',
+                        'all_must_act', 'branches', 'tells_only', 'signs', 'asks_values', 'plugin_rule',
+                    ]],
+                    'position' => self::int(true) + ['description' => 'The stage it is about, or null for the whole design.'],
+                ], ['code', 'position'])],
                 'step_count' => self::int(),
                 'default_quorum' => self::str(),
                 'max_steps' => self::int(),
@@ -10040,6 +10049,7 @@ final class CoreApiSchemas
             'RouteTemplateUpdateRequest' => self::object([
                 'name' => self::str(),
                 'description' => self::str(true),
+                'guided_review' => self::bool() + ['description' => 'Turning it on is refused (422) for a design the easy review pages can\'t show, with the reason.'],
             ], []),
             // PUT: REPLACES. `steps` is required and an empty array is a valid,
             // meaningful value — an author who really did delete every node.
@@ -12246,12 +12256,13 @@ final class CoreApiSchemas
                     'version' => self::int(true),
                     'content_hash' => self::str(true),
                     'can_send_back' => self::bool(),
-                    'form' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true, 'description' => 'On a form submission: its questions, its answers and its files.'],
+                    'form' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true, 'description' => 'On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, and the questions that were not asked (`hidden`).'],
                 ], ['type', 'id', 'title', 'document_id', 'version', 'can_send_back']),
                 'routes' => ['type' => 'array', 'items' => [
                     'allOf' => [
                         SchemaBuilder::ref('DocumentRoute'),
                         self::object([
+                            'guided' => self::bool() + ['description' => 'Whether this route is read on the easy review pages first.'],
                             'trail' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentTrailEvent')],
                             'recipients' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteRecipient')],
                             'changes' => self::object([
