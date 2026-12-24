@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Form\FieldCondition;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRejectedException;
+use Whity\Core\Form\FormRenderer;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormUploadPolicy;
@@ -391,7 +393,7 @@ final class FormSubmissionsApiHandler
      * (WHIT-920): every question, the applicant's and the office's, with the
      * files described rather than addressed by their storage key.
      *
-     * @return array{fields: list<array<string, mixed>>, files: list<array<string, mixed>>, data: mixed}|null
+     * @return array{fields: list<array<string, mixed>>, files: list<array<string, mixed>>, data: mixed, sections: list<array<string, mixed>>, hidden: list<string>}|null
      */
     public function contentForReviewer(int $tenantId, int $submissionId): ?array
     {
@@ -405,6 +407,13 @@ final class FormSubmissionsApiHandler
             'fields' => $fields,
             'files' => self::publicFiles($this->filesOf($tenantId, $submissionId, $fields, $submission['data'] ?? null)),
             'data' => $submission['data'] ?? new \stdClass(),
+            // WHIT-1857: the pages the applicant filled in, and the questions
+            // that weren't asked because of an earlier answer.
+            'sections' => FormRenderer::sectionsOf($fields, FormRenderer::sectionMeta($this->forms->find($tenantId, (int) $submission['form_id']) ?? [])),
+            'hidden' => array_map('strval', array_keys(array_filter(
+                FieldCondition::visibility($fields, is_array($submission['data'] ?? null) ? $submission['data'] : []),
+                static fn (bool $asked): bool => !$asked,
+            ))),
         ];
     }
 

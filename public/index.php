@@ -5667,6 +5667,7 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeFinalDocumentFile,
     $routeFinaliser,
     $routeOpinions,
+    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);

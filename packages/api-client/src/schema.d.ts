@@ -44300,6 +44300,8 @@ export interface components {
             description?: string | null;
             step_count: number;
             usage_count?: number;
+            /** @description Whether people on routes started from it get the easy review pages first. Off until somebody turns it on. */
+            guided_review?: boolean;
             created_by?: number | null;
             created_at: string;
             updated_at: string;
@@ -44328,6 +44330,14 @@ export interface components {
                 id: number;
                 name: string;
                 description?: string | null;
+                guided_review?: boolean;
+                /** @description Why this design can't use the easy review pages; empty when it can. */
+                guided_problems?: {
+                    /** @enum {string} */
+                    code: "no_stages" | "no_review" | "no_decision" | "after_decision" | "several_deciders" | "all_must_act" | "branches" | "tells_only" | "signs" | "asks_values" | "plugin_rule";
+                    /** @description The stage it is about, or null for the whole design. */
+                    position: number | null;
+                }[];
                 step_count?: number;
                 default_quorum: string;
                 max_steps: number;
@@ -44377,6 +44387,8 @@ export interface components {
         RouteTemplateUpdateRequest: {
             name?: string;
             description?: string | null;
+            /** @description Turning it on is refused (422) for a design the easy review pages can't show, with the reason. */
+            guided_review?: boolean;
         };
         RouteWhereResponse: {
             data: {
@@ -44429,12 +44441,14 @@ export interface components {
                     version: number | null;
                     content_hash?: string | null;
                     can_send_back: boolean;
-                    /** @description On a form submission: its questions, its answers and its files. */
+                    /** @description On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, and the questions that were not asked (`hidden`). */
                     form?: {
                         [key: string]: unknown;
                     } | null;
                 };
                 routes: (components["schemas"]["DocumentRoute"] & {
+                    /** @description Whether this route is read on the easy review pages first. */
+                    guided?: boolean;
                     trail: components["schemas"]["DocumentTrailEvent"][];
                     recipients: components["schemas"]["DocumentRouteRecipient"][];
                     changes: {

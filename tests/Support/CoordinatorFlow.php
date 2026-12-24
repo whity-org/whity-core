@@ -17,6 +17,7 @@ use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Opinion\OpinionNotifier;
 use Whity\Core\Document\Opinion\RouteOpinionRepository;
 use Whity\Core\Document\Opinion\RouteOpinions;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
@@ -297,6 +298,7 @@ final class CoordinatorFlow
             (new \ReflectionClass(DocumentVisibilityPolicy::class))->newInstanceWithoutConstructor(),
             self::roles($readsForms),
             opinions: $this->opinions,
+            guided: new GuidedReview($this->templates),
         );
     }
 

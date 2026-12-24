@@ -153,7 +153,7 @@ final class WorkspaceExportColumns
         'document_route_template_edges' => 'id template_id from_step_id to_step_id verdict created_at',
         'document_route_template_steps' => 'id template_id position rule_kind rule_config label decision decision_quorum canvas_x canvas_y created_at satisfied_by allow_send_back kind '
             . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes',
-        'document_route_templates' => 'id name description created_by created_at updated_at',
+        'document_route_templates' => 'id name description created_by created_at updated_at guided_review',
         'document_routes' => 'id document_id title created_by created_at template_id template_name subject_type subject_id superseded_by_route_id',
         'document_source_files' => 'id source_id uploaded_by_profile_id created_at stored_file_id',
         'document_source_versions' => 'id source_id version title page blocks published_by_profile_id published_at own_fields theme theme_resolved',
