@@ -27,6 +27,7 @@ use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectChanges;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
+use Whity\Core\Document\Routing\RouteWhereabouts;
 use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Form\FormSubmissionRouteSubject;
@@ -302,13 +303,26 @@ final class RoutesApiHandler
         $whereabouts = $this->recipients->whereabouts();
 
         $returnsTo = $this->router->returnsTo($tenantId, $callerId, $route);
+        $now = $whereabouts->now($tenantId, [$routeId])[$routeId] ?? null;
+        $takeBack = $whereabouts->takeBack($tenantId, $callerId, $routeId);
+        $sent = $whereabouts->sent($tenantId, $callerId, $routeId);
+        $asked = $whereabouts->returnAsked($tenantId, $routeId);
+        // Too late to take it back, and somebody at a stage has it: they can be asked.
+        $mayAsk = $takeBack !== null && !$takeBack['can'] && $now !== null && $now['state'] === RouteWhereabouts::WAITING
+            && !in_array($callerId, $this->recipients->holdersNow($tenantId, $routeId), true);
 
         return Response::json(['data' => [
             'next' => $this->next($tenantId, $callerId, $route),
             // Whoever a return goes to, by name.
             'return_to' => $returnsTo === null ? null : ($this->namesById($tenantId, [$returnsTo])[$returnsTo] ?? null),
-            'now' => $whereabouts->now($tenantId, [$routeId])[$routeId] ?? null,
-            'take_back' => $whereabouts->takeBack($tenantId, $callerId, $routeId),
+            'now' => $now,
+            'take_back' => $takeBack,
+            // What the caller sent, for changing it or for sending it again.
+            'sent' => $sent === null ? null : ['values' => (object) $sent['values']] + $sent,
+            // The people who have it read when it was changed under them.
+            'changed' => $whereabouts->changed($tenantId, $routeId),
+            'return_asked' => $asked === null ? null : ['by' => $asked['by'], 'at' => $asked['at'], 'mine' => $asked['profile_id'] === $callerId],
+            'can_ask_return' => $mayAsk && $whereabouts->returnAsked($tenantId, $routeId, $callerId) === null,
         ]]);
     }
 

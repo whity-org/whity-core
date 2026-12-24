@@ -7936,7 +7936,7 @@ final class CoreApiSchemas
                 // any one step.
                 'step_id' => self::int(true),
                 'actor_profile_id' => self::int(true),
-                'action' => ['type' => 'string', 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back']],
+                'action' => ['type' => 'string', 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back', 'changed', 'return_asked']],
                 'from_ou_id' => self::int(true),
                 // Null whenever the act named no SINGLE unit - a tenant-wide
                 // fan-out has no destination, and naming one would make the
@@ -8009,7 +8009,7 @@ final class CoreApiSchemas
             'DocumentRouteRecipientListResponse' => self::listEnvelope('DocumentRouteRecipient'),
 
             'DocumentRouteActionRequest' => self::object([
-                'action' => ['type' => 'string', 'enum' => ['forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'declined', 'taken_back'], 'description' => 'What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason) or `taken_back` (what you forwarded, while nobody in the next stage has acted). Signing has its own endpoint.'],
+                'action' => ['type' => 'string', 'enum' => ['forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'declined', 'taken_back', 'changed', 'return_asked'], 'description' => 'What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason), `taken_back` (what you forwarded, while nobody in the next stage has acted), `changed` (your own note and values on what you forwarded, for as long as you can take it back: send all of them as they should be) or `return_asked` (asking the people who have it now to return it). Signing has its own endpoint.'],
                 // Required for `noted` (an empty note records nothing), optional
                 // on the other three.
                 'note' => self::str(true) + ['description' => 'Comment for the trail. Required for `noted`.'],
@@ -12345,7 +12345,19 @@ final class CoreApiSchemas
                     'by' => self::str(true) + ['description' => 'Who worked on it since.'],
                     'at' => self::str(true),
                 ], ['can', 'event_id', 'sent_at', 'reason', 'by', 'at']) + ['nullable' => true, 'description' => 'What the caller passed on last here, and whether they can still take it back. Null when there is nothing of theirs to take back.'],
-            ], ['next', 'return_to', 'now', 'take_back'])),
+                'sent' => self::object([
+                    'step_id' => self::int(),
+                    'note' => self::str(true),
+                    'values' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'What the caller filled in, by key.'],
+                    'changed_at' => self::str(true),
+                    'can_change' => self::bool() + ['description' => 'Whether `changed` is open to them now. False after they took it back, when this fills in what they send again.'],
+                ], ['step_id', 'note', 'values', 'changed_at', 'can_change']) + ['nullable' => true, 'description' => 'The caller’s own part of what they passed on, as it stands.'],
+                'changed' => self::object(['by' => self::str(true), 'at' => self::str()], ['by', 'at'])
+                    + ['nullable' => true, 'description' => 'When the sender last changed what the people who have it now were sent.'],
+                'return_asked' => self::object(['by' => self::str(true), 'at' => self::str(), 'mine' => self::bool()], ['by', 'at', 'mine'])
+                    + ['nullable' => true, 'description' => 'Who asked the people who have it now to return it.'],
+                'can_ask_return' => self::bool() + ['description' => 'Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet.'],
+            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return'])),
             'RouteOpinionsResponse' => self::dataEnvelope(self::object([
                 'can_ask' => self::bool(),
                 'default_days' => self::int(),
@@ -12353,7 +12365,13 @@ final class CoreApiSchemas
                 'opinions' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteOpinion')],
                 'undecided' => self::int() + ['description' => 'Answered opinions nobody kept, edited or removed yet.'],
                 'note' => self::str() + ['description' => 'The kept notes joined, to start the note to the applicant from.'],
-            ], ['can_ask', 'default_days', 'reviewers', 'opinions', 'undecided', 'note'])),
+                'nobody' => self::object([
+                    'reason' => ['type' => 'string', 'enum' => ['no_holder', 'invited', 'left_out', 'all_asked']],
+                    'role' => self::str(true) + ['description' => 'The role the stage asks.'],
+                    'invited' => self::int() + ['description' => 'How many people were invited to the role and have not accepted.'],
+                    'invited_people' => ['type' => 'array', 'items' => self::str(), 'description' => 'Their addresses, for a caller who may read invitations.'],
+                ], ['reason', 'role', 'invited', 'invited_people']) + ['nullable' => true, 'description' => 'Why nobody can be asked, when the caller would ask.'],
+            ], ['can_ask', 'default_days', 'reviewers', 'opinions', 'undecided', 'note', 'nobody'])),
             'RouteOpinionAskRequest' => self::object([
                 'reviewers' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 20],
                 'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'description' => "Days to answer in. The step's own number when absent."],
@@ -22108,7 +22126,7 @@ final class CoreApiSchemas
                                                 'type' => 'string',
                                                 'description' => 'Only at the `stage`, `described` and `signed` disclosure levels',
                                                 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted',
-                                                    'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back'],
+                                                    'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back', 'changed', 'return_asked'],
                                             ],
                                             'stage_on' => [
                                                 'type' => 'string',

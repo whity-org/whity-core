@@ -7,6 +7,7 @@ namespace Whity\Core\Document\Routing;
 use Throwable;
 use Whity\Core\Form\FormSentBackEmail;
 use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\Form\SubmissionNames;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Notification\NotificationDispatcher;
 use Whity\Core\Settings\SettingsRegistry;
@@ -123,6 +124,12 @@ final class RoutingNotifications
      */
     public const TYPE_TAKEN_BACK = 'document.routing.taken_back';
 
+    /** "The person who sent this to you changed what they sent." (WHIT-1856). */
+    public const TYPE_CHANGED = 'document.routing.changed';
+
+    /** "The person who sent this on asks you to return it." (WHIT-1856). */
+    public const TYPE_RETURN_ASKED = 'document.routing.return_asked';
+
     public function __construct(
         private readonly NotificationDispatcher $notifications,
         private readonly SettingsService $settings,
@@ -131,6 +138,12 @@ final class RoutingNotifications
          * so their routing notice leaves `email` out (one email, not two).
          */
         private readonly ?\PDO $signRequestsEmailed = null,
+        /**
+         * WHIT-1856: which application a notice is about, by its title and who
+         * sent it. Everybody a route reaches may open both. Without it a notice
+         * names the form only.
+         */
+        private readonly ?SubmissionNames $submissions = null,
     ) {
     }
 
@@ -172,8 +185,15 @@ final class RoutingNotifications
      */
     private function announce(array $payload): void
     {
-        if (($payload['action'] ?? null) === RouteAction::TAKEN_BACK) {
-            $this->announceTakenBack($payload);
+        // WHIT-1856: about what somebody already has, or had, rather than a new item.
+        $about = match ($payload['action'] ?? null) {
+            RouteAction::TAKEN_BACK => [self::TYPE_TAKEN_BACK, 'taken_from'],
+            RouteAction::CHANGED => [self::TYPE_CHANGED, 'changed_for'],
+            RouteAction::RETURN_ASKED => [self::TYPE_RETURN_ASKED, 'return_asked_of'],
+            default => null,
+        };
+        if ($about !== null) {
+            $this->announceToHolders($payload, ...$about);
 
             return;
         }
@@ -205,7 +225,10 @@ final class RoutingNotifications
         $routeId = (int) ($payload['route_id'] ?? 0);
         $title = is_string($payload['title'] ?? null) && trim((string) $payload['title']) !== ''
             ? trim((string) $payload['title'])
-            : 'A document';
+            : null;
+        $names = $this->namesOf($payload);
+        // Whoever it goes back to for changes is the person who sent it.
+        $own = ($payload['action'] ?? null) === RouteAction::SENT_BACK;
 
         // WHIT-1713: a form that emails its send-backs itself, with the note and
         // the link, makes this the in-app notice only: one email, not two.
@@ -252,18 +275,13 @@ final class RoutingNotifications
                     // purpose: an operator's phrasing for a circular is a
                     // decision about their own organisation, and a seeded English
                     // sentence would be the thing they had to discover and undo.
-                    'subject' => $delivery
-                        ? $title . ' was sent to you'
-                        : $title . ' is waiting for you',
-                    'body' => $delivery
-                        ? $title . ' has been circulated to you for information. There is nothing you '
-                            . 'need to do; it stays in your document history if you need it again.'
-                        : $title . ' has been routed to you and is waiting in your inbox.',
+                    'subject' => ($words = self::words($type = $delivery ? self::TYPE_DELIVERED : self::TYPE_AWAITING, 'en', $title, $names, $own))[0],
+                    'body' => $words[1],
                     // Enough for a client to open the right thing without a
                     // second request, and nothing that is not already on the wire
                     // elsewhere. `satisfied_by` rides along so a template can vary
                     // on it without core shipping two of everything.
-                    'data' => [
+                    'data' => self::arabic($type, $title, $names, $own) + [
                         'document_id' => $documentId,
                         'subject_type' => isset($payload['subject_type']) ? (string) $payload['subject_type'] : null,
                         'subject_id' => isset($payload['subject_id']) ? (int) $payload['subject_id'] : null,
@@ -280,33 +298,96 @@ final class RoutingNotifications
         }
     }
 
-    /** @param array<string, mixed> $payload */
-    private function announceTakenBack(array $payload): void
+    /**
+     * Tell the people who have it, or had it, what the sender did (WHIT-1856).
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function announceToHolders(array $payload, string $type, string $who): void
     {
         $tenantId = (int) ($payload['tenant_id'] ?? 0);
-        $people = $payload['taken_from'] ?? null;
+        $people = $payload[$who] ?? null;
         $channels = $tenantId > 0 ? self::channelsFor($this->settings, $tenantId) : [];
-        if (!is_array($people) || $channels === []) {
+        if (!is_array($people) || $people === [] || $channels === []) {
             return;
         }
         $title = trim((string) ($payload['title'] ?? ''));
+        $title = $title !== '' ? $title : null;
+        $names = $this->namesOf($payload);
+        [$subject, $body] = self::words($type, 'en', $title, $names, false);
         foreach ($people as $profileId) {
-            $this->notifications->dispatch($tenantId, (int) $profileId, self::TYPE_TAKEN_BACK, [
+            $this->notifications->dispatch($tenantId, (int) $profileId, $type, [
                 'channels' => $channels,
-                // The column holds 255 characters, and a form's name can be long.
-                'subject' => mb_substr('Taken back: ' . ($title !== '' ? $title : 'an item sent to you'), 0, 250),
-                'body' => 'The person who sent this to you took it back. There is nothing you need to do.',
-                'data' => [
-                    'subjectAr' => 'استُرجع: ' . ($title !== '' ? $title : 'طلب أُرسل إليك'),
-                    'bodyAr' => 'استرجعه من أرسله إليك. لا يلزمك شيء.',
+                'subject' => $subject,
+                'body' => $body,
+                'data' => self::arabic($type, $title, $names, false) + [
                     'document_id' => isset($payload['document_id']) ? (int) $payload['document_id'] : null,
                     'subject_type' => (string) ($payload['subject_type'] ?? DocumentRouteSubject::TYPE),
                     'subject_id' => (int) ($payload['subject_id'] ?? 0),
                     'route_id' => (int) ($payload['route_id'] ?? 0),
-                    'action' => RouteAction::TAKEN_BACK,
+                    'action' => (string) $payload['action'],
                 ],
             ]);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{title: ?string, applicant: ?string}
+     */
+    private function namesOf(array $payload): array
+    {
+        return $this->submissions !== null && ($payload['subject_type'] ?? null) === FormSubmissionRouteSubject::TYPE
+            ? $this->submissions->of((int) ($payload['tenant_id'] ?? 0), (int) ($payload['subject_id'] ?? 0))
+            : ['title' => null, 'applicant' => null];
+    }
+
+    /**
+     * The Arabic for the in-app line and the email of a workspace in Arabic.
+     *
+     * @param array{title: ?string, applicant: ?string} $names
+     * @return array{subjectAr: string, bodyAr: string}
+     */
+    private static function arabic(string $type, ?string $title, array $names, bool $own): array
+    {
+        [$subject, $body] = self::words($type, 'ar', $title, $names, $own);
+
+        return ['subjectAr' => $subject, 'bodyAr' => $body];
+    }
+
+    /**
+     * "Ethics application from Rana Saleh is waiting for you", with the
+     * application's own title below it, so a person with twelve of them can tell
+     * which one this is (WHIT-1856).
+     *
+     * @param array{title: ?string, applicant: ?string} $names
+     * @param bool $own The reader sent it, so it does not say who did.
+     * @return array{0: string, 1: string}
+     */
+    private static function words(string $type, string $language, ?string $title, array $names, bool $own): array
+    {
+        $ar = $language === 'ar';
+        $what = $title ?? ($ar ? 'مستند' : 'A document');
+        if ($names['applicant'] !== null && !$own) {
+            $what .= ($ar ? ' من ' : ' from ') . $names['applicant'];
+        }
+        $which = $names['title'] === null ? '' : ($ar ? "«{$names['title']}». " : "“{$names['title']}”. ");
+        [$subject, $body] = $ar ? match ($type) {
+            self::TYPE_AWAITING => ["بانتظارك: {$what}", 'تجده في الوارد لديك.'],
+            self::TYPE_DELIVERED => ["أُرسل إليك: {$what}", 'أُرسل إليك للعلم. لا يلزمك شيء، ويبقى في سجلّ مستنداتك إن احتجت إليه.'],
+            self::TYPE_CHANGED => ["عُدّل: {$what}", 'عدّل من أرسله إليك ما كتبه. اقرأه من جديد قبل أن تكمل.'],
+            self::TYPE_RETURN_ASKED => ["مطلوب إعادته: {$what}", 'يطلب منك من أرسله أن تعيده. افتحه واختر الإعادة، أو أكمل العمل عليه إن كان ذلك أنسب.'],
+            default => ["استُرجع: {$what}", 'استرجعه من أرسله إليك. لا يلزمك شيء.'],
+        } : match ($type) {
+            self::TYPE_AWAITING => ["{$what} is waiting for you", 'It is in your inbox.'],
+            self::TYPE_DELIVERED => ["{$what} was sent to you", 'It was sent to you for information. There is nothing you need to do; it stays in your document history if you need it again.'],
+            self::TYPE_CHANGED => ["Changed: {$what}", 'The person who sent this to you changed what they wrote. Read it again before you go on.'],
+            self::TYPE_RETURN_ASKED => ["Please return: {$what}", 'The person who sent this on asks you to return it. Open it and choose to return it, or go on with it if that is better.'],
+            default => ["Taken back: {$what}", 'The person who sent this to you took it back. There is nothing you need to do.'],
+        };
+
+        // The column holds 255 characters, and a form's name can be long.
+        return [mb_substr($subject, 0, 250), $which . $body];
     }
 
     /**

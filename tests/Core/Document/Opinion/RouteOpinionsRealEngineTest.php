@@ -183,7 +183,59 @@ final class RouteOpinionsRealEngineTest extends TestCase
         self::assertFalse($view['can_ask']);
         self::assertSame('Reviewer words', $view['opinions'][0]['text']);
         self::assertFalse($view['opinions'][0]['can_decide']);
+        $this->refused(fn () => $this->flow->opinions->decide(Flow::TENANT, Flow::COORDINATOR_TWO, $view['opinions'][0]['id'], 'removed', null), 'holding this now');
+        // WHIT-1856: whoever sent it on does, until the head has acted.
+        self::assertTrue($this->view($routeId)['opinions'][0]['can_decide']);
+        $this->decide($view['opinions'][0]['id'], 'kept');
+        self::assertSame('kept', $this->view($routeId)['opinions'][0]['decision']);
+        $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertFalse($this->view($routeId)['opinions'][0]['can_decide']);
         $this->refused(fn () => $this->decide($view['opinions'][0]['id'], 'removed'), 'holding this now');
+    }
+
+    /** WHIT-1856: the card says why nobody can be asked, and who may see who was invited. */
+    public function testWhenNobodyCanBeAskedItSaysWhy(): void
+    {
+        [, $route] = $this->flow->send();
+        $routeId = (int) $route['id'];
+        $why = fn (): ?string => $this->view($routeId)['nobody']['reason'] ?? null;
+        self::assertNull($why());
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, $routeId, [Flow::REVIEWER, Flow::REVIEWER_TWO], null, null);
+        self::assertSame('all_asked', $why());
+
+        // Only the person who applied has the role.
+        $pdo = $this->flow->pdo;
+        $pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_MEMBER . ' WHERE role_id = ' . Flow::ROLE_REVIEWER . ' AND tenant_id = ' . Flow::TENANT);
+        $pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_REVIEWER . ' WHERE profile_id = ' . Flow::APPLICANT);
+        self::assertSame('left_out', $why());
+
+        // Nobody in this workspace; one holds it in the other, which says nothing here.
+        $pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_MEMBER . ' WHERE profile_id = ' . Flow::APPLICANT);
+        self::assertSame(
+            ['reason' => 'no_holder', 'role' => 'flow_reviewer', 'invited' => 0, 'invited_people' => []],
+            $this->view($routeId)['nobody']
+        );
+
+        $invite = static fn (int $tenant, string $email, string $status, string $until): int|false => $pdo->exec(
+            "INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, expires_at)
+             VALUES ({$tenant}, '{$email}', " . Flow::ROLE_REVIEWER . ", '" . hash('sha256', $tenant . $email) . "', '{$status}', '{$until}')"
+        );
+        $invite(Flow::TENANT, 'dana@example.test', 'pending', '2027-01-01 00:00:00');
+        $invite(Flow::TENANT, 'omar@example.test', 'pending', '2027-01-01 00:00:00');
+        $invite(Flow::TENANT, 'late@example.test', 'pending', '2026-01-01 00:00:00');
+        $invite(Flow::TENANT, 'gone@example.test', 'revoked', '2027-01-01 00:00:00');
+        $invite(Flow::OTHER, 'other@example.test', 'pending', '2027-01-01 00:00:00');
+        $seen = fn (?bool $mayRead): array => Flow::body((new \Whity\Api\RouteOpinionsApiHandler(
+            $this->flow->opinions,
+            $mayRead === null ? null : Flow::roles($mayRead),
+        ))->list(Flow::request('GET', '/x', Flow::COORDINATOR), ['routeId' => (string) $routeId]))['data']['nobody'];
+        foreach ([null, false] as $mayRead) {
+            self::assertSame(['invited', 2, []], [$seen($mayRead)['reason'], $seen($mayRead)['invited'], $seen($mayRead)['invited_people']]);
+        }
+        self::assertSame(['dana@example.test', 'omar@example.test'], $seen(true)['invited_people']);
+        // Somebody who only held the stage is told nothing about it.
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+        self::assertNull($this->view($routeId)['nobody']);
     }
 
     public function testAnApplicantWhoIsAlsoACoordinatorOrReviewerReadsNoOpinionAndIsNotAsked(): void

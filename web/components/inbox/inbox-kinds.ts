@@ -8,6 +8,7 @@
 
 import { useCallback } from 'react';
 import type { IconName } from '@whity/ui/icon';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { changesInRow, type RowChange } from '@/components/agents/decide-in-row';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
@@ -111,6 +112,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
   const itemText = useInboxItemText();
   const kindName = useKindName();
   const whereText = useWhereText();
+  const { dateTime } = useDateDisplay();
 
   return useCallback(
     (row, done) => {
@@ -196,6 +198,8 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
               takeBack: meta.can_take_back ? meta.route_id : null,
             };
           }
+          const changedAt = meta.changed_at === null ? null : dateTime(meta.changed_at);
+          if (changedAt !== null) words.detail = t('where.changedAt', 'Changed at {when}', { when: changedAt });
           if (meta.decision) return { ...words, state: t('inbox.state.decision', 'Your decision'), action: decide };
           if (meta.arrived_by === 'taken_back') {
             return { ...words, state: t('inbox.state.takenBack', 'Taken back, so it is with you again'), action: open };
@@ -248,6 +252,6 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           return done ? { ...words, state: finished } : words;
       }
     },
-    [t, arabic, itemText, kindName, whereText]
+    [t, arabic, itemText, kindName, whereText, dateTime]
   );
 }
