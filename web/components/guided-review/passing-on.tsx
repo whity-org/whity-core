@@ -12,7 +12,7 @@ import type { components } from '@whity/api-client';
 import { useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
 import { useChangedSince, useTakeBack, type RouteWhere } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText, WHOLE_PAGE } from '@/components/easy/easy-parts';
+import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
@@ -28,7 +28,6 @@ const MAX_SUMMARY = 4000;
 interface Shared {
   view: GuidedView;
   route: GuidedRoute;
-  pathname: string;
   page: (to: string) => string;
   nameOf: (id: number | null | undefined) => string;
   /** The return that brought it here, with its question. */
@@ -46,7 +45,7 @@ function Question({ returned, nameOf }: Pick<Shared, 'returned' | 'nameOf'>) {
   );
 }
 
-export function Choose({ view, route, pathname, page, nameOf, returned, where, opinions, last }: Shared & { where: RouteWhere | null; opinions: ReturnType<typeof useRouteOpinions>['data']; last: string }) {
+export function Choose({ view, route, page, nameOf, returned, where, opinions, last }: Shared & { where: RouteWhere | null; opinions: ReturnType<typeof useRouteOpinions>['data']; last: string }) {
   const t = useTranslation('documents');
   const counted = useCounted();
   const names = useNames();
@@ -56,8 +55,8 @@ export function Choose({ view, route, pathname, page, nameOf, returned, where, o
   const applicant = nameOf(view.subject.author_profile_id);
   const waiting = opinions?.opinions.filter((one) => one.status === 'waiting') ?? [];
   const undecided = opinions?.undecided ?? 0;
-  const canSendBack = (route.can_send_back ?? view.subject.can_send_back) === true && step?.allow_send_back !== false;
-  const whole = `${pathname}?${WHOLE_PAGE}`;
+  // Nobody sends it back for somebody who is away.
+  const canSendBack = route.my_item?.on_behalf_of == null && (route.can_send_back ?? view.subject.can_send_back) === true && step?.allow_send_back !== false;
   const told = (line: string, hears: string) => (
     <span className="grid gap-1.5">
       <span>{line}</span>
@@ -110,7 +109,7 @@ export function Choose({ view, route, pathname, page, nameOf, returned, where, o
                 icon: 'undo' as const,
                 title: t('easyReview.sendBack', 'Send it back to the applicant for changes'),
                 line: told(t('easyReview.sendBack.line', 'You write what to change. It then comes back to you.'), t('easyReview.told', 'Told: {who}', { who: applicant || t('easyReview.theApplicant', 'the applicant') })),
-                href: whole,
+                href: page('back'),
               }]
             : []),
           {

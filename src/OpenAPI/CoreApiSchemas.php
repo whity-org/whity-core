@@ -12273,6 +12273,21 @@ final class CoreApiSchemas
                     'button' => self::str(),
                 ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
             ], ['people', 'total', 'decides', 'problem', 'email'])),
+            // WHIT-1865: what the applicant is sent when it goes back to them.
+            'GuidedReviewSendBackResponse' => self::dataEnvelope(self::object([
+                'emailed' => self::bool() + ['description' => 'False when the workspace or the applicant has these emails off; they still find it in the app.'],
+                'email' => self::object([
+                    'language' => self::str(),
+                    'subject' => self::str(),
+                    'heading' => self::str(),
+                    'before' => self::str(),
+                    'title' => self::str(),
+                    'after' => self::str(),
+                    'button' => self::str(),
+                    'footnote' => self::str(),
+                    'reference' => self::str(true),
+                ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button', 'footnote', 'reference']),
+            ], ['emailed', 'email'])),
             // WHIT-1863: whom to ask for an opinion, and the email they get.
             'GuidedAskResponse' => self::dataEnvelope(self::object([
                 'days' => self::int(),
@@ -21445,6 +21460,22 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Who gets it, and what they are told', 'GuidedReviewPassOnResponse'),
                         404 => self::errorResponse('Not found, or nothing here to pass on'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/send-back',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The email the applicant gets when the caller sends an application back for changes',
+                    'description' => 'For whoever holds a stage of a route on the easy review pages that may send it back; everybody '
+                        . 'else gets a 404. Every word but the note, which is quoted in it as typed.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('What the applicant is told', 'GuidedReviewSendBackResponse'),
+                        404 => self::errorResponse('Not found, or it can\'t be sent back from here'),
                     ] + self::authErrors(),
                 ],
             ],

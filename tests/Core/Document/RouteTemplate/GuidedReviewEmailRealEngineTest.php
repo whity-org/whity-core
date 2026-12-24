@@ -11,11 +11,13 @@ use Whity\Api\GuidedReviewsApiHandler;
 use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
+use Whity\Core\Document\RouteTemplate\GuidedSendBack;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\Form\FormSentBackEmail;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailGate;
@@ -40,6 +42,7 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
     private Flow $flow;
     private int $template;
     private GuidedReviewEmail $email;
+    private FormSentBackEmail $sentBack;
     /** @var list<array{to: string, subject: string, body: string}> */
     private array $sent = [];
 
@@ -82,6 +85,8 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
             'https://app.example.test',
         );
         $this->email->subscribe($this->flow->hooks);
+        $this->sentBack = new FormSentBackEmail($this->flow->pdo, new ProfileEmailRepository($this->flow->pdo), $sender, 'https://app.example.test', $this->email);
+        $this->sentBack->subscribe($this->flow->hooks);
         $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app,email');
         (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings, $this->flow->pdo, reviewsEmailed: $this->email))->subscribe($this->flow->hooks);
     }
@@ -243,15 +248,105 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         self::assertSame([], $read['people']);
     }
 
-    public function testAReturnAndASendBackAreNotThisEmail(): void
+    public function testAReturnEmailsNobodyByItself(): void
     {
         [, $route] = $this->sendForm();
         $this->passOn($route);
         $this->sent = [];
         $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::RETURNED, 'Ask about the budget.');
+
+        self::assertSame([], $this->sent);
+    }
+
+    /** WHIT-1865: the applicant gets what whoever sent it back has read, once, with nobody named. */
+    public function testTheApplicantGetsTheLetterThatWasRead(): void
+    {
+        [$submission, $route] = $this->sendForm();
+        $read = Flow::body($this->sendBack($route, Flow::COORDINATOR))['data'];
+        self::assertTrue($read['emailed']);
+        self::assertCount(0, $this->mails(), 'Reading it sends nothing.');
+
+        $note = "Budget\nPlease raise it.\n\nSay who leads it.";
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::SENT_BACK, $note);
+        self::assertCount(1, $this->mails());
+        [$mail] = $this->mails();
+        self::assertSame(['applicant@example.test', $read['email']['subject']], [$mail['to'], $mail['subject']]);
+        foreach ([$read['email']['heading'], $read['email']['before'] . $read['email']['title'] . $read['email']['after'], $read['email']['button'], $read['email']['footnote'], "> Budget\n> Please raise it.", 'https://app.example.test/forms/' . $this->flow->formId . '?edit=' . $submission] as $words) {
+            self::assertStringContainsString($words, $mail['body']);
+        }
+        foreach (['Coordinator', 'Reviewer'] as $nobody) {
+            self::assertStringNotContainsString($nobody, $mail['body']);
+        }
+        self::assertSame(['in_app'], $this->channelsTo(Flow::APPLICANT));
+        self::assertSame(404, $this->sendBack($route, Flow::COORDINATOR)->getStatusCode(), 'It is with the applicant now.');
+    }
+
+    public function testOnlyWhoeverMaySendItBackReadsTheLetter(): void
+    {
+        [, $route] = $this->sendForm();
+        foreach ([Flow::APPLICANT, Flow::REVIEWER, Flow::HEAD, Flow::MEMBER, Flow::STRANGER] as $other) {
+            self::assertSame(404, $this->sendBack($route, $other)->getStatusCode());
+        }
+        self::assertSame(200, $this->sendBack($route, Flow::COORDINATOR_TWO)->getStatusCode());
+        TenantContext::reset();
+        TenantContext::setTenantId(Flow::OTHER);
+        self::assertSame(404, $this->sendBack($route, Flow::COORDINATOR)->getStatusCode());
+        TenantContext::reset();
+        TenantContext::setTenantId(Flow::TENANT);
+        $this->turn(false);
+        self::assertSame(404, $this->sendBack($route, Flow::COORDINATOR)->getStatusCode());
+        $this->turn(true);
+        // The head's stage doesn't send back to the applicant.
+        $this->passOn($route);
+        self::assertSame(404, $this->sendBack($route, Flow::HEAD)->getStatusCode());
+        self::assertSame(401, $this->api()->sendBack(new \Whity\Core\Request('GET', '/x', [], ''), ['routeId' => (string) $route['id']])->getStatusCode());
+    }
+
+    public function testWhileThePagesAreOffASendBackIsAsBefore(): void
+    {
+        $this->turn(false);
+        [, $route] = $this->sendForm();
         $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::SENT_BACK, 'Change the budget.');
 
         self::assertSame([], $this->sent);
+        self::assertSame(['in_app', 'email'], $this->channelsTo(Flow::APPLICANT));
+    }
+
+    /** One sends it back while the other passes it on: only the first happens, and only its email goes out. */
+    public function testSendingBackAndPassingOnAtTheSameInstant(): void
+    {
+        $mine = $this->flow->pdo;
+        if ($mine->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Needs PostgreSQL: a row lock between two connections.');
+        }
+        $theirs = $this->secondConnection($mine);
+        $second = $this->flow->routerOn($theirs);
+        [, $route] = $this->sendForm();
+        $this->sent = [];
+        $back = static fn (): array => $second->act(Flow::TENANT, Flow::COORDINATOR_TWO, $route, RouteAction::SENT_BACK, 'Change the budget.');
+        $mine->beginTransaction();
+        $this->passOn($route);
+        $this->waits($theirs, $back);
+        $mine->commit();
+        try {
+            $back();
+            self::fail('It went two ways.');
+        } catch (RoutingRejectedException) {
+        }
+        self::assertSame(['head@example.test'], array_column($this->sent, 'to'));
+        self::assertFalse($this->flow->holds($route, Flow::APPLICANT));
+    }
+
+    /** @return list<array{to: string, subject: string, body: string}> */
+    private function mails(): array
+    {
+        return $this->sent;
+    }
+
+    /** @param array<string, mixed> $route */
+    private function sendBack(array $route, int $by): \Whity\Core\Response
+    {
+        return $this->api()->sendBack(Flow::request('GET', '/x', $by), ['routeId' => (string) $route['id']]);
     }
 
     /** @return array{0: int, 1: array<string, mixed>} */
@@ -292,6 +387,7 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
             new GuidedReviewList($f->pdo, $f->steps, new RouteEdgeRepository($f->pdo), $f->recipients, $f->fields),
             $this->email,
             $f->router,
+            new GuidedSendBack($this->email, $f->steps, $f->recipients, $this->sentBack),
         );
     }
 

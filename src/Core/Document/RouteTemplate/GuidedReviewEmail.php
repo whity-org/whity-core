@@ -73,13 +73,16 @@ final class GuidedReviewEmail
     }
 
     /**
-     * Whether the email about this act is this one.
+     * Whether the email about this act is one the sender read first: this one,
+     * or the applicant's when it is sent back (WHIT-1865, {@see \Whity\Core\Form\FormSentBackEmail}).
      *
      * @param array<string, mixed> $payload `document.route.acted`
      */
     public function sends(array $payload): bool
     {
-        return $this->passedOn($payload) !== null;
+        return $this->passedOn($payload) !== null
+            || (($payload['action'] ?? null) === RouteAction::SENT_BACK
+                && $this->route((int) ($payload['tenant_id'] ?? 0), (int) ($payload['route_id'] ?? 0)) !== null);
     }
 
     /**
@@ -122,8 +125,8 @@ final class GuidedReviewEmail
      */
     public function preview(DocumentRouter $router, int $tenantId, int $callerId, int $routeId): ?array
     {
-        $route = $this->routes->findById($routeId, $tenantId);
-        if ($route === null || !$this->applies($tenantId, $route)) {
+        $route = $this->route($tenantId, $routeId);
+        if ($route === null) {
             return null;
         }
         $plan = $router->previewForward($tenantId, $callerId, $route);
@@ -167,7 +170,14 @@ final class GuidedReviewEmail
         if (($payload['action'] ?? null) !== RouteAction::FORWARDED || $tenantId <= 0) {
             return null;
         }
-        $route = $this->routes->findById((int) ($payload['route_id'] ?? 0), $tenantId);
+
+        return $this->route($tenantId, (int) ($payload['route_id'] ?? 0));
+    }
+
+    /** @return array<string, mixed>|null the route, when it is read on the easy pages */
+    public function route(int $tenantId, int $routeId): ?array
+    {
+        $route = $tenantId > 0 ? $this->routes->findById($routeId, $tenantId) : null;
 
         return $route !== null && $this->applies($tenantId, $route) ? $route : null;
     }

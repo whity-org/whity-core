@@ -22,6 +22,8 @@ import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { Ask, AskCheck, AskSent, NOTHING_ASKED, type AskedOf, type Asking } from './asking';
 import { WhereLine } from './line';
 import { useReviewNotes } from './notes';
+import { ANYTHING_ELSE, letterText, SendBack, SendBackCheck, useLetter } from './sending-back';
+import { SentPage } from './parts';
 import { Opinions } from './opinions-read';
 import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
 import { AnswerText, Section, type Shared } from './reading';
@@ -45,6 +47,9 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const [summary, setSummary] = useState('');
   const [sent, setSent] = useState<Sent | null>(null);
   const [asking, setAsking] = useState<Asking>(NOTHING_ASKED);
+  const [back, setBack] = useState<Record<string, string>>({});
+  // The arrival it was sent back from: a later one is a new round.
+  const [gone, setGone] = useState<number | null>(null);
   const [asked, setAsked] = useState<AskedOf | null>(null);
   const opinions = useRouteOpinions(route, viewerId, version);
   const where = useRouteWhere(route.id, version);
@@ -60,35 +65,39 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const mine = route.my_item ?? null;
   const came = arrival(route);
   const changed = mine !== null && came?.action === 'resubmitted' && route.changes.changes.length > 0;
+  const decides = route.steps.find((step) => step.id === mine?.step_id)?.decision === true;
+  // What a decider does is still on the ordinary page.
+  const choosing = mine !== null && !decides;
+  // Theirs alone, until they send them.
+  const notes = useReviewNotes(route.id, choosing);
+  const letterParts = useLetter(form, content, notes.notes, opinions.data, back);
+  const letter = letterText(letterParts, back[ANYTHING_ELSE] ?? '');
+  const shared = { view, route, form, content, page, nameOf };
   const read = /^read\.(\d+)$/.exec(at);
   const written = came?.action === 'forwarded' ? lastWritten(route, came) : null;
   const summed = mine !== null && written !== null && (written.note ?? '').trim() !== '';
   const first = mine === null ? 'where' : changed ? 'changed' : summed ? 'summary' : 'read';
-  const decides = route.steps.find((step) => step.id === mine?.step_id)?.decision === true;
-  // What a decider does is still on the ordinary page.
-  const choosing = mine !== null && !decides;
   const open =
     read ? 'read'
     : at === 'changed' && route.changes.changes.length > 0 ? 'changed'
     : at === 'check' && sent !== null ? 'sent'
     : choosing && /^opinions(\.\d+)?$/.test(at) ? 'opinions'
     : choosing && (at === 'choose' || at === 'final' || at === 'ask') ? at
+    : at === 'backcheck' && gone !== null && (mine === null || came?.id === gone) ? 'backsent'
+    : choosing && (at === 'back' || at === 'backcheck') ? (at === 'back' || letter.trim() === '' ? 'back' : 'backcheck')
     : choosing && at === 'askcheck' ? (asked !== null ? 'asksent' : asking.people.length === 0 ? 'ask' : 'askcheck')
     // Opened again without the summary, such as after a reload: write it first.
     : choosing && at === 'check' ? (summary.trim() === '' ? 'final' : 'check')
     : first;
-  const shared = { view, route, form, content, page, nameOf };
   const onward = decides
     ? { label: t('easyReview.toDecision', 'To the decision'), href: `${pathname}?${WHOLE_PAGE}` }
     : { label: t('easyReview.whatNow', 'What should happen now?'), href: page('choose') };
-  // Theirs alone, until they send them.
-  const notes = useReviewNotes(route.id, choosing);
   const returned = mine !== null && came?.action === 'returned' ? came : null;
-  const passing = { view, route, pathname, page, nameOf, returned };
+  const passing = { view, route, page, nameOf, returned };
 
   let body: ReactNode;
   if (open === 'where') {
-    body = <WhereItIs {...shared} viewerId={viewerId} unsent={summary.trim()} where={where.data} onChanged={onChanged} />;
+    body = <WhereItIs {...shared} viewerId={viewerId} unsent={summary.trim() || (Object.keys(back).length > 0 ? letter : '')} where={where.data} onChanged={onChanged} />;
   } else if (open === 'changed') {
     body = <Changed {...shared} next={mine === null ? null : <EasyButton main {...onward} />} />;
   } else if (open === 'summary' && written !== null) {
@@ -143,6 +152,27 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         }}
       />
     );
+  } else if (open === 'back') {
+    body = <SendBack key="back" page={page} parts={letterParts} text={letter} other={back[ANYTHING_ELSE] ?? ''} undecided={opinions.data?.undecided ?? 0} onWrite={(key, text) => setBack((now) => ({ ...now, [key]: text }))} />;
+  } else if (open === 'backcheck') {
+    body = (
+      <SendBackCheck
+        key="backcheck"
+        route={route}
+        page={page}
+        version={version}
+        who={applicant || t('easyReview.theApplicant', 'the applicant')}
+        text={letter}
+        onRefused={onChanged}
+        onSent={() => {
+          setGone(came?.id ?? 0);
+          setBack({});
+          onChanged();
+        }}
+      />
+    );
+  } else if (open === 'backsent') {
+    body = <SentPage key="backsent" routeId={route.id} title={t('where.sentTo', 'Sent to {who}', { who: applicant || t('easyReview.theApplicant', 'the applicant') })} line={t('easyReview.backSent', 'When it is sent again, it comes to you first. Nothing is needed from you until then.')} />;
   } else if (open === 'final') {
     body = <Final key="final" {...passing} where={where.data} summary={summary} onSummary={setSummary} />;
   } else if (open === 'check') {

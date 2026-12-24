@@ -55,6 +55,19 @@ beforeEach(() => {
   });
 });
 
+/** A route whose reader asks for opinions and passes it on. */
+const collecting = {
+  id: 5,
+  guided: true,
+  my_item: { step_id: 21, on_behalf_of: null },
+  steps: [{ id: 21, position: 1, label: 'Review', decision: false, kind: 'review', opinion_role_id: 8 }, { id: 22, position: 2, label: 'Decision', decision: true, kind: 'decide' }],
+  edges: [],
+  recipients: [{ id: 1, step_id: 21, profile_id: ME, role: 'step', open: true, created_by_event_id: 1, closed_by_event_id: null }],
+  trail: [{ id: 1, step_id: 21, action: 'issued', actor_profile_id: 10, note: null, verdict: null, occurred_at: '2026-12-20 08:00:00' }],
+  changes: { seen_version: null, current_version: 1, changes: [] },
+  finalisation: null,
+} as unknown as GuidedRoute;
+
 describe('giving an opinion', () => {
   const asked = (over: Partial<MyOpinion> = {}) =>
     ({ id: 9, route_id: 5, status: 'waiting', requested_by: 'Rana Saleh', requested_at: '2026-12-20 08:00:00', message: 'Is the budget right?', due_at: '2026-12-28 09:00:00', late: false, answered_at: null, text: null, overall: null, parts: [], guided: true, ...over }) as MyOpinion;
@@ -151,17 +164,7 @@ describe('giving an opinion', () => {
 });
 
 describe('reading the opinions', () => {
-  const route = {
-    id: 5,
-    guided: true,
-    my_item: { step_id: 21, on_behalf_of: null },
-    steps: [{ id: 21, position: 1, label: 'Review', decision: false, kind: 'review', opinion_role_id: 8 }, { id: 22, position: 2, label: 'Decision', decision: true, kind: 'decide' }],
-    edges: [],
-    recipients: [{ id: 1, step_id: 21, profile_id: ME, role: 'step', open: true, created_by_event_id: 1, closed_by_event_id: null }],
-    trail: [{ id: 1, step_id: 21, action: 'issued', actor_profile_id: 10, note: null, verdict: null, occurred_at: '2026-12-20 08:00:00' }],
-    changes: { seen_version: null, current_version: 1, changes: [] },
-    finalisation: null,
-  } as unknown as GuidedRoute;
+  const route = collecting;
   const element = () => <GuidedReview view={view({ routes: [route] })} route={route} viewerId={ME} version={0} onChanged={jest.fn()} />;
   const part = (key: string, title: string | null, original: string, over: Record<string, unknown> = {}) => ({ part: key, title: title === null ? null : { en: title }, original, decision: null, text: original, ...over });
   const opinion = (id: number, name: string, overall: string, parts: ReturnType<typeof part>[], state = 40) => ({ id, status: 'answered', used: false, can_decide: parts.length > 0, can_cancel: false, reviewer: { profile_id: id, name }, overall, parts, state, history: [] });
@@ -226,5 +229,84 @@ describe('reading the opinions', () => {
     render(element());
     expect(await screen.findByRole('heading', { level: 1, name: 'No note needs you' })).toBeInTheDocument();
     expect(screen.getByText('Good as it is')).toBeInTheDocument();
+  });
+});
+
+describe('sending it back to the applicant', () => {
+  const email = { language: 'en', subject: 'Changes needed: Research request', heading: 'Please change something first', before: 'Hello Huda Saleh, Learnco read your ', title: 'Research request', after: ' and asks for this:', button: 'Change it and send it again', footnote: 'Your answers and files are still there.', reference: null };
+  const element = (over: Partial<GuidedRoute> = {}, onChanged = jest.fn()) => {
+    const one = { ...collecting, can_send_back: true, state: 7, ...over } as GuidedRoute;
+    return <GuidedReview view={view({ subject: { id: 14, title: 'Research request', author_profile_id: 10, form } as View['subject'], routes: [one], people: { 10: 'Huda Saleh' } })} route={one} viewerId={ME} version={0} onChanged={onChanged} />;
+  };
+  const LETTER = 'How much?\nIs this per month?\n\nBudget\nPlease raise it.\n\nThank you.';
+  beforeEach(() => {
+    mockSearch = 'at=back';
+    answers['/notes'] = () => json({ data: { notes: { money: 'Is this per month?' } } });
+    answers['/opinions'] = () =>
+      json({ data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [], opinions: [{ id: 1, status: 'answered', used: false, can_decide: true, can_cancel: false, reviewer: { profile_id: 30, name: 'Omar Sami' }, overall: 'changes', state: 40, history: [], parts: [
+        { part: 'budget', title: { en: 'Budget' }, original: 'Too low.', decision: 'edited', text: 'Please raise it.' },
+        { part: 'about', title: { en: 'The project' }, original: 'Not clear.', decision: 'removed', text: null },
+        { part: '', title: null, original: 'Well written.', decision: 'kept', text: 'Well written.' },
+      ] }] } });
+    answers['/send-back'] = () => json({ data: { emailed: true, email } });
+    answers['/actions'] = () => json({ data: {} });
+  });
+
+  async function toCheck(onChanged = jest.fn()) {
+    const user = userEvent.setup();
+    const shown = render(element({}, onChanged));
+    // The reader's notes and the ones they kept, where the form asks about them.
+    expect(await screen.findByLabelText('How much?')).toHaveValue('Is this per month?');
+    expect(await screen.findByLabelText('Budget')).toHaveValue('Please raise it.');
+    expect(screen.queryByLabelText('The project')).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('The application as a whole'));
+    await user.type(screen.getByLabelText('Anything else?'), 'Thank you.');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`${BASE}?at=backcheck`);
+    mockSearch = 'at=backcheck';
+    shown.rerender(element({}, onChanged));
+    return { user, shown };
+  }
+
+  it('starts from the notes, shows the email word for word, and names no reviewer', async () => {
+    const onChanged = jest.fn();
+    const { user, shown } = await toCheck(onChanged);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Send it back to Huda Saleh?' })).toBeInTheDocument();
+    for (const words of [email.subject, email.heading, email.button, email.footnote]) expect(screen.getByText(words)).toBeInTheDocument();
+    expect(document.querySelector('blockquote')?.textContent).toBe(LETTER);
+    expect(document.querySelector('[data-slot="review-email"]')).not.toHaveTextContent('Omar Sami');
+    expect(posted('/actions')).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Send back to Huda Saleh' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(posted('/actions')).toEqual([{ action: 'sent_back', note: LETTER, seen: 7 }]);
+    shown.rerender(element({ my_item: null }, onChanged));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sent to Huda Saleh' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take it back' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the words when it changed after it was read', async () => {
+    const { user } = await toCheck();
+    answers['/actions'] = () => json({ error: 'x', changed_at: '2026-12-22 09:00:00' }, 409);
+    await user.click(await screen.findByRole('button', { name: 'Send back to Huda Saleh' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^This was changed at /);
+    expect(document.querySelector('blockquote')?.textContent).toBe(LETTER);
+  });
+
+  it('needs a few words, and is not for somebody standing in', async () => {
+    const user = userEvent.setup();
+    answers['/notes'] = () => json({ data: { notes: {} } });
+    answers['/opinions'] = () => json({}, 404);
+    const { unmount } = render(element());
+    expect(await screen.findByLabelText('What to change')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Say what to change in a few words.');
+    unmount();
+    mockSearch = 'at=choose';
+    const { unmount: gone } = render(element());
+    expect(screen.getByRole('link', { name: /Send it back to the applicant/ })).toHaveAttribute('href', `${BASE}?at=back`);
+    gone();
+    render(element({ my_item: { step_id: 21, on_behalf_of: 'Sam Away' } }));
+    expect(screen.queryByRole('link', { name: /Send it back to the applicant/ })).not.toBeInTheDocument();
   });
 });

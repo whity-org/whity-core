@@ -21418,6 +21418,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The email the applicant gets when the caller sends an application back for changes
+         * @description For whoever holds a stage of a route on the easy review pages that may send it back; everybody else gets a 404. Every word but the note, which is quoted in it as typed.
+         */
+        get: operations["get_api_v1_routes_routeid_send_back"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/where": {
         parameters: {
             query?: never;
@@ -35523,6 +35543,23 @@ export interface components {
                     after: string;
                     button: string;
                 } | null;
+            };
+        };
+        GuidedReviewSendBackResponse: {
+            data: {
+                /** @description False when the workspace or the applicant has these emails off; they still find it in the app. */
+                emailed: boolean;
+                email: {
+                    language: string;
+                    subject: string;
+                    heading: string;
+                    before: string;
+                    title: string;
+                    after: string;
+                    button: string;
+                    footnote: string;
+                    reference: string | null;
+                };
             };
         };
         HealthResponse: {
@@ -162720,6 +162757,73 @@ export interface operations {
                 };
             };
             /** @description Not found, or nothing here to pass on */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_send_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the applicant is told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewSendBackResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or it can't be sent back from here */
             404: {
                 headers: {
                     [name: string]: unknown;
