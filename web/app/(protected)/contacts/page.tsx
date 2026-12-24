@@ -128,7 +128,7 @@ export default function ContactsPage() {
         <div className="flex items-center gap-3">
           <Avatar name={row.name} pattern={`contact-${row.id}`} size={32} />
           <div className="min-w-0">
-            <div className="truncate font-medium">{row.name}</div>
+            <div className="truncate font-medium max-sm:whitespace-normal">{row.name}</div>
             <div className="text-xs text-muted-foreground">
               {row.kind === 'company'
                 ? `${t('contacts.kind.companyWord', 'Company')} · ${kindWord(row)}`
