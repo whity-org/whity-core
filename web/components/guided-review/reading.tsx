@@ -73,7 +73,7 @@ export function Section({
                   {files.length > 0 ? (
                     <span className="grid gap-3 pt-1 font-normal whitespace-normal">
                       {files.map((file) => (
-                        <FileAnswer key={file.id} routeId={routeId} file={file} />
+                        <FileAnswer key={file.id} address={`/api/v1/routes/${routeId}/files/${file.id}`} file={file} />
                       ))}
                     </span>
                   ) : (

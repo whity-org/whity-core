@@ -15,6 +15,7 @@ use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -89,6 +90,9 @@ final class SubmissionProgress
         }
 
         $routeId = (int) $route['id'];
+        // WHIT-1866: approved, and not told yet because the certificate has to be signed.
+        $certificate = (new RouteCertificateRepository($this->db))->find($tenantId, $routeId);
+        $untold = $certificate !== null && $certificate['told_at'] === null;
         $steps = $this->steps->listForRoute($routeId, $tenantId);
         $trail = $this->events->listForRoute($routeId, $tenantId);
         $items = $this->recipients->listForRoute($routeId, $tenantId);
@@ -165,6 +169,10 @@ final class SubmissionProgress
             if (!$acted) {
                 continue;
             }
+            if ($untold && $event['verdict'] === RouteVerdict::APPROVED) {
+                $openAt[$stepId] = true;
+                continue;
+            }
             if ($event['verdict'] !== null) {
                 $outcomeAt[$stepId] = (string) $event['verdict'];
                 if ($event['verdict'] === RouteVerdict::REJECTED) {
@@ -187,7 +195,7 @@ final class SubmissionProgress
         }
         $names = $showNames ? $this->names($tenantId, $actorIds) : [];
 
-        $finalisation = $this->finalisations?->findForRoute($tenantId, $routeId);
+        $finalisation = $untold ? null : $this->finalisations?->findForRoute($tenantId, $routeId);
         $finalDocument = null;
         if ($finalisation !== null && $finalisation['step_id'] !== null) {
             $toApplicant = $this->applicantGetsFinalDocument($tenantId, (int) $submission['form_id']);
@@ -248,7 +256,7 @@ final class SubmissionProgress
 
         $notes = [];
         foreach ($noted as $event) {
-            if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null) {
+            if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
                 continue;
             }
             $stepId = $event['step_id'];

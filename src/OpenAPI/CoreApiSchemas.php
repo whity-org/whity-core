@@ -9929,6 +9929,7 @@ final class CoreApiSchemas
                 // S5: how many routes were started from this design, finished or not.
                 'usage_count' => self::int(),
                 'guided_review' => self::bool() + ['description' => 'Whether people on routes started from it get the easy review pages first. Off until somebody turns it on.'],
+                'certificate_by_hand' => self::bool() + ['description' => 'Whether somebody signs the final document by hand, so the applicant hears of an approval only when it is ready.'],
                 // Null once the person who designed it has been deleted. The
                 // design survives them: it is the institution's process, not that
                 // person's private filing.
@@ -10016,6 +10017,7 @@ final class CoreApiSchemas
                 'name' => self::str(),
                 'description' => self::str(true),
                 'guided_review' => self::bool(),
+                'certificate_by_hand' => self::bool(),
                 'guided_problems' => ['type' => 'array', 'description' => "Why this design can't use the easy review pages; empty when it can.", 'items' => self::object([
                     'code' => ['type' => 'string', 'enum' => [
                         'no_stages', 'no_review', 'no_decision', 'after_decision', 'several_deciders',
@@ -10054,6 +10056,7 @@ final class CoreApiSchemas
                 'name' => self::str(),
                 'description' => self::str(true),
                 'guided_review' => self::bool() + ['description' => 'Turning it on is refused (422) for a design the easy review pages can\'t show, with the reason.'],
+                'certificate_by_hand' => self::bool() + ['description' => 'Needs easy review and a final document (422 without them). For routes started from now on.'],
             ], []),
             // PUT: REPLACES. `steps` is required and an empty array is a valid,
             // meaningful value — an author who really did delete every node.
@@ -12273,6 +12276,44 @@ final class CoreApiSchemas
                     'button' => self::str(),
                 ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
             ], ['people', 'total', 'decides', 'problem', 'email'])),
+            // WHIT-1866: what each decision sends, and the certificate signed by hand.
+            'GuidedDecisionEmail' => self::object([
+                'language' => self::str(),
+                'subject' => self::str(),
+                'heading' => self::str(),
+                'lines' => ['type' => 'array', 'items' => self::str()],
+                'rows' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                'button' => self::str(),
+                'footnote' => self::str(true),
+            ], ['language', 'subject', 'heading', 'lines', 'rows', 'button', 'footnote']),
+            'GuidedReviewDecisionResponse' => self::dataEnvelope(self::object([
+                'certificate' => self::bool() + ['description' => 'Whether somebody signs a certificate by hand after an approval. The applicant then hears of it only when it is ready.'],
+                'passed_on_by' => self::str(true) + ['description' => 'Who passed it on; they are told what is decided.'],
+                'return_to' => self::str(true),
+                'emailed' => self::bool() + ['description' => 'False when the workspace or the applicant has these emails off; they still find it in the app.'],
+                'approved' => SchemaBuilder::ref('GuidedDecisionEmail') + ['nullable' => true],
+                'refused' => SchemaBuilder::ref('GuidedDecisionEmail') + ['nullable' => true],
+            ], ['certificate', 'passed_on_by', 'return_to', 'emailed', 'approved', 'refused'])),
+            'RouteCertificateResponse' => self::dataEnvelope(self::object([
+                'document' => ['type' => 'string', 'enum' => ['ready', 'waiting', 'failed', 'none'], 'description' => 'The document to print and sign.'],
+                'place' => self::str() + ['description' => 'Where the last one from the same design was collected; empty for the first.'],
+                'told' => self::object(['at' => self::str(), 'by' => self::str(true), 'place' => self::str()], ['at', 'by', 'place']) + ['nullable' => true],
+                'emailed' => self::bool(),
+                'email' => self::object([
+                    'language' => self::str(),
+                    'subject' => self::str(),
+                    'heading' => self::str(),
+                    'before' => self::str(),
+                    'title' => self::str(),
+                    'after' => self::str(),
+                    'button' => self::str(),
+                ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
+            ], ['document', 'place', 'told', 'emailed', 'email'])),
+            'RouteCertificateReadyRequest' => self::object([
+                'place' => self::str() + ['description' => 'Where it can be collected, in the words the applicant reads.'],
+                'seen' => self::int() + ['description' => 'The route\'s `state` when it was read. Refused (409) if it was changed since.'],
+            ], ['place']),
+            'RouteCertificateReadyResponse' => self::dataEnvelope(self::object(['emailed' => self::bool()], ['emailed'])),
             // WHIT-1865: what the applicant is sent when it goes back to them.
             'GuidedReviewSendBackResponse' => self::dataEnvelope(self::object([
                 'emailed' => self::bool() + ['description' => 'False when the workspace or the applicant has these emails off; they still find it in the app.'],
@@ -12331,7 +12372,7 @@ final class CoreApiSchemas
                 'applicant' => self::str(true),
                 'sent_at' => self::str(),
                 'since' => self::str(),
-                'state' => ['type' => 'string', 'enum' => ['give_opinion', 'returned', 'opinions', 'changed', 'decide', 'new', 'asked']],
+                'state' => ['type' => 'string', 'enum' => ['give_opinion', 'returned', 'opinions', 'changed', 'certificate', 'decide', 'new', 'asked']],
                 'from' => self::str(true) + ['description' => 'Whose act brought it to the caller.'],
                 'due_at' => self::str(true) + ['description' => 'When their opinion is due, with `give_opinion` (UTC).'],
                 'opinions' => self::object(['undecided' => self::int(), 'waiting' => self::int()], ['undecided', 'waiting']),
@@ -12354,6 +12395,13 @@ final class CoreApiSchemas
                         SchemaBuilder::ref('DocumentRoute'),
                         self::object([
                             'guided' => self::bool() + ['description' => 'Whether this route is read on the easy review pages first.'],
+                            'certificate' => self::object([
+                                'approved' => self::bool(),
+                                'told_at' => self::str(true),
+                                'told_by' => self::int(true),
+                                'place' => self::str(true),
+                                'can_tell' => self::bool() + ['description' => 'Whether the caller may say that it is signed and ready.'],
+                            ], ['approved', 'told_at', 'told_by', 'place', 'can_tell']) + ['nullable' => true, 'description' => 'Null unless the route ends with a certificate signed by hand.'],
                             'my_item' => self::object([
                                 'step_id' => self::int(),
                                 'on_behalf_of' => self::str(true) + ['description' => 'The person who is away, when the caller decides for them.'],
@@ -21460,6 +21508,55 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Who gets it, and what they are told', 'GuidedReviewPassOnResponse'),
                         404 => self::errorResponse('Not found, or nothing here to pass on'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/decide',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What approving and refusing an application send, before the caller decides',
+                    'description' => 'For whoever decides on a route on the easy review pages, themselves or for somebody away; everybody '
+                        . 'else gets a 404. The reason of a refusal is quoted in its email as typed.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('What each decision sends', 'GuidedReviewDecisionResponse'),
+                        404 => self::errorResponse('Not found, or not theirs to decide'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/certificate',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The certificate of an approved application that somebody signs by hand',
+                    'description' => 'For whoever could decide on it, or who manages forms, once it is approved; everybody else gets a 404.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('The certificate, and the email the applicant gets', 'RouteCertificateResponse'),
+                        404 => self::errorResponse('Not found, or not theirs to sign'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/certificate',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Say that the certificate is signed, and tell the applicant where to collect it',
+                    'description' => 'Once. Until then the applicant sees the application as still in progress.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteCertificateReadyRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The applicant was told', 'RouteCertificateReadyResponse'),
+                        404 => self::errorResponse('Not found, or not theirs to sign'),
+                        409 => self::errorResponse('Somebody already told the applicant, or it was changed since it was read'),
+                        422 => self::errorResponse('No place, or it is too long'),
                     ] + self::authErrors(),
                 ],
             ],

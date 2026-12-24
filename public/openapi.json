@@ -150883,6 +150883,290 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/certificate": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_certificate",
+                "summary": "The certificate of an approved application that somebody signs by hand",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever could decide on it, or who manages forms, once it is approved; everybody else gets a 404.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The certificate, and the email the applicant gets",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteCertificateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not theirs to sign",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_certificate",
+                "summary": "Say that the certificate is signed, and tell the applicant where to collect it",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Once. Until then the applicant sees the application as still in progress.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteCertificateReadyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The applicant was told",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteCertificateReadyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not theirs to sign",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Somebody already told the applicant, or it was changed since it was read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No place, or it is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/decide": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_decide",
+                "summary": "What approving and refusing an application send, before the caller decides",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever decides on a route on the easy review pages, themselves or for somebody away; everybody else gets a 404. The reason of a refusal is quoted in its email as typed.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What each decision sends",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GuidedReviewDecisionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not theirs to decide",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/files/{fileId}": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_files_fileid",
@@ -212792,6 +213076,106 @@
                     "data"
                 ]
             },
+            "GuidedDecisionEmail": {
+                "type": "object",
+                "properties": {
+                    "language": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "string"
+                    },
+                    "heading": {
+                        "type": "string"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "label": {
+                                    "type": "string"
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "label",
+                                "value"
+                            ]
+                        }
+                    },
+                    "button": {
+                        "type": "string"
+                    },
+                    "footnote": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "language",
+                    "subject",
+                    "heading",
+                    "lines",
+                    "rows",
+                    "button",
+                    "footnote"
+                ]
+            },
+            "GuidedReviewDecisionResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "certificate": {
+                                "type": "boolean",
+                                "description": "Whether somebody signs a certificate by hand after an approval. The applicant then hears of it only when it is ready."
+                            },
+                            "passed_on_by": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Who passed it on; they are told what is decided."
+                            },
+                            "return_to": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "emailed": {
+                                "type": "boolean",
+                                "description": "False when the workspace or the applicant has these emails off; they still find it in the app."
+                            },
+                            "approved": {
+                                "$ref": "#/components/schemas/GuidedDecisionEmail",
+                                "nullable": true
+                            },
+                            "refused": {
+                                "$ref": "#/components/schemas/GuidedDecisionEmail",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "certificate",
+                            "passed_on_by",
+                            "return_to",
+                            "emailed",
+                            "approved",
+                            "refused"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "GuidedReviewItem": {
                 "type": "object",
                 "properties": {
@@ -212837,6 +213221,7 @@
                             "returned",
                             "opinions",
                             "changed",
+                            "certificate",
                             "decide",
                             "new",
                             "asked"
@@ -243317,6 +243702,135 @@
                     }
                 }
             },
+            "RouteCertificateReadyRequest": {
+                "type": "object",
+                "properties": {
+                    "place": {
+                        "type": "string",
+                        "description": "Where it can be collected, in the words the applicant reads."
+                    },
+                    "seen": {
+                        "type": "integer",
+                        "description": "The route's `state` when it was read. Refused (409) if it was changed since."
+                    }
+                },
+                "required": [
+                    "place"
+                ]
+            },
+            "RouteCertificateReadyResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "emailed": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "emailed"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "RouteCertificateResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "document": {
+                                "type": "string",
+                                "enum": [
+                                    "ready",
+                                    "waiting",
+                                    "failed",
+                                    "none"
+                                ],
+                                "description": "The document to print and sign."
+                            },
+                            "place": {
+                                "type": "string",
+                                "description": "Where the last one from the same design was collected; empty for the first."
+                            },
+                            "told": {
+                                "type": "object",
+                                "properties": {
+                                    "at": {
+                                        "type": "string"
+                                    },
+                                    "by": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "place": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "at",
+                                    "by",
+                                    "place"
+                                ],
+                                "nullable": true
+                            },
+                            "emailed": {
+                                "type": "boolean"
+                            },
+                            "email": {
+                                "type": "object",
+                                "properties": {
+                                    "language": {
+                                        "type": "string"
+                                    },
+                                    "subject": {
+                                        "type": "string"
+                                    },
+                                    "heading": {
+                                        "type": "string"
+                                    },
+                                    "before": {
+                                        "type": "string"
+                                    },
+                                    "title": {
+                                        "type": "string"
+                                    },
+                                    "after": {
+                                        "type": "string"
+                                    },
+                                    "button": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "language",
+                                    "subject",
+                                    "heading",
+                                    "before",
+                                    "title",
+                                    "after",
+                                    "button"
+                                ],
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "document",
+                            "place",
+                            "told",
+                            "emailed",
+                            "email"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "RouteChangedSinceResponse": {
                 "type": "object",
                 "properties": {
@@ -244019,6 +244533,10 @@
                         "type": "boolean",
                         "description": "Whether people on routes started from it get the easy review pages first. Off until somebody turns it on."
                     },
+                    "certificate_by_hand": {
+                        "type": "boolean",
+                        "description": "Whether somebody signs the final document by hand, so the applicant hears of an approval only when it is ready."
+                    },
                     "created_by": {
                         "type": "integer",
                         "nullable": true
@@ -244132,6 +244650,9 @@
                                 "nullable": true
                             },
                             "guided_review": {
+                                "type": "boolean"
+                            },
+                            "certificate_by_hand": {
                                 "type": "boolean"
                             },
                             "guided_problems": {
@@ -244363,6 +244884,10 @@
                     "guided_review": {
                         "type": "boolean",
                         "description": "Turning it on is refused (422) for a design the easy review pages can't show, with the reason."
+                    },
+                    "certificate_by_hand": {
+                        "type": "boolean",
+                        "description": "Needs easy review and a final document (422 without them). For routes started from now on."
                     }
                 }
             },
@@ -244710,6 +245235,39 @@
                                                 "guided": {
                                                     "type": "boolean",
                                                     "description": "Whether this route is read on the easy review pages first."
+                                                },
+                                                "certificate": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "approved": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "told_at": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                        },
+                                                        "told_by": {
+                                                            "type": "integer",
+                                                            "nullable": true
+                                                        },
+                                                        "place": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                        },
+                                                        "can_tell": {
+                                                            "type": "boolean",
+                                                            "description": "Whether the caller may say that it is signed and ready."
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "approved",
+                                                        "told_at",
+                                                        "told_by",
+                                                        "place",
+                                                        "can_tell"
+                                                    ],
+                                                    "nullable": true,
+                                                    "description": "Null unless the route ends with a certificate signed by hand."
                                                 },
                                                 "my_item": {
                                                     "type": "object",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Document\Routing\RouteQuorum;
+use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Document\RouteTemplate\RouteTemplatePresenter;
@@ -260,7 +261,23 @@ final class DocumentRouteTemplatesApiHandler
             }
         }
 
-        $this->templates->update((int) $template['id'], $tenantId, $name, $description, $guided);
+        // WHIT-1866. For a design that ends with the document they print, on the
+        // easy pages: that is where they say it is ready.
+        $byHand = null;
+        if (array_key_exists('certificate_by_hand', $body)) {
+            $byHand = $body['certificate_by_hand'];
+            if (!is_bool($byHand)) {
+                return Response::error("'certificate_by_hand' must be true or false", 422);
+            }
+            if ($byHand && ($guided ?? $template['guided_review']) !== true) {
+                return Response::error('Turn on easy review first.', 422);
+            }
+            if ($byHand && !in_array(RouteStepKind::FINALISE, array_column($this->templates->stepsFor((int) $template['id'], $tenantId), 'kind'), true)) {
+                return Response::error('Add the final document as the last stage first: that is the certificate they print and sign.', 422);
+            }
+        }
+
+        $this->templates->update((int) $template['id'], $tenantId, $name, $description, $guided, $byHand);
 
         $updated = $this->templates->findById((int) $template['id'], $tenantId);
         if ($updated === null) {

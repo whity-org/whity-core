@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Document\RouteTemplate;
+
+use PDO;
+use Whity\Core\Form\FormSubmissionRouteSubject;
+
+/**
+ * The certificates signed by hand (WHIT-1866): which routes end with one, and
+ * when the applicant was told that theirs is ready.
+ *
+ * Until then nothing tells the applicant that it was approved. Every read of
+ * theirs asks {@see waitingFor()}, and every email about an approval {@see find()}.
+ */
+final class RouteCertificateRepository
+{
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    /** A route starts: whether it ends with one is settled now, from its design. */
+    public function start(int $tenantId, int $routeId, int $templateId): void
+    {
+        $this->db->prepare(
+            'INSERT INTO route_certificates (route_id, tenant_id)
+             SELECT r.id, r.tenant_id
+               FROM document_routes r
+               JOIN document_route_templates t ON t.id = r.template_id AND t.tenant_id = r.tenant_id
+              WHERE r.id = :route_id AND r.tenant_id = :tenant_id AND t.id = :template_id AND r.subject_type = :type
+                AND t.guided_review = TRUE AND t.certificate_by_hand = TRUE'
+        )->execute([':route_id' => $routeId, ':tenant_id' => $tenantId, ':template_id' => $templateId, ':type' => FormSubmissionRouteSubject::TYPE]);
+    }
+
+    /** @return array{told_at: string|null, told_by: int|null, place: string|null}|null null when the route has none */
+    public function find(int $tenantId, int $routeId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT told_at, told_by, place FROM route_certificates WHERE tenant_id = :tenant_id AND route_id = :route_id');
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return is_array($row) ? [
+            'told_at' => $row['told_at'] !== null ? substr((string) $row['told_at'], 0, 19) : null,
+            'told_by' => $row['told_by'] !== null ? (int) $row['told_by'] : null,
+            'place' => $row['place'] !== null ? (string) $row['place'] : null,
+        ] : null;
+    }
+
+    /**
+     * Of these submissions, the ones whose applicant has not been told.
+     *
+     * @param list<int> $submissionIds
+     * @return array<int, true> by submission
+     */
+    public function waitingFor(int $tenantId, array $submissionIds): array
+    {
+        if ($submissionIds === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($submissionIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT r.subject_id FROM route_certificates c
+               JOIN document_routes r ON r.id = c.route_id AND r.tenant_id = c.tenant_id
+              WHERE c.tenant_id = ? AND c.told_at IS NULL AND r.superseded_by_route_id IS NULL
+                AND r.subject_type = ? AND r.subject_id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, FormSubmissionRouteSubject::TYPE, ...$submissionIds]);
+
+        return array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
+    }
+
+    /** Only the first one does it: false when somebody already told the applicant. */
+    public function tell(int $tenantId, int $routeId, int $profileId, string $place): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE route_certificates SET told_at = NOW(), told_by = :told_by, place = :place
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND told_at IS NULL'
+        );
+        $stmt->execute([':told_by' => $profileId, ':place' => $place, ':tenant_id' => $tenantId, ':route_id' => $routeId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /** Where the last one from the same design was collected, to start from. */
+    public function lastPlace(int $tenantId, ?int $templateId): string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT c.place FROM route_certificates c
+               JOIN document_routes r ON r.id = c.route_id AND r.tenant_id = c.tenant_id
+              WHERE c.tenant_id = :tenant_id AND r.template_id = :template_id AND c.told_at IS NOT NULL
+              ORDER BY c.told_at DESC, c.route_id DESC LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':template_id' => $templateId ?? 0]);
+
+        return (string) $stmt->fetchColumn();
+    }
+
+    /** Whether they had this at the stage that decides, themselves or for one of these people who are away. */
+    public function decides(int $tenantId, int $routeId, int ...$profileIds): bool
+    {
+        $marks = implode(', ', array_fill(0, count($profileIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM document_route_recipients i
+               JOIN document_route_steps s ON s.id = i.step_id AND s.tenant_id = i.tenant_id
+              WHERE i.tenant_id = ? AND i.route_id = ? AND i.role = 'step' AND s.decision = TRUE AND i.profile_id IN ({$marks}) LIMIT 1"
+        );
+        $stmt->execute([$tenantId, $routeId, ...$profileIds]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+}

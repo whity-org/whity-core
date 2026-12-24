@@ -17,14 +17,22 @@ export function EasyReviewSwitch({
   on,
   problems,
   unsaved,
+  finalises,
+  byHand,
   onTurned,
+  onByHand,
 }: {
   templateId: number;
   on: boolean;
   problems: GuidedProblem[];
   /** The canvas has changes the server hasn't seen, so its reasons may be old. */
   unsaved: boolean;
+  /** Its last stage makes the final document. */
+  finalises: boolean;
+  /** Somebody prints that document and signs it by hand. */
+  byHand: boolean;
   onTurned: (on: boolean) => void;
+  onByHand: (on: boolean) => void;
 }) {
   const t = useTranslation('admin');
   const { addToast } = useToast();
@@ -46,16 +54,21 @@ export function EasyReviewSwitch({
   };
   const why = [...new Set(problems.map((one) => reasons[one.code] ?? t('routeTemplates.easy.other', 'This route can’t use easy review.')))];
 
-  async function turn(next: boolean) {
+  async function turn(next: boolean, what: 'guided_review' | 'certificate_by_hand' = 'guided_review') {
     setBusy(true);
     const failed = t('routeTemplates.easy.failed', 'Easy review could not be changed. Try again.');
     try {
       const { error, response } = await api.PATCH('/api/v1/document-route-templates/{id}', {
         params: { path: { id: templateId } },
-        body: { guided_review: next },
+        body: { [what]: next },
       });
       if (!response.ok) {
         addToast((error as { error?: string } | null | undefined)?.error ?? failed, 'error');
+        return;
+      }
+      if (what === 'certificate_by_hand') {
+        onByHand(next);
+        addToast(t('routeTemplates.easy.byHand.saved', 'Saved. Applications sent from now on follow it.'), 'success');
         return;
       }
       onTurned(next);
@@ -92,6 +105,19 @@ export function EasyReviewSwitch({
         )}
       </div>
       <Switch id={id} aria-describedby={`${id}-line`} checked={on} disabled={busy || unsaved || (!on && why.length > 0)} onCheckedChange={(next) => void turn(next)} />
+      {on && finalises && (
+        <div className="flex basis-full flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t border-border pt-4">
+          <div className="min-w-0 flex-1 basis-72 space-y-1.5 text-sm">
+            <label htmlFor={`${id}-hand`} className="font-medium">
+              {t('routeTemplates.easy.byHand', 'The final document is signed by hand')}
+            </label>
+            <p id={`${id}-hand-line`} className="text-muted-foreground">
+              {t('routeTemplates.easy.byHand.line', 'Whoever approves prints it and signs it. The applicant hears about the approval only when they say it is ready, and where to collect it.')}
+            </p>
+          </div>
+          <Switch id={`${id}-hand`} aria-describedby={`${id}-hand-line`} checked={byHand} disabled={busy || unsaved} onCheckedChange={(next) => void turn(next, 'certificate_by_hand')} />
+        </div>
+      )}
     </section>
   );
 }

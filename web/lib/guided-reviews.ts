@@ -26,7 +26,7 @@ export function useGuidedReviews(wanted = true) {
 }
 
 export function reviewHref(item: GuidedReviewItem): string {
-  return `/admin/routes/${encodeURIComponent(item.subject_type)}/${item.subject_id}${item.state === 'opinions' ? '?at=opinions' : ''}`;
+  return `/admin/routes/${encodeURIComponent(item.subject_type)}/${item.subject_id}${item.state === 'opinions' ? '?at=opinions' : item.state === 'certificate' ? '?at=paper' : ''}`;
 }
 
 /** "3 applications wait for you", in the words the number takes; "for your opinion" when that is all they are. */
@@ -101,6 +101,8 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
         }
         case 'changed':
           return { title, icon: 'edit', line: t('easyReview.state.changed', 'The changes that were asked for arrived'), button: t('easyReview.open.changes', 'See what changed') };
+        case 'certificate':
+          return { title, icon: 'print', line: t('easyReview.state.certificate', 'Approved. Print the certificate and sign it'), button: t('easyReview.open.certificate', 'Go to the certificate') };
         case 'decide':
           return { title, icon: 'flag', line: t('easyReview.state.decide', 'Waits for your decision'), button: read };
         case 'asked': {

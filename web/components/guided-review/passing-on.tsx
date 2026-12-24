@@ -7,7 +7,6 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Icon } from '@whity/ui/icon';
 import type { components } from '@whity/api-client';
 import { useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
@@ -18,7 +17,7 @@ import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute, GuidedView, TrailEvent } from './model';
 import { WhatTheyThink } from './opinions-read';
-import { EmailCard, Fact, Quoted, SentPage, useNames } from './parts';
+import { EmailCard, Fact, Quoted, SentPage, Told, useNames } from './parts';
 
 type PassOn = components['schemas']['GuidedReviewPassOnResponse']['data'];
 
@@ -57,15 +56,7 @@ export function Choose({ view, route, page, nameOf, returned, where, opinions, l
   const undecided = opinions?.undecided ?? 0;
   // Nobody sends it back for somebody who is away.
   const canSendBack = route.my_item?.on_behalf_of == null && (route.can_send_back ?? view.subject.can_send_back) === true && step?.allow_send_back !== false;
-  const told = (line: string, hears: string) => (
-    <span className="grid gap-1.5">
-      <span>{line}</span>
-      <span className="flex items-start gap-2 font-medium">
-        <Icon name="mail" size={20} className="mt-0.5" />
-        <span className="min-w-0">{hears}</span>
-      </span>
-    </span>
-  );
+  const told = (line: string, hears: string) => <Told line={line}>{hears}</Told>;
 
   return (
     <EasyPage wide title={t('easyReview.whatNow', 'What should happen now?')}>

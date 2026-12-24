@@ -5631,6 +5631,31 @@ $router->register('GET', '/api/me/form-submissions/{id:\d+}/final-document', [$f
 // and the handler refuses unless the route is waiting for this person's changes.
 $router->register('PUT', '/api/me/form-submissions/{id:\d+}', [$formSubmissionsHandler, 'resubmitMine'], null);
 
+// WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
+$guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
+    $db->getPdo(),
+    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
+    $routeRepository,
+    $routeStepRepository,
+    $routeEdgeRepository,
+    $formFieldRepository,
+    $profileEmailRepository,
+    $brandedEmailSender,
+    $frontendUrls->base(),
+);
+// WHIT-1866: certificates signed by hand, and the email that tells the applicant theirs is ready.
+$routeCertificates = new \Whity\Core\Document\RouteTemplate\RouteCertificates(
+    $db->getPdo(),
+    new \Whity\Core\Document\RouteTemplate\RouteCertificateRepository($db->getPdo()),
+    $routeRepository,
+    $routeEventRepository,
+    $routeRecipientRepository,
+    $routeFinalisationRepository,
+    $formSubmissionRepository,
+    $roleChecker,
+    new \Whity\Core\Form\CertificateReadyEmail($db->getPdo(), $guidedReviewEmail, $profileEmailRepository, $brandedEmailSender, $frontendUrls->base()),
+    $auditLogger,
+);
 // WHIT-920 (#1724). ROUTES BY SUBJECT. A route on a form submission has no
 // document, so the document routes cannot reach it; these read and act on a
 // route whatever it travels on. Session-gated with no permission, like the
@@ -5668,26 +5693,24 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeFinaliser,
     $routeOpinions,
     new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
+    $routeCertificates,
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
 // WHIT-1856: who gets it next, who has it now, and whether the caller can take it back.
 $router->register('GET',  '/api/routes/{routeId:\d+}/where',                    [$routesHandler, 'where'],     null);
-// WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
-$guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
-    $db->getPdo(),
-    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
-    $routeRepository,
-    $routeStepRepository,
-    $routeEdgeRepository,
-    $formFieldRepository,
-    $profileEmailRepository,
-    $brandedEmailSender,
-    $frontendUrls->base(),
-);
 $guidedReviewEmail->subscribe($hookManager);
 // Subscribed further down, beside the other emails of a form.
 $formSentBackEmail = new \Whity\Core\Form\FormSentBackEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base(), $guidedReviewEmail);
+$formDecisionEmail = new \Whity\Core\Form\FormDecisionEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base(), $documentArtifactStore, new DatabaseSharedStore($db->getPdo()), $guidedReviewEmail);
+$guidedDecision = new \Whity\Core\Document\RouteTemplate\GuidedDecision(
+    $guidedReviewEmail,
+    new \Whity\Core\Document\RouteTemplate\RouteCertificateRepository($db->getPdo()),
+    $routeStepRepository,
+    $routeEventRepository,
+    $routeRecipientRepository,
+    $formDecisionEmail,
+);
 $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
     $db->getPdo(),
     $routeStepRepository,
@@ -5699,10 +5722,13 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\D
     $routeStepRepository,
     $routeRecipientRepository,
     $formSentBackEmail,
-));
+), $guidedDecision, $routeCertificates);
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/send-back',                [$guidedReviewsHandler, 'sendBack'], null);
+$router->register('GET',  '/api/routes/{routeId:\d+}/decide',                   [$guidedReviewsHandler, 'decide'], null);
+$router->register('GET',  '/api/routes/{routeId:\d+}/certificate',              [$guidedReviewsHandler, 'certificate'], null);
+$router->register('POST', '/api/routes/{routeId:\d+}/certificate',              [$guidedReviewsHandler, 'certificateReady'], null);
 // WHIT-1863: whom to ask for an opinion, the email they get, and an invited person's reminder.
 $guidedAskingHandler = new \Whity\Api\GuidedAskingApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedAsking(
     $db->getPdo(),
@@ -6256,7 +6282,9 @@ $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
 $formSentBackEmail->subscribe($hookManager);
 // E2 `form-decision` (WHIT-1034): the decision, with the final document's PDF (P1) when there is one.
 // The worker subscribes it too, for a final document its retry makes; the shared store keeps it to one email.
-(new \Whity\Core\Form\FormDecisionEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base(), $documentArtifactStore, new DatabaseSharedStore($db->getPdo())))->subscribe($hookManager);
+$formDecisionEmail->subscribe($hookManager);
+// WHIT-1866: and whoever passed it on hears what was decided, on the easy review pages.
+$guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsService, new \Whity\Core\Form\SubmissionNames($db->getPdo()));
 // WHIT-1625: staff hear when a route's final document fails for good (the worker subscribes it too).
 (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 

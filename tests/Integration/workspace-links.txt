@@ -326,6 +326,7 @@ remote_pair_codes.device_id -> devices CASCADE
 remote_pairings.device_id -> devices CASCADE
 resource_role_assignments.role_id -> roles CASCADE
 review_notes.route_id -> document_routes CASCADE
+route_certificates.route_id -> document_routes CASCADE
 roles.parent_id -> roles SET NULL
 route_finalisations.artifact_id -> document_artifacts SET NULL
 route_finalisations.document_id -> documents SET NULL

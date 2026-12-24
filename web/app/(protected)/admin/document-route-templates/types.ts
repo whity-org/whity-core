@@ -112,6 +112,8 @@ export interface RouteTemplateGraphWire extends RouteTemplateSummary {
   anonymous_public_forms?: Array<{ id: number; name: string }>;
   /** WHIT-1859: whether its people get the easy review pages first; absent means off. */
   guided_review?: boolean;
+  /** WHIT-1866: the final document is signed by hand, and the applicant told once it is ready. */
+  certificate_by_hand?: boolean;
   /** Why this design can't use them; empty when it can. */
   guided_problems?: GuidedProblem[];
   /** WHIT-921: whether a stage may make the final document here (a render service is configured). */

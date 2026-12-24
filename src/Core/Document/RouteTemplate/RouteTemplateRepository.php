@@ -91,7 +91,7 @@ final class RouteTemplateRepository
     public function listForTenant(int $tenantId, int $limit, int $offset): array
     {
         $stmt = $this->db->prepare(
-            'SELECT t.id, t.tenant_id, t.name, t.description, t.guided_review, t.created_by, t.created_at, t.updated_at,
+            'SELECT t.id, t.tenant_id, t.name, t.description, t.guided_review, t.certificate_by_hand, t.created_by, t.created_at, t.updated_at,
                     (SELECT COUNT(*)
                        FROM document_route_template_steps s
                       WHERE s.template_id = t.id AND s.tenant_id = t.tenant_id) AS step_count,
@@ -141,7 +141,7 @@ final class RouteTemplateRepository
     public function findById(int $id, int $tenantId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT t.id, t.tenant_id, t.name, t.description, t.guided_review, t.created_by, t.created_at, t.updated_at,
+            'SELECT t.id, t.tenant_id, t.name, t.description, t.guided_review, t.certificate_by_hand, t.created_by, t.created_at, t.updated_at,
                     (SELECT COUNT(*)
                        FROM document_route_template_steps s
                       WHERE s.template_id = t.id AND s.tenant_id = t.tenant_id) AS step_count,
@@ -171,7 +171,7 @@ final class RouteTemplateRepository
     public function findByName(string $name, int $tenantId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT id, tenant_id, name, description, guided_review, created_by, created_at, updated_at
+            'SELECT id, tenant_id, name, description, guided_review, certificate_by_hand, created_by, created_at, updated_at
                FROM document_route_templates
               WHERE tenant_id = :tenant_id AND name = :name'
         );
@@ -267,12 +267,13 @@ final class RouteTemplateRepository
     /**
      * Rename or re-describe a template, and return whether a row changed.
      */
-    public function update(int $id, int $tenantId, string $name, ?string $description, ?bool $guidedReview = null): bool
+    public function update(int $id, int $tenantId, string $name, ?string $description, ?bool $guidedReview = null, ?bool $certificateByHand = null): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE document_route_templates
                 SET name = :name, description = :description,
-                    guided_review = COALESCE(:guided_review, guided_review), updated_at = NOW()
+                    guided_review = COALESCE(:guided_review, guided_review),
+                    certificate_by_hand = COALESCE(:certificate_by_hand, certificate_by_hand), updated_at = NOW()
               WHERE id = :id AND tenant_id = :tenant_id'
         );
         $stmt->execute([
@@ -282,6 +283,7 @@ final class RouteTemplateRepository
             ':description' => $description,
             // NULL keeps it. 1/0, never a PHP bool: false would bind as ''.
             ':guided_review' => $guidedReview === null ? null : ($guidedReview ? 1 : 0),
+            ':certificate_by_hand' => $certificateByHand === null ? null : ($certificateByHand ? 1 : 0),
         ]);
 
         return $stmt->rowCount() > 0;
@@ -442,6 +444,7 @@ final class RouteTemplateRepository
             'description' => $row['description'] !== null ? (string) $row['description'] : null,
             // WHIT-1857: FALSE when absent, the column's default.
             'guided_review' => DbBool::of($row['guided_review'] ?? false),
+            'certificate_by_hand' => DbBool::of($row['certificate_by_hand'] ?? false),
             'step_count' => isset($row['step_count']) ? (int) $row['step_count'] : 0,
             'usage_count' => isset($row['usage_count']) ? (int) $row['usage_count'] : 0,
             'created_by' => $row['created_by'] !== null ? (int) $row['created_by'] : null,

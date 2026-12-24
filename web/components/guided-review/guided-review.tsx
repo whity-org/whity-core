@@ -20,6 +20,8 @@ import { EasyButton, EasyButtons, EasyLink, EasyNote, EasyPage, WHOLE_PAGE } fro
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { Ask, AskCheck, AskSent, NOTHING_ASKED, type AskedOf, type Asking } from './asking';
+import { Paper, TellReady, ToldReady } from './certificate';
+import { Deciding, isDecisionPage, useDecision, type Decided } from './deciding';
 import { WhereLine } from './line';
 import { useReviewNotes } from './notes';
 import { ANYTHING_ELSE, letterText, SendBack, SendBackCheck, useLetter } from './sending-back';
@@ -51,6 +53,12 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   // The arrival it was sent back from: a later one is a new round.
   const [gone, setGone] = useState<number | null>(null);
   const [asked, setAsked] = useState<AskedOf | null>(null);
+  const [question, setQuestion] = useState('');
+  const [reason, setReason] = useState('');
+  const [decided, setDecided] = useState<{ what: Decided; who: string | null } | null>(null);
+  const [signed, setSigned] = useState(false);
+  const [place, setPlace] = useState<string | null>(null);
+  const [told, setTold] = useState(false);
   const opinions = useRouteOpinions(route, viewerId, version);
   const where = useRouteWhere(route.id, version);
   const { form } = view.subject;
@@ -66,7 +74,10 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const came = arrival(route);
   const changed = mine !== null && came?.action === 'resubmitted' && route.changes.changes.length > 0;
   const decides = route.steps.find((step) => step.id === mine?.step_id)?.decision === true;
-  // What a decider does is still on the ordinary page.
+  const decision = useDecision(route.id, version, mine !== null && decides);
+  const certificate = route.certificate ?? null;
+  // Just approved here, or waiting for a signature since.
+  const signs = certificate?.can_tell === true || (certificate !== null && decided?.what === 'approved');
   const choosing = mine !== null && !decides;
   // Theirs alone, until they send them.
   const notes = useReviewNotes(route.id, choosing);
@@ -76,11 +87,15 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const read = /^read\.(\d+)$/.exec(at);
   const written = came?.action === 'forwarded' ? lastWritten(route, came) : null;
   const summed = mine !== null && written !== null && (written.note ?? '').trim() !== '';
-  const first = mine === null ? 'where' : changed ? 'changed' : summed ? 'summary' : 'read';
+  const first = mine === null ? (certificate?.can_tell ? 'paper' : certificate?.told_at != null ? 'toldready' : 'where') : changed ? 'changed' : summed ? 'summary' : 'read';
   const open =
     read ? 'read'
     : at === 'changed' && route.changes.changes.length > 0 ? 'changed'
     : at === 'check' && sent !== null ? 'sent'
+    : told && (at === 'tell' || at === 'paper') ? 'toldnow'
+    : signs && certificate?.told_at == null && (at === 'paper' || at === 'tell') ? (at === 'tell' && signed ? 'tell' : 'paper')
+    : decided !== null && isDecisionPage(at) ? 'decided'
+    : mine !== null && decides && isDecisionPage(at) ? 'deciding'
     : choosing && /^opinions(\.\d+)?$/.test(at) ? 'opinions'
     : choosing && (at === 'choose' || at === 'final' || at === 'ask') ? at
     : at === 'backcheck' && gone !== null && (mine === null || came?.id === gone) ? 'backsent'
@@ -90,14 +105,64 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
     : choosing && at === 'check' ? (summary.trim() === '' ? 'final' : 'check')
     : first;
   const onward = decides
-    ? { label: t('easyReview.toDecision', 'To the decision'), href: `${pathname}?${WHOLE_PAGE}` }
+    ? { label: t('easyReview.toDecision', 'To the decision'), href: page('decide') }
     : { label: t('easyReview.whatNow', 'What should happen now?'), href: page('choose') };
   const returned = mine !== null && came?.action === 'returned' ? came : null;
   const passing = { view, route, page, nameOf, returned };
 
+  const person = applicant || t('easyReview.theApplicant', 'the applicant');
+
   let body: ReactNode;
-  if (open === 'where') {
-    body = <WhereItIs {...shared} viewerId={viewerId} unsent={summary.trim() || (Object.keys(back).length > 0 ? letter : '')} where={where.data} onChanged={onChanged} />;
+  if (open === 'deciding' && isDecisionPage(at)) {
+    body = (
+      <Deciding
+        key={at}
+        at={at}
+        route={route}
+        page={page}
+        decision={decision}
+        title={form.headline ?? formName}
+        applicant={person}
+        question={question}
+        reason={reason}
+        onQuestion={setQuestion}
+        onReason={setReason}
+        last={page(`read.${sections.length}`)}
+        onRefused={onChanged}
+        onDecided={(what, who) => {
+          setDecided({ what, who });
+          onChanged();
+          if (what === 'approved' && certificate !== null) router.replace(page('paper'));
+        }}
+      />
+    );
+  } else if (open === 'decided' && decided !== null) {
+    body = <DecisionDone routeId={route.id} decided={decided} applicant={person} />;
+  } else if (open === 'paper') {
+    body = <Paper key="paper" route={route} version={version} page={page} signed={signed} onSigned={setSigned} />;
+  } else if (open === 'tell') {
+    body = (
+      <TellReady
+        key="tell"
+        route={route}
+        version={version}
+        page={page}
+        applicant={person}
+        place={place}
+        onPlace={setPlace}
+        onRefused={onChanged}
+        onTold={() => {
+          setTold(true);
+          onChanged();
+        }}
+      />
+    );
+  } else if (open === 'toldnow') {
+    body = <SentPage key="toldnow" routeId={route.id} title={t('easyReview.tell.done', '{who} is told', { who: person })} line={t('easyReview.tell.finished', 'The application is finished.')} />;
+  } else if (open === 'toldready') {
+    body = <ToldReady route={route} page={page} nameOf={nameOf} />;
+  } else if (open === 'where') {
+    body = <WhereItIs {...shared} viewerId={viewerId} unsent={summary.trim() || question.trim() || reason.trim() || (Object.keys(back).length > 0 ? letter : '')} where={where.data} onChanged={onChanged} />;
   } else if (open === 'changed') {
     body = <Changed {...shared} next={mine === null ? null : <EasyButton main {...onward} />} />;
   } else if (open === 'summary' && written !== null) {
@@ -253,6 +318,18 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   );
 }
 
+/** What was decided, and who was told. */
+function DecisionDone({ routeId, decided, applicant }: { routeId: number; decided: { what: Decided; who: string | null }; applicant: string }) {
+  const t = useTranslation('documents');
+  const { what } = decided;
+  const who = decided.who ?? '';
+  if (what === 'returned') {
+    return <SentPage routeId={routeId} title={t('easyReview.done.returned', 'Returned to {who}', { who })} line={t('easyReview.done.returned.line', 'It comes back to you with an answer.')} />;
+  }
+  const line = who === '' || who === applicant ? t('easyReview.told', 'Told: {who}', { who: applicant }) : t('easyReview.decide.toldBoth', 'Told: {who} and {other}', { who: applicant, other: who });
+  return <SentPage routeId={routeId} title={what === 'approved' ? t('easyReview.done.approved', 'The application is approved') : t('easyReview.done.refused', 'The application is refused')} line={line} />;
+}
+
 /** What the applicant changed after it was sent back: before and now. */
 function Changed({ route, form, content, page, next }: Shared & { next: ReactNode }) {
   const t = useTranslation('documents');
@@ -324,6 +401,7 @@ function WhereItIs({ route, page, nameOf, viewerId, unsent, where, onChanged }: 
             : t('easyReview.first.other', '{name} was first, so this is not waiting for you', { name });
   return (
     <EasyPage wide title={title}>
+      {route.certificate?.approved === true && <p>{t('easyReview.notice.waits', 'Approved. The applicant is told when the signed certificate is ready.')}</p>}
       {first !== null && <p>{t('easyReview.first.nothing', 'Nothing more is needed from you.')}</p>}
       {where?.now != null && (where.take_back !== null || where.can_ask_return === true ? <RouteWhereLine routeId={route.id} where={where} steps={route.steps} onChanged={onChanged} /> : <p>{whereText(where.now)}</p>)}
       {unsent !== '' && (

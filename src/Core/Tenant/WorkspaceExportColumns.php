@@ -153,7 +153,7 @@ final class WorkspaceExportColumns
         'document_route_template_edges' => 'id template_id from_step_id to_step_id verdict created_at',
         'document_route_template_steps' => 'id template_id position rule_kind rule_config label decision decision_quorum canvas_x canvas_y created_at satisfied_by allow_send_back kind '
             . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes',
-        'document_route_templates' => 'id name description created_by created_at updated_at guided_review',
+        'document_route_templates' => 'id name description created_by created_at updated_at guided_review certificate_by_hand',
         'document_routes' => 'id document_id title created_by created_at template_id template_name subject_type subject_id superseded_by_route_id',
         'document_source_files' => 'id source_id uploaded_by_profile_id created_at stored_file_id',
         'document_source_versions' => 'id source_id version title page blocks published_by_profile_id published_at own_fields theme theme_resolved',
@@ -306,6 +306,7 @@ final class WorkspaceExportColumns
         'resource_role_assignments' => 'id resource_type resource_id role_id profile_id created_at',
         'role_permissions' => 'id role_id permission_id created_at granted_by_plugin',
         'roles' => 'id name created_at description parent_id plugin_key private_set_by',
+        'route_certificates' => 'route_id told_at told_by place',
         'route_opinions' => 'id route_id step_id reviewer_profile_id requested_by message requested_at due_at reminded_at late_told_at answered_at subject_version '
             . 'closed_at closed_reason closed_by used_event_id overall',
         'route_signatures' => 'id document_id route_id event_id step_id subject_type subject_id subject_version content_hash signer_profile_id signer_name signer_email '

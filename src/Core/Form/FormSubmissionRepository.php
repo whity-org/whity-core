@@ -6,6 +6,7 @@ namespace Whity\Core\Form;
 
 use Whity\Core\i18n\LocalizedText;
 use PDO;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 
 /**
  * Data-access layer for `form_submissions` (migration 127). All SQL touching the
@@ -329,7 +330,32 @@ final class FormSubmissionRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map([self::class, 'normalizeRow'], $rows);
+        $list = array_map([self::class, 'normalizeRow'], $rows);
+
+        return $submittedByProfileId === null ? $list : $this->asTold($tenantId, $list);
+    }
+
+    /** WHIT-1866: its applicant hears of an approval only when the certificate is ready, and it isn't. */
+    public function certificateWaits(int $tenantId, int $id): bool
+    {
+        return (new RouteCertificateRepository($this->db))->waitingFor($tenantId, [$id]) !== [];
+    }
+
+    /**
+     * Submissions as the person who sent them hears of them (WHIT-1866): one that
+     * was approved, and whose certificate somebody still has to sign, is in progress.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function asTold(int $tenantId, array $rows): array
+    {
+        $done = array_filter($rows, static fn (array $row): bool => $row['state'] === 'completed');
+        $waiting = (new RouteCertificateRepository($this->db))->waitingFor($tenantId, array_map(intval(...), array_column($done, 'id')));
+
+        return array_map(static fn (array $row): array => $row['state'] === 'completed' && isset($waiting[(int) $row['id']])
+            ? ['state' => 'in progress', 'document_id' => null] + $row
+            : $row, $rows);
     }
 
     /**
@@ -363,7 +389,12 @@ final class FormSubmissionRepository
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row === false ? null : self::normalizeRow($row);
+        if ($row === false) {
+            return null;
+        }
+        $found = self::normalizeRow($row);
+
+        return $submittedByProfileId === null ? $found : $this->asTold($tenantId, [$found])[0];
     }
 
     /**

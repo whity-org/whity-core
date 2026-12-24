@@ -12,6 +12,7 @@ import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
 import { EasyProblem } from '@/components/easy/easy-parts';
 import { apiFetch } from '@/lib/api/client';
+import { readsPdfHere } from '@/lib/print-pdf';
 import type { GuidedFile } from './model';
 
 /** Only what a browser draws without running anything in it. */
@@ -20,16 +21,11 @@ const SHOWN = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'imag
 /** As tall as a thumb needs, and a long file name wraps. */
 const BUTTON = 'h-auto min-h-12 max-w-full px-5 py-2.5 text-sm break-all whitespace-normal';
 
-function readsPdfHere(): boolean {
-  return navigator.pdfViewerEnabled === true && window.matchMedia('(min-width: 48rem)').matches;
-}
-
-export function FileAnswer({ routeId, file }: { routeId: number; file: GuidedFile }) {
+export function FileAnswer({ address, file }: { address: string; file: GuidedFile }) {
   const t = useTranslation('documents');
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const address = `/api/v1/routes/${routeId}/files/${file.id}`;
   const name = file.filename ?? t('subject.attachedFile', 'attached file');
   const type = file.content_type ?? '';
   const shows = SHOWN.includes(type);
