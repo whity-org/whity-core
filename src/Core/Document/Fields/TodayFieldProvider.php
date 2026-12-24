@@ -24,6 +24,20 @@ final class TodayFieldProvider implements DocumentFieldProvider
         $this->now = $now ?? static fn (): \DateTimeImmutable => new \DateTimeImmutable('now');
     }
 
+    /** Where the day is kept in each paper language, beside `today`. Not fields a template can use. */
+    public const IN_LANGUAGE = ['en' => 'today_en', 'ar' => 'today_ar'];
+
+    /**
+     * The day as the top of a paper in this language prints it (WHIT-1854). A
+     * document issued before this was kept has only `today`, and keeps it.
+     *
+     * @param array<string, ?string> $values
+     */
+    public static function onPaper(array $values, string $paper): ?string
+    {
+        return $values[self::IN_LANGUAGE[$paper === 'ar' ? 'ar' : 'en']] ?? $values['today'] ?? null;
+    }
+
     public function recordType(): string
     {
         return '*';
@@ -44,7 +58,13 @@ final class TodayFieldProvider implements DocumentFieldProvider
 
     public function values(int $tenantId, int $callerId, callable $hasPermission, ?string $recordId): array
     {
-        return ['label' => '', 'values' => ['today' => $this->today($tenantId)]];
+        $now = ($this->now)();
+        $values = ['today' => $this->labels->date($now, $tenantId)];
+        foreach (self::IN_LANGUAGE as $paper => $path) {
+            $values[$path] = $this->labels->dateIn($paper, $now, $tenantId);
+        }
+
+        return ['label' => '', 'values' => $values];
     }
 
     public function records(int $tenantId, int $callerId, callable $hasPermission, string $query, int $limit): array

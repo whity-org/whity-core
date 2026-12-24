@@ -422,7 +422,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $documentFieldRegistry = new \Whity\Core\Document\Fields\DocumentFieldRegistry();
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\IssuedDocumentFieldProvider($embedDocuments, $embedVisibility));
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\CompanyFieldProvider($settingsService));
-        $documentFieldRegistry->add(new \Whity\Core\Document\Fields\TodayFieldProvider());
+        $documentFieldRegistry->add(new \Whity\Core\Document\Fields\TodayFieldProvider(new \Whity\Core\Document\Fields\FieldLabels(null, new \Whity\Core\i18n\WorkspaceCountry($settingsService))));
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\IssuedDocumentNumberFieldProvider());
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\RouteValueFieldProvider($db->getPdo()));
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\RouteApprovalFieldProvider($db->getPdo()));
