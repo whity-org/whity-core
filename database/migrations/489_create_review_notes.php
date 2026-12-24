@@ -47,9 +47,10 @@ class CreateReviewNotes
                        CHECK (overall IN ('good', 'changes', 'against'))");
         $db->exec('ALTER TABLE route_opinion_notes ADD COLUMN IF NOT EXISTS part VARCHAR(255)');
         $db->exec('ALTER TABLE route_opinion_notes ADD COLUMN IF NOT EXISTS part_title TEXT');
-        $db->exec('DROP INDEX IF EXISTS uq_route_opinion_notes_original');
+        // migration-lint: allow index-not-concurrent (one short row for each thing a reviewer wrote or a coordinator decided since opinions arrived this month; the build is instant)
         $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_route_opinion_notes_original_part
                        ON route_opinion_notes(tenant_id, opinion_id, COALESCE(part, '')) WHERE kind = 'original'");
+        $db->exec('DROP INDEX IF EXISTS uq_route_opinion_notes_original');
     }
 
     public static function down(Database $db): void
