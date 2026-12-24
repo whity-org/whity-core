@@ -98,7 +98,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
       ),
     },
     {
-      id: 'amount',
+      id: 'amount', phoneHide: (proposal) => proposalAmount(proposal) == null,
       header: t('approvals.list.amount', 'Amount'),
       className: 'text-end',
       cell: (proposal) => {

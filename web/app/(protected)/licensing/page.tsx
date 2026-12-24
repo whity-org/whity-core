@@ -169,17 +169,17 @@ export default function LicensingPage() {
       cell: (row) => <span className="font-medium">{row.serial_number}</span>,
     },
     {
-      accessorKey: 'label',
+      accessorKey: 'label', phone: 'second', phoneHide: (row) => !row.label,
       header: t('licensing.column.label', 'Label'),
       cell: (row) => <span className="text-muted-foreground">{row.label ?? ''}</span>,
     },
     {
-      accessorKey: 'status',
+      accessorKey: 'status', phone: 'top-end',
       header: t('licensing.column.status', 'Status'),
       cell: (row) => statusBadge(row.status),
     },
     {
-      accessorKey: 'activated_at',
+      accessorKey: 'activated_at', phoneHide: (row) => !row.activated_at,
       header: t('licensing.column.activated', 'Activated'),
       enableSorting: true,
       // THE DATE THAT DECIDES THE BILL on the default basis, which is why it is

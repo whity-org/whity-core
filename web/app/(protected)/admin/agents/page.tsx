@@ -122,7 +122,7 @@ export default function AgentsPage() {
           <Avatar kind="agent" name={localizedText({ en: agent.name, ar: agent.nameAr }, arabic ? 'ar' : 'en')} size={36} />
           <span className="min-w-0">
             <span className="block font-medium">{localizedText({ en: agent.name, ar: agent.nameAr }, arabic ? 'ar' : 'en')}</span>
-            <span className="block max-w-xs truncate text-sm text-muted-foreground">{localizedText({ en: agent.role, ar: agent.roleAr }, arabic ? 'ar' : 'en')}</span>
+            <span className="block max-w-xs truncate text-sm text-muted-foreground max-sm:font-normal max-sm:whitespace-normal">{localizedText({ en: agent.role, ar: agent.roleAr }, arabic ? 'ar' : 'en')}</span>
           </span>
         </span>
       ),
@@ -149,6 +149,7 @@ export default function AgentsPage() {
     ]),
     {
       accessorKey: 'status',
+      phone: 'second',
       header: t('agents.table.status', 'Status'),
       cell: (agent: WorkspaceAgent) => <AgentStatusBadge status={agent.status} paused={agent.paused} />,
     },

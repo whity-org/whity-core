@@ -128,7 +128,7 @@ export default function LanguagesPage() {
       enableColumnFilter: true,
     },
     {
-      accessorKey: 'name',
+      accessorKey: 'name', phone: 'second',
       header: t('languages.table.name', 'Name'),
       enableSorting: true,
       enableColumnFilter: true,
@@ -167,7 +167,7 @@ export default function LanguagesPage() {
       // and the record page's own switch writes the identical field — so this
       // is the same edit offered where it is actually performed, not a second
       // place the value lives.
-      id: 'enabled',
+      id: 'enabled', phone: 'top-end',
       header: t('languages.table.enabled', 'Enabled'),
       enableSorting: true,
       cell: (language) => (

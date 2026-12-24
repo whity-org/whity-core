@@ -340,14 +340,14 @@ export default function UsersPage() {
         <div className="flex items-center gap-3">
           <Avatar name={user.name || user.email} size={32} />
           <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{user.name || user.email}</p>
-            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+            <p className="truncate font-medium text-foreground max-sm:whitespace-normal">{user.name || user.email}</p>
+            <p className="truncate text-sm text-muted-foreground max-sm:whitespace-normal">{user.email}</p>
           </div>
         </div>
       ),
     },
     {
-      accessorKey: 'role',
+      accessorKey: 'role', phone: 'second',
       header: t('users.table.role', 'Role'),
       enableSorting: true,
       cell: (user) =>
@@ -364,12 +364,12 @@ export default function UsersPage() {
         ),
     },
     {
-      accessorKey: 'ouName',
+      accessorKey: 'ouName', phone: 'second-end', phoneHide: (user) => !user.ouName,
       header: t('users.table.unit', 'Unit'),
       cell: (user) => user.ouName ?? <span className="text-muted-foreground">{t('users.table.noUnit', 'No unit')}</span>,
     },
     {
-      id: 'twoStep',
+      id: 'twoStep', phoneHide: (user) => user.twoStep?.enabled === true,
       header: t('users.table.twoStep', 'Two-step'),
       cell: (user) => {
         if (user.twoStep?.enabled) return <Badge variant="success">{t('users.twoStep.on', 'On')}</Badge>;
@@ -381,7 +381,7 @@ export default function UsersPage() {
       },
     },
     {
-      accessorKey: 'accountStatus',
+      accessorKey: 'accountStatus', phone: 'top-end', phoneHide: (user) => user.accountStatus !== 'inactive',
       header: t('users.table.status', 'Status'),
       enableSorting: true,
       cell: (user) => (

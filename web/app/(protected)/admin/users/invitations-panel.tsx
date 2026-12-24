@@ -223,12 +223,12 @@ export function InvitationsPanel({
       enableColumnFilter: true,
     },
     {
-      accessorKey: "role_name",
+      accessorKey: "role_name", phone: "second",
       header: t("invitations.table.role", "Role"),
       enableSorting: true,
     },
     {
-      accessorKey: "status",
+      accessorKey: "status", phone: "second-end",
       header: t("invitations.table.status", "Status"),
       enableSorting: true,
       cell: (invitation) => (

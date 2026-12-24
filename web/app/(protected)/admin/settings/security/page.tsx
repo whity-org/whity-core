@@ -659,7 +659,7 @@ function EnrollmentStatusSection({ refreshKey }: { refreshKey: number }) {
       ),
     },
     {
-      id: 'enrolled',
+      id: 'enrolled', phone: 'top-end',
       header: t('settings.security.status.column.enrolled', '2FA status'),
       cell: (row) => (
         <Badge variant={row.enrolled ? 'default' : 'destructive'} className="text-xs">
@@ -691,6 +691,7 @@ function EnrollmentStatusSection({ refreshKey }: { refreshKey: number }) {
     ]),
     {
       id: 'remind',
+      phoneHide: (row) => row.enrolled,
       header: t('settings.security.status.column.remind', 'Reminder'),
       cell: (row) =>
         row.enrolled ? null : (

@@ -60,9 +60,9 @@ export default function VendorsPage() {
         </span>
       ),
     },
-    { id: 'status', header: t('marketplace.column.status', 'Status'), cell: (row) => <VendorStatusBadge status={row.status} /> },
+    { id: 'status', phone: 'top-end', header: t('marketplace.column.status', 'Status'), cell: (row) => <VendorStatusBadge status={row.status} /> },
     {
-      id: 'plan',
+      id: 'plan', phone: 'second', phoneHide: (row) => !row.plan,
       header: t('marketplace.column.plan', 'Plan'),
       cell: (row) => (row.plan ? <span dir="auto">{name(row.plan.name)}</span> : <span className="text-muted-foreground">{t('marketplace.terms.noPlan', 'No plan')}</span>),
     },
@@ -70,13 +70,13 @@ export default function VendorsPage() {
     ...(rows.some((row) => row.payment !== null)
       ? [
           {
-            id: 'payment',
+            id: 'payment', phoneHide: (row: PlatformVendor) => !row.payment,
             header: t('marketplace.column.payment', 'Payment'),
             cell: (row: PlatformVendor) => (row.payment ? <PaymentState payment={row.payment} /> : nothing),
           },
         ]
       : []),
-    { id: 'applied', header: t('marketplace.column.applied', 'Applied'), cell: (row) => (row.applied_at ? dates.date(row.applied_at) : nothing) },
+    { id: 'applied', phoneHide: (row) => !row.applied_at, header: t('marketplace.column.applied', 'Applied'), cell: (row) => (row.applied_at ? dates.date(row.applied_at) : nothing) },
   ];
 
   return (

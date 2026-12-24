@@ -52,9 +52,9 @@ export default function PlansPage() {
         </span>
       ),
     },
-    { id: 'price', header: t('marketplace.plan.price', 'Price'), cell: (row) => <PlanPrice plan={row} /> },
+    { id: 'price', phone: 'second', header: t('marketplace.plan.price', 'Price'), cell: (row) => <PlanPrice plan={row} /> },
     {
-      id: 'commission',
+      id: 'commission', phoneHide: (row) => row.commission_bp === null,
       header: t('marketplace.column.commission', 'Commission'),
       cell: (row) => (row.commission_bp === null ? <span className="text-muted-foreground">{t('marketplace.commission.platform', 'The platform’s')}</span> : <BasisPoints value={row.commission_bp} />),
     },

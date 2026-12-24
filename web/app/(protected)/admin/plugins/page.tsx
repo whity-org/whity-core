@@ -603,7 +603,7 @@ export default function PluginsPage() {
       ),
     },
     {
-      id: 'state',
+      id: 'state', phone: 'top-end',
       header: t('plugins.col.state', 'State'),
       cell: (plugin) => {
         const state = stateOf(plugin);
@@ -616,7 +616,7 @@ export default function PluginsPage() {
       },
     },
     {
-      id: 'version',
+      id: 'version', phone: 'second', phoneHide: (plugin) => !plugin.version && !plugin.install?.update_waiting,
       header: t('plugins.col.version', 'Version'),
       cell: (plugin) => {
         const versionBadge = classifyPluginVersion(plugin.version);
