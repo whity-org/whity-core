@@ -78,7 +78,7 @@ export function ReceiveTransferDialog({
           {lines.map((line) => (
             <li key={line.id} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{nameIn(line.item_names, line.item_name, language)}</div>
+                <div className="truncate text-sm font-medium max-sm:whitespace-normal">{nameIn(line.item_names, line.item_name, language)}</div>
                 <div className="text-xs text-muted-foreground">
                   {t('inventory.receive.sent', 'Sent')}{' '}
                   <bdi dir="ltr" className="font-mono">

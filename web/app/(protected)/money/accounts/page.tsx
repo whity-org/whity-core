@@ -9,7 +9,7 @@
  * are a click away.
  */
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { MoneyTabs } from '@/components/money/money-tabs';
 import { Code, accountName, useAccountTypeLabel } from '@/components/money/ledger-bits';
+import { phoneBody, phonePair, phonePairName, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -87,23 +88,26 @@ export default function AccountsPage() {
         <LoadProblem forbidden={accounts.forbidden} message={t('money.error.accounts', 'The accounts could not be loaded.')} onRetry={accounts.refetch} area={t('money.accounts.area', 'the accounts')} />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-sm" data-testid="chart">
-            <thead className="bg-muted/50">
-              <tr>
+          <table className={`${phoneTable} w-full text-sm`} data-testid="chart">
+            <thead className="bg-muted/50 max-sm:block">
+              <tr className="max-sm:flex max-sm:justify-between">
                 <th className="px-4 py-3 text-start font-medium">{t('money.accounts.account', 'Account')}</th>
                 <th className="hidden px-4 py-3 text-start font-medium sm:table-cell">{t('money.accounts.type', 'Kind')}</th>
                 <th className="px-4 py-3 text-end font-medium">{t('money.accounts.balance', 'Balance')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className={`${phoneBody} divide-y divide-border`}>
               {(accounts.data ?? []).map((a) => (
                 <tr
                   key={a.id}
-                  className="h-12 cursor-pointer hover:bg-muted/40"
+                  className={`${phonePair} h-12 cursor-pointer hover:bg-muted/40`}
                   onClick={() => router.push(`/money/accounts/${a.id}`)}
                   data-testid={`account-${a.code}`}
                 >
-                  <td className="px-4" style={{ paddingInlineStart: `${1 + (a.depth ?? 0) * 1.5}rem` }}>
+                  <td
+                    className={`${phonePairName} max-sm:py-2 ps-[calc(1rem+var(--depth)*1.5rem)] pe-4 max-sm:ps-[calc(1rem+var(--depth)*0.75rem)]`}
+                    style={{ '--depth': a.depth ?? 0 } as CSSProperties}
+                  >
                     <span className="me-3">
                       <Code>{a.code}</Code>
                     </span>
@@ -115,7 +119,7 @@ export default function AccountsPage() {
                     )}
                   </td>
                   <td className="hidden px-4 text-muted-foreground sm:table-cell">{a.depth === 0 ? typeLabel(a.type) : ''}</td>
-                  <td className="px-4 text-end">
+                  <td className="px-4 text-end max-sm:ms-auto max-sm:py-2">
                     <Money minor={a.balance_minor} currency={currency} className={a.is_group ? 'font-semibold' : undefined} />
                   </td>
                 </tr>

@@ -73,10 +73,10 @@ export default function LoyaltyPage() {
         </span>
       ),
     },
-    { id: 'program', header: t('loyalty.column.program', 'Programme'), cell: (row) => <UserText>{name(program(row.program_id)?.names, program(row.program_id)?.name)}</UserText> },
-    { id: 'balance', header: t('loyalty.column.balance', 'Has now'), cell: (row) => <span className="font-medium">{count(row.kind, row.balance)}</span> },
+    { id: 'program', phone: 'second', header: t('loyalty.column.program', 'Programme'), cell: (row) => <UserText>{name(program(row.program_id)?.names, program(row.program_id)?.name)}</UserText> },
+    { id: 'balance', phone: 'top-end', header: t('loyalty.column.balance', 'Has now'), cell: (row) => <span className="font-medium">{count(row.kind, row.balance)}</span> },
     {
-      id: 'tier',
+      id: 'tier', phone: 'second-end', phoneHide: (row) => !row.tier,
       header: t('loyalty.column.tier', 'Level'),
       cell: (row) => (row.tier ? <UserText>{name(row.tier.names)}</UserText> : <span className="text-muted-foreground">–</span>),
     },
@@ -89,7 +89,7 @@ export default function LoyaltyPage() {
         </bdi>
       ),
     },
-    { id: 'last', header: t('loyalty.column.last', 'Last time'), cell: (row) => <span>{(row.last_entry_at && dates.date(row.last_entry_at)) || '–'}</span> },
+    { id: 'last', phoneHide: (row) => !row.last_entry_at, header: t('loyalty.column.last', 'Last time'), cell: (row) => <span>{(row.last_entry_at && dates.date(row.last_entry_at)) || '–'}</span> },
   ];
 
   return (
