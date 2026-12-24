@@ -76,7 +76,8 @@ export type TrailAction =
   | 'resubmitted'
   | 'signed'
   | 'declined'
-  | 'stamped';
+  | 'stamped'
+  | 'taken_back';
 
 /**
  * One entry in the append-only trail, as `RoutingPresenter::event()` sends it.

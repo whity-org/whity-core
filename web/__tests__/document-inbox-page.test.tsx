@@ -151,6 +151,19 @@ describe('InboxPage', () => {
     expect(asked().some((url) => url.includes('state=done'))).toBe(true);
   });
 
+  it('says where what you sent on is now, and takes it back on the row (WHIT-1856)', async () => {
+    mockSearch = 'tab=done';
+    const now = { state: 'waiting', stage: 'Head', position: 2, people: ['Awss Haddad'], more: 1, since: null, outcome: null };
+    serve([document({ open: false, sent_on: true, can_take_back: true, now }), { ...document({ open: false, now }), key: 'document_routing:42' }]);
+    render(<InboxPage />);
+
+    const [mine, colleagues] = await screen.findAllByRole('listitem');
+    expect(mine).toHaveTextContent('You sent it on · With Awss Haddad and 1 more, Head');
+    expect(within(colleagues).queryByRole('button', { name: /Take it back/ })).not.toBeInTheDocument();
+    await userEvent.click(within(mine).getByRole('button', { name: 'Take it back: Purchase order 9912' }));
+    await waitFor(() => expect(asked()).toContain('/api/v1/routes/5/actions'));
+  });
+
   it('names a plugin’s kind as the plugin did, and opens the page it gave', async () => {
     serve([PLUGIN_ROW]);
     render(<InboxPage />);

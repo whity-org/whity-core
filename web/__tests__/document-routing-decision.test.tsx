@@ -35,7 +35,13 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 const mockApiClient = jest.fn();
-jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
+// WHIT-1856: the panel also asks where it goes; answered apart, so the acts can be counted.
+const mockWhere = jest.fn();
+jest.mock('@/lib/api/client', () =>
+  jest
+    .requireActual('./helpers/client-via-mock')
+    .clientVia(() => (url: string, options?: RequestInit) => (String(url).endsWith('/where') ? mockWhere(url) : mockApiClient(url, options)))
+);
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ apiClient: mockApiClient, user: { id: 7 } }),
 }));
@@ -156,9 +162,9 @@ describe('a decision step offers a verdict', () => {
     // And says a decision is what is being asked, rather than leaving the person
     // to infer it from which buttons happen to be present.
     // Matched on the half that is unique to the lede: the disabled Forward
-    // carries the engine's own "Step 3 is a decision step: ..." sentence too,
+    // says that the stage needs a decision too,
     // and both saying it is the point rather than a collision to work around.
-    expect(screen.getByText(/asking you to approve or reject/i)).toBeInTheDocument();
+    expect(screen.getByText(/asks you to approve or reject/i)).toBeInTheDocument();
     expect(screen.getByText('Decision')).toBeInTheDocument();
   });
 
@@ -254,10 +260,10 @@ describe('a decision step offers a verdict', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: /reject/i })).toBeDisabled());
     expect(screen.getByRole('button', { name: /approve/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Return to sender' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Return to the previous person' })).toBeDisabled();
     // Exactly one request went out, and clicking the others adds none.
     fireEvent.click(screen.getByRole('button', { name: /reject/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Return to sender' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Return to the previous person' }));
     expect(mockApiClient).toHaveBeenCalledTimes(1);
 
     release?.({
@@ -271,12 +277,12 @@ describe('a decision step offers a verdict', () => {
   it('refuses Forward WITH the engine’s own reason, rather than hiding it', () => {
     renderPanel(decisionRoute(), SOLE_APPROVER);
 
-    const forward = screen.getByRole('button', { name: 'Forward' });
+    const forward = screen.getByRole('button', { name: 'Send to the next stage' });
     expect(forward).toBeDisabled();
     // Disabled with its reason, twice — visibly and as an sr-only note, because
     // a native title on a disabled control is not reliably announced (#951).
     const reason = screen.getAllByText(
-      /forwarding would let you choose the destination the step exists to decide/i
+      /this stage needs a decision/i
     );
     expect(reason).toHaveLength(2);
     expect(reason.some((node) => node.getAttribute('role') === 'note')).toBe(true);
@@ -287,9 +293,9 @@ describe('a decision step offers a verdict', () => {
 
     // Approve and Reject ARE the acknowledge. A third button beside them would
     // look like a way to answer without deciding, and is in fact a refusal.
-    expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm you received it' })).not.toBeInTheDocument();
     // Return stays available on a gate and carries no verdict.
-    expect(screen.getByRole('button', { name: 'Return to sender' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Return to the previous person' })).toBeEnabled();
   });
 });
 
@@ -527,8 +533,8 @@ describe('a circulation step says nothing about approval', () => {
     expect(screen.queryByText(/decision/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/verdict/i)).not.toBeInTheDocument();
     // The ordinary vocabulary is intact, Forward included.
-    expect(screen.getByRole('button', { name: 'Forward' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Send to/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Confirm you received it' })).toBeEnabled();
   });
 
   it('makes no approval claim after an ordinary acknowledge', async () => {
@@ -540,7 +546,7 @@ describe('a circulation step says nothing about approval', () => {
     );
 
     renderPanel(circulation, onStep2);
-    fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm you received it' }));
 
     await waitFor(() => expect(addToast).toHaveBeenCalled());
     expect(outcome()).toBeNull();

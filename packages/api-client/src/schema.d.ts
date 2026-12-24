@@ -21317,6 +21317,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/where": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who gets a route next, who has it now, and whether the caller can take it back
+         * @description For somebody who may read the route. Nothing is written: asking who gets it next does not pass it on.
+         */
+        get: operations["get_api_v1_routes_routeid_where"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routing-rules": {
         parameters: {
             query?: never;
@@ -32547,10 +32567,10 @@ export interface components {
         };
         DocumentRouteActionRequest: {
             /**
-             * @description What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back) or `declined` (declining to sign, with a reason). Signing has its own endpoint.
+             * @description What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason) or `taken_back` (what you forwarded, while nobody in the next stage has acted). Signing has its own endpoint.
              * @enum {string}
              */
-            action: "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "declined";
+            action: "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "declined" | "taken_back";
             /** @description Comment for the trail. Required for `noted`. */
             note?: string | null;
             /**
@@ -33721,7 +33741,7 @@ export interface components {
             step_id?: number | null;
             actor_profile_id?: number | null;
             /** @enum {string} */
-            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined";
+            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back";
             from_ou_id?: number | null;
             to_ou_id?: number | null;
             note?: string | null;
@@ -44149,6 +44169,27 @@ export interface components {
         RouteFinalisationResponse: {
             data: components["schemas"]["RouteFinalisation"];
         };
+        RouteNow: {
+            /**
+             * @description `with_author`: back with the person who sent it, for changes.
+             * @enum {string}
+             */
+            state: "waiting" | "with_author" | "finished" | "withdrawn";
+            /** @description The stage that has it. Null when it has no name, or nobody has it. */
+            stage: string | null;
+            position: number | null;
+            /** @description Names of the people who have it, the first few. */
+            people: string[];
+            /** @description How many more have it. */
+            more: number;
+            /** @description When it got there (UTC). */
+            since: string | null;
+            /**
+             * @description The last decision, once it is finished.
+             * @enum {string|null}
+             */
+            outcome: "approved" | "rejected" | null;
+        };
         RouteOpinion: {
             id: number;
             reviewer: components["schemas"]["RouteOpinionPerson"];
@@ -44348,6 +44389,47 @@ export interface components {
             description?: string | null;
             /** @description Turning it on is refused (422) for a design the easy review pages can't show, with the reason. */
             guided_review?: boolean;
+        };
+        RouteWhereResponse: {
+            data: {
+                /** @description Who gets it when the caller passes it on; null when they hold nothing to pass on. */
+                next: {
+                    stage: string | null;
+                    position: number | null;
+                    /**
+                     * @description What they are asked to do. Null when nobody is asked: it ends there.
+                     * @enum {string|null}
+                     */
+                    asks: "decide" | "sign" | "stamp" | "pass_on" | "confirm" | null;
+                    people: {
+                        profile_id: number;
+                        name: string;
+                    }[];
+                    total: number;
+                    /** @description People who are only told on the way. */
+                    told: number;
+                    /** @description Keys of the questions whose answer, a person, does not get it. */
+                    leaves_out: string[];
+                    /** @description The final document is made next. */
+                    final_document: boolean;
+                    /** @description Why it cannot be passed on now, in words for the person. */
+                    problem: string | null;
+                } | null;
+                /** @description Who it goes back to when the caller returns it. */
+                return_to: string | null;
+                now: components["schemas"]["RouteNow"];
+                /** @description What the caller passed on last here, and whether they can still take it back. Null when there is nothing of theirs to take back. */
+                take_back: {
+                    can: boolean;
+                    event_id: number;
+                    sent_at: string;
+                    /** @enum {string|null} */
+                    reason: "acted" | "finished" | null;
+                    /** @description Who worked on it since. */
+                    by: string | null;
+                    at: string | null;
+                } | null;
+            };
         };
         RoutesBySubjectResponse: {
             data: {
@@ -100143,7 +100225,7 @@ export interface operations {
                              * @description Only at the `stage`, `described` and `signed` disclosure levels
                              * @enum {string}
                              */
-                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined";
+                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back";
                             /** @description Date only, and only at the `stage` level */
                             stage_on?: string | null;
                             /** @description Only at `described`, and only when the template has a public name: what kind of document it is. Never its title. */
@@ -161825,6 +161907,73 @@ export interface operations {
             };
             /** @description Somebody who cannot be asked, or the step is no longer theirs */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_where: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where it goes and where it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteWhereResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

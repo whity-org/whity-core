@@ -34,7 +34,7 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
-import { MyOpinions, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
+import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
 
 type Localized = Record<string, string> | string | null | undefined;
@@ -402,6 +402,7 @@ function RouteWork({
         recipients={route.recipients}
         viewerProfileId={viewerProfileId}
         actionsUrl={`/api/v1/routes/${route.id}/actions`}
+        opinions={opinionsBeforeSending(opinions)}
         onActed={onActed}
       />
       <SendBack
@@ -482,6 +483,8 @@ function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEn
       return t('record.trail.action.acknowledged', 'Acknowledged');
     case 'returned':
       return t('record.trail.action.returned', 'Returned');
+    case 'taken_back':
+      return t('record.trail.action.takenBack', 'Taken back');
     case 'noted':
       return entry.to_author ? t('subject.trail.notedToAuthor', 'Note for the sender') : t('record.trail.action.noted', 'Note added');
     case 'sent_back':

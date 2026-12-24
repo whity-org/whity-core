@@ -7936,7 +7936,7 @@ final class CoreApiSchemas
                 // any one step.
                 'step_id' => self::int(true),
                 'actor_profile_id' => self::int(true),
-                'action' => ['type' => 'string', 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'signed', 'stamped', 'declined']],
+                'action' => ['type' => 'string', 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back']],
                 'from_ou_id' => self::int(true),
                 // Null whenever the act named no SINGLE unit - a tenant-wide
                 // fan-out has no destination, and naming one would make the
@@ -8009,7 +8009,7 @@ final class CoreApiSchemas
             'DocumentRouteRecipientListResponse' => self::listEnvelope('DocumentRouteRecipient'),
 
             'DocumentRouteActionRequest' => self::object([
-                'action' => ['type' => 'string', 'enum' => ['forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'declined'], 'description' => 'What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back) or `declined` (declining to sign, with a reason). Signing has its own endpoint.'],
+                'action' => ['type' => 'string', 'enum' => ['forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'declined', 'taken_back'], 'description' => 'What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason) or `taken_back` (what you forwarded, while nobody in the next stage has acted). Signing has its own endpoint.'],
                 // Required for `noted` (an empty note records nothing), optional
                 // on the other three.
                 'note' => self::str(true) + ['description' => 'Comment for the trail. Required for `noted`.'],
@@ -12324,6 +12324,39 @@ final class CoreApiSchemas
                     'at' => self::str(),
                 ], ['kind', 'text', 'by', 'at'])],
             ], ['id', 'reviewer', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'status', 'answered_at', 'subject_version', 'used', 'can_cancel', 'can_decide', 'decision', 'text', 'history']),
+            // WHIT-1856: where a route is, for the people it reached.
+            'RouteNow' => self::object([
+                'state' => ['type' => 'string', 'enum' => ['waiting', 'with_author', 'finished', 'withdrawn'], 'description' => '`with_author`: back with the person who sent it, for changes.'],
+                'stage' => self::str(true) + ['description' => 'The stage that has it. Null when it has no name, or nobody has it.'],
+                'position' => self::int(true),
+                'people' => ['type' => 'array', 'items' => self::str(), 'description' => 'Names of the people who have it, the first few.'],
+                'more' => self::int() + ['description' => 'How many more have it.'],
+                'since' => self::str(true) + ['description' => 'When it got there (UTC).'],
+                'outcome' => ['type' => 'string', 'enum' => ['approved', 'rejected'], 'nullable' => true, 'description' => 'The last decision, once it is finished.'],
+            ], ['state', 'stage', 'position', 'people', 'more', 'since', 'outcome']),
+            'RouteWhereResponse' => self::dataEnvelope(self::object([
+                'next' => self::object([
+                    'stage' => self::str(true),
+                    'position' => self::int(true),
+                    'asks' => ['type' => 'string', 'enum' => ['decide', 'sign', 'stamp', 'pass_on', 'confirm'], 'nullable' => true, 'description' => 'What they are asked to do. Null when nobody is asked: it ends there.'],
+                    'people' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
+                    'total' => self::int(),
+                    'told' => self::int() + ['description' => 'People who are only told on the way.'],
+                    'leaves_out' => ['type' => 'array', 'items' => self::str(), 'description' => 'Keys of the questions whose answer, a person, does not get it.'],
+                    'final_document' => self::bool() + ['description' => 'The final document is made next.'],
+                    'problem' => self::str(true) + ['description' => 'Why it cannot be passed on now, in words for the person.'],
+                ], ['stage', 'position', 'asks', 'people', 'total', 'told', 'leaves_out', 'final_document', 'problem']) + ['nullable' => true, 'description' => 'Who gets it when the caller passes it on; null when they hold nothing to pass on.'],
+                'return_to' => self::str(true) + ['description' => 'Who it goes back to when the caller returns it.'],
+                'now' => SchemaBuilder::ref('RouteNow') + ['nullable' => true],
+                'take_back' => self::object([
+                    'can' => self::bool(),
+                    'event_id' => self::int(),
+                    'sent_at' => self::str(),
+                    'reason' => ['type' => 'string', 'enum' => ['acted', 'finished'], 'nullable' => true],
+                    'by' => self::str(true) + ['description' => 'Who worked on it since.'],
+                    'at' => self::str(true),
+                ], ['can', 'event_id', 'sent_at', 'reason', 'by', 'at']) + ['nullable' => true, 'description' => 'What the caller passed on last here, and whether they can still take it back. Null when there is nothing of theirs to take back.'],
+            ], ['next', 'return_to', 'now', 'take_back'])),
             'RouteOpinionsResponse' => self::dataEnvelope(self::object([
                 'can_ask' => self::bool(),
                 'default_days' => self::int(),
@@ -21250,6 +21283,22 @@ final class CoreApiSchemas
                 ],
             ],
             [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/where',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Who gets a route next, who has it now, and whether the caller can take it back',
+                    'description' => 'For somebody who may read the route. Nothing is written: asking who gets '
+                        . 'it next does not pass it on.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Where it goes and where it is', 'RouteWhereResponse'),
+                        404 => self::errorResponse('Not found, or not visible to the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
                 'method' => 'POST',
                 'path' => '/api/routes/{routeId:\d+}/actions',
                 'requiredRole' => null,
@@ -22070,7 +22119,7 @@ final class CoreApiSchemas
                                                 'type' => 'string',
                                                 'description' => 'Only at the `stage`, `described` and `signed` disclosure levels',
                                                 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted',
-                                                    'sent_back', 'resubmitted', 'signed', 'stamped', 'declined'],
+                                                    'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back'],
                                             ],
                                             'stage_on' => [
                                                 'type' => 'string',

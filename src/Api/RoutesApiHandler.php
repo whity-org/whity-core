@@ -21,6 +21,9 @@ use Whity\Core\Document\Routing\RouteFinalisationRepository;
 use Whity\Core\Document\Routing\RouteFinaliseService;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteSatisfaction;
+use Whity\Core\Document\Routing\RouteStepExclusions;
+use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectChanges;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
@@ -33,6 +36,7 @@ use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Routing\ResolvedRecipient;
 
 /**
  * Routes read and acted on by their SUBJECT (WHIT-920, #1724; scope moved here
@@ -41,6 +45,8 @@ use Whity\Core\Tenant\TenantContext;
  *   GET  /api/v1/routes?subject_type=…&subject_id=…   the subject, its routes,
  *                                                      their trails and items
  *   POST /api/v1/routes/{routeId}/actions              act on a route
+ *   GET  /api/v1/routes/{routeId}/where                who gets it next, who has
+ *                                                      it now, taking it back (WHIT-1856)
  *   GET  /api/v1/routes/{routeId}/files/{fileId}       a file on the subject
  *   GET  /api/v1/routes/{routeId}/final-document       the PDF its finalise step made (WHIT-921)
  *   POST /api/v1/routes/{routeId}/final-document/retry another try at it
@@ -280,6 +286,100 @@ final class RoutesApiHandler
             'delivered' => $outcome['delivered'],
             'decided' => $outcome['decided'],
         ], 201);
+    }
+
+    /** People named before the reader is told how many more there are. */
+    private const NEXT_NAMES = 20;
+
+    /**
+     * GET /api/v1/routes/{routeId}/where — for somebody who may read the route:
+     * who gets it when they pass it on, who has it now, and whether they can
+     * take back what they passed on (WHIT-1856).
+     *
+     * @param array<string, string> $params
+     */
+    public function where(Request $request, array $params): Response
+    {
+        $resolved = $this->visibleRoute($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, $callerId, $route] = $resolved;
+        $routeId = (int) $route['id'];
+        $whereabouts = $this->recipients->whereabouts();
+
+        $returnsTo = $this->router->returnsTo($tenantId, $callerId, $route);
+
+        return Response::json(['data' => [
+            'next' => $this->next($tenantId, $callerId, $route),
+            // Whoever a return goes to, by name.
+            'return_to' => $returnsTo === null ? null : ($this->namesById($tenantId, [$returnsTo])[$returnsTo] ?? null),
+            'now' => $whereabouts->now($tenantId, [$routeId])[$routeId] ?? null,
+            'take_back' => $whereabouts->takeBack($tenantId, $callerId, $routeId),
+        ]]);
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    private function namesById(int $tenantId, array $ids): array
+    {
+        $byId = [];
+        foreach ($this->names($tenantId, $ids) as $id => $name) {
+            $byId[(int) $id] = $name;
+        }
+
+        return $byId;
+    }
+
+    /**
+     * @param array<string, mixed> $route
+     * @return array<string, mixed>|null
+     */
+    private function next(int $tenantId, int $callerId, array $route): ?array
+    {
+        $plan = $this->router->previewForward($tenantId, $callerId, $route);
+        if ($plan === null) {
+            return null;
+        }
+        $told = 0;
+        $stage = null;
+        $members = [];
+        foreach ($plan['stops'] as $stop) {
+            if (RouteSatisfaction::isDelivery($stop['step']['satisfied_by'] ?? null)) {
+                $told += count($stop['members']);
+                continue;
+            }
+            $stage = $stop['step'];
+            $members = array_map(static fn (ResolvedRecipient $member): int => $member->profileId, $stop['members']);
+        }
+        $shown = array_slice($members, 0, self::NEXT_NAMES);
+        $names = $this->namesById($tenantId, $shown);
+        $label = trim((string) ($stage['label'] ?? ''));
+
+        return [
+            'stage' => $label !== '' ? $label : null,
+            'position' => $stage !== null ? (int) $stage['position'] : null,
+            // What they are asked to do. Null when nobody is: the route ends there.
+            'asks' => match (true) {
+                $stage === null => null,
+                ($stage['decision'] ?? false) === true => 'decide',
+                ($stage['kind'] ?? null) === RouteStepKind::SIGN => 'sign',
+                ($stage['kind'] ?? null) === RouteStepKind::STAMP => 'stamp',
+                $plan['last'] => 'confirm',
+                default => 'pass_on',
+            },
+            'people' => array_map(static fn (int $id): array => ['profile_id' => $id, 'name' => $names[$id] ?? ''], $shown),
+            'total' => count($members),
+            // People who are only told on the way.
+            'told' => $told,
+            // The questions whose answer is left out of the people above: a person
+            // named in one of them right now does not get it.
+            'leaves_out' => $stage !== null ? RouteStepExclusions::decode($stage['exclude_named_in'] ?? null) : [],
+            'final_document' => $plan['final_document'],
+            'problem' => $plan['problem'],
+        ];
     }
 
     /**

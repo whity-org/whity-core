@@ -134,6 +134,16 @@ import {
 import { SignPanel } from './sign-panel';
 import { StampPanel } from './stamp-panel';
 import { RoutePersonValue } from './route-person-value';
+import {
+  RouteWhereLine,
+  SendConfirm,
+  sendHint,
+  sendLabel,
+  useRouteWhere,
+  useSentToast,
+  withoutNamed,
+  type OpinionsBeforeSending,
+} from './route-where';
 import { Lottie } from '@whity/ui/lottie';
 
 /**
@@ -198,6 +208,8 @@ export interface RouteActPanelProps {
    * form submission) is acted on at `/api/v1/routes/{id}/actions`.
    */
   actionsUrl?: string;
+  /** WHIT-1856: the opinions on the viewer's stage, which the confirmation before sending names. */
+  opinions?: OpinionsBeforeSending | null;
 }
 
 export function RouteActPanel({
@@ -207,6 +219,7 @@ export function RouteActPanel({
   viewerProfileId,
   onActed,
   actionsUrl,
+  opinions = null,
 }: RouteActPanelProps) {
   const t = useTranslation('documents');
   const { addToast } = useToast();
@@ -235,6 +248,10 @@ export function RouteActPanel({
   const [justSigned, setJustSigned] = useState(false);
   /** The viewer has just applied a company stamp (#1729): the panel says so. */
   const [justStamped, setJustStamped] = useState(false);
+  /** WHIT-1856: who gets it, where it is, and taking it back. Asked again when the route's people change. */
+  const where = useRouteWhere(route.id, recipients);
+  const sentToast = useSentToast();
+  const [confirming, setConfirming] = useState(false);
 
   /** The viewer's own OPEN item on this route, if they have one. */
   const myOpenItem = useMemo<RouteRecipient | null>(() => {
@@ -323,6 +340,19 @@ export function RouteActPanel({
     [myStep, route]
   );
 
+  /** Who gets it, without anybody the viewer has just named in a value that leaves people out. */
+  const next = useMemo(() => {
+    const planned = where.data?.next ?? null;
+    return planned === null ? null : withoutNamed(planned, values);
+  }, [where.data, values]);
+  const forwardLabel = sendLabel(
+    t,
+    next,
+    myStep === null
+      ? null
+      : (route.steps.filter((s) => s.position > myStep.position).sort((a, b) => a.position - b.position)[0]?.label ?? null)
+  );
+
   /**
    * Whether a later step exists. Mirrors `RouteStepRepository::findNext()` —
    * the smallest `position` strictly greater than mine — rather than comparing
@@ -345,7 +375,7 @@ export function RouteActPanel({
       )
     : t(
         'routing.act.denied.noOpenItem',
-        'You have no open item on this route. An item you have already acted on cannot be acted on again — add a note instead, which appends to the trail without changing what happened.'
+        'This is not with you now, so there is nothing for you to do here. You can still add a note.'
       );
 
   const availability = useMemo<Record<RecipientActionName, ActionAvailability>>(() => {
@@ -360,7 +390,7 @@ export function RouteActPanel({
     const passesOn =
       (myStep.first_act_closes === true || (myStep.opinion_role_id ?? null) !== null) &&
       route.steps.some((s) => s.position > myStep.position && s.kind !== 'finalise');
-    const passOnReason = t('routing.act.denied.passOn', 'Pass it on to the next step, or send it back for changes. Somebody after this step decides.');
+    const passOnReason = t('routing.act.denied.passOn', 'Send it to the next stage, or send it back for changes. Somebody after this stage decides.');
     const cameFrom = recipients.find((r) => r.id === myOpenItem.parent_recipient_id);
     const fromSomebodyAtAStep = cameFrom !== undefined && cameFrom.role !== 'author';
 
@@ -375,17 +405,18 @@ export function RouteActPanel({
             allowed: false,
             reason: t(
               'routing.act.denied.decisionStep',
-              'Step {position} is a decision step: it is answered with a verdict, and where the document goes next follows from that verdict. Forwarding would let you choose the destination the step exists to decide.',
-              { position: myStep.position }
+              'This stage needs a decision. Approve or reject, and it goes where that decision sends it.'
             ),
           }
         : hasNextStep
-          ? { allowed: true, reason: null }
+          ? next?.problem != null
+            ? { allowed: false, reason: next.problem }
+            : { allowed: true, reason: null }
           : {
               allowed: false,
               reason: t(
                 'routing.act.denied.lastStep',
-                'This is the last step of the route, so there is nothing to forward to. Acknowledge it instead.'
+                'This is the last stage, so there is nobody to send it to. Confirm you received it instead.'
               ),
             },
       // Legal at ANY step, not only the last: a person who is the intended end
@@ -406,11 +437,11 @@ export function RouteActPanel({
               allowed: false,
               reason: t(
                 'routing.act.denied.firstStep',
-                'This item came from the first step of the route, so there is no earlier recipient to return it to. Acknowledge it, or add a note explaining the problem.'
+                'You are at the first stage, so there is nobody to return it to.'
               ),
             },
     };
-  }, [myOpenItem, myStep, route.steps, recipients, hasNextStep, noOpenItemReason, t]);
+  }, [myOpenItem, myStep, route.steps, recipients, hasNextStep, next, noOpenItemReason, t]);
 
   /**
    * What to say about a decision that has been recorded.
@@ -554,6 +585,10 @@ export function RouteActPanel({
         addToast(decisionMessage(settled), settled.decided === 'approved' ? 'success' : 'info');
       } else if (action === 'noted') {
         addToast(t('routing.act.noted.ok', 'Note added to the trail.'), 'success');
+      } else if (action === 'forwarded' && next !== null) {
+        sentToast(next, route.id, onActed);
+      } else if (action === 'acknowledged') {
+        addToast(t('routing.act.acknowledged.ok', 'Recorded. You confirmed you received it.'), 'success');
       } else {
         // BOTH counts, because they answer different questions and the engine
         // sends both. See RoutingOutcome.
@@ -635,21 +670,28 @@ export function RouteActPanel({
             : myOpenItem === null
             ? t(
                 'routing.act.noItem',
-                'Nothing on this route is awaiting you. You can still add a note — the trail has no edit path, so a correction is appended beside what it corrects.'
+                'This is not waiting for you. You can still add a note.'
               )
             : myStep === null
-              ? t('routing.act.itemUnknownStep', 'You have an open item on this route.')
+              ? t('routing.act.itemUnknownStep', 'This is waiting for you.')
               : isDecision
                 ? t(
                     'routing.act.decision.item',
-                    'Step {position} is a decision step, and it is asking you to approve or reject. Where the document goes next follows from your verdict rather than from a destination you choose.',
+                    'Stage {position} asks you to approve or reject. It goes where your decision sends it.',
                     { position: myStep.position }
                   )
-                : t('routing.act.item', 'You have an open item at step {position}.', {
-                    position: myStep.position,
-                  })}
+                : myStep.label
+                  ? t('routing.act.itemAtStage', 'This is waiting for you, at this stage: {stage}.', { stage: myStep.label })
+                  : t('routing.act.item', 'This is waiting for you, at stage {position}.', {
+                      position: myStep.position,
+                    })}
         </p>
       </div>
+
+      {/* WHIT-1856: after it was sent, where it is, and taking it back while that is possible. */}
+      {myOpenItem === null && where.data !== null && (
+        <RouteWhereLine routeId={route.id} where={where.data} onTakenBack={onActed} />
+      )}
 
       {/*
         THE ANSWER GOES FIRST.
@@ -808,9 +850,9 @@ export function RouteActPanel({
           {isDecision
             ? t(
                 'routing.act.note.decisionLabel',
-                'Reason (optional, appended to the trail beside your verdict)'
+                'Reason (optional, kept with your decision)'
               )
-            : t('routing.act.note.label', 'Note (optional, appended to the trail)')}
+            : t('routing.act.note.label', 'Note (optional, kept with what you do)')}
         </label>
         {/*
           The kit's Textarea rather than a bare element. It was a bare one until
@@ -838,12 +880,13 @@ export function RouteActPanel({
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-4">
         {isDecision && (
           <>
             <VerdictButton
               verdict="approved"
               label={t('routing.act.approve', 'Approve')}
+              hint={t('routing.act.approve.hint', 'You say yes, and it goes on.')}
               availability={availability.acknowledged}
               busy={busy === 'approved'}
               anyBusy={busy !== null}
@@ -853,6 +896,7 @@ export function RouteActPanel({
             <VerdictButton
               verdict="rejected"
               label={t('routing.act.reject', 'Reject')}
+              hint={t('routing.act.reject.hint', 'You say no. Write why in the note.')}
               availability={availability.acknowledged}
               busy={busy === 'rejected'}
               anyBusy={busy !== null}
@@ -871,13 +915,33 @@ export function RouteActPanel({
           reason, because it is the control a person will look for on a step that
           used to have one — #951's whole point.
         */}
-        {(isDecision
-          ? (['forwarded', 'returned'] as const)
-          : (['forwarded', 'acknowledged', 'returned'] as const)
+        {(myOpenItem === null && where.data?.now != null
+          ? // The line above says where it is, which is why there is nothing to press.
+            ([] as const)
+          : isDecision
+            ? (['forwarded', 'returned'] as const)
+            : (['forwarded', 'acknowledged', 'returned'] as const)
         ).map((action, index, shown) => (
           <ActButton
             key={action}
             action={action}
+            label={
+              action === 'forwarded'
+                ? forwardLabel
+                : action === 'acknowledged'
+                  ? t('routing.act.acknowledge', 'Confirm you received it')
+                  : where.data?.return_to
+                    ? t('routing.act.returnTo', 'Return to {name}', { name: where.data.return_to })
+                    : t('routing.act.return', 'Return to the previous person')
+            }
+            hint={
+              action === 'forwarded'
+                ? sendHint(t, next)
+                : action === 'acknowledged'
+                  ? t('routing.act.acknowledge.hint', 'You have seen it, and it stops with you.')
+                  : t('routing.act.return.hint', 'It goes back for another look. Write why in the note.')
+            }
+            main={action === 'forwarded' || (action === 'acknowledged' && !availability.forwarded.allowed)}
             availability={availability[action]}
             busy={busy === action}
             anyBusy={busy !== null}
@@ -902,8 +966,15 @@ export function RouteActPanel({
                 .slice(0, index)
                 .every((earlier) => availability[earlier].reason !== availability[action].reason)
             }
-            onClick={() => void submit(action)}
-            t={t}
+            onClick={() => {
+              if (action !== 'forwarded') {
+                void submit(action);
+                return;
+              }
+              // Who gets it may have changed since the page opened.
+              void where.reload();
+              setConfirming(true);
+            }}
           />
         ))}
         {/*
@@ -914,19 +985,39 @@ export function RouteActPanel({
           answered by appending beside it. It carries no verdict, and the engine
           refuses one on it: a remark decides nothing and moves nothing.
         */}
-        <Button
-          variant="outline"
-          disabled={busy !== null || overLimit || note.trim() === ''}
-          title={
-            note.trim() === ''
-              ? t('routing.act.noted.needsText', 'A note needs some text to append.')
-              : undefined
-          }
-          onClick={() => void submit('noted')}
-        >
-          {t('routing.act.noted', 'Add note')}
-        </Button>
+        <div className="flex flex-col max-sm:w-full">
+          <Button
+            variant="outline"
+            className="max-sm:h-12"
+            disabled={busy !== null || overLimit || note.trim() === ''}
+            title={
+              note.trim() === ''
+                ? t('routing.act.noted.needsText', 'Write the note first.')
+                : undefined
+            }
+            onClick={() => void submit('noted')}
+          >
+            {t('routing.act.noted', 'Add note')}
+          </Button>
+          <p className="mt-1 max-w-52 text-xs text-muted-foreground max-sm:max-w-none">
+            {t('routing.act.noted.hint', 'Only adds your note. It stays where it is.')}
+          </p>
+        </div>
       </div>
+
+      {confirming && (
+        <SendConfirm
+          next={next}
+          loading={where.data === null && !where.failed}
+          label={forwardLabel}
+          opinions={opinions}
+          onClose={() => setConfirming(false)}
+          onSend={() => {
+            setConfirming(false);
+            void submit('forwarded');
+          }}
+        />
+      )}
 
       {refusal !== null && (
         <Alert variant="destructive" data-slot="route-act-refusal">
@@ -939,6 +1030,11 @@ export function RouteActPanel({
 
 interface ActButtonProps {
   action: RecipientActionName;
+  /** What pressing it does, in words (WHIT-1856). */
+  label: string;
+  hint: string | null;
+  /** The one filled button of the row. */
+  main: boolean;
   availability: ActionAvailability;
   /** This control's own request is in flight. */
   busy: boolean;
@@ -966,7 +1062,6 @@ interface ActButtonProps {
    */
   showReasonText: boolean;
   onClick: () => void;
-  t: (key: string, fallback?: string, vars?: Record<string, string | number>) => string;
 }
 
 /**
@@ -984,31 +1079,24 @@ interface ActButtonProps {
  */
 function ActButton({
   action,
+  label,
+  hint,
+  main,
   availability,
   busy,
   anyBusy,
   disabledByNote,
   showReasonText,
   onClick,
-  t,
 }: ActButtonProps) {
-  const labels: Record<RecipientActionName, string> = {
-    forwarded: t('routing.act.forward', 'Forward'),
-    // Still not "Approve": on a circulation step this act says "this goes no
-    // further along my chain" and decides nothing about the content. Approving
-    // is a verdict carried BY this act on a decision step, and has its own
-    // control there.
-    acknowledged: t('routing.act.acknowledge', 'Acknowledge'),
-    returned: t('routing.act.return', 'Return to sender'),
-  };
-
   const disabled = !availability.allowed || busy || anyBusy || disabledByNote;
   const reason = availability.allowed ? null : availability.reason;
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col max-sm:w-full">
       <span className="inline-flex" title={reason ?? undefined}>
         <Button
+          className="h-auto min-h-10 whitespace-normal max-sm:min-h-12 max-sm:w-full"
           /*
             A DENIED CONTROL IS NEVER THE PRIMARY ONE. A solid primary button at
             50% opacity still reads as the thing to press — which on a decision
@@ -1016,13 +1104,13 @@ function ActButton({
             act the engine REFUSES there the most eye-catching of the three.
             #951 asks for visible-and-explained, not visible-and-inviting.
           */
-          variant={action === 'returned' || !availability.allowed ? 'outline' : 'default'}
+          variant={main && availability.allowed ? 'default' : 'outline'}
           disabled={disabled}
           aria-disabled={disabled}
           onClick={disabled ? undefined : onClick}
           data-slot={`route-act-${action}`}
         >
-          {labels[action]}
+          {label}
         </Button>
         {reason !== null && (
           <span className="sr-only" role="note">
@@ -1030,9 +1118,9 @@ function ActButton({
           </span>
         )}
       </span>
-      {reason !== null && showReasonText && (
-        <p className="mt-1 max-w-xs text-xs text-muted-foreground">{reason}</p>
-      )}
+      {reason !== null
+        ? showReasonText && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{reason}</p>
+        : hint !== null && <p className="mt-1 max-w-52 text-xs text-muted-foreground max-sm:max-w-none">{hint}</p>}
     </div>
   );
 }
@@ -1040,6 +1128,7 @@ function ActButton({
 interface VerdictButtonProps {
   verdict: RouteVerdictName;
   label: string;
+  hint: string;
   availability: ActionAvailability;
   busy: boolean;
   /** See {@link ActButtonProps.anyBusy} — it matters most on these two. */
@@ -1063,6 +1152,7 @@ interface VerdictButtonProps {
 function VerdictButton({
   verdict,
   label,
+  hint,
   availability,
   busy,
   anyBusy,
@@ -1073,9 +1163,10 @@ function VerdictButton({
   const reason = availability.allowed ? null : availability.reason;
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col max-sm:w-full">
       <span className="inline-flex" title={reason ?? undefined}>
         <Button
+          className="max-sm:h-12 max-sm:w-full"
           variant={verdict === 'approved' ? 'default' : 'destructive'}
           disabled={disabled}
           aria-disabled={disabled}
@@ -1095,9 +1186,7 @@ function VerdictButton({
           </span>
         )}
       </span>
-      {reason !== null && (
-        <p className="mt-1 max-w-xs text-xs text-muted-foreground">{reason}</p>
-      )}
+      <p className="mt-1 max-w-52 text-xs text-muted-foreground max-sm:max-w-none">{reason ?? hint}</p>
     </div>
   );
 }
