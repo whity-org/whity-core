@@ -68,7 +68,7 @@ final class WorkspaceCountry
         } catch (\Throwable) {
             return null;
         }
-        $country = is_array($place) ? (string) ($place['country_code'] ?? '') : '';
+        $country = is_array($place) ? $place['country_code'] : '';
 
         // UTC and the like answer "??".
         return preg_match('/^[A-Z]{2}$/', $country) === 1 ? $country : null;
