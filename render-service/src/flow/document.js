@@ -110,7 +110,16 @@ const MAX_MATH_LENGTH = 2000;
  * of a document's look is the register's and is not the caller's to change,
  * so the greys and rules (ink, muted, line, tint) are no longer accepted.
  */
-const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid'];
+const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid', 'look', 'lookFor', 'highlight', 'headingFonts'];
+/** WHIT-1827: a complete look by name, what it is set for, and what a block is in it. */
+const LOOKS = ['framed', 'poster'];
+const LOOKS_FOR = ['paper', 'letter', 'report'];
+/** A look's own heading font: one file for each script and width, embedded like a figure. */
+const HEADING_SCRIPTS = ['latin', 'arabic'];
+const MAX_HEADING_FONT_BYTES = 1024 * 1024;
+/** `d09GM` is how a woff2 file's first bytes (wOF2) start in base64. */
+const WOFF2_DATA_URI = /^data:font\/woff2;base64,d09GM[A-Za-z0-9+/]+={0,2}$/;
+const BLOCK_ROLES = ['subtitle', 'address', 'marks-table', 'question-part'];
 /** WHIT-1708: a form printed like its paper original, in serif with styled answers. */
 const FACES = ['sans', 'serif'];
 const ANSWER_STYLES = ['plain', 'italic'];
@@ -121,6 +130,10 @@ const ACCENT_USES = ['title', 'title-and-headings'];
 const HEX_COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 const RUNNING_SLOTS = ['start', 'center', 'end'];
+/** A question's note: after its choices and answer space (default), or under its text. */
+const NOTE_POSITIONS = ['end', 'afterText'];
+/** How a running band shares its width: in thirds (default), or by what each slot holds. */
+const SLOT_WIDTHS = ['equal', 'content'];
 const SLOT_KEYS = new Set(['text', 'subtext', 'image', 'badge', 'marks', 'qr']);
 /** FP.10: the client's marks at the footer's end side, at most 3, 8 mm tall. */
 const MAX_SLOT_MARKS = 3;
@@ -158,6 +171,8 @@ const MAX_FIELDS = 24;
 const MAX_FIELD_BOXES = 40;
 const MAX_LIST_ITEMS = 30;
 const MAX_CHOICES = 12;
+/** A question's choices are one unit, so two rows of pictures have to fit a page. */
+const MAX_CHOICE_IMAGE_MM = 100;
 const MAX_LETTERHEAD_LINES = 6;
 const MAX_ANSWER_LINES = 25;
 const LIST_TONES = new Set(['plain', 'outline', 'tint']);
@@ -367,10 +382,14 @@ function validateBlockLayout(block, i) {
     }
   }
 
-  for (const key of ['breakBefore', 'keepWithNext', 'keepTogether']) {
+  for (const key of ['breakBefore', 'keepWithNext', 'keepTogether', 'keepChain']) {
     if (block[key] !== undefined && typeof block[key] !== 'boolean') {
       return `"content[${i}].${key}" must be true or false`;
     }
+  }
+
+  if (block.lookRole !== undefined && !BLOCK_ROLES.includes(block.lookRole)) {
+    return `"content[${i}].lookRole" must be one of ${BLOCK_ROLES.join(', ')}`;
   }
 
   if (block.widthPercent !== undefined) {
@@ -442,6 +461,9 @@ function validateRunning(spec, name) {
     }
   }
   if (spec.layout === BAND_LAYOUT) return validateOfficialBand(spec, name, validateImage);
+  if (spec.slotWidths !== undefined && !SLOT_WIDTHS.includes(spec.slotWidths)) {
+    return `"${name}.slotWidths" must be one of ${SLOT_WIDTHS.join(', ')}`;
+  }
   for (const key of RUNNING_SLOTS) {
     const slot = spec[key];
     const at = `${name}.${key}`;
@@ -563,8 +585,13 @@ function validateFormBlock(block, i) {
     if (block.number !== undefined && !isString(block.number) && asFiniteNumber(block.number) === null) {
       return `"${at}.number" must be a string or a number`;
     }
-    if (!optionalString(block.marks) || !optionalString(block.note)) {
-      return `"${at}.marks" and "${at}.note" must be strings`;
+    if (!optionalString(block.marks) || !optionalString(block.marksLabel) || !optionalString(block.note)) {
+      return `"${at}.marks", "${at}.marksLabel" and "${at}.note" must be strings`;
+    }
+    // Where the note prints: after the choices and answer space (the default),
+    // or straight under the question's text, as a second-language line belongs.
+    if (block.notePosition !== undefined && !NOTE_POSITIONS.includes(block.notePosition)) {
+      return `"${at}.notePosition" must be one of ${NOTE_POSITIONS.join(', ')}`;
     }
     if (block.choices !== undefined) {
       const c = block.choices;
@@ -579,6 +606,8 @@ function validateFormBlock(block, i) {
         if (!isPlainObject(item) || !isString(item.text) || !optionalString(item.label)) {
           return `"${at}.choices.items" entries must be {label?, text} strings`;
         }
+        const picture = validateChoiceImage(item.image, `"${at}.choices.items[].image`);
+        if (picture) return picture;
       }
     }
     if (block.answer !== undefined) {
@@ -767,6 +796,12 @@ function validateFlowPayload(payload) {
         return '"page" must have a "preset" or numeric widthMm/heightMm';
       }
     }
+    if (page.firstTopMm !== undefined) {
+      const first = asFiniteNumber(page.firstTopMm);
+      if (first === null || first < 5 || first > 100) {
+        return '"page.firstTopMm" must be between 5 and 100';
+      }
+    }
     if (page.margin !== undefined && !isPlainObject(page.margin)) {
       return '"page.margin" must be an object of topMm/rightMm/bottomMm/leftMm';
     }
@@ -796,8 +831,14 @@ function validateFlowPayload(payload) {
         }
         continue;
       }
-      if (key === 'face' || key === 'answerStyle') {
-        const allowed = key === 'face' ? FACES : ANSWER_STYLES;
+      if (key === 'headingFonts') {
+        const err = validateHeadingFonts(value);
+        if (err) return err;
+        continue;
+      }
+      const named = { face: FACES, answerStyle: ANSWER_STYLES, look: LOOKS, lookFor: LOOKS_FOR };
+      if (Object.hasOwn(named, key)) {
+        const allowed = named[key];
         if (!allowed.includes(value)) {
           return `"theme.${key}" must be one of ${allowed.join(', ')}`;
         }
@@ -927,6 +968,12 @@ function resolvePage(page) {
   resolved.margin.right = Math.max(0, Math.min(resolved.margin.right, maxSide));
   resolved.margin.top = Math.max(0, Math.min(resolved.margin.top, maxVertical));
   resolved.margin.bottom = Math.max(0, Math.min(resolved.margin.bottom, maxVertical));
+
+  // WHIT-1827: a first page without a running head can start higher.
+  const first = asFiniteNumber(source.firstTopMm);
+  if (first !== null) {
+    resolved.firstTop = Math.min(first, maxVertical);
+  }
 
   return resolved;
 }
@@ -1059,7 +1106,7 @@ function normaliseFlowDocument(payload) {
 /** Only the known keys, only valid values: what reaches the stylesheet. */
 function normaliseTheme(theme) {
   const out = {};
-  for (const key of [...THEME_COLOURS, 'answerColor', 'fillColor']) {
+  for (const key of [...THEME_COLOURS, 'answerColor', 'fillColor', 'highlight']) {
     if (typeof theme[key] === 'string' && HEX_COLOUR.test(theme[key])) {
       out[key] = theme[key];
     }
@@ -1082,6 +1129,13 @@ function normaliseTheme(theme) {
   }
   if (theme.answerStyle === 'italic') {
     out.answerStyle = 'italic';
+  }
+  if (LOOKS.includes(theme.look)) {
+    out.look = theme.look;
+    out.lookFor = LOOKS_FOR.includes(theme.lookFor) ? theme.lookFor : 'report';
+    if (Array.isArray(theme.headingFonts)) {
+      out.headingFonts = theme.headingFonts.map(({ script, narrow, src }) => ({ script, narrow: narrow === true, src }));
+    }
   }
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -1132,10 +1186,70 @@ function normaliseRunning(spec) {
   }
   const from = asFiniteNumber(spec.fromPage);
   if (from !== null && Number.isInteger(from) && from > 1) out.fromPage = from;
+  if (spec.slotWidths === 'content') out.slotWidths = 'content';
   return out;
 }
 
+/** WHIT-1827: the caller's own heading font, in at most one file for each script and width. */
+function validateHeadingFonts(fonts) {
+  if (!Array.isArray(fonts) || fonts.length < 1 || fonts.length > 4) return '"theme.headingFonts" must list 1-4 fonts';
+  const seen = new Set();
+  for (const font of fonts) {
+    if (!isPlainObject(font) || !HEADING_SCRIPTS.includes(font.script)) {
+      return `"theme.headingFonts[].script" must be one of ${HEADING_SCRIPTS.join(', ')}`;
+    }
+    if (font.narrow !== undefined && typeof font.narrow !== 'boolean') return '"theme.headingFonts[].narrow" must be true or false';
+    if (!isString(font.src) || font.src.length > MAX_HEADING_FONT_BYTES || !WOFF2_DATA_URI.test(font.src)) {
+      return `"theme.headingFonts[].src" must be a data:font/woff2;base64 URI of at most ${MAX_HEADING_FONT_BYTES} bytes`;
+    }
+    const slot = `${font.script}${font.narrow === true ? ' narrow' : ''}`;
+    if (seen.has(slot)) return `"theme.headingFonts" names two ${slot} fonts`;
+    seen.add(slot);
+  }
+  return null;
+}
+
+/** WHIT-1826: a picture inside a choice, embedded and bounded as a figure is. */
+function validateChoiceImage(image, at) {
+  if (image === undefined) return null;
+  if (!isPlainObject(image) || !isString(image.src) || !FIGURE_DATA_URI.test(image.src)) {
+    return `${at}.src" must be a data:image/png, jpeg, gif, webp or svg+xml URI`;
+  }
+  if (image.src.length > MAX_FIGURE_BYTES) return `${at}.src" exceeds ${MAX_FIGURE_BYTES} bytes`;
+  const height = asFiniteNumber(image.heightMm);
+  if (height === null || height < 5 || height > MAX_CHOICE_IMAGE_MM) {
+    return `${at}.heightMm" must be between 5 and ${MAX_CHOICE_IMAGE_MM}`;
+  }
+  return optionalString(image.alt) ? null : `${at}.alt" must be a string`;
+}
+
+/**
+ * The words a payload may use, for the render contract's check (WHIT-1720,
+ * test/contract-vocabulary.test.js): a word added here is a payload an older
+ * renderer would refuse, so it raises the contract.
+ */
+const VOCABULARY = {
+  blockTypes: [...BLOCK_TYPES],
+  themeKeys: THEME_KEYS,
+  faces: FACES,
+  answerStyles: ANSWER_STYLES,
+  looks: LOOKS,
+  looksFor: LOOKS_FOR,
+  headingScripts: HEADING_SCRIPTS,
+  lookRoles: BLOCK_ROLES,
+  titleFaces: TITLE_FACES,
+  accentUses: ACCENT_USES,
+  slotKeys: [...SLOT_KEYS],
+  bandLayouts: [BAND_LAYOUT],
+  frontMatterKinds: [...FRONT_MATTER_KINDS],
+  barcodeSymbologies: Object.keys(BARCODE_SYMBOLOGIES),
+  pagePresets: Object.keys(PAGE_PRESETS),
+  notePositions: NOTE_POSITIONS,
+  slotWidths: SLOT_WIDTHS,
+};
+
 module.exports = {
+  VOCABULARY,
   BARCODE_SYMBOLOGIES,
   validateFlowPayload,
   validateBlocks,

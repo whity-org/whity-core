@@ -10,6 +10,7 @@
  * `web/lib/roles-adapter.ts`); this file only defines the shapes.
  */
 
+import type { ReactNode } from 'react';
 import type { RecordSectionVerdicts } from '../record/types';
 
 export interface Permission {
@@ -50,6 +51,12 @@ export interface Role {
    * tenant's role" to the operator about to change it for the whole install.
    */
   global: boolean;
+  /** People who hold only private roles are left out of the lists connected AI apps read. */
+  private?: boolean;
+  /** A plugin keeps the role private; it can't be turned off here. */
+  privateLocked?: boolean;
+  /** On one role: false while it, or a role it builds on, opens visit records (WHIT-1778). */
+  mayBePrivate?: boolean;
 }
 
 export interface RoleWithPermissions extends Role {
@@ -173,7 +180,7 @@ export interface RoleInput {
  * either gets created with a name, a description and a permission set, or it is
  * not created.
  */
-export type RoleUpdateInput = Partial<RoleInput>;
+export type RoleUpdateInput = Partial<RoleInput> & { private?: boolean };
 
 /**
  * One tenant a system operator may create a role for (#888).
@@ -309,15 +316,17 @@ export interface RolesAdapter {
    */
   createRole(input: RoleCreateInput): Promise<void>;
   /**
-   * PATCH /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222).
+   * PATCH /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222), a 409
+   * `private_role` to 'private-role' (a private role can't open visit records), and a
+   * refusal to take away the last person who handles reports to 'last-report-handler'.
    *
    * Takes a PARTIAL body since #910 — see {@link RoleUpdateInput}. A 403 still
    * throws, and should: it means the caller sent a region they may not write,
    * which is a client bug the page should surface rather than absorb.
    */
-  updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable'>;
-  /** DELETE /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222). */
-  deleteRole(id: number): Promise<'ok' | 'not-manageable'>;
+  updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable' | 'private-role' | 'last-report-handler'>;
+  /** DELETE /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222), 'last-report-handler' as for an update. */
+  deleteRole(id: number): Promise<'ok' | 'not-manageable' | 'last-report-handler'>;
   /** GET /me/capabilities — the caller's effective permission slugs, for building `can`. */
   getCapabilities(): Promise<string[]>;
 }
@@ -382,6 +391,17 @@ export interface RolesScreenProps {
   className?: string;
 }
 
+/** What the host's own part of the Access tab is told. */
+export interface RoleAccessPanelProps {
+  roleId: number;
+  /** The names of the permissions the role has, as last saved. */
+  permissions: readonly string[];
+  /** The host gave the role this permission itself; the page shows its tick. */
+  onGiven: (permission: string) => void;
+  /** The host put people in the role; the page reads who holds it again. */
+  onPeopleAdded: () => void;
+}
+
 export interface RoleRecordScreenProps {
   /** Injected data-source adapter (server api-client on web, remote transport on desktop). */
   adapter: RolesAdapter;
@@ -408,5 +428,12 @@ export interface RoleRecordScreenProps {
   onNotify?: (message: string, type: 'success' | 'error') => void;
   /** Navigate back to the roles list (host-supplied, same seam as `onOpenRecord`). */
   onBack: () => void;
+  /**
+   * The host's own part of the Access tab, under the permissions, for what is
+   * not a plain tick (WHIT-1778). Left out: nothing there.
+   */
+  accessPanel?: (props: RoleAccessPanelProps) => ReactNode;
+  /** Start on the Access tab: the person comes back to what they began there. */
+  startOnAccess?: boolean;
   className?: string;
 }

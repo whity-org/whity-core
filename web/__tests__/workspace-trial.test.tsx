@@ -44,6 +44,7 @@ jest.mock('@whity/features/datetime', () => ({
 }));
 
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   // `{product}` is a global placeholder (PI.1); with no installation name it reads Whity.
   useTranslation: () => (_key: string, fallback: string, params?: Record<string, string | number>) => {
     const vars: Record<string, string | number> = { product: 'Whity', ...params };

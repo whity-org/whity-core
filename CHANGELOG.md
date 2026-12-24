@@ -6,6 +6,450 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.41] - 2026-12-24
+
+### Added
+
+- **My workspaces: every workspace you own, work in or use as a customer, on
+  one page.** Open Manage workspaces from the workspace switcher, your account
+  menu or Ctrl+K to switch, rename a workspace, change its handle, add a
+  co-owner, hand it over or invite people, without going into it first. The menu
+  item appears only when it is useful to you (WHIT-1365).
+- **Invitations wait for you in the app.** An invitation sent to an address you
+  have confirmed now shows on top of My workspaces with Accept and Decline, so a
+  lost email no longer keeps you out. The workspace sees when you decline
+  (WHIT-1365).
+- **Leave a workspace yourself, without asking an admin.** Leave is on the
+  workspace's page in My workspaces and in the menu of its row, for staff,
+  owners and customers. It first says what you still hold there: conversations
+  become unassigned, upcoming bookings are never cancelled, and the admins are
+  told what needs someone else. What you made stays, under your name. The last
+  owner hands the workspace over first (WHIT-1366).
+- **Download everything in a workspace you own.** The workspace's page in My
+  workspaces makes a ZIP of its records, files and issued documents, with a
+  README in English and Arabic that says what is there and what is left out. It
+  is made in the background, only owners can take it, and it is there for 7
+  days, so your data is yours to keep. The other owners are told, and it is in
+  the audit log (WHIT-1367).
+- **Plugins can add their part to that copy.** `Contribute\WorkspaceExportPart`
+  (SDK 1.244) writes a plugin's records and files into it; without it, the copy
+  names the plugin as missing instead of leaving it out silently (WHIT-1367).
+- **The operator's Workspaces page says why a deletion is waiting, and since when.** In plain words, with the table or file beneath for whoever fixes it. A plugin's table that nobody has described is found as soon as a workspace closes, so there are 14 days to see to it.
+- **Owners delete a workspace, and can change their mind for 14 days.** From My workspaces an owner sees what goes, names the workspace and confirms it's them; it then closes, and any owner can keep it with everything in it. It is off until the operator turns it on under Settings, so nothing changes on any site by itself. The operator can also say after how many days backups are gone, so owners know before they delete.
+- **An operator's "Delete" on a workspace closes it for 14 days too.** It used to delete at once and leave files and plugin data behind; asked again while it is closing, everything goes within the hour.
+- **A restored backup can't delete a workspace its owner had kept.** Keeping a workspace is noted outside the database, and a request whose date is long past waits for the operator.
+- **Goals, with progress against the time gone.** Write down what the
+  company, a branch or team, or a person wants to reach, and by when.
+  Progress comes from a KPI, from the goals below it, or is typed at each
+  check-in, and is set against the time gone with a verdict in words: just
+  started, on track, behind, reached or missed. Someone who may not see a
+  KPI's number still sees whether its goal is on track. Owners are reminded
+  to check in every week or month, a change to a date or a target is kept
+  with who made it, and a closed goal keeps its numbers. Goals has an
+  overview, a list and a page for each goal, and Home shows your own goals.
+  Agents can read goals but can't change them (WHIT-1512).
+- **Closing or deleting a Whity ID now reaches every workspace.** Whity ID sends this server a signed notice when a person closes, reopens or deletes their account. Closing signs them out here at once. Deleting, 30 days later, turns their profile into "Deleted person": their email addresses, phone and the address each workspace reached them at are removed, their memberships and what they did stay, and a new Whity ID with the same address starts as a new person. A workspace whose only owner is deleted passes to its longest-serving admin, who is told; with no admin it waits for the operator. Plugins hear about it through `identity.account_closed` and `identity.account_deleted` (SDK 1.233), and Whity Pay stops that person's own plans renewing. Set `APP_URL` and the Whity ID issuer as for workspace sign-in; nothing else to configure (migration 454) (WHIT-1635).
+- **One print service can serve several Whity apps.** Apps on different releases
+  can share a renderer, as long as it still prints what each app expects, so a
+  server no longer needs one renderer for every app. Each app has its own
+  secret and its own share of the renderer, and one app's secret can be changed
+  or removed without touching the others (WHIT-1720).
+- **You can try a renderer before you switch to it.** `render:check --url=...`
+  asks whether an app would accept another renderer, and `--print` prints a real
+  test page there. Both answer with an exit code, so a deploy script can stop
+  before printing breaks (WHIT-1720).
+- **A product can wear its own brand: skins.** One folder a plugin ships brings the exact brand colour, own fonts, logos, component shapes, a menu at the side or on top, sign-in with artwork, menus and words. Name it as `skin` in `product.json`, or choose it in the settings; a workspace can choose another for its own look. Nothing changes until one is chosen. Sign-up, forgotten password and error pages still show Whity's own layout.
+- **SDK 1.238 adds skin tools.** `defineSkin` and the PHP `Skin` builder write the same file, a check says what to fix and how, `plugin.json` can list skins, and `useWhitySkin()` and `$ctx->skin()` give plugin screens and emails the live colours.
+- **A product can set its name, theme, home page and hidden menu items in one
+  file.** Put `product.json` in the app image and its values become the
+  installation's defaults. Nothing is written to the database, so an
+  administrator's own changes always win and stay through updates
+  (WHIT-1723).
+- **`whity new` and `whity dev` take a developer from an empty folder to their
+  own product on a real Whity.** The first makes a repository with a plugin, a
+  screen, a theme and tests; the second runs it with sample data and shows what
+  you save within seconds, without a checkout of Whity (WHIT-1724).
+- **`whity check` says whether a product fits a Whity release, before a customer
+  finds out.** It builds the product's app and web images, loads the plugin and
+  names what the release would refuse or leave out. Two ready GitHub workflows
+  push the images and open a pull request for each new Whity release (WHIT-1725).
+- **Twelve more themes to choose from.** Balm, Chalkboard, Counsel, Citrus,
+  Workshop, Arena, Town Hall, Poster, Grove, Majlis, Velvet and Beacon join the
+  five you had, so a clinic, a school, a law office or a café can start from a
+  look made for it. Each has a light and a dark look, and Beacon has the highest
+  contrast and large text. They are free, in every workspace (WHIT-1726).
+- **The theme list is easier to choose from.** You can narrow it to calm, warm,
+  bold, formal or easy to read, and each preview now shows the menu too, which
+  is what sets many themes apart (WHIT-1726).
+- **Plugins can see which AI app is calling.** When a connected AI app asks a plugin for something, the plugin can now tell the person which app asked, instead of guessing from the list of connected apps. Developers: `Mcp\CallingApp` (SDK 1.239).
+- **Private roles.** An administrator can keep the people who hold a role private, for example the learners of a school. Connected AI apps then get lists, searches and pickers of people without them. People in Whity see everybody as before, headcounts stay the same, and API keys are not affected. Turn it on under Roles, on the role's page. Developers: `'private' => true` on a role a plugin makes (SDK 1.241).
+- **A design for chats with private people.** Design section 51 says how people
+  whose role is private can write to the staff who look after them, in
+  one-to-one chats and in groups, without seeing team chat. Nothing is built
+  yet (WHIT-1737).
+- **`whity skin` makes and checks a product's brand without starting Whity.** Start from a colour or a logo, preview it in light, dark, Arabic and on a phone, and see what is wrong and how to fix it. It also lists the screens that write their own colours, which a skin can't change.
+- **A new product starts with a skin.** `whity new` writes one where the release has skins, `whity dev` says what is wrong with it, and `whity check` names menu entries and texts the release doesn't have.
+- **A guide to branding a product.** It has three sample brands and the steps for a product that already has many screens. SDK 1.242 adds the list of Whity's menu ids.
+- **A skin covers every page a person meets before the app.** Sign-up, a forgotten or new password, confirming an email, an invitation, recovery, welcome, and the not-found and error pages show the product's brand, not only sign-in. A picture behind the form turns with it in Arabic and shows whole on a phone.
+- **Choose a skin in Settings › Branding.** An administrator chooses one for the installation, and a workspace can choose its own. The choice appears only where a plugin ships a skin.
+- **The phone's bottom menu uses the skin's names.** Home, Inbox and Chat have the same names there as in the menu.
+- **Plugins can say who is on a list, for private chats.** The first part of
+  chats with private people (design section 51): SDK 1.243 lets a plugin supply
+  lists such as a class with its coaches and learners. Core keeps its own copy
+  and has the one rule for who may write to whom. Nothing shows yet, and nothing
+  is copied where no plugin supplies a list (WHIT-1741).
+- **Groups for a list, where only its managers write to begin with.** Step 3 of
+  chats with private people (design section 51): the staff who manage a list a
+  plugin supplies can make a group of it, let everyone write or pause them, and
+  see how many have read a message. Private people see no list of names. Off
+  until an administrator turns it on, with limits the workspace sets, and with
+  no screens yet. AI apps can't read or write here (WHIT-1742).
+- **One to one between a private person and their staff.** Step 4 of chats with
+  private people (design section 51): somebody on a list a plugin supplies can
+  write to its staff and answer an announcement privately, while a list joins
+  the two. Staff can turn private messages to them off, with a sentence of their
+  own, and say when they usually answer. A workspace can turn them off for all.
+  Off with the rest until an administrator turns private chats on, with no
+  screens yet. AI apps can't read or write here (WHIT-1743).
+- **Files, reports and stopping in chats with private people.** Step 5 of
+  design section 51: files, editing and taking a message back; managers can
+  remove a message and stop somebody writing in their group; staff can close a
+  one to one chat. Anybody can report a message, and the report keeps a copy
+  of it and the five before it until it is decided. What a message said before
+  it was changed or taken back is kept apart for 30 days, for a report alone.
+  The new permission `chat:moderate` handles reports and opens nothing else of
+  a chat; two of the staff must hold it before private chats are turned on,
+  and the owners hear of a report nobody can handle. Private people write and
+  send files at a measured speed. No screens yet, and off with the rest until
+  an administrator turns private chats on (WHIT-1744).
+- **Always somebody to handle a report.** Whoever reports a message in a chat
+  with private people is told, before sending, when nobody else in the
+  workspace could read it, with a contact outside the workspace if one is set.
+  With fewer than two people to handle reports, Settings and the Inbox say so,
+  and the last one can't lose the permission while private chats are on
+  (WHIT-1744).
+- **A plugin's own words for private chats.** SDK 1.247 lets a plugin with
+  lists name the two headings, "Private chats" and "People you can write to",
+  in English and Arabic. Whity's own words show without them (WHIT-1745).
+- **Screens for chats with private people.** Step 6 of design section 51. A
+  private person has one place for their groups and the staff they can
+  write to: the Messages tab of a customer area, or Chat in the menu for a
+  member with a private role. Staff get a section of their own under the
+  team's chats, with every row marked and a line above the box that says who
+  reads it. Group settings, pausing, reporting, and saying when you usually
+  answer are there too, on phones and in Arabic. Reported messages have
+  a screen of their own, reached from the Inbox, and Settings gains Private
+  chats, with the switch and the limits. Nothing shows until a plugin
+  supplies a list and an administrator turns private chats on (WHIT-1745).
+- **Notifications for private chats.** People are told of announcements and private messages on their devices, what others write in a group waits for one summary at 18:00, and somebody without a device gets one email a day about announcements they haven't read. Each person can choose every message or nothing for each chat. A notification never shows what was written or a private person's name.
+- **Old private chats are deleted.** When a list ends, its chats become read-only after 14 days and are deleted 12 months later with their files. People see the day, the audit log has the numbers a week before, and a chat with an open report stays until it is decided, and then has a week again. Settings says how many chats a shorter time would delete. Administrators can change both periods in Settings. The file with your own data now has what you wrote in private chats.
+- **Invite the people on a list for private chats.** Where a workspace allows
+  it, a manager with the new permission `chat:invite-list` can email the
+  people on their list who have no account. Nobody types an address: the
+  plugin names the people. Whoever accepts becomes a customer, never a member
+  of staff, and only with the address the email went to. A link works for 14
+  days, and nobody gets more than one email in 7 days or three in all. Sending
+  has limits for each manager, workspace and installation, so sign-in email
+  never waits behind invitations, and an administrator can stop what waits.
+  Off until an administrator turns it on (SDK 1.246, WHIT-1749).
+- **The offline page and the first steps wear the skin.** A branded product shows its own name or logo, colours and font there too, so no page before the app looks like Whity. The installed app also uses the brand's Arabic name.
+- **A plugin's roles have a name in every language.** People saw words such as "Course coordinator" in English on an Arabic page, made from the role's code. A plugin now gives each role its name per language, and a workspace can write its own on the Translations page.
+- **Whity tells you when a setting needs changing.** The admin Stats page and the
+  new `whity-cli doctor` command say when people's sign-ins are all recorded
+  under one private address, and exactly what to set (WHIT-1760).
+- **`WHITY_TRUSTED_PROXIES` takes host names.** Name the container, such as
+  `web`, instead of keeping a fixed address for it (WHIT-1760).
+- **New installations collect the errors people meet, and any error reference can be looked up.** A reference shown to a person used to lead nowhere when collecting was off, and only the latest one of a repeating error could be found. Existing installations see a notice with one button to turn it on.
+- **Form owners can have people reminded about a form they started and did not send.** Long forms are left half done and forgotten. The reminder says where the person stopped and opens it there, after 2 days and once more after 7, and a link in the mail stops it. It is off for every form until its owner turns it on, and owners now see how many people stopped at which step.
+- **Errors in people's browsers reach the operator's error list.** A page could break for somebody without anyone knowing. The list now shows the kind of error, where it happened and on which page. It never holds what the person typed or the address they were at, and it sends no email.
+- **An AI app can ask for a whole list at once, and you approve it once.** Up to 50 of the same change wait as one card in Approvals. Untick what you don't want and approve the rest: each one runs, and can be undone, on its own. Before, an app asked for them one by one.
+- **An approval holds for what you saw.** If a record changed after a plugin's card was made, it is not touched and you are told. Approve waits until you have opened every change, unless it can be undone. The card is titled in your language, and a plugin can show you something the app never gets back.
+- **A skin can have an Arabic and an English logo.** Arabic readers see the Arabic wordmark and everybody else the other one, on every page, in dark mode too. The same goes for the square logo, the sign-in picture and the picture on empty lists and error pages, and Arabic emails show the brand's Arabic name. A skin with one logo looks as before, and a logo a workspace uploaded still comes first. `whity skin check` says when a logo is one file for both alphabets.
+- **A brand's own app icon, sign-in logo, loader and drawings.** An installed app and the browser tab show the brand's icon on its own background, sign-in and error pages its full logo, and loading, errors and Home its own pictures. Before, the mark stood on white and the rest was Whity's.
+- **Large Arabic titles are no longer cut at the bottom.** With a skin that asks for large headings, the dots and tails of a page title were hidden, in Arabic and on long titles.
+- **On a phone the product's logo is on every page.** It stands in the top bar, before the workspace switcher, and More starts with the whole of it. More no longer repeats the switcher.
+- **The Accountant role reads in Arabic.** Whity makes that role with the books, but showed its English name to everybody.
+- **A skin can say more about a brand.** Its own near-black, bold headings from its own font, figures in its text face, a flat button, and a menu whose open page stands on the card colour. Before, two brands with different kits could still look like the same app in another colour.
+- **Let a role read visit records.** The notes, forms and files of a booking are
+  open only to the person who treats the customer, and until now no
+  administrator could open them to a role. An administrator can do it now on the
+  role's page, under Access, without being able to read the records themselves.
+  Whity says what it opens, asks them to confirm it's them, and writes it in the
+  audit log. A private role can never have it, and an update never gives it to
+  anybody (WHIT-1778).
+- **Choose who reads visit records.** On the page of a role that opens visit
+  records, an administrator can add people who work here, or invite somebody by
+  email. Whity says what they will be able to read, asks the administrator to
+  confirm it's them for exactly those people, and writes who was added in the
+  audit log. They can take the role away again, and an invitation stops working
+  once the inviter could not send it any more (WHIT-1780).
+- **A plugin can ask before you attach a file to a private chat.** If the file is one it made and the others shouldn't have yet, its question shows under the file. You remove it or attach it anyway; nothing is ever refused. (SDK 1.250, WHIT-1794)
+- **One queue for whatever wants the moment after sign-in.** A splash, a guided
+  set-up and a tour can no longer stack on top of each other: at most one short
+  question opens, then at most one of the others, once for each sign-in and only
+  on the home page. Nothing uses it yet, and somebody who opens a link is never
+  interrupted (WHIT-1798).
+- **Easy mode, for people who want large text and few buttons.** Turn it on in
+  My settings, Language and display. The menu gives way to Home, All of Whity, a
+  Light and Dark switch and Leave easy mode, and every page gets larger text and
+  buttons. It follows you to every device and workspace, and it is off until you
+  choose it (WHIT-1800).
+- **Splash screens after sign-in: the data and the API.** An admin with the new
+  permission "Make splash screens" can write one, publish it for all staff or
+  some roles, end it, copy it and read its totals; the operator can make one for
+  every workspace. The screen itself and its editor come next. Nothing is shown
+  until somebody publishes one (WHIT-1802).
+- **A splash screen can open after sign-in.** A picture, a few words and one
+  button, once people are in and on their home page: "Dismiss" ends it for good
+  on every device, "Show me later" brings it back at the next sign-in. It never
+  covers a followed link and never holds anybody up. Nothing opens until an admin
+  publishes one (WHIT-1803).
+- **Admins make splash screens in Settings.** Words in English and Arabic, a
+  picture, one button, who sees it and for which days, with the card beside them
+  as people will see it on a computer or a phone, light or dark. Publish, end,
+  copy, and read how many people saw it, opened it, dismissed it or put it off;
+  never who (WHIT-1804).
+- **The operator's splash screens come in four kinds.** The operator picks one
+  for each: a required notice, what's new, tips and training, or offers and
+  marketing. A workspace on a paid plan turns each kind off or on; on a free plan
+  they all show. Required notices always show, on every plan, with "I've read it"
+  in place of Dismiss, and the reason is kept in the audit log (WHIT-1804).
+- **Plugins fit in after sign-in.** A plugin's own question or tour waits its
+  turn, so it never opens on top of a splash screen, and a plugin can bring
+  ready-made splash screens to start from. Nobody sees one until a person
+  publishes it (SDK 1.254, WHIT-1805).
+- **Easy mode has its own Home, and a simple way to answer a request.** Home
+  shows the one thing that is next for you, with one button, and up to four large
+  actions you may do. A request opens as one question with Yes and No. What an
+  agent did can be undone from the next page; an answer that is final says so
+  before you give it. The full Inbox and Approvals are one press away (WHIT-1806).
+- **Easy mode can reply to messages and handle today’s bookings.** Chat shows who
+  wrote to you, then one conversation with one large box. The Calendar shows the
+  day as a list; a booking has They came, They didn’t come, Call and Cancel, and
+  cancelling asks first because it can’t be undone (WHIT-1807).
+- **A request in easy mode shows its amount and main facts.** People see what they
+  agree to without opening the whole document, and never more than the document
+  itself prints (WHIT-1807).
+- **A plan can say who may replace a product's own logo and name.** With `brand.replace_product` off, a product's logo, name and icon stay in the menu, at sign-in, in emails and in the browser tab, and the workspace's own logo is for its papers; Settings › Branding says so. A company that sells its own product on Whity can now charge for white-labeling. It is on by default, so nothing changes for anyone else; `plan` in `product.json` turns it, or any plan feature or limit, off or on for workspaces without a plan.
+- **A workspace can start its people in easy mode and ask them after sign-in.**
+  Settings, General has what people start with (Full, Easy, or Easy for some
+  roles) and whether they are asked. The question offers Easy or Full until the
+  person ticks "Don't ask me again". Both are off at first, so an update changes
+  nothing for anybody (WHIT-1812).
+- **A brand can choose its icons, heavier type and the shape of numbers and steps.** Icons can be thin, bold or two-tone, stand on a tile or in a circle, or be the brand's own. A page's title can carry a highlighter, and buttons, tabs, badges and headline numbers have new shapes. Tables, forms and long text stay quiet. Before, a product with its own colours still looked like Whity.
+- **A dark menu shows the logo made for dark ground.** With a skin that keeps the menu dark beside light pages, the light logo showed and could hardly be seen.
+- **An operator can compare two looks.** Staff are shared out evenly between two skins and keep theirs everywhere; each person can try the other one and go back. The operator stops it at once, or makes one look the normal one. After two weeks each person gets one short question. Settings › Compare looks says who takes part before the start, and then shows totals only: what people kept, their answers, the time a job takes and errors. Groups under five people stay hidden, and it says so when there are too few people to tell. Off until one is started.
+- **Plugins can be part of easy mode (SDK 1.252).** A plugin can add big buttons to easy mode's Home, say what is next for a person, and bring easy versions of its own screens, so people who use easy mode find their apps there too. A product with an easy mode of its own can say so, and nobody meets two. Plugins can also change light and dark without a reload.
+- **Easy mode says when a page has no easy version.** One line above the page says it is the full page and that Home leads back to the large buttons.
+- **A question in several parts stays on one page in print.** A document sent to Whity Render can mark a run of blocks with `keepChain`, such as a reading text, its question, a table and the choices. The whole run goes to the next page when it doesn't fit; `keepWithNext` could tie only two blocks. A question's choices can also be pictures, side by side in up to four columns. The render contract is now 2, and documents that use neither print as before (WHIT-1826).
+- **Printed documents can take a complete look by name.** A document sent to Whity Render can set `theme.look` to `framed` or `poster`, with one highlight colour, for papers, letters and reports in Arabic and English. Both read well without colour. A caller can send its own heading font, which may be heavier than Whity's 600; without one nothing is. The first page can start higher when it has no running head. The render contract is now 3, and documents without a look print as before (WHIT-1827).
+- **An upgrade is rehearsed on a real installation before each release.** The
+  last release starts with sample data, moves to the new version and back, and
+  its pages are opened in a browser at every step, so an update that signs people
+  out, loses a record or breaks a page is found before it reaches you (WHIT-1838).
+- **The `whity` command on npm has everything the guides use.** `whity new`,
+  `dev`, `check` and `skin` come with this release, and the packed file is now
+  installed in an empty folder and tried on Node 22.18 and 24 before it can be
+  published (WHIT-1846).
+- **A question's note can print right under it, and a long running-footer text can print whole.** Two opt-in options for flowing PDFs. On a question block, `notePosition: "afterText"` prints its note, such as the question in a second language, under the question text instead of after the choices. On a header or footer, `slotWidths: "content"` lets each slot take the room its text needs, so a long code is no longer cut with "…" when the other slots are short. Without them, PDFs print exactly as before (WHIT-1721).
+
+### Changed
+
+- **Deleting a workspace as the operator asks "Confirm it's you".** It works on the Tenants page of the System workspace only, and is no longer offered to connected apps or agents, so a workspace can't be deleted by mistake or by a program.
+- **`whity-cli tenant delete` no longer deletes.** The command line can't confirm who you are, so it points to the Tenants page and ends with an error. If a script of yours uses it, change that script.
+- **Private answers are not kept.** An answer sent with `Cache-Control: no-store` is no longer stored for a retry with an idempotency key, on an approved proposal or for undo. A retry is told that the answer was already handed over. Developers: `Http\PrivateAnswer` (SDK 1.240).
+- **AI apps read "A private person" on records too.** Where a document, a form's answers, a customer conversation or the audit log names somebody who holds only private roles, such as a learner of a school, a connected AI app no longer gets the name or the address. People in Whity, printed documents and signatures keep the name.
+- **Private people are not part of team chat.** People who hold only private roles, such as the learners of a school, no longer appear in the people search in Chat, and Chat is not open to them. A chat they were in before stays with the other people in it. An old one-to-one chat keeps its name and messages, and takes no new ones.
+- **An invitation link says why it doesn't work.** Used, expired, replaced by a
+  newer one, withdrawn, or not a link we know: each has its own sentence and,
+  in the API, its own `details.code`. Too many tries, a full workspace and a
+  server that doesn't answer no longer look like an expired link. A customer's
+  invitation that can't be used is refused before an account is made
+  (WHIT-1749).
+- **Private people see less of how the workspace is run.** For people who hold only private roles, such as the learners of a school, the owners list, handing over while away, the workspace's agents, the plan and adding time off to the calendar are closed. Their pages work as before.
+- **A long step of a form says how many questions are left, that it can be finished another day, and when it was last saved.** People stopped at long lists of attachments because nothing told them their answers were kept. A form opened from an email while signed out now also comes back to that form after signing in.
+- **The audit log says how each call by a connected AI app ended.** Every call now records whether it worked, was refused, is waiting for approval or failed, with its status and how long it took. A failed call used to look the same as one that worked.
+- **Account recovery follows access.** An administrator can approve a two-step
+  reset or a waiting password reset only for somebody who has no access the
+  administrator doesn't have, the same rule as changing somebody's account. The
+  screen says who can help instead, and the platform workspace always can. The
+  person now always gets an email when it happens, with what to do if they
+  didn't ask for it, in their own language (WHIT-1781).
+- **Staff invitations in the reader's language.** The invitation email for staff is written in the reader's language: the one they chose here, else the workspace's. In Arabic, the last screens that called an AI agent "وكيل" now say "مساعد" (WHIT-1786).
+- **Switching workspace is quick, on a phone too.** The switcher now shows each
+  workspace's own logo with its name and your role, and lists the ones you used
+  last first. On a phone it sits at the top of every page, two taps from another
+  workspace; before, it was inside More. The arrow keys, Home and End work in
+  the list, and the search finds a workspace by its name in the other language
+  or its @handle (WHIT-1801).
+- **A switch never lands on a dead page.** You stay on the page you were on; if
+  the other workspace doesn't have it, its home opens and a line says why
+  (WHIT-1801).
+- **Searching on a phone is tidier.** A list's own button beside the search field
+  has a word on it, such as Invite, so there is one filled "+" on the screen. When
+  nothing matches it is said once, with Clear and Search everywhere. Commands no
+  longer show the choice between this page and everywhere, and the field says
+  "Search here" where the page's name has no room (WHIT-1813).
+- **One search field on every page, and on a phone it is near the thumb.** A page
+  with a list no longer has a second field: the one field searches that page
+  first and says so, with a switch to search everywhere. "/" always opens the
+  commands. What you type goes along to the next page, and each page keeps its
+  own text for the visit; a line above the list says what it is filtered by. On a
+  phone the field is at the bottom, and the top bar holds the logo (WHIT-1813).
+- **Tabs no longer scroll sideways.** When a page has more tabs than fit, the
+  rest are in a "More" menu at the end of the row, with their counts, so none
+  is hidden behind a scrollbar. The tab you are on always stays in the row
+  (WHIT-1815).
+- **The Inbox is one list.** Everything waiting for you is in one place, urgent
+  first and then newest, whichever part of Whity it came from, agents' requests
+  included. Each row says what to do in one word: Decide, Reply, Read, Fix or
+  Open. There is one row of tabs (To do, Mentions, Updates, Done) and one
+  filter, All types. The number in the menu, on the tab and in the filter is
+  the same number. An agent's change that stays inside the workspace and can be
+  undone is approved right in the list, and a decline has an Undo.
+  Home's Waiting for you follows the same order (WHIT-1816).
+- **Paid workspaces no longer count towards the limit of workspaces one person may own.** Only free and trial ones count, with those whose payment stopped or that are being deleted, so paying customers can open more. The message at the limit says how many you have and that paid ones don't count. The plan a further workspace starts on is unchanged (WHIT-1817).
+- **Money's reports have one row of controls.** The second row of tabs is gone:
+  the report's name is the button that changes it, the trial balance included,
+  and beside it stand the dates, the comparison and the branch. PDF, Excel and
+  the accountant's files are in one Save menu, so the figures start higher on
+  the page. A link or a reload opens the same report (WHIT-1822).
+- **Sales orders have one filter in place of a second row of tabs.** It stands
+  beside Sales' own tabs. The state you choose shows as a chip with a cross,
+  and stays in the address, so a link or a reload opens the same list
+  (WHIT-1823).
+- **Approvals has one row of controls.** The choice between One at a time and
+  List stands at the end of the tabs, and only on Waiting, the one place it
+  changes anything. The requests start higher on the page (WHIT-1824).
+- **Codes such as post_api_contacts no longer show under what agents asked and
+  did.** They mean nothing to most people; they still show for somebody who
+  turned on Show technical details (WHIT-1824).
+- Every connection for AI apps now says which workspace it works in, by number and name. An app can also say which workspace a request is for, and the request is refused when the connection works in another one.
+- **What waits for you has one order everywhere.** The command search and easy
+  mode now show urgent first, then newest, like the Inbox and Home. They used to
+  start with the oldest, so the first thing differed from page to page
+  (WHIT-1841).
+- **Lists on a phone are short cards.** The state stands beside the name or
+  number, and who it is with beside the amount, so more fits on the screen. A
+  line that says nothing (empty, or 0% or 100% done) is left out. In sales, money,
+  buying, catalogue, services, contacts and the document library (WHIT-1843).
+- **"Quiet for 12 days" can be read in dark mode.** On deals it was dark text on a
+  dark card (WHIT-1843).
+- **On a phone there are no more strips to swipe.** Deals and task boards name
+  the open stage or column on one button, with its count, and open the others from
+  it. Chat's kinds that don't fit go into "More", collections are in the document
+  library's Folder list, and Settings on a narrow tablet opens as the phone's menu
+  page (WHIT-1845).
+- **Web routes added:** `/admin/settings/looks`, `/admin/settings/private-chats`, `/admin/settings/splash-screens`, `/admin/settings/splash-screens/:id`, `/goals/:id`, `/goals/kpis`, `/goals/list`, `/private-chats`, `/private-chats/reports`, `/stop-reminders/:token`, `/workspaces`, `/workspaces/:id`.
+  The full list is at `/web-build/routes.json` (#2386).
+
+### Fixed
+
+- **A file that can't be deleted no longer holds up the rest of a deleted workspace.** Everything else goes, the file is tried again every hour, and the operator's activity log says that it is the file storage. Until now the whole deletion stopped there with an error that didn't say why.
+- **Home and Approvals say what each agent request is about.** Under its title a
+  request now names its record, such as "INV-2026-0002 · $522.00 · Example
+  Bakery", as the Inbox does, so requests for different invoices no longer look
+  the same. In the Approvals list, a request that can't be shown there in full
+  is opened instead of ticked and approved with the others (WHIT-1641).
+- **Nobody approves a change Whity couldn't show.** When the preview of an
+  agent's request fails, Home, the Inbox, Approvals and easy mode now say
+  "Whity couldn't show what this changes" and offer Try again and Decline. There
+  is no Approve, and the server refuses one from any app, until the preview
+  shows. Before, the request showed bare ids and could still be approved
+  (WHIT-1641).
+- **Broken printing no longer looks healthy.** The status page said the renderer
+  was fine as long as it answered, even when the app refused to print with it.
+  It now shows down with the reason, and `GET /api/health` has a `printing` field
+  that a monitor can watch (WHIT-1720).
+- **A cancelled print stops working in the background.** The renderer used to
+  finish a print nobody was waiting for while already starting the next, so a
+  few cancelled exports could overload it (WHIT-1720).
+- **Styles used only by an installed plugin's screens are now built.** The style scan skipped plugin folders that git ignores, so those classes had no effect.
+- **Harbour, Bloom and Desert look a little different, for the better.** If you
+  already use one of them, dark mode now has quiet lines where some were nearly
+  white: a few of the theme's light colours stayed on at night. The same goes
+  for a theme you added yourself with tinted greys. Whity's own look is as it
+  was, and nobody is moved to another theme (WHIT-1726).
+- **Page titles use the theme's heading font.** The title of a page ignored it.
+  If you use Desert, Arabic page titles are now in Kufi, and a theme you added
+  yourself shows its heading font too (WHIT-1726).
+- **A theme with a dark menu is readable by day.** The logo, the group headings
+  and your name were dark on dark. They now follow the menu's colours, and your
+  dark logo is used there when you have one, or a white plate behind the logo
+  when you don't (WHIT-1726).
+- **Arabic is drawn in its own font on Windows.** On any computer with Arial,
+  Arabic text was shown in Arial instead of the font your theme names. It now
+  uses the right Arabic font everywhere in the web app (WHIT-1727).
+- **Connected apps keep to the areas a person chose.** The areas picked on the
+  sign-in server's consent screen now apply to every tool, resource and prompt.
+  An area this server doesn't know opens nothing, and a workspace agent gets the
+  narrower of the areas on the token and its own. An app connected to one
+  address (`/mcp/<split>`) also sees only that address's resources and prompts,
+  as it already did for tools (WHIT-1730).
+- **The status page reads right in Arabic.** It shows the brand's Arabic name with a skin, translates "External calendars", and says "Not checked yet" (لم يُفحص بعد) instead of "checked never".
+- **Chat on phones and in Arabic.** The message box no longer slips under the bar at the bottom of the screen, and the way back points the right way in Arabic. A customer's Home says when there are new messages. (WHIT-1745)
+- **A wrong sign-in code or password is sent once.** With an old session in the
+  browser, one mistyped code was sent twice and used two of the allowed tries.
+  The server now says when a refusal is about what was typed, and the app and
+  `@whity/api-client` don't send it again (WHIT-1759).
+- **Each visitor's own address is recorded again behind the web app.** Since
+  0.2.33 a standard installation recorded everybody under the web container's
+  address, so all visitors shared the limits on sign-in codes, passwords and
+  public forms. The production compose file now names the web app as trusted.
+  **If you wrote your own compose file, set `WHITY_TRUSTED_PROXIES` on the app**
+  to the service that sends it requests, such as `web` (WHIT-1760).
+- **Stored errors no longer hold what people typed, and old ones are deleted.** Call arguments, database values, phone numbers and network addresses are removed before an error is saved, and the number of days to keep errors is now applied every night.
+- **Coming from a form, a refused sign-in now offers a code by email.** Every refusal shows "Get a code by email instead", and after three it is the main button. Then you are back at the form. Before, the page only said that the email and password didn't match.
+- **In Arabic, an agent that works for you now says "نيابةً عنك".** It read "نيابةً عن أنت" on Approvals, on the page where you decide what an agent may do and in its activity, and "for" was still English on the home page.
+- **Posting to a unit's calendar.** An administrator can now give a role the permission to post to its own units' calendars (`calendar:unit_post`). Before, nobody held it, so nobody could give it. (WHIT-1777)
+- **The reader's own language, and room on a phone.** The email that invites
+  somebody on a plugin's list, and the page it opens, name the workspace in the
+  reader's language when it has a name in it. A workspace's customer pages open
+  in the browser's language on a first visit. "Connected products" in the Inbox
+  and "Built on Whity" on the customer pages are in Arabic. On a phone, the card
+  that offers notifications no longer pushes Chat below the screen; it waits for
+  another page (WHIT-1779).
+- An administrator who confirms it's them by signing in again can now approve a
+  two-step reset (WHIT-1781).
+- **An agent is مساعد in the last Arabic texts too:** the emails about approvals, the daily summary and plan limits, and the names connected AI apps show.
+- **Private chats on a phone:** the number of people under a group's name is no longer cut off.
+- **Private chats, checked by somebody else.** What a person was writing is forgotten when somebody else signs in on the same page, in every tab. A message that was changed or removed is so however far back you read, and none is missed when many arrive at once. Staff names go from the page once private chats are off. A quote you took away stays away. Why something was refused now shows in Arabic too. When a group goes back to managers only, people no longer see the names of others who wrote. (WHIT-1791)
+- **A plugin's own app can finish signing in again.** Since v0.2.38 a desktop app built on Whity could not finish "Sign in with Google", because the route it calls asked for a session it did not have yet. A plugin now declares that route itself with `'public' => 'token'` (Plugin SDK 1.255), with a required limit per address, no session or workspace, and answers that are never cached or logged. Limits per address on every public plugin route now count the address the server itself checked. Plugins from a store need a Verified mark to use it. A plugin that relied on the old behaviour adds one key; see `docs/wiki/Plugin-Sign-In-Exchange.md` (WHIT-1810, #3033).
+- **Papers in a named look read right in three more cases.** A part of a question with words of its own no longer prints over its options, a wide logo or a long name fits the head of the following pages, and a translation stands clear of the options under it (WHIT-1827).
+- **The heading of a group that prints together no longer stays alone at the foot of a page** when the group is taller than a page (WHIT-1827).
+- **A colon after a number in an Arabic sentence, and the full stop of a numbered Arabic line, print after the number**, not before it, in every printed document (WHIT-1827).
+- **Document, template and workspace screens say the product's own name.** An installation with its own name no longer reads "Whity's starters" or "Whity standard" there.
+- **Number, date, time and colour fields keep their buttons in place.** The plus button stays inside a narrow number field, and the clear button no longer covers the year of a date or the end of a time or colour.
+- **Customers can send files in private chats.** A file a customer sent from their own area was always refused as missing, although the page offered it and staff could send files in the same chat. It now arrives, with the same rules as before: only where they may write, only the allowed kinds and size, and only the people in that chat can open it (WHIT-1831).
+- **Customers signed in on a phone app can use the customer area.** Their bookings, bills, messages, private chats, loyalty and account used to answer "Sign in to see your account.", because only the website's cookie was accepted. The same goes for a person's own orders, platforms, consents and data export, and for filling in their name on a public booking page. The API description now says that both ways of signing in work. (WHIT-1834)
+- **A customer of two workspaces can open a sales order in either one.** It failed when they were last in the other workspace; quotes, invoices and receipts already opened. (WHIT-1834)
+- **A release keeps the plugin SDK package on the SDK version.** A pending note
+  would have moved `@whity/plugin-sdk` one number ahead of the server when the
+  release was prepared, and stopped it at its own tests (WHIT-1839).
+- **An account made from an invitation starts in the invitation's language.** Somebody who joined from an Arabic invitation saw the cards on their Home, and their buttons, in English until they saved a language. An account they already had keeps its own language. (WHIT-1840)
+- **In Arabic, a chat's name with Latin letters and numbers reads in the right order inside a sentence,** the message field's hint included. On a phone the hint is only "Message…", since the name is at the top. (WHIT-1840)
+- **On a phone, every amount in Money's reports is on the screen.** The figures
+  you compare with were cut off until you swiped sideways; they now stand under
+  each amount. Cash flow, who owes whom, the trial balance, an account's
+  statement and a journal entry show each figure on its own line with its name
+  (WHIT-1842).
+- **On a phone, the lines of an invoice, quote or order show every amount.** They
+  were cut off until you swiped sideways. Bills, purchase orders, a contact's
+  statement and the Sales reports table are the same (WHIT-1847).
+- **On a phone, a sales order's "Invoiced" amounts stay on the screen**, and an
+  English name on an Arabic page stands on the right like the rest (WHIT-1847).
+- **Large amounts stay whole on the smallest phones.** In the journal they no
+  longer run off the card, and in Money's reports the amount goes under a long
+  account name instead of breaking the name's words apart (WHIT-1847).
+- **The web image is about 1.9 GB smaller.** It carried a cache only the build
+  uses, so every installation and update downloaded and stored it for nothing
+  (WHIT-1848).
+
+### Security
+
+- The audit log now also shows when an AI app's request was refused because it was meant for another workspace: who, which tool, and which workspace it was meant for.
+- **Connected AI apps read less:** in the activity log an app now sees that something was done, when and by whom, without the values that were entered and without IP addresses. After you approve something an app asked for, it is told that it is done, with a reference, and not what the operation answered. Your own screens show everything as before. A plugin can let one of its operations answer in full. (WHIT-1844)
+
 ## [0.2.40] - 2026-12-22
 
 ### Added

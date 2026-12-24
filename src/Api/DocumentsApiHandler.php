@@ -10,6 +10,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
 use Whity\Core\Document\DocumentCollectionRepository;
+use Whity\Core\Document\DocumentKeyFacts;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentPresenter;
 use Whity\Core\Document\DocumentRepository;
@@ -648,6 +649,17 @@ final class DocumentsApiHandler
             $data['pdf_pending'] = $this->pdfPending($tenantId, $callerId, $documentId);
         }
 
+        // WHIT-1807: the amount and main fields, for somebody asked to approve it.
+        $sourceId = $document['document_source_id'] ?? null;
+        $version = $document['document_source_version'] ?? null;
+        $data['key_facts'] = DocumentKeyFacts::of(
+            $sourceId !== null && $version !== null ? $this->issuing->version($tenantId, (int) $sourceId, (int) $version) : null,
+            $document,
+            $this->fields,
+            $tenantId,
+            $this->fieldLabels?->language() ?? 'en',
+        );
+
         // WHIT-922: who has signed the document as it is now, in what capacity,
         // and when. Matched on the hash of its current content, so a signature
         // on other content is not carried over.
@@ -655,12 +667,12 @@ final class DocumentsApiHandler
             $snapshot = (new \Whity\Core\Document\Routing\DocumentRouteSubject($this->db))->snapshot($tenantId, $documentId);
             $data['signatures'] = $snapshot === null ? [] : array_map(
                 \Whity\Core\Document\Signing\SigningService::presentCurrent(...),
-                $this->signatures->listForContent(
+                \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $this->signatures->listForContent(
                     $tenantId,
                     \Whity\Core\Document\Routing\DocumentRouteSubject::TYPE,
                     $documentId,
                     \Whity\Core\Document\Routing\RouteSubjectVersionRepository::hash($snapshot),
-                ),
+                ), $tenantId, ['signer_name' => 'signer_profile_id']),
             );
         }
 

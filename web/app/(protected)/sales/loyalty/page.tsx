@@ -20,7 +20,7 @@ import { useCount } from '@/components/loyalty/words';
 import { NoAccess } from '@/components/no-access';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@whity/ui/search-field';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -129,16 +129,15 @@ export default function LoyaltyPage() {
         <>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-full sm:w-72">
-              <Input
-                id="loyalty-search"
-                type="search"
-                label={t('deals.filter.search', 'Search')}
-                placeholder={t('loyalty.find.label', 'Code, name or mobile')}
+              <SearchField
                 value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
+                onValueChange={(words) => {
+                  setQ(words);
                   setPage(0);
                 }}
+                label={t('loyalty.find.label', 'Code, name or mobile')}
+                placeholder={t('loyalty.find.label', 'Code, name or mobile')}
+                clearLabel={t('tenants.searchClear', 'Clear search')}
               />
             </div>
             {list.length > 1 && (

@@ -70,7 +70,7 @@ export function CopyDialog({
             {fromStarter
               ? t(
                   'documentTemplates.copy.starterDescription',
-                  'You get your own draft of Whity’s starter: only you see it until you publish and share it. The title prints on every document issued from it.'
+                  'You get your own draft of {product}’s starter: only you see it until you publish and share it. The title prints on every document issued from it.'
                 )
               : t(
                   'documentTemplates.copy.description',

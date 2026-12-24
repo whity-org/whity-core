@@ -17,18 +17,24 @@ use PDO;
  */
 final class AgentProposalRepository
 {
+    /** What `diff` holds when the tool's preview failed (WHIT-1641); read back as `preview_failed`. */
+    private const NO_PREVIEW = ['previewFailed' => true];
+
     public const WAITING  = 'waiting';
     public const APPROVED = 'approved';
     public const DECLINED = 'declined';
     public const EXPIRED  = 'expired';
     public const UNDONE   = 'undone';
 
+    /** How long a person can take a decline back: the toast's ten seconds, and a slow connection. */
+    public const TAKE_BACK_SECONDS = 120;
+
     /** A waiting proposal expires after 7 days (owner decision 10). */
     public const LIFETIME_SECONDS = 7 * 24 * 3600;
 
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
-                             decided_at, expires_at, created_at, decline_reason';
+                             decided_at, expires_at, created_at, decline_reason, item_list, item_version';
 
     public function __construct(
         private readonly PDO $db,
@@ -47,7 +53,8 @@ final class AgentProposalRepository
      * @param array<string, mixed> $arguments
      * @param list<string>         $scope
      * @param list<string>         $permissions
-     * @param array<string, mixed>|null $diff
+     * @param array<array-key, mixed>|null $diff
+     * @param array{app: ?string, appName: ?string, items: list<array<string, mixed>>}|null $itemList
      */
     public function create(
         int $tenantId,
@@ -65,13 +72,19 @@ final class AgentProposalRepository
         // With one, an identical proposal already waiting wins: nothing is
         // stored and 0 is returned, so the caller answers with that one.
         ?string $argumentsHash = null,
+        // WHIT-1766: the calls of a list, and the app that asked: `{app, appName, items}`.
+        ?array $itemList = null,
+        // SDK 1.249: the version of what the call acts on, when its plugin names one.
+        ?string $itemVersion = null,
+        // WHIT-1641: the tool has a preview and it could not be shown.
+        bool $previewFailed = false,
     ): int {
         $stmt = $this->db->prepare(
             'INSERT INTO agent_proposals
                  (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope, permissions,
-                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash)
+                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version)
              VALUES (:tenant_id, :agent, :profile, :tool, :arguments, :diff, :scope, :permissions,
-                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash)'
+                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version)'
             . ($argumentsHash !== null
                 ? " ON CONFLICT (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments_hash)
                     WHERE status = 'waiting' AND arguments_hash IS NOT NULL DO NOTHING"
@@ -79,12 +92,14 @@ final class AgentProposalRepository
         );
         $stmt->execute([
             ':arguments_hash' => $argumentsHash,
+            ':item_version' => $itemVersion,
+            ':item_list'   => $itemList !== null ? self::encode($itemList) : null,
             ':tenant_id'   => $tenantId,
             ':agent'       => $agentPrincipalId,
             ':profile'     => $onBehalfOfProfileId,
             ':tool'        => $tool,
             ':arguments'   => self::encode($arguments === [] ? new \stdClass() : $arguments),
-            ':diff'        => $diff !== null ? self::encode($diff) : null,
+            ':diff'        => $previewFailed ? self::encode(self::NO_PREVIEW) : ($diff !== null ? self::encode($diff) : null),
             ':scope'       => self::encode($scope),
             ':permissions' => self::encode($permissions),
             ':summary'     => $summary,
@@ -130,6 +145,55 @@ final class AgentProposalRepository
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? self::normalize($row) : null;
+    }
+
+    /**
+     * The list still waiting that this app asked for with the same calls
+     * (WHIT-1766). An app that signs in again gets a new id, so the app itself
+     * counts as well.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findWaitingList(int $tenantId, string $agentPrincipalId, ?string $app, int $onBehalfOfProfileId, string $tool, string $argumentsHash): ?array
+    {
+        $this->expireDue($tenantId);
+        $stmt = $this->db->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM agent_proposals
+              WHERE tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile AND tool = :tool
+                AND arguments_hash = :hash AND status = :waiting AND item_list IS NOT NULL
+              ORDER BY id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile' => $onBehalfOfProfileId, ':tool' => $tool, ':hash' => $argumentsHash, ':waiting' => self::WAITING]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $proposal = self::normalize($row);
+            if (self::askedBy($proposal, $agentPrincipalId, $app)) {
+                return $proposal;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether this caller asked for the proposal.
+     *
+     * @param array<string, mixed> $proposal
+     */
+    public static function askedBy(array $proposal, string $agentPrincipalId, ?string $app): bool
+    {
+        return $proposal['agent_principal_id'] === $agentPrincipalId
+            || ($app !== null && ($proposal['item_list']['app'] ?? null) === $app);
+    }
+
+    /**
+     * Record what became of a list's items.
+     *
+     * @param array<string, mixed> $itemList
+     */
+    public function saveItems(int $id, int $tenantId, array $itemList): void
+    {
+        $stmt = $this->db->prepare('UPDATE agent_proposals SET item_list = :list WHERE id = :id AND tenant_id = :tenant_id');
+        $stmt->execute([':list' => self::encode($itemList), ':id' => $id, ':tenant_id' => $tenantId]);
     }
 
     /** @return array<string, mixed>|null */
@@ -191,6 +255,45 @@ final class AgentProposalRepository
         $stmt->execute();
 
         return (int) $stmt->fetchColumn();
+    }
+
+    /** Every proposal this person was ever asked, whatever became of it (WHIT-1816). */
+    public function countAll(int $tenantId, int $profileId): int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM agent_proposals WHERE tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile' => $profileId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * A page of this person's proposals, newest first (WHIT-1816).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function newestFor(int $tenantId, int $profileId, bool $waitingOnly, int $limit, int $offset): array
+    {
+        $this->expireDue($tenantId);
+
+        $stmt = $this->db->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM agent_proposals WHERE tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile'
+            . ($waitingOnly ? ' AND status = :status' : '') . ' ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
+        );
+        $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+        $stmt->bindValue(':profile', $profileId, PDO::PARAM_INT);
+        if ($waitingOnly) {
+            $stmt->bindValue(':status', self::WAITING, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', max(1, min($limit, 200)), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_map(self::normalize(...), $rows);
     }
 
     /**
@@ -318,6 +421,50 @@ final class AgentProposalRepository
         return $stmt->rowCount() === 1;
     }
 
+    /**
+     * Take a decline back: the proposal waits again, as if not answered. Only
+     * the person who declined it, only within {@see self::TAKE_BACK_SECONDS},
+     * and never once it has run out of time. True when it waits again.
+     */
+    public function takeBackDecline(int $id, int $tenantId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals
+                SET status = :waiting, decided_by_profile_id = NULL, decided_at = NULL, decline_reason = NULL
+              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile
+                AND decided_by_profile_id = :profile2 AND status = :declined
+                AND decided_at > :since AND expires_at > :now'
+        );
+        $stmt->execute([
+            ':waiting' => self::WAITING, ':declined' => self::DECLINED, ':id' => $id, ':tenant_id' => $tenantId,
+            ':profile' => $profileId, ':profile2' => $profileId,
+            ':since' => gmdate('Y-m-d H:i:s', time() - self::TAKE_BACK_SECONDS), ':now' => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Keep what a preview shows now, for a proposal whose preview failed
+     * (WHIT-1641). Only while it waits for this person.
+     *
+     * @param array<array-key, mixed>|null $diff     for one call
+     * @param array<string, mixed>|null    $itemList for a list
+     */
+    public function savePreview(int $id, int $tenantId, int $profileId, ?array $diff, ?array $itemList): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals SET ' . ($itemList !== null ? 'item_list' : 'diff') . ' = :shown
+              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile AND status = :waiting'
+        );
+        $stmt->execute([
+            ':shown' => self::encode($itemList ?? $diff), ':id' => $id, ':tenant_id' => $tenantId,
+            ':profile' => $profileId, ':waiting' => self::WAITING,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
     /** Record what running an approved proposal answered. */
     public function recordResult(int $id, int $tenantId, mixed $result): void
     {
@@ -325,10 +472,10 @@ final class AgentProposalRepository
         $stmt->execute([':result' => self::encode($result), ':id' => $id, ':tenant_id' => $tenantId]);
     }
 
-    /** An approved proposal whose action the person undid (WHIT-812). */
+    /** An approved proposal whose action the person undid (WHIT-812). A list stays approved: only one of its items was undone. */
     public function markUndone(int $id, int $tenantId): void
     {
-        $stmt = $this->db->prepare('UPDATE agent_proposals SET status = :undone WHERE id = :id AND tenant_id = :tenant_id AND status = :approved');
+        $stmt = $this->db->prepare('UPDATE agent_proposals SET status = :undone WHERE id = :id AND tenant_id = :tenant_id AND status = :approved AND item_list IS NULL');
         $stmt->execute([':undone' => self::UNDONE, ':id' => $id, ':tenant_id' => $tenantId, ':approved' => self::APPROVED]);
     }
 
@@ -389,6 +536,9 @@ final class AgentProposalRepository
             return $decoded ?? $default;
         };
 
+        $diff  = $json($row['diff'], null);
+        $items = $json($row['item_list'] ?? null, null);
+
         return [
             'id'                      => (int) $row['id'],
             'tenant_id'               => (int) $row['tenant_id'],
@@ -396,7 +546,9 @@ final class AgentProposalRepository
             'on_behalf_of_profile_id' => (int) $row['on_behalf_of_profile_id'],
             'tool'                    => (string) $row['tool'],
             'arguments'               => (array) $json($row['arguments'], []),
-            'diff'                    => $json($row['diff'], null),
+            'diff'                    => $diff === self::NO_PREVIEW ? null : $diff,
+            // WHIT-1641: what it would change could not be shown, for it or for an item of its list.
+            'preview_failed'          => $diff === self::NO_PREVIEW || in_array(true, array_column((array) ($items['items'] ?? []), 'previewFailed'), true),
             'scope'                   => array_values(array_filter((array) $json($row['scope'], []), 'is_string')),
             'permissions'             => array_values(array_filter((array) $json($row['permissions'], []), 'is_string')),
             'summary'                 => (string) $row['summary'],
@@ -408,6 +560,9 @@ final class AgentProposalRepository
             'expires_at'              => (string) $row['expires_at'],
             'created_at'              => (string) $row['created_at'],
             'decline_reason'          => isset($row['decline_reason']) && $row['decline_reason'] !== '' ? (string) $row['decline_reason'] : null,
+            // WHIT-1766: the calls of a list; null for a proposal of one call.
+            'item_list'               => $items,
+            'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
         ];
     }
 

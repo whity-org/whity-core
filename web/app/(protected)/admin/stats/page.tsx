@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { NoAccess } from "@/components/no-access";
 import { humanizeCode } from "@/lib/plain-words";
 import { AdminHeader } from "@/components/admin/admin-header";
+import { SetupChecks } from "@/components/admin/setup-checks";
 import {
   Card,
   CardContent,
@@ -395,6 +396,8 @@ export default function AdminStats() {
           </AlertAction>
         </Alert>
       )}
+
+      <SetupChecks />
 
       {/* Stats Cards */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
@@ -963,6 +966,28 @@ function RendererStatus({ renderer }: { renderer: PlatformRenderer }) {
             ? t("stats.system.renderer.unreachable", "Not reachable")
             : t("stats.system.renderer.notSetUp", "Not set up")
       : t("stats.system.renderer.switchedOff", "Switched off");
+  // The same as the server's own `message` and `fix`, in the reader's language.
+  const notSetUp = t(
+    "stats.system.renderer.notSetUpHelp",
+    "Set RENDER_SERVICE_URL on this app, and the same RENDER_SHARED_SECRET of at least 32 characters on this app and the render service. Then restart both."
+  );
+  const help: Record<string, string> = {
+    not_configured: notSetUp,
+    secret_missing: notSetUp,
+    unreachable: t(
+      "stats.system.renderer.unreachableHelp",
+      "Nothing answers at RENDER_SERVICE_URL. Start the render service (add render to COMPOSE_PROFILES), and check that this app can reach that address."
+    ),
+    version_mismatch: t(
+      "stats.system.renderer.versionMismatchHelp",
+      "This renderer does not print for this app's version, {version}, so printing is paused. Point RENDER_SERVICE_URL at a renderer that does: render:v{version} always does. To try another one before switching to it, run render:check --url=<its address> on this app.",
+      { version: renderer.app_version }
+    ),
+    secret_mismatch: t(
+      "stats.system.renderer.secretMismatchHelp",
+      "The render service refused this app's secret. Set the same RENDER_SHARED_SECRET on both and restart both. If several apps share the renderer, check this app's entry in its RENDER_SHARED_SECRETS."
+    ),
+  };
   const tone = renderer.printing
     ? "text-success"
     : renderer.ready
@@ -982,7 +1007,7 @@ function RendererStatus({ renderer }: { renderer: PlatformRenderer }) {
       </div>
       {!renderer.ready && (
         <p className="text-muted-foreground">
-          {renderer.message}. {renderer.fix}
+          {help[renderer.state] ?? `${renderer.message}. ${renderer.fix}`}
         </p>
       )}
       {renderer.ready && !renderer.switched_on && (

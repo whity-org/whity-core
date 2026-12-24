@@ -20,6 +20,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PageSearchNote, usePageSearch } from '@whity/ui/page-search';
+import { usePhoneWidth } from '@whity/ui/phone-tab-bar';
 import { Icon } from '@whity/ui/icon';
 import type { IconName } from '@whity/ui/icon-map';
 import { cn } from '@/lib/utils';
@@ -37,6 +39,7 @@ import { useNavItemLabels } from '@/lib/nav-item-labels';
 import { searchSettings, useSettingsIndex } from '@/components/settings/settings-index';
 import { useBranding } from '@/lib/branding-context';
 import { TenantLogo } from '@whity/ui/tenant-logo';
+import { PageTitle } from '@whity/ui/page-title';
 import { CALENDAR_MANAGE } from '@/lib/calendar/api';
 
 /** The system tenant: the one that runs the install (mirrors use-shell-nav). */
@@ -69,6 +72,8 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   signup: 'security',
   'customer-signup': 'security',
   'customer-area': 'workspace',
+  'splash-screens': 'workspace',
+  'private-chats': 'email',
   devices: 'security',
   'audit-logs': 'security',
   messages: 'email',
@@ -140,6 +145,7 @@ export const PLATFORM_SETTINGS_TABS: Readonly<Record<string, string>> = {
   email: '/admin/settings/email',
   storage: '/admin/settings/storage',
   'feature-flags': '/admin/settings/feature-flags',
+  looks: '/admin/settings/looks',
 };
 
 /** Every route prefix that opens inside the Settings area. */
@@ -178,12 +184,15 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   role: 'role',
   general: 'settings',
   branding: 'branding',
+  looks: 'shuffle',
   owners: 'role',
   security: 'shield',
   sso: 'key',
   signup: 'user',
   'customer-signup': 'user',
   'customer-area': 'customer',
+  'splash-screens': 'image',
+  'private-chats': 'comment',
   'public-forms': 'form',
   connections: 'key',
   'data-feed': 'chart',
@@ -419,6 +428,13 @@ export function SettingsArea({ children }: { children: ReactNode }) {
   // Read when the menu opens; the page you leave it for is written back below.
   const lastOpened = useMemo(() => (onMenu ? readLastOpened() : null), [onMenu]);
   const [query, setQuery] = useState('');
+  const isPhone = usePhoneWidth();
+  // The menu isn't a list of records, so another page's text isn't brought here.
+  const searchedBelow = usePageSearch(
+    onMenu && isPhone
+      ? { name: t('settingsArea.title', 'Settings'), hint: t('settingsArea.search', 'Search settings'), words: query, onWords: setQuery, carries: false }
+      : null,
+  );
   const lastRef = useRef<HTMLAnchorElement | null>(null);
 
   // The page you are on is the one marked next time you open the menu.
@@ -481,7 +497,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
         <nav
           aria-label={t('settingsArea.breadcrumb', 'You are here')}
           data-testid="settings-breadcrumb"
-          className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground max-sm:hidden"
+          className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground max-md:hidden"
         >
           <Link
             href={SETTINGS_HOME_HREF}
@@ -496,20 +512,17 @@ export function SettingsArea({ children }: { children: ReactNode }) {
         </nav>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8">
-      {/* One shrinkable column on phones: without it the grid track sizes to the
-          sideways-scrolling nav row's full width and the whole page scrolls sideways. */}
-      {/* From 640px up: today's sub-nav. Under it the menu is its own page. */}
+      {/* From 768px up, beside the page. Under it the menu is its own page. */}
       <nav
         aria-label={t('settingsArea.navLabel', 'Settings')}
         data-testid="settings-area-nav"
-        className="max-sm:hidden md:sticky md:top-4 md:self-start"
+        className="max-md:hidden md:sticky md:top-4 md:self-start"
       >
-        {/* Under 768px the groups sit in a row that scrolls sideways, so the page stays first. */}
-        <div className="flex gap-4 overflow-x-auto pb-2 md:grid md:gap-3 md:overflow-visible md:pb-0">
+        <div className="grid gap-3">
           {groups.map((group) => (
             <div key={group.id} className="grid shrink-0 content-start gap-px">
               {group.id === firstWorkspaceGroup && (
-                <p data-settings-section className="mt-2 border-t border-border px-2 pt-3 pb-1 text-sm font-semibold max-md:mt-0 max-md:border-t-0 max-md:pt-1">
+                <p data-settings-section className="mt-2 border-t border-border px-2 pt-3 pb-1 text-sm font-semibold">
                   {workspaceSectionLabel}
                 </p>
               )}
@@ -529,7 +542,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
                     data-testid={`settings-area-link-${link.id}`}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex items-center rounded-control px-2.5 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11',
+                      'flex items-center rounded-control px-2.5 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       active
                         ? 'bg-primary-tint font-medium text-primary-tint-foreground'
                         : 'text-foreground hover:bg-muted',
@@ -546,15 +559,16 @@ export function SettingsArea({ children }: { children: ReactNode }) {
 
       {/* Phone: the menu is its own page (PwSettings). */}
       {onMenu && (
-        <div className="flex flex-col gap-5 sm:hidden" data-testid="settings-menu">
+        <div className="flex flex-col gap-5 md:hidden" data-testid="settings-menu">
           <Link
             href="/more"
-            className="-ms-1 flex min-h-11 w-fit items-center gap-1 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="sm:hidden -ms-1 flex min-h-11 w-fit items-center gap-1 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icon name="chevron-left" size={24} />
             {tc('phoneNav.more', 'More')}
           </Link>
-          <h1 className="text-2xl font-semibold">{t('settingsArea.title', 'Settings')}</h1>
+          <h1 className="font-heading text-2xl font-semibold"><PageTitle>{t('settingsArea.title', 'Settings')}</PageTitle></h1>
+          {searchedBelow && <PageSearchNote />}
           {menuGroups.map((group) => (
             <section key={group.id} aria-label={group.label}>
               {group.id === firstWorkspaceMenuGroup && (
@@ -604,7 +618,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           <p className="px-1 text-sm text-muted-foreground">
             {t('settingsArea.roleNote', 'You see the settings your role can change. An owner can change the rest.')}
           </p>
-          <div className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3">
+          {!searchedBelow && <div data-phone-dock="" className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3">
             <input
               type="search"
               value={query}
@@ -614,13 +628,13 @@ export function SettingsArea({ children }: { children: ReactNode }) {
               data-testid="settings-menu-search"
               className="h-11 w-full rounded-lg border border-input bg-muted px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-          </div>
+          </div>}
         </div>
       )}
 
       {/* Phone: a page shows a back control and where it sits, then its own title. */}
       {!onMenu && current && (
-        <div className="-mb-3 sm:hidden" data-testid="settings-back">
+        <div className="-mb-3 md:hidden" data-testid="settings-back">
           <Link
             href={backHref}
             className="-ms-1 flex min-h-11 w-fit items-center gap-1 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -638,7 +652,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           </p>
         </div>
       )}
-      <div className={cn('min-w-0', onMenu && 'max-sm:hidden')}>
+      <div className={cn('min-w-0', onMenu && 'max-md:hidden')}>
         {/* A workspace page says whose it is: a change here reaches everyone in it (WHIT-1082). */}
         {current && !PERSONAL_GROUPS.includes(current.groupId) && current.href !== BOOKINGS_HREF && workspaceName && (
           <p
@@ -647,10 +661,12 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           >
             <TenantLogo name={workspaceName} src={logoSquareUrl} size={20} showName={false} />
             <span>
-              {t('settingsArea.workspaceScope', 'Workspace settings for {workspace}. A change here applies to everyone in it.').replace(
-                '{workspace}',
-                workspaceName,
-              )}
+              {current.groupId === 'platform'
+                ? t('settingsArea.platformScope', 'For the whole installation: a change here can reach every workspace.')
+                : t('settingsArea.workspaceScope', 'Workspace settings for {workspace}. A change here applies to everyone in it.').replace(
+                    '{workspace}',
+                    workspaceName,
+                  )}
             </span>
           </p>
         )}

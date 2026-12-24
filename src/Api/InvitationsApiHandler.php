@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\InvitationMailer;
 use Whity\Core\Identity\InvitationService;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RateLimit\RateLimited;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\RBAC\CorePermissions;
@@ -74,6 +75,23 @@ final class InvitationsApiHandler
         $this->seats = $seats;
     }
 
+    /** The rule for which roles and units an invitation may name. */
+    private ?RoleGrantGuard $grantGuard = null;
+
+    /** WHIT-1780: another rule than the ordinary one, for one confirmed act. */
+    public function useGrantGuard(RoleGrantGuard $guard): void
+    {
+        $this->grantGuard = $guard;
+    }
+
+    /** WHIT-1365: the workspace named in the path of /api/me/workspaces/{workspaceId}/…. */
+    private ?WorkspaceFromPath $fromPath = null;
+
+    public function useWorkspaceFromPath(WorkspaceFromPath $fromPath): void
+    {
+        $this->fromPath = $fromPath;
+    }
+
     /**
      * GET /api/v1/invitations — the pending (and recently closed) invitations
      * for the caller's own tenant.
@@ -99,50 +117,73 @@ final class InvitationsApiHandler
      *
      * 201 whether or not the address already has an account; 409 only when it
      * already holds an ACTIVE membership HERE, which the caller can see anyway.
+     *
+     * Also POST /api/v1/me/workspaces/{workspaceId}/invitations (WHIT-1365):
+     * the same rules and limits, in the workspace the path names.
+     *
+     * @param array<string, string> $params
      */
-    public function create(Request $request): Response
+    public function create(Request $request, array $params = []): Response
     {
-        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE);
+        [$response, $send] = $this->prepare($request, $params);
+        if ($send === null) {
+            return $response;
+        }
+
+        return Response::json(['data' => $send() + (array) (json_decode($response->getBody(), true)['data'] ?? [])], 201);
+    }
+
+    /**
+     * {@see self::create()} without the email, for a caller with more to write
+     * in the same transaction: they send it once that is committed, so nobody
+     * gets a link to an invitation that was never saved (WHIT-1780).
+     *
+     * @param array<string, mixed> $params
+     * @return array{0: Response, 1: (\Closure(): array{delivery: string, link?: string})|null} null when refused.
+     */
+    public function prepare(Request $request, array $params = [], bool $confirmed = false): array
+    {
+        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
         if ($ctx instanceof Response) {
-            return $ctx;
+            return [$ctx, null];
         }
 
         $body = JsonBody::parsed($request);
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
-            return Response::error('A valid email address is required', 422);
+            return [Response::error('A valid email address is required', 422), null];
         }
 
         $roleRef = $body['role_id'] ?? $body['role'] ?? null;
         $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
         if ($roleId === null) {
-            return Response::error('That role does not exist in this tenant', 422);
+            return [Response::error('That role does not exist in this tenant', 422), null];
         }
         // #2235: an invitation hands out its role on accept, so the inviter must
         // hold it. The default role is the workspace's choice, not the caller's.
         if ($roleRef !== null && $roleRef !== '') {
-            $missing = (new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
+            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
             if ($missing !== []) {
-                return RoleGrantGuard::refusal($missing);
+                return [RoleGrantGuard::refusal($missing), null];
             }
         }
 
         $ouId = $this->resolveOuId($body['ou_id'] ?? null, $ctx['tenantId']);
         if ($ouId === false) {
-            return Response::error('That organizational unit does not exist in this tenant', 422);
+            return [Response::error('That organizational unit does not exist in this tenant', 422), null];
         }
         // #2514: accepting an invitation places the invitee into its OU, inheriting
         // every role on that OU chain, so the inviter must hold those permissions.
         if ($ouId !== null) {
-            $missing = (new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
+            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
             if ($missing !== []) {
-                return RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
+                return [RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold'), null];
             }
         }
 
         $throttled = $this->throttle($ctx['tenantId'], $ctx['userId']);
         if ($throttled instanceof Response) {
-            return $throttled;
+            return [$throttled, null];
         }
 
         $ttlDays = $this->ttlDays($ctx['tenantId']);
@@ -162,15 +203,15 @@ final class InvitationsApiHandler
                     $this->db->rollBack();
                 }
 
-                return Response::error(
+                return [Response::error(
                     "Your workspace's plan includes {$seat->limit} staff, and all of them are taken. "
                     . 'To invite more people, move the workspace to a larger plan on Billing. Nobody already here is removed.',
                     409,
                     ['code' => 'seat_limit', 'limit' => $seat->limit, 'used' => $seat->used],
-                );
+                ), null];
             }
 
-            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays);
+            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed);
             if ($ownTx && $this->db->inTransaction()) {
                 $this->db->commit();
             }
@@ -180,11 +221,11 @@ final class InvitationsApiHandler
             }
             error_log('[invitations] create failed: ' . $e->getMessage());
 
-            return Response::error('Failed to create the invitation', 500);
+            return [Response::error('Failed to create the invitation', 500), null];
         }
 
         if ($result['result'] === InvitationService::INVITE_ALREADY_MEMBER) {
-            return Response::error('That address is already an active member of this tenant', 409);
+            return [Response::error('That address is already an active member of this tenant', 409), null];
         }
 
         $this->audit->record('tenant.invitation.created', [
@@ -194,8 +235,7 @@ final class InvitationsApiHandler
             'target_id' => $result['id'],
         ]);
 
-        $row = $this->rowFor($result['id'], $ctx['tenantId'])
-            + $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays);
+        $row = $this->rowFor($result['id'], $ctx['tenantId']);
         if ($seat !== null && $seat->atLimit) {
             $row['seats'] = [
                 'limit' => $seat->limit,
@@ -205,7 +245,10 @@ final class InvitationsApiHandler
             ];
         }
 
-        return Response::json(['data' => $row], 201);
+        return [
+            Response::json(['data' => $row], 201),
+            fn (): array => $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays),
+        ];
     }
 
     /**
@@ -303,11 +346,23 @@ final class InvitationsApiHandler
      * declares the permission; re-checking here is the defence in depth the
      * platform applies everywhere.
      *
+     * @param array<string, string> $params
      * @return array{tenantId: int, userId: int}|Response
      */
-    private function authorize(Request $request, string $permission): array|Response
+    private function authorize(Request $request, string $permission, array $params = []): array|Response
     {
         $tenantId = TenantContext::getTenantId();
+        if (isset($params[WorkspaceFromPath::PARAM])) {
+            $named = $this->fromPath?->enter($request, $params, true) ?? WorkspaceFromPath::notFound();
+            if ($named instanceof Response) {
+                return $named;
+            }
+            $tenantId = $named[0];
+            // The page offers a private person no "Invite people"; the route agrees (WHIT-1735).
+            if (PrivatePeople::includes($this->db, $named[1], $tenantId)) {
+                return Response::error('You can\'t invite people to this workspace', 403, ['code' => 'not_allowed']);
+            }
+        }
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 403);
         }
@@ -322,6 +377,30 @@ final class InvitationsApiHandler
         }
 
         return ['tenantId' => $tenantId, 'userId' => $userId];
+    }
+
+    /**
+     * The roles this person may invite somebody into here (WHIT-1365): the ones
+     * the workspace may assign and whose permissions they hold themselves, so
+     * the form never offers a choice {@see self::create()} refuses.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function rolesToOffer(int $profileId, int $tenantId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, name FROM roles WHERE tenant_id IS NULL OR tenant_id = :tenant_id ORDER BY name, id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId]);
+        $guard = new RoleGrantGuard($this->roleChecker);
+        $roles = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($guard->roleNotHeld($profileId, $tenantId, (int) $row['id']) === []) {
+                $roles[] = ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+            }
+        }
+
+        return $roles;
     }
 
     /**
@@ -462,7 +541,7 @@ final class InvitationsApiHandler
         }
 
         try {
-            $delivery = $this->mailer->sendInvitation($email, $this->tenantName($tenantId), $token, $ttlDays);
+            $delivery = $this->mailer->sendInvitation($email, $tenantId, $token, $ttlDays);
         } catch (\Throwable $e) {
             error_log('[invitations] mail dispatch failed: ' . $e->getMessage());
 
@@ -472,17 +551,5 @@ final class InvitationsApiHandler
         return $delivery === InvitationMailer::OFF
             ? ['delivery' => $delivery, 'link' => $this->mailer->buildLink($token)]
             : ['delivery' => $delivery];
-    }
-
-    private function tenantName(int $tenantId): string
-    {
-        try {
-            $stmt = $this->db->prepare('SELECT name FROM tenants WHERE id = :id');
-            $stmt->execute([':id' => $tenantId]);
-
-            return (string) ($stmt->fetchColumn() ?: '');
-        } catch (\Throwable) {
-            return '';
-        }
     }
 }

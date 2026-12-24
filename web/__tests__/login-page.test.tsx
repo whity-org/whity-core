@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import LoginPage from '@/app/login/page';
 import { AuthProvider } from '@/lib/auth-context';
+import { forgetLeftWorkspace, rememberLeftWorkspace } from '@/lib/workspaces/left-workspace';
 import { ToastProvider } from '@/lib/toast-context';
 import { ToastContainer } from '@/components/ui/toast-container';
 
@@ -91,6 +92,17 @@ describe('LoginPage - 2FA Flow', () => {
     // (POST /api/v1/auth/refresh) doesn't consume a Once-mock intended for the
     // login endpoint.
     (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401 });
+  });
+
+  test('says which workspace the person just left (WHIT-1366)', async () => {
+    rememberLeftWorkspace('Orbit');
+    const page = render(<ToastProvider><AuthProvider><LoginPage /></AuthProvider></ToastProvider>);
+    expect(await screen.findByTestId('login-left-workspace')).toHaveTextContent('You left Orbit.');
+    page.unmount();
+    forgetLeftWorkspace();
+    render(<ToastProvider><AuthProvider><LoginPage /></AuthProvider></ToastProvider>);
+    await screen.findByLabelText(/email/i);
+    expect(screen.queryByTestId('login-left-workspace')).toBeNull();
   });
 
   // Test 1: 202 response triggers 2FA input
@@ -427,6 +439,35 @@ describe('LoginPage - 2FA Flow', () => {
     await waitFor(() => {
       expect(mockRouter.push).toHaveBeenCalledWith('/dashboard');
     });
+  });
+
+  // WHIT-1775: only a value shaped like a form's public link leads to `/f/...`.
+  test.each([
+    ['a1'.repeat(32), `/f/${'a1'.repeat(32)}`],
+    ['ethics-2027', '/f/ethics-2027'],
+    ['../admin/users', '/dashboard'],
+    ['//elsewhere.test', '/dashboard'],
+    ['ethics-2027?next=x', '/dashboard'],
+    ['ethics-2027\n', '/dashboard'],
+    ['a/b', '/dashboard'],
+  ])('signed in, coming from form %j, goes to %s', async (form, to) => {
+    window.history.replaceState(null, '', `/login?form=${encodeURIComponent(form)}`);
+    (global.fetch as jest.Mock).mockReset().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ user: { id: 1, email: 'user@example.com', role: 'user', tenant_id: 1 } }),
+    });
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
+    expect(mockRouter.push.mock.calls.every(([path]: [string]) => path === to)).toBe(true);
+    window.history.replaceState(null, '', '/login');
   });
 
   // Test 7: 2FA submit button disabled until 6 digits entered

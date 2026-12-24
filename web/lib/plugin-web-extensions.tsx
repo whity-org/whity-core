@@ -22,11 +22,14 @@
  *     {@link isWebExtensionScreen}).
  */
 
-import { Component, Suspense, useCallback, useMemo, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+  AfterSignInHost,
   WhityHostProvider,
   resolveExtensionHref,
+  type AfterSignInPlace,
+  type AfterSignInRequest,
   type WebExtension,
   type WebExtensionAction,
   type WebExtensionOverlay,
@@ -34,11 +37,21 @@ import {
   type WebExtensionRecordLink,
   type WebExtensionRecordTab,
   type WebExtensionScreen,
+  type WebExtensionSlot,
+  type WebExtensionSlotName,
   type WhityHost,
+  type WhityHostTheme,
   type WhityToastTone,
 } from '@whity/plugin-sdk/web';
+import { EasyOr } from '@/components/easy/easy-parts';
+import { useEasyMode } from '@/lib/easy-mode';
+import { useHostSkin } from '@/lib/host-skin';
+import { startJob } from '@/lib/look-jobs';
+import { useOptionalThemeMode } from '@/lib/theme-mode-context';
+import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
 import { useLanguageCode } from '@whity/features/i18n';
+import { useAfterSignIn } from '@/lib/after-sign-in';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -77,7 +90,7 @@ export function registerWebExtension(extension: WebExtension, options: { folder?
       );
     }
     extensionScreens.set(featureId, extension.plugin);
-    registerPluginScreen(featureId, hostedScreen(screen, assets));
+    registerPluginScreen(featureId, hostedScreen(screen, assets, extension.plugin, extension.easyScreens?.[featureId]));
   }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
@@ -222,6 +235,37 @@ export function isWebExtensionScreen(featureId: string): boolean {
   return extensionScreens.has(featureId);
 }
 
+/** The slot component for a place while its skin is in use, or null. The first plugin registered wins. */
+export function useSkinSlot(name: WebExtensionSlotName): (WebExtensionSlot & { plugin: string; assets: string }) | null {
+  const skin = useBranding().skin?.id ?? null;
+  if (skin === null) return null;
+  for (const extension of extensions) {
+    const slot = extension.slots?.find((item) => item.slot === name && item.skin === skin);
+    if (slot) return { ...slot, plugin: extension.plugin, assets: extensionAssets.get(extension.plugin) ?? pluginAssetsPath(extension.plugin) };
+  }
+  return null;
+}
+
+/**
+ * One of core's named places (WHIT-1722). Works signed out, so it gives the
+ * component the look and the language, never the person or their session.
+ */
+export function SkinSlot({ name, className }: { name: WebExtensionSlotName; className?: string }): ReactNode {
+  const slot = useSkinSlot(name);
+  const skin = useHostSkin();
+  const { dir } = useDirection();
+  const language = useLanguageCode() ?? 'en';
+  if (slot === null) return null;
+  const Content = slot.component;
+  return (
+    <div data-skin-slot={name} className={className}>
+      <ExtensionBoundary name={`${slot.plugin}/${name}`}>
+        <Content skin={skin} language={language} direction={dir} asset={(file) => pluginAssetHref(slot.assets, file)} />
+      </ExtensionBoundary>
+    </div>
+  );
+}
+
 /** The registered extensions (for the admin's diagnostics and tests). */
 export function registeredWebExtensions(): readonly WebExtension[] {
   return extensions;
@@ -239,11 +283,17 @@ export function resetWebExtensionsForTests(): void {
  * once per registration, at module level, so the component identity is stable
  * across renders.
  */
-function hostedScreen(Screen: WebExtensionScreen, assets: string): PluginScreenComponent {
+function hostedScreen(Screen: WebExtensionScreen, assets: string, plugin: string, Easy?: WebExtensionScreen): PluginScreenComponent {
   function HostedExtensionScreen({ feature }: { feature: PluginFeature }) {
     return (
-      <ExtensionHost feature={feature} assets={assets}>
-        <Screen feature={feature} />
+      <ExtensionHost feature={feature} assets={assets} plugin={plugin}>
+        {Easy ? (
+          <EasyOr easy={<Easy feature={feature} />}>
+            <Screen feature={feature} />
+          </EasyOr>
+        ) : (
+          <Screen feature={feature} />
+        )}
       </ExtensionHost>
     );
   }
@@ -286,7 +336,7 @@ export function extensionPath(pathname: string | null, basePath: string): string
     });
 }
 
-function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; assets: string; children: ReactNode }) {
+function ExtensionHost({ feature, assets, plugin, children }: { feature: PluginFeature; assets: string; plugin: string; children: ReactNode }) {
   const { user } = useAuth();
   const { has } = useCapabilitiesContext();
   const { dir } = useDirection();
@@ -324,8 +374,20 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
     [language]
   );
 
+  const skin = useHostSkin();
+  const compared = skin.compared === true;
+  const job = useCallback((id: string) => startJob(compared, `${plugin}:${id}`), [compared, plugin]);
+  const easy = useEasyMode();
+  const themeMode = useOptionalThemeMode();
+  const theme = useMemo<WhityHostTheme>(
+    () => ({ mode: themeMode?.resolved ?? 'light', preference: themeMode?.preference ?? 'system', set: (preference) => themeMode?.setPreference(preference) }),
+    [themeMode]
+  );
   const host = useMemo<WhityHost>(
     () => ({
+      skin,
+      easy,
+      theme,
       user:
         user === null
           ? null
@@ -348,8 +410,9 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
       navigate,
       href,
       asset,
+      job,
     }),
-    [user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
+    [job, skin, easy, theme, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;
@@ -376,6 +439,29 @@ class ExtensionBoundary extends Component<{ name: string; children: ReactNode },
   }
 }
 
+/** An overlay's way into the queue after sign-in, under its own name so two plugins never share a place. */
+function useOverlayPlace({ id, kind, wants }: AfterSignInRequest): AfterSignInPlace {
+  const overlay = useContext(OverlayName);
+  // Core's own kinds are not for plugins, whatever a plugin built without types says.
+  return useAfterSignIn({ id: `${overlay}/${id}`, kind: kind === 'tour' ? 'tour' : 'setup', wants });
+}
+
+const OverlayName = createContext('');
+
+/**
+ * Stands in while an overlay's code is still coming, so a splash doesn't take
+ * the turn of a question that hasn't had the chance to ask. The parent hears it
+ * too and holds on until after the overlays' own first effects.
+ */
+function OverlaysComing({ onChange }: { onChange: (coming: boolean) => void }) {
+  useAfterSignIn({ id: 'plugins-coming', kind: 'setup', wants: null });
+  useLayoutEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
+}
+
 /**
  * Every plugin overlay this person may see (a tour's step card, say), mounted
  * once in the shell beside the page. Hidden for printing and in focus mode
@@ -383,12 +469,18 @@ class ExtensionBoundary extends Component<{ name: string; children: ReactNode },
  * with its feature's base path, and every page's {@link WhityHost.pathname}.
  */
 export function WebExtensionOverlays(): ReactNode {
-  const features = useOptionalPluginFeatures()?.features;
+  const plugins = useOptionalPluginFeatures();
+  const features = plugins?.features;
   const { has } = useCapabilitiesContext();
   const visible = useMemo(
     () => visibleWebExtensionOverlays(registeredWebExtensionOverlays(), features ?? [], has),
     [features, has]
   );
+  // An overlay mounts only when the features are known and its code is here. Until
+  // then nothing that goes after a plugin's question may take the moment after sign-in.
+  const [coming, setComing] = useState(false);
+  const unknown = plugins?.isLoading === true && registeredWebExtensionOverlays().length > 0;
+  useAfterSignIn({ id: 'plugins', kind: 'setup', wants: unknown || coming ? null : false });
 
   if (visible.length === 0) {
     return null;
@@ -396,14 +488,18 @@ export function WebExtensionOverlays(): ReactNode {
 
   return (
     <div data-shell-chrome="" data-plugin-overlays="" className="contents print:hidden">
-      <Suspense fallback={null}>
+      <Suspense fallback={<OverlaysComing onChange={setComing} />}>
         {visible.map(({ overlay, feature }) => {
           const Overlay = overlay.component;
           const name = `${overlay.plugin}/${overlay.id}`;
           return (
             <ExtensionBoundary key={name} name={name}>
-              <ExtensionHost feature={feature} assets={overlay.assets}>
-                <Overlay feature={feature} />
+              <ExtensionHost feature={feature} assets={overlay.assets} plugin={overlay.plugin}>
+                <OverlayName.Provider value={name}>
+                  <AfterSignInHost use={useOverlayPlace}>
+                    <Overlay feature={feature} />
+                  </AfterSignInHost>
+                </OverlayName.Provider>
               </ExtensionHost>
             </ExtensionBoundary>
           );
@@ -463,7 +559,7 @@ export function ExtensionRecordTabContents({
       <TabsContent key={value} value={value} className={className}>
         <ExtensionBoundary name={`${item.plugin}/${item.id}`}>
           <Suspense fallback={null}>
-            <ExtensionHost feature={feature} assets={item.assets}>
+            <ExtensionHost feature={feature} assets={item.assets} plugin={item.plugin}>
               <Tab feature={feature} recordId={recordId} />
             </ExtensionHost>
           </Suspense>

@@ -1,0 +1,95 @@
+import { expect, type Page } from '@playwright/test';
+
+/** What every page keeps on a phone (WHIT-1815): the size the checks use, the person's settings, and what must fit. */
+
+const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+
+export const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } as const;
+
+/** Pictures show the smallest phone in use and a common one. */
+export const PICTURE_PHONES = [320, 390].map((width) => ({ width, use: { ...PHONE, viewport: { width, height: width === 320 ? 640 : 844 }, deviceScaleFactor: 2 } }));
+
+export type Language = 'en' | 'ar';
+export const speak = (page: Page, language: Language) => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: HEADERS });
+
+/** The largest text, for this page only: the account stays as it is. */
+export async function withLargerText(page: Page): Promise<void> {
+  await page.route((url) => url.pathname === '/api/v1/me/display-preferences', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, data: { ...body.data, textSize: 'larger' } } });
+  });
+}
+
+/** The person also holds these permissions. */
+export async function allow(page: Page, permissions: readonly string[]): Promise<void> {
+  await page.route((url) => url.pathname === '/api/v1/me/capabilities', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const had: string[] = Array.isArray(body?.data?.permissions) ? body.data.permissions : [];
+    await route.fulfill({ response, json: { ...body, data: { ...body.data, permissions: [...new Set([...had, ...permissions])] } } });
+  });
+}
+
+/** Answers GETs under /api/v1 by path, with made-up records. */
+export async function answer(page: Page, answers: Record<string, unknown>): Promise<void> {
+  await page.route(
+    (url) => url.pathname.startsWith('/api/v1/') && url.pathname.slice(7) in answers,
+    (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { data: answers[new URL(route.request().url()).pathname.slice(7)] } }) : route.fallback()),
+  );
+}
+
+/** Nothing scrolls sideways: neither the page nor a part of it. Names what does. */
+export async function expectNothingSideways(page: Page): Promise<void> {
+  const wide = await page.evaluate(() => {
+    const found = document.documentElement.scrollWidth > window.innerWidth ? [`the page: ${document.documentElement.scrollWidth}px`] : [];
+    for (const part of document.querySelectorAll<HTMLElement>('main *')) {
+      if (part.scrollWidth <= part.clientWidth + 1 || part.clientWidth === 0) continue;
+      if (!['auto', 'scroll'].includes(getComputedStyle(part).overflowX)) continue;
+      found.push(`${part.tagName.toLowerCase()}.${part.className}: ${part.scrollWidth}px in ${part.clientWidth}px`);
+    }
+    return found;
+  });
+  expect(wide).toEqual([]);
+}
+
+/** Every amount in the page is whole: inside the screen, and inside its row, from side to side. */
+export async function expectAmountsWhole(page: Page): Promise<void> {
+  const amounts = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('main [data-slot="money"]')]
+      .map((amount) => ({ text: amount.textContent, box: amount.getBoundingClientRect(), row: amount.closest('tr')?.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0)
+      .map(({ text, box, row }) => ({ text, whole: box.left >= Math.max(0, row?.left ?? 0) - 1 && box.right <= Math.min(window.innerWidth, row?.right ?? window.innerWidth) + 1 })),
+  );
+  expect(amounts.length).toBeGreaterThan(0);
+  expect(amounts.filter(({ whole }) => !whole)).toEqual([]);
+}
+
+/** The same page on the smallest phone in use: nothing sideways, every amount whole. */
+export async function expectFitsTheSmallest(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNothingSideways(page);
+  await expectAmountsWhole(page);
+}
+
+/** Scrolled to the end, `last` stands above the bar at the bottom. */
+export async function expectAboveTheBar(page: Page, last: ReturnType<Page['locator']>): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await last.scrollIntoViewIfNeeded();
+  const [end, bar] = await Promise.all([last.boundingBox(), page.locator('[data-slot="phone-tab-bar"]').boundingBox()]);
+  expect(end).not.toBeNull();
+  expect(bar).not.toBeNull();
+  expect(end!.y + end!.height).toBeLessThanOrEqual(bar!.y + 1);
+}
+
+/** For a picture: the page's words and records have arrived, so nothing changes any more. */
+export async function still(page: Page): Promise<void> {
+  let before = '';
+  await expect.poll(async () => {
+    const now = await page.locator('main').first().innerText();
+    const same = now === before;
+    before = now;
+    return same;
+  }, { intervals: [600] }).toBe(true);
+}

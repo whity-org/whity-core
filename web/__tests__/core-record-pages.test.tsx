@@ -130,6 +130,7 @@ const TENANT = {
   names: { en: 'Acme' },
   slug: 'acme',
   userCount: 12,
+  closesAt: null,
   createdAt: '2026-02-03T09:00:00Z',
 };
 

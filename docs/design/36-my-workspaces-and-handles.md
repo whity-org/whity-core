@@ -12,7 +12,7 @@ This section has three parts:
 
 The register rows are in section 8 (MW.\*, HD.\*) and in `00-decision-register.md`.
 
-It builds on the ownership work of 17 November 2026: WHIT-1169, WHIT-1170 and WHIT-1171, migrations 300 and 301. The owner's rules from that day stay: co-owners are equal, an offer must be accepted within 7 days, and a person owns at most 3 workspaces on app.whity.dev. One rule changes: deleting a workspace was operator-only, and the owner now asks for owners to delete. Question 1 confirms that change.
+It builds on the ownership work of 17 November 2026: WHIT-1169, WHIT-1170 and WHIT-1171, migrations 300 and 301. The owner's rules from that day stay: co-owners are equal, an offer must be accepted within 7 days, and a person owns at most 3 workspaces on app.whity.dev (since 23 December 2026 paid ones don't count, see "Which workspaces count" below). One rule changes: deleting a workspace was operator-only, and the owner now asks for owners to delete. Question 1 confirms that change.
 
 The System workspace (tenant 0) is out of scope. Its operator console is a separate lane (WHIT-1351). The one point that touches it here: operators see each workspace's handle in their Tenants list and can change or free a handle (HD.9).
 
@@ -27,7 +27,7 @@ The System workspace (tenant 0) is out of scope. Its operator console is a separ
 | Where the slug is used | `/book/{slug}`, `/join/{slug}`, `/chat/{slug}` pages and their share cards; `/api/public/booking/{slug}`, `/api/public/signup/workspaces/{slug}`, `/api/public/chat/{slug}`; the inbound message webhook `/api/public/messages/inbound/{channel}/{slug}`; the `<slug>.BRANDING_BASE_DOMAIN` subdomain; the "book again" email link; the `WEBSITE_CONTACT_WORKSPACE` setting. Forms (`/f/{public_slug}`), verify, booking and quote links do **not** use it | `public/index.php:6416–6677`, `web/app/{book,join,chat}/[workspace]` |
 | Owners | `workspace_owners` and `workspace_ownership_offers` (transfer or co-owner, 7 days, `leave_after`). Offers go only to people already on the workspace's staff | `WorkspaceOwners`, `WorkspaceOwnership::checkOffer` |
 | Owner screens | Settings › Owners; `/ownership-offers/[id]` to accept an offer | `web/app/(protected)/admin/settings/owners`, `ownership-offers/[id]` |
-| Creating | `/workspaces/new` and `POST /api/workspaces`; gated by `workspaces.self_create_enabled` and `workspaces.max_owned_per_person`; later workspaces start a Team trial (WHIT-1203) | `WorkspaceCreator`, `WorkspacesApiHandler` |
+| Creating | `/workspaces/new` and `POST /api/workspaces`; gated by `workspaces.self_create_enabled` and `workspaces.max_owned_per_person` (paid workspaces don't count, WHIT-1817); later workspaces start a Team trial (WHIT-1203) | `WorkspaceCreator`, `WorkspacesApiHandler` |
 | Switcher | Lists memberships with an "Owner" mark and ends with "Create workspace" | `web/components/sidebar.tsx:62`, `packages/ui/src/tenant-switcher.tsx` |
 | `/api/me` | One entry per workspace (name, roles, kind, `is_owner`), without the slug | `AuthHandler::handleMe` |
 | Leaving | **There is no way to leave.** A person leaves only when an admin removes them, or when an accepted hand-over had `leave_after` set | |
@@ -164,6 +164,11 @@ The row's main action is **Open**, which switches into the workspace. ⋯ holds 
 
 Open offers sent to you ("Awss Haddad wants to hand over Example Bakery to you") appear above the list, with **Review** going to `/ownership-offers/[id]`. Today the only way to find such an offer is the email.
 
+**Invitations waiting for you (MW.8, asked for by the owner on 22 December 2026).** They sit beside the offers: "Amro Saleh invited you to Example Bakery as Admin", with **Accept** and **Decline**. Until then the only way in was the emailed link.
+- Only invitations sent to an address **your account has confirmed** are shown. An address you added and haven't confirmed shows nothing, and nobody ever sees an invitation sent to another address.
+- Accept goes through the invitation's own rules: a suspension, the plan's staff limit and the rules on customers' invitations hold as they do for the link.
+- Decline closes the invitation and its link. The workspace's Invitations list shows Declined, and they can invite you again. A customer who invited a colleague sees it only as closed.
+
 ### 4.3 A workspace's page (MW.3)
 
 `/workspaces/[id]` is a record page (section 21). It works without switching into the workspace.
@@ -179,7 +184,9 @@ Open offers sent to you ("Awss Haddad wants to hand over Example Bakery to you")
 | Leave | 4.4 | New |
 | Delete workspace | 4.6, on its own at the bottom, outline and red | New |
 
-**For a member or customer:** the name, handle, your role, the owners as names (so you know whom to ask), and **Leave**.
+**For a member or customer:** the name, handle, your role, the owners as names (so you know whom to ask), and **Leave**. Nobody else is named and no address is given, so a private person (WHIT-1735) learns of no one here but the owners. They aren't offered **Invite people** either, even where their role could invite; that check goes in once WHIT-1735 has merged.
+
+**Invite people (MW.9, asked for by the owner on 22 December 2026).** Anyone who may invite in that workspace (`users:write` there) gets **Invite people** on its page, without switching in. It is the same invitation as Users › Invite people: the same limits, staff places, roles you may give and email.
 
 The owner actions repeat Settings › Owners on purpose. Settings › Owners stays for owners already inside the workspace. Both call the same service.
 
@@ -187,32 +194,38 @@ The owner actions repeat Settings › Owners on purpose. Settings › Owners sta
 - `GET /api/me/workspaces`
 - `GET /api/me/workspaces/{id}`
 - `PATCH /api/me/workspaces/{id}` (name, handle)
-- `POST /api/me/workspaces/{id}/leave`
+- `GET /api/me/workspaces/{id}/leave` (what you still hold there, and whether you may leave), `POST …/leave/identity-check` (owners) and `POST …/leave`
 - `POST /api/me/workspaces/{id}/exports`
 - `POST /api/me/workspaces/{id}/deletion` and `DELETE …/deletion` (cancel)
 - the owner and offer actions, delegating to `WorkspaceOwnership`
 
-They answer 404 for a workspace you don't belong to, the same as a workspace that doesn't exist.
+- `POST /api/me/workspaces/{id}/invitations` (MW.9)
+- `POST /api/me/workspaces/invitations/{id}/accept` and `…/decline` (MW.8)
+
+They answer 404 for a workspace you don't belong to, the same as a workspace that doesn't exist. Because they act without switching in, each checks that workspace's own payment wall and two-step rule too.
+
+**Where the menu item shows.** Manage workspaces appears only when it's useful to the person: they have more than one workspace, may create one, or have an offer or invitation waiting. An installation with one workspace and creation switched off looks as before, for its owner too: Settings already has the name and the owners there. The gap: on such an installation nothing links to **Leave**; `/workspaces` still opens by its address.
 
 **Handing over to someone outside the workspace (question 11).** Today an offer can go only to a staff member. Recommended: **Hand over** also takes an email. Whity invites that person (the existing invitation, through Whity ID on app.whity.dev) and attaches a transfer offer. Accepting the offer joins them as an admin and makes them the owner in one step. The 7-day expiry covers both, and the 3-owned cap is checked when they accept.
 
 ### 4.4 Leaving (MW.4)
 
-- **Anyone can leave**, except the last owner. The last owner sees "You're the only owner. Hand the workspace over or delete it first."
+- **Anyone can leave**, except the last owner. The last owner sees "You're the only owner. Hand the workspace over first, then you can leave." Once deleting exists (4.6), the message offers it too. Where nobody is recorded as an owner, the only admin stays the same way.
 - **An owner who leaves** steps down first, which needs the existing identity check.
-- **Before confirming**, a dialog says what you still hold there in plain words: "You're assigned 3 chats and 5 upcoming bookings. They'll become unassigned and the admins will be told." Leaving can only be undone by a new invitation, so the dialog confirms by how undoable it is (section 21): **Leave Example Bakery** in red outline. No typed name and no identity check.
+- **Before confirming**, a dialog says what you still hold there in plain words: "You're assigned 3 chats and 5 upcoming bookings. The conversations become unassigned, the bookings stay under your name until an admin gives them to someone else, and the admins are told." Leaving can only be undone by a new invitation, so the dialog confirms by how undoable it is (section 21): **Leave Example Bakery** in red outline. No typed name and no identity check.
 - **What leaving does, in one transaction:**
   - ends every membership row in the workspace (primary and secondary);
   - takes you out of its chats (`chat_members.removed_at`, so the history stays);
   - unassigns your open conversations;
-  - removes you from future bookings as staff, which flags those bookings for the admins and never cancels a customer's booking silently;
+  - takes you off the services, so nobody can book you, and stops your private calendar link. Bookings already made keep your name and are never cancelled or changed silently: a booking always names somebody on the staff, so the admins are told how many need someone else and move them in the calendar;
   - ends your sessions in that workspace;
   - writes an audit entry ("Ahmad Khalil left").
 - **Afterwards:**
-  - The admins get a notification.
+  - The owners and admins get a notification in the app when somebody on the staff leaves. A customer leaving is only in the audit log.
   - Documents, messages and records you made stay with the workspace, under your name.
   - A customer who leaves keeps their contact record at the business, as with any contact. Only their sign-in to that workspace ends.
-- If you leave the workspace you're in, you go to the next one in your list, or to `/welcome`.
+- If you leave the workspace you're in, your session moves to the next one in your list. With none left you are signed out and go to `/welcome`, or to sign-in where the operator has no provider of their own; the sign-in page then says "You left {workspace}". An app that keeps its own tokens switches workspace first (409 `switch_first`).
+- Neither the payment wall nor a workspace's two-step rule stops anyone from leaving.
 - **Agents** that work for you in that workspace are switched off with you.
 
 ### 4.5 Download everything (MW.5)
@@ -232,7 +245,7 @@ The workspace export, which BM.11 promises and the deletion needs.
 
 ### 4.6 Deleting a workspace (MW.6)
 
-**Who.** Any owner (question 1). The other owners are told at once and can cancel. On a self-hosted installation the operator can switch owner deletion off with `workspaces.self_delete_enabled` (default on).
+**Who.** Any owner (question 1). The other owners are told at once and can cancel. On a self-hosted installation the operator can switch owner deletion off with `workspaces.self_delete` (off in the first release; `auto` turns it on where people create their own workspaces).
 
 **The steps, on one page:**
 
@@ -260,14 +273,31 @@ The workspace export, which BM.11 promises and the deletion needs.
 - **Keep the workspace** turns renewal back on.
 - **At the end:** the subscription is cancelled for good. No refund for the current period (question 4).
 - **Unpaid invoices** stay owed and stay in Whity's books. They don't block the deletion. Dunning stops at the end.
-- **Owned-workspace cap.** A closing workspace still counts towards an owner's 3 owned workspaces until it's deleted, so deleting can't be used to get round the paid extra workspaces (WHIT-1203).
+- **Owned-workspace cap.** A closing workspace still counts towards an owner's 3 owned workspaces until it's deleted, so deleting can't be used to get round the paid extra workspaces (WHIT-1203). This holds for a paid one too.
+
+**Which workspaces count towards the limit** (owner, 23 December 2026: "paid workspaces don't count towards people limit of 3 workspaces max"; WHIT-1817):
+
+| Workspace | Counts? |
+| --- | --- |
+| Paid plan, active, by card or by invoice and contract | No, for none of its owners |
+| Payment failed, still within the grace time | No |
+| Cancelled, paid period not over (stored as `active` until then) | No |
+| On the free plan, or on a plan nobody marked as active | Yes |
+| On a trial, with or without a card, until its first plan invoice is paid | Yes |
+| Trial ended unpaid, payment lapsed, or subscription ended (`expired`, `canceled`) | Yes |
+| Closing, paid or not | Yes, until it is deleted |
+
+- **Given for free by an operator:** a plan that is only assigned counts. One the operator also marks active can't be told from one paid by contract, so it doesn't count.
+- **A paid one lapses:** nothing is taken away. Over the limit, the person just can't create another until one is paid, handed over or deleted.
+- **The next workspace's plan** still goes by all owned workspaces, paid ones too, so paying for one never makes the next one free (WHIT-1203).
+- Becoming a co-owner or being handed a workspace has never been stopped by the limit, and still isn't.
 
 **Data and backups**, as the page says it:
 - "Your workspace's data is deleted on 6 December."
-- "Copies stay in our encrypted backups until those are replaced, at most 30 days later (question 5). We don't restore a single workspace from backups."
+- "Backup copies may still hold this workspace until whoever runs this site deletes them." The screens name a number only when the operator has set one (`workspaces.backup_days`).
 - "Whity keeps its own invoices to you and the record of who did what (the audit log), as the law requires."
 
-A self-hosted installation shows its own retention, from `BACKUP_RETENTION_DAYS` or an operator setting, instead of 30.
+On app.whity.dev, backups can hold a deleted workspace's data for up to 36 days after it is deleted. On a self-hosted server, the operator's own backup rules apply. (Owner, 22 December 2026.)
 
 **The data.** New columns on `tenants`:
 - `lifecycle` (`active`, `closing`, `deleted`);
@@ -285,7 +315,7 @@ The SDK gets the events `workspace.deletion_scheduled`, `workspace.deletion_canc
 
 ## 5. Agents, MCP and the SDK
 
-- **Agent read tools:** `my_workspaces_list`. Agents never leave, delete or change a handle. They can propose a handle change (Ask first) for a person to accept, like any change.
+- **Agent read tools:** the existing `list_workspaces` already answers this, so there is no second tool. Agents and API keys get none of the `/api/me/workspaces` routes. Agents never join, invite, leave, delete or change a handle. They can propose a handle change (Ask first) for a person to accept, like any change.
 - **SDK:**
   - Services: `Tenant\Handles` (validate, isAvailable, suggest, resolve, which also follows held handles) and `Tenant\WorkspaceExport`.
   - Events: `tenant.handle_changed` and the three deletion events.
@@ -362,8 +392,10 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 | MW.3 | Owners | Rename, change the handle, co-owners, hand over (also to an email), step down, download everything, delete; through `/api/me/workspaces`, the same services as Settings › Owners |
 | MW.4 | Leaving | Anyone but the last owner leaves; what they hold is listed first and handed back to the admins; what they made stays under their name; confirmed by a plain dialog |
 | MW.5 | Export | Download everything: a ZIP of JSON, CSV, files and issued PDFs with a bilingual README, for owners, link valid 7 days, plugins add parts; no secrets |
-| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups age out within 30 days; Whity's invoices and the audit log stay |
+| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; on app.whity.dev, backups can hold its data for up to 36 days after that, and on a self-hosted server the operator's own backup rules apply; Whity's invoices and the audit log stay |
 | MW.7 | Switcher | Manage workspaces as the last item; @handle under each name; Closing shown and only owners may enter |
+| MW.8 | Join (asked for by the owner, 22 December 2026) | Invitations waiting for you are on top of the list, beside ownership offers, with Accept and Decline. Only for addresses your account has confirmed; accepting follows the same rules as the emailed link; the workspace sees Declined and can invite again |
+| MW.9 | Invite (asked for by the owner, 22 December 2026) | Invite people from a workspace's page, for whoever may invite there (`users:write`), through the same invitations, limits and roles as Users › Invite people, without switching in |
 
 ## 9. Questions for the owner
 
@@ -373,7 +405,7 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 2. **The waiting period.** *Recommended: 14 days, closed to everyone but the owners, who can cancel or export.* (Alternatives: 7 or 30.)
 3. **Export before deleting.** *Recommended: offered and waited for, but skippable with a ticked "I don't need a copy".* (Alternative: required.)
 4. **Billing on delete.** *Recommended: renewal off at once; cancelled at the end; no refund for the current period; unpaid invoices stay owed and don't block.*
-5. **Backups wording.** *Recommended: "at most 30 days".* Is 30 right, and should we promise never to restore a single workspace?
+5. **Backups wording.** *Decided 22 December 2026: up to 36 days on app.whity.dev; on a self-hosted server, the operator's own rules.* Should we promise never to restore a single workspace?
 6. **Old handles.** *Recommended: redirect 90 days, kept for the same workspace meanwhile, then free; a deleted workspace's handle is also held 90 days, then free.* (Alternative: never free a handle once used.)
 7. **How often a handle can change.** *Recommended: once every 30 days.* (Alternative: no limit.)
 8. **"whity" in handles.** *Recommended: reserved for any handle containing it; an operator can grant one.*

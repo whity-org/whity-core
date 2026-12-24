@@ -77,6 +77,7 @@ final class SanctionedGlobalTables
         // federated identity belongs to a person, not an org, so no tenant_id
         // (like profiles/profile_emails, ADR 0005). Rows join only to profiles.
         'external_identities' => 'Federated (SSO/OIDC) account links to global profiles (WC-7ad4); identity is per-person, not per-tenant — no tenant_id column.',
+        'identity_account_events' => 'The ids of account events the trusted issuer pushed (WHIT-1635), so each is applied once; an event is about a person, not a workspace — no tenant_id column.',
 
         // WC-91f2 (Phase F) — cross-worker atomic counter store (migration 032).
         // Keys are platform-wide identifiers (e.g. "login:fail:user:42",

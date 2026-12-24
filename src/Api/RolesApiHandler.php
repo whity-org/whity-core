@@ -10,11 +10,13 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Plugin\Tenant\TenantPluginRepository;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionCompanions;
 use Whity\Core\RBAC\RecordSectionRequirement;
 use Whity\Core\RBAC\RecordSectionResolver;
 use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Http\InputLimits;
 use Whity\Http\JsonBody;
 use Whity\Http\ListQuery;
@@ -128,6 +130,10 @@ use Whity\Core\Db\DbBool;
  */
 class RolesApiHandler
 {
+    /** `roles.private_set_by`: who made the role private. */
+    public const PRIVATE_BY_PLUGIN = 'plugin';
+    public const PRIVATE_BY_ADMIN  = 'admin';
+
     /**
      * The reserved tenant that administers the platform.
      *
@@ -183,6 +189,14 @@ class RolesApiHandler
         $this->hookManager = $hookManager;
         $this->logger = $logger;
         $this->sectionResolver = $sectionResolver;
+    }
+
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
     }
 
     /**
@@ -453,7 +467,7 @@ class RolesApiHandler
 
                 // @tenant-guard-ignore: system-tenant (id 0) lists all roles; scoped else-branch binds (r.tenant_id = :tenant_id OR r.tenant_id IS NULL)
                 $stmt = $this->db->prepare(
-                    'SELECT r.id, r.name, r.description, r.parent_id, r.created_at, r.tenant_id,
+                    'SELECT r.id, r.name, r.description, r.parent_id, r.created_at, r.tenant_id, r.private_set_by,
                             COUNT(rp.id) AS permission_count,
                             (SELECT COUNT(DISTINCT m.profile_id) FROM memberships m
                               WHERE m.role_id = r.id AND m.status = \'active\') AS people_count
@@ -479,7 +493,7 @@ class RolesApiHandler
                 $total = $countRow !== false ? (int)($countRow['cnt'] ?? 0) : 0;
 
                 $stmt = $this->db->prepare(
-                    'SELECT r.id, r.name, r.description, r.parent_id, r.created_at, r.tenant_id,
+                    'SELECT r.id, r.name, r.description, r.parent_id, r.created_at, r.tenant_id, r.private_set_by,
                             COUNT(rp.id) AS permission_count,
                             (SELECT COUNT(DISTINCT m.profile_id) FROM memberships m
                               WHERE m.role_id = r.id AND m.tenant_id = :tenant_id AND m.status = \'active\') AS people_count
@@ -542,7 +556,7 @@ class RolesApiHandler
                 }
                 unset($role['tenant_id']);
 
-                return $role;
+                return self::withPrivacy($role);
             }, $roles);
 
             return Response::json(['data' => $roles, 'pagination' => $q->meta($total)], 200);
@@ -594,7 +608,7 @@ class RolesApiHandler
 
             // @tenant-guard-ignore: role visibility already enforced by roleVisibleToTenant($id,$tenantId) guard above
             $stmt = $this->db->prepare('
-                SELECT id, name, description, parent_id, created_at, tenant_id
+                SELECT id, name, description, parent_id, created_at, tenant_id, private_set_by
                 FROM roles
                 WHERE id = ?
             ');
@@ -613,6 +627,9 @@ class RolesApiHandler
             $role['global'] = self::roleRowIsGlobal($role);
             $role['builtIn'] = $role['global'];
             unset($role['tenant_id']);
+            $role = self::withPrivacy($role);
+            // WHIT-1778: false while it, or a role it builds on, opens visit records.
+            $role['mayBePrivate'] = !(new StaffOnlyPermissions($this->db))->has((int)$id);
 
             // Same rule as the list: this tenant's holders, or everyone for system.
             if ($tenantId === 0) {
@@ -743,6 +760,10 @@ class RolesApiHandler
                 return $tooLong;
             }
 
+            if (array_key_exists('private', $body) && !is_bool($body['private'])) {
+                return Response::error('private must be true or false', 422);
+            }
+
             /** @var array<int, string|int> $permissions */
             $permissions = $this->extractPermissionList($body);
 
@@ -778,15 +799,22 @@ class RolesApiHandler
                 return $refused;
             }
 
+            // WHIT-1778: a private role never opens visit records, not even
+            // when the caller may give them.
+            $staffOnly = new StaffOnlyPermissions($this->db);
+            if (($body['private'] ?? false) === true && $staffOnly->among($this->resolvePermissionIds($permissions)) !== []) {
+                return StaffOnlyPermissions::refusal();
+            }
+
             // Insert the role, stamping it with the owning tenant so it is visible
             // to — and only to — this tenant (WC-110). The SYSTEM tenant (id 0) is
             // a real, scopeable owner here; it also sees every role on read. A
             // NULL stamp is the GLOBAL row a `global: true` create asked for.
             $stmt = $this->db->prepare('
-                INSERT INTO roles (name, description, tenant_id, created_at)
-                VALUES (?, ?, ?, NOW())
+                INSERT INTO roles (name, description, tenant_id, private_set_by, created_at)
+                VALUES (?, ?, ?, ?, NOW())
             ');
-            $stmt->execute([$name, $description, $tenantId]);
+            $stmt->execute([$name, $description, $tenantId, ($body['private'] ?? false) === true ? self::PRIVATE_BY_ADMIN : null]);
             $roleId = (int)$this->db->lastInsertId();
 
             // Resolve permission ids/names and link them.
@@ -846,6 +874,42 @@ class RolesApiHandler
     }
 
     /**
+     * `private`: whether the people who hold only this role are private
+     * ({@see PrivatePeople}); `privateLocked`: a plugin says so, and it can't be
+     * turned off here.
+     *
+     * @param array<string, mixed> $role
+     * @return array<string, mixed>
+     */
+    private static function withPrivacy(array $role): array
+    {
+        $setBy = $role['private_set_by'] ?? null;
+        $role['private']       = $setBy !== null;
+        $role['privateLocked'] = $setBy === self::PRIVATE_BY_PLUGIN;
+        unset($role['private_set_by']);
+
+        return $role;
+    }
+
+    /** @param array<string, mixed> $role the stored row */
+    private static function refusePrivacyChange(array $role, mixed $private): ?Response
+    {
+        if (!is_bool($private)) {
+            return Response::error('private must be true or false', 422);
+        }
+        if ($private || $role['private_set_by'] === null) {
+            return null;
+        }
+        if ($role['private_set_by'] === self::PRIVATE_BY_PLUGIN) {
+            return Response::error('The plugin that made this role keeps it private', 409);
+        }
+
+        return PrivatePeople::areLeftOut()
+            ? Response::error('Only a person can make a private role ordinary again, in Whity', 403)
+            : null;
+    }
+
+    /**
      * PATCH /api/roles/{id} - Update a tenant-scoped role.
      *
      * Accepts any of `{name?, description?, permissions?}`. When `permissions` is
@@ -859,6 +923,14 @@ class RolesApiHandler
      * @return Response JSON confirmation under the `data` key (200) or an error.
      */
     public function update(Request $request, array $params): Response
+    {
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
     {
         try {
             $id = $params['id'] ?? null;
@@ -899,11 +971,11 @@ class RolesApiHandler
             // unreachable unless roleManageableByTenant() already passed above,
             // so the only question left is the caller's per-region permission.
             $recordWritable = true;
-            if ((isset($body['name']) || isset($body['description']))
+            if ((isset($body['name']) || isset($body['description']) || array_key_exists('private', $body))
                 && !$this->mayWriteSection($request, 'details', $recordWritable)
             ) {
                 return Response::error(
-                    "You may not change this role's name or description",
+                    "You may not change this role's details",
                     403
                 );
             }
@@ -925,6 +997,13 @@ class RolesApiHandler
                 return Response::error('Role not found', 404);
             }
 
+            if (array_key_exists('private', $body)) {
+                $refused = self::refusePrivacyChange($role, $body['private']);
+                if ($refused !== null) {
+                    return $refused;
+                }
+            }
+
             // #2236: refused before any write, so a body that also renames the
             // role changes nothing. Only what the replace ADDS is compared: a
             // manager may still remove a permission they do not hold.
@@ -937,6 +1016,16 @@ class RolesApiHandler
                 if ($refused !== null) {
                     return $refused;
                 }
+            }
+
+            // WHIT-1778: no private role opens visit records, whichever comes first.
+            $newPermissions = is_array($body['permissions'] ?? null)
+                ? $this->resolvePermissionIds($this->normalizePermissionRefs($body['permissions']))
+                : null;
+            $private = is_bool($body['private'] ?? null) ? $body['private'] : ($role['private_set_by'] ?? null) !== null;
+            $asksForEither = $newPermissions !== null || is_bool($body['private'] ?? null);
+            if ($asksForEither && (new StaffOnlyPermissions($this->db))->wouldReachPrivate((int)$id, $private, $newPermissions)) {
+                return StaffOnlyPermissions::refusal();
             }
 
             // Filter hook before update.
@@ -973,6 +1062,12 @@ class RolesApiHandler
             if (isset($body['description'])) {
                 $updates[] = 'description = ?';
                 $updateParams[] = (string)$body['description'];
+            }
+
+            // A plugin's own mark stays the plugin's (see PluginRoleSeeder).
+            if (array_key_exists('private', $body) && $role['private_set_by'] !== self::PRIVATE_BY_PLUGIN) {
+                $updates[] = 'private_set_by = ?';
+                $updateParams[] = $body['private'] === true ? self::PRIVATE_BY_ADMIN : null;
             }
 
             if ($updates !== []) {
@@ -1036,6 +1131,14 @@ class RolesApiHandler
      * @return Response JSON confirmation (200) or an error.
      */
     public function delete(Request $request, array $params): Response
+    {
+        $change = fn (): Response => $this->deleteNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function deleteNow(Request $request, array $params): Response
     {
         try {
             $id = $params['id'] ?? null;
@@ -1295,7 +1398,7 @@ class RolesApiHandler
             }
 
             $q = ListQuery::fromPath($request->getPath(), self::assignmentsSpec());
-            $search = $q->andSearch($this->db);
+            $search = $q->andSearch($this->db) . PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id');
             $roleId = (int)$id;
 
             // The COUNT carries the SELECT's joins, which it does not otherwise
@@ -1457,6 +1560,17 @@ class RolesApiHandler
      */
     private function changePermissions(Request $request, array $params, bool $grant): Response
     {
+        if ($grant) {
+            return $this->changePermissionsNow($request, $params, true);
+        }
+        $change = fn (): Response => $this->changePermissionsNow($request, $params, $grant);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function changePermissionsNow(Request $request, array $params, bool $grant): Response
+    {
         $action = $grant ? 'grant' : 'revoke';
 
         try {
@@ -1501,6 +1615,11 @@ class RolesApiHandler
                 $refused = $this->refuseUnheldPermissions($request, $permissionIds, (int)$id);
                 if ($refused !== null) {
                     return $refused;
+                }
+                // WHIT-1778: no private role opens visit records.
+                $staffOnly = new StaffOnlyPermissions($this->db);
+                if ($staffOnly->among($permissionIds) !== [] && $staffOnly->reachesPrivate((int)$id)) {
+                    return StaffOnlyPermissions::refusal();
                 }
             }
 

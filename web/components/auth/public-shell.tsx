@@ -5,6 +5,7 @@ import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
+import { SkinBrand } from '@/components/skin/skin-brand';
 import { useBranding, WorkspaceBrandProvider, type WorkspaceBrand } from '@/lib/branding-context';
 
 /**
@@ -39,14 +40,18 @@ function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) 
     <main className="flex min-h-screen flex-col items-center bg-background px-4 py-10">
       <div className={`w-full ${width} flex-1 space-y-6`}>
         <div className="flex justify-center">
-          <TenantLogo
-            name={branding.siteName}
-            src={branding.logoWideUrl ?? branding.logoSquareUrl}
-            darkSrc={branding.logoWideUrl ? branding.logoWideDarkUrl : branding.logoSquareDarkUrl}
-            shape={branding.logoWideUrl ? 'wide' : 'square'}
-            size={40}
-            height="sign-in"
-          />
+          {branding.skin ? (
+            <SkinBrand alone className="block text-2xl" />
+          ) : (
+            <TenantLogo
+              name={branding.siteName}
+              src={branding.logoWideUrl ?? branding.logoSquareUrl}
+              darkSrc={branding.logoWideUrl ? branding.logoWideDarkUrl : branding.logoSquareDarkUrl}
+              shape={branding.logoWideUrl ? 'wide' : 'square'}
+              size={40}
+              height="sign-in"
+            />
+          )}
         </div>
         {children}
       </div>

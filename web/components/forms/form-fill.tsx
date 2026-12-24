@@ -154,6 +154,7 @@ export function FormFill({
   initialStep = 0,
   onStepChange,
   footer,
+  comeBack,
   guidedAvailable = false,
   version,
   onVersionChange,
@@ -186,6 +187,8 @@ export function FormFill({
   onStepChange?: (step: number) => void;
   /** Beside the buttons: "Draft saved at 10:42". */
   footer?: React.ReactNode;
+  /** WHIT-1762: that they can stop here and come back, said on a long step or one that asks for files. */
+  comeBack?: React.ReactNode;
   /** The guided way is offered beside the normal form (WHIT-1688). */
   guidedAvailable?: boolean;
   /**
@@ -562,6 +565,7 @@ export function FormFill({
         initialFieldKey={openingQuestion()}
         focusOnOpen={switchedHere}
         footer={footer}
+        comeBack={comeBack}
         onPlaceChange={(sectionKey, review) => {
           setGuidedReview(review);
           const at = review ? reviewIndex : steps.findIndex((step) => step.section.key === sectionKey);
@@ -668,11 +672,23 @@ export function FormFill({
       ) : (
         <>
           {stepped && sectionDescription !== '' && <p className="text-sm text-muted-foreground">{sectionDescription}</p>}
+          {comeBack !== undefined && (visibleFields.length >= ANSWERED_COUNT_MIN || visibleFields.some((field) => field.field_type === 'file')) && (
+            <p className="rounded-control bg-muted px-3 py-2 text-sm" data-testid="come-back">
+              {comeBack}
+            </p>
+          )}
           {(visibleFields.length >= ANSWERED_COUNT_MIN || notApplicableHere.length > 0 || markedNotApplicable.length > 0) && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               {visibleFields.length >= ANSWERED_COUNT_MIN ? (
-                <p className="text-sm text-muted-foreground" aria-live="polite" data-testid="answered-count">
-                  {t('fill.answeredCount', '{answered} of {total} answered', { answered: answeredHere, total: visibleFields.length })}
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  <span data-testid="answered-count">
+                    {t('fill.answeredCount', '{answered} of {total} answered', { answered: answeredHere, total: visibleFields.length })}
+                  </span>
+                  {answeredHere < visibleFields.length && (
+                    <span className="ms-2 font-medium text-foreground" data-testid="left-count">
+                      {t('fill.left', '{count} left', { count: visibleFields.length - answeredHere })}
+                    </span>
+                  )}
                 </p>
               ) : (
                 <span />

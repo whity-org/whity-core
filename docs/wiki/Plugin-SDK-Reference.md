@@ -30,6 +30,7 @@ $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
 $ctx->http(AddressPolicy::publicOnly())->send('GET', $urlSomeoneTyped, []);
 $ctx->themes()->current()['light']['primary'] ?? null;   // 1.125: Theme\WorkspaceTheme, read-only
+$ctx->skin()->colour('primary');                                      // 1.238: Skin\WorkspaceSkin, the live look for emails and documents
 $ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
@@ -97,6 +98,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Setup\WorkspaceSetup` | Call core routes as the acting person during a guided setup. | current | 1.108 |
 | `Templates\TemplateLedger` | What applying workspace templates made, read and written by `Templates\TemplateEngine`; core keeps it in the database, `Templates\MemoryLedger` in memory for a dry run or a template's tests ([Plugin-Workspace-Templates](Plugin-Workspace-Templates.md)). | current | 1.169 |
 | `Chat\ObjectConversations` | A conversation about one of the workspace's records (an order) with people from outside it: `open()` one per record, `addGuest()` its customer or another workspace's staff (a courier, a vendor), `removeGuest()`, `close()` it (guests read 30 more days), `find()` it. Guests read and write at `/api/me/conversations` ([Marketplaces](Marketplaces.md#conversations-on-an-order-across-workspaces)). Refusals are `ConversationRefused`. In tests, `Testing\FakeObjectConversations`. | current | 1.216 |
+| `Chat\ChatLists` | Say that a list your plugin supplies for private chats changed: `changed('acme_classes:class', '42')` after you save, and core asks its source again within a minute. `group()` answers the list's group. Refusals are `ConversationRefused`. In tests, `Testing\FakeChatLists`. | current | 1.243 |
 | `Messaging\CustomerMessages` | Send a customer a message through the workspace's channels. | argument | 1.99 |
 | `Mail\WorkspaceEmails`, `Mail\BillingEmails` | Send a workspace-branded email; billing emails for a billing plugin. | argument | 1.100, 1.102 |
 | `Rbac\PermissionResolver`, `Rbac\ResourceScope` | Ask the same permission question the host's middleware answers, and what a person reaches. | argument | 1.22, 1.74 |
@@ -191,12 +193,16 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginRolesInterface`, `PluginCustomerPermissionsInterface` | Roles and their permissions; what customers may do | Plugin-Development |
 | `PluginCustomerScreensInterface` (1.174) | Screens in the customer area at /@handle, on routes declared `customer` | Plugin-Development |
 | `PluginFrontendInterface` | Screens: crud, action, blocks, embed | [Plugin-UI-Blocks](Plugin-UI-Blocks.md) |
+| `Contribute\PluginChatListsInterface` (1.243) | Who is on a class, a course or a club, as `Chat\ChatListSource`s, so its private people and its staff may chat; core keeps a copy and owns the chats. A source that is a `Chat\ChatListInviteSource` (1.246) also lets managers invite those with no account. One that is a `Chat\ChatListFileQuestion` (1.250) can have the staff asked before a file goes to them | [design section 51](../design/51-chats-with-private-people.md) |
+| `Contribute\PluginChatListLabelsInterface` (1.247) | The plugin's own words for "Private chats" and "People you can write to", in English and Arabic; Whity's own show without them |
 | `Contribute\PluginLiveTopicsInterface` (1.223) | Live-updates topics and the permission needed to hear each; blocks follow them with `liveTopic` | [Plugin-UI-Blocks](Plugin-UI-Blocks.md#live-data-livetopic-refreshseconds-and-how-old-the-data-is-sdk-1223-2862) |
 | `PluginDashboardInterface`, `PluginHomeCardInterface` | Dashboard setup points and widgets; the older single home card (deprecated 1.124, D5: use a `stat` widget) | [Plugin-Dashboard](Plugin-Dashboard.md) |
+| `Contribute\PluginEasyModeInterface` (1.252) | Big actions and what is next on easy mode's Home, roles that start in it, or an easy mode of the plugin's own; `Easy\EasyMode` reads a person's mode | [Plugin-Easy-Mode](Plugin-Easy-Mode.md) |
 | `PluginOnboardingInterface` | A guided setup | sdk/README |
 | `PluginWorkspaceTemplatesInterface` | Workspace templates | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
 | `Contribute\PluginWorkspaceTemplateExtensionsInterface` | Pieces added to another plugin's workspace template (1.170) | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
 | `PluginWorkspaceLifecycleInterface` | Called when the plugin is turned on or off in a workspace | Workspace-Plugins |
+| `Contribute\WorkspaceExportPart` | The plugin's data in "Download everything" (1.244) | [Plugin-Development](Plugin-Development.md) |
 | `PluginInstallLifecycleInterface` | Called once when the plugin is installed and once per upgrade, after its migrations (1.152) | [Plugin-Development](Plugin-Development.md) |
 | `Contribute\PluginCapabilitiesInterface` | The context services and own tables the plugin uses (1.151) | [Plugin-Development](Plugin-Development.md) |
 | `Settings\PluginSettingsInterface`, `Secrets\PluginSecretFieldsInterface` | Settings, and the secret fields an admin fills | Plugin-Development |
@@ -218,6 +224,8 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginInboxSourcesInterface` | Inbox sources (`Inbox\InboxSource`, `Inbox\KeysetInboxSource`) | Plugin-Development |
 | `Contribute\CorePermissionRequestsInterface` | Core permissions your roles need, granted only when an operator approves them per role and workspace (1.130). Check with the host service `Contribute\CorePermissionGrants`. | this page |
 | `Contribute\PluginThemesInterface` | Theme files (the format of `schemas/theme/v1.json`), each checked on load; they appear in the workspace's theme picker, where a person chooses one (1.125). Read the result with `$ctx->themes()`, a `Theme\WorkspaceTheme`. | [30-themes](../design/30-themes.md) |
+| `Contribute\PluginSkinsInterface` | Skin folders, each with a `skin.json` that brands the web app: colour, fonts, component variants, shell, sign-in and words. Build one with `Skin\Skin`, check it with `Skin\SkinValidator::folder()` (1.238), or list the folder under `skins` in `plugin.json`. The product or a workspace chooses it. Read the live one with `$ctx->skin()`, a `Skin\WorkspaceSkin`. | [50-skins](../design/50-skins.md) |
+| `Contribute\PluginSplashesInterface` | Ready-made splash screens (`Splash\Splash`): words in English and Arabic, a picture, one link. Offered in Settings → Splash screens where the plugin is on; a person starts a draft from one and publishes it (1.254). For a question or tour of your own after sign-in, see [Overlays](Plugin-Web-Extensions.md#after-sign-in). | [52-splash-screens](../design/52-splash-screens.md) |
 | `Contribute\WorkspaceQuoteConversion` | What an accepted quote turns into: `key()`, `label()`, `canConvert()` and `convert()`, given a read-only `Sales\QuoteSnapshot` and answering a `Sales\ConversionCheck` or `Sales\ConversionResult` (1.154). Core's inventory (sales orders) and accounting (invoices) implement it. | [34-quotes-receipts-and-import](../design/34-quotes-receipts-and-import.md) |
 | `PluginThemeInterface` | **Deprecated 1.125**, use `PluginThemesInterface`. One of your own GET routes that answers design-token overrides (`{"data": {"primary": "#rrggbb"}}`). The host validates every key and value and falls back to no overrides on any error. | this page |
 | `Rbac\PluginResourceTypesInterface` | Resource types roles can be granted on | Plugin-Development |
@@ -232,7 +240,7 @@ A plugin hands the host an object that does the work. The host decides when to c
 
 | Interface | Contributed through | Does |
 |---|---|---|
-| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `SellerCheckout`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. `SellerCheckout` (1.200) sells for a workspace, such as a platform's plan to a vendor: without it the host shows no payment step, so the money never reaches the wrong seller. |
+| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `SellerCheckout`, `RenewalControl`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. `SellerCheckout` (1.200) sells for a workspace, such as a platform's plan to a vendor: without it the host shows no payment step, so the money never reaches the wrong seller. |
 | `Billing\LicenceSales` | `PluginLicenceSalesInterface` | Sells store licences |
 | `Mail\BillingEmails` purpose | `PluginBillingEmailsInterface` | Billing emails |
 | `Calendar\BookingPaymentStep` | `PluginBookingPaymentInterface` | Payment before a booking is confirmed |

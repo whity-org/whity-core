@@ -21,6 +21,8 @@ import { cn } from '@whity/ui/utils';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { FilterMenu } from '@/components/admin/filter-menu';
+import { ListItems } from './list-items';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, plainSummary, undoSecondsLeft, type AgentAction, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { decidedCsv, filterDecided, groupByDay, settledAt, type DecidedFilters, type DecidedOutcome } from './list-helpers';
 
@@ -54,6 +56,7 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
     undone: t('approvals.status.undone', 'Undone'),
     expired: t('approvals.status.expired', 'Expired'),
   };
+  const [opened, setOpened] = useState<number | null>(null);
   const agentOf = (proposal: AgentProposal) => agentName(proposal, words);
   const agents = useMemo(
     () => [...new Set(proposals.filter((p) => p.status !== 'waiting').map((p) => agentName(p, words)))].sort(),
@@ -70,6 +73,11 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
   const detail = (proposal: AgentProposal): string => {
     if (proposal.status === 'expired') return t('approvals.decided.expiredDetail', 'nobody decided in time');
     if (proposal.status === 'undone') return t('approvals.decided.undoneDetail', 'undone after it ran');
+    if (proposal.status === 'approved' && proposal.items) {
+      return t('approvals.decided.listDetail', '{done} of {count} done')
+        .replace('{done}', String(proposal.items.filter((row) => row.status === 'done').length))
+        .replace('{count}', String(proposal.items.length));
+    }
     if (proposal.status === 'approved' && (proposal.result as { isError?: boolean } | null)?.isError) {
       return t('approvals.decided.failedDetail', 'approved, but it did not run');
     }
@@ -182,6 +190,11 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                     </span>
                     <div className="min-w-0">
                       <div className="truncate">{plainSummary(proposal, words)}</div>
+                      {proposal.subject && (
+                        <div className="text-sm break-words">
+                          <SubjectParts subject={proposal.subject} />
+                        </div>
+                      )}
                       <div className="truncate text-sm text-muted-foreground">
                         {agentOf(proposal)} · {detail(proposal)}
                       </div>
@@ -194,6 +207,16 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                       >
                         {outcomeWords[outcome]}
                       </Badge>
+                      {proposal.items && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={opened === proposal.id}
+                          onClick={() => setOpened(opened === proposal.id ? null : proposal.id)}
+                        >
+                          {opened === proposal.id ? t('approvals.items.hide', 'Hide the list') : t('approvals.items.show', 'Show the list')}
+                        </Button>
+                      )}
                       {canUndo && action !== null && (
                         <Button variant="outline" size="sm" disabled={undoingId === action.id} onClick={() => onUndo(action)}>
                           <Icon name="undo" size={16} aria-hidden />
@@ -205,6 +228,11 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                       <div className="truncate">{who(proposal)}</div>
                       <div className="text-muted-foreground tabular-nums">{when(proposal, group.key === 'today')}</div>
                     </div>
+                    {opened === proposal.id && (
+                      <div className="col-span-full">
+                        <ListItems proposal={proposal} />
+                      </div>
+                    )}
                   </li>
                 );
               })}

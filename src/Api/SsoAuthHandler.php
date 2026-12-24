@@ -17,6 +17,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Http\CredentialRefusal;
 
 /**
  * Federated sign-in ("Sign in with Google") over OIDC (WC-ae16).
@@ -274,7 +275,7 @@ final class SsoAuthHandler
         // The platform workspace (0) approves too: its break-glass resets are
         // gated approvals like any other.
         if (!is_int($profileId) || $profileId <= 0 || !is_int($tenantId) || $tenantId < 0
-            || preg_match('/^(2fa-recovery|password-reset|agent-proposal|workspace-ownership):[A-Za-z0-9_\-]{1,64}$/', $purpose) !== 1
+            || !\Whity\Core\Security\GatedApproval::isPurpose($purpose)
             || preg_match('#^/(?!/)[A-Za-z0-9/_\-.~%]{0,500}$#', $returnTo) !== 1
         ) {
             return null;
@@ -366,6 +367,8 @@ final class SsoAuthHandler
         if ($hostTenant !== null && $hostTenant !== $tenantId) {
             return null;
         }
+
+        \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
 
         return $this->signups->isOpen($tenantId) ? $tenantId : null;
     }
@@ -527,6 +530,8 @@ final class SsoAuthHandler
         if ($inviteToken !== '' && ($this->invitations === null || strlen($inviteToken) > 256)) {
             $inviteToken = '';
         }
+        // The language the invitation was read in, for an account this makes.
+        $inviteLanguage = $inviteToken !== '' ? (string) ($this->query('lang') ?? '') : '';
 
         // WHIT-1406: a native app (Whity Desktop) asks for its sign-in result
         // on its loopback listener instead of a browser session. Where to
@@ -591,6 +596,7 @@ final class SsoAuthHandler
             'join_tenant_id' => $joinTenantId,
             'join_slug'     => $joinTenantId !== null ? $joinSlug : null,
             'invite_token'  => $inviteToken !== '' ? $inviteToken : null,
+            'invite_language' => preg_match('/^[A-Za-z-]{2,10}$/', $inviteLanguage) === 1 ? $inviteLanguage : null,
             'form_tenant_id' => $form['tenant_id'] ?? null,
             'form_id'       => $form['form_id'] ?? null,
             'form_slug'     => $form['slug'] ?? null,
@@ -869,6 +875,9 @@ final class SsoAuthHandler
             }
             if ($inviteTenantId === -1) {
                 return $this->fail('invite_other_email');
+            }
+            if ($resolution['status'] === 'provisioned' && is_string($flow['invite_language'] ?? null)) {
+                $this->invitations?->startLanguage($profileId, $flow['invite_language']);
             }
         }
         // last_login_at is stamped inside the linker on the resolved link.
@@ -1613,7 +1622,7 @@ final class SsoAuthHandler
             'metadata'    => ['reason' => $reason],
         ]);
 
-        return Response::error('Invalid or expired code', 401);
+        return CredentialRefusal::error('Invalid or expired code');
     }
 
     /**

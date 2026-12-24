@@ -357,13 +357,9 @@ final class TeamInvitationsApiHandler
             return;
         }
 
-        $stmt = $this->db->prepare('SELECT name FROM tenants WHERE id = :id');
-        $stmt->execute([':id' => $tenantId]);
-        $workspace = (string) ($stmt->fetchColumn() ?: '');
-
-        AfterResponse::defer(static function () use ($mailer, $email, $workspace, $token, $ttlDays): void {
+        AfterResponse::defer(static function () use ($mailer, $email, $tenantId, $token, $ttlDays): void {
             try {
-                $mailer->sendInvitation($email, $workspace, $token, $ttlDays);
+                $mailer->sendInvitation($email, $tenantId, $token, $ttlDays);
             } catch (\Throwable $e) {
                 error_log('[team-invitations] mail dispatch failed: ' . $e->getMessage());
             }

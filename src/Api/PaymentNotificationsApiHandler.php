@@ -10,6 +10,7 @@ use Whity\Core\Payments\Gateways;
 use Whity\Core\Payments\PaymentIntents;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Http\CredentialRefusal;
 use Whity\Sdk\Payments\PaymentGatewayException;
 
 /**
@@ -47,7 +48,7 @@ final class PaymentNotificationsApiHandler
 
             // Never why: that would help someone who is guessing.
             return $e->reason === PaymentGatewayException::UNVERIFIED
-                ? Response::error('This notification could not be verified', 401)
+                ? CredentialRefusal::error('This notification could not be verified')
                 : Response::error('Send it again in a moment', 409);
         } catch (Throwable $e) {
             ScrubbedErrorLog::failure('[payments] a notification from ' . $gateway . ' could not be applied', $e);

@@ -469,6 +469,8 @@ export function featureLabel(key: string, t: (k: string, d: string) => string): 
       return t('tiers.key.renderPerMonth', 'Documents made a month');
     case 'documents.form_printouts':
       return t('tiers.key.formPrintouts', 'Custom form printouts');
+    case 'splash.hide_news':
+      return t('tiers.key.splashHideNews', 'Choosing which of the operator’s splash screens to show');
     case 'mcp.access':
       return t('tiers.key.mcpAccess', 'AI agents and assistants');
     case 'customers.per_month':
@@ -477,6 +479,8 @@ export function featureLabel(key: string, t: (k: string, d: string) => string): 
       return t('tiers.key.brandCustomDomain', 'Own web address');
     case 'brand.remove_badge':
       return t('tiers.key.brandRemoveBadge', 'No “Built on Whity” badge');
+    case 'brand.replace_product':
+      return t('tiers.key.brandReplaceProduct', 'Own logo and name in place of the product’s');
     case 'brand.own_email_sender':
       return t('tiers.key.brandOwnEmailSender', 'Email from own address');
     case 'brand.own_app':

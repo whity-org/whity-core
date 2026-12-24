@@ -345,7 +345,7 @@ final class PasswordResetService
                  FROM password_resets pr
                  JOIN profiles p ON p.id = pr.profile_id
                  LEFT JOIN profile_emails pe ON pe.profile_id = pr.profile_id AND pe.is_primary = TRUE
-                 WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'
+                 WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('pr.profile_id', null) . "
                  ORDER BY pr.created_at ASC, pr.id ASC
                  LIMIT :limit OFFSET :offset"
             );
@@ -359,7 +359,7 @@ final class PasswordResetService
                  " . CredentialRecoveryScope::membershipJoin('pr.profile_id') . "
                  JOIN profiles p ON p.id = pr.profile_id
                  LEFT JOIN profile_emails pe ON pe.profile_id = pr.profile_id AND pe.is_primary = TRUE
-                 WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'
+                 WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('pr.profile_id', null) . "
                  ORDER BY pr.created_at ASC, pr.id ASC
                  LIMIT :limit OFFSET :offset"
             );
@@ -394,7 +394,7 @@ final class PasswordResetService
         if ($tenantId === self::SYSTEM_TENANT_ID) {
             // Platform (system tenant 0) break-glass, the same scope listPendingForTenant() documents
             $stmt = $this->db->prepare(
-                "SELECT COUNT(*) FROM password_resets pr WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'"
+                "SELECT COUNT(*) FROM password_resets pr WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('pr.profile_id', null)
             );
             $stmt->execute();
         } else {
@@ -403,12 +403,30 @@ final class PasswordResetService
                 "SELECT COUNT(DISTINCT pr.id)
                  FROM password_resets pr
                  " . CredentialRecoveryScope::membershipJoin('pr.profile_id') . "
-                 WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'"
+                 WHERE pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('pr.profile_id', null)
             );
             $stmt->execute([':tenant_id' => $tenantId]);
         }
 
         return (int) $stmt->fetchColumn();
+    }
+
+    /** Whose waiting request this is, when `$tenantId` may decide it; otherwise null. */
+    public function awaitingProfile(int $requestId, int $tenantId): ?int
+    {
+        $platform = $tenantId === self::SYSTEM_TENANT_ID;
+        // Joins the global password_resets table to memberships, scoped by the tenant_id predicate; the platform (system tenant 0) break-glass sees every request
+        $stmt = $this->db->prepare(
+            "SELECT pr.profile_id
+             FROM password_resets pr
+             " . ($platform ? '' : CredentialRecoveryScope::membershipJoin('pr.profile_id')) . "
+             WHERE pr.id = :id AND pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => $requestId] + ($platform ? [] : [':tenant_id' => $tenantId]));
+        $profileId = $stmt->fetchColumn();
+
+        return $profileId === false ? null : (int) $profileId;
     }
 
     /**

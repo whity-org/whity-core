@@ -177,12 +177,29 @@ final class AuditSentences
      *   audit.sentence.plugin_store_unsigned_turned_off = {actor} stopped unsigned store plugins from being installed
      *   audit.sentence.plugin_store_unsigned_turned_on = {actor} allowed store plugins that Whity hasn't signed
      *   audit.sentence.plugin_upload = {actor} uploaded a plugin
+     *   audit.sentence.private_chat_deletion_planned = Old private chats were counted; they are deleted in a week
+     *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
+     *   audit.sentence.private_chat_group_created = {actor} made a group from a list
+     *   audit.sentence.private_chat_closed = {actor} closed a chat with a private person
+     *   audit.sentence.private_chat_invited = {actor} invited a person on a list
+     *   audit.sentence.private_chat_invites_asked = {actor} asked to invite people on a list
+     *   audit.sentence.private_chat_invites_stopped = {actor} stopped the invitations that waited
+     *   audit.sentence.private_chat_kept_time_over = Old private chats were deleted
+     *   audit.sentence.private_chat_message_removed = {actor} removed a message from a group with private people
+     *   audit.sentence.private_chat_opened_again = {actor} opened a closed chat with a private person again
+     *   audit.sentence.private_chat_person_may_write = {actor} let a person write in a group again
+     *   audit.sentence.private_chat_person_stopped = {actor} stopped a person writing in a group
+     *   audit.sentence.private_chat_report_decided = {actor} decided a report about a private chat
+     *   audit.sentence.private_chat_reported = A message in a private chat was reported
+     *   audit.sentence.private_chat_settings_changed = {actor} changed the workspace's private chats
      *   audit.sentence.profile_email_added = {actor} added an email address
      *   audit.sentence.profile_email_primary_set = {actor} changed their main email address
      *   audit.sentence.profile_email_removed = {actor} removed an email address
      *   audit.sentence.profile_email_verification_resent = {actor} asked for another confirmation email
      *   audit.sentence.role_created = {actor} created role {target}
      *   audit.sentence.role_deleted = {actor} deleted role {target}
+     *   audit.sentence.role_permission_given = {actor} let role {target} read visit records
+     *   audit.sentence.role_visit_records_person_added = {actor} put somebody in role {target}, which reads visit records
      *   audit.sentence.role_updated = {actor} changed role {target}
      *   audit.sentence.route_approved = {actor} approved {target}
      *   audit.sentence.route_declined = {actor} declined to sign {target}
@@ -195,6 +212,15 @@ final class AuditSentences
      *   audit.sentence.security_2fa_policy_updated = {actor} changed a two-step rule
      *   audit.sentence.settings_changed = {actor} changed settings
      *   audit.sentence.settings_mail_oauth_credentials_changed = {actor} changed the OAuth sign-in for outgoing email
+     *   audit.sentence.look_comparison_chosen = {actor} made one of the compared looks the normal one
+     *   audit.sentence.look_comparison_started = {actor} started comparing looks
+     *   audit.sentence.look_comparison_stopped = {actor} stopped comparing looks
+     *   audit.sentence.splash_changed = {actor} changed the splash screen {target}
+     *   audit.sentence.splash_created = {actor} made the splash screen {target}
+     *   audit.sentence.splash_deleted = {actor} deleted the splash screen {target}
+     *   audit.sentence.splash_ended = {actor} ended the splash screen {target}
+     *   audit.sentence.splash_kinds_changed = {actor} chose which of the operator’s splash screens to show
+     *   audit.sentence.splash_published = {actor} published the splash screen {target}
      *   audit.sentence.taxonomy_tag_deleted = {actor} deleted a tag
      *   audit.sentence.taxonomy_tag_group_deleted = {actor} deleted a tag group
      *   audit.sentence.tenant_created = {actor} created workspace {target}
@@ -202,6 +228,7 @@ final class AuditSentences
      *   audit.sentence.tenant_invitation_accept_failed = An invitation could not be accepted
      *   audit.sentence.tenant_invitation_accepted = {actor} accepted an invitation
      *   audit.sentence.tenant_invitation_created = {actor} invited someone
+     *   audit.sentence.tenant_invitation_declined = {actor} declined an invitation
      *   audit.sentence.tenant_invitation_resent = {actor} sent an invitation again
      *   audit.sentence.tenant_invitation_revoked = {actor} cancelled an invitation
      *   audit.sentence.tenant_signup_approved = {actor} let someone join as a customer
@@ -236,6 +263,16 @@ final class AuditSentences
      *   audit.sentence.webhook_paused = {actor} paused webhook {target}
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.sentence.workspace_deletion_requested = {actor} asked to delete {target}
+     *   audit.sentence.workspace_deletion_cancelled = {actor} kept {target}
+     *   audit.sentence.workspace_deletion_brought_forward = {actor} ended the 14 days of {target}
+     *   audit.sentence.workspace_deleted = Everything in {target} is gone
+     *   audit.sentence.workspace_export_downloaded = {actor} downloaded a copy of everything in the workspace
+     *   audit.sentence.workspace_export_requested = {actor} asked for a copy of everything in the workspace
+     *   audit.sentence.workspace_kept_not_noted = {target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it
+     *   audit.sentence.workspace_left = {actor} left the workspace
+     *   audit.sentence.workspace_purge_started = Deleting {target} began
+     *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
      *   audit.target.agent = an agent
@@ -285,6 +322,23 @@ final class AuditSentences
         'chat.events.changed' => '{actor} changed what Whity posts in a channel',
         'chat.webhook.created' => '{actor} let a program post to a channel',
         'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',
+        // WHIT-1742: chats with private people. Never the words.
+        'private_chat.group_changed' => '{actor} changed a group with private people',
+        'private_chat.group_created' => '{actor} made a group from a list',
+        'private_chat.closed' => '{actor} closed a chat with a private person',
+        'private_chat.invited' => '{actor} invited a person on a list',
+        'private_chat.invites_asked' => '{actor} asked to invite people on a list',
+        'private_chat.invites_stopped' => '{actor} stopped the invitations that waited',
+        // WHIT-1747: numbers only, in the details.
+        'private_chat.deletion_planned' => 'Old private chats were counted; they are deleted in a week',
+        'private_chat.kept_time_over' => 'Old private chats were deleted',
+        'private_chat.message_removed' => '{actor} removed a message from a group with private people',
+        'private_chat.opened_again' => '{actor} opened a closed chat with a private person again',
+        'private_chat.person_may_write' => '{actor} let a person write in a group again',
+        'private_chat.person_stopped' => '{actor} stopped a person writing in a group',
+        'private_chat.report_decided' => '{actor} decided a report about a private chat',
+        'private_chat.reported' => 'A message in a private chat was reported',
+        'private_chat.settings_changed' => '{actor} changed the workspace\'s private chats',
         // WHIT-1443 (AP.21): every read and change of a visit record.
         'calendar.visit.viewed' => '{actor} opened a visit record',
         'calendar.visit.written' => '{actor} wrote a visit\'s notes',
@@ -401,6 +455,8 @@ final class AuditSentences
         'profile_email.verification_resent' => '{actor} asked for another confirmation email',
         'role.created' => '{actor} created role {target}',
         'role.deleted' => '{actor} deleted role {target}',
+        'role.permission_given' => '{actor} let role {target} read visit records',
+        'role.visit_records_person_added' => '{actor} put somebody in role {target}, which reads visit records',
         'role.updated' => '{actor} changed role {target}',
         'route.approved' => '{actor} approved {target}',
         'route.declined' => '{actor} declined to sign {target}',
@@ -413,6 +469,17 @@ final class AuditSentences
         'security.2fa_policy.updated' => '{actor} changed a two-step rule',
         'settings.changed' => '{actor} changed settings',
         'settings.mail_oauth_credentials_changed' => '{actor} changed the OAuth sign-in for outgoing email',
+        // WHIT-1819: comparing two looks. Never who has which.
+        'look_comparison.chosen' => '{actor} made one of the compared looks the normal one',
+        'look_comparison.started' => '{actor} started comparing looks',
+        'look_comparison.stopped' => '{actor} stopped comparing looks',
+        // WHIT-1802: splash screens after sign-in. Never who saw one.
+        'splash.changed' => '{actor} changed the splash screen {target}',
+        'splash.created' => '{actor} made the splash screen {target}',
+        'splash.deleted' => '{actor} deleted the splash screen {target}',
+        'splash.ended' => '{actor} ended the splash screen {target}',
+        'splash.kinds.changed' => '{actor} chose which of the operator’s splash screens to show',
+        'splash.published' => '{actor} published the splash screen {target}',
         'taxonomy.tag.deleted' => '{actor} deleted a tag',
         'taxonomy.tag_group.deleted' => '{actor} deleted a tag group',
         'tenant.created' => '{actor} created workspace {target}',
@@ -421,6 +488,7 @@ final class AuditSentences
         'tenant.invitation.accept_failed' => 'An invitation could not be accepted',
         'tenant.invitation.accepted' => '{actor} accepted an invitation',
         'tenant.invitation.created' => '{actor} invited someone',
+        'tenant.invitation.declined' => '{actor} declined an invitation',
         'tenant.invitation.resent' => '{actor} sent an invitation again',
         'tenant.invitation.revoked' => '{actor} cancelled an invitation',
         'tenant.signup.approved' => '{actor} let someone join as a customer',
@@ -455,6 +523,16 @@ final class AuditSentences
         'webhook.paused' => '{actor} paused webhook {target}',
         'webhook.resumed' => '{actor} resumed webhook {target}',
         'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
+        'workspace.deletion_requested' => '{actor} asked to delete {target}',
+        'workspace.deletion_cancelled' => '{actor} kept {target}',
+        'workspace.deletion_brought_forward' => '{actor} ended the 14 days of {target}',
+        'workspace.deleted' => 'Everything in {target} is gone',
+        'workspace.export_downloaded' => '{actor} downloaded a copy of everything in the workspace',
+        'workspace.export_requested' => '{actor} asked for a copy of everything in the workspace',
+        'workspace.kept_not_noted' => '{target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it',
+        'workspace.left' => '{actor} left the workspace',
+        'workspace.purge_started' => 'Deleting {target} began',
+        'workspace.purge_waiting' => 'Deleting {target} is waiting',
     ];
 
     /**

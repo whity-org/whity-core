@@ -1,12 +1,13 @@
 import { ImageResponse } from 'next/og';
 import { backendUrl } from '@/lib/backend-url';
 import { getPublicAppInstall } from '@/lib/pwa/app-install';
-import { APP_ICONS, isAppIconName, LAUNCH_BACKGROUND, WHITY_BLUE } from '@/lib/pwa/shared';
+import { APP_ICONS, isAppIconName, LAUNCH_BACKGROUND, manifestLang, WHITY_BLUE } from '@/lib/pwa/shared';
 
 /**
  * `GET /app-icon/{192|512|180|maskable-192|maskable-512}` — the installed
  * app's icons, drawn per host (#1733).
  *
+ *  - A skin with its own icon: that, edge to edge, as the brand drew it.
  *  - A workspace with a square logo: the logo on white, inside the safe zone.
  *  - A renamed workspace without one: its initial on its main colour.
  *  - Whity itself: the white mark on Whity Blue (the brand's app icon).
@@ -60,7 +61,7 @@ async function draw(element: React.ReactElement, size: number): Promise<Response
   });
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ icon: string }> }): Promise<Response> {
+export async function GET(request: Request, { params }: { params: Promise<{ icon: string }> }): Promise<Response> {
   const { icon } = await params;
   if (!isAppIconName(icon)) {
     return new Response('Not found', { status: 404 });
@@ -77,8 +78,23 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ico
     </div>
   );
 
-  if (install.logoSquareUrl) {
-    const logo = await logoDataUri(install.logoSquareUrl);
+  // iOS cuts the corners itself, so the 180 one is the maskable shape too.
+  const complete = maskable || icon === '180' ? (install.icon?.maskable ?? install.icon?.app) : install.icon?.app;
+  const own = complete ? await logoDataUri(complete) : null;
+  if (own) {
+    try {
+      // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+      return await draw(<img src={own} width={size} height={size} />, size);
+    } catch {
+      // An image the renderer cannot read: the drawn ones below.
+    }
+  }
+
+  // The Arabic manifest names this address with `lang=ar` when the skin has an icon for it.
+  const arabic = manifestLang(new URL(request.url).searchParams.get('lang')) === 'ar';
+  const logoUrl = (arabic ? install.arabicLogoSquareUrl : null) ?? install.logoSquareUrl;
+  if (logoUrl) {
+    const logo = await logoDataUri(logoUrl);
     if (logo) {
       const side = Math.round(size * (maskable ? 0.56 : 0.72));
       try {

@@ -111,6 +111,28 @@ render image at another tag printed the old layout without a word. Now:
 The security boundary is unchanged: the shared secret, the compose-network-only
 service, and the render rate limit (the secret check has its own).
 
+## Amendment (WHIT-1720): a render contract, not one release
+
+"The same release" meant a renderer for every app on a server, and a shared one
+moved to another release stopped every print in the apps left behind while all
+health checks stayed green. Now:
+
+- App and renderer agree on a **render contract**, one number in
+  `RenderContract.php` that both sides read. A renderer reports the range it
+  serves, and an app prints when its own contract is in it. A renderer that is
+  too old, too new or reports none still has to be the app's own release.
+- The number is raised when a payload may hold something new, and the range is
+  cut when an existing payload prints differently. CI checks both halves.
+- One renderer takes a **secret for each app**, gives each its own rate budget
+  and keeps a slot free for every app that is not printing.
+- The status page's render probe and `printing` on `GET /api/health` use the
+  answer printing itself uses. `render:check --url` asks about a renderer
+  before anyone switches to it.
+
+We chose a range over semantic versions of the renderer because the question an
+app has is only "will my documents look the same", and over pinning exact
+positions in the app because a renderer can then never improve.
+
 ## References
 
 - Task 58cdd88a (Document/label designer backend) — canonical brief; Track 1

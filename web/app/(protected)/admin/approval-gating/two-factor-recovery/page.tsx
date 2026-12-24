@@ -20,6 +20,7 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
+  isMoreAccessRefusal,
   startIdentityCheck,
   useFreshSignInReturn,
   type IdentityCheck,
@@ -128,6 +129,11 @@ export default function TwoFactorRecoveryApprovalsPage() {
   const isRequester = selected !== null && selected.profile_id === me;
   const gaveFirst = selected?.first_approval?.profile_id === me && me !== null;
 
+  const moreAccess = t(
+    'recovery.moreAccess',
+    "This person has access you don't have, so you can't approve this. An administrator with the same access can, or the people who run this {product} site.",
+  );
+
   /** Step 1: find out the check, and have the code emailed when that is the check. */
   const startApproval = async () => {
     if (selected === null) return;
@@ -137,6 +143,10 @@ export default function TwoFactorRecoveryApprovalsPage() {
         api.POST('/api/v1/2fa-recovery/identity-check', { body: { request_id: selected.id } }),
       );
       if ('error' in started) {
+        if (isMoreAccessRefusal(started.body)) {
+          addToast(moreAccess, 'error', 10000);
+          return;
+        }
         addToast(started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
         return;
       }
@@ -163,7 +173,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
           return;
         }
         setConfirming(null);
-        addToast(body?.error ?? t('twoStep.approve.failed', 'The approval could not be saved.'), 'error', 8000);
+        addToast(isMoreAccessRefusal(body) ? moreAccess : body?.error ?? t('twoStep.approve.failed', 'The approval could not be saved.'), 'error', 8000);
         void load();
         return;
       }

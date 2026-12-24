@@ -153,12 +153,25 @@
       return doc.coverPages > 0 && host.id === 'flow-body-pages' && state.coverEnd === null;
     }
 
+    /** The first body page can start higher than the others (page.firstTopMm). */
+    function startsHigher() {
+      return doc.page.firstTop !== undefined && host.id === 'flow-body-pages' && pages.length === 1 && !(onCover() && doc.coverMargin);
+    }
+
+    function pageHeightPx() {
+      return startsHigher() ? mmToPx(doc.page.heightMm - doc.page.firstTop - doc.page.margin.bottom) : heightPx(onCover());
+    }
+
     function openPage() {
       current = createPage(onCover());
       host.appendChild(current.el);
       pages.push(current);
+      if (startsHigher()) {
+        current.content.style.top = doc.page.firstTop + 'mm';
+        current.content.style.height = pageHeightPx() + 'px';
+      }
       contentTop = current.content.getBoundingClientRect().top;
-      limit = contentTop + heightPx(onCover());
+      limit = contentTop + pageHeightPx();
     }
 
     /* A per-block layout hint (#1186), read off the unit the HTML emitted.
@@ -193,6 +206,34 @@
 
     var queue = units.slice();
     var index = 0;
+
+    /* A heading of a `keepChain` never stays behind alone (WHIT-1827). A chain
+     * taller than a page is placed unit by unit, and the unit under its
+     * heading may then ask for the next page on its own. */
+    function chainHeading(el) {
+      return hint(el, 'data-keep-chain') && el.getAttribute('data-flow-unit') === 'heading';
+    }
+
+    /** Whether nothing but such headings is on the page above `el` (null: at all). */
+    function leadsPage(el) {
+      for (var n = current.content.firstChild; n && n !== el; n = n.nextSibling) {
+        if (!chainHeading(n)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /** The next page, for the unit at `index`, with the headings right above it. */
+    function openPageWithHeadings() {
+      while (index > 0 && queue[index - 1] === current.content.lastChild && chainHeading(queue[index - 1])) {
+        index -= 1;
+        current.content.removeChild(queue[index]);
+      }
+      openPage();
+    }
+    /* Units of a `keepChain` whose place is decided, with its first one. */
+    var settled = [];
     var guard = 0;
     var guardCeiling = queue.length * 40 + 20000;
 
@@ -247,7 +288,7 @@
       /* Taller than a whole page (WHIT-1370): moving it to the next page
        * cannot help, so "keep together" gives way and it is split where it
        * stands. Measured now, while it is in a page box. */
-      var tallerThanPage = overflows && node.getBoundingClientRect().height > heightPx(onCover()) + FIT_EPSILON;
+      var tallerThanPage = overflows && node.getBoundingClientRect().height > pageHeightPx() + FIT_EPSILON;
 
       if (!overflows) {
         if (node.getAttribute && node.getAttribute('data-flow-unit') === 'heading') {
@@ -261,6 +302,34 @@
             continue;
           }
         }
+        /* WHIT-1826: "these print together" (keepChain). keepWithNext below
+         * ties two units, so in a chain of three the first could stay behind.
+         * Here the first one asks for the whole chain: it goes on one page,
+         * or, when no page holds it, each unit falls back to the rules below. */
+        if (hint(node, 'data-keep-chain') && settled.indexOf(node) === -1) {
+          var chain = [];
+          for (var k = index; hint(queue[k], 'data-keep-chain') && k + 1 < queue.length; k += 1) {
+            if (queue[k + 1].getAttribute('data-flow-unit') === 'pageBreak') {
+              break;
+            }
+            chain.push(queue[k + 1]);
+          }
+          chain.forEach(function (el) {
+            current.content.appendChild(el);
+          });
+          var chainEnd = chain.length > 0 ? bottomOf(chain[chain.length - 1]) : bottomOf(node);
+          var chainHeight = chainEnd - node.getBoundingClientRect().top;
+          chain.forEach(function (el) {
+            current.content.removeChild(el);
+          });
+          if (chainEnd > limit + FIT_EPSILON && chainHeight <= pageHeightPx() + FIT_EPSILON && !leadsPage(node)) {
+            current.content.removeChild(node);
+            openPageWithHeadings();
+            continue;
+          }
+          settled = settled.concat(node, chain);
+        }
+
         /* "Keep this with what follows." The heading rule above is the fixed
          * version of this — two body lines of room — and this is the authored
          * one: the NEXT unit is measured for real rather than approximated,
@@ -289,9 +358,9 @@
             chained.forEach(function (el) {
               current.content.removeChild(el);
             });
-            if (!followerFits && current.content.firstChild !== node) {
+            if (!followerFits && !leadsPage(node)) {
               current.content.removeChild(node);
-              openPage();
+              openPageWithHeadings();
               continue;
             }
           }
@@ -325,7 +394,8 @@
       /* A unit that cannot be placed whole on ANY page is never refused for
        * its height alone (WHIT-1370): it splits between its items, or, when a
        * single item is taller than what is left, inside that item's text. */
-      var mustSplit = tallerThanPage || isFirstOnPage;
+      var underHeadings = !isFirstOnPage && leadsPage(null);
+      var mustSplit = tallerThanPage || isFirstOnPage || underHeadings;
       if (!hint(node, 'data-keep-together') || mustSplit) {
         if (hint(node, 'data-flow-splits')) {
           tail = splitRow(node, current.content, limit, isFirstOnPage);
@@ -367,7 +437,11 @@
         continue;
       }
 
-      openPage();
+      if (underHeadings) {
+        openPage();
+      } else {
+        openPageWithHeadings();
+      }
     }
 
     return pages;
@@ -1256,6 +1330,11 @@
       band.className += ' pf-band';
       band.innerHTML = fillTokens(spec.html, { page: values.page, pages: values.pages });
       return { el: band, any: true };
+    }
+    // slotWidths "content": the slots share the band by what they hold, so a
+    // long code at one side is not cut to a third of the width.
+    if (spec && spec.slotWidths === 'content') {
+      band.className += ' flow-running-fit-content';
     }
     var slots = ['start', 'center', 'end'];
     var any = false;

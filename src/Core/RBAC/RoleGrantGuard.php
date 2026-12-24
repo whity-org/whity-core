@@ -37,6 +37,12 @@ use Whity\Core\Response;
  * workspace (tenant 0) who holds `plugins:enable` may grant any permission a
  * plugin can own ({@see CorePermissions::isPluginOwnable()}), held or not.
  *
+ * GIVEN ON PURPOSE ({@see self::GIVEN_ON_PURPOSE}). The one exception for core
+ * permissions, and it is not made here: {@see self::notHeld()} compares these
+ * like any other, on every path. Only {@see \Whity\Api\GivenPermissionsApiHandler}
+ * asks {@see self::mayGiveOnPurpose()}, and only it puts people in a role that
+ * has one, with {@see self::afterConfirming()} (WHIT-1780).
+ *
  * Callers check that a role is visible to the tenant FIRST, so somebody else's
  * private role reads as "not found" and never as "has permissions you do not
  * hold".
@@ -46,11 +52,32 @@ final class RoleGrantGuard
     /** The machine reason on every refusal, shared with the bulk role change. */
     public const REASON = 'exceeds_your_access';
 
+    /**
+     * What somebody who may change roles and settings can give without holding
+     * it. No role holds these after an update, because holding one opens what
+     * an update must not open; so nobody could ever give it.
+     *
+     *  - `calendar:visit_notes` opens the visit records (AP.21).
+     *
+     * @var list<string>
+     */
+    public const GIVEN_ON_PURPOSE = [CorePermissions::CALENDAR_VISIT_NOTES];
+
     /** The System workspace, where plugins are enabled for the whole install. */
     private const SYSTEM_TENANT_ID = 0;
 
-    public function __construct(private readonly RoleChecker $roleChecker)
+    public function __construct(private readonly RoleChecker $roleChecker, private readonly bool $confirmed = false)
     {
+    }
+
+    /**
+     * The guard for one act whose person has just confirmed it's them: it lets
+     * {@see self::GIVEN_ON_PURPOSE} pass for somebody who may give those, and
+     * nothing else they don't hold. Never wire it into an ordinary route.
+     */
+    public function afterConfirming(): self
+    {
+        return new self($this->roleChecker, true);
     }
 
     /**
@@ -93,6 +120,9 @@ final class RoleGrantGuard
             if ($pluginGrantor && CorePermissions::isPluginOwnable($permission)) {
                 continue;
             }
+            if ($this->confirmed && $this->mayGiveOnPurpose($actorProfileId, $tenantId, $permission)) {
+                continue;
+            }
             $missing[$permission] = true;
         }
 
@@ -100,6 +130,19 @@ final class RoleGrantGuard
         sort($missing);
 
         return $missing;
+    }
+
+    /** Whether the caller may change roles and settings in this workspace. */
+    public function mayGive(int $actorProfileId, int $tenantId): bool
+    {
+        return $this->roleChecker->hasPermissionForProfile($actorProfileId, CorePermissions::ROLES_MANAGE, $tenantId)
+            && $this->roleChecker->hasPermissionForProfile($actorProfileId, CorePermissions::SETTINGS_WRITE, $tenantId);
+    }
+
+    /** Whether the caller may give this one permission without holding it. */
+    public function mayGiveOnPurpose(int $actorProfileId, int $tenantId, string $permission): bool
+    {
+        return in_array($permission, self::GIVEN_ON_PURPOSE, true) && $this->mayGive($actorProfileId, $tenantId);
     }
 
     /**
@@ -122,6 +165,24 @@ final class RoleGrantGuard
             $resourceType,
             $resourceId
         );
+    }
+
+    /** @return array<int, string> Everything role `$roleId` gives, with what it inherits. */
+    public function roleGives(int $roleId, int $tenantId): array
+    {
+        return $this->roleChecker->getEffectivePermissionsForRole($roleId, $tenantId);
+    }
+
+    /**
+     * As {@see self::roleNotHeld()}, for taking the role away from somebody:
+     * whoever may give {@see self::GIVEN_ON_PURPOSE} may also take it back
+     * (WHIT-1780). It opens nothing, so it needs no code.
+     *
+     * @return list<string>
+     */
+    public function roleNotHeldToTakeAway(int $actorProfileId, int $tenantId, int $roleId): array
+    {
+        return $this->afterConfirming()->roleNotHeld($actorProfileId, $tenantId, $roleId);
     }
 
     /**

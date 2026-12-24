@@ -301,7 +301,7 @@ final class RouteOpinionRepository
         $stmt = $this->db->prepare(
             'SELECT p.id, p.display_name FROM memberships m
                JOIN profiles p ON p.id = m.profile_id
-              WHERE m.tenant_id = :tenant_id AND m.role_id = :role_id AND m.status = :active
+              WHERE m.tenant_id = :tenant_id AND m.role_id = :role_id AND m.status = :active' . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . '
               ORDER BY p.display_name ASC, p.id ASC'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':role_id' => $roleId, ':active' => 'active']);
@@ -333,6 +333,17 @@ final class RouteOpinionRepository
     }
 
     /**
+     * The same names for whoever is reading (WHIT-1735). A notice uses names().
+     *
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    public function namesShown(int $tenantId, array $ids): array
+    {
+        return \Whity\Core\Privacy\PrivatePeople::names($this->db, $this->names($tenantId, $ids), $tenantId);
+    }
+
+    /**
      * One person's requests for the Inbox, newest first: the open ones, or the
      * answered ones too.
      *
@@ -356,12 +367,12 @@ final class RouteOpinionRepository
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
 
-        return array_values(array_map(static fn (array $row): array => self::normalize($row) + [
+        return array_map(static fn (array $row): array => self::normalize($row) + [
             'route_title' => (string) $row['route_title'],
             'subject_type' => (string) $row['subject_type'],
             'subject_id' => (int) $row['subject_id'],
             'asked_by' => $row['asked_by'] !== null ? trim((string) $row['asked_by']) : null,
-        ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
+        ], \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, array_values($stmt->fetchAll(PDO::FETCH_ASSOC)), $tenantId, ['asked_by' => 'requested_by']));
     }
 
     public function inboxCount(int $tenantId, int $reviewerId, bool $openOnly): int

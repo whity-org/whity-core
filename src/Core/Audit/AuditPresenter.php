@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Audit;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\i18n\ServerLabels;
 
 /**
@@ -43,6 +44,9 @@ final class AuditPresenter
         'platform_category' => ['audit.target.platform_category', 'a category'],
     ];
 
+    /** Core's entries that name the operation an AI app asked for. */
+    private const OPERATION_ACTIONS = ['mcp.tools.call', 'agent.action.ran', 'agent.proposal.approved', 'agent.proposal.declined'];
+
     public function __construct(
         private readonly PDO $db,
         private readonly ?ServerLabels $labels = null,
@@ -80,7 +84,7 @@ final class AuditPresenter
             $profileIds[] = $profileId;
         }
 
-        $names = $this->personNames($profileIds);
+        $names = PrivatePeople::names($this->db, $this->personNames($profileIds), self::workspaceOf($rows));
         $agents = $this->agentNames($principals);
 
         $out = [];
@@ -92,18 +96,85 @@ final class AuditPresenter
     }
 
     /**
+     * The rows as whoever is reading may see them (WHIT-1844). A connected AI app
+     * reads that something was done, when and by whom, never the values: what an
+     * event recorded can hold anything about anybody, in any shape, so only the
+     * few facts in {@see self::factsOf()} are left of it, and no IP address.
+     * Everybody else reads the rows whole.
+     *
+     * @param list<array<string, mixed>> $rows Raw `audit_log` rows.
+     * @return list<array<string, mixed>>
+     */
+    public function shown(array $rows): array
+    {
+        if (!PrivatePeople::areLeftOut()) {
+            return $rows;
+        }
+
+        return array_map(static fn (array $row): array => [
+            'metadata' => (string) json_encode(self::factsOf($row)),
+            'ip_address' => null,
+        ] + $row, $rows);
+    }
+
+    /**
+     * What core itself wrote on an entry that says how it was done, and nothing
+     * about whom or what: the channel it came through, and for an AI app's call
+     * which operation and how it ended. The same words on a plugin's own entry
+     * are the plugin's, and count as values.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, string>
+     */
+    private static function factsOf(array $row): array
+    {
+        $metadata = self::metadataOf($row);
+        $keys = in_array($row['action'] ?? null, self::OPERATION_ACTIONS, true) ? ['tool', 'outcome'] : [];
+        if (isset($metadata['list_of']) && ($metadata['outcome'] ?? null) !== 'waiting') {
+            // A list that was refused is recorded under the name the app sent, which may be no operation at all.
+            $keys = array_diff($keys, ['tool']);
+        }
+        $facts = [];
+        foreach ($keys as $key) {
+            if (is_string($metadata[$key] ?? null)) {
+                $facts[$key] = $metadata[$key];
+            }
+        }
+        $channel = $metadata[AuditOrigin::METADATA_KEY] ?? null;
+        if (in_array($channel, [AuditOrigin::CHANNEL_CLI, AuditOrigin::CHANNEL_API_KEY, AuditOrigin::CHANNEL_JOB], true)) {
+            $facts[AuditOrigin::METADATA_KEY] = $channel;
+        }
+
+        return $facts;
+    }
+
+    /**
+     * The workspace the rows are from; 0 when they are from several.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    private static function workspaceOf(array $rows): int
+    {
+        $tenants = array_unique(array_map(static fn (array $row): int => (int) ($row['tenant_id'] ?? 0), $rows));
+
+        return count($tenants) === 1 ? (int) reset($tenants) : 0;
+    }
+
+    /**
      * People and agents who appear in the rows a reader can see, for the Who and
      * Agent filters, by name.
      *
      * @param list<int>    $profileIds
      * @param list<string> $principals
+     * @param int          $tenantId   0, the system workspace, for all of them
      * @return array{people: list<array{id: int, name: string}>, agents: list<array{id: string, name: string}>}
      */
-    public function facets(array $profileIds, array $principals): array
+    public function facets(array $profileIds, array $principals, int $tenantId): array
     {
         $people = [];
+        $hidden = PrivatePeople::hiddenAmong($this->db, $profileIds, $tenantId);
         foreach ($this->personNames($profileIds) as $id => $name) {
-            if ($name !== '') {
+            if ($name !== '' && !in_array($id, $hidden, true)) {
                 $people[] = ['id' => $id, 'name' => $name];
             }
         }
@@ -379,7 +450,9 @@ final class AuditPresenter
 
     /**
      * An agent principal is its credential's id. The row's tenant travels with
-     * the name, so a row can't borrow the name of another workspace's agent.
+     * the name, so a row can't borrow the name of another workspace's agent. People
+     * name their connections themselves, so for a caller who doesn't read a private
+     * person's name, that person's agents have none either (WHIT-1844).
      *
      * @param list<string> $principals
      * @return array<string, array{name: string, tenant_id: int}>
@@ -392,11 +465,19 @@ final class AuditPresenter
         }
         [$in, $params] = self::inList($principals, 'a');
         // @tenant-guard-ignore: jti is globally unique and the tenant_id it returns is compared with the audit row's tenant before the name is used
-        $stmt = $this->db->prepare('SELECT jti, name, tenant_id FROM mcp_tokens WHERE jti IN (' . $in . ')');
+        $stmt = $this->db->prepare('SELECT jti, name, tenant_id, profile_id FROM mcp_tokens WHERE jti IN (' . $in . ')');
         $stmt->execute($params);
 
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $owners = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['profile_id'], $rows)));
+        $hidden = PrivatePeople::hiddenAmong($this->db, $owners, self::workspaceOf($rows));
+
         $out = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($rows as $row) {
+            if (in_array((int) $row['profile_id'], $hidden, true)) {
+                continue;
+            }
             $out[(string) $row['jti']] = ['name' => (string) $row['name'], 'tenant_id' => (int) $row['tenant_id']];
         }
 

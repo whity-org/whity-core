@@ -242,6 +242,29 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** Private chats in one's own customer area, per person (WHIT-1745): an open chat asks four times a minute. */
+    public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('customer_area.private_chats', 1800, self::HOUR);
+    }
+
+    /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
+    public static function browserErrorsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('browser_errors.address', 30, self::HOUR);
+    }
+
+    public static function browserErrorsAltogether(): RateLimitRule
+    {
+        return RateLimitRule::keyed('browser_errors.all', 600, self::HOUR);
+    }
+
+    /** Stopping reminders from an email's link, per address (WHIT-1762). */
+    public static function formReminderStopPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_reminder.stop', 60, self::HOUR);
+    }
+
     /** Opening a customer's quote link, per address (WHIT-1321). */
     public static function publicQuoteViewPerAddress(): RateLimitRule
     {
@@ -508,6 +531,15 @@ final class RateLimits
     public static function pluginWebhookPerWebhook(): RateLimitRule
     {
         return RateLimitRule::keyed('plugin_webhook.webhook', 6000, self::HOUR);
+    }
+
+    /**
+     * Calls to one plugin's sign-in exchange from one address, a minute
+     * (WHIT-1810). The plugin declares the number, up to this one.
+     */
+    public static function pluginSignInPerAddress(int $limit = \Whity\Core\Plugin\PluginPublicRoutes::TOKEN_MAX_PER_MINUTE): RateLimitRule
+    {
+        return RateLimitRule::keyed('plugin_sign_in.address', $limit, self::MINUTE);
     }
 
     /** Pages Whity looks at for the links in one workspace's chats (WHIT-1502); past it, a link shows without a preview. */

@@ -56,7 +56,10 @@ final class AuthoredToolRegistry implements HostWiredService
      *     visibility: string,
      *     agentPolicy: string,
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
-     *     preview: ?callable
+     *     preview: ?callable,
+     *     version: ?callable,
+     *     titles: array{en?: string, ar?: string},
+     *     answersInFull: bool
      * }>
      */
     private array $tools = [];
@@ -77,6 +80,9 @@ final class AuthoredToolRegistry implements HostWiredService
 
     /** A description is read by a model on every search; longer is cost, not clarity. */
     public const MAX_DESCRIPTION = 500;
+
+    /** Characters of a tool's title for the person (SDK 1.249). */
+    public const MAX_TITLE = 80;
 
     /**
      * Register one descriptor. Returns null on success, or the reason it was
@@ -190,6 +196,31 @@ final class AuthoredToolRegistry implements HostWiredService
             return "tool '{$name}' has a non-callable `preview`; use fn(array \$arguments, McpToolContext \$context): ?array";
         }
 
+        // SDK 1.249 (WHIT-1766): the version of what a call acts on, compared again
+        // before an approved call runs.
+        $version = $descriptor['version'] ?? null;
+        if ($version !== null && !is_callable($version)) {
+            return "tool '{$name}' has a non-callable `version`; use fn(array \$arguments, McpToolContext \$context): string|int|null";
+        }
+        // SDK 1.261 (WHIT-1844): the app that asked may read what an approved call answered.
+        $answer = $descriptor['resultAfterApproval'] ?? null;
+        if ($answer !== null && !ToolSurface::answersInFull($answer)) {
+            return "tool '{$name}' has resultAfterApproval " . json_encode($answer) . "; use '" . ToolSurface::RESULT_FULL . "', or leave it out";
+        }
+        // SDK 1.249: the tool in plain words for the person, in both languages.
+        $titles = [];
+        foreach (['en' => 'title', 'ar' => 'titleAr'] as $language => $key) {
+            $title = $descriptor[$key] ?? null;
+            if ($title === null) {
+                continue;
+            }
+            if (!is_string($title) || trim($title) === '' || mb_strlen($title) > self::MAX_TITLE) {
+                $this->warnings[] = "tool '{$name}' has a `{$key}` that is empty or over " . self::MAX_TITLE . ' characters, so it is not used';
+                continue;
+            }
+            $titles[$language] = trim($title);
+        }
+
         $this->tools[$name] = [
             'name'               => $name,
             'description'        => $description,
@@ -207,9 +238,28 @@ final class AuthoredToolRegistry implements HostWiredService
             'agentPolicy'        => $agentPolicy,
             'undo'               => $undo,
             'preview'            => $preview,
+            'version'            => $version,
+            'titles'             => $titles,
+            'answersInFull'      => $answer !== null,
         ];
 
         return null;
+    }
+
+    /**
+     * A tool's title for the person, by language; empty when it gave none (SDK 1.249).
+     *
+     * @return array{en?: string, ar?: string}
+     */
+    public function titlesOf(string $name): array
+    {
+        return $this->tools[$name]['titles'] ?? [];
+    }
+
+    /** Whether the tool says its answer is safe for the app that asked (SDK 1.261). */
+    public function answersInFull(string $name): bool
+    {
+        return $this->tools[$name]['answersInFull'] ?? false;
     }
 
     /**
@@ -521,7 +571,10 @@ final class AuthoredToolRegistry implements HostWiredService
      *     visibility: string,
      *     agentPolicy: string,
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
-     *     preview: ?callable
+     *     preview: ?callable,
+     *     version: ?callable,
+     *     titles: array{en?: string, ar?: string},
+     *     answersInFull: bool
      * }|null
      */
     public function get(string $name): ?array

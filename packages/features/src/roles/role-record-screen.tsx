@@ -14,7 +14,7 @@
  *   roles.record.activity.subtitle = Changes recorded against this role.
  *   roles.record.activity.title = History
  *   roles.record.back = Back to roles
- *   roles.record.details.subtitle = The role's name and description, as they appear everywhere it is used.
+ *   roles.record.details.subtitle = The role's name and description, and whether its people are private.
  *   roles.record.details.title = Details
  *   roles.record.description.label = Description
  *   roles.record.description.placeholder = Role description
@@ -32,19 +32,24 @@
  *   roles.record.loading = Loading role…
  *   roles.record.name.label = Role name
  *   roles.record.name.placeholder = e.g., Editor
+ *   roles.record.lastReportHandler = This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.
  *   roles.record.notManageable = This role can't be modified by your tenant — global base roles are managed by the system tenant.
  *   roles.record.permissions.intro = Each person with this role can do what is ticked.
  *   roles.record.permissions.heading = What this role can do
  *   roles.record.details.readOnly.permission = You don't have permission to change roles, so these details are read-only.
  *   roles.record.permissions.readOnly.permission = You may see what this role grants, but not change it.
  *   roles.record.readOnly.systemRole = This is a global base role. Only the system tenant can change it.
+ *   roles.record.private.hint = Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.
+ *   roles.record.private.label = Keep these people private
+ *   roles.record.private.visitRecords = A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access.
+ *   roles.record.private.locked = The plugin that made this role keeps it private.
  *   roles.record.save = Save changes
  *   roles.record.stat.scope.global = Global base role
  *   roles.record.subtitle = Role record
  *   roles.record.success = Role updated successfully
  *   roles.record.validation.descriptionRequired = Description is required
  *   roles.record.validation.nameRequired = Name is required
- *   roles.record.changed.details = name or description
+ *   roles.record.changed.details = name, description or privacy
  *   roles.record.changed.permissions = permissions
  *   roles.record.changed.summary = Changed: {fields}
  *   roles.record.discard = Discard
@@ -55,6 +60,7 @@
  *   roles.record.history.deleted = Role deleted
  *   roles.record.history.other = Something changed
  *   roles.record.history.updated = Role changed
+ *   roles.record.history.visitRecords = Allowed to read visit records
  *   roles.record.tab.access = Access
  *   roles.record.tab.history = History
  *   roles.record.tab.overview = Overview
@@ -65,6 +71,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Input } from '@whity/ui/input';
+import { Switch } from '@whity/ui/switch';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { SaveBar } from '@whity/ui/save-bar';
 import { IconAlertTriangle, IconShieldLock } from '@tabler/icons-react';
@@ -244,6 +251,8 @@ export function RoleRecordScreen({
   t: injectedT,
   onNotify,
   onBack,
+  accessPanel,
+  startOnAccess = false,
   className,
 }: RoleRecordScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
@@ -282,9 +291,10 @@ export function RoleRecordScreen({
 
   // Who holds it — the headcount comes back as the pagination total, so this one
   // request answers both "how many" and "who most recently".
+  const [peopleAdded, setPeopleAdded] = useState(0);
   const holders = useRecordResource(
     () => adapter.getRoleAssignments(roleId, HOLDERS_PAGE_SIZE),
-    [roleId],
+    [roleId, peopleAdded],
     t('roles.record.holders.error', 'Failed to load who holds this role')
   );
 
@@ -321,6 +331,7 @@ export function RoleRecordScreen({
     id: number;
     name: string;
     description: string;
+    private: boolean;
     permissionIds: number[];
   } | null>(null);
   const [saved, setSaved] = useState<RoleWithPermissions | null>(null);
@@ -332,6 +343,7 @@ export function RoleRecordScreen({
       id: source.id,
       name: source.name ?? '',
       description: source.description ?? '',
+      private: source.private === true,
       permissionIds: (source.permissions ?? []).map((p) => p.id),
     });
     setFieldError(null);
@@ -392,13 +404,24 @@ export function RoleRecordScreen({
       original.length === form.permissionIds.length &&
       new Set(form.permissionIds).size === new Set([...form.permissionIds, ...original]).size;
     const detailsChanged =
-      form.name !== (current.name ?? '') || form.description !== (current.description ?? '');
+      form.name !== (current.name ?? '') ||
+      form.description !== (current.description ?? '') ||
+      form.private !== (current.private === true);
     return {
       details: canEditDetails && detailsChanged,
       permissions: canEditPermissions && !sameSet,
     };
   }, [current, form, canEditDetails, canEditPermissions]);
   const isDirty = changes.details || changes.permissions;
+
+  // Given outside this form: into the saved record and the draft alike, so other
+  // unsaved changes stay and the next save doesn't take it away again.
+  const handleGiven = (name: string) => {
+    const given = catalogue.find((p) => p.name === name);
+    if (!current || !given) return;
+    setSaved({ ...current, mayBePrivate: false, permissions: [...(current.permissions ?? []).filter((p) => p.id !== given.id), given] });
+    setDraft((was) => was && { ...was, permissionIds: [...was.permissionIds.filter((id) => id !== given.id), given.id] });
+  };
 
   const back = { label: t('roles.record.back', 'Back to roles'), onBack };
 
@@ -429,6 +452,9 @@ export function RoleRecordScreen({
       // PAGE.
       const result = await adapter.updateRole(current.id, {
         ...(canEditDetails ? { name: form.name, description: form.description } : {}),
+        ...(canEditDetails && form.private !== (current.private === true)
+          ? { private: form.private }
+          : {}),
         ...(canEditPermissions ? { permissions: form.permissionIds } : {}),
       });
       // SAFETY NET (WC-222): the page is already gated on `manageable`, but a
@@ -444,13 +470,32 @@ export function RoleRecordScreen({
         );
         return;
       }
+      if (result === 'private-role') {
+        setFieldError(privateRefused);
+        onNotify?.(privateRefused, 'error');
+        return;
+      }
+      if (result === 'last-report-handler') {
+        onNotify?.(
+          t(
+            'roles.record.lastReportHandler',
+            'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.'
+          ),
+          'error'
+        );
+        return;
+      }
       onNotify?.(t('roles.record.success', 'Role updated successfully'), 'success');
       const next: RoleWithPermissions = {
         ...current,
-        ...(canEditDetails ? { name: form.name, description: form.description } : {}),
+        ...(canEditDetails
+          ? { name: form.name, description: form.description, private: form.private }
+          : {}),
         ...(canEditPermissions
           ? {
               permissions: catalogue.filter((p) => form.permissionIds.includes(p.id)),
+              // Not known until the page is read again; the server decides meanwhile.
+              mayBePrivate: changes.permissions ? undefined : current.mayBePrivate,
             }
           : {}),
       };
@@ -515,12 +560,20 @@ export function RoleRecordScreen({
   //
   // The `key` is the same string the server keyed its verdict by. One name, so a
   // region and the ruling that governs it cannot drift apart.
+  const privateRefused = t(
+    'roles.record.private.visitRecords',
+    "A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access."
+  );
+  const privateHint = t(
+    'roles.record.private.hint',
+    "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them."
+  );
   const detailsSection: RecordSectionSpec = {
     key: 'details',
     title: t('roles.record.details.title', 'Details'),
     description: t(
       'roles.record.details.subtitle',
-      "The role's name and description, as they appear everywhere it is used."
+      "The role's name and description, and whether its people are private."
     ),
     access: detailsAccess,
     editor: (
@@ -552,6 +605,28 @@ export function RoleRecordScreen({
             placeholder={t('roles.record.description.placeholder', 'Role description')}
           />
         </div>
+        <div className="flex items-start gap-3">
+          <Switch
+            id="role-record-private"
+            checked={form.private}
+            disabled={current.privateLocked === true || (current.mayBePrivate === false && !form.private)}
+            aria-describedby="role-record-private-hint"
+            onCheckedChange={(checked) => setDraft({ ...form, private: checked === true })}
+          />
+          <div className="space-y-1">
+            <label htmlFor="role-record-private" className="block text-base font-medium text-foreground">
+              {t('roles.record.private.label', 'Keep these people private')}
+            </label>
+            <p id="role-record-private-hint" className="text-base text-muted-foreground">
+              {privateHint}
+              {current.privateLocked === true
+                ? ` ${t('roles.record.private.locked', 'The plugin that made this role keeps it private.')}`
+                : current.mayBePrivate === false
+                  ? ` ${privateRefused}`
+                  : ''}
+            </p>
+          </div>
+        </div>
         {fieldError !== null && (
           <p className="text-sm text-destructive" role="alert">
             {fieldError}
@@ -576,6 +651,14 @@ export function RoleRecordScreen({
           </dt>
           <dd className="text-sm text-foreground">{current.description}</dd>
         </div>
+        {current.private === true && (
+          <div className="space-y-1.5">
+            <dt className="text-base font-medium text-foreground">
+              {t('roles.record.private.label', 'Keep these people private')}
+            </dt>
+            <dd className="text-base text-foreground">{privateHint}</dd>
+          </div>
+        )}
       </dl>
     ),
   };
@@ -663,6 +746,8 @@ export function RoleRecordScreen({
         return t('roles.record.history.created', 'Role created');
       case 'role.updated':
         return t('roles.record.history.updated', 'Role changed');
+      case 'role.permission_given':
+        return t('roles.record.history.visitRecords', 'Allowed to read visit records');
       case 'role.deleted':
       case 'role.deleted.async':
         return t('roles.record.history.deleted', 'Role deleted');
@@ -705,7 +790,7 @@ export function RoleRecordScreen({
   );
 
   const changedFields = [
-    changes.details ? t('roles.record.changed.details', 'name or description') : null,
+    changes.details ? t('roles.record.changed.details', 'name, description or privacy') : null,
     changes.permissions ? t('roles.record.changed.permissions', 'permissions') : null,
   ].filter((part): part is string => part !== null);
   const anyEditable = canEditDetails || canEditPermissions;
@@ -756,12 +841,19 @@ export function RoleRecordScreen({
         // the regions themselves. The two therefore cannot disagree.
         sections={[detailsSection]}
         tabs={{
+          initial: startOnAccess ? 'access' : undefined,
           overviewLabel: t('roles.record.tab.overview', 'Overview'),
           items: [
             {
               key: 'access',
               label: t('roles.record.tab.access', 'Access'),
               sections: [permissionsSection],
+              content: accessPanel?.({
+                roleId: current.id,
+                permissions: (current.permissions ?? []).map((p) => p.name),
+                onGiven: handleGiven,
+                onPeopleAdded: () => setPeopleAdded((n) => n + 1),
+              }),
             },
             { key: 'people', label: t('roles.record.tab.people', 'People'), content: holdersPanel },
             { key: 'history', label: t('roles.record.tab.history', 'History'), content: historyPanel },

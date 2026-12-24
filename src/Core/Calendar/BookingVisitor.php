@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Calendar;
 
 use PDO;
+use Whity\Core\Request;
 
 /**
  * The signed-in person looking at a public booking page, as their own Whity
@@ -26,8 +27,8 @@ use PDO;
 final class BookingVisitor
 {
     /**
-     * @param \Closure(): (array<string, mixed>|null) $claims the visitor's validated
-     *        access-token claims (the session cookie), or null when signed out
+     * @param \Closure(Request): (array<string, mixed>|null) $claims the visitor's validated
+     *        session claims ({@see \Whity\Auth\RequestSession}), or null when signed out
      */
     public function __construct(
         private readonly \Closure $claims,
@@ -36,9 +37,9 @@ final class BookingVisitor
     }
 
     /** @return array{name: string, email: string, phone: string|null}|null null when signed out */
-    public function current(): ?array
+    public function current(Request $request): ?array
     {
-        $claims = ($this->claims)();
+        $claims = ($this->claims)($request);
         if (!is_array($claims)) {
             return null;
         }

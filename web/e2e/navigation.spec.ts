@@ -193,7 +193,11 @@ test.describe('Sidebar navigation (admin)', () => {
     // One search since WHIT-1082: the sidebar has no filter box of its own.
     await expect(shell.navSearch).toHaveCount(0);
 
+    // WHIT-1813: on a page with a list Ctrl+K searches that list; once more is everywhere.
     await page.keyboard.press('Control+k');
+    await expect(page.getByRole('searchbox', { name: 'Search in Users' })).toBeFocused();
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('combobox', { name: 'Search and commands' })).toBeFocused();
     await page.keyboard.type('connected');
     // Reached without knowing which group holds it, and without opening it.
     await page.getByRole('option', { name: /Connected AI apps/ }).click();

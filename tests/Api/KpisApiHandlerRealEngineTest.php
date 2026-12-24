@@ -83,6 +83,9 @@ final class KpisApiHandlerRealEngineTest extends TestCase
             'GET /api/kpis' => 'GOALS_READ', 'POST /api/kpis' => 'GOALS_MANAGE', 'GET /api/kpis/choices' => 'GOALS_MANAGE', 'GET /api/kpis/{id:\d+}' => 'GOALS_READ',
             'PATCH /api/kpis/{id:\d+}' => 'GOALS_MANAGE', 'PUT /api/kpis/{id:\d+}/targets' => 'GOALS_MANAGE', 'GET /api/kpis/{id:\d+}/values' => 'GOALS_READ',
             'POST /api/kpis/{id:\d+}/values' => 'KPIS_ENTER', 'POST /api/kpis/{id:\d+}/count' => 'GOALS_READ',
+            // WHIT-1512: every goal route needs only goals:read; who may change which goal is the service's to say.
+            'GET /api/goals' => 'GOALS_READ', 'POST /api/goals' => 'GOALS_READ', 'GET /api/goals/choices' => 'GOALS_READ', 'GET /api/goals/{id:\d+}' => 'GOALS_READ',
+            'PATCH /api/goals/{id:\d+}' => 'GOALS_READ', 'POST /api/goals/{id:\d+}/check-ins' => 'GOALS_READ', 'POST /api/goals/{id:\d+}/close' => 'GOALS_READ',
             'GET /api/kpis/calendars' => 'GOALS_READ', 'POST /api/kpis/calendars' => 'GOALS_MANAGE',
             'PUT /api/kpis/calendars/{id:\d+}' => 'GOALS_MANAGE', 'DELETE /api/kpis/calendars/{id:\d+}' => 'GOALS_MANAGE',
         ];
@@ -93,11 +96,12 @@ final class KpisApiHandlerRealEngineTest extends TestCase
             $seen[$key] = $expected[$key] ?? 'not in the design';
             self::assertSame(constant(CorePermissions::class . '::' . $seen[$key]), $route['requiredPermission'], $key);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$kpisHandler, \'\w+\'\],\s+null, null, CorePermissions::' . $seen[$key] . '\);#',
+                '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$(?:kpis|goals)Handler, \'\w+\'\],\s+null, null, CorePermissions::' . $seen[$key] . '\);#',
                 $index,
                 $key . ' is registered with its permission'
             );
-            // Section 48 §10: no agent types a number, moves a target or opens a number to everyone.
+            // Section 48 §10: no agent types a number, moves a target or opens a number to everyone,
+            // and no agent changes a goal (WHIT-1512).
             if (!in_array($key, ['POST /api/kpis'], true) && $route['method'] !== 'GET') {
                 self::assertSame('refuse', $route['schema']['mcp']['agentPolicy'] ?? null, $key);
             }

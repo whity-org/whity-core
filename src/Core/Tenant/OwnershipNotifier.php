@@ -47,6 +47,8 @@ final class OwnershipNotifier
             'cancelled.body' => '%s withdrew the ownership offer for %s. Nothing changed.',
             'removed.subject' => 'You are no longer an owner of %s',
             'removed.body' => '%s removed you as an owner of %s. You keep your other roles there.',
+            'promoted.subject' => 'You now own %s',
+            'promoted.body' => 'The only owner of %s deleted their Whity ID. You have been an admin there the longest, so you are now its owner: you look after its plan and payments and decide who else owns it. You can hand it over or invite co-owners from Settings › Owners.',
             'cta.app' => 'Open Whity',
         ],
         'ar' => [
@@ -69,6 +71,8 @@ final class OwnershipNotifier
             'cancelled.body' => 'سحب %s عرض الملكية بشأن %s. لم يتغير شيء.',
             'removed.subject' => 'لم تعد من مالكي %s',
             'removed.body' => 'أزالك %s من مالكي %s. وتبقى أدوارك الأخرى فيها كما هي.',
+            'promoted.subject' => 'أصبحت مالك %s',
+            'promoted.body' => 'حذف المالك الوحيد لـ %s حسابه في Whity ID. ولأنك أقدم مسؤول فيها، أصبحت الآن مالكها: تتولى خطتها ومدفوعاتها وتقرر من يشاركك ملكيتها. ويمكنك تسليمها أو دعوة شركاء في الملكية من الإعدادات › المالكون.',
             'cta.app' => 'افتح Whity',
         ],
     ];
@@ -184,6 +188,25 @@ final class OwnershipNotifier
             self::TYPE_DECIDED,
             sprintf($w['removed.subject'], $workspaceName),
             [sprintf($w['removed.body'], $byName, $workspaceName)],
+            $w['cta.app'],
+            $this->home(),
+            ['tenant_id' => $tenantId],
+        );
+    }
+
+    /**
+     * The only owner's Whity ID was deleted and this admin became the owner
+     * (WHIT-1635).
+     */
+    public function promoted(int $tenantId, string $workspaceName, int $profileId): void
+    {
+        $w = $this->words($tenantId);
+        $this->tell(
+            $tenantId,
+            $profileId,
+            self::TYPE_DECIDED,
+            sprintf($w['promoted.subject'], $workspaceName),
+            [sprintf($w['promoted.body'], $workspaceName)],
             $w['cta.app'],
             $this->home(),
             ['tenant_id' => $tenantId],

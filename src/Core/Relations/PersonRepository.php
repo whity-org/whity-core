@@ -7,6 +7,7 @@ namespace Whity\Core\Relations;
 use PDO;
 use PDOStatement;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Http\ListQuery;
 use Whity\Http\ListSpec;
 
@@ -89,10 +90,10 @@ class PersonRepository
     {
         if ($tenantId === 0) {
             // @tenant-guard-ignore: any-tenant read, entered by the system tenant AND by RelationResolver::resolvePerson and RelationsApiHandler::create, which pass 0 to tell a missing person from another tenant's and then compare tenant_id themselves
-            $stmt = $this->db->prepare('SELECT * FROM persons WHERE id = :id');
+            $stmt = $this->db->prepare('SELECT * FROM persons WHERE id = :id' . PrivatePeople::leaveOut('persons.profile_id', 'persons.tenant_id'));
             $stmt->execute([':id' => $id]);
         } else {
-            $stmt = $this->db->prepare('SELECT * FROM persons WHERE id = :id AND tenant_id = :tenant_id');
+            $stmt = $this->db->prepare('SELECT * FROM persons WHERE id = :id AND tenant_id = :tenant_id' . PrivatePeople::leaveOut('persons.profile_id', 'persons.tenant_id'));
             $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
         }
 
@@ -265,6 +266,10 @@ class PersonRepository
         if ($tenantId !== 0) {
             $where[] = 'tenant_id = :tenant_id';
             $params[':tenant_id'] = $tenantId;
+        }
+
+        if (PrivatePeople::areLeftOut()) {
+            $where[] = 'NOT ' . PrivatePeople::condition('persons.profile_id', 'persons.tenant_id');
         }
 
         $search = $query?->searchPredicate($this->db) ?? '';

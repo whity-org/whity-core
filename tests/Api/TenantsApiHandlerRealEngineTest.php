@@ -6,13 +6,24 @@ namespace Tests\Api;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\FixedCodeGate;
 use Tests\Support\MockRequestFactory;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Api\TenantsApiHandler;
+use Whity\Core\ApiKeys\ApiKeyScopes;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\McpExposure;
+use Whity\OpenAPI\CoreApiSchemas;
+use Whity\Mcp\Auth\McpCallerScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -540,18 +551,14 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $this->seedMembershipWithStatus(701, 2, 'suspended');
 
         MockRequestFactory::setTestTenant(0);
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/2', []), ['id' => 2]);
+        $response = $this->deleteAsOperator(2);
 
         $this->assertSame(
             200,
             $response->getStatusCode(),
             'A tenant whose only membership is suspended must be deletable (active count is 0).'
         );
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn(),
-            'The tenant must be deleted.'
-        );
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 2')->fetchColumn());
     }
 
     /**
@@ -563,7 +570,7 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $this->seedMembershipWithStatus(702, 2, 'active');
 
         MockRequestFactory::setTestTenant(0);
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/2', []), ['id' => 2]);
+        $response = $this->deleteAsOperator(2);
 
         $this->assertSame(409, $response->getStatusCode(), 'An active member must block tenant deletion.');
         $this->assertSame(
@@ -628,16 +635,13 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
     {
         MockRequestFactory::setTestTenant(0);
 
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/2', []), ['id' => 2]);
+        $response = $this->deleteAsOperator(2);
 
         $this->assertSame(200, $response->getStatusCode());
         $data = json_decode($response->getBody(), true);
         $this->assertSame(2, $data['data']['id']);
-        $this->assertSame('Tenant deleted', $data['data']['message']);
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn()
-        );
+        $this->assertSame('Tenant is closing', $data['data']['message']);
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 2')->fetchColumn());
     }
 
     /**
@@ -701,13 +705,9 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
     {
         MockRequestFactory::setTestTenant(1);
 
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/2', []), ['id' => 2]);
+        $response = $this->deleteAsOperator(2);
 
         $this->assertSame(403, $response->getStatusCode());
-        $this->assertStringContainsString(
-            'Cannot delete other tenants',
-            json_decode($response->getBody(), true)['error']
-        );
         $this->assertSame(
             1,
             (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn()
@@ -849,21 +849,76 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         return (string) $stmt->fetchColumn();
     }
 
-    /**
-     * Regression: a non-system user deleting their OWN (empty) tenant still
-     * succeeds.
-     */
-    public function testNonSystemUserCanDeleteOwnTenant(): void
+    /** An owner deletes their workspace from My workspaces; this route is the operator's, their own workspace included. */
+    public function testNobodyOutsideTheSystemWorkspaceDeletesWithThisRoute(): void
     {
         MockRequestFactory::setTestTenant(1);
+        foreach (['delete', 'deleteIdentityCheck'] as $action) {
+            foreach ([1, 2, 77] as $id) {
+                $response = $this->handler()->{$action}($this->asProfile(new Request('DELETE', "/api/tenants/{$id}", [], '{"code":"123456"}'), 501), ['id' => $id]);
+                $this->assertSame(403, $response->getStatusCode(), "{$action} {$id}");
+            }
+        }
+        $this->assertSame(0, (int) $this->scalarOf("SELECT COUNT(*) FROM tenants WHERE lifecycle <> 'active'"));
+    }
 
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/1', []), ['id' => 1]);
+    /** Closing it and ending its days early: each its own check, for that workspace only. */
+    public function testTheOperatorConfirmsItIsThemForEachStep(): void
+    {
+        MockRequestFactory::setTestTenant(0);
+        $handler = $this->handler();
+        $delete = fn (?string $code, int $id = 2) => $handler->delete($this->asProfile(new Request('DELETE', "/api/tenants/{$id}", [], (string) json_encode(['code' => $code])), 501), ['id' => $id])->getStatusCode();
+        $check = fn (): int => $handler->deleteIdentityCheck($this->asProfile(new Request('POST', '/api/tenants/2/deletion/identity-check', []), 501), ['id' => 2])->getStatusCode();
 
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 1')->fetchColumn()
-        );
+        $this->assertSame(403, $delete(FixedCodeGate::CODE), 'No check was started.');
+        $this->assertSame(200, $check());
+        $this->assertSame(403, $delete(null));
+        $this->assertSame(403, $delete('000000'));
+        $this->assertSame(403, $delete(FixedCodeGate::CODE, 1), 'Another workspace.');
+        $this->assertSame('active', $this->scalarOf('SELECT lifecycle FROM tenants WHERE id = 2'));
+        $this->assertSame(200, $delete(FixedCodeGate::CODE));
+        $this->assertSame('closing', $this->scalarOf('SELECT lifecycle FROM tenants WHERE id = 2'));
+
+        $until = $this->scalarOf('SELECT deletion_purge_at FROM tenants WHERE id = 2');
+        $this->assertSame(403, $delete(FixedCodeGate::CODE), 'The code that closed it does not end its days.');
+        $this->assertSame($until, $this->scalarOf('SELECT deletion_purge_at FROM tenants WHERE id = 2'));
+        $this->assertSame(200, $check());
+        $this->assertSame(200, $delete(FixedCodeGate::CODE));
+        $this->assertLessThanOrEqual(gmdate('Y-m-d H:i:s'), $this->scalarOf('SELECT deletion_purge_at FROM tenants WHERE id = 2'));
+    }
+
+    public function testWithoutAPersonOrTheGateNothingIsDeleted(): void
+    {
+        MockRequestFactory::setTestTenant(0);
+        $this->assertSame(401, $this->handler()->delete(new Request('DELETE', '/api/tenants/2', [], '{"code":"123456"}'), ['id' => 2])->getStatusCode());
+
+        $hooks = new HookManager();
+        $handler = new TenantsApiHandler($this->pdo, $hooks);
+        $handler->useDeletion(new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $hooks,
+        ));
+        $this->assertSame(503, $handler->delete($this->asProfile(new Request('DELETE', '/api/tenants/2', [], '{"code":"123456"}'), 501), ['id' => 2])->getStatusCode());
+        $this->assertSame('active', $this->scalarOf('SELECT lifecycle FROM tenants WHERE id = 2'));
+    }
+
+    /** Not an agent, a connected app or an API key, whatever permissions they were given. */
+    public function testNoProgramReachesTheOperatorsDelete(): void
+    {
+        $found = 0;
+        foreach (CoreApiSchemas::routes() as $route) {
+            if (in_array($route['method'] . ' ' . $route['path'], ['DELETE /api/tenants/{id:\d+}', 'POST /api/tenants/{id:\d+}/deletion/identity-check'], true)) {
+                $found++;
+                $this->assertSame('tenants:delete', $route['requiredPermission']);
+                $this->assertFalse(McpExposure::exposes($route, [$route['method'] . ' ' . $route['path'] => true]));
+            }
+        }
+        $this->assertSame(2, $found);
+        $everything = array_fill_keys(ApiKeyScopes::areas(), ApiKeyScopes::WRITE);
+        $this->assertFalse(ApiKeyScopes::allows($everything, 'DELETE', '/api/v1/tenants/2'));
+        $this->assertFalse(ApiKeyScopes::allows($everything, 'POST', '/api/v1/tenants/2/deletion/identity-check'));
     }
 
     /**
@@ -896,6 +951,41 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $this->assertSame(400, $response->getStatusCode());
     }
 
+    /** WHIT-1368: on every page and search, for the System workspace alone. */
+    public function testTheListSaysWhyDeletionsWaitToTheOperatorOnly(): void
+    {
+        $waits = [
+            'since' => (int) strtotime('2026-12-20 10:00:00 UTC'),
+            'ahead' => false,
+            'reasons' => [
+                ['code' => 'plugin_table', 'details' => ['acme_orders'], 'more' => 0],
+                ['code' => 'files', 'details' => ['tenants/2/documents/a.pdf'], 'more' => 3],
+                ['code' => 'made_up', 'details' => [], 'more' => 0],
+            ],
+        ];
+        $this->pdo->prepare("UPDATE tenants SET lifecycle = 'closing', deletion_purge_at = '2026-12-20 09:00:00', deletion_progress = ? WHERE id = 2")
+            ->execute([(string) json_encode(['waits' => $waits])]);
+
+        MockRequestFactory::setTestTenant(0);
+        $list = fn (): array => (array) json_decode($this->handler()->list(new Request('GET', '/api/tenants?q=nothing-matches-this'))->getBody(), true);
+        $body = $list();
+        $this->assertSame([], $body['data']);
+        $this->assertCount(1, $body['waitingDeletions']);
+        $it = $body['waitingDeletions'][0];
+        $this->assertSame([2, '2026-12-20T09:00:00Z', '2026-12-20T10:00:00Z', false], [$it['id'], $it['closesAt'], $it['since'], $it['ahead']]);
+        $this->assertSame(array_slice($waits['reasons'], 0, 2), $it['reasons']);
+
+        // A file's name can be a person's.
+        $app = McpCallerScope::runAs((object) ['profile_id' => 501], $list);
+        $this->assertSame([['acme_orders'], []], array_column($app['waitingDeletions'][0]['reasons'], 'details'));
+
+        foreach ([1, 2] as $workspace) {
+            MockRequestFactory::setTestTenant($workspace);
+            $own = (array) json_decode($this->handler()->list(new Request('GET', '/api/tenants'))->getBody(), true);
+            $this->assertSame([], $own['waitingDeletions']);
+        }
+    }
+
     // ==================== Helpers ====================
 
     /**
@@ -919,13 +1009,30 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $mStmt->execute([$id, $tenantId, $status]);
     }
 
+    /** With the check a person makes first. */
+    private function deleteAsOperator(int $id): \Whity\Core\Response
+    {
+        $handler = $this->handler();
+        $handler->deleteIdentityCheck($this->asProfile(new Request('POST', "/api/tenants/{$id}/deletion/identity-check", []), 501), ['id' => $id]);
+
+        return $handler->delete($this->asProfile(new Request('DELETE', "/api/tenants/{$id}", [], (string) json_encode(['code' => FixedCodeGate::CODE])), 501), ['id' => $id]);
+    }
+
     private function handler(): TenantsApiHandler
     {
         $hooks = $this->createMock(HookManager::class);
         $hooks->method('dispatch')->willReturnArgument(1);
         $hooks->method('dispatchAsync');
 
-        return new TenantsApiHandler($this->pdo, $hooks);
+        $handler = new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
+        $handler->useDeletion(new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $hooks,
+        ));
+
+        return $handler;
     }
 
     private function seedUser(int $id, int $tenantId, string $email): void

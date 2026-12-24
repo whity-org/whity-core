@@ -21,6 +21,7 @@ import { OperatorCreditLine } from '@/components/operator-credit';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { useBranding } from '@/lib/branding-context';
 import type { Branding } from '@/lib/branding';
+import { SkinSignIn } from '@/components/skin/skin-sign-in';
 
 /**
  * A workspace shown under its own name or logo is white-labelled. A main
@@ -50,6 +51,15 @@ export function AuthShell({
 }) {
   const branding = useBranding();
   const t = useTranslation('auth');
+
+  // WHIT-1722: the skin's own sign-in layout and artwork, for every signed-out page (WHIT-1739).
+  if (branding.skin) {
+    return (
+      <SkinSignIn title={title} subtitle={subtitle} icon={icon} verify={Boolean(aside)} skin={branding.skin}>
+        {children}
+      </SkinSignIn>
+    );
+  }
 
   if (aside) {
     const partner = isWhiteLabel(branding);
@@ -84,7 +94,7 @@ export function AuthShell({
                   <Lockup size={32} />
                 )}
                 <div className="space-y-1">
-                  <h1 className="text-2xl font-semibold text-heading">{title}</h1>
+                  <h1 className="font-heading text-2xl font-semibold text-heading">{title}</h1>
                   {subtitle ? <p className="text-muted-foreground">{subtitle}</p> : null}
                 </div>
               </div>
@@ -124,7 +134,7 @@ export function AuthShell({
           )}
           {icon}
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-heading">{title}</h1>
+            <h1 className="font-heading text-xl font-semibold text-heading">{title}</h1>
             {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
           </div>
         </div>

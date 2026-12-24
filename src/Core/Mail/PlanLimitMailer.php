@@ -26,7 +26,7 @@ final class PlanLimitMailer
     private const THINGS = [
         EntitlementRegistry::CUSTOMERS_PER_MONTH => ['customers', 'عميل'],
         EntitlementRegistry::DOCUMENTS_RENDER_PER_MONTH => ['documents made', 'مستند'],
-        EntitlementRegistry::AGENTS_RUNS_PER_MONTH => ['agent runs', 'تشغيل للوكلاء'],
+        EntitlementRegistry::AGENTS_RUNS_PER_MONTH => ['agent runs', 'تشغيل للمساعدين'],
         EntitlementRegistry::MESSAGES_OUTBOUND_PER_MONTH => ['messages sent', 'رسالة'],
     ];
 

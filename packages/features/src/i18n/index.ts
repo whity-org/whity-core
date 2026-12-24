@@ -46,7 +46,7 @@
  *   const message = t('button.save')  // 'Save' or 'حفظ'
  */
 
-export { LanguageProvider, type LanguageProviderProps } from './LanguageProvider'
+export { LanguageContext, LanguageProvider, type LanguageProviderProps } from './LanguageProvider'
 export { useTranslation, interpolate, type TranslateFn } from './useTranslation'
 export { DEFAULT_PRODUCT_NAME, globalVars } from './productName'
 export {

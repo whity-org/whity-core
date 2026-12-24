@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
+import { LOOK_COOKIE, type Look } from './look-cookie';
 import { backendUrl } from '@/lib/backend-url';
 import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
 import { brandThemeCss } from '@/lib/brand-theme-css';
@@ -8,6 +9,8 @@ import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct
 import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize, type LogoWideSize } from '@/lib/logo-size';
 import { parseProductName } from '@/lib/product-name';
+import { parseSkin, parseTokens, skinStyleCss, type ThemeTokens } from '@/lib/skin';
+import type { SkinPayload } from '@whity/plugin-sdk/skin';
 
 export type Branding = {
   siteName: string;
@@ -34,6 +37,12 @@ export type Branding = {
   logoWideSize?: LogoWideSize;
   /** PI.1: the installation's product name, what `{product}` reads. Absent means Whity. */
   productName?: string;
+  /** WHIT-1722: the skin in use, or null for Whity's own look. */
+  skin?: SkinPayload | null;
+  /** WHIT-1819: the person's look while the operator compares two; absent otherwise. */
+  look?: Look | null;
+  /** WHIT-1722: the theme's values as data, for a plugin screen's `host.skin`. */
+  tokens?: ThemeTokens;
 };
 
 
@@ -58,16 +67,17 @@ const FALLBACK: Branding = {
 export const fetchBranding = cache(async (): Promise<Record<string, unknown> | null> => {
   try {
     const h = await headers();
-    const cookieHeader = (await cookies())
-      .getAll()
-      .map((c) => `${c.name}=${c.value}`)
-      .join('; ');
+    const sent = (await cookies()).getAll();
+    const cookieHeader = sent.map((c) => `${c.name}=${c.value}`).join('; ');
+    // WHIT-1819: the session stays with the browser, so the look it had last says how to draw this page.
+    const look = sent.find((c) => c.name === LOOK_COOKIE)?.value;
     // Never the browser's own X-Forwarded-Host (WHIT-1295, #2195).
     const host = trustedForwardedHostFrom(h);
 
     const res = await fetch(`${backendUrl()}/api/v1/branding`, {
       headers: {
         cookie: cookieHeader,
+        ...(look ? { 'X-Whity-Look': look } : {}),
         ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
       },
       cache: 'no-store',
@@ -125,11 +135,13 @@ export const getBranding = cache(async (): Promise<Branding> => {
     logoSquareDarkUrl: typeof d.logoSquareDarkUrl === 'string' ? d.logoSquareDarkUrl : null,
     logoWideSize: parseLogoWideSize(d.logoWideSize),
     productName: parseProductName(d.productName),
+    skin: parseSkin(d.skin),
+    tokens: parseTokens(d.theme),
   };
 });
 
 /** The main colour's CSS for this request's workspace (see brandThemeCss). */
 export const getBrandThemeCss = cache(async (): Promise<string> => {
   const d = await fetchBranding();
-  return d ? brandThemeCss(d.theme, d.themeHigh) : '';
+  return d ? skinStyleCss(parseSkin(d.skin)) + brandThemeCss(d.theme, d.themeHigh) : '';
 });

@@ -18,6 +18,9 @@ namespace Whity\Mcp\Prompts;
  * `plugin` names the code plugin that contributed it (null for core). The registry can hide a
  * plugin's prompts by that name, for example while the operator requires Verified marks for
  * prompts (WHIT-1014).
+ *
+ * `toolset` is the area it belongs to: a core one, or its plugin's root (WHIT-1730). A prompt
+ * without one is served on `/mcp` only, never on a split.
  */
 final readonly class Prompt
 {
@@ -33,6 +36,7 @@ final readonly class Prompt
         public ?string $requiredRole = null,
         public ?string $requiredPermission = null,
         public ?string $plugin = null,
+        public ?string $toolset = null,
     ) {}
 
     public function isOpen(): bool

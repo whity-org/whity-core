@@ -136,7 +136,7 @@ final class ChatRepository
               FROM chat_members m
               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
               JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
-             WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL
+             WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL' . ChatAudience::memberStays('m') . '
              ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':pid', $profileId, PDO::PARAM_INT);
@@ -157,7 +157,7 @@ final class ChatRepository
               FROM chat_members m
               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
               JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
-             WHERE m.tenant_id = :tid AND m.agent_id = :aid AND m.works_for_profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL
+             WHERE m.tenant_id = :tid AND m.agent_id = :aid AND m.works_for_profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL' . ChatAudience::memberStays('m') . '
              ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':aid', $agentId, PDO::PARAM_INT);
@@ -171,7 +171,8 @@ final class ChatRepository
     // ── Members ──────────────────────────────────────────────────────────────
 
     /**
-     * Members of the given chats, keyed by chat id, oldest first.
+     * Members of the given chats, keyed by chat id, oldest first: those who may
+     * be in them ({@see ChatAudience}).
      *
      * @param list<int> $chatIds
      * @return array<int, list<array<string, mixed>>>
@@ -194,7 +195,7 @@ final class ChatRepository
               LEFT JOIN profiles w ON w.id = m.works_for_profile_id
               LEFT JOIN profiles ab ON ab.id = m.added_by_profile_id
              WHERE m.tenant_id = :tid AND m.conversation_id IN (' . implode(', ', $marks) . ')'
-            . ($includeRemoved ? '' : ' AND m.removed_at IS NULL') . '
+            . ($includeRemoved ? '' : ' AND m.removed_at IS NULL' . ChatAudience::memberStays('m')) . '
              ORDER BY m.id ASC');
         $stmt->execute($params);
 
@@ -883,7 +884,7 @@ final class ChatRepository
     {
         $stmt = $this->db->prepare('SELECT m.id, m.profile_id, p.display_name, m.last_read_message_id
               FROM chat_members m JOIN profiles p ON p.id = m.profile_id
-             WHERE m.tenant_id = :tid AND m.conversation_id = :cid AND m.removed_at IS NULL AND m.profile_id IS NOT NULL
+             WHERE m.tenant_id = :tid AND m.conversation_id = :cid AND m.removed_at IS NULL AND m.profile_id IS NOT NULL' . ChatAudience::memberStays('m') . '
              ORDER BY m.id');
         $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
 
@@ -998,6 +999,7 @@ final class ChatRepository
               WHERE c.tenant_id = :tid AND c.active_until > :now
                 AND EXISTS (SELECT 1 FROM memberships m
                              WHERE m.tenant_id = c.tenant_id AND m.profile_id = c.profile_id AND m.kind = 'member' AND m.status = 'active')
+                AND " . ChatAudience::allows('c.profile_id', 'c.tenant_id') . "
               ORDER BY c.profile_id LIMIT 2000"
         );
         $stmt->execute([':tid' => $tenantId, ':now' => $now]);
@@ -1007,7 +1009,14 @@ final class ChatRepository
 
     // ── People, agents, proposals ────────────────────────────────────────────
 
+    /** Somebody team chat is for: they work here and are not a private person ({@see ChatAudience}). */
     public function isStaff(int $tenantId, int $profileId): bool
+    {
+        return $this->isMember($tenantId, $profileId) && $this->mayBeIn($tenantId, $profileId);
+    }
+
+    /** An active member of the workspace, private people included. */
+    public function isMember(int $tenantId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
             "SELECT 1 FROM memberships WHERE tenant_id = :tid AND profile_id = :pid AND kind = 'member' AND status = 'active' LIMIT 1"
@@ -1015,6 +1024,12 @@ final class ChatRepository
         $stmt->execute([':tid' => $tenantId, ':pid' => $profileId]);
 
         return $stmt->fetchColumn() !== false;
+    }
+
+    /** {@see ChatAudience::mayBeIn()} */
+    public function mayBeIn(int $tenantId, int $profileId, int $chatId = 0, int $otherProfileId = 0): bool
+    {
+        return ChatAudience::mayBeIn($this->db, $tenantId, $profileId, $chatId, $otherProfileId);
     }
 
     public function personName(int $profileId): string
@@ -1036,7 +1051,7 @@ final class ChatRepository
     {
         $sql = "SELECT p.id, p.display_name FROM profiles p
                  WHERE EXISTS (SELECT 1 FROM memberships ms
-                                WHERE ms.profile_id = p.id AND ms.tenant_id = :tid AND ms.kind = 'member' AND ms.status = 'active')";
+                                WHERE ms.profile_id = p.id AND ms.tenant_id = :tid AND ms.kind = 'member' AND ms.status = 'active' AND " . ChatAudience::allows('ms.profile_id', 'ms.tenant_id') . ')';
         $params = [':tid' => $tenantId];
         if ($q !== '') {
             $sql .= ' AND LOWER(p.display_name) LIKE :q';

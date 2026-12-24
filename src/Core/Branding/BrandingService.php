@@ -10,6 +10,8 @@ use Whity\Storage\MimeTypes;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\SettingsValidationException;
+use Whity\Core\Skin\SkinLibrary;
+use Whity\Core\Skin\SkinResolver;
 use Whity\Core\Theme\ThemeLibrary;
 use Whity\Core\Theme\ThemeRepository;
 use Whity\Core\Theme\ThemeResolver;
@@ -35,6 +37,8 @@ final class BrandingService
         private readonly ?ThemeRepository $themes = null,
         // SDK 1.125: the themes plugins ship (PluginLoader::getPluginThemes).
         private readonly ?\Closure $pluginThemes = null,
+        // WHIT-1722: the skins plugins ship. Null: a chosen skin isn't shown here.
+        private readonly ?SkinLibrary $skins = null,
     ) {
     }
 
@@ -58,14 +62,63 @@ final class BrandingService
     }
 
     /**
+     * Whether the product's own logo, name and icon stay, whatever this
+     * workspace set (WHIT-1808): the installation has a skin and the
+     * workspace's plan doesn't include `brand.replace_product`. What it set
+     * stays stored, prints on its papers, and comes back with the feature.
+     */
+    public function keepsProductBrand(int $tenantId): bool
+    {
+        if ($tenantId <= 0 || $this->entitlements === null) {
+            return false;
+        }
+        try {
+            $skin = trim($this->settings->getGlobal()[SettingsRegistry::BRANDING_SKIN] ?? '');
+
+            return $skin !== ''
+                && ($this->skins === null || $this->skins->find($skin) !== null)
+                && !$this->entitlements->isGranted($tenantId, EntitlementRegistry::BRAND_REPLACE_PRODUCT);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * What Settings › Branding says where the product's brand stays: whose it
+     * is, and the workspace's own files, which its papers use. Null where the
+     * workspace may replace it.
+     *
+     * @return array{name: string, own: array{logoWideUrl: ?string, logoSquareUrl: ?string}}|null
+     */
+    public function productBrand(int $tenantId): ?array
+    {
+        if (!$this->keepsProductBrand($tenantId)) {
+            return null;
+        }
+        $values = $this->settings->effective($tenantId);
+
+        return [
+            'name' => $this->effective($tenantId)->siteName,
+            'own' => [
+                'logoWideUrl' => $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_WIDE] ?? ''),
+                'logoSquareUrl' => $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? ''),
+            ],
+        ];
+    }
+
+    /**
      * The effective branding for a tenant. site_name resolves tenant→global→
      * default; each logo/favicon resolves independently; favicon falls back to
      * the square logo, then null. The main colour (2.8) resolves the same way,
      * and the light and dark token sets are derived from it (TenantTheme).
      */
-    public function effective(int $tenantId): Branding
+    public function effective(int $tenantId, ?string $look = null): Branding
     {
         $values = $this->settings->effective($tenantId);
+        $productBrand = $this->keepsProductBrand($tenantId);
+        if ($productBrand) {
+            $values = [...$values, ...array_intersect_key($this->settings->getGlobal(), array_flip(SkinResolver::BRAND))];
+        }
 
         $wide = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_WIDE] ?? '');
         $square = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? '');
@@ -76,12 +129,22 @@ final class BrandingService
 
         // WHIT-1225: the chosen theme, the main colour as its primary seed and
         // the overrides, compiled with the guard rails (ThemeResolver).
-        $resolved = ThemeResolver::resolve($values, new ThemeLibrary($this->themes, $this->pluginThemes), $tenantId);
+        $library = new ThemeLibrary($this->themes, $this->pluginThemes);
+        $skin = $this->skins === null ? null : SkinResolver::resolve($tenantId, $values, $this->settings, $this->skins, $library, $productBrand, $look);
+        $resolved = $skin ?? ThemeResolver::resolve($values, $library, $tenantId);
         $mainColor = $resolved['mainColor'];
         $theme = $resolved['theme'];
+        if ($skin !== null) {
+            $logo = static fn (string $key, ?string $url): ?string => array_key_exists($key, $skin['logos']) ? $skin['logos'][$key] : $url;
+            $wide = $logo(SettingsRegistry::BRANDING_LOGO_WIDE, $wide);
+            $wideDark = $logo(SettingsRegistry::BRANDING_LOGO_WIDE_DARK, $wideDark);
+            $square = $logo(SettingsRegistry::BRANDING_LOGO_SQUARE, $square);
+            $squareDark = $logo(SettingsRegistry::BRANDING_LOGO_SQUARE_DARK, $squareDark);
+            $favicon = $logo(SettingsRegistry::BRANDING_FAVICON, $favicon);
+        }
 
         return new Branding(
-            siteName: $values[SettingsRegistry::SITE_NAME] ?? SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME),
+            siteName: $skin['name'] ?? $values[SettingsRegistry::SITE_NAME] ?? SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME),
             logoWideUrl: $wide,
             logoSquareUrl: $square,
             faviconUrl: $favicon ?? $square,
@@ -101,6 +164,7 @@ final class BrandingService
             logoSquareDarkUrl: $squareDark,
             logoWideSize: in_array($wideSize, SettingsRegistry::LOGO_WIDE_SIZES, true) ? $wideSize : 'standard',
             productName: $this->productName(),
+            skin: $skin['payload'] ?? null,
         );
     }
 
@@ -111,7 +175,7 @@ final class BrandingService
      */
     public function productName(): string
     {
-        $name = trim((string) ($this->settings->storedGlobals()[SettingsRegistry::SITE_NAME] ?? ''));
+        $name = trim((string) ($this->settings->getGlobal()[SettingsRegistry::SITE_NAME] ?? ''));
 
         return $name !== '' ? $name : (string) SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME);
     }
@@ -142,15 +206,16 @@ final class BrandingService
      * brand on any host (verify, join, booking) drops it as the workspace's
      * own host does.
      *
-     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool}
+     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool, skin?: array<string, mixed>}
      */
     public function forPublicPage(int $tenantId, string $workspaceName): array
     {
         $effective = $this->effective($tenantId);
         $ownName = in_array(SettingsRegistry::SITE_NAME, $this->settings->overriddenKeys($tenantId), true)
+            && !$this->keepsProductBrand($tenantId)
             && trim($effective->siteName) !== '';
 
-        return [
+        $brand = [
             'name' => $ownName ? $effective->siteName : $workspaceName,
             'logo_wide_url' => $effective->logoWideUrl,
             'logo_square_url' => $effective->logoSquareUrl,
@@ -158,6 +223,9 @@ final class BrandingService
             'theme' => $effective->theme,
             'built_on_whity' => $effective->builtOnWhity,
         ];
+
+        // Only with a skin, so the answer without one is what it always was.
+        return $effective->skin === null ? $brand : [...$brand, 'skin' => $effective->skin];
     }
 
     /**
@@ -166,7 +234,7 @@ final class BrandingService
      */
     public function hasOwnSiteName(int $tenantId): bool
     {
-        if ($tenantId === 0) {
+        if ($tenantId === 0 || $this->keepsProductBrand($tenantId)) {
             return false;
         }
 
@@ -320,6 +388,22 @@ final class BrandingService
         } else {
             $this->settings->setTenantAsset($tenantId, $settingKey, $storageKey);
         }
+    }
+
+    /**
+     * Only the workspace's square logo, light and dark, for a list that shows
+     * many workspaces (WHIT-1365): {@see self::effective()} also compiles the theme.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public function squareLogo(int $tenantId): array
+    {
+        $values = $this->settings->effective($tenantId);
+
+        return [
+            $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? ''),
+            $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE_DARK] ?? ''),
+        ];
     }
 
     private function urlOrNull(string $storageKey): ?string

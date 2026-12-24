@@ -59,7 +59,7 @@ final class ChatAttachments
         try {
             $stored = \Whity\Core\Storage\StoredFiles::store($this->storage, $tenantId, self::STORAGE_SEGMENT, (string) $chatId, $bytes, $checked['content_type'], $checked['ext']);
         } catch (\Whity\Storage\StorageException) {
-            throw new ChatException('The file could not be stored. Please try again.', 503);
+            throw new ChatException('The file could not be stored. Please try again.', 503, 'file_not_stored');
         }
         $storedFileId = \Whity\Core\Storage\StoredFiles::remember(
             $this->db,
@@ -100,12 +100,12 @@ final class ChatAttachments
     public function assertSendable(int $tenantId, int $chatId, int $profileId, array $ids): void
     {
         if (count($ids) > ChatAttachmentPolicy::MAX_PER_MESSAGE) {
-            throw new ChatException('Up to ' . ChatAttachmentPolicy::MAX_PER_MESSAGE . ' files go on one message.');
+            throw new ChatException('Up to ' . ChatAttachmentPolicy::MAX_PER_MESSAGE . ' files go on one message.', reason: 'too_many_on_message', values: ['max' => ChatAttachmentPolicy::MAX_PER_MESSAGE]);
         }
         foreach ($ids as $id) {
             $row = $this->row($tenantId, $id);
             if ($row === null || (int) $row['conversation_id'] !== $chatId || (int) ($row['uploaded_by_profile_id'] ?? 0) !== $profileId || $row['message_id'] !== null) {
-                throw new ChatException('A file on this message is not one you uploaded here. Add it again.');
+                throw new ChatException('A file on this message is not one you uploaded here. Add it again.', reason: 'file_not_yours');
             }
         }
     }
@@ -226,21 +226,41 @@ final class ChatAttachments
 
     /**
      * When a message is deleted for everyone, its files go too.
+     *
+     * @param bool $bytesMustGo throw, with the row still there to try again, when a file can't be deleted
      */
-    public function deleteForMessage(int $tenantId, int $messageId): void
+    public function deleteForMessage(int $tenantId, int $messageId, bool $bytesMustGo = false): void
     {
         $stmt = $this->db->prepare('SELECT f.storage_key FROM ' . self::FROM . ' WHERE a.tenant_id = :tid AND a.message_id = :mid');
         $stmt->execute([':tid' => $tenantId, ':mid' => $messageId]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $key) {
             try {
                 $this->storage->delete((string) $key);
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                if ($bytesMustGo) {
+                    throw $e;
+                }
                 // The row goes either way; a stray object costs storage, not privacy (nothing points at it).
             }
             \Whity\Core\Storage\StoredFiles::forget($this->db, $tenantId, (string) $key);
         }
         $this->db->prepare('DELETE FROM chat_attachments WHERE tenant_id = :tid AND message_id = :mid')
             ->execute([':tid' => $tenantId, ':mid' => $messageId]);
+    }
+
+    /**
+     * Every file of a conversation that is about to be deleted, sent or not.
+     * Throws when one can't be deleted; the caller then keeps the conversation.
+     */
+    public function deleteForConversation(int $tenantId, int $conversationId): void
+    {
+        $stmt = $this->db->prepare('SELECT f.storage_key FROM ' . self::FROM . ' WHERE a.tenant_id = :tid AND a.conversation_id = :cid');
+        $stmt->execute([':tid' => $tenantId, ':cid' => $conversationId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $key) {
+            $this->storage->delete((string) $key);
+            \Whity\Core\Storage\StoredFiles::forget($this->db, $tenantId, (string) $key);
+        }
+        $this->db->prepare('DELETE FROM chat_attachments WHERE tenant_id = :tid AND conversation_id = :cid')->execute([':tid' => $tenantId, ':cid' => $conversationId]);
     }
 
     /**

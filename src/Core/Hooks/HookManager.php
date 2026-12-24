@@ -2,6 +2,7 @@
 
 namespace Whity\Core\Hooks;
 
+use Whity\Sdk\Hooks\EventCatalogue;
 use Psr\Log\LoggerInterface;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Events\DomainEventStore;
@@ -59,6 +60,9 @@ class HookManager
      * @var array<string, string>
      */
     private array $pluginNamespaces = [];
+
+    /** @var list<array{0: string, 1: array<string, mixed>, 2: array<string, mixed>}>|null what happened while a change can still be taken back */
+    private ?array $held = null;
 
     public function __construct(?DomainEventStore $eventStore = null, ?LoggerInterface $logger = null)
     {
@@ -138,7 +142,22 @@ class HookManager
         if ($this->delivering !== null && $this->delivering[0] === $eventName) {
             $context['event_id'] = $this->delivering[1];
         }
+        if ($this->held !== null && !str_ends_with($eventName, 'ing') && EventCatalogue::get($eventName)?->kind === EventCatalogue::OBSERVE) {
+            $this->held[] = [$eventName, $data, $context];
 
+            return $data;
+        }
+
+        return $this->tell($eventName, $data, $context);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
+    private function tell(string $eventName, array $data, array $context): array
+    {
         // Return early if no listeners for this event. Most events legitimately
         // have none, so this stays a plain return — but a NAMESPACED name that
         // reached nobody is worth a word in development (#843), see below.
@@ -320,6 +339,38 @@ class HookManager
                 'tenant_id' => $tenantId,
                 'error'     => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Keep back "this happened" while a change can still be taken back
+     * (WHIT-1744). A listener may send an email or call another service, which
+     * no rollback undoes. Events that can change or refuse something still run
+     * at once, and queued ones are rows that go with the transaction.
+     */
+    public function hold(): void
+    {
+        $this->held ??= [];
+    }
+
+    /**
+     * After {@see self::hold()}: tell the listeners, or nobody when the change
+     * was taken back. It has happened by now, so a listener that fails is
+     * logged and the next one still hears of it.
+     */
+    public function release(bool $happened): void
+    {
+        $held = $this->held ?? [];
+        $this->held = null;
+        if (!$happened) {
+            return;
+        }
+        foreach ($held as [$eventName, $data, $context]) {
+            try {
+                $this->tell($eventName, $data, $context);
+            } catch (\Throwable $e) {
+                $this->logger?->error('A listener failed after the change was kept', ['event' => $eventName, 'error' => $e->getMessage()]);
+            }
         }
     }
 

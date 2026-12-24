@@ -23,6 +23,7 @@ import type { components } from '@whity/api-client';
 import type { useToast } from '@/lib/toast-context';
 import { Badge } from '@whity/ui/badge';
 import { Input } from '@/components/ui/input';
+import { EasyModeStartControl } from './easy-mode-start-control';
 import { FieldSelect } from '@/components/field-select';
 import { Switch } from '@whity/ui/switch';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
@@ -113,6 +114,12 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   // WHIT-1688 (beta): offer the guided way to fill this workspace's forms.
   'forms.guided_mode',
 ];
+
+/**
+ * Easy mode for this workspace's people (WHIT-1812, design section 53 §8): what
+ * they start with until they choose, and whether they are asked after sign-in.
+ */
+export const EASY_MODE_SETTING_KEYS: readonly string[] = ['easy_mode.start', 'easy_mode.ask'];
 
 /**
  * What the public check of a document's QR code tells a holder (#1036, #1730):
@@ -260,6 +267,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.forms.guided_mode.help',
         'People filling your forms can choose to see one question at a time, with large buttons for choices, and switch back to the normal form at any time. Their answers and drafts stay the same either way.'
+      ),
+    },
+    'easy_mode.start': {
+      label: t('settings.meta.easy_mode.start.label', 'People here start with'),
+      help: t(
+        'settings.meta.easy_mode.start.help',
+        'For people who have not chosen yet. What somebody chooses for themselves always wins.'
+      ),
+    },
+    'easy_mode.ask': {
+      label: t('settings.meta.easy_mode.ask.label', 'Ask people after they sign in'),
+      help: t(
+        'settings.meta.easy_mode.ask.help',
+        'They choose Easy or Full each time they sign in, until they tick “Don’t ask me again”. Customers are never asked.'
       ),
     },
     'notifications.push_show_content': {
@@ -434,11 +455,39 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Let anyone signed in create another workspace from the workspace switcher and own it. It starts on the default plan, unless a plan for each further workspace is set below.'
       ),
     },
+    'private_chats.invitations_per_day': {
+      label: t('settings.meta.private_chats.invitations_per_day.label', 'Invitations from lists in 24 hours'),
+      help: t(
+        'settings.meta.private_chats.invitations_per_day.help',
+        'The most invitations to the people on plugins’ lists that this whole installation emails in 24 hours. The rest wait, so sign-in email always gets through. 0 stops them.'
+      ),
+    },
+    'private_chats.emails_per_day': {
+      label: t('settings.meta.private_chats.emails_per_day.label', 'Emails about unread announcements in a day'),
+      help: t(
+        'settings.meta.private_chats.emails_per_day.help',
+        'The most emails about unread announcements in private chats that this whole installation sends in a day. Whoever is left out is told the next day, so sign-in email always gets through. 0 stops them.'
+      ),
+    },
     'workspaces.max_owned_per_person': {
       label: t('settings.meta.workspaces.max_owned_per_person.label', 'Workspaces one person may own'),
       help: t(
         'settings.meta.workspaces.max_owned_per_person.help',
-        'The most workspaces one person may own, counting ones they co-own. 0 means no limit.'
+        "The most free or trial workspaces one person may own, counting ones they co-own. Paid workspaces don't count; one whose payment stopped, or that is being deleted, does. 0 means no limit."
+      ),
+    },
+    'workspaces.self_delete': {
+      label: t('settings.meta.workspaces.self_delete.label', 'Owners delete their workspaces'),
+      help: t(
+        'settings.meta.workspaces.self_delete.help',
+        'An owner can delete a workspace from My workspaces. It closes for 14 days first, and any owner can keep it until then.'
+      ),
+    },
+    'workspaces.backup_days': {
+      label: t('settings.meta.workspaces.backup_days.label', 'Days until backups are gone'),
+      help: t(
+        'settings.meta.workspaces.backup_days.help',
+        'After how many days no backup of this site holds a deleted workspace any more, all copies counted. Owners read it before they delete. 0 means no number is shown.'
       ),
     },
     'handles.reserved': {
@@ -739,6 +788,15 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
       keys: COMPANY_SETTING_KEYS,
     },
     {
+      id: 'easy-mode',
+      title: t('settings.section.easyMode.title', 'Easy mode'),
+      description: t(
+        'settings.section.easyMode.description',
+        'Large text and a few big buttons, for people who find the full app hard. For every workspace that has not chosen for itself.'
+      ),
+      keys: EASY_MODE_SETTING_KEYS,
+    },
+    {
       id: 'signup',
       title: t('settings.section.signup.title', 'Sign-up governance'),
       description: t(
@@ -751,6 +809,13 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         // Creating more workspaces while signed in (WHIT-1169).
         'workspaces.self_create_enabled',
         'workspaces.max_owned_per_person',
+        // Invitations to the people on plugins' lists (WHIT-1749).
+        'private_chats.invitations_per_day',
+        // And the emails about what they haven't read (WHIT-1746).
+        'private_chats.emails_per_day',
+        // Deleting them (WHIT-1368).
+        'workspaces.self_delete',
+        'workspaces.backup_days',
         // Workspace @handles (WHIT-1363, design section 36).
         'handles.reserved',
         // Each further owned workspace pays (WHIT-1203).
@@ -1348,6 +1413,17 @@ export function RegistrySettingControl({
           disabled={disabled}
           invalid={Boolean(error)}
           describedBy={describedBy}
+          onChange={onChange}
+        />
+      ) : key === 'easy_mode.start' ? (
+        // Roles belong to a workspace, so the platform's own default offers none.
+        <EasyModeStartControl
+          id={id}
+          value={value}
+          disabled={disabled}
+          invalid={Boolean(error)}
+          describedBy={describedBy}
+          someRoles={idPrefix === 'tenant'}
           onChange={onChange}
         />
       ) : type === 'enum' && entry.options && entry.options.length > 0 ? (

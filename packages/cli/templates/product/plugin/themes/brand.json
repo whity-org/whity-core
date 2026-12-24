@@ -1,0 +1,11 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "{{slug}}.brand",
+  "version": "1.0.0",
+  "name": { "en": "{{name}}", "ar": "{{name}}" },
+  "author": { "name": "{{name}}" },
+  "colour": { "seeds": { "primary": "#0f766e" }, "scheme": "tonal", "neutral": "cool" },
+  "type": { "family": "noto" },
+  "shape": { "preset": "soft" }
+}

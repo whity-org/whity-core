@@ -780,6 +780,18 @@
       "since": "0.2.34"
     },
     {
+      "path": "/admin/settings/looks",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "looks"
+      ],
+      "since": "0.2.40"
+    },
+    {
       "path": "/admin/settings/menu",
       "kind": "page",
       "area": "protected",
@@ -840,6 +852,18 @@
       "since": "0.2.32"
     },
     {
+      "path": "/admin/settings/private-chats",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "private-chats"
+      ],
+      "since": "0.2.40"
+    },
+    {
       "path": "/admin/settings/public-forms",
       "kind": "page",
       "area": "protected",
@@ -874,6 +898,30 @@
         "signup"
       ],
       "since": "0.1.0"
+    },
+    {
+      "path": "/admin/settings/splash-screens",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "splash-screens"
+      ],
+      "since": "0.2.40"
+    },
+    {
+      "path": "/admin/settings/splash-screens/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "splash-screens"
+      ],
+      "since": "0.2.40"
     },
     {
       "path": "/admin/settings/sso",
@@ -1473,6 +1521,26 @@
       "since": "0.2.35"
     },
     {
+      "path": "/goals/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.39"
+    },
+    {
+      "path": "/goals/kpis",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.39"
+    },
+    {
       "path": "/goals/kpis/:id",
       "kind": "page",
       "area": "protected",
@@ -1481,6 +1549,16 @@
       ],
       "settings_ids": [],
       "since": "0.2.35"
+    },
+    {
+      "path": "/goals/list",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.39"
     },
     {
       "path": "/inventory",
@@ -1973,6 +2051,26 @@
       ],
       "settings_ids": [],
       "since": "0.2.32"
+    },
+    {
+      "path": "/private-chats",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "private-chats"
+      ],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
+      "path": "/private-chats/reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "private-chats"
+      ],
+      "settings_ids": [],
+      "since": "0.2.40"
     },
     {
       "path": "/proposal-questions/:token",
@@ -2481,6 +2579,14 @@
       "since": "0.1.0"
     },
     {
+      "path": "/stop-reminders/:token",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
       "path": "/sw.js",
       "kind": "file",
       "area": "public",
@@ -2711,6 +2817,22 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.28"
+    },
+    {
+      "path": "/workspaces",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
+      "path": "/workspaces/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.40"
     },
     {
       "path": "/workspaces/new",

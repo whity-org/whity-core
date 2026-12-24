@@ -10,6 +10,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\MembershipRepository;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Sdk\Hooks\Events;
 
 /**
@@ -56,6 +57,11 @@ final class WorkspaceOwnership
     public const AUDIT_OWNER_ADDED = 'workspace.owner_added';
     public const AUDIT_OWNER_REMOVED = 'workspace.owner_removed';
     public const AUDIT_LEFT = 'workspace.owner_left';
+    public const AUDIT_OWNER_PROMOTED = 'workspace.owner_promoted';
+    public const AUDIT_OWNER_NEEDED = 'workspace.owner_needed';
+
+    /** `via` on {@see Events::WORKSPACE_OWNER_REMOVED} when the person's Whity ID was deleted. */
+    public const VIA_ACCOUNT_DELETED = 'account_deleted';
 
     private readonly WorkspaceOwners $owners;
 
@@ -218,6 +224,10 @@ final class WorkspaceOwnership
                 $this->db->commit();
                 throw new OwnershipException(OwnershipException::EXPIRED);
             }
+            // The offer waits while the workspace is closed: nobody becomes an owner of it then.
+            if (!(new WorkspaceLifecycle($this->db))->isOpen($tenantId)) {
+                throw new OwnershipException(OwnershipException::NOT_OPEN);
+            }
             if (!$this->owners->isOwner($tenantId, $fromId)) {
                 $this->setStatus($tenantId, $offerId, self::STATUS_VOID, null);
                 $this->db->commit();
@@ -292,12 +302,7 @@ final class WorkspaceOwnership
         }
         $this->db->beginTransaction();
         try {
-            // Lock the workspace's owner rows so two owners removing each other
-            // at once can't leave it with none.
-            $forUpdate = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
-            $stmt = $this->db->prepare('SELECT profile_id FROM workspace_owners WHERE tenant_id = :t' . $forUpdate);
-            $stmt->execute([':t' => $tenantId]);
-            $owners = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            $owners = $this->lockOwners($tenantId);
             if (!in_array($byId, $owners, true)) {
                 throw new OwnershipException(OwnershipException::NOT_OWNER);
             }
@@ -307,12 +312,7 @@ final class WorkspaceOwnership
             if (count($owners) <= 1) {
                 throw new OwnershipException(OwnershipException::LAST_OWNER);
             }
-            $this->owners->remove($tenantId, $profileId);
-            // Offers this person made can no longer be accepted.
-            $this->db->prepare(
-                "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
-                  WHERE tenant_id = :t AND from_profile_id = :p AND status = 'open'"
-            )->execute([':t' => $tenantId, ':p' => $profileId]);
+            $this->stepDown($tenantId, $profileId);
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -330,6 +330,210 @@ final class WorkspaceOwnership
         if ($via === 'removed') {
             $this->notifier?->removed($tenantId, $this->workspaceName($tenantId), $profileId, $this->displayName($byId));
         }
+    }
+
+    /**
+     * Why this person may not leave the workspace (WHIT-1366), or null: they
+     * are its last owner, or nobody owns it and they are its only admin.
+     */
+    public function whyMayNotLeave(int $tenantId, int $profileId): ?string
+    {
+        if ($this->owners->isOwner($tenantId, $profileId)) {
+            return $this->owners->count($tenantId) <= 1 ? OwnershipException::LAST_OWNER : null;
+        }
+        if ($this->owners->hasOwners($tenantId)) {
+            return null;
+        }
+
+        return $this->longestAdmin($tenantId, 0) === $profileId && $this->longestAdmin($tenantId, $profileId) === null
+            ? OwnershipException::LAST_ADMIN
+            : null;
+    }
+
+    /**
+     * An owner who leaves the workspace steps down first, and offers to or from
+     * whoever leaves can no longer be accepted. Runs in the CALLER's
+     * transaction and only writes; when it returns true, call
+     * {@see self::announceLeftOwner()} after the commit.
+     *
+     * @return bool Whether they were an owner.
+     *
+     * @throws OwnershipException
+     */
+    public function releaseLeavingOwner(int $tenantId, int $profileId): bool
+    {
+        $wasOwner = in_array($profileId, $this->lockOwners($tenantId), true);
+        $refused = $this->whyMayNotLeave($tenantId, $profileId);
+        if ($refused !== null) {
+            throw new OwnershipException($refused);
+        }
+        $this->stepDown($tenantId, $profileId);
+        $this->db->prepare(
+            "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+              WHERE tenant_id = :t AND to_profile_id = :p AND status = 'open'"
+        )->execute([':t' => $tenantId, ':p' => $profileId]);
+
+        return $wasOwner;
+    }
+
+    public function announceLeftOwner(int $tenantId, int $profileId): void
+    {
+        $this->record(self::AUDIT_OWNER_REMOVED, $tenantId, $profileId, $profileId, ['via' => 'left']);
+        $this->announce(Events::WORKSPACE_OWNER_REMOVED, [
+            'tenant_id' => $tenantId, 'profile_id' => $profileId, 'removed_by' => $profileId, 'via' => 'left',
+        ]);
+    }
+
+    /**
+     * Lock the workspace's owner rows so two owners removing each other, or
+     * both leaving, at once can't leave it with none.
+     *
+     * @return list<int>
+     */
+    private function lockOwners(int $tenantId): array
+    {
+        $forUpdate = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
+        $stmt = $this->db->prepare('SELECT profile_id FROM workspace_owners WHERE tenant_id = :t' . $forUpdate);
+        $stmt->execute([':t' => $tenantId]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /** No longer an owner; offers they made can no longer be accepted. */
+    private function stepDown(int $tenantId, int $profileId): void
+    {
+        $this->owners->remove($tenantId, $profileId);
+        $this->db->prepare(
+            "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+              WHERE tenant_id = :t AND from_profile_id = :p AND status = 'open'"
+        )->execute([':t' => $tenantId, ':p' => $profileId]);
+    }
+
+    /**
+     * A person's Whity ID was deleted (WHIT-1635, owner 2026-12-18 "Ask, then
+     * promote"). Per workspace they own:
+     *  - with other owners: they stop being one, the others carry on;
+     *  - as the only owner: the active staff member who has held the base
+     *    `admin` role longest becomes the owner (the same pick as migration
+     *    300) and is told; they stop being one;
+     *  - as the only owner with no admin: nothing changes, the workspace waits
+     *    for the operator (audited as {@see self::AUDIT_OWNER_NEEDED}), so a
+     *    workspace never has no owner row.
+     * Their open offers, made or received, are voided.
+     *
+     * Runs in the CALLER's transaction and only writes; call
+     * {@see self::announceReleased()} with the result after it commits.
+     *
+     * @return list<array{tenant_id: int, promoted: ?int, waiting: bool}>
+     */
+    public function releaseDeletedOwner(int $profileId): array
+    {
+        // the person's OWN owner rows across every workspace (their Whity ID is global, ADR 0005 §1); each change below names its tenant.
+        $stmt = $this->db->prepare('SELECT tenant_id FROM workspace_owners WHERE profile_id = :p AND tenant_id <> 0 ORDER BY tenant_id');
+        $stmt->execute([':p' => $profileId]);
+        $tenants = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+        $changes = [];
+        foreach ($tenants as $tenantId) {
+            $this->db->prepare(
+                "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+                  WHERE tenant_id = :t AND (from_profile_id = :p OR to_profile_id = :p2) AND status = 'open'"
+            )->execute([':t' => $tenantId, ':p' => $profileId, ':p2' => $profileId]);
+
+            if ($this->owners->count($tenantId) > 1) {
+                $this->owners->remove($tenantId, $profileId);
+                $changes[] = ['tenant_id' => $tenantId, 'promoted' => null, 'waiting' => false];
+                continue;
+            }
+            $next = $this->longestAdmin($tenantId, $profileId);
+            if ($next === null) {
+                $changes[] = ['tenant_id' => $tenantId, 'promoted' => null, 'waiting' => true];
+                continue;
+            }
+            $this->owners->add($tenantId, $next, null);
+            $this->owners->remove($tenantId, $profileId);
+            $changes[] = ['tenant_id' => $tenantId, 'promoted' => $next, 'waiting' => false];
+        }
+        // Offers to them in workspaces they did not own go too.
+        // @tenant-guard-ignore: the person's OWN received offers across every workspace (global Whity ID, ADR 0005 §1).
+        $this->db->prepare(
+            "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+              WHERE to_profile_id = :p AND status = 'open'"
+        )->execute([':p' => $profileId]);
+
+        return $changes;
+    }
+
+    /**
+     * Audit, hooks and the promoted person's notice for what
+     * {@see self::releaseDeletedOwner()} changed. Fail-soft.
+     *
+     * @param list<array{tenant_id: int, promoted: ?int, waiting: bool}> $changes
+     */
+    public function announceReleased(int $profileId, array $changes): void
+    {
+        if ($changes !== []) {
+            RoleChecker::clearCache();
+        }
+        foreach ($changes as $change) {
+            $tenantId = $change['tenant_id'];
+            if ($change['waiting']) {
+                $this->audit?->record(self::AUDIT_OWNER_NEEDED, [
+                    'tenant_id'     => $tenantId,
+                    'actor_user_id' => null,
+                    'target_type'   => 'profile',
+                    'target_id'     => $profileId,
+                    'metadata'      => ['via' => self::VIA_ACCOUNT_DELETED],
+                ]);
+                continue;
+            }
+            $promoted = $change['promoted'];
+            if ($promoted !== null) {
+                $this->audit?->record(self::AUDIT_OWNER_PROMOTED, [
+                    'tenant_id'     => $tenantId,
+                    'actor_user_id' => null,
+                    'target_type'   => 'profile',
+                    'target_id'     => $promoted,
+                    'metadata'      => ['via' => self::VIA_ACCOUNT_DELETED, 'from_profile_id' => $profileId],
+                ]);
+                $this->announce(Events::WORKSPACE_OWNER_ADDED, [
+                    'tenant_id' => $tenantId, 'profile_id' => $promoted, 'added_by' => null, 'offer_id' => null,
+                ]);
+            }
+            $this->audit?->record(self::AUDIT_OWNER_REMOVED, [
+                'tenant_id'     => $tenantId,
+                'actor_user_id' => null,
+                'target_type'   => 'profile',
+                'target_id'     => $profileId,
+                'metadata'      => ['via' => self::VIA_ACCOUNT_DELETED],
+            ]);
+            $this->announce(Events::WORKSPACE_OWNER_REMOVED, [
+                'tenant_id' => $tenantId, 'profile_id' => $profileId, 'removed_by' => null, 'via' => self::VIA_ACCOUNT_DELETED,
+            ]);
+            if ($promoted !== null) {
+                $this->notifier?->promoted($tenantId, $this->workspaceName($tenantId), $promoted);
+            }
+        }
+    }
+
+    /**
+     * The active staff member, other than this person, who has held the base
+     * `admin` role longest; the pick migration 300 made for the first owners.
+     */
+    private function longestAdmin(int $tenantId, int $exceptProfileId): ?int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT m.profile_id
+               FROM memberships m
+               JOIN roles r ON r.id = m.role_id AND r.name = 'admin' AND r.tenant_id IS NULL
+              WHERE m.tenant_id = :t AND m.status = 'active' AND m.kind = 'member' AND m.profile_id <> :p
+              ORDER BY m.created_at ASC, m.id ASC
+              LIMIT 1"
+        );
+        $stmt->execute([':t' => $tenantId, ':p' => $exceptProfileId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
     }
 
     private function workspaceName(int $tenantId): string
@@ -367,6 +571,7 @@ final class WorkspaceOwnership
         // The person's OWN offers across their workspaces, like their memberships at sign-in.
         $stmt = $this->db->prepare(
             self::SELECT . " WHERE o.to_profile_id = :p AND o.status = 'open' AND o.expires_at > NOW()
+                AND " . WorkspaceLifecycle::open('o.tenant_id') . "
                ORDER BY o.created_at DESC, o.id DESC"
         );
         $stmt->execute([':p' => $profileId]);
@@ -414,7 +619,7 @@ final class WorkspaceOwnership
               WHERE m.tenant_id = :t AND m.status = 'active' AND m.kind = 'member'
                 AND NOT EXISTS (SELECT 1 FROM workspace_owners o WHERE o.tenant_id = m.tenant_id AND o.profile_id = m.profile_id)
                 AND NOT EXISTS (SELECT 1 FROM workspace_ownership_offers f
-                                 WHERE f.tenant_id = m.tenant_id AND f.to_profile_id = m.profile_id AND f.status = 'open')
+                                 WHERE f.tenant_id = m.tenant_id AND f.to_profile_id = m.profile_id AND f.status = 'open')" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
               ORDER BY p.display_name ASC"
         );
         $stmt->execute([':t' => $tenantId]);
@@ -437,6 +642,12 @@ final class WorkspaceOwnership
         );
         $stmt->execute([':t' => $tenantId, ':p' => $profileId]);
         return $stmt->fetchColumn() !== false;
+    }
+
+    /** Whether this person is shown the owners and their addresses: staff, but not a private person. */
+    public function seesOwners(int $tenantId, int $profileId): bool
+    {
+        return $this->isStaff($tenantId, $profileId) && !PrivatePeople::includes($this->db, $profileId, $tenantId);
     }
 
     // @tenant-guard-ignore: the shared column list; every use appends its own predicate (tenant_id, or the person's own to_profile_id / id)

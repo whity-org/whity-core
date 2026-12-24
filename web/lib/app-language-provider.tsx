@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { LanguageProvider } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding } from '@/lib/branding-context';
@@ -19,13 +20,25 @@ import { useBranding } from '@/lib/branding-context';
  *
  * It also hands over the installation's product name (PI.1), so `{product}`
  * in any string reads the name this installation goes by.
+ *
+ * A workspace's customer area (`/@handle`) opens in the browser's language on a
+ * first visit (WHIT-1779): most of its visitors have no account yet to say.
  */
 export function AppLanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const { productName } = useBranding();
+  const { productName, skin } = useBranding();
+  // The skin's names only while its English one is the product's name: a name set by hand wins.
+  const names = skin?.brand.name ?? skin?.name;
+  const customerArea = /^\/(@|w\/)/.test(usePathname() ?? '');
 
   return (
-    <LanguageProvider identityKey={user?.id ?? null} productName={productName}>
+    <LanguageProvider
+      identityKey={user?.id ?? null}
+      productName={productName}
+      productNames={names && names.en === productName ? { en: names.en, ar: names.ar } : undefined}
+      words={skin?.words.strings}
+      startInBrowserLanguage={customerArea}
+    >
       {children}
     </LanguageProvider>
   );

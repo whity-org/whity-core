@@ -50,6 +50,22 @@ exports the marker as `whity_backup_last_success_timestamp_seconds`
 the size floor applies and `whity_backup_latest_verified` is 0. A fresh marker
 alone is not proof: a 20-byte gzip of nothing is fresh too.
 
+## What people deleted stays in backups for a while
+
+Deleting something in Whity removes it from the database and from file storage,
+not from the backups made before. The same goes for what Whity deletes by
+itself, such as private chats some months after their list ended. The copies go
+when the backups run out:
+
+- **Local dumps** after `BACKUP_RETENTION_DAYS` (14 days unless you changed it).
+- **Copies in a bucket** when the bucket's own lifecycle rule removes them. The
+  script never deletes there, so set a rule.
+- **Copies of the file storage** when your own schedule for them removes them.
+
+Tell people this when they ask for something to be deleted. After you restore a
+backup, whatever was deleted since it was made is back. Private chats that were
+already gone are counted again the next night and deleted a week later.
+
 ## Restore — `scripts/restore-db.sh [--check] [<backup-file>]`
 
 Restores a backup into the database named by `DB_NAME` — point that at a **clean
@@ -75,6 +91,35 @@ DB_NAME=whity_restore BACKUP_ENCRYPTION_KEY=… bash scripts/restore-db.sh whity
 DB_NAME=whity_restore php public/index.php migrate run     # must be a no-op
 DB_NAME=whity_restore php public/index.php migrate status  # must be clean
 ```
+
+**Then delete again what had been deleted.** A backup from before a workspace was
+deleted has that workspace in it, so restoring it brings the workspace back.
+Before the site opens to people:
+
+```sh
+DB_NAME=whity_restore whity-cli workspace:purge --again        # lists them, changes nothing
+DB_NAME=whity_restore whity-cli workspace:purge --again --yes  # deletes them again
+```
+
+Whity keeps the list outside the database, in the installation's file storage
+under `deleted-workspaces/`, one small file per workspace with its number and
+dates and nothing else. So use the storage as it is now, not an old copy of it.
+A new workspace that was given the same number after the restore is not on the
+list: the date the workspace was made has to match too.
+
+The same command names the workspaces that an owner had **kept** since, and that
+the backup has closed again. They are never deleted, but they stay closed until
+an owner opens My workspaces and chooses "Keep the workspace". Those notes are
+under `kept-workspaces/`. If the operator's activity log says that keeping one
+could not be noted, open that workspace again before the hourly job runs. As a
+last guard, a request whose date is more than two days past waits until you
+delete that workspace again on the Tenants page.
+
+**If the installation's files are in a bucket with versioning on,** deleting a
+file there only hides it: the bucket keeps the old version. Whity doesn't delete
+old versions. Give the bucket a lifecycle rule that removes them after as many
+days as you keep backups, so that a deleted workspace's files are really gone by
+then. A workspace's own bucket is never touched.
 
 ## Rehearsed drill (RTO/RPO)
 

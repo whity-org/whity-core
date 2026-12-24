@@ -13,6 +13,7 @@ use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\Usage\UsageLedger;
 use Whity\Core\Usage\UsageMeters;
 use Whity\Mcp\Tools\McpCallKeys;
+use Whity\Sdk\Http\PrivateAnswer;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 use Whity\Sdk\Http\StreamedResponse;
@@ -32,6 +33,9 @@ use Whity\Sdk\Http\StreamedResponse;
  *     nothing happened: the key is free to try again;
  *   - anything else is the answer for a day, a 500 included, because what it
  *     did before it stopped is not known.
+ *
+ * An answer sent with `Cache-Control: no-store` ({@see PrivateAnswer}) or over
+ * 1 MB is not kept: the same call again is told that it already ran (409).
  *
  * Counting: a call is counted on the key's day and on the workspace's
  * `api.calls` meter, which only warns. A replay is counted on the key's day
@@ -146,21 +150,27 @@ final class ApiKeyCalls
     private static function stored(Response $response): array
     {
         $body = $response->getBody();
-        $keep = !$response instanceof StreamedResponse && strlen($body) <= self::MAX_STORED_BYTES;
+        $private = PrivateAnswer::isMarked($response);
+        $keep = !$private && !$response instanceof StreamedResponse && strlen($body) <= self::MAX_STORED_BYTES;
         $text = $keep && mb_check_encoding($body, 'UTF-8');
 
         return [
             'status' => $response->getStatusCode(),
-            'headers' => array_intersect_key($response->getHeaders(), array_flip(self::KEPT_HEADERS)),
+            'headers' => $keep ? array_intersect_key($response->getHeaders(), array_flip(self::KEPT_HEADERS)) : [],
             'body' => !$keep ? null : ($text ? $body : base64_encode($body)),
             'base64' => $keep && !$text,
+            'private' => $private,
         ];
     }
 
     private static function replay(mixed $stored): Response
     {
         if (!is_array($stored) || !is_string($stored['body'] ?? null)) {
-            return Response::error('This call already ran, and its answer was too large to keep. Read what it made instead.', 409, ['code' => 'idempotency_answer_not_kept'])
+            $why = is_array($stored) && ($stored['private'] ?? false) === true
+                ? 'This call already ran, and its answer was handed over then. The answer is private, so no copy was kept.'
+                : 'This call already ran, and its answer was too large to keep. Read what it made instead.';
+
+            return Response::error($why, 409, ['code' => 'idempotency_answer_not_kept'])
                 ->withHeaders([self::REPLAYED => 'true']);
         }
         $body = ($stored['base64'] ?? false) === true ? (string) base64_decode($stored['body'], true) : $stored['body'];

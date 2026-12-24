@@ -1,16 +1,16 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import { Suspense, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useBranding, type WorkspaceBrand } from '@/lib/branding-context';
+import type { WorkspaceBrand } from '@/lib/branding-context';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { PublicShell } from '@/components/auth/public-shell';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { useTranslation } from '@whity/features/i18n';
+import { LanguageContext, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
@@ -22,7 +22,7 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * administrator sent lands — INVITATION_ACCEPT_URL points here.
  *
  * Mirrors web/app/reset-password/page.tsx (Suspense-wrapped useSearchParams,
- * generic error messaging, the X-Requested-With CSRF header, credentials:
+ * the X-Requested-With CSRF header, credentials:
  * 'include'), with the one difference that decides this screen's shape: the
  * invitee MAY ALREADY HAVE AN ACCOUNT, in another tenant. So the page asks the
  * backend first and renders one of two quite different things:
@@ -43,26 +43,72 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * whole screen mirrors from <html dir> alone (see lib/direction-context.tsx).
  */
 
-type Status = 'loading' | 'form' | 'accepted' | 'error' | 'suspended';
+type Status = 'loading' | 'form' | 'accepted' | Problem;
+
+/**
+ * Why it stopped, each in its own words (WHIT-1749): a link that is wrong, used,
+ * expired, replaced, withdrawn or closed; the workspace's answer; and `busy` and
+ * `failed`, which say nothing about the link and can be tried again.
+ */
+type Problem = 'unknown' | 'used' | 'expired' | 'replaced' | 'withdrawn' | 'closed' | 'suspended' | 'seats' | 'busy' | 'failed';
+
+const CODES: Record<string, Problem> = {
+  invitation_unknown: 'unknown',
+  invitation_used: 'used',
+  invitation_expired: 'expired',
+  invitation_replaced: 'replaced',
+  invitation_withdrawn: 'withdrawn',
+  invitation_closed: 'closed',
+  suspended: 'suspended',
+  seat_limit: 'seats',
+};
+
+function problemOf(status: number, body: unknown): Problem {
+  if (status === 429) return 'busy';
+  const code = (body as { details?: { code?: unknown } } | undefined)?.details?.code;
+  return (typeof code === 'string' ? CODES[code] : undefined) ?? (status === 404 || status === 400 ? 'unknown' : 'failed');
+}
 
 interface InvitationPreview {
   email: string;
   tenantName: string;
+  /** The same name by language, when the workspace gave more than one. */
+  tenantNames: Record<string, string>;
   requiresPassword: boolean;
   /** False when the server signs people in only through its identity provider (WHIT-1168). */
   passwordSignIn: boolean;
   inviterName: string | null;
   roleName: string | null;
+  /** From a plugin's list for private chats (WHIT-1749). */
+  forChats: boolean;
+}
+
+/**
+ * The page opens in the email's language (`lang` in its link) for somebody who
+ * isn't signed in: this is often their first visit, so nothing else says it.
+ * They can still switch, and a person's own setting is never touched.
+ */
+function useLinkLanguage(wanted: string | null, signedIn: boolean | null) {
+  const language = useContext(LanguageContext);
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || !language || language.isLoading || signedIn === null) return;
+    applied.current = true;
+    if (!signedIn && wanted !== null && wanted !== language.currentLanguage && language.availableLanguages.some((l) => l.code === wanted)) {
+      void language.setLanguage(wanted).catch(() => undefined);
+    }
+  }, [language, signedIn, wanted]);
 }
 
 function AcceptInvitationInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
-  const branding = useBranding();
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const readerLanguage = useLanguageCode();
+  useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
-  const [status, setStatus] = useState<Status>(token ? 'loading' : 'error');
+  const [status, setStatus] = useState<Status>(token ? 'loading' : 'unknown');
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -88,21 +134,23 @@ function AcceptInvitationInner() {
 
     void (async () => {
       try {
-        const { data: body, response } = await api.GET('/api/v1/invitations/accept', {
+        const { data: body, error: failure, response } = await api.GET('/api/v1/invitations/accept', {
           params: { query: { token } },
         });
         if (!response.ok) {
-          setStatus('error');
+          setStatus(problemOf(response.status, failure));
           return;
         }
         const data = (body as { data?: Record<string, unknown> } | undefined)?.data;
         setInvitation({
           email: typeof data?.email === 'string' ? data.email : '',
           tenantName: typeof data?.tenant_name === 'string' ? data.tenant_name : '',
+          tenantNames: (data?.tenant_names ?? {}) as Record<string, string>,
           requiresPassword: data?.requires_password === true,
           passwordSignIn: data?.password_sign_in !== false,
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
           roleName: typeof data?.role_name === 'string' ? data.role_name : null,
+          forChats: data?.for_chats === true,
         });
         // WHIT-1428: an invitation to a customer's account lands on its Home,
         // also after a sign-in provider's round trip.
@@ -125,17 +173,32 @@ function AcceptInvitationInner() {
         }
         setStatus('form');
       } catch {
-        setStatus('error');
+        setStatus('failed');
       }
     })();
   }, [token]);
+
+  const tooMany = t('acceptInvitation.problem.busy', 'There were too many tries from your network, so your invitation wasn’t checked. Wait a few minutes and try again.');
+  const notReached = t('acceptInvitation.problem.failed', 'We couldn’t check your invitation just now. The problem is on our side or in your connection, not in your link. Try again.');
+  const problems: Record<Problem, string> = {
+    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it.'),
+    used: t('acceptInvitation.problem.used', 'This invitation has already been accepted. Sign in to continue.'),
+    expired: t('acceptInvitation.problem.expired', 'This invitation has expired. Ask whoever invited you for a new one.'),
+    replaced: t('acceptInvitation.problem.replaced', 'There is a newer invitation than this one. Use the link in the latest email.'),
+    withdrawn: t('acceptInvitation.problem.withdrawn', 'This invitation was withdrawn or declined. Ask whoever invited you for a new one.'),
+    closed: t('acceptInvitation.problem.closed', 'This invitation can’t be used now. Ask whoever invited you.'),
+    suspended: t('acceptInvitation.suspended', 'Your access to this workspace has been suspended. Contact an administrator.'),
+    seats: t('acceptInvitation.problem.seats', 'This workspace has reached its staff limit. Ask an administrator to make room, then open the link again.'),
+    busy: tooMany,
+    failed: notReached,
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 
     if (!token || invitation === null) {
-      setStatus('error');
+      setStatus('unknown');
       return;
     }
 
@@ -154,17 +217,14 @@ function AcceptInvitationInner() {
     try {
       // The client sends the CSRF header (WC-160) on state-changing requests.
       const { error: failure, response } = await api.POST('/api/v1/invitations/accept', {
-        body: (invitation.requiresPassword ? { token, password } : { token }) as never,
+        // A new account starts in the language this page was read in.
+        body: { token, ...(invitation.requiresPassword ? { password } : {}), ...(readerLanguage ? { language: readerLanguage } : {}) },
       });
 
       if (response.status === 200) {
         // Signed in already: the new workspace joins the switcher in every tab.
         if (auth?.user) void auth.sessionChanged({ here: false });
         setStatus('accepted');
-        return;
-      }
-      if (response.status === 409) {
-        setStatus('suspended');
         return;
       }
       if (response.status === 422) {
@@ -177,249 +237,238 @@ function AcceptInvitationInner() {
         return;
       }
 
-      // 400 (invalid/expired/used) and anything else — the backend never
-      // distinguishes those, and neither do we.
-      setStatus('error');
+      const problem = problemOf(response.status, failure);
+      if (problem === 'busy' || problem === 'failed') {
+        // The invitation still stands, and so does what they typed.
+        setError(problem === 'busy' ? tooMany : notReached);
+        return;
+      }
+      setStatus(problem);
     } catch {
-      setStatus('error');
+      setError(notReached);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const workspace = invitation?.tenantName ?? '';
+  const workspace = invitation?.tenantNames[String(readerLanguage ?? 'en').slice(0, 2)] || (invitation?.tenantName ?? '');
   // WHIT-1534: an invitation to a customer's own account reads as one, not as
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;
 
-  const logo = branding.logoWideUrl ? (
-    <Image
-      src={branding.logoWideUrl}
-      alt={branding.siteName}
-      width={220}
-      height={40}
-      className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-    />
-  ) : null;
+  const stopped = status !== 'loading' && status !== 'form' && status !== 'accepted';
+  const title = stopped
+    ? t('acceptInvitation.problem.title', 'Your invitation')
+    : customer
+      ? workspace !== ''
+        ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
+        : t('acceptInvitation.customer.titlePlain', 'Your account')
+      : t('acceptInvitation.title', 'Accept your invitation');
+  const description = stopped
+    ? undefined
+    : status === 'accepted'
+      ? t('acceptInvitation.subtitle.accepted', 'You are all set')
+      : customer && invitation?.forChats
+        ? t('acceptInvitation.customer.subtitleChats', 'Read announcements and get messages in one place.')
+      : customer
+        ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
+        : workspace !== ''
+          ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
+          : t('acceptInvitation.subtitle', 'Join the workspace you were invited to');
+  const content = (
+    <>
+      {status === 'loading' && (
+        <p className="text-sm text-center text-muted-foreground">
+          {t('acceptInvitation.loading', 'Checking your invitation…')}
+        </p>
+      )}
 
-  const card = (
-      <Card className="w-full max-w-md" data-testid={customer ? 'accept-invitation-customer' : undefined}>
-        <CardHeader className="text-center">
-          {!customer && logo}
-          <CardTitle className="text-2xl">
-            {customer
-              ? workspace !== ''
-                ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
-                : t('acceptInvitation.customer.titlePlain', 'Your account')
-              : t('acceptInvitation.title', 'Accept your invitation')}
-          </CardTitle>
-          <CardDescription>
-            {status === 'accepted'
-              ? t('acceptInvitation.subtitle.accepted', 'You are all set')
-              : customer
-                ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
-                : workspace !== ''
-                  ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
-                  : t('acceptInvitation.subtitle', 'Join the workspace you were invited to')}
-          </CardDescription>
-        </CardHeader>
+      {status === 'form' && invitation !== null && (
+        <form onSubmit={handleSubmit} className="space-y-4" data-testid="accept-invitation-form">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        <CardContent>
-          {status === 'loading' && (
-            <p className="text-sm text-center text-muted-foreground">
-              {t('acceptInvitation.loading', 'Checking your invitation…')}
+          {customer ? (
+            <Alert>
+              <AlertDescription data-testid="invitation-customer-summary">
+                {invitation.requiresPassword
+                  ? t('acceptInvitation.customer.summaryNew', 'This account is for {email}. Choose a password to open it.', { email: invitation.email })
+                  : t('acceptInvitation.customer.summaryExisting', 'This account is for {email}.', { email: invitation.email })}
+              </AlertDescription>
+            </Alert>
+          ) : (
+          <Alert>
+            <AlertDescription>
+              {workspace !== ''
+                ? t('acceptInvitation.summary.workspace', 'You have been invited to join {workspace} as {email}.', {
+                    workspace,
+                    email: invitation.email,
+                  })
+                : t('acceptInvitation.summary', 'You have been invited to join as {email}.', {
+                    email: invitation.email,
+                  })}
+              {invitation.inviterName !== null && (
+                <span className="mt-1 block" data-testid="invitation-inviter">
+                  {t('acceptInvitation.invitedBy', 'Invited by {name}.', { name: invitation.inviterName })}
+                </span>
+              )}
+              {invitation.roleName !== null && (
+                <span className="mt-1 block" data-testid="invitation-role">
+                  {t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName })}
+                </span>
+              )}
+            </AlertDescription>
+          </Alert>
+          )}
+
+          {!invitation.passwordSignIn ? (
+            // Accept by signing in: the provider brings them back, the
+            // invitation is accepted for the address it went to, and they
+            // land in the workspace (WHIT-1168).
+            <div className="space-y-3" data-testid="accept-invitation-provider">
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  'acceptInvitation.providerOnly',
+                  'Continue to accept. If you are new, this also creates your account.'
+                )}
+              </p>
+              <SsoLoginButtons invite={token ?? undefined} />
+            </div>
+          ) : invitation.requiresPassword ? (
+            <>
+              <div className="space-y-2">
+                <label htmlFor="password" className="text-sm font-medium">
+                  {t('acceptInvitation.password.label', 'Choose a password')}
+                </label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder={t('acceptInvitation.password.placeholder', 'Enter a password')}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="confirmPassword" className="text-sm font-medium">
+                  {t('acceptInvitation.confirmPassword.label', 'Confirm password')}
+                </label>
+                <Input
+                  id="confirmPassword"
+                  type="password"
+                  placeholder={t(
+                    'acceptInvitation.confirmPassword.placeholder',
+                    'Re-enter the password'
+                  )}
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+            </>
+          ) : (
+            // They already have an account. Say so, and ask for nothing —
+            // accepting adds a workspace, it does not change a credential.
+            <p className="text-sm text-muted-foreground">
+              {customer
+                ? t(
+                    'acceptInvitation.customer.existingAccount',
+                    'You already have an account with this address. Opening this one adds it to that account. Your password does not change.'
+                  )
+                : t(
+                    'acceptInvitation.existingAccount',
+                    'You already have an account with this address. Accepting adds this workspace to it — your password does not change.'
+                  )}
             </p>
           )}
 
-          {status === 'form' && invitation !== null && (
-            <form onSubmit={handleSubmit} className="space-y-4" data-testid="accept-invitation-form">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
-              {customer ? (
-                <Alert>
-                  <AlertDescription data-testid="invitation-customer-summary">
-                    {invitation.requiresPassword
-                      ? t('acceptInvitation.customer.summaryNew', 'This account is for {email}. Choose a password to open it.', { email: invitation.email })
-                      : t('acceptInvitation.customer.summaryExisting', 'This account is for {email}.', { email: invitation.email })}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-              <Alert>
-                <AlertDescription>
-                  {workspace !== ''
-                    ? t('acceptInvitation.summary.workspace', 'You have been invited to join {workspace} as {email}.', {
-                        workspace,
-                        email: invitation.email,
-                      })
-                    : t('acceptInvitation.summary', 'You have been invited to join as {email}.', {
-                        email: invitation.email,
-                      })}
-                  {invitation.inviterName !== null && (
-                    <span className="mt-1 block" data-testid="invitation-inviter">
-                      {t('acceptInvitation.invitedBy', 'Invited by {name}.', { name: invitation.inviterName })}
-                    </span>
-                  )}
-                  {invitation.roleName !== null && (
-                    <span className="mt-1 block" data-testid="invitation-role">
-                      {t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName })}
-                    </span>
-                  )}
-                </AlertDescription>
-              </Alert>
-              )}
-
-              {!invitation.passwordSignIn ? (
-                // Accept by signing in: the provider brings them back, the
-                // invitation is accepted for the address it went to, and they
-                // land in the workspace (WHIT-1168).
-                <div className="space-y-3" data-testid="accept-invitation-provider">
-                  <p className="text-sm text-muted-foreground">
-                    {t(
-                      'acceptInvitation.providerOnly',
-                      'Continue to accept. If you are new, this also creates your account.'
-                    )}
-                  </p>
-                  <SsoLoginButtons invite={token ?? undefined} />
-                </div>
-              ) : invitation.requiresPassword ? (
-                <>
-                  <div className="space-y-2">
-                    <label htmlFor="password" className="text-sm font-medium">
-                      {t('acceptInvitation.password.label', 'Choose a password')}
-                    </label>
-                    <Input
-                      id="password"
-                      type="password"
-                      placeholder={t('acceptInvitation.password.placeholder', 'Enter a password')}
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      disabled={submitting}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="confirmPassword" className="text-sm font-medium">
-                      {t('acceptInvitation.confirmPassword.label', 'Confirm password')}
-                    </label>
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      placeholder={t(
-                        'acceptInvitation.confirmPassword.placeholder',
-                        'Re-enter the password'
-                      )}
-                      value={confirmPassword}
-                      onChange={(e) => {
-                        setConfirmPassword(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      disabled={submitting}
-                    />
-                  </div>
-                </>
-              ) : (
-                // They already have an account. Say so, and ask for nothing —
-                // accepting adds a workspace, it does not change a credential.
-                <p className="text-sm text-muted-foreground">
-                  {customer
-                    ? t(
-                        'acceptInvitation.customer.existingAccount',
-                        'You already have an account with this address. Opening this one adds it to that account. Your password does not change.'
-                      )
-                    : t(
-                        'acceptInvitation.existingAccount',
-                        'You already have an account with this address. Accepting adds this workspace to it — your password does not change.'
-                      )}
-                </p>
-              )}
-
-              {invitation.passwordSignIn && (
-                <Button type="submit" className="w-full" disabled={submitting}>
-                  {submitting
-                    ? t('acceptInvitation.submit.pending', 'Accepting…')
-                    : customer
-                      ? t('acceptInvitation.customer.submit', 'Open my account')
-                      : t('acceptInvitation.submit', 'Accept invitation')}
-                </Button>
-              )}
-            </form>
+          {invitation.passwordSignIn && (
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting
+                ? t('acceptInvitation.submit.pending', 'Accepting…')
+                : customer
+                  ? t('acceptInvitation.customer.submit', 'Open my account')
+                  : t('acceptInvitation.submit', 'Accept invitation')}
+            </Button>
           )}
+        </form>
+      )}
 
-          {status === 'accepted' && (
-            <div className="space-y-4 text-center" data-testid="accept-invitation-accepted">
-              <Alert>
-                <AlertDescription>
-                  {customer
-                    ? t('acceptInvitation.customer.accepted', 'Your account is ready. Sign in to open it.')
-                    : t(
-                        'acceptInvitation.accepted',
-                        'Your invitation has been accepted. Sign in to continue.'
-                      )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href={areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login'}>
-                  {t('acceptInvitation.continue', 'Continue to sign in')}
-                </Link>
-              </Button>
-            </div>
-          )}
-
-          {status === 'suspended' && (
-            <div className="space-y-4" data-testid="accept-invitation-suspended">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  {t(
-                    'acceptInvitation.suspended',
-                    'Your access to this workspace has been suspended. Contact an administrator.'
+      {status === 'accepted' && (
+        <div className="space-y-4 text-center" data-testid="accept-invitation-accepted">
+          <Alert>
+            <AlertDescription>
+              {customer
+                ? t('acceptInvitation.customer.accepted', 'Your account is ready. Sign in to open it.')
+                : t(
+                    'acceptInvitation.accepted',
+                    'Your invitation has been accepted. Sign in to continue.'
                   )}
-                </AlertDescription>
-              </Alert>
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
-          )}
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href={areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login'}>
+              {t('acceptInvitation.continue', 'Continue to sign in')}
+            </Link>
+          </Button>
+        </div>
+      )}
 
-          {status === 'error' && (
-            <div className="space-y-4" data-testid="accept-invitation-error">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  {t(
-                    'acceptInvitation.error.invalidLink',
-                    'This invitation link is invalid, has expired, or has already been used. Ask an administrator to send you a new one.'
-                  )}
-                </AlertDescription>
-              </Alert>
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
+      {stopped && (
+        <div className="space-y-4" data-testid={`accept-invitation-${status}`}>
+          <Alert variant={status === 'used' ? 'default' : 'destructive'}>
+            <AlertDescription>{problems[status]}</AlertDescription>
+          </Alert>
+          {(status === 'busy' || status === 'failed') && (
+            <Button className="w-full" onClick={() => window.location.reload()}>
+              {t('acceptInvitation.tryAgain', 'Try again')}
+            </Button>
           )}
-        </CardContent>
-      </Card>
+          {status === 'used' ? (
+            <Button asChild className="w-full">
+              <Link href="/login">{t('acceptInvitation.continue', 'Continue to sign in')}</Link>
+            </Button>
+          ) : (
+            <p className="text-sm text-center text-muted-foreground">
+              <Link href="/login" className="font-medium text-link hover:underline">
+                {t('acceptInvitation.backToSignIn', 'Back to sign in')}
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
+    </>
   );
 
   // WHIT-1534: a customer's invitation is a public page of the workspace's,
   // in its brand (SU.1, SU.10), like its customer area's front door.
   if (customer) {
-    return <PublicShell brand={areaBrand}>{card}</PublicShell>;
+    return (
+      <PublicShell brand={areaBrand}>
+        <Card className="w-full max-w-md" data-testid="accept-invitation-customer">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">{title}</CardTitle>
+            <CardDescription>{description}</CardDescription>
+          </CardHeader>
+          <CardContent>{content}</CardContent>
+        </Card>
+      </PublicShell>
+    );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      {card}
-    </div>
+    <AuthCardPage title={title} description={description}>
+      {content}
+    </AuthCardPage>
   );
 }
 

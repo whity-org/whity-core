@@ -1,7 +1,9 @@
 'use client';
 
 import { forgetChatDrafts } from '@/lib/chat-drafts';
+import { forgetPageSearch } from '@whity/ui/page-search';
 import { forgetOutbox } from '@/lib/chat-outbox';
+import { forgetPrivateDrafts } from '@/lib/private-chat-drafts';
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { WorkspaceSwitchRefused } from '@/lib/workspace-switch';
 import { api, SESSION_EXPIRED_EVENT } from './api/client';
@@ -50,6 +52,10 @@ export interface Membership {
   kind?: 'member' | 'customer';
   /** True when the person owns this workspace (WHIT-1169). */
   is_owner?: boolean;
+  /** WHIT-1801: the workspace's own square logo, and when this person last used it, on any device. */
+  logo_url?: string | null;
+  logo_dark_url?: string | null;
+  last_used_at?: string | null;
 }
 
 export interface SwitchOptions {
@@ -196,6 +202,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const prev = identityRef.current;
       identityRef.current = next;
       const changed = prev !== undefined && next !== prev;
+      // Every tab comes through here, whoever changed the session.
+      if (changed) forgetPrivateDrafts();
       if (prev !== undefined && prev !== null && next !== null && (changed || opts.force === true)) {
         const land = opts.land !== false && tenantOf(prev) !== tenantOf(next);
         setSession((s) => ({ epoch: s.epoch + 1, land }));
@@ -381,6 +389,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } finally {
       forgetChatDrafts();
       forgetOutbox();
+      forgetPageSearch();
       // Every tab of the app signs out with this one.
       commit(null, [], { announce: 'signed-out', announceAlways: true });
       setError(null);

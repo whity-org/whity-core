@@ -1,14 +1,12 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useToast } from '@/lib/toast-context';
-import { useBranding } from '@/lib/branding-context';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
@@ -34,7 +32,6 @@ function VerifyEmailInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const { addToast } = useToast();
-  const branding = useBranding();
   const t = useTranslation('auth');
 
   const [status, setStatus] = useState<VerifyStatus>(token ? 'verifying' : 'no-token');
@@ -154,127 +151,108 @@ function VerifyEmailInner() {
     }
   };
 
-  const logo = branding.logoWideUrl ? (
-    <Image
-      src={branding.logoWideUrl}
-      alt={branding.siteName}
-      width={220}
-      height={40}
-      className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-    />
-  ) : null;
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          {logo}
-          <CardTitle className="text-2xl">{t('verifyEmail.title', 'Verify your email')}</CardTitle>
-          <CardDescription>
-            {status === 'success'
-              ? t('verifyEmail.subtitle.success', 'Your email address is confirmed')
-              : status === 'verifying'
-                ? t('verifyEmail.subtitle.verifying', 'Confirming your email address…')
+    <AuthCardPage
+      title={t('verifyEmail.title', 'Verify your email')}
+      description={status === 'success'
+        ? t('verifyEmail.subtitle.success', 'Your email address is confirmed')
+        : status === 'verifying'
+          ? t('verifyEmail.subtitle.verifying', 'Confirming your email address…')
+          : t(
+              'verifyEmail.subtitle',
+              'Confirm your email address to finish setting up your account'
+            )}
+    >
+      {status === 'verifying' && (
+        <p className="text-sm text-center text-muted-foreground" data-testid="verify-pending">
+          {t('verifyEmail.pending', 'Verifying your link…')}
+        </p>
+      )}
+
+      {status === 'success' && (
+        <div className="space-y-4 text-center" data-testid="verify-success">
+          <Alert>
+            <AlertDescription>
+              {verifiedEmail
+                ? t('verifyEmail.verified', '{email} has been verified. You can now sign in.', {
+                    email: verifiedEmail,
+                  })
                 : t(
-                    'verifyEmail.subtitle',
-                    'Confirm your email address to finish setting up your account'
+                    'verifyEmail.verified.generic',
+                    'Your email address has been verified. You can now sign in.'
                   )}
-          </CardDescription>
-        </CardHeader>
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href="/login">{t('verifyEmail.continue', 'Continue to sign in')}</Link>
+          </Button>
+        </div>
+      )}
 
-        <CardContent>
-          {status === 'verifying' && (
-            <p className="text-sm text-center text-muted-foreground" data-testid="verify-pending">
-              {t('verifyEmail.pending', 'Verifying your link…')}
-            </p>
+      {(status === 'error' || status === 'no-token') && (
+        <div className="space-y-4" data-testid="verify-resend">
+          {status === 'error' && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {t(
+                  'verifyEmail.error.invalidLink',
+                  'This verification link is invalid or has expired. Enter your email below and we’ll send you a new one.'
+                )}
+              </AlertDescription>
+            </Alert>
           )}
 
-          {status === 'success' && (
-            <div className="space-y-4 text-center" data-testid="verify-success">
-              <Alert>
-                <AlertDescription>
-                  {verifiedEmail
-                    ? t('verifyEmail.verified', '{email} has been verified. You can now sign in.', {
-                        email: verifiedEmail,
-                      })
-                    : t(
-                        'verifyEmail.verified.generic',
-                        'Your email address has been verified. You can now sign in.'
-                      )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href="/login">{t('verifyEmail.continue', 'Continue to sign in')}</Link>
-              </Button>
-            </div>
-          )}
-
-          {(status === 'error' || status === 'no-token') && (
-            <div className="space-y-4" data-testid="verify-resend">
-              {status === 'error' && (
+          {resendSent ? (
+            <Alert data-testid="verify-resend-sent">
+              <AlertDescription>
+                {t(
+                  'verifyEmail.resend.sent',
+                  'If that address needs verification, a new link is on its way. Check your inbox.'
+                )}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <form onSubmit={handleResend} className="space-y-4">
+              {resendError && (
                 <Alert variant="destructive">
-                  <AlertDescription>
-                    {t(
-                      'verifyEmail.error.invalidLink',
-                      'This verification link is invalid or has expired. Enter your email below and we’ll send you a new one.'
-                    )}
-                  </AlertDescription>
+                  <AlertDescription>{resendError}</AlertDescription>
                 </Alert>
               )}
-
-              {resendSent ? (
-                <Alert data-testid="verify-resend-sent">
-                  <AlertDescription>
-                    {t(
-                      'verifyEmail.resend.sent',
-                      'If that address needs verification, a new link is on its way. Check your inbox.'
-                    )}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <form onSubmit={handleResend} className="space-y-4">
-                  {resendError && (
-                    <Alert variant="destructive">
-                      <AlertDescription>{resendError}</AlertDescription>
-                    </Alert>
-                  )}
-                  <div className="space-y-2">
-                    <label htmlFor="email" className="text-sm font-medium">
-                      {t('verifyEmail.email.label', 'Email')}
-                    </label>
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder={t('verifyEmail.email.placeholder', 'you@example.com')}
-                      value={resendEmail}
-                      onChange={(e) => {
-                        setResendEmail(e.target.value);
-                        if (resendError) {
-                          setResendError(null);
-                        }
-                      }}
-                      disabled={resendSubmitting}
-                      className={resendError ? 'border-destructive' : ''}
-                    />
-                  </div>
-                  <Button type="submit" className="w-full" disabled={resendSubmitting}>
-                    {resendSubmitting
-                      ? t('verifyEmail.resend.submit.pending', 'Sending…')
-                      : t('verifyEmail.resend.submit', 'Send verification link')}
-                  </Button>
-                </form>
-              )}
-
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('verifyEmail.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
+              <div className="space-y-2">
+                <label htmlFor="email" className="text-sm font-medium">
+                  {t('verifyEmail.email.label', 'Email')}
+                </label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder={t('verifyEmail.email.placeholder', 'you@example.com')}
+                  value={resendEmail}
+                  onChange={(e) => {
+                    setResendEmail(e.target.value);
+                    if (resendError) {
+                      setResendError(null);
+                    }
+                  }}
+                  disabled={resendSubmitting}
+                  className={resendError ? 'border-destructive' : ''}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={resendSubmitting}>
+                {resendSubmitting
+                  ? t('verifyEmail.resend.submit.pending', 'Sending…')
+                  : t('verifyEmail.resend.submit', 'Send verification link')}
+              </Button>
+            </form>
           )}
-        </CardContent>
-      </Card>
-    </div>
+
+          <p className="text-sm text-center text-muted-foreground">
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('verifyEmail.backToSignIn', 'Back to sign in')}
+            </Link>
+          </p>
+        </div>
+      )}
+    </AuthCardPage>
   );
 }
 

@@ -12,7 +12,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+jest.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useRouter: () => ({ push }) }));
 
 let mockNav: { id: string; href: string; label: string; icon?: string; group?: string }[] = [];
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: mockNav, refresh: jest.fn(async () => undefined) }) }));
@@ -77,7 +77,9 @@ jest.mock('@/lib/plugin-features-context', () => ({
   useOptionalPluginFeatures: () => ({ features: mockPluginFeatures }),
 }));
 
-import { AppCommandPalette, OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/app-command-palette';
+import { AppCommandPalette } from '@/components/shell/app-command-palette';
+import { FOCUS_PAGE_SEARCH_EVENT, OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/open-search';
+import { createPageSearchStore, PageSearchProvider } from '@whity/ui/page-search';
 import { registerWebExtension, resetWebExtensionsForTests } from '@/lib/plugin-web-extensions';
 import { unregisterPluginScreen } from '@/lib/plugin-ui-registry';
 import { defineWebExtension } from '@whity/plugin-sdk/web';
@@ -103,6 +105,64 @@ beforeEach(() => {
     { id: 'users', href: '/admin/users', label: 'Users', icon: 'users' },
     { id: 'ai-principals', href: '/admin/ai-principals', label: 'AI Principals', icon: 'robot' },
   ];
+});
+
+describe('on a phone', () => {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes('639.98'), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+  const openIt = (detail?: unknown) => act(() => void window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail })));
+
+  it('closes with back, and stays on the page', async () => {
+    render(<AppCommandPalette />);
+    openIt();
+    expect(window.history.state?.whitySearch).toBe(true);
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByTestId('command-palette')).toBeNull());
+    expect(window.history.state?.whitySearch).toBeUndefined();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('opens a result only once its own entry is gone, so back from it is this page', async () => {
+    render(<AppCommandPalette />);
+    openIt();
+    push.mockImplementation(() => expect(window.history.state?.whitySearch).toBeUndefined());
+    fireEvent.click(screen.getByTestId('command-item-page-users'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/users'));
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts with the page’s words and takes them back to its field', async () => {
+    const onWords = jest.fn();
+    const focused = jest.fn();
+    window.addEventListener(FOCUS_PAGE_SEARCH_EVENT, focused);
+    const store = createPageSearchStore('1:1');
+    store.set('list', { words: 'north', onWords });
+    render(<PageSearchProvider value={{ store, labels: {} as never, onEverywhere: () => {} }}><AppCommandPalette /></PageSearchProvider>);
+    // Without words it is the page's own search that opens.
+    openIt();
+    expect(focused).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+    openIt({ words: 'north' });
+    expect(screen.getByRole('combobox')).toHaveValue('north');
+    fireEvent.click(screen.getByRole('button', { name: 'This page' }));
+    expect(onWords).toHaveBeenCalledWith('north', true);
+    expect(focused).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(window.history.state?.whitySearch).toBeUndefined());
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+    // A command typed in the page's field goes back there without its slash.
+    openIt({ words: '/', fromPage: true });
+    // Commands aren't about this page, nor about everywhere: no choice.
+    expect(screen.queryByRole('button', { name: 'This page' })).toBeNull();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+    expect(onWords).toHaveBeenLastCalledWith('', true);
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+    window.removeEventListener(FOCUS_PAGE_SEARCH_EVENT, focused);
+  });
 });
 
 describe('plugin web extension actions', () => {
@@ -201,7 +261,7 @@ describe('AppCommandPalette', () => {
     jest.useRealTimers();
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/search?q=inv&limit=5', expect.anything());
     const record = await screen.findByText('INV-1042 Example Clinic');
-    expect(screen.getByText('Documents · overdue')).toBeInTheDocument();
+    expect(screen.getByText('Documents · \u2068overdue\u2069')).toBeInTheDocument();
     fireEvent.click(record);
     await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/document-library/42'));
   });
@@ -383,7 +443,7 @@ describe('AppCommandPalette recent, approve and ask', () => {
 
   it('lists what is waiting under /approve and only opens it', async () => {
     mockNav = [...mockNav, { id: 'approvals', href: '/admin/approvals', label: 'Approvals' }];
-    apiRoutes['/api/v1/me/waiting?limit=20'] = {
+    apiRoutes['/api/v1/me/waiting?order=newest&limit=20'] = {
       data: [
         {
           key: 'proposal:7',
@@ -406,7 +466,7 @@ describe('AppCommandPalette recent, approve and ask', () => {
   });
 
   it('says so when nothing is waiting', async () => {
-    apiRoutes['/api/v1/me/waiting?limit=20'] = { data: [], counts: { inbox: 0, proposals: 0, total: 0 }, unavailable: [] };
+    apiRoutes['/api/v1/me/waiting?order=newest&limit=20'] = { data: [], counts: { inbox: 0, proposals: 0, total: 0 }, unavailable: [] };
     render(<AppCommandPalette />);
     openPalette();
     type('/approve');

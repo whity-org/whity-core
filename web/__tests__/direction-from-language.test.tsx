@@ -33,9 +33,9 @@ function Harness() {
   );
 }
 
-function renderApp() {
+function renderApp(props: { startInBrowserLanguage?: boolean } = {}) {
   return render(
-    <LanguageProvider>
+    <LanguageProvider {...props}>
       <DirectionProvider>
         <Harness />
       </DirectionProvider>
@@ -82,6 +82,39 @@ describe('interface direction follows the chosen language', () => {
     localStorage.clear();
     document.documentElement.dir = '';
     global.fetch = jest.fn();
+  });
+
+  describe('a first visit (WHIT-1779)', () => {
+    const languages = jest.spyOn(window.navigator, 'languages', 'get');
+    afterAll(() => languages.mockRestore());
+
+    it('starts in the browser’s language where the page asks for it', async () => {
+      mockApi({ profileLanguage: null });
+      languages.mockReturnValue(['fr-FR', 'ar-JO', 'en']);
+      renderApp({ startInBrowserLanguage: true });
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('ar'));
+      expect(document.documentElement.dir).toBe('rtl');
+    });
+
+    it('keeps the default elsewhere, and for a browser that asks for none on offer', async () => {
+      mockApi({ profileLanguage: null });
+      languages.mockReturnValue(['ar-JO']);
+      const { unmount } = renderApp();
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+      unmount();
+      localStorage.clear();
+      languages.mockReturnValue(['fr-FR']);
+      renderApp({ startInBrowserLanguage: true });
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+    });
+
+    it('never overrides a language somebody chose here before', async () => {
+      mockApi({ profileLanguage: null });
+      localStorage.setItem('i18n_language', 'en');
+      languages.mockReturnValue(['ar-JO']);
+      renderApp({ startInBrowserLanguage: true });
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+    });
   });
 
   it('renders right-to-left when the resolved language declares it', async () => {

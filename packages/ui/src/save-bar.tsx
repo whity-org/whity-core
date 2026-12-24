@@ -27,6 +27,7 @@ function SaveBar({ dirty, summary, discardLabel, saveLabel, saving = false, onDi
   return (
     <div
       data-slot="save-bar"
+      data-phone-dock=""
       role="region"
       aria-live="polite"
       className={cn(

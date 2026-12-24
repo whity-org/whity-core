@@ -1,0 +1,91 @@
+# For products built on Whity: build the product's app and web images, check the
+# plugin loads on that release, and push both to the product's own packages.
+# `whity new` writes the workflow that calls this one (docs/wiki/Build-Your-Product.md).
+#
+# This runs in other people's repositories, with their token:
+#  - they call it at `product-v1`, a tag that only a Whity release moves
+#    (release.yml), or at a commit they choose. A change that would break them
+#    needs a `product-v2`;
+#  - each job has the least permission it needs, and the steps that run the
+#    product's code are never given the token;
+#  - every action is pinned to a commit, and the `whity` command comes from the
+#    same commit as this file.
+#
+# All the work is `whity check`, which a developer runs too. product-kit.yml
+# tests it on every pull request that touches it.
+name: Product images
+
+on:
+  workflow_call:
+    secrets:
+      plugin_npm_token:
+        description: 'For plugin/web libraries from a private npm registry.'
+        required: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: Build and check
+    if: github.ref_type != 'tag' && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - &product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &tool
+        name: Get the whity command
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whity-org/whity-core
+          # An empty ref would quietly mean the default branch.
+          ref: ${{ job.workflow_sha || 'no-workflow-sha' }}
+          path: .whity/tool
+          sparse-checkout: packages/cli
+          persist-credentials: false
+
+      - &build
+        name: Build and check
+        env:
+          PLUGIN_NPM_TOKEN: ${{ secrets.plugin_npm_token }}
+        run: node .whity/tool/packages/cli/bin/whity.js check --verbose
+
+  push:
+    name: Build, check and push
+    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *product
+      - *tool
+      - *build
+
+      - name: Log in to GitHub's registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Push
+        run: |
+          set -euo pipefail
+          slug="$(jq -er '.plugin | ascii_downcase' product.json)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          also=latest
+          if [ "$GITHUB_REF_TYPE" = tag ]; then also="$GITHUB_REF_NAME"; fi
+          for tag in "sha-${GITHUB_SHA::7}" "$also"; do
+            docker tag "${slug}-app" "${image}:${tag}"
+            docker tag "${slug}-web" "${image}/web:${tag}"
+            docker push "${image}:${tag}"
+            docker push "${image}/web:${tag}"
+            echo "- \`${image}:${tag}\` and \`${image}/web:${tag}\`" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -247,6 +247,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         ?int $tenantId = null,
         ?string $invite = null,
         array $extraClaims = [],
+        ?string $inviteLanguage = null,
     ): void {
         // Default flow is GLOBAL-TRUST (operator provider @ system tenant 0).
         $flow = $this->jwtParser->create([
@@ -257,6 +258,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             'tenant_id' => $tenantId ?? 0,
             'provider_key' => 'google',
             'invite_token' => $invite,
+            'invite_language' => $inviteLanguage,
         ], 600, 'oidc_flow');
         $_COOKIE['sso_flow_token'] = $flow;
 
@@ -417,7 +419,9 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         yield 'sign' => [['reauth' => 'sign', 'route_id' => '5', 'return_to' => '/documents/5']];
         yield 'gate: password reset' => [['reauth' => 'gate', 'purpose' => 'password-reset:7', 'return_to' => '/admin/approval-gating/password-resets']];
+        yield 'gate: deleting a workspace' => [['reauth' => 'gate', 'purpose' => 'workspace-deletion:operator-7', 'return_to' => '/admin/tenants']];
         yield 'gate: workspace ownership' => [['reauth' => 'gate', 'purpose' => 'workspace-ownership:offer-1-2-transfer', 'return_to' => '/settings/workspace']];
+        yield 'gate: visit records' => [['reauth' => 'gate', 'purpose' => 'role-permission:12-calendar-visit_notes', 'return_to' => '/admin/roles/12']];
     }
 
     /**
@@ -1040,6 +1044,31 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertSame('accepted', (string) $this->col("SELECT status FROM invitations WHERE tenant_id = {$invite['tenant']}"));
         // No password was ever chosen.
         self::assertSame('', (string) $this->col("SELECT password_hash FROM profiles WHERE id = {$profile}"));
+    }
+
+    /** WHIT-1840: an account this sign-in makes starts in the language the invitation was read in. */
+    public function testANewPersonsAccountStartsInTheLanguageOfTheInvitation(): void
+    {
+        $this->exec("DELETE FROM languages WHERE code = 'ar'");
+        $this->exec("INSERT INTO languages (code, name, direction, enabled) VALUES ('ar', 'العربية', 'rtl', true)");
+        $invite = $this->inviteTo('newbie@fresh.test');
+
+        $this->primeFlow(sub: 'newbie-sub', email: 'newbie@fresh.test', invite: $invite['token'], inviteLanguage: 'ar');
+        $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+        self::assertSame(self::APP_URL . '/dashboard', $this->location($this->runCallback()));
+        self::assertSame('ar', $this->col('SELECT language_code FROM profiles WHERE id = ' . $this->profileFor('newbie-sub')));
+    }
+
+    public function testAnExistingPersonsOwnLanguageStays(): void
+    {
+        $this->exec("DELETE FROM languages WHERE code = 'ar'");
+        $this->exec("INSERT INTO languages (code, name, direction, enabled) VALUES ('ar', 'العربية', 'rtl', true)");
+        $this->linkIdentity();
+        $invite = $this->inviteTo('alice@acme.test');
+        $this->primeFlow(invite: $invite['token'], inviteLanguage: 'ar');
+        $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+        self::assertSame(self::APP_URL . '/dashboard', $this->location($this->runCallback()));
+        self::assertNull($this->col("SELECT language_code FROM profiles WHERE id = {$this->profileId}"));
     }
 
     public function testAnExistingPersonAcceptsAnInvitationBySigningIn(): void

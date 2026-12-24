@@ -173,10 +173,8 @@ Manage system tenants.
   ```bash
   whity-cli tenant update 1 --name="Updated Name"
   ```
-- **delete <id>**: Delete a tenant.
-  ```bash
-  whity-cli tenant delete 1
-  ```
+- **delete <id>**: Deletes nothing: it points to the Tenants page of the System
+  workspace, where you confirm it's you.
 
 ---
 

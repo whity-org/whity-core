@@ -10,9 +10,9 @@ use Whity\Core\Settings\SettingsRegistry;
 
 /**
  * Sends the forgotten-password transactional emails
- * (WC-password-reset-2fa-recovery): the reset-link itself, the "your request is
- * waiting for approval" notice, and the courtesy "your password was reset"
- * notice once an admin-approved reset is applied.
+ * (WC-password-reset-2fa-recovery): the reset-link itself and the "your request
+ * is waiting for approval" notice. That a reset was approved is a security
+ * email, which can't be turned off: {@see \Whity\Core\Mail\AccountSecurityMailer}.
  *
  * Direct-call sender (mirrors {@see TokenEmailVerificationProvider}) rather
  * than a hook-subscriber (like {@see \Whity\Core\Mail\EmailNotifications}):
@@ -103,33 +103,6 @@ final class PasswordResetMailer
                 ],
                 footnote: "If you didn't request this, contact an administrator.",
                 notice: 'Sent to ' . $email . '.',
-            ),
-        );
-    }
-
-    /**
-     * Send the courtesy "your reset was approved" notice once an
-     * admin-approved reset has been applied. Best-effort security awareness —
-     * the user should know their credential changed even though they are the
-     * one who staged the new password.
-     */
-    public function sendApprovedNotice(string $email): void
-    {
-        if (!$this->eventEnabled()) {
-            return;
-        }
-
-        $this->sender->deliver(
-            0,
-            $email,
-            'Your password reset was approved',
-            new EmailContent(
-                heading: 'Your password reset was approved',
-                paragraphs: [
-                    'An administrator approved your pending password-reset request. Your new password is now active — you can sign in with it.',
-                    "If you didn't request this, contact an administrator immediately.",
-                ],
-                notice: "Security emails can't be turned off. Sent to " . $email . '.',
             ),
         );
     }

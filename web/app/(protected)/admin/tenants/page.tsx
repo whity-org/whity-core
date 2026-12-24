@@ -27,6 +27,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { CreateTenantModal } from './create-modal';
 import { DeleteTenantModal } from './delete-modal';
+import { WaitingDeletions, type WaitingDeletion } from './waiting-deletions';
 
 /**
  * The tenant row shape.
@@ -44,8 +45,9 @@ const SYSTEM_TENANT_ID = 0;
 export type { Tenant };
 
 /** The card's four words for a workspace's status (TplTenants). */
-function TenantStatus({ status }: { status: Tenant['status'] }) {
+function TenantStatus({ status, closing }: Pick<Tenant, 'status'> & { closing: boolean }) {
   const t = useTranslation('admin');
+  if (closing) return <Badge variant="destructive">{t('tenants.status.closing', 'Closing')}</Badge>;
   switch (status.state) {
     case 'trial':
       return (
@@ -79,7 +81,6 @@ export default function TenantsPage() {
   const router = useRouter();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
 
   // Search runs on the server (`q` matches name and slug, and the total it
@@ -99,10 +100,10 @@ export default function TenantsPage() {
     const response = await apiFetch(`/api/v1/tenants?${params.toString()}`);
     throwUnlessOk(response, t('tenants.error.load', 'Failed to fetch tenants'));
     const data = await response.json();
-    return (data.data ?? []) as Tenant[];
+    return { tenants: (data.data ?? []) as Tenant[], waiting: (data.waitingDeletions ?? []) as WaitingDeletion[] };
   }, [searched]);
 
-  const tenants = data ?? [];
+  const tenants = data?.tenants ?? [];
 
   /**
    * #882: open the workspace's RECORD PAGE.
@@ -123,7 +124,6 @@ export default function TenantsPage() {
 
   const handleDeleteClick = (tenant: Tenant) => {
     setSelectedTenant(tenant);
-    setIsDeleteModalOpen(true);
   };
 
   const columns: DataTableColumn<Tenant>[] = [
@@ -163,7 +163,7 @@ export default function TenantsPage() {
     {
       id: 'status',
       header: t('tenants.table.status', 'Status'),
-      cell: (tenant) => <TenantStatus status={tenant.status} />,
+      cell: (tenant) => <TenantStatus status={tenant.status} closing={tenant.closesAt !== null} />,
     },
     // #1068, and the same two changes the users list needed: gated on the
     // tenant preference, and formatted at all rather than rendered as the raw
@@ -238,6 +238,8 @@ export default function TenantsPage() {
         }
       />
 
+      <WaitingDeletions waiting={data?.waiting ?? []} />
+
       <SearchField
         value={query}
         onValueChange={setQuery}
@@ -296,17 +298,8 @@ export default function TenantsPage() {
       {/* Delete stays a dialog on the LIST. A confirmation is not a record
           surface — it has no fields, nothing to link to and nothing to come back
           to afterwards, because the record it names is about to stop existing. */}
-      {selectedTenant && (
-        <DeleteTenantModal
-          isOpen={isDeleteModalOpen}
-          onOpenChange={setIsDeleteModalOpen}
-          tenant={selectedTenant}
-          onSuccess={() => {
-            setIsDeleteModalOpen(false);
-            setSelectedTenant(null);
-            fetchTenants();
-          }}
-        />
+      {canDelete && (
+        <DeleteTenantModal tenant={selectedTenant} onClose={() => setSelectedTenant(null)} onSuccess={fetchTenants} />
       )}
     </div>
   );

@@ -31,6 +31,30 @@ namespace Whity\Sdk;
  * time, the role is created without a parent (no error is raised — idempotent
  * and forward-safe).
  *
+ * A name per language (SDK 1.258)
+ * --------------------------------
+ * The key is how the host stores the role. `'label' => ['en' => 'Lab manager',
+ * 'ar' => 'مدير المختبر']` is what people read, in their own language, wherever
+ * the host names the role. English is required, and a language without a name
+ * shows the English one. At most 60 letters each. A workspace can write its own
+ * name for a role in Translations (domain `roles`), and that one wins. Without a
+ * label, or on an older host, `lab_manager` reads "Lab manager".
+ *
+ * Private roles (SDK 1.241)
+ * -------------------------
+ * `'private' => true` marks a role whose holders are private people, such as
+ * the learners of a school. Core's lists of people leave them out for
+ * connected AI apps: a list, a search and a list's total don't have them, and
+ * opening one answers "not found". Somebody who also holds an ordinary role in
+ * the workspace is not private. Numbers stay: how many people hold a role still
+ * counts everybody. API keys are not affected.
+ *
+ * The mark follows the declaration at every start, and an administrator can't
+ * turn it off. It stays when the plugin is disabled. An older host ignores it.
+ *
+ * It covers core's lists only. What the plugin's own routes and tools answer
+ * is the plugin's to decide ({@see \Whity\Sdk\Mcp\CallingApp}).
+ *
  * Permission grants
  * -----------------
  * Keys in {@see getRolePermissions()} must match keys from {@see getRoles()}.
@@ -65,9 +89,11 @@ interface PluginRolesInterface
      *
      * Keys are role names (e.g. 'instructor'); values are arrays with optional
      * keys: 'description' (string) and 'parent' (string — parent role name,
-     * must be an existing system role or another role declared in this array).
+     * must be an existing system role or another role declared in this array)
+     * and 'private' (bool, SDK 1.241) and 'label' (its name per language, SDK
+     * 1.258): see above.
      *
-     * @return array<string, array{description?: string, parent?: string}>
+     * @return array<string, array{description?: string, parent?: string, private?: bool, label?: array<string, string>}>
      */
     public function getRoles(): array;
 

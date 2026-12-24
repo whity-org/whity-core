@@ -41,6 +41,8 @@ const FLOW_CSS = fs.readFileSync(path.join(ASSET_DIR, 'flow.css'), 'utf8')
   + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'chart.css'), 'utf8')
   // paper.css (WHIT-1708) styles only the paper blocks, bands and theme keys.
   + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'paper.css'), 'utf8');
+/** WHIT-1827: only documents that name a look get it. */
+const LOOKS_CSS = fs.readFileSync(path.join(ASSET_DIR, 'looks.css'), 'utf8');
 const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8');
 /* The SAME module this file uses for its own escaping and isolation, shipped
  * into the page so the paginator's generated front matter and running heads
@@ -48,7 +50,7 @@ const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8')
 const BIDI_JS = fs.readFileSync(require.resolve('../flow/bidi.js'), 'utf8');
 /* Readex Pro for titles and Geist Mono for codes (WHIT-733 part 2), embedded
  * so --flow-display and --flow-mono resolve to the real faces. */
-const { FONT_FACES, serifFaces } = require('./fonts');
+const { FONT_FACES, serifFaces, headingFontFaces } = require('./fonts');
 
 /** The default stack: Noto Sans, with Noto Sans Arabic for Arabic (3.2, 3.3),
  * both in the image (Dockerfile: fonts-noto-core), so Arabic shapes rather
@@ -173,8 +175,10 @@ function blockLayout(block) {
     styles.push(`--flow-width:${width}%`);
   }
 
+  if (block.lookRole) classes.push(`flow-role-${escapeHtml(block.lookRole)}`);
   if (block.breakBefore === true) attrs.push(' data-break-before="1"');
   if (block.keepWithNext === true) attrs.push(' data-keep-with-next="1"');
+  if (block.keepChain === true) attrs.push(' data-keep-chain="1"');
   if (block.keepTogether === true) attrs.push(' data-keep-together="1"');
   if (block.type === 'divider' && block.onlyIfFits === true) attrs.push(' data-only-if-fits="1"');
 
@@ -416,7 +420,7 @@ function renderQuestion(block, direction) {
     block.number !== undefined && block.number !== ''
       ? `<span class="flow-question-number"><bdi>${escapeHtml(String(block.number))}</bdi></span>`
       : '<span class="flow-question-number flow-question-number-none"></span>';
-  const marks = block.marks ? `<span class="flow-question-marks">${isolateForeignRuns(block.marks, direction)}</span>` : '<span></span>';
+  const marks = block.marks ? `<span class="flow-question-marks">${isolateForeignRuns(block.marks, direction)}${block.marksLabel ? ` <span class="flow-question-marks-label">${isolateForeignRuns(block.marksLabel, direction)}</span>` : ''}</span>` : '<span></span>';
   let choices = '';
   if (block.choices) {
     const columns = Number(block.choices.columns) || 1;
@@ -426,17 +430,28 @@ function renderQuestion(block, direction) {
         .map(
           (item) =>
             `<span class="flow-choice" data-flow-item="1"><span class="flow-choice-mark">${item.label ? isolateForeignRuns(item.label, direction) : ''}</span>` +
-            `<span class="flow-choice-text" dir="auto">${isolateForeignRuns(item.text, direction)}</span></span>`
+            (item.image ? '<span class="flow-choice-body">' : '') +
+            `<span class="flow-choice-text" dir="auto">${isolateForeignRuns(item.text, direction)}</span>` +
+            (item.image
+              ? `<img src="${escapeHtml(item.image.src)}" alt="${escapeHtml(item.image.alt || '')}" style="height:${mm(item.image.heightMm)}"></span>`
+              : '') +
+            '</span>'
         )
         .join('') +
       '</div>';
   }
   const note = block.note ? `<div class="flow-question-note">${isolateForeignRuns(block.note, direction)}</div>` : '';
   const answer = renderAnswer(block.answer, direction);
-  const bodyHtml = choices || note || answer ? `<div class="flow-question-body">${choices}${note}${answer}</div>` : '';
+  // notePosition "afterText": the note right under the question's text, before
+  // its choices (a translation of the question reads with the question).
+  const parts = block.notePosition === 'afterText' ? `${note}${choices}${answer}` : `${choices}${note}${answer}`;
+  const bodyHtml = parts ? `<div class="flow-question-body">${parts}</div>` : '';
+  // A block that only carries on a question (its options under a figure) has no words of its own.
+  const wordless = String(block.text || '').replace(/[\u200b\s]/g, '') === '';
+  const textClass = wordless ? 'flow-question-text flow-question-text-none' : 'flow-question-text';
   return (
     `${unitOpen(block, 'question')}${number}` +
-    `<span class="flow-question-text">${isolateForeignRuns(block.text, direction)}</span>${marks}${bodyHtml}</div>`
+    `<span class="${textClass}">${isolateForeignRuns(block.text, direction)}</span>${marks}${bodyHtml}</div>`
   );
 }
 
@@ -484,7 +499,7 @@ function qrSvg(value, eclevel = 'M') {
   }
 }
 
-function renderBlock(block, direction) {
+function renderBlock(block, direction, hasLook = false) {
   switch (block.type) {
     case 'heading': {
       const number = block.number ? `<span class="flow-heading-number"><bdi>${escapeHtml(block.number)}</bdi></span> ` : '';
@@ -493,7 +508,10 @@ function renderBlock(block, direction) {
         `<h${block.level} class="flow-heading flow-heading-${block.level}${lay.cls}" ` +
         `data-flow-unit="heading" data-level="${block.level}" data-anchor="${escapeHtml(block.anchorId)}"` +
         `${lay.attrs}${styleAttr(lay.style, '')}>` +
-        `${number}${inlineContent(block, direction)}</h${block.level}>`
+        // In a look, the marker's stroke follows a title's words line by line.
+        (hasLook && block.level === 1
+          ? `<span class="flow-title-words">${number}${inlineContent(block, direction)}</span></h1>`
+          : `${number}${inlineContent(block, direction)}</h${block.level}>`)
       );
     }
     case 'paragraph': {
@@ -554,6 +572,20 @@ function renderBlock(block, direction) {
   }
 }
 
+/** Characters past which a look sets a title, or the name at the top, smaller. */
+const LONG_TITLE = 32;
+const LONG_NAME = 46;
+
+function plainLength(block) {
+  return (block.text || (block.runs || []).map((run) => run.text || '').join('')).length;
+}
+
+/** The look's one colour (checked as hex): as it is, and as a marker's stroke. */
+function lookVariables(highlight = '#d9d9d9') {
+  const stroke = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20" preserveAspectRatio="none"><path fill="${highlight}" d="M1.2 8.5Q45 3 98.6 .6Q100 6 99.2 14.5Q50 16.5 2 19.6Q0 14 1.2 8.5Z"/></svg>`;
+  return `.flow-look { --look-highlight: ${highlight}; --look-stroke: url(data:image/svg+xml;base64,${Buffer.from(stroke).toString('base64')}); }`;
+}
+
 /**
  * Build the complete HTML document.
  *
@@ -562,7 +594,8 @@ function renderBlock(block, direction) {
  */
 function buildFlowHtml(doc) {
   const fontStack = doc.fontFamily || DEFAULT_FONT_STACK;
-  const body = doc.content.map((block) => renderBlock(block, doc.direction)).join('\n');
+  const look = (doc.theme && doc.theme.look) || '';
+  const body = doc.content.map((block) => renderBlock(block, doc.direction, look !== '')).join('\n');
   // The theme: the validated print colour (document.js), written as the
   // custom property flow.css reads. Without one, the stylesheet's defaults
   // are the colours this mode always printed in.
@@ -578,6 +611,11 @@ function buildFlowHtml(doc) {
   const serif = Boolean(doc.theme && doc.theme.face === 'serif');
   // E.45: a theme may put the print colour on the headings as well.
   const bodyClasses = [
+    look ? `flow-look flow-look-${look} flow-for-${doc.theme.lookFor}` : '',
+    look && doc.theme.headingFonts ? 'flow-own-heading-font' : '',
+    // A long title or name takes a smaller size, so a first page keeps its place.
+    look && doc.content.some((b) => b.type === 'heading' && b.level === 1 && plainLength(b) > LONG_TITLE) ? 'flow-long-title' : '',
+    look && doc.content.some((b) => b.type === 'letterhead' && b.start && (b.start.name || '').length > LONG_NAME) ? 'flow-long-name' : '',
     doc.theme && doc.theme.accent ? 'flow-themed' : '',
     doc.theme && doc.theme.accentUse === 'title-and-headings' ? 'flow-accent-headings' : '',
     // E.46: the title in the body face; E.47: an 11pt body.
@@ -642,7 +680,7 @@ ${theme}${paperTheme}}
 @page { size: ${mm(doc.page.widthMm)} ${mm(doc.page.heightMm)}; margin: 0; }
 </style>
 <style>${FONT_FACES}${serif ? serifFaces() : ''}</style>
-<style>${FLOW_CSS}</style>
+<style>${FLOW_CSS}${look ? `${headingFontFaces(doc.theme.headingFonts || [])}${LOOKS_CSS}${lookVariables(doc.theme.highlight)}` : ''}</style>
 </head>
 <body${bodyClasses ? ` class="${bodyClasses}"` : ''}>
 <div id="flow-source" aria-hidden="true">

@@ -245,6 +245,7 @@ final class WebhookStore
     public function claim(string $now): ?array
     {
         $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE OF s SKIP LOCKED' : '';
+        $open = \Whity\Core\Tenant\WorkspaceLifecycle::open('s.tenant_id');
         // The sender takes the next webhook in any workspace, as the job queue does; the row names the workspace everything after it runs in
         $stmt = $this->db->prepare(
             "UPDATE webhook_subscriptions SET sending_since = :now, last_attempt_at = :now2
@@ -255,6 +256,7 @@ final class WebhookStore
                        AND (s.hold_until IS NULL OR s.hold_until <= :now3)
                        AND EXISTS (SELECT 1 FROM webhook_deliveries d
                                     WHERE d.tenant_id = s.tenant_id AND d.subscription_id = s.id AND d.status = 'pending' AND d.next_attempt_at <= :now4)
+                       AND {$open}
                      ORDER BY COALESCE(s.last_attempt_at, s.created_at), s.id
                      LIMIT 1{$lock}
               ) RETURNING id, tenant_id"

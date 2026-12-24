@@ -152,13 +152,14 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 |---|---|
 | `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
 | `call_operation` | Calls one operation: `{operationId, arguments}`. Refusals and unknown names come back as tool errors the model can read. |
+| `call_operation_for_list` | Asks the person to approve up to 50 calls of one operation together: `{operationId, items}`. Nothing runs until they approve. See [A list for one approval](#a-list-for-one-approval). |
 
 | URL | `tools/list` returns |
 |---|---|
-| `/mcp` | the always-on tools, then `search_operations` and `call_operation` |
+| `/mcp` | the always-on tools and `get_proposal`, then `search_operations`, `call_operation` and `call_operation_for_list` |
 | `/mcp?tools=full` | every operation the caller may call (the list before WHIT-750) |
 | `/mcp?tools=discover` | only `search_operations` and `call_operation` |
-| `/mcp?tools=guided` | `init_session`, `search_operations`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
+| `/mcp?tools=guided` | `init_session`, `search_operations`, `get_proposal`, `call_operation_for_list`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
 | `?toolsets=core.forms,acme.*` | limits the list and search to those toolsets, in any mode (calls are not limited; the token's own `toolset:` scope is what restricts) |
 
 The bare URL's mode is one constant, `ToolSurfaceRequest::BARE_MODE`. Calling an operation by its own name with `tools/call` works in every mode. The WHIT-707 tools `search_tools`, `describe_tool` and `call_tool` still answer, unlisted, for one minor release.
@@ -196,7 +197,7 @@ Plugins declare these on a tool descriptor (`toolset`, `visibility`, `agentPolic
 
 ### Splits
 
-A split serves one slice of the server at its own URL, with the same auth, RBAC, audit and rate limits. It is for narrow clients and hard boundaries; `/mcp` stays the recommended connection. A split runs search and call too, and what is outside it doesn't exist there: search can't find it and calling it answers "unknown tool". `?toolsets=` narrows a list; a split is a boundary.
+A split serves one slice of the server at its own URL, with the same auth, RBAC, audit and rate limits. It is for narrow clients and hard boundaries; `/mcp` stays the recommended connection. A split runs search and call too, and what is outside it doesn't exist there: search can't find it and calling it answers "unknown tool". The same holds for its resources and prompts: they are not listed, and reading one answers "not found" or "unknown prompt". `?toolsets=` narrows a list; a split is a boundary.
 
 | Source | URL |
 |---|---|
@@ -209,7 +210,7 @@ A split serves one slice of the server at its own URL, with the same auth, RBAC,
 
 A plugin opts in by declaring its root toolset (`getMcpToolsets()`) with a `title`, a `titleAr`, a `description` and `guided: true` (the same as `listMode: 'guided'`). Core derives everything else: the connector's name from the title, one tool per operation with `readOnlyHint` and `destructiveHint` from each route's HTTP method, and the per-area read and edit levels below. On a plugin route, a declared `mcp_annotations` that contradicts the method (a write labelled read-only, a DELETE labelled not destructive) is refused and reported. A plugin's own tool declares its labels; on a guided toolset an unlabelled one is listed as a write, and one labelled read-only runs in a read-only transaction, so a write it tries is refused. Two optional keys: `writesNeedApproval: true` turns writes from AI apps in that toolset into proposals a person accepts, and `toolListLimit` (10 to 500) caps how many operations the split lists as tools, with the rest found through `search_operations`.
 
-A plugin toolset can declare `listMode: 'guided'` so its split serves guided mode when the URL names no mode. A split's Protected Resource Metadata also carries `scope_groups`: its areas (toolsets), each with the access `levels` it offers, `read` (`toolset:<id>:read`, only the area's read-only tools) and `edit` (`toolset:<id>`, all of them), and those scopes are added to `scopes_supported`. An authorization server's consent screen can offer No access / Read / Read and edit per area and put the chosen scopes in the token, which narrows the caller's RBAC (never widens it). Levels follow each tool's `readOnlyHint`, not its permission, because a write is often gated by a read permission. Sub-toolsets served as their own split (`split: true`) are left out.
+A plugin toolset can declare `listMode: 'guided'` so its split serves guided mode when the URL names no mode. A split's Protected Resource Metadata also carries `scope_groups`: its areas (toolsets), each with the access `levels` it offers, `read` (`toolset:<id>:read`, only the area's read-only tools) and `edit` (`toolset:<id>`, all of them), and those scopes are added to `scopes_supported`. An authorization server's consent screen can offer No access / Read / Read and edit per area and put the chosen scopes in the token, which narrows the caller's RBAC (never widens it). Levels follow each tool's `readOnlyHint`, not its permission, because a write is often gated by a read permission. Sub-toolsets served as their own split (`split: true`) are left out. The chosen areas hold for tools, resources and prompts. A token that names no area keeps the person's whole role at that address; one that names only areas this server doesn't know reaches nothing. A resource a plugin offers through `getMcpResources()` belongs to the plugin's root toolset, so a token needs the root (`toolset:<plugin>`), not only one of its areas; a plugin's prompt comes with any of its areas. A workspace agent gets the narrower of the token's areas and its own.
 
 A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Example Learning"). Core and operator splits keep "Whity · <split>".
 
@@ -221,9 +222,23 @@ A person's own client acts as that person. An **agent** (principal kind `ai-agen
 
 For each permission a grant says Off, Ask first or Allowed. New grants start with reads Allowed and writes Ask first, and an agent can never do more than its person.
 
-- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`.
+- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`, which says that it is done and gives a reference, not what the operation answered (WHIT-1844). An operation whose answer never holds anything about a person can answer in full: `'mcp' => ['resultAfterApproval' => 'full']` in the route's schema, or `resultAfterApproval` on a plugin's tool (SDK 1.261).
 - **A write with no undo is always Ask first**, whatever the grant says. An operation that declares an undo may be Allowed.
 - **Undo.** An operation declares `undo` (`windowSeconds`, the reversing `operation`, its `arguments` as JSON Pointers into `{arguments, result, before}`, and optionally a `read`). What the agent runs is recorded, and its person can undo it inside the window with `POST /api/me/agent-actions/{id}/undo`, as themselves. It is refused if what it changed has changed since. So far: creating and editing tags, tag groups and forms, for 30 minutes.
+
+#### A list for one approval
+
+`call_operation_for_list {operationId, items}` (WHIT-1766) is for doing the same thing to several items. It always files one proposal, for an agent and for a person's own app alike, whatever the grant says, and the answer carries the address of Approvals.
+
+- One operation, 1 to 50 items (`AgentProposalsApiHandler::BULK_LIMIT`), no two the same. Every item is checked first; if one could not run, nothing is asked and the answer says which.
+- Refused in a list: operations that only read, ones that need the person to confirm it is them (tier 3), and decisions on people's applications. That last rule is one constant, `ProposalList::DECISIONS_ALLOWED`.
+- The person unticks what they don't want and approves the rest: `POST /api/me/agent-proposals/{id}/approve {"items": [1, 3]}`. Without `items` a list is refused, so a screen that can't show it can't approve it.
+- The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
+- Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
+- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
+- Approve works once the person has looked through the whole list, unless every item can be undone.
+- `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
+- It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
 
@@ -358,6 +373,10 @@ A key belongs to one workspace, one principal (the person, or the agent for its 
 | with other arguments | error `-32602` (`INVALID_PARAMS`): a key names one call |
 
 Arguments are compared after sorting object keys, so the same arguments in another order are the same call. A call that fails (a protocol error, or a result with `isError: true`) keeps nothing, so the same key can try again. A key still "running" after 15 minutes belongs to a process that died, and the next retry takes it over. Keys are kept for 24 hours: `schedule:run` queues `core.mcp.call_keys_prune` hourly, and a retry later than that runs as a new call. A replayed result counts no agent work.
+
+**Private answers are not kept (WHIT-1734).** When the answer is private, a retry with the same key gets a result with `isError: true` that says the call already ran and its answer was handed over; nothing runs again. A `GET` runs again instead. An answer is private when its route sends `Cache-Control: no-store` or a hand-written tool returns `Whity\Sdk\Http\PrivateAnswer`; it carries `_meta["dev.whity/notKept"] = true`. An approved proposal keeps only that such a call ran, and no undo is recorded for it. The audit log has a call's arguments and never its answer.
+
+**Private people are left out (WHIT-1735).** A role can be private: an administrator turns on "Keep these people private" on the role, or the plugin that made the role declares it. Somebody whose active roles in the workspace are all private, such as a learner at a school, is a private person. Core's lists, searches and pickers of people leave them out for a connected AI app, and opening their account answers 404. Numbers stay: how many people hold a role still counts everybody. People in Whity see the lists as before, and API keys are not affected. A name that is part of another record, such as a document or a meeting, is not covered yet. [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md#private-roles-whit-1735) has the rule.
 
 **Ask first without a key.** Most clients send no key. An agent's Ask-first call that matches a proposal still waiting (the same agent, person, tool and arguments) answers with that proposal, marked `alreadyWaiting: true`, instead of adding a second card to the person's approvals. Once the person decides, or the proposal expires, the same call asks again. A unique index on waiting proposals (`agent_proposals.arguments_hash`, migration 308) keeps this true when two arrive at once.
 

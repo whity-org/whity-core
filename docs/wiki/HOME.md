@@ -10,6 +10,7 @@ Welcome to the Whity Core documentation.
 - **[Architecture](Architecture.md)** — How a request flows through the worker, the plugin loader and the tenant context
 - **[Plugin Development](Plugin-Development.md)** — Build plugins
 - **[Public forms for plugins](Plugin-Public-Forms.md)** — Take anonymous form submissions with no proxy
+- **[Signing in from a plugin's own app](Plugin-Sign-In-Exchange.md)** — Swap a one-time code for a token before there is a session
 - **[Translatable fields for plugins](Plugin-Localized-Text.md)** — Keep a plugin's data in Arabic and English
 
 ## System documentation
@@ -37,6 +38,7 @@ Welcome to the Whity Core documentation.
 - **[Offline PHP plugin host](../../templates/tauri-desktop/README.md#the-offline-php-plugin-host)** — the Tauri desktop template's bundled FrankenPHP process that runs real, unmodified whity plugins fully offline (discovery, hooks, RBAC), plus `Whity\Sdk\Testing\OfflinePluginHostConformanceTestCase` (see `sdk/README.md`) for proving your own plugin works there.
 - **[Desktop plugin releases](Desktop-Plugin-Releases.md)** — the `bin/desktop-plugin-release` pipeline that source-obfuscates a plugin, packages it in the shape the desktop installer requires, and catalogues it in `desktop_plugin_releases` for `GET /api/desktop-plugins`.
 - **[Plugin Dashboard](Plugin-Dashboard.md)** — Setup points on Finish setting up and dashboard widgets (stat, list, chart, actions) from a plugin (SDK 1.115).
+- **[Easy Mode for Plugins](Plugin-Easy-Mode.md)** — Big actions, what is next and easy versions of a plugin's screens in easy mode, and light or dark from a plugin (SDK 1.252).
 - **[Workspace Templates](Plugin-Workspace-Templates.md)** — Ready starts for one kind of business, applied as the person choosing them, with a paid plugin offered on trial (SDK 1.116).
 - **[Plugin UI Blocks](Plugin-UI-Blocks.md)** — Server-driven UI: the platform-neutral block contract (display / data-bound / interactive) plugins declare and each platform renders.
 - **[Plugin Web Extensions](Plugin-Web-Extensions.md)** — A code plugin's own React screens, compiled into the web app and rendered inside Whity's shell, with their own addresses.
@@ -47,6 +49,9 @@ Welcome to the Whity Core documentation.
 - **[Document Render Service](Document-Render-Service.md)** — Operating the optional `whity_render` PDF tier: the published `ghcr.io/<repo>/render` image, why its tag must match the app's, the memory a render actually costs, and the settings that bound it.
 - **[Compatibility for products built on Whity](Downstream-Compatibility.md)** — What stays the same across minor releases (route manifest, nav ids, the #2386 variables and settings, theming keys), how removals are announced, and what can be themed today.
 - **[Same-origin setup](Same-Origin-Setup.md)** — Whity and another app on one origin behind Caddy: paths, cookies, CSRF, SSO, client IP and the service worker (#2386).
+- **[Build your product on Whity](Build-Your-Product.md)** — From an empty folder to your own product running on a real Whity: `whity new`, `whity dev`, your screen, your brand (WHIT-1724).
+- **[Brand your product: skins](Brand-Your-Product.md)** — Your colour, fonts, logo, menu, sign-in and words in one folder, with three sample brands, and how a product with many screens moves to it (WHIT-1738).
+- **[Product file](Product-File.md)** — one `product.json` that sets a product's name, theme, home page, hidden menu items and default settings, without ever overwriting an administrator (WHIT-1723).
 - **[Stable routes and ids](Stable-Routes-And-Ids.md)** — The route manifest at `/web-build/routes.json` and the nav and settings ids that stay the same across minor releases (#2386).
 - **[Hiding pages](Hiding-Pages.md)** — Remove menu items and Settings pages from an installation by id (`navigation.hidden_ids`, `WHITY_HIDDEN_NAV_IDS`); their routes answer 404 (#2386).
 - **[Home page and back link](Home-Page-And-Back-Link.md)** — Where people land after signing in (`navigation.home_path`, `WHITY_HOME_PATH`) and an optional link back to the product Whity runs beside (#2386).

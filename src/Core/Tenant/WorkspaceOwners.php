@@ -16,7 +16,7 @@ use PDO;
  * ({@see self::OWNER_ONLY_PERMISSIONS}) for everyone else.
  *
  * Every read and write names its tenant, except {@see self::countOwnedBy()},
- * which counts the person's OWN rows across workspaces for the limit.
+ * which counts the person's OWN rows across workspaces.
  */
 final class WorkspaceOwners
 {
@@ -86,11 +86,13 @@ final class WorkspaceOwners
     }
 
     /**
-     * How many workspaces this person owns, for `workspaces.max_owned_per_person`.
+     * How many workspaces this person owns, paid or not. It decides the plan the
+     * next one starts on (WHIT-1203); the limit on owning them counts only the
+     * unpaid ones ({@see WorkspacesTowardsLimit}).
      */
     public function countOwnedBy(int $profileId): int
     {
-        // The person's OWN rows across every workspace, counted for the per-person limit.
+        // The person's OWN rows across every workspace, all of them.
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM workspace_owners WHERE profile_id = :p AND tenant_id <> 0');
         $stmt->execute([':p' => $profileId]);
         return (int) $stmt->fetchColumn();

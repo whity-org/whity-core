@@ -261,6 +261,9 @@ class RelationsApiHandler
             // path must not write). Missing / cross-tenant profile → 404; a profile
             // with no shadow yet simply has no relations.
             $personId = $this->resolver->resolveExistingProfilePerson((int) $id, $tenantId);
+            if ($personId !== null && $this->persons->findById($personId, $tenantId) === null) {
+                return Response::error('Profile not found', 404); // a private person (WHIT-1735)
+            }
             if ($personId === null) {
                 return Response::json([
                     'data' => ['personId' => null, 'relations' => []],

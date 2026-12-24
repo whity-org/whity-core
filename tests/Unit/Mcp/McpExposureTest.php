@@ -72,6 +72,25 @@ final class McpExposureTest extends TestCase
             'POST /api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',
             'PATCH /api/payments/gateways/{gateway}',
             'POST /api/webhooks/payments/{gateway}',
+            // WHIT-1778: only a person lets a role read visit records.
+            'GET /api/roles/{id:\d+}/given-permissions',
+            'POST /api/roles/{id:\d+}/given-permissions/identity-check',
+            'POST /api/roles/{id:\d+}/given-permissions',
+            'POST /api/roles/{id:\d+}/given-permissions/people/identity-check',
+            'POST /api/roles/{id:\d+}/given-permissions/people',
+            // WHIT-1365: people manage their own workspaces; agents don't.
+            'GET /api/me/workspaces',
+            'PATCH /api/me/workspaces/{workspaceId:\d+}',
+            'POST /api/me/workspaces/invitations/{id:\d+}/accept',
+            'POST /api/me/workspaces/{workspaceId:\d+}/invitations',
+            'GET /api/me/workspaces/{workspaceId:\d+}/leave',
+            'POST /api/me/workspaces/{workspaceId:\d+}/leave/identity-check',
+            'POST /api/me/workspaces/{workspaceId:\d+}/leave',
+            'GET /api/me/workspaces/{workspaceId:\d+}/export',
+            'POST /api/me/workspaces/{workspaceId:\d+}/export',
+            'GET /api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',
+            'POST /api/me/workspaces/{workspaceId:\d+}/owners/offers',
+            'DELETE /api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}',
             // WHIT-802: the authorization server's workspace lookup.
             'GET /api/oauth/workspaces',
             // WHIT-1519: only a person signs a workspace up to a platform, or takes it off one.

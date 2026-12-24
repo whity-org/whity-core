@@ -19,7 +19,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@whity/ui/search-field';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -75,6 +75,7 @@ export default function DealsPage() {
     },
     {
       id: 'customer',
+      phone: 'second',
       header: t('deals.column.customer', 'Customer'),
       cell: (row) =>
         row.company_name || row.contact_name ? (
@@ -85,13 +86,15 @@ export default function DealsPage() {
     },
     {
       id: 'stage',
+      phone: 'top-end',
       header: t('deals.column.stage', 'Stage'),
       cell: (row) => (row.status === 'open' ? <span>{name(row.stage_names, row.stage_name)}</span> : <DealStatusBadge status={row.status} />),
     },
-    { id: 'value', header: t('deals.column.value', 'Value'), cell: (row) => <Money minor={row.value_minor} currency={row.currency} /> },
+    { id: 'value', phone: 'second-end', header: t('deals.column.value', 'Value'), cell: (row) => <Money minor={row.value_minor} currency={row.currency} /> },
     { id: 'chance', header: t('deals.column.chance', 'Chance'), cell: (row) => <Percent value={row.probability} /> },
     {
       id: 'close',
+      phoneHide: (row) => !row.expected_close_on,
       header: t('deals.column.close', 'Expected close'),
       cell: (row) =>
         row.expected_close_on ? (
@@ -103,10 +106,11 @@ export default function DealsPage() {
     { id: 'owner', header: t('deals.column.owner', 'Owner'), cell: (row) => <DealOwner name={row.owner_name} /> },
     {
       id: 'quiet',
+      phoneHide: (row) => !row.is_stale,
       header: '',
       cell: (row) =>
         row.is_stale ? (
-          <span className="text-sm text-warning-foreground" data-testid="deal-stale">
+          <span className="text-sm text-warning-text" data-testid="deal-stale">
             {t('deals.quiet', 'Quiet for {days} days', { days: row.quiet_days ?? 0 })}
           </span>
         ) : null,
@@ -132,16 +136,15 @@ export default function DealsPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-72">
-          <Input
-            id="deal-search"
-            type="search"
-            label={t('deals.filter.search', 'Search')}
-            placeholder={t('deals.filter.searchHint', 'Title, number or customer')}
+          <SearchField
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
+            onValueChange={(words) => {
+              setQ(words);
               setPage(0);
             }}
+            label={t('deals.filter.searchHint', 'Title, number or customer')}
+            placeholder={t('deals.filter.searchHint', 'Title, number or customer')}
+            clearLabel={t('tenants.searchClear', 'Clear search')}
           />
         </div>
         {pipelineList.length > 1 && (

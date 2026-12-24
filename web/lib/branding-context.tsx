@@ -20,7 +20,9 @@
  * modes without a reload.
  */
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguageCode } from '@whity/features/i18n';
+import type { SkinPayload } from '@whity/plugin-sdk/skin';
 import type { Branding } from '@/lib/branding';
 import { brandThemeCss } from '@/lib/brand-theme-css';
 import { useAuth } from '@/lib/auth-context';
@@ -28,7 +30,9 @@ import { api } from '@/lib/api/client';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-path';
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
+import { parseLook, rememberLook } from '@/lib/look-cookie';
 import { parseProductName } from '@/lib/product-name';
+import { brandingIn, parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -43,6 +47,12 @@ const FALLBACK: Branding = {
 
 const BrandingContext = createContext<Branding>(FALLBACK);
 const RefreshBrandingContext = createContext<() => Promise<void>>(async () => {});
+/**
+ * How a page in another workspace's brand tells the app's provider which skin
+ * to show (WHIT-1722): that workspace's, or null for none. `undefined` gives
+ * the page back. Null outside a provider.
+ */
+const PageSkinContext = createContext<((skin: SkinPayload | null | undefined) => void) | null>(null);
 
 /** A `GET /api/v1/branding` body as Branding plus its theme CSS, or null if malformed. */
 export function parseBrandingResponse(body: unknown): { branding: Branding; themeCss: string } | null {
@@ -51,6 +61,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
   const r = d as Record<string, unknown>;
   if (typeof r.siteName !== 'string') return null;
   const url = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  const skin = parseSkin(r.skin);
   return {
     branding: {
       siteName: r.siteName,
@@ -67,8 +78,11 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       logoSquareDarkUrl: url(r.logoSquareDarkUrl),
       logoWideSize: parseLogoWideSize(r.logoWideSize),
       productName: parseProductName(r.productName),
+      skin,
+      tokens: parseTokens(r.theme),
+      look: parseLook(r.look),
     },
-    themeCss: brandThemeCss(r.theme, r.themeHigh),
+    themeCss: skinStyleCss(skin) + brandThemeCss(r.theme, r.themeHigh),
   };
 }
 
@@ -89,6 +103,27 @@ export function BrandingProvider({
   useEffect(() => {
     document.documentElement.dataset.logoSize = logoSize;
   }, [logoSize]);
+  // WHIT-1722: the skin's component variants and shell tone, for skin.css.
+  // One provider writes them: a nested one, for a public page of another
+  // workspace, hands its skin up, so two brands never meet on one page.
+  const setOuterSkin = useContext(PageSkinContext);
+  const [pageSkin, setPageSkin] = useState<SkinPayload | null | undefined>(undefined);
+  const { skin } = branding;
+  const shown = pageSkin === undefined ? skin : pageSkin;
+  useEffect(() => {
+    if (setOuterSkin === null) return;
+    setOuterSkin(skin ?? null);
+    return () => setOuterSkin(undefined);
+  }, [setOuterSkin, skin]);
+  useEffect(() => {
+    if (setOuterSkin !== null) return;
+    const root = document.documentElement;
+    const attributes = skinAttributes(shown);
+    for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
+    return () => Object.keys(attributes).forEach((name) => root.removeAttribute(name));
+  }, [setOuterSkin, shown]);
+  // This provider's own skin gives way to the page's, with its colours and fonts.
+  const covered = Boolean(skin) && pageSkin !== undefined;
   // Only the latest refresh may land: a slow answer for the previous tenant
   // must not overwrite the current one's.
   const latest = useRef(0);
@@ -101,6 +136,7 @@ export function BrandingProvider({
       const parsed = parseBrandingResponse(data);
       if (parsed === null || ticket !== latest.current) return;
       setBranding(parsed.branding);
+      rememberLook(parsed.branding.look ?? null);
       setThemeCss(parsed.themeCss);
     } catch {
       // Keep what is showing: a failed refresh is no reason to drop the theme.
@@ -110,9 +146,11 @@ export function BrandingProvider({
   return (
     <BrandingContext.Provider value={branding}>
       <RefreshBrandingContext.Provider value={refreshBranding}>
+        <PageSkinContext.Provider value={setOuterSkin ?? setPageSkin}>
         {/* Safe as text: brandThemeCss only passes token names and hex values. */}
-        {themeCss !== '' && <style data-brand-theme="">{themeCss}</style>}
+        {themeCss !== '' && !covered && <style data-brand-theme="">{themeCss}</style>}
         {children}
+        </PageSkinContext.Provider>
       </RefreshBrandingContext.Provider>
     </BrandingContext.Provider>
   );
@@ -131,6 +169,8 @@ export interface WorkspaceBrand {
   theme?: unknown;
   /** False when the workspace's plan removes "Built on Whity" (WHIT-932). Absent: the host's. */
   built_on_whity?: boolean;
+  /** WHIT-1722: the skin the workspace shows, when it has one. */
+  skin?: unknown;
 }
 
 /**
@@ -144,8 +184,11 @@ export interface WorkspaceBrand {
 export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBrand | null | undefined; children: React.ReactNode }) {
   const outer = useBranding();
   if (!brand) return <>{children}</>;
+  const skin = parseSkin(brand.skin);
   const branding: Branding = {
     ...outer,
+    skin,
+    tokens: parseTokens(brand.theme),
     siteName: brand.name || outer.siteName,
     logoWideUrl: brand.logo_wide_url,
     logoSquareUrl: brand.logo_square_url,
@@ -156,7 +199,7 @@ export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBr
     // The workspace's own plan decides the credit, not the host it is seen on.
     builtOnWhity: typeof brand.built_on_whity === 'boolean' ? brand.built_on_whity : outer.builtOnWhity,
   };
-  const themeCss = brandThemeCss(brand.theme);
+  const themeCss = skinStyleCss(skin) + brandThemeCss(brand.theme);
   // Keyed: BrandingProvider takes `initial` once, so a different brand starts afresh.
   return (
     <BrandingProvider key={`${branding.siteName}|${branding.logoWideUrl}|${branding.logoSquareUrl}|${branding.builtOnWhity}|${themeCss}`} initial={branding} initialThemeCss={themeCss}>
@@ -183,8 +226,11 @@ export function BrandingSync() {
   return null;
 }
 
+/** The branding in use, with the skin's pictures for the reader's language (SDK 1.248). */
 export function useBranding(): Branding {
-  return useContext(BrandingContext);
+  const branding = useContext(BrandingContext);
+  const language = useLanguageCode();
+  return useMemo(() => brandingIn(branding, language), [branding, language]);
 }
 
 /** The default currency since design 3.5.1 (CU.1). */

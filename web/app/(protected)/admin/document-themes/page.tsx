@@ -279,7 +279,7 @@ export default function DocumentThemesPage() {
       ) : ownThemes.length === 0 ? (
         <EmptyFirstTime
           icon="template"
-          title={t('themes.none.title', 'Your workspace uses Whity’s standard theme')}
+          title={t('themes.none.title', 'Your workspace uses {product}’s standard theme')}
           description={
             canWrite
               ? t(
@@ -324,7 +324,7 @@ export default function DocumentThemesPage() {
                   <h2 className="text-lg font-semibold text-heading">{themeName(theme, ar)}</h2>
                   <p className="text-sm text-muted-foreground">
                     {theme.scope === 'system'
-                      ? t('themes.standardBody', 'Whity’s own theme. Make a theme of your own to change how documents print.')
+                      ? t('themes.standardBody', '{product}’s own theme. Make a theme of your own to change how documents print.')
                       : t('themes.basedBody', 'Based on {name}. Everything not set here comes from it.', { name: themeName(basedOn, ar) })}
                   </p>
                 </div>
@@ -350,7 +350,7 @@ export default function DocumentThemesPage() {
 
                 {theme.scope === 'system' ? (
                   <ReadOnlyNotice
-                    title={t('themes.standardReadOnly.title', 'Whity’s standard theme can’t be changed')}
+                    title={t('themes.standardReadOnly.title', '{product}’s standard theme can’t be changed')}
                     description={t('themes.standardReadOnly.body', 'Make a theme of your own, or open one of yours, to change it.')}
                   />
                 ) : (

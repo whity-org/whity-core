@@ -59,7 +59,7 @@ export function ViewHeader({ title, onBack, children }: { title: string; onBack:
   return (
     <header className="grid gap-3 border-b border-border px-4 py-3">
       <div className="flex min-h-10 items-center gap-2">
-        <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden rtl:rotate-180" onClick={onBack} />
+        <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden" onClick={onBack} />
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
       </div>
       {children}
@@ -283,6 +283,7 @@ export function SearchEverywhere({
     <section aria-label={t('find.title', 'Search messages')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ViewHeader title={t('find.title', 'Search messages')} onBack={onBack}>
         <SearchField
+          inPlace
           autoFocus
           value={typed}
           onValueChange={(v) => {

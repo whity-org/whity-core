@@ -77,6 +77,7 @@ export default function PaymentsPage() {
     },
     {
       id: 'who',
+      phone: 'second',
       header: t('money.column.who', 'Who'),
       cell: (row) =>
         row.direction === 'transfer' ? (
@@ -97,10 +98,11 @@ export default function PaymentsPage() {
     },
     {
       id: 'amount',
+      phone: 'second-end',
       header: t('money.column.amount', 'Amount'),
       cell: (row) => <Money minor={row.direction === 'out' ? -row.amount_minor : row.amount_minor} currency={row.currency} />,
     },
-    { id: 'state', header: '', cell: (row) => <PaymentStatus payment={row} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <PaymentStatus payment={row} /> },
   ];
 
   const filters: { id: Show; label: string }[] = [

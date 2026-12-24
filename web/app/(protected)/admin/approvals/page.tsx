@@ -15,10 +15,13 @@
  * decision that did not land.
  *
  * AQ.1 (`TplApprovalsList`): a List view beside One at a time lets Ordinary
- * (tier-1) proposals be approved together; the rest open on their own.
+ * (tier-1) proposals be approved together; the rest open on their own. The
+ * choice stands at the end of the tabs, on Waiting, the only one it changes
+ * (WHIT-1824).
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
 import { Card } from '@whity/ui/card';
 import type { ActionProposalLabels } from '@whity/ui/action-proposal';
@@ -30,6 +33,8 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { EasyAnswer } from '@/components/easy/easy-answer';
+import { EasyOr } from '@/components/easy/easy-parts';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
@@ -39,6 +44,7 @@ import {
   agentName,
   isToday,
   newestFirst,
+  plainSummary,
   impactPlanOf,
   oldestFirst,
   proposalActivity,
@@ -49,11 +55,15 @@ import {
   type AgentProposal,
   type ProposalWords,
 } from '@/components/agents/proposals';
-import { ViewToggle } from '@whity/ui/view-toggle';
+import { Icon } from '@whity/ui/icon';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
+import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
 import { DecidedList } from './decided-list';
+import { ListItems } from './list-items';
 import { useAuth } from '@/lib/auth-context';
 import {
   ConfirmItsYouDialog,
@@ -63,7 +73,16 @@ import {
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
 
+/** In easy mode, what waits comes as one question at a time (docs/design/53-easy-mode.md). */
 export default function ApprovalsPage() {
+  return (
+    <EasyOr easy={<EasyAnswer />}>
+      <Approvals />
+    </EasyOr>
+  );
+}
+
+function Approvals() {
   const t = useTranslation('admin');
   const language = useFormattingLocale();
   const dates = useDateDisplay();
@@ -73,7 +92,9 @@ export default function ApprovalsPage() {
   const { addToast } = useToast();
   const { user } = useAuth();
   const [tab, setTab] = useState('waiting');
-  const [currentId, setCurrentId] = useState<string | undefined>(undefined);
+  // The Inbox opens the very proposal its row is about (WHIT-1816).
+  const asked = useSearchParams()?.get('proposal') ?? null;
+  const [currentId, setCurrentId] = useState<string | undefined>(asked ?? undefined);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editing, setEditing] = useState<AgentProposal | null>(null);
   const [undoingId, setUndoingId] = useState<number | null>(null);
@@ -82,6 +103,10 @@ export default function ApprovalsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   // WHIT-1042: destructive impact plans the person ticked, by proposal id.
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
+  // WHIT-1766: the items the person unticked, by list.
+  const [leftOut, setLeftOut] = useState<ReadonlyMap<number, Set<number>>>(() => new Map());
+  // The lists the person has looked through to the end.
+  const [looked, setLooked] = useState<ReadonlySet<number>>(() => new Set());
   // AG.1: a Needs verifying proposal is approved only after "confirm it's you".
   const [gated, setGated] = useState<{
     proposal: AgentProposal;
@@ -123,7 +148,7 @@ export default function ApprovalsPage() {
   const waiting = useMemo(() => oldestFirst(all.filter((p) => p.status === 'waiting')), [all]);
   const decided = useMemo(() => all.filter((p) => p.status !== 'waiting'), [all]);
 
-  const you = t('approvals.you', 'you');
+  const you = t('approvals.decided.you', 'You');
   const words: ProposalWords = {
     arabic: language === 'ar',
     unknownAgent: t('approvals.agent.unknown', 'An agent'),
@@ -139,7 +164,7 @@ export default function ApprovalsPage() {
     declined: t('approvals.activity.declined', 'Declined: {summary}'),
   };
   const labels: ActionProposalLabels = {
-    for: t('approvals.for', 'for'),
+    forYou: t('approvals.list.forYou', 'for you'),
     waiting: t('approvals.status.waiting', 'Waiting for your approval'),
     approved: t('approvals.status.approved', 'Approved'),
     declined: t('approvals.status.declined', 'Declined'),
@@ -159,6 +184,7 @@ export default function ApprovalsPage() {
     after: t('approvals.after', 'After'),
     showAll: t('approvals.showAll', 'Show all {count} changes'),
     showLess: t('approvals.showLess', 'Show less'),
+    openAllFirst: t('approvals.openAllFirst', 'Open all {count} changes to approve'),
   };
 
   const undoBarLabels: UndoBarLabels = {
@@ -198,9 +224,13 @@ export default function ApprovalsPage() {
     const canUndo = action !== null && undoSecondsLeft(action, now) !== null;
     return {
     agent: agentName(proposal, words),
-    onBehalfOf: you,
-    title: proposal.summary,
-    changes: proposalChanges(proposal),
+    onBehalfOf: true as const,
+    title: plainSummary(proposal, words),
+    // What it is about, under the title, as the Inbox row says it (WHIT-1641).
+    summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
+    // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
+    changes: proposal.previewFailed ? [] : proposalChanges(proposal),
+    children: proposal.previewFailed ? <PreviewFailedLine /> : undefined,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
     // its window is open: past that, the card says it can't be undone.
@@ -241,7 +271,7 @@ export default function ApprovalsPage() {
     proposal: AgentProposal,
     verdict: 'approve' | 'decline',
     args?: Record<string, unknown>,
-    extra: { acknowledgedDestructive?: boolean; reason?: string; code?: string } = {},
+    extra: { acknowledgedDestructive?: boolean; reason?: string; code?: string; items?: number[] } = {},
   ) => {
     setBusyId(proposal.id);
     try {
@@ -277,9 +307,22 @@ export default function ApprovalsPage() {
         return;
       }
       const result = body?.data?.result as { isError?: boolean } | null | undefined;
-      if (verdict === 'approve' && result?.isError) {
+      const ranItems = verdict === 'approve' ? (body?.data?.items ?? null) : null;
+      if (ranItems !== null) {
+        // A list: what was done of what the person kept, and where the rest is explained.
+        const kept = ranItems.filter((row) => row.status !== 'left_out');
+        const done = kept.filter((row) => row.status === 'done').length;
         addToast(
-          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', proposal.summary),
+          t('approvals.toast.listRan', '{done} of {count} done. Decided shows each one.')
+            .replace('{done}', String(done))
+            .replace('{count}', String(kept.length)),
+          done === kept.length ? 'success' : 'error',
+          10000,
+          { label: t('approvals.toast.seeDecided', 'See them'), onClick: () => setTab('decided') },
+        );
+      } else if (verdict === 'approve' && result?.isError) {
+        addToast(
+          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', plainSummary(proposal, words)),
           'error',
           8000,
         );
@@ -291,7 +334,7 @@ export default function ApprovalsPage() {
           (verdict === 'approve'
             ? t('approvals.toast.approved', 'Approved: {summary}')
             : t('approvals.toast.declined', 'Declined: {summary}')
-          ).replace('{summary}', proposal.summary),
+          ).replace('{summary}', plainSummary(proposal, words)),
           verdict === 'approve' ? 'success' : 'info',
           10000,
           ran !== null && ran.undoableUntil
@@ -392,6 +435,8 @@ export default function ApprovalsPage() {
   const queueItems: ApprovalQueueItem[] = waiting.map((proposal) => {
     const plan = impactPlanOf(proposal);
     const ticked = acknowledged.has(proposal.id);
+    const out = leftOut.get(proposal.id) ?? new Set<number>();
+    const kept = (proposal.items ?? []).map((row) => row.item).filter((item) => !out.has(item));
     return {
       id: String(proposal.id),
       ...cardProps(proposal),
@@ -399,6 +444,33 @@ export default function ApprovalsPage() {
       onApprove: () => void decide(proposal, 'approve', undefined, plan && ticked ? { acknowledgedDestructive: true } : {}),
       onDecline: () => void decide(proposal, 'decline'),
       onEdit: () => setEditing(proposal),
+      // Check first: Approve works once every change has been opened.
+      approveAfterAll: proposal.tier !== 1,
+      // WHIT-1766: a list shows every item, and approves the ones still ticked.
+      ...(proposal.items
+        ? {
+            onEdit: undefined,
+            onApprove: () => void decide(proposal, 'approve', undefined, { items: kept }),
+            // Check first: every one has been on screen before Approve works.
+            approveDisabled: kept.length === 0 || !(proposal.tier === 1 || looked.has(proposal.id)),
+            labels: { ...labels, approve: t('approvals.list.approveN', 'Approve {count}').replace('{count}', String(kept.length)) },
+            undoText: proposal.undoWindowSeconds
+              ? t('approvals.items.undoEach', 'Each one can be undone on its own for {window}').replace(
+                  '{window}',
+                  undoWindowWords(proposal.undoWindowSeconds, words) ?? '',
+                )
+              : t('approvals.items.noUndo', 'These can’t be undone, so look at each one first'),
+            children: (
+              <ListItems
+                proposal={proposal}
+                leftOut={out}
+                seen={proposal.tier === 1 || looked.has(proposal.id)}
+                onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
+                onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
+              />
+            ),
+          }
+        : {}),
       // WHIT-1042: a Whity Builder publish or roll back reads as its impact plan.
       ...(plan
         ? impactPlanCard(plan, {
@@ -414,6 +486,15 @@ export default function ApprovalsPage() {
             busy: busyId === proposal.id,
             agent: agentName(proposal, words),
           })
+        : {}),
+      // WHIT-1641: nobody approves what couldn't be shown; the server refuses it as well.
+      ...(proposal.previewFailed
+        ? {
+            onApprove: undefined,
+            onEdit: undefined,
+            children: <PreviewFailedLine />,
+            actions: <TryPreviewAgain proposal={proposal} onShown={() => proposals.refetch()} size="sm" disabled={busyId === proposal.id} />,
+          }
         : {}),
     };
   });
@@ -437,7 +518,7 @@ export default function ApprovalsPage() {
   };
   const activity = newestFirst([
     ...proposalActivity(all, { words, you, time: clock }),
-    ...actionActivity(actions.data ?? [], { words, you, time: clock, extra: actionExtra }),
+    ...actionActivity(actions.data ?? [], { words, time: clock, extra: actionExtra }),
   ]);
   const today = activity.filter((item) => item.dateTime !== undefined && isToday(item.dateTime));
 
@@ -446,18 +527,6 @@ export default function ApprovalsPage() {
       <AdminHeader
         title={t('approvals.title', 'Approvals')}
         description={t('approvals.description.askFirst', 'Agents ask here before they do anything you set to “Ask first”.')}
-        action={
-          <ViewToggle<'one' | 'list'>
-            label={t('approvals.view', 'How to review')}
-            value={view}
-            onChange={setView}
-            showLabels
-            options={[
-              { value: 'one', label: t('approvals.view.one', 'One at a time') },
-              { value: 'list', label: t('approvals.view.list', 'List') },
-            ]}
-          />
-        }
       />
 
       {proposals.error ? (
@@ -468,16 +537,21 @@ export default function ApprovalsPage() {
         />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList variant="line">
-            <TabsTrigger value="waiting">
-              {t('approvals.tab.waiting', 'Waiting')}
-              {waiting.length > 0 && (
-                <span className="ms-1.5 text-xs text-muted-foreground tabular-nums">{waiting.length}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="decided">{t('approvals.tab.decided', 'Decided')}</TabsTrigger>
-            <TabsTrigger value="activity">{t('approvals.tab.activity', 'All activity')}</TabsTrigger>
-          </TabsList>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+            <div className="min-w-0">
+              <TabsList variant="line">
+                <TabsTrigger value="waiting">
+                  {t('approvals.tab.waiting', 'Waiting')}
+                  {waiting.length > 0 && (
+                    <span className="ms-1.5 text-xs text-muted-foreground tabular-nums">{waiting.length}</span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="decided">{t('approvals.tab.decided', 'Decided')}</TabsTrigger>
+                <TabsTrigger value="activity">{t('approvals.tab.activity', 'All activity')}</TabsTrigger>
+              </TabsList>
+            </div>
+            {tab === 'waiting' && (waiting.length > 0 || view === 'list') && <ReviewChoice value={view} onChange={setView} />}
+          </div>
 
           <TabsContent value="waiting" className="mt-6">
             {proposals.loading && !proposals.data ? (
@@ -523,7 +597,7 @@ export default function ApprovalsPage() {
                     </p>
                   </div>
                   {today.length > 0 ? (
-                    <AgentActivity items={today} label={t('approvals.today.title', 'Today')} labels={{ for: labels.for }} />
+                    <AgentActivity items={today} label={t('approvals.today.title', 'Today')} labels={{ forYou: labels.forYou }} />
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       {t('approvals.today.empty', 'Nothing from agents yet today.')}
@@ -544,7 +618,7 @@ export default function ApprovalsPage() {
               <DecidedList
                 proposals={decided}
                 words={words}
-                me={user?.display_name || t('approvals.decided.you', 'You')}
+                me={user?.display_name || you}
                 now={now}
                 undoingId={undoingId}
                 onUndo={(action) => void undo(action)}
@@ -567,7 +641,7 @@ export default function ApprovalsPage() {
                   items={activity}
                   filter
                   label={t('approvals.tab.activity', 'All activity')}
-                  labels={{ all: t('approvals.activity.all', 'All'), filter: t('approvals.activity.filter', 'Filter by agent'), for: labels.for }}
+                  labels={{ all: t('approvals.activity.all', 'All'), filter: t('approvals.activity.filter', 'Filter by agent'), forYou: labels.forYou }}
                 />
               </div>
             )}
@@ -597,5 +671,33 @@ export default function ApprovalsPage() {
         }}
       />
     </div>
+  );
+}
+
+/** One at a time, or a list. A phone has room for the icon only. */
+function ReviewChoice({ value, onChange }: { value: 'one' | 'list'; onChange: (value: 'one' | 'list') => void }) {
+  const t = useTranslation('admin');
+  const label = { one: t('approvals.view.one', 'One at a time'), list: t('approvals.view.list', 'List') };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="inline-flex h-10 items-center gap-2 rounded-control px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:px-0"
+        aria-label={`${t('approvals.view', 'How to review')}: ${label[value]}`}
+        data-testid="approvals-view"
+      >
+        <Icon name="view" size={16} />
+        <span className="max-sm:hidden">{label[value]}</span>
+        <Icon name="chevron-down" size={16} className="max-sm:hidden" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next === 'list' ? 'list' : 'one')}>
+          {(['one', 'list'] as const).map((view) => (
+            <DropdownMenuRadioItem key={view} value={view} className="min-h-10 max-sm:min-h-11">
+              {label[view]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

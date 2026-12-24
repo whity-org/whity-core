@@ -116,6 +116,13 @@ final class EntitlementRegistry
     /** The workspace's public pages leave out "Built on Whity". */
     public const BRAND_REMOVE_BADGE = 'brand.remove_badge';
     /**
+     * The workspace may replace the product's own logo, name and app icon with
+     * its own (WHIT-1808). Only means something on an installation whose
+     * product has a skin; without it the product's brand stays in the menu, at
+     * sign-in and in emails, and the workspace's logo is for its papers.
+     */
+    public const BRAND_REPLACE_PRODUCT = 'brand.replace_product';
+    /**
      * The workspace may send email from its own address. Its own sign-in is
      * {@see SSO_TENANT_IDP}, which already existed; a tier that sells both
      * sets both.
@@ -155,6 +162,13 @@ final class EntitlementRegistry
      * banner show the count past the limit (SC.14).
      */
     public const INVENTORY_ITEMS_MAX = 'inventory.items.max';
+
+    /**
+     * Whether a workspace may choose which kinds of the operator's splash
+     * screens it shows (WHIT-1804, design section 52, SP.9). A required notice
+     * always shows. {@see \Whity\Core\Splash\OperatorKinds} alone reads it.
+     */
+    public const SPLASH_HIDE_NEWS = 'splash.hide_news';
 
     // -- Usage (business model, BM.3, BM.17) ---------------------------------
     /**
@@ -251,6 +265,8 @@ final class EntitlementRegistry
         // Neutral like the brand flags below: an install that sells nothing
         // customises its printouts. A hosted free tier sets it to false.
         self::DOCUMENTS_FORM_PRINTOUTS => 'true',
+        // The same: only a hosted free tier shows every kind of the operator's splash screens.
+        self::SPLASH_HIDE_NEWS       => 'true',
         self::MCP_ACCESS             => 'true',
         // Neutral defaults: what an install that sells nothing does today. It
         // counts no customers against anything, may set its own web address
@@ -259,6 +275,7 @@ final class EntitlementRegistry
         self::CUSTOMERS_PER_MONTH    => '-1',
         self::BRAND_CUSTOM_DOMAIN    => 'true',
         self::BRAND_REMOVE_BADGE     => 'false',
+        self::BRAND_REPLACE_PRODUCT  => 'true',
         self::BRAND_OWN_EMAIL_SENDER => 'true',
         self::BRAND_OWN_APP          => 'true',
         self::AGENTS_RUNS_PER_MONTH  => '-1',
@@ -287,10 +304,12 @@ final class EntitlementRegistry
         self::DOCUMENTS_RENDER_PER_DAY   => 'int',
         self::DOCUMENTS_RENDER_PER_MONTH => 'int',
         self::DOCUMENTS_FORM_PRINTOUTS => 'bool',
+        self::SPLASH_HIDE_NEWS       => 'bool',
         self::MCP_ACCESS             => 'bool',
         self::CUSTOMERS_PER_MONTH    => 'int',
         self::BRAND_CUSTOM_DOMAIN    => 'bool',
         self::BRAND_REMOVE_BADGE     => 'bool',
+        self::BRAND_REPLACE_PRODUCT  => 'bool',
         self::BRAND_OWN_EMAIL_SENDER => 'bool',
         self::BRAND_OWN_APP          => 'bool',
         self::AGENTS_RUNS_PER_MONTH  => 'int',
@@ -316,9 +335,11 @@ final class EntitlementRegistry
         self::DOCUMENTS_RENDER_PER_DAY   => 'Documents this workspace may render each day. Resets at midnight (-1 for unlimited).',
         self::DOCUMENTS_RENDER_PER_MONTH => 'Documents this workspace may render each calendar month. Resets on the 1st (-1 for unlimited).',
         self::DOCUMENTS_FORM_PRINTOUTS => 'Allow this workspace to customise how form responses print. Without it they print in the standard layout with its logo, colour and marks.',
+        self::SPLASH_HIDE_NEWS       => 'Allow this workspace to choose which of the operator\'s splash screens it shows: what\'s new, tips and training, offers and marketing. Required notices always show.',
         self::MCP_ACCESS             => 'Allow this workspace to use the MCP and AI endpoints.',
         self::CUSTOMERS_PER_MONTH    => 'Customers this workspace may serve each calendar month. Passing it warns and never turns a customer away (-1 for unlimited).',
         self::BRAND_CUSTOM_DOMAIN    => 'Allow this workspace to be reached on its own web address.',
+        self::BRAND_REPLACE_PRODUCT  => 'Allow this workspace to replace the product\'s logo, name and app icon with its own. Without it they stay in the menu, at sign-in and in emails; the workspace\'s logo still prints on its papers.',
         self::BRAND_REMOVE_BADGE     => 'Leave "Built on Whity" off this workspace\'s public pages.',
         self::BRAND_OWN_EMAIL_SENDER => 'Allow this workspace to send email from its own address. Its own sign-in is "sso.tenant_idp".',
         self::BRAND_OWN_APP          => 'Allow this workspace to publish its own app in the app stores.',
@@ -397,7 +418,8 @@ final class EntitlementRegistry
      */
     public static function defaultFor(string $key): string
     {
-        return self::definition($key)->default;
+        // WHIT-1808: a product may choose what a workspace without a plan has (`plan` in product.json).
+        return \Whity\Core\Settings\ProductFile::valid('plan:' . $key, self::definition($key)->default, static fn (string $value): ?string => self::validate($key, $value));
     }
 
     /**

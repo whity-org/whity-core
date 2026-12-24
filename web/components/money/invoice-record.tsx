@@ -25,6 +25,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable, phoneTotal } from '@/components/money/phone-figures';
 import { InvoiceForm } from '@/components/money/invoice-form';
 import { InvoiceStatus, useInvoiceStatusLabel } from '@/components/money/money-status';
 import { CreditNoteDialog, RecordPaymentDialog, ReimburseDialog } from '@/components/money/payment-dialogs';
@@ -399,8 +400,8 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
       </section>
 
       <section className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm" data-testid="invoice-lines-table">
-          <thead className="bg-muted/50">
+        <table className={`${phoneTable} w-full text-sm`} data-testid="invoice-lines-table">
+          <thead className={`${phoneHead} bg-muted/50`}>
             <tr>
               <th className="px-4 py-3 text-start font-medium">{t('money.form.description', 'Description')}</th>
               {buying && <th className="px-4 py-3 text-start font-medium">{t('money.bill.account', 'Account')}</th>}
@@ -411,14 +412,14 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
               <th className="px-4 py-3 text-end font-medium">{t('money.column.total', 'Total')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className={`${phoneBody} divide-y divide-border`}>
             {lines.map((line) => (
-              <tr key={line.id} className="h-12">
-                <td className="px-4">
+              <tr key={line.id} className={`${phoneRow} h-12`}>
+                <td className={`px-4 ${phoneName}`}>
                   <UserText>{line.description}</UserText>
                 </td>
                 {buying && (
-                  <td className="px-4" data-testid="bill-line-account">
+                  <td className="px-4 max-sm:px-0" data-testid="bill-line-account">
                     {/* The gap sits on a wrapper in the page's direction: on the
                         left-to-right code itself, "end" is its far side, and in
                         Arabic the name ran into the code (WHIT-1537). */}
@@ -430,23 +431,23 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
                     <span>{line.account_name ? accountName({ name: line.account_name, names: line.account_names }, language) : ''}</span>
                   </td>
                 )}
-                <td className="px-4 text-end">
+                <FigureCell label={t('money.form.quantity', 'Quantity')}>
                   <bdi dir="ltr" className="font-mono">
                     {quantityText(line)}
                   </bdi>
-                </td>
-                <td className="px-4 text-end">
+                </FigureCell>
+                <FigureCell label={t('money.form.price', 'Price of one')}>
                   <Money minor={line.unit_price_minor} currency={invoice.currency} />
-                </td>
-                <td className="px-4 text-end">
+                </FigureCell>
+                <FigureCell label={t('money.form.discount', 'Discount %')} empty={!line.discount_bp}>
                   {line.discount_bp ? (
                     <bdi dir="ltr" className="font-mono">
                       {percentText(line.discount_bp)}%
                     </bdi>
                   ) : null}
-                </td>
+                </FigureCell>
                 {showTax && (
-                  <td className="px-4 text-end">
+                  <FigureCell label={t('money.form.tax', 'Sales tax')}>
                     <Money minor={line.tax_minor} currency={invoice.currency} />
                     {line.tax_rate_bp !== undefined && (
                       <span className="ms-1">
@@ -455,15 +456,15 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
                         </bdi>
                       </span>
                     )}
-                  </td>
+                  </FigureCell>
                 )}
-                <td className="px-4 text-end">
+                <FigureCell label={t('money.column.total', 'Total')}>
                   <Money minor={line.total_minor} currency={invoice.currency} />
-                </td>
+                </FigureCell>
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-border">
+          <tfoot className={`${phoneBody} border-t border-border`}>
             {showTax && <TotalRow span={span} label={t('money.invoice.subtotal', 'Before tax')} minor={invoice.subtotal_minor} currency={invoice.currency} />}
             {(invoice.discount_minor ?? 0) > 0 && (
               <TotalRow span={span} label={t('money.invoice.discount', 'Discount')} minor={-(invoice.discount_minor ?? 0)} currency={invoice.currency} />
@@ -524,7 +525,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 function TotalRow({ span, label, minor, currency, strong = false }: { span: number; label: string; minor: number; currency: string; strong?: boolean }) {
   return (
-    <tr className="h-10">
+    <tr className={`${phoneTotal} h-10`}>
       <td colSpan={span} className={`px-4 text-end ${strong ? 'font-semibold' : 'text-muted-foreground'}`}>
         {label}
       </td>

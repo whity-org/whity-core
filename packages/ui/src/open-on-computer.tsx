@@ -91,6 +91,7 @@ function OpenOnComputerBar({ labels, href, className }: OpenOnComputerBarProps) 
     <>
       <div
         data-slot="open-on-computer-bar"
+        data-phone-dock=""
         className={cn(
           "sticky bottom-0 z-10 -mx-4 mt-4 border-t border-border bg-background px-4 py-3 sm:hidden",
           className

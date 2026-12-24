@@ -13,7 +13,7 @@ import { useNavigation } from '@/lib/navigation-context';
 import { namedIcon } from '@/lib/named-icon';
 import type { AppSidebarNavGroup } from '@whity/ui/app-sidebar';
 import { navGroupsFromServerItems } from '@whity/features/nav';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { IconDashboard, IconSettings } from '@tabler/icons-react';
 import type { Icon } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,9 @@ import {
   WORKSPACE_PAGE_PREFIXES,
 } from '@/components/settings/settings-area';
 import { SETTINGS_HOME_HREF } from '@/lib/settings/my-settings';
+import { useBranding } from '@/lib/branding-context';
+import { inLanguage, menuForRoles } from '@/lib/skin';
+import type { SkinMenu } from '@whity/plugin-sdk/skin';
 
 const NEVER_HIDDEN = (): boolean => false;
 
@@ -142,9 +145,9 @@ function prettifyGroupId(groupId: string): string {
 
 
 /**
- * The three reads behind the waiting counts, shared by every mounted shell
+ * The reads behind the waiting counts, shared by every mounted shell
  * (WHIT-1245). The sidebar and the phone tab bar are both mounted, one hidden
- * by CSS, and each used to make its own three reads on every page change. A
+ * by CSS, and each used to make its own on every page change. A
  * read for the same page and the same nudge within a moment is answered from
  * the one already made. A nudge or a new page is a new key, so counts still
  * follow every change.
@@ -163,10 +166,9 @@ function sharedWaitingCounts(key: string): Promise<Record<string, number>> {
 }
 
 async function readWaitingCounts(): Promise<Record<string, number>> {
-  // Three reads at once; a failed one shows no count rather than a wrong one.
-  const [sources, proposals, chats] = await Promise.all([
-    api.GET('/api/v1/me/inbox/sources').catch(() => null),
-    api.GET('/api/v1/me/agent-proposals', { params: { query: { status: 'waiting' } } }).catch(() => null),
+  // Two reads at once; a failed one shows no count rather than a wrong one.
+  const [waiting, chats] = await Promise.all([
+    api.GET('/api/v1/me/waiting', { params: { query: { limit: 1 } } }).catch(() => null),
     api.GET('/api/v1/chat/inbox').catch(() => null),
   ]);
   const list = (result: { data?: unknown } | null): Record<string, unknown>[] => {
@@ -175,10 +177,12 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
   };
   const sum = (rows: Record<string, unknown>[], key: string) =>
     rows.reduce((total, row) => total + (typeof row[key] === 'number' ? (row[key] as number) : 0), 0);
-  const approvals = list(proposals).length;
-  // The Inbox's Waiting for me holds agents' proposals too (owner, 16 Nov
-  // 2026), so its count does; Approvals keeps its own count of them.
-  const inbox = sum(list(sources), 'open_count') + approvals;
+  // The Inbox holds agents' proposals too (owner, 16 Nov 2026), so its count
+  // does; Approvals keeps its own count of them. Both are the counts the Inbox
+  // itself shows, from the same place (WHIT-1816).
+  const counts = (waiting?.data as { counts?: { total?: number; proposals?: number } } | undefined)?.counts;
+  const inbox = counts?.total ?? 0;
+  const approvals = counts?.proposals ?? 0;
   // Chat (CH.3, UC.1): unread messages over every chat the person is in,
   // customer conversations included for people who may read them.
   const chat = sum(list(chats), 'unread');
@@ -186,10 +190,9 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
 }
 
 /**
- * How many things wait for the person, by nav item id: the Inbox's open items,
- * summed over its sources (`GET /api/me/inbox/sources` carries each source's
- * open count for exactly this badge), the agent proposals waiting for
- * their approval (`GET /api/me/agent-proposals?status=waiting`), and unread
+ * How many things wait for the person, by nav item id: the Inbox's items and,
+ * among them, the agent proposals waiting for their approval (both the counts
+ * of `GET /api/me/waiting`, which the Inbox page shows too), and unread
  * chat messages (`GET /api/v1/chat/inbox`, the sidebar's and the phone tab bar's Chat count). Re-read on every page change, so acting
  * on an item and moving on updates the count. A failed read shows no count
  * rather than a wrong one.
@@ -197,7 +200,7 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
 export function useWaitingCounts(pathname: string | null): Record<string, number> {
   const { user } = useAuth();
   // Read at fetch time, not a dependency: auth resolving is not a page change
-  // and must not cost three more reads.
+  // and must not cost more reads.
   const reader = useRef('');
   const readerKey = `${user?.id ?? ''}@${user?.tenant_id ?? ''}`;
   useEffect(() => {
@@ -229,18 +232,45 @@ export function useWaitingCounts(pathname: string | null): Record<string, number
 }
 
 
+/**
+ * A skin's menu (WHIT-1722): its entries first, in its order and words, then
+ * the rest. `rest: 'more'` folds the rest into one group. An entry the person
+ * has no permission for was never in `groups`, so a menu can't reveal one.
+ */
+export function applySkinMenu(groups: AppSidebarNavGroup[], menu: SkinMenu | null, language: string | null, more: string): AppSidebarNavGroup[] {
+  if (menu === null) return groups;
+  const all = new Map(groups.flatMap((group) => group.items.map((item) => [item.id, item] as const)));
+  const first = menu.items.flatMap(({ id, label }) => {
+    const item = all.get(id);
+    return item ? [{ ...item, label: inLanguage(label, language) ?? item.label }] : [];
+  });
+  const taken = new Set(first.map((item) => item.id));
+  const rest = groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !taken.has(item.id)) }))
+    .filter((group) => group.items.length > 0);
+  // Settings stays at the foot whatever the menu does with the rest.
+  const foot = rest.filter((group) => group.id === 'settings');
+  const others = rest.filter((group) => group.id !== 'settings');
+  const folded = menu.rest === 'more' && others.length > 0 ? [{ id: 'more', label: more, items: others.flatMap((group) => group.items) }] : others;
+  return [{ id: 'skin', items: first }, ...folded, ...foot];
+}
+
 export interface ShellNav {
   groups: AppSidebarNavGroup[];
   /** Waiting counts by nav item id (`inbox`, `approvals`, `chat`). */
   counts: Record<string, number>;
   /** Server nav items by id, for the tab bar's fixed places. */
   hrefOf: (id: string) => string | undefined;
+  /** What the skin's menu calls an item, for the tab bar; undefined where it says nothing. */
+  skinLabelOf: (id: string) => string | undefined;
 }
 
 /** The nav groups and counts the shell renders, from the server's items. */
 export function useShellNav(): ShellNav {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, memberships } = useAuth();
+  const { skin } = useBranding();
+  const language = useLanguageCode();
   const { items: navItems, isHidden = NEVER_HIDDEN } = useNavigation();
   // #2386: the operator may hide the Settings area itself (the `settings` id).
   const settingsHidden = isHidden(SETTINGS_HOME_HREF);
@@ -287,7 +317,7 @@ export function useShellNav(): ShellNav {
   // every plugin-contributed entry, whose name is a plugin's to give.
   const itemLabels = useNavItemLabels();
 
-  const groups = useMemo(() => {
+  const built = useMemo(() => {
     // The Settings area (WHIT-806, owner decision D1): every settings page,
     // the data pages it holds and the server's `settings` group become ONE
     // entry at the foot, opening the area's own sub-nav. Since WHIT-1081 your
@@ -360,10 +390,17 @@ export function useShellNav(): ShellNav {
     ];
   }, [navItems, pathname, groupLabels, itemLabels, counts, t, isSystemTenant, settingsHidden]);
 
+  const menu = useMemo(() => {
+    const roles = memberships?.find((membership) => membership.tenant_id === user?.tenant_id)?.roles ?? [];
+    return menuForRoles(skin, [...roles.map(String), user?.role ?? '']);
+  }, [skin, memberships, user]);
+  const groups = useMemo(() => applySkinMenu(built, menu, language, t('sidebar.group.more', 'More')), [built, menu, language, t]);
+  const skinLabelOf = (id: string) => inLanguage(menu?.items.find((item) => item.id === id)?.label, language) ?? undefined;
+
   const hrefOf = useMemo(() => {
     const byId = new Map(navItems.map((item) => [item.id, item.href]));
     return (id: string) => byId.get(id);
   }, [navItems]);
 
-  return { groups, counts, hrefOf };
+  return { groups, counts, hrefOf, skinLabelOf };
 }

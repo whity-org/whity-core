@@ -165,7 +165,9 @@ final class SettingsApiRealEngineTest extends TestCase
         // 72 since WHIT-1553: branding_logo_wide_size.
         // 73 since WHIT-1607: notifications.push_show_content.
         // 74 since WHIT-1688: forms.guided_mode.
-        self::assertCount(74, $data['registry']);
+        // 75 since WHIT-1722: branding_skin.
+        // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
+        self::assertCount(77, $data['registry']);
         self::assertArrayNotHasKey('auth.self_registration_enabled', $data['effective']);
         self::assertSame([], $data['overridden']);
     }

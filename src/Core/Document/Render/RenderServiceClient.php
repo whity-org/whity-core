@@ -48,7 +48,7 @@ final class RenderServiceClient implements RenderServiceClientInterface
     private const PROBE_TIMEOUT_SECONDS = 2;
 
     /**
-     * Readiness answers, per base URL, secret and app version, shared by every
+     * Readiness answers, per base URL, secret, app version and contract, shared by every
      * client in this process. In FrankenPHP worker mode one process serves many
      * requests, so this is what keeps the check off the hot path.
      *
@@ -71,6 +71,7 @@ final class RenderServiceClient implements RenderServiceClientInterface
         private readonly int $maxBytes = 52428800, // 50 MiB PDF read cap
         ?\Closure $httpGet = null,
         private readonly string $appVersion = CoreVersion::VERSION,
+        private readonly int $appContract = RenderContract::CURRENT,
     ) {
         $this->httpGet = $httpGet ?? self::defaultGet(...);
     }
@@ -83,7 +84,7 @@ final class RenderServiceClient implements RenderServiceClientInterface
 
     public function readiness(bool $fresh = false): RenderReadiness
     {
-        $key = hash('sha256', $this->baseUrl . "\0" . $this->sharedSecret . "\0" . $this->appVersion);
+        $key = hash('sha256', $this->baseUrl . "\0" . $this->sharedSecret . "\0" . $this->appVersion . "\0" . $this->appContract);
         $now = time();
         if (!$fresh && isset(self::$readinessCache[$key]) && self::$readinessCache[$key][0] > $now) {
             return self::$readinessCache[$key][1];
@@ -98,10 +99,10 @@ final class RenderServiceClient implements RenderServiceClientInterface
 
     /**
      * Asks the service, in the order an operator fixes things: is there a URL
-     * and a secret, does anything answer, is it this release, and does it take
-     * this app's secret.
+     * and a secret, does anything answer, does it print what this app expects
+     * ({@see RenderContract::accepts()}), and does it take this app's secret.
      *
-     * The version is asked before the secret on purpose: a render image from
+     * The contract is asked before the secret on purpose: a render image from
      * before WHIT-1001 has no `/auth-check`, and "wrong version" is the true and
      * more useful answer for it.
      */
@@ -112,7 +113,7 @@ final class RenderServiceClient implements RenderServiceClientInterface
             return RenderReadiness::notConfigured($app);
         }
         if (strlen($this->sharedSecret) < RenderReadiness::MIN_SECRET_LENGTH) {
-            return RenderReadiness::secretMissing($app);
+            return RenderReadiness::secretMissing($app, $this->sharedSecret !== '');
         }
 
         $base = rtrim($this->baseUrl, '/');
@@ -127,10 +128,12 @@ final class RenderServiceClient implements RenderServiceClientInterface
         $reported = is_array($decoded) && is_string($decoded['core_version'] ?? null) && $decoded['core_version'] !== ''
             ? $decoded['core_version']
             : null;
-        if ($reported === null || $reported !== $app) {
-            error_log('[RenderServiceClient] readiness: render service reports core ' . ($reported ?? 'unknown') . ', app is ' . $app);
+        $contract = RenderContract::fromHealth(is_array($decoded) ? $decoded : []);
+        if (!$contract->accepts($this->appContract, $app, $reported)) {
+            error_log('[RenderServiceClient] readiness: render service reports core ' . ($reported ?? 'unknown')
+                . ', render contract ' . $contract->describe() . '; app is ' . $app . ', contract ' . $this->appContract);
 
-            return RenderReadiness::versionMismatch($app, $reported);
+            return RenderReadiness::versionMismatch($app, $reported, $contract, $this->appContract);
         }
 
         $auth = ($this->httpGet)($base . '/auth-check', ['X-Render-Secret' => $this->sharedSecret], self::PROBE_TIMEOUT_SECONDS);
@@ -334,15 +337,19 @@ final class RenderServiceClient implements RenderServiceClientInterface
             throw new RenderServiceUnavailableException('Render service returned HTTP ' . $status);
         }
 
-        // A renderer at another release prints that release's layout. Readiness
-        // is cached for a minute, so a renderer swapped in between checks is
-        // caught here, on the answer itself (WHIT-1001). An image too old to
-        // send the header was refused by readiness already.
+        // A renderer of another contract may print another layout. Readiness is
+        // cached for a minute, so a renderer swapped in between checks is caught
+        // here, on the answer itself, by the same rule (WHIT-1001, WHIT-1720).
+        // An image too old to send any header was refused by readiness already.
         $renderVersion = self::headerString($lines, 'x-render-core-version');
-        if ($renderVersion !== null && $renderVersion !== $this->appVersion) {
-            error_log('[RenderServiceClient] render service answered as core ' . $renderVersion . ', app is ' . $this->appVersion . '; PDF refused');
+        $contract = RenderContract::fromHeader(self::headerString($lines, RenderContract::HEADER));
+        if (($renderVersion !== null || $contract->current !== null)
+            && !$contract->accepts($this->appContract, $this->appVersion, $renderVersion)) {
+            $was = 'core ' . ($renderVersion ?? 'unknown') . ', render contract ' . $contract->describe();
+            error_log('[RenderServiceClient] render service answered as ' . $was . '; app is ' . $this->appVersion
+                . ', contract ' . $this->appContract . '; PDF refused');
             $this->forgetReadiness();
-            throw new RenderServiceUnavailableException('Render service is core ' . $renderVersion . ', app is ' . $this->appVersion);
+            throw new RenderServiceUnavailableException('Render service is ' . $was . ', app is ' . $this->appVersion);
         }
 
         if (!is_string($raw) || !str_starts_with($raw, '%PDF-')) {

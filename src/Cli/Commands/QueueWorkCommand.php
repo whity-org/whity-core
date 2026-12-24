@@ -129,7 +129,13 @@ final class QueueWorkCommand implements CliCommand
             $auditLogger = new AuditLogger($pdo, $this->logger, AuditOrigin::job());
             $auditLogger->subscribe($hookManager);
             \Whity\register_service(HookManager::class, $hookManager);
-            \Whity\Core\Plugin\HostPluginServices::register($pdo, $auditLogger, $this->logger);
+            // The plugins load further down; what needs them asks through this.
+            $loaded = new class {
+                public ?\Whity\Core\PluginLoader $loader = null;
+            };
+            \Whity\Core\Plugin\HostPluginServices::register($pdo, $auditLogger, $this->logger, skins: new \Whity\Core\Skin\SkinLibrary(
+                static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? []
+            ));
 
             $repo ??= new JobRepository($pdo);
             $registry = new JobRegistry();
@@ -147,9 +153,6 @@ final class QueueWorkCommand implements CliCommand
             // A plugin's job may issue with no person where the workspace
             // allowed it (slice 3): which plugin a job is, and what it
             // declares, is the host's answer from the registry and loader.
-            $loaded = new class {
-                public ?\Whity\Core\PluginLoader $loader = null;
-            };
             $jobPlugin = static function (string $job) use ($registry, $loaded): ?array {
                 $plugin = $registry->sourceOf($job);
                 $loader = $loaded->loader;
@@ -215,7 +218,8 @@ final class QueueWorkCommand implements CliCommand
             $workerSender->useGate(new \Whity\Core\Mail\EmailGate($workerSettings, $pdo));
             $workerSender->useBranding(new \Whity\Core\Branding\BrandingService(
                 $workerSettings,
-                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
+                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+                skins: new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? [])
             ));
             $workerSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             // WHIT-1072: a final document this worker's retry makes (FinaliseRouteJob)
@@ -279,6 +283,8 @@ final class QueueWorkCommand implements CliCommand
             $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
             \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
             $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry);
+            // What a workspace still pays platforms ends before the workspace is deleted.
+            \Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)->subscribe($hookManager);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,
@@ -315,6 +321,78 @@ final class QueueWorkCommand implements CliCommand
                         return $finaliser;
                     }
                 ),
+                false
+            );
+            // WHIT-1367: makes the copies of workspaces their owners ask for, and
+            // removes them after a week. Internal: only the owner's own route asks.
+            $exportStorage = static function (): \Whity\Storage\StorageDriverInterface {
+                $parts = \Whity\app(\Whity\Core\Document\Issuing\WorkerDocumentParts::class);
+                if (!$parts instanceof \Whity\Core\Document\Issuing\WorkerDocumentParts) {
+                    throw new \RuntimeException('The file storage is not registered in this worker.');
+                }
+
+                return $parts->storage();
+            };
+            $exportNotifier = new \Whity\Core\Tenant\Export\WorkspaceExportNotifier(
+                $pdo,
+                new \Whity\Core\Notification\NotificationDispatcher(
+                    new \Whity\Core\Notification\NotificationRepository($pdo),
+                    \Whity\Core\Notification\CoreTransports::make($workerLogger, $workerSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo)),
+                    new \Whity\Core\Queue\QueueService($repo),
+                    null,
+                    $workerLogger,
+                    new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                ),
+                \Whity\Core\Http\FrontendUrls::fromEnv(),
+                $workerSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+            );
+            $registry->register(
+                \Whity\Core\Tenant\Export\WorkspaceExportJob::NAME,
+                new \Whity\Core\Tenant\Export\WorkspaceExportJob(
+                    $pdo,
+                    $exportStorage,
+                    // Those that are off for the workspace too: their data is still in it.
+                    static fn (int $tenantId): array => (new \Whity\Core\Tenant\Export\ExportPlugins($pdo))->of(
+                        $tenantId,
+                        $loaded->loader instanceof \Whity\Core\PluginLoader ? $loaded->loader->getPlugins() : [],
+                    ),
+                    $workerSender->language(...),
+                    $exportNotifier,
+                ),
+                false
+            );
+            $registry->register(
+                \Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME,
+                new \Whity\Core\Tenant\Export\WorkspaceExportsSweepJob(
+                    new \Whity\Core\Tenant\Export\WorkspaceExports($pdo),
+                    $exportStorage,
+                    $exportNotifier,
+                ),
+                false
+            );
+            $deletionNotifier = new \Whity\Core\Tenant\Deletion\DeletionNotifier(
+                $pdo,
+                $workerSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                $workerSettings,
+                \Whity\Core\Http\FrontendUrls::fromEnv(),
+            );
+            $registry->register(
+                \Whity\Core\Tenant\Deletion\DeletionNoticeJob::NAME,
+                new \Whity\Core\Tenant\Deletion\DeletionNoticeJob($pdo, $deletionNotifier),
+                false
+            );
+            // WHIT-1368: deletes workspaces whose 14 days are over. Internal: only the scheduler asks.
+            $registry->register(
+                \Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME,
+                new \Whity\Core\Tenant\Deletion\WorkspacePurgeJob(static function () use ($pdo, $hookManager, $loaded, $auditLogger, $deletionNotifier): \Whity\Core\Tenant\Deletion\WorkspacePurge {
+                    if (!$loaded->loader instanceof \Whity\Core\PluginLoader) {
+                        throw new \RuntimeException('The plugins are not loaded, so nothing may be deleted.');
+                    }
+
+                    return \Whity\Core\Tenant\Deletion\WorkspacePurge::forInstallation($pdo, $hookManager, $loaded->loader->getPlugins(...), $auditLogger, notifier: $deletionNotifier);
+                }),
                 false
             );
             // S.7: ends the 30-day keep on uninstalled plugins. Internal: never API-submittable.

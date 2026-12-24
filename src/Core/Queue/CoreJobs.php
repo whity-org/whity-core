@@ -198,6 +198,35 @@ final class CoreJobs
                 ),
                 false
             );
+            // WHIT-1762: reminders to people who started a form and did not send it.
+            // Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(
+                static function () use ($pdo, $calendarSettings, $calendarLogger, $calendarQueue, $transports, $summarySender): \Whity\Core\Form\FormDraftReminders {
+                    $permissions = new \Whity\Core\RBAC\PermissionRegistry();
+                    $permissions->registerCorePermissions();
+
+                    return new \Whity\Core\Form\FormDraftReminders(
+                        $pdo,
+                        new \Whity\Core\Form\FormRepository($pdo),
+                        new \Whity\Core\Form\FormFieldRepository($pdo),
+                        new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $permissions, $calendarLogger),
+                        new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                        $summarySender,
+                        $calendarSettings,
+                        new NotificationDispatcher(
+                            new NotificationRepository($pdo),
+                            $transports,
+                            $calendarQueue,
+                            null,
+                            $calendarLogger,
+                            new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                            null,
+                            new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+                        ),
+                        \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+                    );
+                }
+            ), false);
             $registry->register(\Whity\Core\Calendar\BookingHoldExpiryJob::NAME, new \Whity\Core\Calendar\BookingHoldExpiryJob($calendarBookings), false);
             // WHIT-1321: sent quotes past their valid-until date expire. Internal:
             // the scheduler queues it hourly. Events go through the kernel's
@@ -218,6 +247,25 @@ final class CoreJobs
 
                     return \Whity\Core\Goals\GoalsServices::counter($pdo, \Whity\Core\Goals\GoalsServices::kpis($pdo, $calendarSettings, $metrics), $metrics, $calendarLogger);
                 }
+            ), false);
+            // WHIT-1512: each open goal's snapshot for the day, and the one quiet check-in reminder. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Goals\GoalsDailyJob::NAME, new \Whity\Core\Goals\GoalsDailyJob(
+                static fn (): \Whity\Core\Goals\Goals => \Whity\Core\Goals\GoalsServices::goals($pdo, $calendarSettings),
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                    (new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    ))->dispatch($tenantId, $profileId, $kind, [
+                        'channels' => ['in_app'],
+                        'subject' => $message['subject'],
+                        'body' => $message['body'],
+                        'data' => ['subjectAr' => $message['subjectAr'], 'bodyAr' => $message['bodyAr'], 'url' => $message['url']],
+                    ]);
+                },
             ), false);
             // WHIT-1484: once a month, the hourly rate and the usual hours looked at again. Internal.
             $registry->register(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, new \Whity\Core\Proposals\ProposalsMonthlyJob(
@@ -275,6 +323,101 @@ final class CoreJobs
             );
             $registry->register(\Whity\Core\Chat\ChatLinkJob::NAME, new \Whity\Core\Chat\ChatLinkJob(
                 static fn (): array => [$chatLinks(), new \Whity\Core\Chat\LinkPage(), new \Whity\Core\Chat\ChatRepository($pdo)]
+            ), false);
+            // WHIT-1741: core's copy of the lists plugins supply for private chats. Internal: a plugin's
+            // ChatLists::changed() queues the first, the scheduler the second once a night.
+            $chatListCopy = static fn (): \Whity\Core\Chat\Lists\ChatListCopy => new \Whity\Core\Chat\Lists\ChatListCopy($pdo, \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class));
+            $registry->register(\Whity\Core\Chat\Lists\ChatListRefreshJob::NAME, new \Whity\Core\Chat\Lists\ChatListRefreshJob($chatListCopy), false);
+            $registry->register(\Whity\Core\Chat\Lists\ChatListsCheckJob::NAME, new \Whity\Core\Chat\Lists\ChatListsCheckJob($chatListCopy, $calendarQueue), false);
+            // WHIT-1749: invitations to the people on those lists. Internal: the scheduler queues it in a minute that has some.
+            $registry->register(\Whity\Core\Chat\Invites\ChatListInvitesJob::NAME, new \Whity\Core\Chat\Invites\ChatListInvitesJob(
+                static fn (): array => \Whity\Core\Chat\Invites\ChatListInviteSending::workspaces($pdo),
+                static function () use ($pdo, $calendarSettings, $calendarLogger, $coreSender): \Whity\Core\Chat\Invites\ChatListInviteSending {
+                    $permissions = new \Whity\Core\RBAC\PermissionRegistry();
+                    $permissions->registerCorePermissions();
+                    $roles = new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $permissions, $calendarLogger);
+                    $holds = static fn (string $permission): \Closure => static fn (int $tenantId, int $profileId): bool => $roles->hasPermissionForProfile($profileId, $permission, $tenantId);
+                    $lists = \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class);
+                    $rule = new \Whity\Core\Chat\Lists\PrivateChatRule($pdo, $lists);
+                    $settings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($pdo, new \Whity\Core\Chat\PrivateChats\PrivateChatModerators($rule, $holds(\Whity\Core\RBAC\CorePermissions::CHAT_MODERATE)), $calendarSettings);
+                    $limits = new \Whity\Core\Chat\Invites\ChatListInviteLimits($pdo, $calendarSettings);
+                    $audit = new \Whity\Core\Audit\AuditLogger($pdo, $calendarLogger);
+
+                    return new \Whity\Core\Chat\Invites\ChatListInviteSending(
+                        $pdo,
+                        new \Whity\Core\Chat\Invites\ChatListInvites($pdo, $lists, $rule, new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($pdo, $lists, $settings), $settings, $calendarSettings, $limits, $holds(\Whity\Core\RBAC\CorePermissions::CHAT_INVITE_LIST), $audit),
+                        $limits,
+                        $settings,
+                        new \Whity\Core\Identity\InvitationService($pdo, new \Whity\Core\Identity\ProfileProvisioner($pdo)),
+                        new \Whity\Core\Chat\Invites\ChatListInviteMailer($coreSender, \Whity\Core\Http\FrontendUrls::fromEnv()->link(\Whity\Core\Http\FrontendUrls::INVITATION_ACCEPT)),
+                        $audit,
+                    );
+                },
+                $calendarQueue,
+            ), false);
+            // WHIT-1744: earlier words of private chats, kept 30 days. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob(
+                static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatLines => new \Whity\Core\Chat\PrivateChats\PrivateChatLines(
+                    $pdo,
+                    new \Whity\Core\Chat\ChatRepository($pdo),
+                    new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal($calendarSettings, $_ENV, getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage', $calendarLogger)),
+                ),
+                $calendarLogger,
+            ), false);
+            // WHIT-1746: private chats' notifications. Internal: a message queues the first, the scheduler the daily one, and they queue the rest.
+            $privateParts = static function () use ($pdo, $calendarSettings): array {
+                $lists = \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class);
+                $rule = new \Whity\Core\Chat\Lists\PrivateChatRule($pdo, $lists);
+                // Nothing here asks who handles reports.
+                $settings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($pdo, new \Whity\Core\Chat\PrivateChats\PrivateChatModerators($rule, static fn (): bool => false), $calendarSettings);
+
+                return [$rule, new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($pdo, $lists, $settings), $settings];
+            };
+            $privateNotices = static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatNotices => new \Whity\Core\Chat\PrivateChats\PrivateChatNotices($pdo, ...[...$privateParts(), (new \Whity\Core\Branding\TenantHostRepository($pdo))->findSlugById(...)]);
+            $privateHasDevice = static fn (int $tenantId, int $profileId): bool => $pushTransport instanceof \Whity\Core\Notification\Push\PushTransport && $pushTransport->hasDevice($tenantId, $profileId);
+            $privatePushes = static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatPushes => new \Whity\Core\Chat\PrivateChats\PrivateChatPushes($privateNotices(), $calendarQueue, $privateHasDevice);
+            $privateEmails = static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatEmails => new \Whity\Core\Chat\PrivateChats\PrivateChatEmails(
+                $pdo,
+                $privateNotices(),
+                $calendarQueue,
+                $privateHasDevice,
+                $coreSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                $calendarSettings,
+                \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+            );
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatNewsJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatNewsJob($privatePushes), false);
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatPushJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatPushJob(
+                static fn (): ?\Whity\Core\Notification\Push\PushTransport => $pushTransport instanceof \Whity\Core\Notification\Push\PushTransport ? $pushTransport : null,
+                new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+            ), false);
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatEmailJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatEmailJob($privateEmails), false);
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatDailyJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatDailyJob(
+                $pdo,
+                static function (int $tenantId) use ($calendarSettings): \DateTimeZone {
+                    try {
+                        return new \DateTimeZone((string) ($calendarSettings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+                    } catch (\Throwable) {
+                        return new \DateTimeZone('UTC');
+                    }
+                },
+                static fn (): array => [$privatePushes(), $privateEmails()],
+                $calendarLogger,
+            ), false);
+            // WHIT-1747: deletes private chats a year after they ended. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatKeepingJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatKeepingJob(
+                $pdo,
+                static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatKeeping => new \Whity\Core\Chat\PrivateChats\PrivateChatKeeping(
+                    $pdo,
+                    ...[
+                        ...$privateParts(),
+                        new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal($calendarSettings, $_ENV, getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage', $calendarLogger)),
+                        new \Whity\Core\Audit\AuditLogger($pdo, $calendarLogger),
+                        $calendarLogger,
+                    ],
+                ),
+                $calendarLogger,
             ), false);
             // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
             $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
@@ -337,6 +480,22 @@ final class CoreJobs
             );
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
+            // WHIT-1819: what a comparison of looks showed stays, the people in it don't. Internal: daily.
+            $registry->register(\Whity\Core\Look\LookPutAwayJob::NAME, new \Whity\Core\Look\LookPutAwayJob(new \Whity\Core\Look\LookResults($pdo)), false);
+            // WHIT-1761: errors and their references past the retention setting. Internal: daily.
+            $registry->register(
+                \Whity\Core\Observability\Jobs\PruneErrorsJob::NAME,
+                new \Whity\Core\Observability\Jobs\PruneErrorsJob(
+                    new \Whity\Core\Observability\ErrorGroupRepository($pdo),
+                    new \Whity\Core\Observability\ErrorReferenceRepository($pdo),
+                    static function () use ($pdo): int {
+                        $days = (int) ((new \Whity\Core\Settings\GlobalSettingsRepository($pdo))->get(\Whity\Core\Observability\SettingKeys::RETENTION_DAYS) ?? '0');
+
+                        return $days > 0 ? $days : 90;
+                    }
+                ),
+                false
+            );
             // WHIT-1583: connected products. Each minute the scheduler queues a look at
             // which sync jobs are due, and once a day the log older than 30 days goes.
             // Both internal. The sync job itself needs the plugins' connectors, so

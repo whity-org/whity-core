@@ -13,6 +13,8 @@ use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Auth\McpScope;
+use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Mcp\Tools\ToolSurfaceRequest;
 
 /**
  * MCP prompts/get handler (WC-7755fc38).
@@ -50,18 +52,20 @@ final class PromptsGetHandler implements MethodHandler
 
         // 2. Look up the prompt.
         $prompt = $this->registry->find($name);
-        if ($prompt === null || ($prompt->plugin !== null && $this->pluginGranted !== null && !($this->pluginGranted)($prompt->plugin))) {
+        // WHIT-1730: on a split, a prompt outside it doesn't exist.
+        if ($prompt === null || !ToolSurfaceRequest::fromParams($params)->serves($prompt->toolset)
+            || ($prompt->plugin !== null && $this->pluginGranted !== null && !($this->pluginGranted)($prompt->plugin))) {
             throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown prompt: {$name}");
         }
 
-        // 3. Enforce RBAC for protected prompts.
+        // 3. The areas the person chose, for open prompts too (WHIT-1730).
+        $principal = $this->principalOf($bearerToken);
+        if ($principal !== null && !McpScope::of($principal)->reachesInto($prompt->toolset)) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
+        }
+
+        // 4. Enforce RBAC for protected prompts.
         if (!$prompt->isOpen()) {
-            try {
-                // #2202: every bearer the Dispatcher accepts, not only MCP tokens.
-                $principal = $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
-            } catch (OAuthTokenRefusedException) {
-                $principal = null;
-            }
             if ($principal === null) {
                 throw new McpException(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
             }
@@ -88,7 +92,7 @@ final class PromptsGetHandler implements MethodHandler
             }
         }
 
-        // 4. Collect and validate arguments.
+        // 5. Collect and validate arguments.
         /** @var array<string, string> $arguments */
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
 
@@ -101,7 +105,7 @@ final class PromptsGetHandler implements MethodHandler
             }
         }
 
-        // 5. Render messages with argument substitution.
+        // 6. Render messages with argument substitution.
         $messages = [];
         foreach ($prompt->messages as $message) {
             $text       = $this->substituteArguments($message->content, $arguments);
@@ -115,6 +119,19 @@ final class PromptsGetHandler implements MethodHandler
             'description' => $prompt->description,
             'messages'    => $messages,
         ];
+    }
+
+    /** The caller, by every bearer the Dispatcher accepts, not only MCP tokens (#2202), or null. */
+    private function principalOf(?string $bearerToken): ?McpPrincipal
+    {
+        if ($bearerToken === null) {
+            return null;
+        }
+        try {
+            return $this->tokenValidator->validateBearerForMcp($bearerToken);
+        } catch (OAuthTokenRefusedException) {
+            return null;
+        }
     }
 
     /**

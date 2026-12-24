@@ -82,7 +82,7 @@ final class PublicContactApiHandler
         $body = JsonBody::parsed($request);
         $lang = ($body['lang'] ?? '') === 'ar' ? 'ar' : 'en';
 
-        $address = self::addressKey(ClientIp::fromRequest($request));
+        $address = ClientIp::countingKey(ClientIp::fromRequest($request));
         $limited = $address === null
             ? $this->limit('contact:ip:', 'unknown', RateLimits::publicContactPerUnknownAddress())
             : $this->limit('contact:ip:', $address, RateLimits::publicContactPerAddress());
@@ -218,23 +218,6 @@ final class PublicContactApiHandler
         $page = WebsiteCors::siteOrigin() . ($lang === 'ar' ? '/ar' : '') . '/contact.html?sent=' . ($sent ? '1' : '0');
 
         return new Response(303, '', ['Location' => $page]);
-    }
-
-    /** The address to count by: IPv4 as is, IPv6 by its /64; null when unknown. */
-    private static function addressKey(?string $ip): ?string
-    {
-        if ($ip === null || trim($ip) === '') {
-            return null;
-        }
-        $packed = @inet_pton(trim($ip));
-        if ($packed === false) {
-            return trim($ip);
-        }
-        if (strlen($packed) === 16) {
-            return bin2hex(substr($packed, 0, 8)) . '::/64';
-        }
-
-        return trim($ip);
     }
 
     private function limit(string $prefix, string $subject, RateLimitRule $rule): ?Response

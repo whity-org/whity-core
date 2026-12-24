@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { LoadProblem } from '@/components/load-problem';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { throwUnlessOk } from '@/lib/forbidden';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
@@ -28,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from '@whity/ui/dropdown-menu';
 import { Avatar } from '@whity/ui/avatar';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { ToggleGroup } from '@whity/ui/toggle-group';
@@ -63,6 +64,7 @@ export default function UsersPage() {
   const router = useRouter();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const dates = useDateDisplay();
   const canCreate = hasPermission(USERS_WRITE);
   const canEdit = hasPermission(USERS_WRITE);
@@ -201,6 +203,9 @@ export default function UsersPage() {
     const details = (body as { details?: { refused?: { profile_id: number; reason: string }[]; reason?: string } } | null)?.details;
     if (details?.reason === 'last_people_manager') {
       return t('users.bulk.refused.lastManager', 'This would leave nobody able to manage people in the workspace.');
+    }
+    if (isLastReportHandler(body)) {
+      return t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.');
     }
     if (details?.reason === 'exceeds_your_access') {
       return t('users.bulk.refused.exceeds', 'That role can do things you cannot, so you cannot give it to anyone.');
@@ -655,6 +660,7 @@ export default function UsersPage() {
                   canCreate && !forbidden
                     ? {
                         label: t('users.invitePeople', 'Invite people'),
+                        short: t('users.invite', 'Invite'),
                         onClick: () => {
                           setTab('invitations');
                           setIsInviteOpen(true);

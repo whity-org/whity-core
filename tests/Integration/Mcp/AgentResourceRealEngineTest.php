@@ -17,6 +17,7 @@ use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\Middleware\EnforceTenantIsolation;
 use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\McpTokenService;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
@@ -100,6 +101,25 @@ final class AgentResourceRealEngineTest extends TestCase
         self::assertSame('agents/finance-clerk', $principal->resourceSplit);
         self::assertContains('toolset:core.billing', $principal->scope);
         self::assertContains('grant:billing:view=allow', $principal->scope);
+    }
+
+    /** WHIT-1730: the narrower of the token's areas and the agent's own, never the two together. */
+    public function testAreasOnTheTokenOnlyNarrowTheAgent(): void
+    {
+        $this->assignments->assign($this->clerk, self::RANA, self::TENANT, []);
+        $agent = self::RESOURCE . '/agents/finance-clerk';
+
+        $narrowed = $this->verifier()->verify($this->token($agent, 'toolset:core.billing:read toolset:core.forms'));
+        self::assertNotNull($narrowed);
+        $scope = McpScope::of($narrowed);
+        self::assertTrue($scope->allowsToolset('core.billing', true));
+        self::assertFalse($scope->allowsToolset('core.billing', false));
+        self::assertFalse($scope->allowsToolset('core.forms', true));
+
+        $apart = $this->verifier()->verify($this->token($agent, 'toolset:core.forms'));
+        self::assertNotNull($apart);
+        self::assertFalse(McpScope::of($apart)->allowsToolset('core.billing', true));
+        self::assertFalse(McpScope::of($apart)->allowsToolset('core.forms', true));
     }
 
     public function testWithoutUsingTheAgentTheAnswerSaysWhatToDo(): void
@@ -228,11 +248,11 @@ final class AgentResourceRealEngineTest extends TestCase
         return self::ISSUER;
     }
 
-    private function token(string $audience): string
+    private function token(string $audience, string $areas = ''): string
     {
         return \Firebase\JWT\JWT::encode([
             'iss' => self::ISSUER, 'sub' => 'sub-rana', 'aud' => $audience, 'client_id' => 'https://client.test/app.json',
-            'scope' => 'tools:call', 'iat' => time(), 'exp' => time() + 600, 'jti' => bin2hex(random_bytes(8)),
+            'scope' => trim('tools:call ' . $areas), 'iat' => time(), 'exp' => time() + 600, 'jti' => bin2hex(random_bytes(8)),
         ], $this->privatePem, 'RS256', self::KID);
     }
 

@@ -1028,10 +1028,17 @@ final class ChatApiHandler
             if ($this->live === null || $v->isAgent()) {
                 return Response::error('Live updates are for people in a browser.', 403);
             }
+            // The line carries plugin screens too: those a private person keeps, without the chat.
+            $chats = $this->chat->repository()->isStaff($t, $v->profileId);
 
-            return Response::json(['data' => $this->live->subscription($t, $v->profileId, $this->readsCustomers($t, $v), $this->pluginTopicsFor($t, $v))])
+            $line = $this->live->subscription($t, $v->profileId, $chats && $this->readsCustomers($t, $v), $this->pluginTopicsFor($t, $v), $chats);
+            if ($line['topics'] === []) {
+                return Response::error('There are no live updates for you here.', 403);
+            }
+
+            return Response::json(['data' => $line])
                 ->withHeaders(['Cache-Control' => 'no-store']);
-        });
+        }, forEveryMember: true);
     }
 
     /** @param array<string, string> $params */
@@ -1106,8 +1113,9 @@ final class ChatApiHandler
      * Runs `$fn(tenantId, viewer)` with the workspace and the caller bound.
      *
      * @param callable(int, ChatViewer): Response $fn
+     * @param bool $forEveryMember let private people in too ({@see ChatAudience}); $fn shows them no chat
      */
-    private function guard(Request $request, callable $fn): Response
+    private function guard(Request $request, callable $fn, bool $forEveryMember = false): Response
     {
         $tenantId = TenantContext::getTenantId();
         $user = $request->user;
@@ -1117,14 +1125,17 @@ final class ChatApiHandler
         }
 
         try {
+            // An agent answers for its person, so this comes first.
+            $people = $this->chat->repository();
+            if (!($forEveryMember ? $people->isMember($tenantId, $profileId) : $people->isStaff($tenantId, $profileId))) {
+                return Response::error('Team chat is for the people who work here.', 403);
+            }
             $viewer = ChatViewer::person($profileId);
             if (($user->principal_kind ?? null) === McpPrincipal::KIND_AGENT) {
                 $principal = self::agentPrincipalId($request);
                 $agent = $principal === null ? null : $this->chat->agentViewer($tenantId, $principal);
                 // Not a workspace agent (or not this person's): it is in no chat.
                 $viewer = $agent !== null && $agent->profileId === $profileId ? $agent : ChatViewer::agent(0, $profileId, '');
-            } elseif (!$this->chat->repository()->isStaff($tenantId, $profileId)) {
-                return Response::error('Team chat is for the people who work here.', 403);
             }
 
             return $fn($tenantId, $viewer);

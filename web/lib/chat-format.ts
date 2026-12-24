@@ -21,6 +21,17 @@ export function channelLabel(name: string): string {
   return rtl ? `⁨#${name}⁩` : `#${name}`;
 }
 
+/**
+ * A name inside a sentence, kept together in its own direction: without this,
+ * the Latin letters and numbers of a name like "هياكل البيانات CS 201" end up on
+ * the other side of the sentence's words. A Latin name in a left-to-right page
+ * needs nothing and stays as it is.
+ */
+export function nameInSentence(name: string): string {
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+  return name !== '' && (rtl || /[\u0590-\u08ff\ufb1d-\ufefc]/.test(name)) ? `\u2068${name}\u2069` : name;
+}
+
 export type ChatInline =
   | { type: 'text'; text: string }
   | { type: 'code'; text: string }

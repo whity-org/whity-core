@@ -1,7 +1,7 @@
 {
   "name": "@whity/cli",
-  "version": "0.2.0",
-  "description": "The whity command: install and update a self-hosted Whity on Docker.",
+  "version": "0.3.0",
+  "description": "The whity command: install and update a self-hosted Whity on Docker, and build a product on it.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -21,7 +21,11 @@
     "node": ">=20"
   },
   "scripts": {
+    "skin-tools": "node scripts/build-skin-tools.mjs",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1"
   },
   "publishConfig": {
     "access": "public",

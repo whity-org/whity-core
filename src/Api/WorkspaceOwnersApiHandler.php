@@ -25,6 +25,10 @@ use Whity\Http\JsonBody;
  *   POST   /api/v1/workspace/owners/{profileId}/identity-check
  *   DELETE /api/v1/workspace/owners/{profileId}            → { code }: remove an owner, or stop being one
  *
+ * The same six under /api/v1/me/workspaces/{workspaceId}/owners… act in the
+ * workspace the path names, for My workspaces (WHIT-1365); one the caller is
+ * not in answers 404 ({@see WorkspaceFromPath}).
+ *
  * The person offered, in whichever workspace they are signed in to (the
  * question is about them, so these are self-authenticating, like
  * /api/me/identities):
@@ -44,21 +48,28 @@ final class WorkspaceOwnersApiHandler
         private readonly WorkspaceOwnership $ownership,
         private readonly TokenValidator $tokenValidator,
         private readonly ?GatedApproval $gate,
+        private readonly ?WorkspaceFromPath $fromPath = null,
     ) {
     }
 
-    public function list(Request $request): Response
+    /** @param array<string, string> $params */
+    public function list(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->caller($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
         [$tenantId, $profileId] = $caller;
-        if (!$this->ownership->isStaff($tenantId, $profileId)) {
-            return Response::error('Only people in this workspace can see its owners', 403);
-        }
         $owners = $this->ownership->owners()->list($tenantId);
         $isOwner = in_array($profileId, array_column($owners, 'profile_id'), true);
+        // My workspaces gives everyone else the owners' names and nothing more
+        // about anybody (WHIT-1365); this list carries addresses.
+        if (!$isOwner && isset($params[WorkspaceFromPath::PARAM])) {
+            return Response::error('Only an owner can do this', 403, ['code' => 'not_owner']);
+        }
+        if (!$isOwner && !$this->ownership->seesOwners($tenantId, $profileId)) {
+            return Response::error('Only the people who work in this workspace can see its owners', 403);
+        }
 
         return Response::json(['data' => [
             'owners' => array_map(static fn (array $o): array => [
@@ -74,9 +85,10 @@ final class WorkspaceOwnersApiHandler
         ]])->withHeaders(['Cache-Control' => 'no-store']);
     }
 
-    public function offerIdentityCheck(Request $request): Response
+    /** @param array<string, string> $params */
+    public function offerIdentityCheck(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->caller($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -94,9 +106,10 @@ final class WorkspaceOwnersApiHandler
         return GatedApprovalHttp::start($this->gate, $tenantId, $profileId, GatedApproval::WORKSPACE_OWNERSHIP, self::offerSubject($tenantId, $toId, $kind));
     }
 
-    public function offer(Request $request): Response
+    /** @param array<string, string> $params */
+    public function offer(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->caller($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -129,7 +142,7 @@ final class WorkspaceOwnersApiHandler
     /** @param array<string, string> $params */
     public function cancel(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->caller($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -147,7 +160,7 @@ final class WorkspaceOwnersApiHandler
     /** @param array<string, string> $params */
     public function removeIdentityCheck(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->caller($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -173,7 +186,7 @@ final class WorkspaceOwnersApiHandler
      */
     public function removeOwner(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->caller($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -242,6 +255,8 @@ final class WorkspaceOwnersApiHandler
         if ($offer['status'] !== WorkspaceOwnership::STATUS_OPEN) {
             return Response::error('That offer is no longer open', 409, ['code' => OwnershipException::NOT_OPEN]);
         }
+        // A workspace that is closing takes no new owner (WHIT-1368).
+        \Whity\Core\Tenant\TenantContext::assertOpen((int) $offer['tenant_id']);
         $method = GatedApprovalHttp::confirm(
             $this->gate,
             (int) $offer['tenant_id'],
@@ -292,7 +307,7 @@ final class WorkspaceOwnersApiHandler
      * @param array<string, mixed> $offer
      * @return array<string, mixed>
      */
-    private static function offerOut(array $offer): array
+    public static function offerOut(array $offer): array
     {
         return [
             'id'             => $offer['id'],
@@ -361,9 +376,19 @@ final class WorkspaceOwnersApiHandler
         return $offer;
     }
 
-    /** @return array{0: int, 1: int}|Response */
-    private function caller(Request $request): array|Response
+    /**
+     * The workspace acted in, and by whom: the one the path names
+     * (/api/me/workspaces/{workspaceId}/owners…, WHIT-1365), else the caller's
+     * current one.
+     *
+     * @param array<string, string> $params
+     * @return array{0: int, 1: int}|Response
+     */
+    private function caller(Request $request, array $params): array|Response
     {
+        if (isset($params[WorkspaceFromPath::PARAM])) {
+            return $this->fromPath?->enter($request, $params, $request->getMethod() !== 'GET') ?? WorkspaceFromPath::notFound();
+        }
         $tenantId = TenantContext::getTenantId();
         $actor = $request->user;
         $profileId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id) ? $actor->profile_id : null;

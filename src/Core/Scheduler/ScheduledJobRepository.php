@@ -145,7 +145,8 @@ final class ScheduledJobRepository
     public function workspaceIds(): array
     {
         // The tenants themselves, for the scheduler (system infra).
-        $stmt = $this->pdo->query('SELECT id FROM tenants WHERE id <> 0 ORDER BY id ASC');
+        // Not those being deleted: a new schedule there would only have to go again.
+        $stmt = $this->pdo->query("SELECT id FROM tenants WHERE id <> 0 AND lifecycle IN ('active', 'closing') ORDER BY id ASC");
         /** @var list<int|string> $ids */
         $ids = $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_COLUMN);
 
@@ -162,7 +163,7 @@ final class ScheduledJobRepository
     {
         // @tenant-guard-ignore: the scheduler tick claims due schedules ACROSS all tenants (system infra); each enqueue is stamped with the row's origin tenant_id.
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM scheduled_jobs WHERE enabled = TRUE AND next_run_at <= :now ORDER BY next_run_at ASC, id ASC'
+            'SELECT * FROM scheduled_jobs WHERE enabled = TRUE AND next_run_at <= :now AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('scheduled_jobs.tenant_id') . ' ORDER BY next_run_at ASC, id ASC'
         );
         $stmt->execute([':now' => $nowUtc]);
         /** @var list<array<string, mixed>> $rows */

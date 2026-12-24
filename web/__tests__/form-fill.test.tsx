@@ -331,6 +331,7 @@ describe('FormFill on a long checklist step', () => {
     render(<Harness submit={jest.fn()} fields={CHECKLIST} sections={ONE_STEP} />);
 
     expect(screen.getByTestId('answered-count').textContent).toBe('0 of 7 answered');
+    expect(screen.getByTestId('left-count').textContent).toBe('7 left');
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Document 3' })).getByRole('radio', { name: 'Yes' }));
     expect(screen.getByTestId('answered-count').textContent).toBe('1 of 7 answered');
   });

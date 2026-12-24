@@ -17,6 +17,7 @@ import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
 import { Amount, Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -150,8 +151,8 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
 
       {s && (
         <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-sm" data-testid="account-statement">
-            <thead className="bg-muted/50">
+          <table className={`w-full text-sm ${phoneTable}`} data-testid="account-statement">
+            <thead className={`bg-muted/50 ${phoneHead}`}>
               <tr>
                 <th className="px-4 py-3 text-start font-medium">{t('money.column.date', 'Date')}</th>
                 <th className="px-4 py-3 text-start font-medium">{t('money.journal.entry', 'Entry')}</th>
@@ -161,51 +162,51 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
                 <th className="px-4 py-3 text-end font-medium">{t('money.statement.balance', 'Balance')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              <tr className="h-12 text-muted-foreground">
-                <td className="px-4" colSpan={5}>
+            <tbody className={`divide-y divide-border ${phoneBody}`}>
+              <tr className={`h-12 text-muted-foreground ${phoneRow}`}>
+                <td className={`px-4 ${phoneName}`} colSpan={5}>
                   {t('money.statement.before', 'Before {date}', { date: dates.date(s.from) ?? '' })}
                 </td>
-                <td className="px-4 text-end">
+                <FigureCell label={t('money.statement.balance', 'Balance')}>
                   <Money minor={s.opening_minor} currency={s.currency} />
-                </td>
+                </FigureCell>
               </tr>
               {lines.map((l) => (
-                <tr key={l.line_id} className="h-12">
-                  <td className="px-4">{dates.date(l.date) ?? ''}</td>
-                  <td className="px-4">
+                <tr key={l.line_id} className={`h-12 ${phoneRow}`}>
+                  <td className="px-4 max-sm:px-0">{dates.date(l.date) ?? ''}</td>
+                  <td className="px-4 max-sm:px-0">
                     <Link href={`/money/journal/${l.entry_id}`} className="text-link hover:underline">
                       <Code>{l.number}</Code>
                     </Link>
                   </td>
-                  <td className="px-4">
+                  <td className={`px-4 ${phoneName}`}>
                     <UserText>{l.description || l.memo || ''}</UserText>
                   </td>
-                  <td className="px-4 text-end">
+                  <FigureCell label={t('money.journal.debit', 'Debit')} empty={l.debit_minor === 0}>
                     <Amount minor={l.debit_minor} currency={s.currency} />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={t('money.journal.credit', 'Credit')} empty={l.credit_minor === 0}>
                     <Amount minor={l.credit_minor} currency={s.currency} />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={t('money.statement.balance', 'Balance')}>
                     <Money minor={l.balance_minor} currency={s.currency} />
-                  </td>
+                  </FigureCell>
                 </tr>
               ))}
               {lines.length === 0 && (
-                <tr className="h-12">
-                  <td className="px-4 text-muted-foreground" colSpan={6}>
+                <tr className={`h-12 ${phoneRow}`}>
+                  <td className="px-4 text-muted-foreground max-sm:px-0" colSpan={6}>
                     {t('money.statement.none', 'Nothing in these dates.')}
                   </td>
                 </tr>
               )}
-              <tr className="h-12 font-semibold">
-                <td className="px-4" colSpan={5}>
+              <tr className={`h-12 font-semibold ${phoneRow}`}>
+                <td className={`px-4 ${phoneName}`} colSpan={5}>
                   {next ? t('money.statement.soFar', 'So far') : t('money.statement.at', 'At {date}', { date: dates.date(s.to) ?? '' })}
                 </td>
-                <td className="px-4 text-end">
+                <FigureCell label={t('money.statement.balance', 'Balance')}>
                   <Money minor={next ? closing : s.closing_minor} currency={s.currency} />
-                </td>
+                </FigureCell>
               </tr>
             </tbody>
           </table>

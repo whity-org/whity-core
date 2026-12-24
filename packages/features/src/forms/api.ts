@@ -13,6 +13,7 @@ import type {
   FormsResult,
   GuidedTestResults,
   ResponsesSummary,
+  UnfinishedSummary,
   RouteMoveResult,
   LocalizedMap,
   SubmissionDetail,
@@ -132,6 +133,9 @@ export function createFormsApi(transport: Transport) {
     /** WHIT-1714: what moving would do, or with `apply` the move itself. */
     moveRoutes: (formId: number, body: { route_template_id: number; submission_ids?: number[]; apply?: boolean }, fallback: string) =>
       call(transport, "POST", `/api/v1/forms/${formId}/route-moves`, body, fallback, (b) => data<RouteMoveResult>(b)),
+    /** WHIT-1762: how many started the form and have not sent it. */
+    getUnfinished: (formId: number, fallback: string) =>
+      call(transport, "GET", `/api/v1/forms/${formId}/unfinished`, undefined, fallback, (b) => data<UnfinishedSummary>(b)),
     getSummary: (formId: number, fallback: string) =>
       call(transport, "GET", `/api/v1/forms/${formId}/responses/summary`, undefined, fallback, (b) => data<ResponsesSummary>(b)),
     listSubmissions: (formId: number | null, fallback: string) =>

@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\TokenValidator;
+use Whity\Core\EasyMode\EasyModeStart;
 use Whity\Core\Request;
 use Whity\Core\Response;
 
@@ -17,6 +18,13 @@ use Whity\Core\Response;
  *
  * Animations (LT.4): full (default), calm (scenes fade in at their end) or off
  * (still). The device's reduce-motion setting means off on top of this.
+ *
+ * App mode (WHIT-1800): easy, full, or null while the person hasn't chosen,
+ * which shows what the workspace starts people with: `appModeStart`, full unless
+ * it says otherwise. `askAppMode` is the person's own "ask me after I sign in",
+ * and `appModeAsked` whether a workspace of theirs asks at all (WHIT-1812).
+ * `appModeOwn`: a plugin on in this workspace brings an easy mode of its own, so
+ * core shows neither its easy frame nor the choice here (WHIT-1820).
  *
  * Session-gated and strictly self-scoped: the profile comes from the validated
  * token, never the body. No RBAC permission (self-service, like language).
@@ -30,9 +38,13 @@ final class DisplayPreferencesApiHandler
     /** WHIT-1225 (TH.12): Higher contrast, whatever the workspace's theme. */
     private const CONTRASTS = ['standard', 'high'];
 
+    /** WHIT-1800: easy mode or full Whity, in every workspace. */
+    private const APP_MODES = ['easy', 'full'];
+
     public function __construct(
         private readonly TokenValidator $tokenValidator,
         private readonly PDO $db,
+        private readonly ?EasyModeStart $easyMode = null,
     ) {}
 
     /**
@@ -40,12 +52,13 @@ final class DisplayPreferencesApiHandler
      */
     public function get(Request $request, array $params = []): Response
     {
-        $profileId = $this->resolveProfileId($request);
-        if ($profileId === null) {
+        $who = $this->resolvePerson($request);
+        if ($who === null) {
             return Response::error('Unauthenticated', 401);
         }
+        [$profileId, $tenantId] = $who;
 
-        $preferences = $this->read($profileId);
+        $preferences = $this->read($profileId, $tenantId);
         if ($preferences === null) {
             return Response::error('Unauthenticated', 401);
         }
@@ -58,10 +71,11 @@ final class DisplayPreferencesApiHandler
      */
     public function update(Request $request, array $params = []): Response
     {
-        $profileId = $this->resolveProfileId($request);
-        if ($profileId === null) {
+        $who = $this->resolvePerson($request);
+        if ($who === null) {
             return Response::error('Unauthenticated', 401);
         }
+        [$profileId, $tenantId] = $who;
 
         $body = json_decode($request->getBody(), true);
         if (!is_array($body)) {
@@ -72,7 +86,9 @@ final class DisplayPreferencesApiHandler
         $technical = $body['showTechnicalDetails'] ?? null;
         $animations = $body['animations'] ?? null;
         $contrast = $body['contrast'] ?? null;
-        if ($textSize === null && $technical === null && $animations === null && $contrast === null) {
+        $appMode = $body['appMode'] ?? null;
+        $askAppMode = $body['askAppMode'] ?? null;
+        if ($textSize === null && $technical === null && $animations === null && $contrast === null && $appMode === null && $askAppMode === null) {
             return Response::error('Nothing to change', 422);
         }
         if ($textSize !== null && !in_array($textSize, self::TEXT_SIZES, true)) {
@@ -86,6 +102,12 @@ final class DisplayPreferencesApiHandler
         }
         if ($contrast !== null && !in_array($contrast, self::CONTRASTS, true)) {
             return Response::error('contrast must be standard or high', 422);
+        }
+        if ($appMode !== null && !in_array($appMode, self::APP_MODES, true)) {
+            return Response::error('appMode must be easy or full', 422);
+        }
+        if ($askAppMode !== null && !is_bool($askAppMode)) {
+            return Response::error('askAppMode must be true or false', 422);
         }
 
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
@@ -110,17 +132,29 @@ final class DisplayPreferencesApiHandler
             $stmt = $this->db->prepare('UPDATE profiles SET contrast = ? WHERE id = ?');
             $stmt->execute([$contrast, $profileId]);
         }
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        if ($appMode !== null) {
+            $stmt = $this->db->prepare('UPDATE profiles SET app_mode = ? WHERE id = ?');
+            $stmt->execute([$appMode, $profileId]);
+        }
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        if ($askAppMode !== null) {
+            $stmt = $this->db->prepare('UPDATE profiles SET ask_app_mode = ? WHERE id = ?');
+            $stmt->bindValue(1, $askAppMode, PDO::PARAM_BOOL);
+            $stmt->bindValue(2, $profileId, PDO::PARAM_INT);
+            $stmt->execute();
+        }
 
-        return Response::json(['data' => $this->read($profileId)], 200);
+        return Response::json(['data' => $this->read($profileId, $tenantId)], 200);
     }
 
     /**
-     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string}|null
+     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string, appMode: string|null, askAppMode: bool, appModeStart: string, appModeAsked: bool, appModeOwn: bool}|null
      */
-    private function read(int $profileId): ?array
+    private function read(int $profileId, int $tenantId): ?array
     {
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $stmt = $this->db->prepare('SELECT text_size, show_technical_details, animations, contrast FROM profiles WHERE id = ? LIMIT 1');
+        $stmt = $this->db->prepare('SELECT text_size, show_technical_details, animations, contrast, app_mode, ask_app_mode FROM profiles WHERE id = ? LIMIT 1');
         $stmt->execute([$profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
@@ -132,10 +166,16 @@ final class DisplayPreferencesApiHandler
             'showTechnicalDetails' => filter_var($row['show_technical_details'], FILTER_VALIDATE_BOOLEAN),
             'animations'           => in_array($row['animations'], self::ANIMATIONS, true) ? (string) $row['animations'] : 'full',
             'contrast'             => in_array($row['contrast'] ?? null, self::CONTRASTS, true) ? (string) $row['contrast'] : 'standard',
+            'appMode'              => in_array($row['app_mode'] ?? null, self::APP_MODES, true) ? (string) $row['app_mode'] : null,
+            'askAppMode'           => filter_var($row['ask_app_mode'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'appModeStart'         => $this->easyMode?->startsWith($profileId, $tenantId) ?? EasyModeStart::FULL,
+            'appModeAsked'         => $this->easyMode?->asks($profileId, $tenantId) ?? false,
+            'appModeOwn'           => $this->easyMode?->ownIn($tenantId) ?? false,
         ];
     }
 
-    private function resolveProfileId(Request $request): ?int
+    /** @return array{int, int}|null The person, and the workspace they are signed in to (0 when none). */
+    private function resolvePerson(Request $request): ?array
     {
         $claims = $this->tokenValidator->validateAccessToken();
         if ($claims === null) {
@@ -149,6 +189,8 @@ final class DisplayPreferencesApiHandler
         }
         $profileId = $claims['profile_id'] ?? null;
 
-        return is_int($profileId) && $profileId > 0 ? $profileId : null;
+        $tenantId = $claims['active_tenant_id'] ?? null;
+
+        return is_int($profileId) && $profileId > 0 ? [$profileId, is_int($tenantId) ? $tenantId : 0] : null;
     }
 }

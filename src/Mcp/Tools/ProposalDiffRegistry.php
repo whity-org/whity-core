@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\Mcp\Tools;
 
+use Whity\Core\Agent\ProposalList;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Mcp\McpToolContext;
 
 /**
@@ -20,11 +22,13 @@ use Whity\Sdk\Mcp\McpToolContext;
  * A plugin's authored tool declares its own `preview` (SDK 1.78, WHIT-991). The
  * host runs it through {@see ReadOnlyRun}, so nothing it writes survives, and
  * keeps only the rows the approvals card shows: `label`, `before` and `after`,
- * as short text. A plugin's preview only informs the person: it can't approve,
+ * as short text, and the mark `peopleOnly` (SDK 1.249): a row the agent never
+ * gets back. A plugin's preview only informs the person: it can't approve,
  * decline or change the proposal.
  *
- * A preview never blocks a proposal: one that throws or returns nothing
- * leaves the proposal without a diff.
+ * A preview never blocks the agent from asking. One that returns nothing leaves
+ * the proposal without a diff. One that FAILED is kept on the proposal as failed
+ * ({@see self::preview()}): the person can't approve what nobody could show them.
  *
  * Registered while the worker boots and read-only after that: worker-safe.
  */
@@ -34,7 +38,9 @@ final class ProposalDiffRegistry implements HostWiredService
     public const MAX_ROWS = 50;
     public const MAX_TEXT = 500;
 
-    /** @var array<string, callable(array<string, mixed>, int, ?McpToolContext): ?array<string, mixed>> */
+    private const FAILED = ['diff' => null, 'failed' => true];
+
+    /** @var array<string, callable(array<string, mixed>, int, ?McpToolContext): ?array<array-key, mixed>> */
     private array $previews = [];
 
     private ?AuthoredToolRegistry $authored = null;
@@ -42,7 +48,7 @@ final class ProposalDiffRegistry implements HostWiredService
     private ?ReadOnlyRun $readOnly = null;
 
     /**
-     * @param callable(array<string, mixed> $arguments, int $tenantId, ?McpToolContext $context): ?array<string, mixed> $preview
+     * @param callable(array<string, mixed> $arguments, int $tenantId, ?McpToolContext $context): ?array<array-key, mixed> $preview
      */
     public function register(string $tool, callable $preview): void
     {
@@ -67,46 +73,94 @@ final class ProposalDiffRegistry implements HostWiredService
      */
     public function diffFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context = null): ?array
     {
+        return $this->preview($tool, $arguments, $tenantId, $context)['diff'];
+    }
+
+    /**
+     * The same, saying apart "nothing to show" and "it could not be shown": the
+     * preview threw, ran out of time, or answered something that is no preview.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array{diff: array<array-key, mixed>|null, failed: bool}
+     */
+    public function preview(string $tool, array $arguments, int $tenantId, ?McpToolContext $context = null): array
+    {
         $preview = $this->previews[$tool] ?? null;
         if ($preview !== null) {
             try {
                 $diff = $preview($arguments, $tenantId, $context);
             } catch (\Throwable $e) {
                 error_log("[mcp] proposal preview for {$tool} failed (tenant {$tenantId}): " . $e->getMessage());
-                return null;
+                return self::FAILED;
             }
-            return is_array($diff) ? $diff : null;
+            return ['diff' => is_array($diff) ? $diff : null, 'failed' => false];
         }
 
-        return $this->pluginDiff($tool, $arguments, $tenantId, $context);
+        return $this->pluginPreview($tool, $arguments, $tenantId, $context);
+    }
+
+    /**
+     * The version of what a call acts on, as its plugin's `version` gives it
+     * (SDK 1.249), or null when the tool names none for it. Run read-only.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws \RuntimeException when the tool names versions and this one can't be read
+     */
+    public function versionFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): ?string
+    {
+        $declared = $this->authored?->get($tool);
+        $version  = $declared['version'] ?? null;
+        if ($declared === null || !is_callable($version)) {
+            return null;
+        }
+        if ($this->readOnly === null || $context === null || $context->tenantId !== $tenantId) {
+            throw new \RuntimeException('no read-only run for a version');
+        }
+        try {
+            $value = ($this->readOnly)(static fn (): mixed => $version($arguments, $context));
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure("[mcp] plugin '{$declared['plugin']}' version for {$tool} (tenant {$tenantId})", $e);
+            throw new \RuntimeException('the version could not be read');
+        }
+        if ($value !== null && !is_string($value) && !is_int($value)) {
+            throw new \RuntimeException('the version is not text or a whole number');
+        }
+
+        // Hashed, so any length fits and a stored version says nothing by itself.
+        return $value === null ? null : hash('sha256', (string) $value);
     }
 
     /**
      * @param array<string, mixed> $arguments
-     * @return list<array{label: string, before?: string, after: string}>|null
+     * @return array{diff: list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null, failed: bool}
      */
-    private function pluginDiff(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): ?array
+    private function pluginPreview(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): array
     {
         $declared = $this->authored?->get($tool);
         $preview  = $declared['preview'] ?? null;
-        if ($declared === null || !is_callable($preview) || $this->readOnly === null || $context === null || $context->tenantId !== $tenantId) {
-            return null;
+        if ($declared === null || !is_callable($preview) || $this->readOnly === null) {
+            return ['diff' => null, 'failed' => false];
+        }
+        if ($context === null || $context->tenantId !== $tenantId) {
+            return self::FAILED;
         }
         try {
             $diff = ($this->readOnly)(static fn (): mixed => $preview($arguments, $context));
         } catch (\Throwable $e) {
             error_log("[mcp] plugin '{$declared['plugin']}' preview for {$tool} failed (tenant {$tenantId}): " . $e->getMessage());
-            return null;
+            return self::FAILED;
         }
+        $rows = self::rows($diff);
 
-        return self::rows($diff);
+        // Rows that can't be read are no preview either; none at all is an answer.
+        return ['diff' => $rows, 'failed' => $rows === null && $diff !== null && $diff !== []];
     }
 
     /**
      * Only what the approvals card shows: a list of rows with a `label`, an
      * optional `before` and an `after`, each as short text.
      *
-     * @return list<array{label: string, before?: string, after: string}>|null
+     * @return list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null
      */
     public static function rows(mixed $diff): ?array
     {
@@ -123,6 +177,10 @@ final class ProposalDiffRegistry implements HostWiredService
                 $kept['before'] = self::text($row['before']);
             }
             $kept['after'] = self::text($row['after']);
+            // SDK 1.249: anything but a plain false keeps it from the agent.
+            if (ProposalList::isForPeopleOnly($row)) {
+                $kept['peopleOnly'] = true;
+            }
             $rows[] = $kept;
         }
 

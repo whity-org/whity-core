@@ -116,9 +116,10 @@ export default function NewWorkspacePage() {
   const [submitting, setSubmitting] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [limitReached, setLimitReached] = useState(false);
+  // What the refusal said, while the state is read again.
+  const [limitReached, setLimitReached] = useState<{ counted: number; limit: number } | null>(null);
 
-  const blocked = limitReached || state?.reason === 'limit_reached';
+  const blocked = limitReached !== null || state?.reason === 'limit_reached';
   const disabled = state?.reason === 'disabled';
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -147,7 +148,7 @@ export default function NewWorkspacePage() {
       const { data, error, response } = await api.POST('/api/v1/workspaces', { body: request });
       const body = ((data ?? error ?? {}) as unknown) as {
         data?: { tenant_id?: number };
-        details?: { code?: string };
+        details?: { code?: string; counted?: number; limit?: number };
       };
 
       if (response.status === 201 && typeof body.data?.tenant_id === 'number') {
@@ -174,7 +175,7 @@ export default function NewWorkspacePage() {
         return;
       }
       if (response.status === 409) {
-        setLimitReached(true);
+        setLimitReached({ counted: body.details?.counted ?? 0, limit: body.details?.limit ?? 0 });
         invalidateWorkspaceCreateState();
         return;
       }
@@ -208,11 +209,14 @@ export default function NewWorkspacePage() {
         <Alert>
           <AlertDescription>
             {disabled
-              ? t('workspaceNew.disabled', 'This Whity doesn’t let people make their own workspaces. Ask its administrator.')
+              ? t('workspaceNew.disabled', 'This {product} doesn’t let people make their own workspaces. Ask its administrator.')
               : t(
                   'workspaceNew.limit',
-                  'You already own {limit} workspaces, the most this {product} allows. Hand one over to someone else to make room.',
-                  { limit: state?.limit ?? 0 }
+                  'Free or trial workspaces you own: {counted}. This {product} allows {limit}. Paid workspaces don’t count. To make room, pay for one or hand one over to someone else.',
+                  {
+                    counted: limitReached?.counted ?? state?.counted ?? 0,
+                    limit: limitReached?.limit ?? state?.limit ?? 0,
+                  }
                 )}
           </AlertDescription>
         </Alert>

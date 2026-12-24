@@ -27,6 +27,8 @@ class CliRunner
         // Section 33 §5: the usage ledger's stored bytes and snapshots.
         'usage:storage-rebuild' => 'Whity\Cli\Commands\UsageCommand',
         'usage:snapshot' => 'Whity\Cli\Commands\UsageCommand',
+        // WHIT-1368: workspaces whose owners deleted them, and those a restored backup brought back.
+        'workspace:purge' => 'Whity\Cli\Commands\WorkspacePurgeCommand',
         // WHIT-1339: the audit trail's hash chain.
         'audit:seal' => 'Whity\Cli\Commands\AuditCommand',
         'audit:verify' => 'Whity\Cli\Commands\AuditCommand',
@@ -58,6 +60,8 @@ class CliRunner
         'health:watch' => 'Whity\Cli\Commands\HealthWatchCommand',
         // WHIT-1001: can this deployment print documents, and if not, the fix.
         'render:check' => 'Whity\Cli\Commands\RenderCheckCommand',
+        // WHIT-1760: what to change on this installation, with each fix.
+        'doctor' => 'Whity\Cli\Commands\DoctorCommand',
         'payments:secret' => 'Whity\Cli\Commands\PaymentsCommand',
         'billing:catalogue:apply' => 'Whity\Cli\Commands\BillingCatalogueCommand',
         'i18n:extract' => 'Whity\Cli\Commands\I18nCommand',
@@ -281,6 +285,7 @@ class CliRunner
         echo "  schedule:run Run the cron-tick scheduler (exactly-once per minute across workers)\n";
         echo "  scale:seed Bulk-insert a parameterized, deterministic large-scale multi-tenant dataset\n";
         echo "  health:watch Sample service health for the public /status page (runs outside the app)\n";
+        echo "  doctor     What to change on this installation, with each fix (run it in the app container)\n";
         echo "  billing:catalogue:apply Add plans, prices and limits from a JSON file (never overwrites)\n";
         echo "  i18n:extract Rebuild the English translation catalogue from the t() calls in the source\n";
         echo "  i18n:sync    Seed catalogue keys missing from the translations table (never overwrites)\n";

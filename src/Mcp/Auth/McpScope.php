@@ -87,6 +87,9 @@ final class McpScope
     /** Suffix of a toolset entry that reaches only the toolset's read-only tools. */
     public const READ_LEVEL = ':read';
 
+    /** A toolset entry that names nothing, so a token holding only this one reaches no toolset. */
+    public const NO_TOOLSET = self::TOOLSET_PREFIX . '(none)';
+
     /** @var list<string> */
     private readonly array $scope;
 
@@ -191,6 +194,92 @@ final class McpScope
             }
         }
         return $out;
+    }
+
+    /**
+     * Whether the token reaches anything of a plugin, by its root toolset: the
+     * root itself or any area under it. For a plugin's prompts, which belong
+     * to the whole plugin and return fixed text, never data (WHIT-1730).
+     */
+    public function reachesInto(?string $root): bool
+    {
+        if ($this->allowsToolset($root, true)) {
+            return true;
+        }
+        if ($root === null || $root === '') {
+            return false;
+        }
+        foreach ($this->toolsetEntries() as $entry) {
+            if (ToolSurface::isWithin(self::toolsetIdOf($entry), $root)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The toolset entries two scopes both allow (WHIT-1730): what a workspace
+     * agent may reach through a token that names areas of its own. A side that
+     * names none sets no limit; two that share nothing give
+     * {@see self::NO_TOOLSET}, never an empty list, which would mean everything.
+     *
+     * @param list<string> $a
+     * @param list<string> $b
+     * @return list<string> entries with their `toolset:` prefix
+     */
+    public static function narrowerToolsets(array $a, array $b): array
+    {
+        $ours   = (new self($a))->toolsetEntries();
+        $theirs = (new self($b))->toolsetEntries();
+        if ($ours === [] || $theirs === []) {
+            $only = $ours === [] ? $theirs : $ours;
+            return array_map(static fn (string $entry): string => self::TOOLSET_PREFIX . $entry, $only);
+        }
+
+        $shared = [];
+        foreach ($ours as $x) {
+            foreach ($theirs as $y) {
+                $both = self::sharedEntry($x, $y);
+                if ($both !== null) {
+                    $shared[] = self::TOOLSET_PREFIX . $both;
+                }
+            }
+        }
+        return $shared === [] ? [self::NO_TOOLSET] : array_values(array_unique($shared));
+    }
+
+    /** What two toolset entries both reach: the inner of the two, read-only when either is. Null when they are apart. */
+    private static function sharedEntry(string $x, string $y): ?string
+    {
+        $read = str_ends_with($x, self::READ_LEVEL) || str_ends_with($y, self::READ_LEVEL) ? self::READ_LEVEL : '';
+        $x    = self::withoutLevel($x);
+        $y    = self::withoutLevel($y);
+
+        return match (true) {
+            $x === $y || self::covers($y, $x) => $x . $read,
+            self::covers($x, $y)              => $y . $read,
+            default                           => null,
+        };
+    }
+
+    /** Whether $outer (no level) reaches everything $inner (no level) does. */
+    private static function covers(string $outer, string $inner): bool
+    {
+        return $outer === $inner
+            || (str_ends_with($outer, '.*') && ToolSurface::isWithin(self::toolsetIdOf($inner), self::toolsetIdOf($outer)));
+    }
+
+    private static function withoutLevel(string $entry): string
+    {
+        return str_ends_with($entry, self::READ_LEVEL) ? substr($entry, 0, -strlen(self::READ_LEVEL)) : $entry;
+    }
+
+    /** The toolset an entry names, without its level or wildcard. */
+    private static function toolsetIdOf(string $entry): string
+    {
+        $entry = self::withoutLevel($entry);
+
+        return str_ends_with($entry, '.*') ? substr($entry, 0, -2) : $entry;
     }
 
     /**

@@ -43,7 +43,11 @@ final class AppBrandingFields
         $mainLanguage = $this->branding->mainLanguage($tenantId);
 
         $tenant = $tenantId === 0 ? null : $this->tenant($tenantId);
-        if ($tenant === null || $this->branding->hasOwnSiteName($tenantId)) {
+        if ($tenant === null && $effective->skinNames() !== null) {
+            // The product's name from its skin, which has one for each language.
+            $names = $effective->skinNames();
+            $language = 'en';
+        } elseif ($tenant === null || $this->branding->hasOwnSiteName($tenantId)) {
             $names = [$mainLanguage => $effective->siteName];
             $language = $mainLanguage;
         } else {

@@ -103,7 +103,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             $audit,
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation')
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
         );
         $this->acceptHandler = new InvitationAcceptHandler(
             $this->service,
@@ -232,7 +232,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             new AuditLogger($this->pdo, new NullLogger()),
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation')
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
         );
     }
 
@@ -284,6 +284,27 @@ final class InvitationsApiRealEngineTest extends TestCase
             $this->stripToken($this->mailer->sent[1]['body']),
             'A forwarded invitation must not disclose whether its recipient already had an account.'
         );
+    }
+
+    /** WHIT-1786: the person's own language when they chose one here, else the workspace's, with its name in that language. */
+    public function testTheMailIsInTheReadersLanguage(): void
+    {
+        $this->pdo->exec("UPDATE tenants SET name = 'Learnco', name_language = 'en' WHERE id = " . self::TENANT_A);
+        (new \Whity\Core\i18n\LocalizedTexts($this->pdo))->replace(self::TENANT_A, 'tenant', self::TENANT_A, ['ar' => 'ليرنكو']);
+
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = (SELECT profile_id FROM profile_emails WHERE email = 'bob@elsewhere.example')");
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'ghost@example.test']);
+        $this->settings->setTenant(self::TENANT_A, \Whity\Core\Settings\SettingsRegistry::LOCALE, 'ar');
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'other@example.test']);
+
+        self::assertSame(
+            ['You have been invited to Learnco', 'دعوة إلى ليرنكو', 'You have been invited to Learnco', 'دعوة إلى ليرنكو'],
+            array_column($this->mailer->sent, 'subject'),
+        );
+        self::assertStringContainsString('&lang=ar', $this->mailer->sent[1]['body']);
+        self::assertStringContainsString('&lang=en', $this->mailer->sent[2]['body']);
     }
 
     public function testInvitingAnActiveMemberIs409(): void
@@ -428,6 +449,37 @@ final class InvitationsApiRealEngineTest extends TestCase
         );
     }
 
+    /** WHIT-1840: what the server words for them (a card on their Home) is then in Arabic from the first visit. */
+    public function testANewAccountStartsInTheLanguageOfTheInvitation(): void
+    {
+        $this->pdo->exec("DELETE FROM languages WHERE code IN ('ar', 'fr')");
+        $this->pdo->exec("INSERT INTO languages (code, name, direction, enabled) VALUES ('ar', 'العربية', 'rtl', true), ('fr', 'Français', 'ltr', false)");
+        $languageOf = function (string $email): mixed {
+            $stmt = $this->pdo->prepare('SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id WHERE e.email = ?');
+            $stmt->execute([$email]);
+
+            return $stmt->fetchColumn();
+        };
+        $join = function (string $email, mixed $language): void {
+            $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $email]);
+            $res = $this->accept($this->tokenFromMail(count($this->mailer->sent) - 1), 'a-long-enough-password', $language);
+            self::assertSame(200, $res->getStatusCode(), $res->getBody());
+        };
+
+        $join('arabic@example.test', 'ar');
+        self::assertSame('ar', $languageOf('arabic@example.test'));
+
+        // Not on offer, unknown, not a word, or not said: they follow the default.
+        foreach (['off@example.test' => 'fr', 'unknown@example.test' => 'xx', 'odd@example.test' => ['ar'], 'none@example.test' => null] as $email => $language) {
+            $join($email, $language);
+            self::assertNull($languageOf($email), $email);
+        }
+
+        // Somebody who had an account keeps what they had, a default included.
+        $join('bob@elsewhere.example', 'ar');
+        self::assertNull($languageOf('bob@elsewhere.example'));
+    }
+
     public function testANewAddressAcceptingWithNoPasswordIs422AndTheLinkStillWorks(): void
     {
         $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']);
@@ -458,7 +510,7 @@ final class InvitationsApiRealEngineTest extends TestCase
         );
     }
 
-    public function testEveryWayAnInvitationTokenCanFailGivesTheSameAnswer(): void
+    public function testALinkThatDoesNotWorkSaysWhy(): void
     {
         $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'used@example.test']);
         $used = $this->tokenFromMail(0);
@@ -475,14 +527,14 @@ final class InvitationsApiRealEngineTest extends TestCase
 
         $unknown = bin2hex(random_bytes(32));
 
-        $bodies = [];
-        foreach ([$used, $revoked, $expired, $unknown] as $token) {
-            $res = $this->accept($token, 'a-long-enough-password');
-            self::assertSame(400, $res->getStatusCode());
-            $bodies[] = $res->getBody();
+        // Only somebody holding a real token learns more than "unknown" (WHIT-1749).
+        $links = ['invitation_used' => $used, 'invitation_withdrawn' => $revoked, 'invitation_expired' => $expired, 'invitation_unknown' => $unknown];
+        foreach ($links as $code => $token) {
+            $accept = $this->accept($token, 'a-long-enough-password');
+            self::assertSame([400, $code], [$accept->getStatusCode(), $this->decode($accept)['details']['code'] ?? null]);
+            $preview = $this->preview($token);
+            self::assertSame([404, $code], [$preview->getStatusCode(), $this->decode($preview)['details']['code'] ?? null]);
         }
-
-        self::assertCount(1, array_unique($bodies), 'Used, revoked, expired and unknown must be indistinguishable.');
     }
 
     public function testAcceptingIsRateLimitedPerIp(): void
@@ -585,12 +637,15 @@ final class InvitationsApiRealEngineTest extends TestCase
         return $this->acceptHandler->preview($request);
     }
 
-    private function accept(string $token, ?string $password): Response
+    private function accept(string $token, ?string $password, mixed $language = null): Response
     {
         TenantContext::reset();
         $body = ['token' => $token];
         if ($password !== null) {
             $body['password'] = $password;
+        }
+        if ($language !== null) {
+            $body['language'] = $language;
         }
         $request = new Request(
             'POST',

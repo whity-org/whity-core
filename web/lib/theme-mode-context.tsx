@@ -135,6 +135,16 @@ export function ThemeModeProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Light or dark as shown now; light where no provider is mounted (a plugin screen in a test). */
+export function useResolvedMode(): 'light' | 'dark' {
+  return useContext(ThemeModeContext)?.resolved === 'dark' ? 'dark' : 'light';
+}
+
+/** {@link useThemeMode}, or null outside the provider. */
+export function useOptionalThemeMode(): ThemeModeContextValue | null {
+  return useContext(ThemeModeContext) ?? null;
+}
+
 export function useThemeMode(): ThemeModeContextValue {
   const ctx = useContext(ThemeModeContext);
   if (!ctx) {

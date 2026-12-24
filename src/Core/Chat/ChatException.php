@@ -15,19 +15,29 @@ namespace Whity\Core\Chat;
  */
 final class ChatException extends \RuntimeException
 {
-    public function __construct(string $plain, private readonly int $status = 422)
+    /**
+     * @param string|null               $reason why, for a page that says it in the reader's own words
+     * @param array<string, int|string> $values what those words need, such as `max`
+     */
+    public function __construct(string $plain, private readonly int $status = 422, private readonly ?string $reason = null, private readonly array $values = [])
     {
         parent::__construct($plain);
     }
 
     public static function notFound(): self
     {
-        return new self('Chat not found', 404);
+        return new self('Chat not found', 404, 'chat_gone');
     }
 
     public function plain(): string
     {
         return $this->getMessage();
+    }
+
+    /** @return array<string, int|string> `code` and what its words need, for the answer's details; [] without a reason */
+    public function details(): array
+    {
+        return $this->reason === null ? [] : ['code' => $this->reason] + $this->values;
     }
 
     public function status(): int

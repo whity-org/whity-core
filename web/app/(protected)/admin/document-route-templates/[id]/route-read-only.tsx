@@ -20,7 +20,7 @@ import {
   type RouteFlowGraph,
   type RouteFlowStep,
 } from '@whity/ui/route-flow/model';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { useTranslation } from '@whity/features/i18n';
 import type { RoutingRule } from '@/components/documents/routing-wire';
 
@@ -41,6 +41,7 @@ const ROLE_KINDS = new Set(['role', 'role_below_actor']);
 
 export function RouteReadOnly({ name, graph, rules, roles, groups }: RouteReadOnlyProps) {
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const ordered = stepsInOrder(graph.steps);
   const { transitions } = resolveTransitions(graph);
   const numberOf = new Map(ordered.map((step, index) => [step.position, index + 1]));

@@ -41,10 +41,11 @@ export function providerName(provider: SsoProvider, language: string | null): st
 /** Begin the hosted OIDC flow. A full-page navigation (NOT a client route):
  * the backend 302s to the provider and, on return, back to /dashboard or
  * /login?sso_error=… — so this must be a real document navigation. */
-function startUrl(providerKey: string, invite?: string, form?: string, choose?: boolean): string {
+function startUrl(providerKey: string, invite?: string, form?: string, choose?: boolean, language?: string | null): string {
   const base = `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start`;
-  // WHIT-1168: an invitation accepted by signing in rides along to the callback.
-  if (invite) return `${base}?invite=${encodeURIComponent(invite)}`;
+  // WHIT-1168: an invitation accepted by signing in rides along to the callback,
+  // with the language it was read in, which a new account starts with.
+  if (invite) return `${base}?invite=${encodeURIComponent(invite)}${language ? `&lang=${encodeURIComponent(language)}` : ''}`;
   // #2355: signing in from a form's public link joins the form's workspace
   // under its sign-up rules and comes back to the form.
   // WHIT-1546: `choose` has the provider ask which account, after the form refused one.
@@ -201,7 +202,7 @@ export function SsoLoginButtons({
           className="w-full gap-2"
           data-testid={`sso-start-${provider.provider_key}`}
         >
-          <a href={startUrl(provider.provider_key, invite, form, choose)}>
+          <a href={startUrl(provider.provider_key, invite, form, choose, language)}>
             <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
             {t('sso.signInWith', 'Continue with {provider}', {
               provider: providerName(provider, language),

@@ -82,7 +82,33 @@ export interface LanguageProviderProps {
    * product's own name. Defaults to Whity.
    */
   productName?: string
+  /** The same name by language, for a product that writes it in more than one script. */
+  productNames?: Readonly<Record<string, string | undefined>>
+  /**
+   * The brand's own words, by `domain:key` and language (a skin's vocabulary,
+   * WHIT-1722). They win over the catalogue, in the languages they cover.
+   */
+  words?: Readonly<Record<string, { en: string; ar?: string }>>
+  /**
+   * On a first visit, with no language chosen or remembered, start in the first
+   * of the browser's languages this installation offers (WHIT-1779). Off by
+   * default: only pages for the public ask for it.
+   */
+  startInBrowserLanguage?: boolean
 }
+
+/** The first of the browser's languages on offer: "ar-JO" finds "ar". */
+function browserLanguage(languages: readonly Language[]): string | null {
+  if (typeof navigator === 'undefined') return null
+  for (const wanted of navigator.languages ?? [navigator.language]) {
+    const code = String(wanted ?? '').toLowerCase()
+    const found = languages.find((l) => l.code.toLowerCase() === code) ?? languages.find((l) => l.code.toLowerCase() === code.split('-')[0])
+    if (found) return found.code
+  }
+  return null
+}
+
+const NO_WORDS = {}
 
 /** The direction assumed before any language has resolved. */
 const FALLBACK_DIRECTION: Direction = 'ltr'
@@ -91,7 +117,10 @@ export function LanguageProvider({
   children,
   defaultLanguage = 'en',
   identityKey = null,
-  productName = DEFAULT_PRODUCT_NAME,
+  productName: givenName = DEFAULT_PRODUCT_NAME,
+  productNames,
+  words = NO_WORDS,
+  startInBrowserLanguage = false,
 }: LanguageProviderProps) {
   const [currentLanguage, setCurrentLanguage] = useState<string | null>(null)
   const [availableLanguages, setAvailableLanguages] = useState<Language[]>([])
@@ -116,6 +145,12 @@ export function LanguageProvider({
     languageRef.current = code
     setCurrentLanguage(code)
   }, [])
+
+  // Read once the catalogue has arrived; moving between pages must not resolve again.
+  const firstVisitRef = useRef(startInBrowserLanguage)
+  useEffect(() => {
+    firstVisitRef.current = startInBrowserLanguage
+  }, [startInBrowserLanguage])
 
   // Resolve the language on mount, and again whenever the signed-in identity
   // changes (sign-in, sign-out, account switch) — see `identityKey`.
@@ -145,9 +180,10 @@ export function LanguageProvider({
 
         // Resolution order: the signed-in user's PROFILE preference, then the
         // code remembered locally for a signed-out visitor (so the public
-        // screens are not stuck in English), then the app default.
+        // screens are not stuck in English), then the browser's own where the
+        // page asks for it, then the app default.
         const settings = await fetchLanguageSettings()
-        let languageCode = settings?.language_code || getRememberedLanguage() || defaultLanguage
+        let languageCode = settings?.language_code || getRememberedLanguage() || (firstVisitRef.current ? browserLanguage(languages) : null) || defaultLanguage
 
         // Validate that the language is in the available list — a code that has
         // since been disabled or deleted must not resurrect itself from storage.
@@ -330,6 +366,10 @@ export function LanguageProvider({
   // Helper to get a translation
   const getTranslation = useCallback(
     (domain: string, key: string, fallback?: string): string => {
+      const own = (words[`${domain}:${key}`] as Record<string, string | undefined> | undefined)?.[currentLanguage ?? 'en']
+      if (own) {
+        return own
+      }
       if (!currentLanguage) {
         return fallback || key
       }
@@ -341,7 +381,7 @@ export function LanguageProvider({
 
       return domainTranslations[key] || fallback || key
     },
-    [currentLanguage, translations]
+    [currentLanguage, translations, words]
   )
 
   // Direction comes off the RECORD, not off the code. An unknown or
@@ -355,6 +395,8 @@ export function LanguageProvider({
     i18nEnabled === true
       ? availableLanguages.find((l) => l.code === currentLanguage)?.direction ?? FALLBACK_DIRECTION
       : FALLBACK_DIRECTION
+
+  const productName = productNames?.[currentLanguage ?? 'en'] || givenName
 
   const value = useMemo<LanguageContextValue>(
     () => ({

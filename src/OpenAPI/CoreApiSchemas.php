@@ -192,11 +192,14 @@ final class CoreApiSchemas
             CatalogueApiSchemas::routes(),
             PlatformApiSchemas::routes(),
             CustomerAccountApiSchemas::routes(),
+            LooksApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
+            SplashesApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             RemoteApiSchemas::routes(),
+            self::privateChatSafetyRoutes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -959,7 +962,7 @@ final class CoreApiSchemas
                     400 => self::errorResponse('Validation failed, or tenant_id and global both sent'),
                     403 => self::errorResponse('Only the system tenant may name a target tenant or create a global role'),
                     404 => self::errorResponse('The named target tenant does not exist'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -978,7 +981,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Update confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -1031,6 +1034,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The grants added and the resulting set', 'RolePermissionsGrantResponse'),
                     400 => self::errorResponse('permissions missing or not an array'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/roles/{id:\d+}/permissions', CorePermissions::ROLES_MANAGE, [
@@ -1106,13 +1110,31 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/tenants/{id:\d+}', CorePermissions::TENANTS_DELETE, [
-                'summary' => 'Delete a tenant (the system tenant is protected)',
+                'summary' => 'Delete a tenant, from the System workspace and after "confirm it is you" (the system tenant is protected). It closes for 14 days first; asked again while it is closing, it is deleted now.',
                 'tags' => ['tenants'],
+                // A person confirms it is them, so never an agent or a connected app.
+                'mcp' => ['expose' => false],
+                'request' => 'GatedApprovalRequest',
                 'responses' => [
                     200 => self::jsonResponse('Deletion confirmation', 'MutationResponse'),
                     400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this, or the identity check failed'),
+                    404 => self::errorResponse('Tenant not found'),
+                    409 => self::errorResponse('Tenant still has users, or something has to end first (`deletion_blocked`)'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tenants/{id:\d+}/deletion/identity-check', CorePermissions::TENANTS_DELETE, [
+                'summary' => 'Start "confirm it is you" before deleting a tenant, or before ending the 14 days of one that is closing',
+                'tags' => ['tenants'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this'),
                     404 => self::errorResponse('Tenant not found'),
                     409 => self::errorResponse('Tenant still has users'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -1645,6 +1667,16 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Form not found'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/unfinished', 'forms:read', [
+                'summary' => 'How many started a form and have not sent it',
+                'description' => 'Numbers only: how many people have answers saved and nothing sent, at which step '
+                    . 'they stopped, and how many of them can still be reminded (`can_remind`). No names and no answers.',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The numbers', 'FormUnfinishedResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/forms/{id:\d+}/responses/export', 'forms:read', [
                 'summary' => 'Download a form\'s responses as a CSV file',
                 'description' => 'At most 20,000 rows, and `X-Whity-Rows-Truncated` says if it stopped there. '
@@ -2139,6 +2171,41 @@ final class CoreApiSchemas
                         404 => self::errorResponse('No publicly-open form is served at this address'),
                         429 => self::errorResponse('Too many attempts from this address'),
                         503 => self::errorResponse('Temporarily unavailable'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/public/browser-errors',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report an error in the browser (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'Sent by the web app itself, for the operator\'s error list: the kind of error, the places in the '
+                        . 'app\'s own scripts and the page as a pattern. Never the error\'s message or the address.',
+                    'tags' => ['errors'],
+                    'request' => 'BrowserErrorReport',
+                    'responses' => [
+                        204 => ['description' => 'Received'],
+                        422 => self::errorResponse('Not an error report'),
+                        429 => self::errorResponse('Too many reports'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/public/form-reminders/{token:[a-f0-9]{64}}/stop',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Stop reminders about one form, from the link in the email (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'The token names one person and one form, and stopping those reminders is all it does. '
+                        . '`language` is the one they read, or null.',
+                    'tags' => ['forms'],
+                    'responses' => [
+                        200 => self::jsonResponse('Stopped', 'FormReminderStoppedResponse'),
+                        404 => self::errorResponse('The link is not valid'),
+                        429 => self::errorResponse('Too many attempts from this address'),
                     ],
                 ],
             ],
@@ -3217,7 +3284,8 @@ final class CoreApiSchemas
             self::permissionRoute('GET', '/api/audit-logs', 'audit:read', [
                 'summary' => 'List the tenant\'s audit entries (newest first, paginated)',
                 'description' => 'Besides the audit log, the list reads what agents did with their tools (`agent.action.ran`) and the decisions people made on routes '
-                    . '(`route.approved`, `route.rejected`, `route.signed`, `route.declined`, `route.sent_back`). A target filter, or `source=audit`, reads the audit log alone. The CSV export is the audit log.',
+                    . '(`route.approved`, `route.rejected`, `route.signed`, `route.declined`, `route.sent_back`). A target filter, or `source=audit`, reads the audit log alone. The CSV export is the audit log. '
+                    . 'A connected AI app reads what was done, when and by whom: `metadata` then has at most the operation, how it ended and the channel, and `ipAddress` is null.',
                 'tags' => ['audit-logs'],
                 'parameters' => [
                     self::queryParam('source', 'string', '`audit` for the audit log alone; otherwise everything'),
@@ -3492,6 +3560,7 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'List the caller\'s own audit entries (newest first, paginated)',
+                    'description' => 'A connected AI app reads what was done and when: `metadata` then has at most the operation, how it ended and the channel, and `ipAddress` is null.',
                     'tags' => ['me'],
                     'parameters' => [
                         self::queryParam('action', 'string', 'Exact action match (e.g. users:create)'),
@@ -3892,6 +3961,14 @@ final class CoreApiSchemas
                     ),
                 ] + self::authErrors(),
             ]),
+            // WHIT-1760: what the operator should change, the list `whity-cli doctor` prints.
+            self::permissionRoute('GET', '/api/platform/checks', 'settings:manage', [
+                'summary' => 'What to change on this installation, each with its fix; empty when nothing is wrong (system tenant only)',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('What to change', 'PlatformChecksResponse'),
+                ] + self::authErrors(),
+            ]),
             // WHIT-587: the update pre-flight. Read-only; nothing is applied.
             self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
                 'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
@@ -4092,6 +4169,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Approved', 'PluginCoreGrantChangeResponse'),
                     403 => self::errorResponse('Not the platform operator, or a permission the operator does not hold'),
                     404 => self::errorResponse('Plugin not loaded'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('The plugin does not ask for this, or the role does not exist there'),
                 ],
             ]),
@@ -5150,6 +5228,12 @@ final class CoreApiSchemas
             // Shipped to every workspace: the same fact as `global`, under the name
             // the screens use.
             'builtIn' => self::bool(),
+            // WHIT-1735: people who hold only private roles are left out of lists for connected AI apps.
+            'private' => self::bool(),
+            // A plugin keeps it private; it can't be turned off here.
+            'privateLocked' => self::bool(),
+            // One role only: false while it, or a role it builds on, opens visit records (WHIT-1778).
+            'mayBePrivate' => self::bool(),
             // True when the current tenant may update/delete this role. A global
             // NULL-tenant base role is visible but not manageable by a regular
             // tenant (only the SYSTEM tenant may manage it); the admin UI gates
@@ -5175,6 +5259,7 @@ final class CoreApiSchemas
             'slug' => self::str(true),
             'userCount' => self::int(),
             'createdAt' => self::str(true),
+            'closesAt' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes. Null otherwise.'],
             'plan' => ['type' => 'object', 'nullable' => true, 'properties' => [
                 'key' => self::str(),
                 'name' => self::str(),
@@ -5183,7 +5268,7 @@ final class CoreApiSchemas
                 'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'overdue', 'suspended']],
                 'daysLeft' => self::int(true),
             ], ['state', 'daysLeft']),
-        ], ['id', 'name', 'nameLanguage', 'names', 'slug', 'userCount', 'createdAt', 'plan', 'status']);
+        ], ['id', 'name', 'nameLanguage', 'names', 'slug', 'userCount', 'createdAt', 'closesAt', 'plan', 'status']);
 
         // #822: a unit's KIND travels with it as both the per-tenant id and the
         // stable key a consumer's rule is written against. All three are nullable
@@ -5328,6 +5413,14 @@ final class CoreApiSchemas
             // True when the person owns this workspace (WHIT-1169).
             'is_owner' => self::bool(),
         ], ['tenant_id', 'tenant_name', 'role']);
+
+        // GET /api/me only (WHIT-1801): what the workspace switcher shows beside the name.
+        $myMembershipEntry = $membershipEntry;
+        $myMembershipEntry['properties'] += [
+            'logo_url' => self::str(true),
+            'logo_dark_url' => self::str(true),
+            'last_used_at' => self::str(true) + ['description' => 'When you last used this workspace, on any device; null when never.'],
+        ];
 
         // Token mode (`X-Auth-Mode: token`, WC-ddcd16ad): every endpoint that
         // issues a session returns the pair in the body instead of setting
@@ -5781,7 +5874,7 @@ final class CoreApiSchemas
                 'user' => $sessionUser,
                 'memberships' => [
                     'type' => 'array',
-                    'items' => $membershipEntry,
+                    'items' => $myMembershipEntry,
                 ],
             ], ['user', 'memberships']),
 
@@ -6054,6 +6147,7 @@ final class CoreApiSchemas
                 'id' => self::int(),
                 'tenant_id' => self::int(),
                 'workspace_name' => self::str(),
+                'workspace_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'In My workspaces: the name in the other languages it has.'],
                 'kind' => ['type' => 'string', 'enum' => ['transfer', 'co_owner']],
                 'from' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
                 'to' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
@@ -6064,6 +6158,153 @@ final class CoreApiSchemas
             ], ['id', 'tenant_id', 'workspace_name', 'kind', 'from', 'to', 'leave_after', 'status', 'expires_at', 'created_at']),
             'OwnershipOfferResponse' => self::dataEnvelope(SchemaBuilder::ref('OwnershipOffer')),
             'OwnershipOfferListResponse' => self::listEnvelope('OwnershipOffer'),
+            // My workspaces (WHIT-1365).
+            'MyWorkspace' => self::object([
+                'id' => self::int(),
+                'name' => self::str() + ['description' => 'The original name.'],
+                'name_language' => self::str(),
+                'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name in every language it has.'],
+                'handle' => self::str(true),
+                'handle_generated' => self::bool() + ['description' => 'Whity made the handle (`ws-…`); nobody has chosen one yet.'],
+                'logo_url' => self::str(true),
+                'logo_dark_url' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
+                'role' => self::str(),
+                'roles' => ['type' => 'array', 'items' => self::str()],
+                'is_owner' => self::bool(),
+                'owners' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
+                'plan' => ['type' => 'object', 'nullable' => true, 'description' => 'Null when nothing is billed here, and for a customer or a private person.', 'properties' => [
+                    'name' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'read_only']],
+                    'trial_ends_at' => self::str(true),
+                ], 'required' => ['name', 'state', 'trial_ends_at']],
+                'staff_count' => self::int(true) + ['description' => 'Null for a customer or a private person.'],
+                'can_invite' => self::bool(),
+                'closes_at' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise.'],
+                'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
+                'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
+            ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite', 'closes_at']),
+            'MyWorkspaceResponse' => self::dataEnvelope(SchemaBuilder::ref('MyWorkspace')),
+            'WaitingInvitation' => self::object([
+                'id' => self::int(),
+                'tenant_id' => self::int(),
+                'workspace_name' => self::str(),
+                'workspace_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'In My workspaces: the name in the other languages it has.'],
+                'email' => self::str() + ['description' => 'The confirmed address of yours it was sent to.'],
+                'role_name' => self::str(true),
+                'inviter_name' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
+                'expires_at' => self::str(),
+                'created_at' => self::str(),
+            ], ['id', 'tenant_id', 'workspace_name', 'email', 'role_name', 'inviter_name', 'kind', 'expires_at', 'created_at']),
+            'MyWorkspacesResponse' => self::dataEnvelope(self::object([
+                'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('MyWorkspace')],
+                'offers' => ['type' => 'array', 'items' => SchemaBuilder::ref('OwnershipOffer')],
+                'invitations' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingInvitation')],
+            ], ['workspaces', 'offers', 'invitations'])),
+            'MyWorkspaceUpdateRequest' => self::object([
+                'name' => self::str(),
+                'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Every language at once; replaces them all.'],
+                'nameLanguage' => self::str() + ['description' => 'The language of the original name.'],
+                'handle' => self::str(),
+            ], []),
+            // A copy of everything in a workspace (WHIT-1367).
+            'WorkspaceExport' => self::object([
+                'id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'making', 'ready', 'failed', 'expired']],
+                'failure' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_space', 'error', 'stopped', null]],
+                'requested_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
+                'requested_at' => self::str(),
+                'finished_at' => self::str(true),
+                'expires_at' => self::str(true) + ['description' => 'The file goes then, 7 days after it was ready.'],
+                'downloaded_at' => self::str(true),
+                'byte_size' => self::int(true),
+                'record_count' => self::int(true),
+                'file_count' => self::int(true),
+                'missing_files' => self::int() + ['description' => 'Files that could not be read; the README in the copy names them.'],
+                'missing_plugins' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data is not in the copy.'],
+            ], ['id', 'status', 'failure', 'requested_by', 'requested_at', 'finished_at', 'expires_at', 'downloaded_at', 'byte_size', 'record_count', 'file_count', 'missing_files', 'missing_plugins']),
+            'WorkspaceExportStateResponse' => self::dataEnvelope(self::object([
+                'export' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceExport')], 'description' => 'The newest copy, or null.'],
+                'next_allowed_at' => self::str(true) + ['description' => 'One copy a day: when the next may be asked for, or null for now.'],
+            ], ['export', 'next_allowed_at'])),
+            // Deleting a workspace (WHIT-1368).
+            'WorkspaceDeletionState' => self::object([
+                'available' => self::bool() + ['description' => 'Whether owners may delete workspaces on this installation.'],
+                'closing' => ['type' => 'object', 'nullable' => true, 'description' => 'Null unless it is being deleted.', 'properties' => [
+                    'requested_by' => self::str(true),
+                    'requested_at' => self::str(),
+                    'purge_at' => self::str() + ['description' => 'Until then any owner can keep it.'],
+                    'is_late' => self::bool() + ['description' => 'Its time has come, and something still stands in the way. It can still be kept.'],
+                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late']],
+                'days' => self::int() + ['description' => 'How long it stays closed before it is deleted.'],
+                'type_to_confirm' => self::str() + ['description' => 'The handle, or the name when it has none.'],
+                'blocks' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionBlocks::ALL], 'description' => 'What has to end first.'],
+                'has_copy' => self::bool() + ['description' => 'A copy of it was downloaded in the last 7 days.'],
+                'counts' => self::object(array_fill_keys(['members', 'contacts', 'documents', 'conversations', 'invoices', 'bookings', 'file_bytes'], self::int()), ['members', 'contacts', 'documents', 'conversations', 'invoices', 'bookings', 'file_bytes']),
+                'bookings' => self::object([
+                    'count' => self::int(),
+                    'first' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::int(),
+                        'starts_at' => self::str(),
+                        'customer_name' => self::str(),
+                        'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Language code => text.'],
+                    ], ['id', 'starts_at', 'customer_name', 'service_name'])],
+                ], ['count', 'first']) + ['description' => 'Bookings before it is deleted; the first 20 in full.'],
+                'plugins_without_copy' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data "Download everything" does not hold.'],
+                'own_storage' => self::bool() + ['description' => 'Its files are in its own storage, where they stay.'],
+                'backup_days' => self::int(true) + ['description' => 'After how many days no backup holds it any more. Null when the operator has not said.'],
+            ], ['available', 'closing', 'days', 'backup_days', 'type_to_confirm', 'blocks', 'has_copy', 'counts', 'bookings', 'plugins_without_copy', 'own_storage']),
+            'WorkspaceDeletionStateResponse' => self::dataEnvelope(SchemaBuilder::ref('WorkspaceDeletionState')),
+            'WorkspaceDeletionRequest' => self::object([
+                'handle' => self::str() + ['description' => 'Typed by the owner: `type_to_confirm`.'],
+                'without_copy' => self::bool() + ['description' => 'The owner says they need no copy.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['handle']),
+            'WorkspaceKeptResponse' => self::dataEnvelope(self::object([
+                'renewal' => ['type' => 'string', 'enum' => ['on', 'off', 'untouched'], 'description' => '`off`: the subscription could not be renewed again, so subscribe again.'],
+            ], ['renewal'])),
+            // Permissions an administrator gives without holding them (WHIT-1778).
+            'GivenPermissionsResponse' => self::dataEnvelope(self::object([
+                'permissions' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'has' => self::bool() + ['description' => 'The role has it already.'],
+                ], ['name', 'has'])],
+                'yours' => self::bool() + ['description' => 'It is one of your own roles, so you would get the permission too.'],
+                'private' => self::bool() + ['description' => 'It, or a role that inherits from it, is for people who do not work here. It can\'t get these.'],
+            ], ['permissions', 'yours', 'private'])),
+            'GivePermissionRequest' => self::object([
+                'permission' => self::str() + ['description' => 'One of the names from the list.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['permission']),
+            // Putting people in a role that has one (WHIT-1780).
+            'GivenRolePeopleRequest' => self::object([
+                'profile_ids' => ['type' => 'array', 'items' => self::int(), 'maxItems' => 100, 'description' => 'People who work here. Not together with `email`.'],
+                'email' => self::str() + ['description' => 'Somebody to invite instead.'],
+                'code' => self::str() + ['description' => 'For exactly these people. Not sent when starting the identity check.'],
+            ], []),
+            'GivenRolePeopleResponse' => self::dataEnvelope(self::object([
+                'added' => self::int() + ['description' => 'People who are in the role now, those who were already included.'],
+                'invited' => self::str(true),
+                'delivery' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'off', 'failed', null], 'description' => 'What became of the invitation email; null when nobody was invited.'],
+                'link' => self::str(true) + ['description' => 'The link to pass on, only when this install sends no invitation email.'],
+            ], ['added', 'invited', 'delivery', 'link'])),
+            // Leaving a workspace (WHIT-1366).
+            'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
+                'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
+                'blocked' => ['type' => 'string', 'nullable' => true, 'enum' => ['last_owner', 'last_admin', null], 'description' => 'Why you may not leave; null when you may.'],
+                'conversations' => self::int() + ['description' => 'Open conversations assigned to you. They become unassigned.'],
+                'bookings' => self::int() + ['description' => 'Your bookings still to come. They stay under your name until an admin gives them to someone else.'],
+                'agents' => self::int() + ['description' => 'Agents working for you there. They are switched off for you.'],
+            ], ['is_owner', 'blocked', 'conversations', 'bookings', 'agents'])),
+            'WorkspaceLeaveRequest' => self::object([
+                'code' => self::str() + ['description' => 'For an owner: the code from their authenticator, or the one emailed by the identity check.'],
+            ], []),
+            'WorkspaceLeaveResponse' => self::dataEnvelope(self::object([
+                'moved_to' => self::int(true) + ['description' => 'The workspace your session is in now, when it was in the one you left.'],
+                'signed_out' => self::bool() + ['description' => 'Your session ended: it was in the workspace you left, and there is no other to go to.'],
+                'welcome' => self::bool() + ['description' => 'The "no workspace yet" page is open to you without signing in again.'],
+            ], ['moved_to', 'signed_out', 'welcome'])),
             'WorkspaceOwnersResponse' => self::dataEnvelope(self::object([
                 'owners' => ['type' => 'array', 'items' => self::object([
                     'profile_id' => self::int(),
@@ -6092,8 +6333,9 @@ final class CoreApiSchemas
             'WorkspaceCreateStateResponse' => self::dataEnvelope(self::object([
                 'allowed' => self::bool(),
                 'reason' => ['type' => 'string', 'nullable' => true, 'enum' => ['disabled', 'limit_reached', null]],
-                'owned' => self::int(),
-                'limit' => self::int(),
+                'owned' => ['type' => 'integer', 'description' => 'Every workspace this person owns, paid or not.'],
+                'counted' => ['type' => 'integer', 'description' => 'The owned workspaces that count towards `limit`: free, trial, unpaid or being deleted. Paid ones don\'t count.'],
+                'limit' => ['type' => 'integer', 'description' => 'The most of those one person may own here. 0 means no limit.'],
                 // WHIT-1203: null = the default plan; else the paid plan a second
                 // or later owned workspace starts on, its trial, and its monthly
                 // price in minor units (null when the plan has no such price).
@@ -6117,7 +6359,7 @@ final class CoreApiSchemas
                     ],
                     'required' => ['plan_key', 'plan_name', 'trial_days', 'price'],
                 ],
-            ], ['allowed', 'reason', 'owned', 'limit', 'next_plan'])),
+            ], ['allowed', 'reason', 'owned', 'counted', 'limit', 'next_plan'])),
             // A caller's linked external identity (connected account). `email` and
             // `last_login_at` may be null (asserted-at-link email; never-since-linked).
             'MeIdentity' => self::object([
@@ -7295,6 +7537,11 @@ final class CoreApiSchemas
                     'items' => SchemaBuilder::ref('DocumentSignature'),
                     'description' => 'Who signed the current version, in what capacity and when. Electronic signatures with an audit trail.',
                 ],
+                // WHIT-1807: on GET /api/documents/{id} only.
+                'key_facts' => self::object([
+                    'amounts' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                    'facts' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                ], ['amounts', 'facts']) + ['description' => 'What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none.'],
             ], ['id', 'tenant_id', 'template_name', 'title', 'created_at', 'artifacts']),
             // Not paginatedListEnvelope: the organizer echoes back WHICH view it
             // ran and what anchor it resolved to, so a client rendering a rail
@@ -8893,6 +9140,202 @@ final class CoreApiSchemas
             ], ['body']),
             'GuestConversationReadRequest' => self::object(['message_id' => self::int()], ['message_id']),
             'GuestConversationReadResponse' => self::dataEnvelope(self::object(['read' => self::int()], ['read'])),
+            // The moment after sign-in (WHIT-1798).
+            'AfterSignInRequest' => self::object(['landed' => ['type' => 'string', 'enum' => ['home', 'elsewhere']]], ['landed']),
+            'AfterSignInResponse' => self::dataEnvelope(self::object(['turn' => self::bool()], ['turn'])),
+            // Chats between private people and the staff who look after them (WHIT-1742, design section 51).
+            'PrivateChatNotify' => self::object(['level' => self::privateNotify()], ['level']),
+            'PrivateChatNotifyResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatNotify')),
+            'PrivateChatName' => self::object(['en' => self::str(), 'ar' => self::str(true)], ['en', 'ar']),
+            'PrivateChat' => self::object(self::privateChat(), array_keys(self::privateChat())),
+            'PrivateChatDetail' => self::object(self::privateChat() + [
+                'managers' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
+                'people_count' => self::int(),
+                'settings' => self::object(['everyone_writes' => self::bool(), 'reply_privately' => self::bool(), 'show_names' => self::bool(), 'files' => self::bool()], ['everyone_writes', 'reply_privately', 'show_names', 'files']),
+                'paused_until' => self::str(true),
+                'ends_on' => self::str(true),
+                'stopped_until' => ['type' => 'string', 'nullable' => true, 'description' => 'When the caller may write again, if the managers stopped them for a time'],
+                'notify' => self::privateNotify(),
+                'readable_until' => self::str(true) + ['description' => 'For a chat that has ended: the day it is deleted (WHIT-1747)'],
+                'stopped' => ['type' => 'array', 'description' => 'For managers: who may not write now', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str(), 'until' => self::str(true)], ['profile_id', 'name', 'until'])],
+                'locked' => ['type' => 'array', 'items' => self::str(), 'description' => 'For managers: the settings the workspace has fixed to off'],
+                'without_account' => ['type' => 'integer', 'description' => 'For managers: how many on the list have no account yet'],
+                'changed_by' => self::str(true),
+                'changed_at' => self::str(true),
+            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on', 'stopped_until', 'notify', 'readable_until']),
+            'PrivateChatMessage' => self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['message', 'event']],
+                'event' => self::str(true),
+                'body' => self::str(),
+                'author' => ['type' => 'object', 'nullable' => true, 'properties' => [
+                    'profile_id' => ['type' => 'integer', 'nullable' => true],
+                    'name' => self::str(true) + ['description' => 'Null for a private person while only the managers write: another one, whose name is not shown. Empty when the account is gone'],
+                    'role' => ['type' => 'string', 'enum' => ['manager', 'helper', 'person']],
+                ]],
+                'mine' => self::bool(),
+                'can_edit' => self::bool() + ['description' => 'Your own message, sent less than 2 days ago'],
+                'can_delete' => self::bool(),
+                'can_report' => self::bool() + ['description' => 'A message of somebody else. One that is gone can be reported for 30 days'],
+                'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatFile')],
+                'edited_at' => self::str(true),
+                'removed' => ['type' => 'string', 'nullable' => true, 'enum' => ['author', 'managers', 'moderators'], 'description' => 'Who took it away: its words and files are gone'],
+                'created_at' => self::str(),
+                'seen_by' => ['type' => 'integer', 'description' => 'For the staff of the list: how many private people have read it'],
+            ], ['id', 'kind', 'event', 'body', 'author', 'mine', 'can_edit', 'can_delete', 'can_report', 'files', 'edited_at', 'removed', 'created_at']),
+            'PrivateChatSettings' => self::object(self::privateChatSettings() + [
+                'outside_contact' => self::str(true) + ['description' => 'Who outside the workspace to turn to when nobody inside can handle a report'],
+                'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
+                'can_invite' => ['type' => 'boolean', 'description' => 'Whether a plugin here says how to reach the people on its lists'],
+                'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'suggested_domain' => self::str(true) + ['description' => 'The domain of your own confirmed address, unless anybody can open an address there'],
+            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators', 'can_invite', 'invite_roles', 'suggested_domain']),
+            'PrivateChatInviteRequest' => self::object([
+                'who' => ['type' => 'string', 'enum' => ['new', 'again'], 'description' => 'Those never invited, or those invited a week ago or more'],
+                'count' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The number the manager confirmed'],
+            ], ['who', 'count']),
+            'PrivateChatInvitesResponse' => self::dataEnvelope(self::object([
+                'on' => self::bool(),
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['account', 'waiting', 'invited', 'not_invited']],
+                ], ['name', 'state'])],
+                'new' => ['type' => 'integer', 'description' => 'How many can be invited now'],
+                'again' => ['type' => 'integer', 'description' => 'How many can be reminded now'],
+                'not_allowed' => ['type' => 'integer', 'description' => 'Outside the workspace\'s domains, or turned away before'],
+                'waiting' => ['type' => 'integer', 'description' => 'How many emails wait to be sent'],
+                'next_at' => self::str(true) + ['description' => 'When a limit is reached: the time the next one goes'],
+            ], ['on', 'people', 'new', 'again', 'not_allowed', 'waiting', 'next_at'])),
+            'PrivateChatInvitesWaitingResponse' => self::dataEnvelope(self::object([
+                'waiting' => self::int(),
+                'lists' => ['type' => 'array', 'items' => self::object(['name' => SchemaBuilder::ref('PrivateChatName'), 'waiting' => self::int()], ['name', 'waiting'])],
+                'next_at' => self::str(true),
+            ], ['waiting', 'lists', 'next_at'])),
+            'PrivateChatInvitesStoppedResponse' => self::dataEnvelope(self::object(['stopped' => self::int()], ['stopped'])),
+            'PrivateChatSettingsRequest' => self::object(self::privateChatSettings() + ['outside_contact' => self::str(true) + ['maxLength' => 200]], []),
+            'PrivateChatListResponse' => self::dataEnvelope(self::object([
+                'on' => self::bool(),
+                'groups' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChat')],
+                'lists' => ['type' => 'array', 'items' => self::object(['type' => self::str(), 'id' => self::str(), 'name' => SchemaBuilder::ref('PrivateChatName')], ['type', 'id', 'name'])],
+                'labels' => self::object([
+                    'section' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PrivateChatName')], 'description' => "A plugin's own words for \"Private chats\", or null for Whity's"],
+                    'people' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PrivateChatName')], 'description' => "A plugin's own words for \"People you can write to\", or null for Whity's"],
+                ], ['section', 'people']),
+            ], ['on', 'groups', 'lists', 'labels'])),
+            'PrivateChatMadeResponse' => self::dataEnvelope(self::object(['id' => self::int()], ['id'])),
+            'PrivateChatResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatDetail')),
+            'PrivateChatPeopleResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'profile_id' => ['type' => 'integer', 'nullable' => true],
+                'name' => self::str(),
+                'role' => ['type' => 'string', 'enum' => ['manager', 'helper', 'person']],
+            ], ['profile_id', 'name', 'role'])]),
+            'PrivateChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatMessage')]),
+            'PrivateChatMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatMessage')),
+            'PrivateChatWhoHandlesResponse' => self::dataEnvelope(self::object([
+                'somebody' => ['type' => 'boolean', 'description' => 'Somebody here who is not named in the report can read it'],
+                'outside_contact' => self::str(true) + ['description' => 'When nobody can: who outside the workspace to turn to, if it says'],
+            ], ['somebody', 'outside_contact'])),
+            'PrivateChatKeepingResponse' => self::dataEnvelope(self::object(['chats' => self::int()], ['chats'])),
+            'PrivateChatSettingsResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatSettings')),
+            // Files, reports and closed chats (WHIT-1744).
+            'PrivateChatFile' => self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['image', 'video', 'file', 'voice']],
+                'content_type' => self::str(),
+                'byte_size' => self::int(),
+                'filename' => self::str(true),
+            ], ['id', 'kind', 'content_type', 'byte_size', 'filename']),
+            // `ask` (WHIT-1794): what to ask the staff before this file goes, from the list's plugin.
+            'PrivateChatFileResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['image', 'video', 'file', 'voice']],
+                'content_type' => self::str(),
+                'byte_size' => self::int(),
+                'filename' => self::str(true),
+                'ask' => ['type' => ['object', 'null'], 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar']],
+            ], ['id', 'kind', 'content_type', 'byte_size', 'filename', 'ask'])),
+            'PrivateChatEditRequest' => self::object(['body' => self::str()], ['body']),
+            'PrivateChatStopRequest' => self::object(['profile_id' => self::int(), 'for' => ['type' => 'string', 'enum' => ['day', 'week', 'undone']]], ['profile_id', 'for']),
+            'PrivateChatReportRequest' => self::object(['reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS], 'note' => self::str()], ['reason']),
+            'PrivateChatDecideRequest' => self::object([
+                'actions' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::ACTIONS], 'description' => 'Empty dismisses the report. stop is for groups, close for one to one'],
+                'stop_for' => ['type' => 'string', 'enum' => ['day', 'week', 'undone'], 'description' => 'With stop'],
+            ], ['actions']),
+            'PrivateChatReport' => self::object(self::privateChatReport(), array_keys(self::privateChatReport())),
+            'PrivateChatReportDetail' => self::object(self::privateChatReport() + [
+                'messages' => ['type' => 'array', 'description' => 'The message and up to five before it, as they were. The message is there once for every wording it had in the last 30 days, in order. Empty once decided', 'items' => self::object([
+                    'message_id' => self::int(),
+                    'author' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
+                    'body' => self::str(),
+                    'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatFile')],
+                    'sent_at' => self::str(),
+                    'was' => ['type' => 'string', 'nullable' => true, 'enum' => ['changed', 'taken_back', 'removed'], 'description' => 'An earlier wording of the reported message: before its author changed it, before they took it back, or before somebody else removed it. Null for words that still stood'],
+                    'until' => self::str(true) + ['description' => 'When that happened'],
+                ], ['message_id', 'author', 'body', 'files', 'sent_at', 'was', 'until'])],
+            ], [...array_keys(self::privateChatReport()), 'messages']),
+            'PrivateChatReportResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatReportDetail')),
+            'PrivateChatReportsResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatReport')]),
+            'PrivateChatMyReportsResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'id' => self::int(), 'chat_id' => self::int(), 'message_id' => self::int(), 'reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS], 'handled' => self::bool(), 'created_at' => self::str(),
+            ], ['id', 'chat_id', 'message_id', 'reason', 'handled', 'created_at'])]),
+            // One to one (WHIT-1743).
+            'PrivateDirect' => self::object(self::privateDirect(), array_keys(self::privateDirect())),
+            'PrivateDirectDetail' => self::object(self::privateDirect() + [
+                'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName'), 'description' => 'The open lists that join the two'],
+                'files' => ['type' => 'boolean', 'description' => 'Whether they may send files here'],
+                'staff' => ['type' => 'object', 'nullable' => true, 'description' => 'For a private person: what the member of staff says about answering', 'properties' => self::privateStaffState()],
+                'notify' => self::privateNotify(),
+                'readable_until' => self::str(true) + ['description' => 'For a chat that has ended: the day it is deleted (WHIT-1747)'],
+            ], [...array_keys(self::privateDirect()), 'lists', 'files', 'staff', 'notify', 'readable_until']),
+            'PrivateDirectMessage' => self::object([
+                'id' => self::int(),
+                'body' => self::str(),
+                'author' => self::object([
+                    'profile_id' => ['type' => 'integer', 'nullable' => true],
+                    'name' => self::str(),
+                    'role' => ['type' => 'string', 'enum' => ['staff', 'person']],
+                ], ['profile_id', 'name', 'role']),
+                'mine' => self::bool(),
+                'can_edit' => self::bool() + ['description' => 'Your own message, sent less than 2 days ago'],
+                'can_delete' => self::bool(),
+                'can_report' => self::bool() + ['description' => 'A message of somebody else. One that is gone can be reported for 30 days'],
+                'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatFile')],
+                'edited_at' => self::str(true),
+                'removed' => ['type' => 'string', 'nullable' => true, 'enum' => ['author', 'managers', 'moderators'], 'description' => 'Who took it away: its words and files are gone'],
+                'quote' => ['type' => 'object', 'nullable' => true, 'description' => 'The announcement it answers', 'properties' => ['id' => self::int(), 'chat_id' => self::int(), 'body' => self::str()]],
+                'created_at' => self::str(),
+            ], ['id', 'body', 'author', 'mine', 'can_edit', 'can_delete', 'can_report', 'files', 'edited_at', 'removed', 'quote', 'created_at']),
+            'PrivateChatPreferences' => self::object(self::privateStaffChoices() + ['allowed' => ['type' => 'boolean', 'description' => 'Whether the workspace allows private messages']], [...array_keys(self::privateStaffChoices()), 'allowed']),
+            'PrivateChatPreferencesRequest' => self::object(self::privateStaffChoices(), []),
+            'PrivateChatContactsResponse' => self::dataEnvelope(self::object([
+                'staff' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'name' => self::str(),
+                    'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName')],
+                ] + self::privateStaffState(), ['profile_id', 'name', 'lists', 'takes_messages', 'note', 'usual'])],
+                'lists' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => SchemaBuilder::ref('PrivateChatName'), 'people' => self::int()], ['id', 'name', 'people'])],
+            ], ['staff', 'lists'])),
+            'PrivateChatContactPeopleResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])]),
+            'PrivateChatPreferencesResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatPreferences')),
+            'PrivateDirectListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateDirect')]),
+            'PrivateDirectResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateDirectDetail')),
+            'PrivateDirectMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateDirectMessage')]),
+            'PrivateDirectMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateDirectMessage')),
+            'PrivateDirectOpenRequest' => self::object(['with' => ['type' => 'integer', 'description' => 'The other person\'s profile id']], ['with']),
+            'PrivateDirectPostRequest' => self::object([
+                'body' => self::str(),
+                'client_id' => self::str(),
+                'quote_message_id' => ['type' => 'integer', 'description' => 'Reply privately: the announcement this answers'],
+                'files' => ['type' => 'array', 'items' => self::int(), 'description' => 'Files uploaded to this chat. The words can then be empty'],
+            ], ['body']),
+            'PrivateChatMakeRequest' => self::object(['type' => self::str(), 'id' => self::str()], ['type', 'id']),
+            'PrivateChatChangeRequest' => self::object([
+                'everyone_writes' => self::bool(),
+                'reply_privately' => self::bool(),
+                'show_names' => self::bool(),
+                'files' => self::bool(),
+                'paused_until' => self::str(true),
+            ], []),
             // One row of GET /api/me/waiting: an inbox item or an agent proposal.
             'WaitingRow' => self::object([
                 'key' => self::str(),
@@ -9040,6 +9483,14 @@ final class CoreApiSchemas
                     'total' => self::int(),
                 ], ['inbox', 'proposals', 'total']),
                 'unavailable' => ['type' => 'array', 'items' => self::str()],
+                // Only with `order=newest` (WHIT-1816).
+                'types' => ['type' => 'array', 'items' => self::object([
+                    'key' => self::str(),
+                    'label' => self::str(),
+                    'count' => self::int(),
+                ], ['key', 'label', 'count'])],
+                'next_cursor' => self::str(true),
+                'truncated' => ['type' => 'array', 'items' => self::str()],
             ], ['data', 'counts', 'unavailable']),
             'InboxSource' => self::object([
                 'key' => self::str(),
@@ -9073,6 +9524,15 @@ final class CoreApiSchemas
             ], ['type', 'label']),
             'SearchTypeListResponse' => self::listEnvelope('SearchType'),
             // ── Agent proposals (WHIT-784) ────────────────────────────────────
+            // WHIT-1766: one call of a list.
+            'AgentProposalItem' => self::object([
+                'item' => self::int(),
+                'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
+                'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'What the call carries, with secret-looking values covered'],
+                'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out', 'running', 'unsure']],
+                'message' => self::str(true) + ['description' => 'What the operation answered when it ran'],
+            ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
                 // The agent by name ("Billing assistant"): its definition's for a workspace agent, in both
@@ -9088,6 +9548,7 @@ final class CoreApiSchemas
                 'subject' => self::str(true) + ['description' => 'What it acts on, in one line: number, amount in the record\'s own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can\'t say; show the summary then.'],
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
+                'previewFailed' => ['type' => 'boolean', 'description' => 'What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
                 'undoWindowSeconds' => self::int(true),
                 'result' => ['nullable' => true, 'description' => 'What the operation answered when it ran'],
@@ -9098,6 +9559,7 @@ final class CoreApiSchemas
                 'declineReason' => self::str(true),
                             // WHIT-812: once approved and run, what can be undone and until when.
                 'action' => ['allOf' => [SchemaBuilder::ref('AgentAction')], 'nullable' => true],
+                'items' => ['type' => 'array', 'nullable' => true, 'items' => SchemaBuilder::ref('AgentProposalItem'), 'description' => 'For a list: the calls it holds. Null for a proposal of one call'],
                 'agentPaused' => ['type' => 'boolean', 'description' => 'The agent is paused, so this can be declined but not approved until it is resumed'],
                 'toolInfo' => ['allOf' => [SchemaBuilder::ref('AgentToolInfo')], 'nullable' => true, 'description' => 'What it would run, in plain words'],
             ], ['id', 'agent', 'status', 'tool', 'tier', 'summary', 'arguments', 'diff', 'permissions', 'undoWindowSeconds', 'result', 'decidedAt', 'expiresAt', 'createdAt', 'action']),
@@ -10651,6 +11113,7 @@ final class CoreApiSchemas
                 // `empty()` rejects it, so "" is a 400 as surely as an omission.
                 'name' => self::name(nonEmpty: true) + ['description' => 'Role name, unique among the roles this tenant can see.'],
                 'description' => self::text() + ['description' => 'What the role is for.'],
+                'private' => self::bool() + ['description' => 'Leave people who hold only private roles out of the lists connected AI apps read.'],
                 // Mixed id-or-`resource:action` notation. A DIGIT-STRING is read
                 // as an id, never as a name, and a reference that resolves to
                 // nothing is dropped silently rather than refused.
@@ -10661,6 +11124,7 @@ final class CoreApiSchemas
             'RoleUpdateRequest' => self::object([
                 'name' => self::name(nonEmpty: true) + ['description' => 'New role name.'],
                 'description' => self::text() + ['description' => 'New description.'],
+                'private' => self::bool() + ['description' => 'Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private.'],
                 // A full REPLACE of the role's grants, so `[]` revokes every one
                 // of them. Omitting the key leaves the grants untouched — the
                 // two are emphatically not the same request.
@@ -10705,7 +11169,25 @@ final class CoreApiSchemas
             'RoleSummaryListResponse' => self::listEnvelope('RoleSummary'),
 
             'Tenant' => $tenant,
-            'TenantListResponse' => self::paginatedListEnvelope('Tenant'),
+            'TenantListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Tenant')],
+                'pagination' => SchemaBuilder::ref('Pagination'),
+                'waitingDeletions' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingDeletion'), 'description' => 'For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else.'],
+            ], ['data', 'pagination', 'waitingDeletions']),
+            'WaitingDeletion' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'nameLanguage' => self::str(),
+                'names' => self::localizedText(),
+                'closesAt' => self::str(true),
+                'since' => self::str() + ['description' => 'When it began to wait, or when that was noticed.'],
+                'ahead' => self::bool() + ['description' => 'Its 14 days are not over yet, and it will wait then.'],
+                'reasons' => ['type' => 'array', 'items' => self::object([
+                    'code' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionWait::SHOWN],
+                    'details' => ['type' => 'array', 'items' => self::str(), 'description' => 'Which tables or files, or what a plugin said. File names are left out for a connected AI app.'],
+                    'more' => self::int() + ['description' => 'How many more there are than the details name.'],
+                ], ['code', 'details', 'more'])],
+            ], ['id', 'name', 'nameLanguage', 'names', 'closesAt', 'since', 'ahead', 'reasons']),
             'TenantResponse' => self::dataEnvelope(SchemaBuilder::ref('Tenant')),
             // Create echoes the administrator it provisioned, so the caller can
             // report who now owns the tenant without a second round trip. Absent
@@ -10928,6 +11410,7 @@ final class CoreApiSchemas
                 'final_document_to_applicant' => self::bool(),
                 // WHIT-1713: what the form writes to the person who sent it.
                 'sent_back_email' => self::bool(),
+                'draft_reminders' => self::bool(),
                 'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
                 // WHIT-1707: the guided way on this form; null follows the workspace.
@@ -11251,6 +11734,8 @@ final class CoreApiSchemas
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
+                'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
+                'remind_started' => self::bool() + ['description' => 'With `draft_reminders` true: also remind, once, the people who already have an unfinished form.'],
                 'approved_email' => self::localizedText() + ['nullable' => true, 'description' => 'The workspace\'s own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence.'],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Questions, by key, accepted as staying out of the final document. Emptied when the template changes.'],
                 'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES, 'description' => 'The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.'],
@@ -11480,6 +11965,26 @@ final class CoreApiSchemas
                     'ignored_keys' => ['type' => 'array', 'items' => ['type' => 'string']],
                 ], ['routed', 'ignored_keys']),
             ], ['data']),
+            'BrowserErrorReport' => self::object([
+                'kind' => self::str() + ['description' => 'The kind of error, such as `TypeError`.'],
+                'page' => self::str() + ['description' => 'The page as a pattern, such as `/forms/[id]`.'],
+                'calls' => ['type' => 'array', 'items' => self::str(), 'description' => 'Places in the app\'s own scripts, `/file.js:line:column`, nearest first.'],
+                'react' => self::int() + ['description' => 'React\'s own error number, when it has one.'],
+            ], ['kind', 'page', 'calls']),
+            'FormReminderStoppedResponse' => self::dataEnvelope(self::object([
+                'stopped' => self::bool(),
+                'language' => self::str(true),
+            ], ['stopped', 'language'])),
+            'FormUnfinishedResponse' => self::dataEnvelope(self::object([
+                'total' => self::int(),
+                'steps' => ['type' => 'array', 'items' => self::object([
+                    'key' => self::str(true),
+                    'title' => self::localizedText() + ['nullable' => true],
+                    'count' => self::int(),
+                ], ['key', 'title', 'count'])],
+                'review' => self::int() + ['description' => 'Stopped at the last step, before sending.'],
+                'can_remind' => self::int(),
+            ], ['total', 'steps', 'review', 'can_remind'])),
             'FormResponsesSummaryResponse' => self::dataEnvelope(self::object([
                 'total' => self::int(),
                 'truncated' => self::bool(),
@@ -12328,6 +12833,7 @@ final class CoreApiSchemas
                     'required' => ['light', 'dark'],
                 ],
                 'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
+                'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
             ], ['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme']),
             'PublicBookingRequest' => self::object([
                 'service_id' => self::int() + ['description' => 'The service. Leave out when sending `services`.'],
@@ -13721,7 +14227,30 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
-            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast']),
+                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows `appModeStart`."],
+                'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
+                'appModeStart' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => "What the workspace starts people with who haven't chosen (WHIT-1812). The person's own answer always wins."],
+                'appModeAsked' => self::bool() + ['description' => 'Whether a workspace of theirs asks its people after they sign in (WHIT-1812).'],
+                'appModeOwn' => self::bool() + ['description' => 'A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here.'],
+            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode', 'askAppMode', 'appModeStart', 'appModeAsked', 'appModeOwn']),
+            'EasyModeAction' => self::object([
+                'key' => self::str(),
+                'plugin' => self::str(),
+                'label' => self::str(),
+                'line' => ['type' => 'string', 'nullable' => true],
+                'icon' => ['type' => 'string', 'nullable' => true],
+                'href' => self::str(),
+            ], ['key', 'plugin', 'label', 'line', 'icon', 'href']),
+            'EasyModeNextSource' => self::object([
+                'plugin' => self::str(),
+                'source' => self::str(),
+            ], ['plugin', 'source']),
+            'EasyModeResponse' => self::object([
+                'data' => self::object([
+                    'actions' => ['type' => 'array', 'items' => SchemaBuilder::ref('EasyModeAction')],
+                    'next' => ['type' => 'array', 'items' => SchemaBuilder::ref('EasyModeNextSource')],
+                ], ['actions', 'next']),
+            ], ['data']),
             'DisplayPreferencesResponse' => self::object([
                 'data' => SchemaBuilder::ref('DisplayPreferences'),
             ], ['data']),
@@ -13730,6 +14259,8 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
+                'appMode' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => 'Easy mode or the full app (WHIT-1800), in every workspace.'],
+                'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
             ], []),
             'NotificationPreferencesUpdateRequest' => self::object([
                 'preferences' => ['type' => 'array', 'items' => SchemaBuilder::ref('NotificationPreferenceEntry'), 'description' => 'Entries of `{type, channel, enabled}` to set for the signed-in user. Transactional notification types cannot be turned off.'],
@@ -13794,7 +14325,9 @@ final class CoreApiSchemas
                 'uptime_seconds' => self::int(),
                 'db_connected' => self::bool(),
                 'memory_usage_mb' => ['type' => 'number', 'format' => 'float'],
-            ], ['status', 'version', 'sdk_version', 'workers_active', 'uptime_seconds', 'db_connected', 'memory_usage_mb']),
+                // WHIT-1720: can this app print documents. Never affects `status`.
+                'printing' => ['type' => 'string', 'enum' => ['ok', 'down', 'off', 'unknown']],
+            ], ['status', 'version', 'sdk_version', 'workers_active', 'uptime_seconds', 'db_connected', 'memory_usage_mb', 'printing']),
 
             // GET /api/build — top-level (not data-enveloped), like /api/health.
             //
@@ -13852,6 +14385,18 @@ final class CoreApiSchemas
                 'switched_on' => self::bool(),
                 'printing' => self::bool(),
             ], ['state', 'ready', 'app_version', 'render_version', 'message', 'fix', 'switched_on', 'printing']),
+
+            // GET /api/platform/checks (WHIT-1760). `key` is stable, and
+            // `values` are what the words name.
+            'PlatformCheck' => self::object([
+                'key' => self::str(),
+                'problem' => self::str(),
+                'fix' => self::str(),
+                'values' => ['type' => 'object', 'additionalProperties' => ['type' => ['string', 'integer']]],
+            ], ['key', 'problem', 'fix', 'values']),
+            'PlatformChecksResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformCheck']],
+            ], ['data']),
 
             // GET /api/platform/version/latest (WHIT-587). `check_failed` is a
             // 200 verdict, not an HTTP error — "could not tell" must never be
@@ -14327,6 +14872,8 @@ final class CoreApiSchemas
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
                 'productName' => ['type' => 'string', 'description' => 'The installation\'s product name (the instance\'s site_name, else Whity): what {product} reads in every string. Never a workspace\'s own name.'],
+                'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
+                'look' => ['allOf' => [SchemaBuilder::ref('Look')], 'description' => 'The person\'s look while the operator compares looks (WHIT-1819). Absent otherwise. GET only.'],
                 // WHIT-1597: what the phone and desktop apps need before sign-in.
                 // On GET /api/branding only.
                 'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],
@@ -14343,6 +14890,11 @@ final class CoreApiSchemas
             'BrandingHostReadResponse' => self::dataEnvelope(self::object([
                 'branding_host' => self::str(true) + ['description' => 'The workspace\'s own web address, or null when none is set.'],
                 'included_in_plan' => ['type' => 'boolean', 'description' => 'Whether the workspace\'s plan includes its own web address (WHIT-932). Absent for the system tenant.'],
+                'product_brand' => self::object([
+                    'name' => self::str() + ['description' => 'The product\'s name.'],
+                    'own' => self::object(['logoWideUrl' => self::str(true), 'logoSquareUrl' => self::str(true)], ['logoWideUrl', 'logoSquareUrl'])
+                        + ['description' => 'The workspace\'s own logos, which its papers use.'],
+                ], ['name', 'own']) + ['description' => 'Present when the product\'s own logo, name and icon stay because the workspace\'s plan doesn\'t include replacing them (brand.replace_product, WHIT-1808).'],
             ], ['branding_host'])),
             // PUT /api/tenants/{id}/branding-host response body.
             'BrandingHostResponse' => self::dataEnvelope(self::object([
@@ -14375,6 +14927,18 @@ final class CoreApiSchemas
                     'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
                     'adjustments' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']], 'description' => 'What the guard rails changed: mode, role and change.'],
                 ], ['id', 'version', 'name', 'source', 'current', 'preview'])],
+                // WHIT-1739: the skins plugins ship.
+                'skins' => self::object([
+                    'current' => self::str() + ['description' => 'The skin chosen here. Empty for Whity\'s own look, or in a workspace for the installation\'s skin.'],
+                    'installation' => self::str() + ['description' => 'The installation\'s skin, empty for none.'],
+                    'items' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::str(),
+                        'version' => self::str(),
+                        'name' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'en, and ar when given.'],
+                        'description' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string']],
+                        'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
+                    ], ['id', 'version', 'name', 'preview'])],
+                ], ['current', 'installation', 'items']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),
@@ -14387,7 +14951,7 @@ final class CoreApiSchemas
                     'font' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'stack' => self::str(), 'heading_stack' => self::str()], ['id', 'name'])],
                 ], ['shape', 'density', 'font']),
                 'colour_overrides' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The workspace\'s colour overrides, light and dark, kept when the tweaks are saved.'],
-            ], ['current', 'themes'])),
+            ], ['current', 'themes', 'skins'])),
             // TH.16: the theme in use as a theme file.
             'ThemeExportResponse' => self::dataEnvelope(self::object([
                 'theme' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A theme file (schemas/theme/v1.json) with the main colour, colour overrides and tweaks folded in.'],
@@ -14586,7 +15150,7 @@ final class CoreApiSchemas
                 'ou_id' => self::int(true),
                 'status' => [
                     'type' => 'string',
-                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'expired'],
+                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'declined', 'expired'],
                 ],
                 'expires_at' => self::str(),
                 'created_at' => self::str(),
@@ -14603,7 +15167,7 @@ final class CoreApiSchemas
                 'ou_id' => self::int(true),
                 'status' => [
                     'type' => 'string',
-                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'expired'],
+                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'declined', 'expired'],
                 ],
                 'expires_at' => self::str(),
                 'created_at' => self::str(),
@@ -14625,6 +15189,8 @@ final class CoreApiSchemas
             'InvitationPreviewResponse' => self::dataEnvelope(self::object([
                 'email' => self::str(),
                 'tenant_name' => self::str(),
+                // The name in each language the workspace gave it.
+                'tenant_names' => self::localizedText(),
                 'requires_password' => self::bool(),
                 // WHIT-1168: false when the server signs people in only through
                 // its identity provider; the invitee then accepts by signing in.
@@ -14634,6 +15200,8 @@ final class CoreApiSchemas
                 // WHIT-1428: an invitation to a customer's account, and its Home.
                 'customer_account' => self::bool(),
                 'customer_area_path' => self::str(true),
+                // WHIT-1749: from a plugin's list for private chats.
+                'for_chats' => self::bool(),
             ], ['email', 'tenant_name', 'requires_password', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
@@ -14641,6 +15209,7 @@ final class CoreApiSchemas
             'InvitationAcceptRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'language' => ['type' => 'string', 'description' => 'The language the invitation was read in. A new account starts with it; an existing one keeps its own.'],
             ], ['token']),
             // 'joined' = a membership was created (or an invited one activated);
             // 'already_member' = they were in this tenant already, so nothing
@@ -15149,7 +15718,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LooksApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + SplashesApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -15532,7 +16101,7 @@ final class CoreApiSchemas
                 'summary' => 'Who owns this workspace; for owners, the open offers and who could be offered',
                 'responses' => [
                     200 => self::jsonResponse('Owners, offers and candidates', 'WorkspaceOwnersResponse'),
-                    403 => self::errorResponse('Not a staff member of this workspace'),
+                    403 => self::errorResponse('Not a staff member of this workspace, or a private person (one who holds only private roles)'),
                     422 => self::errorResponse('The platform workspace has no owners'),
                 ] + self::authErrors(),
             ]),
@@ -15637,6 +16206,259 @@ final class CoreApiSchemas
             ]),
         ];
 
+        // WHIT-1365: My workspaces. The owner routes are the ones above in the
+        // workspace the path names, so they are declared from them: the same
+        // body and answers, plus 404 for a workspace the caller is not in.
+        $workspaceId = ['name' => 'workspaceId', 'in' => 'path', 'required' => true, 'description' => 'One of your workspaces.', 'schema' => ['type' => 'integer']];
+        $notYours = [404 => self::errorResponse('No such workspace of yours')];
+        $paused = [402 => self::errorResponse('That workspace is paused until it is paid')];
+        $myWorkspaceRoutes = [
+            $ownerRoute('GET', '/api/me/workspaces', [
+                'summary' => 'My workspaces, and the ownership offers and invitations waiting for me',
+                'responses' => [200 => self::jsonResponse('My workspaces', 'MyWorkspacesResponse')] + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/invitations/{id:\d+}/accept', [
+                'summary' => 'Accept an invitation sent to an address my account has confirmed',
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the invitation.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    200 => self::jsonResponse('Joined', 'InvitationAcceptResponse'),
+                    404 => self::errorResponse('No such invitation waiting for you'),
+                    409 => self::errorResponse('Suspended there, or the workspace has no staff place left'),
+                    429 => self::errorResponse('Too many tries'),
+                ] + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/invitations/{id:\d+}/decline', [
+                'summary' => 'Decline an invitation sent to an address my account has confirmed',
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the invitation.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    204 => ['description' => 'Declined'],
+                    404 => self::errorResponse('No such invitation waiting for you'),
+                    429 => self::errorResponse('Too many tries'),
+                ] + self::authErrors(),
+            ]),
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}', [
+                'summary' => 'One of my workspaces',
+                'parameters' => [$workspaceId],
+                'responses' => [200 => self::jsonResponse('The workspace', 'MyWorkspaceResponse')] + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('PATCH', '/api/me/workspaces/{workspaceId:\d+}', [
+                'summary' => 'Rename a workspace I own, or change its handle',
+                'parameters' => [$workspaceId],
+                'request' => 'MyWorkspaceUpdateRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The workspace as it is now', 'MyWorkspaceResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    409 => self::errorResponse('The name or the handle is taken, or the handle changed less than 30 days ago'),
+                    422 => self::errorResponse('A name or a handle that cannot be used'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/invitations', [
+                'summary' => 'Invite somebody into one of my workspaces, as POST /api/invitations does in the current one',
+                'parameters' => [$workspaceId],
+                'request' => 'InvitationCreateRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
+                    409 => self::errorResponse('Already an active member there, or no staff place left'),
+                    422 => self::errorResponse('Invalid email address, role, or organizational unit'),
+                    429 => self::errorResponse('Too many invitations sent'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+        ];
+        // WHIT-1366: leaving, from inside or outside. No payment wall and no
+        // two-step rule: neither can hold a person in a workspace.
+        $mayNotLeave = [409 => self::errorResponse('The last owner, or the only admin where nobody owns it, cannot leave (`last_owner`, `last_admin`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/leave', [
+                'summary' => 'What I still hold in a workspace, and whether I may leave it',
+                'parameters' => [$workspaceId],
+                'responses' => [200 => self::jsonResponse('What leaving would let go of', 'WorkspaceLeavePreviewResponse')] + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [
+                'summary' => 'Start "confirm it is you" before an owner leaves',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner needs it'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotLeave + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/leave', [
+                'summary' => 'Leave a workspace; an owner steps down first and sends the code',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceLeaveRequest',
+                'responses' => [
+                    200 => self::jsonResponse('Left', 'WorkspaceLeaveResponse'),
+                    403 => self::errorResponse('An owner, and the identity check failed'),
+                    409 => self::errorResponse('The last owner or only admin cannot leave, or an app that holds its own tokens must switch to another workspace first (`switch_first`)'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $notYours + self::authErrors(),
+            ]),
+        );
+        // WHIT-1778: calendar:visit_notes, given by an administrator who doesn't hold it.
+        $roleId = ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'One of this workspace\'s own roles.', 'schema' => ['type' => 'integer']];
+        $mayNotGive = [
+            403 => self::errorResponse('Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission'),
+            404 => self::errorResponse('No such role in this workspace'),
+        ];
+        $forPrivate = [409 => self::errorResponse('The role, or one that inherits from it, is for people who do not work here (`private_role`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'The permissions an administrator may give this role without holding them',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'responses' => [200 => self::jsonResponse('The permissions', 'GivenPermissionsResponse')] + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [
+                'summary' => 'Start "confirm it is you" before giving one',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'Give the role a permission the caller does not hold, with the code',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The permissions as they are now', 'GivenPermissionsResponse'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+        );
+        // WHIT-1780: people in a role that opens visit records.
+        $mayNotAdd = [
+            403 => self::errorResponse('Not a signed-in person who may change roles, settings and people (`person_only` for an app or a key), or the role has more that the caller does not hold'),
+            409 => self::errorResponse('The role does not open visit records, so add people the usual way (`not_needed`); no staff place left (`seat_limit`); or the address is a member already'),
+            422 => self::errorResponse('Nobody chosen (`who`), or somebody who does not work here (`not_staff`)'),
+            429 => self::errorResponse('Too many codes, or too many invitations'),
+            503 => self::errorResponse('Confirming it is you is not available'),
+        ];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/people/identity-check', [
+                'summary' => 'Start "confirm it is you" before putting people in a role that opens visit records',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivenRolePeopleRequest',
+                'responses' => [200 => self::jsonResponse('The check to make', 'IdentityCheckResponse')] + $mayNotAdd + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/people', [
+                'summary' => 'Put people in a role that opens visit records, or invite one, with the code',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivenRolePeopleRequest',
+                'responses' => [200 => self::jsonResponse('Added or invited', 'GivenRolePeopleResponse')] + $mayNotAdd + $mayNotGive + self::authErrors(),
+            ]),
+        );
+        // WHIT-1367: everything in a workspace, for its owners.
+        $mayNotExport = [409 => self::errorResponse('A copy is being made (`export_running`), or one was made in the last day (`export_too_soon`, with `next_allowed_at`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/export', [
+                'summary' => 'The newest copy of everything in a workspace I own',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The copy and when the next may be asked for', 'WorkspaceExportStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [
+                'summary' => 'Start "confirm it is you" before asking for a copy',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotExport + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/export', [
+                'summary' => 'Ask for a copy of everything in a workspace I own; the owners are told when it is ready',
+                'parameters' => [$workspaceId],
+                'request' => 'GatedApprovalRequest',
+                'responses' => [
+                    202 => self::jsonResponse('Asked for', 'WorkspaceExportStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this, or the identity check failed'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotExport + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file', [
+                'summary' => 'Download a copy: a ZIP, for 7 days. `Range: bytes=N-` picks up a download that stopped.',
+                'parameters' => [$workspaceId, ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the copy.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    200 => ['description' => 'The ZIP', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    206 => ['description' => 'The rest of the ZIP', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    403 => self::errorResponse('Only an owner can do this'),
+                    404 => self::errorResponse('No such workspace of yours, or the copy is gone (`export_gone`)'),
+                    503 => self::errorResponse('The file storage does not answer'),
+                ] + $paused + self::authErrors(),
+            ]),
+        );
+        // WHIT-1368: deleting a workspace, for its owners.
+        $mayNotDelete = [
+            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)'),
+            422 => self::errorResponse('Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)'),
+        ];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'What deleting a workspace I own takes, or when it is deleted',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('What goes, and what stands in the way', 'WorkspaceDeletionStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/deletion/identity-check', [
+                'summary' => 'Start "confirm it is you" before deleting a workspace',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceDeletionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner can do this, or workspaces are not deleted here (`deletion_not_available`)'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotDelete + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'Close a workspace I own; everything in it is deleted 14 days later unless an owner keeps it',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceDeletionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('It is closing', 'WorkspaceDeletionStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this, workspaces are not deleted here, or the identity check failed'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available, or the renewal could not be stopped (`billing_unavailable`)'),
+                ] + $mayNotDelete + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('DELETE', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'Keep a workspace that is closing, with everything in it',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('It is open again', 'WorkspaceKeptResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    409 => self::errorResponse('It is not closing (`not_closing`)'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+        );
+        foreach (array_slice($ownershipRoutes, 0, 6) as $route) {
+            $route['path'] = str_replace('/api/workspace/owners', '/api/me/workspaces/{workspaceId:\d+}/owners', $route['path']);
+            $route['schema']['parameters'] = [$workspaceId, ...($route['schema']['parameters'] ?? [])];
+            $route['schema']['responses'] += $notYours + $paused;
+            $myWorkspaceRoutes[] = $route;
+        }
+
         // WHIT-1406: Whity Desktop's sign-in return. The browser signed the
         // person in through `/start?mode=native`; core sent a one-time code to
         // the app's loopback listener; the app exchanges it here, token mode
@@ -15667,6 +16489,7 @@ final class CoreApiSchemas
             $workspaceCreateState,
             $workspaceCreate,
             ...$ownershipRoutes,
+            ...$myWorkspaceRoutes,
             self::permissionRoute('GET', '/api/identity-providers', 'auth_providers:manage', [
                 'summary' => 'List the tenant\'s configured identity providers',
                 'tags' => ['sso'],
@@ -16184,6 +17007,7 @@ final class CoreApiSchemas
                 // AG.1: approved only by a person who confirms it's them, never by an agent.
                 'mcp' => ['expose' => false],
                 'summary' => 'Apply the staged password once the approver has confirmed it is them (tenant-scoped)',
+                'description' => 'Nobody approves for somebody with access they don\'t have (403 `person_has_more_access`); the platform workspace always can. The person gets an email.',
                 'tags' => ['auth'],
                 'request' => 'GatedApprovalRequest',
                 'responses' => [
@@ -17104,6 +17928,379 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/private-chats',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The caller\'s groups with private people, and the lists they could make one from',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their groups', 'PrivateChatListResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Make the group of a list the caller manages',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatMakeRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The new group', 'PrivateChatMadeResponse'),
+                        200 => self::jsonResponse('The group the list already had', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('Which list is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One group: its managers, its settings and how many are in it',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change who writes and what shows, for the group\'s managers',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatChangeRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                        409 => self::errorResponse('The workspace does not allow this setting'),
+                        422 => self::errorResponse('Not a setting, or a pause that ends too late'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/people',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Everybody in the group by name, where the caller may see it',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatPeopleResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The group\'s messages, from its start',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('after', 'integer', 'Only messages after this id'), self::queryParam('before', 'integer', 'Only messages before this id')],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages', 'PrivateChatMessagesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in the group',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationPostRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The message', 'PrivateChatMessageResponse'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/{id:\d+}/notify',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Choose what the caller is told of in this chat (WHIT-1746)',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatNotify',
+                    'responses' => [
+                        200 => self::jsonResponse('The choice', 'PrivateChatNotifyResponse'),
+                        422 => self::errorResponse('level is none of the choices'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/after-sign-in',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take the moment after this sign-in, once (WHIT-1798)',
+                    'description' => 'The web app asks once, when its first signed-in page loads. `turn` is true for one caller in each sign-in, '
+                        . 'on the home page, within ten minutes of signing in. A reload, another tab, a renewed session or another workspace gets false. '
+                        . '`elsewhere` spends the moment: somebody who followed a link is not interrupted.',
+                    'tags' => ['auth'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'AfterSignInRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Whether something may open now', 'AfterSignInResponse'),
+                        422 => self::errorResponse('landed is neither home nor elsewhere'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/read',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Mark it read up to a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationReadRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse'),
+                        422 => self::errorResponse('message_id is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/contacts',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whom the caller may write to one to one: their staff, and the lists they look after',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Staff and lists', 'PrivateChatContactsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/contacts/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The people on one list the caller looks after',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatContactPeopleResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/preferences',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What a member of staff chose for private messages to them',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their choices', 'PrivateChatPreferencesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/preferences',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take private messages or not, a sentence, and when they usually answer',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatPreferencesRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Their choices', 'PrivateChatPreferencesResponse'),
+                        422 => self::errorResponse('Not a choice, or hours that are not complete'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The caller\'s one to one chats with private people or their staff',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their chats', 'PrivateDirectListResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Open the chat with somebody on a list with the caller',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateDirectOpenRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The new chat', 'PrivateChatMadeResponse'),
+                        200 => self::jsonResponse('The chat they already had', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('Who it is with is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One chat: who with, the lists that join them, and why the caller can\'t write if so',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Its messages',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('after', 'integer', 'Only messages after this id'), self::queryParam('before', 'integer', 'Only messages before this id')],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages', 'PrivateDirectMessagesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in it, or reply privately to an announcement',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateDirectPostRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The message', 'PrivateDirectMessageResponse'),
+                        409 => self::errorResponse('This message can\'t be replied to privately'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/notify',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Choose what the caller is told of in this chat (WHIT-1746)',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatNotify',
+                    'responses' => [
+                        200 => self::jsonResponse('The choice', 'PrivateChatNotifyResponse'),
+                        422 => self::errorResponse('level is none of the choices'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/read',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Mark it read up to a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationReadRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse'),
+                        422 => self::errorResponse('message_id is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/private-chats/settings',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The workspace\'s switch and limits for private chats, for administrators',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The settings', 'PrivateChatSettingsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/private-chats/keeping',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'How many private chats would be deleted a week from now if they were kept for fewer months, for administrators',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'keep_months', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 24]],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('How many', 'PrivateChatKeepingResponse'),
+                        422 => self::errorResponse('Not a number of months from 1 to 24'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/private-chats/settings',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change the workspace\'s switch and limits for private chats',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatSettingsRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The settings', 'PrivateChatSettingsResponse'),
+                        422 => self::errorResponse('Not a setting, or not a value it takes'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/public/plans',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -17397,9 +18594,9 @@ final class CoreApiSchemas
      * gated on the same users:read/users:write that adding a user by hand
      * needs, plus the PUBLIC accept pair the emailed link lands on.
      *
-     * The accept pair answers ONE generic 404/400 for unknown, expired,
-     * revoked, superseded and already-used tokens — documented that way here so
-     * a client never grows a branch on a distinction the server does not make.
+     * The accept pair says what became of a link that doesn't work in
+     * `details.code` (WHIT-1749): invitation_unknown, _used, _expired, _replaced,
+     * _withdrawn or _closed.
      *
      * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
      */
@@ -17420,7 +18617,7 @@ final class CoreApiSchemas
                             'The invitation. `requires_password` is false when the address already has an account',
                             'InvitationPreviewResponse'
                         ),
-                        404 => self::errorResponse('The invitation link is invalid, expired, or already used'),
+                        404 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         429 => self::errorResponse('Too many attempts'),
                     ],
                 ],
@@ -17436,7 +18633,7 @@ final class CoreApiSchemas
                     'request' => 'InvitationAcceptRequest',
                     'responses' => [
                         200 => self::jsonResponse('Membership granted — see `data.status`', 'InvitationAcceptResponse'),
-                        400 => self::errorResponse('The invitation link is invalid, expired, or already used'),
+                        400 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         409 => self::errorResponse('The invitee is suspended in this tenant'),
                         422 => self::errorResponse('Missing token, or a password is required and was not supplied'),
                         429 => self::errorResponse('Too many attempts'),
@@ -17572,7 +18769,7 @@ final class CoreApiSchemas
                 // AG.1: approved only by a person who confirms it's them, never by an agent.
                 'mcp' => ['expose' => false],
                 'summary' => 'Approve a two-step reset: the first admin\'s approval is recorded, a second admin\'s clears the two-step and sends a reset link',
-                'description' => 'Two different admins must approve, and the person asking can never approve their own (AG.1). Each approval first confirms the admin is who they say with a code.',
+                'description' => 'Two different admins must approve, and the person asking can never approve their own (AG.1). Neither admin may approve for somebody with access they don\'t have (403 `person_has_more_access`); the platform workspace always can. Each approval first confirms the admin is who they say with a code.',
                 'tags' => ['auth'],
                 'request' => 'TwoFactorRecoveryApproveRequest',
                 'responses' => [
@@ -18003,7 +19200,7 @@ final class CoreApiSchemas
                     . 'workspace is read-only because the trial ended unpaid, whether a card is on '
                     . 'file, the monthly price, and whether a card can be added now and charged when '
                     . 'the trial ends (`card_step`). `data` is null for a workspace with no billed '
-                    . 'plan. Not behind the payment wall, so a read-only workspace can find out how to pay.',
+                    . 'plan, and for a private person (one who holds only private roles). Not behind the payment wall, so a read-only workspace can find out how to pay.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('The trial of this workspace','WorkspaceTrialResponse'),
@@ -18015,7 +19212,8 @@ final class CoreApiSchemas
                     'For every member: when the subscription of this workspace expired or was canceled '
                     . 'and changes are refused, its status, whether reads are refused too, and the names of its '
                     . 'owners, so people who cannot pay are told who can. `data` is null when the workspace '
-                    . 'is not paused. Not behind the payment wall.',
+                    . 'is not paused. `owners` is empty for a private person (one who holds only private roles). '
+                    . 'Not behind the payment wall.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('Whether this workspace is paused', 'WorkspacePauseResponse'),
@@ -19831,13 +21029,19 @@ final class CoreApiSchemas
                 'schema' => [
                     'summary' => "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
                     'description' => 'At most `limit` rows, with the real totals in `counts`. A source that fails is named in '
-                        . '`unavailable` and the rest is still served. There are no pages: the rest is on Inbox and Approvals.',
+                        . '`unavailable` and the rest is still served. With `order=newest`, the Inbox\'s list: urgent first, then '
+                        . 'the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.',
                     'tags' => ['inbox'],
                     'parameters' => [
-                        self::queryParam('limit', 'integer', 'How many rows (default 6, max 200: the Inbox reads the whole list)'),
+                        self::queryParam('limit', 'integer', 'How many rows (default 6, max 200; with `order=newest` default 25, max 100)'),
+                        self::queryParam('order', 'string', '`newest` for the list of the Inbox and Home; omit for the oldest first'),
+                        self::queryParam('state', 'string', 'With `order=newest`: `done` for what the caller has dealt with instead'),
+                        self::queryParam('source', 'string', 'With `order=newest`: only this kind, a key from `types`'),
+                        self::queryParam('cursor', 'string', 'With `order=newest`: the next_cursor of the previous page'),
                     ],
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
+                        422 => self::errorResponse("'cursor' or 'source' is not one this endpoint knows"),
                     ] + self::authErrors(),
                 ],
             ],
@@ -19945,6 +21149,23 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('The card and its new state', 'HomeCardHiddenResponse'),
                         404 => self::errorResponse('No card by that name that the caller may see'),
                         422 => self::errorResponse('hidden is missing or not true or false'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-1820 (SDK 1.252): what apps add to easy mode's Home.
+            [
+                'method' => 'GET',
+                'path' => '/api/me/easy-mode',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => "The big actions the caller's apps add to easy mode's Home, and the routes that say what is next",
+                    'description' => "Only from plugins on in this workspace, and only what the caller holds the permission for, in the caller's language. It carries no data: each `next` source is the plugin's own route, which applies its own permission and the caller's scope.",
+                    'tags' => ['home'],
+                    // Buttons for a person's own page, with nothing in it an agent needs.
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The actions and the routes', 'EasyModeResponse'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -20473,6 +21694,8 @@ final class CoreApiSchemas
                     'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Edited arguments to run with instead of the agent\'s (optional).'],
                     // AG.1: a Needs verifying proposal needs the person's fresh check.
                     'code' => ['type' => 'string', 'description' => 'For a Needs verifying (tier 3) proposal: the code from the person\'s authenticator, or the one emailed after identity-check.'],
+                    // WHIT-1766: approving a list names what the person kept.
+                    'items' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'minItems' => 1, 'maxItems' => 50, 'description' => 'Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out.'],
                     // WHIT-1042: the tick on a destructive impact plan.
                     'acknowledgedDestructive' => ['type' => 'boolean', 'description' => 'Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost.'],
                 ], [])
@@ -20539,6 +21762,40 @@ final class CoreApiSchemas
                     'Nothing runs. The agent can ask again, and reads the reason when you give one.',
                     false,
                 ),
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-proposals/{id:\d+}/decline/undo',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Undo declining an agent\'s proposal',
+                    'description' => 'The proposal waits for you again. Only just after you declined it.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the proposal.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The proposal, waiting again', 'AgentProposalResponse'),
+                        404 => self::errorResponse('No such proposal made on your behalf'),
+                        409 => self::errorResponse('It was not declined by you just now, or it has run out of time'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-proposals/{id:\d+}/preview',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Show again what an agent\'s proposal would change',
+                    'description' => 'For a waiting proposal with `previewFailed`. Nothing runs. `previewFailed` stays true when it still could not be shown.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the proposal.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The proposal as it is now', 'AgentProposalResponse'),
+                        404 => self::errorResponse('No such proposal made on your behalf'),
+                        409 => self::errorResponse('It is no longer waiting'),
+                    ] + self::authErrors(),
+                ],
             ],
             [
                 'method' => 'POST',
@@ -22604,6 +23861,7 @@ final class CoreApiSchemas
             ]),
             $route('GET', '/api/public/booking/{workspace}/me', [
                 'summary' => 'The name and email of the signed-in visitor, to fill the booking form (public)',
+                'session' => 'optional',
                 'description' => 'Reads only the session and profile of the visitor, never the contacts of this workspace or the data of another. `data` is null when nobody is signed in. Sent `Cache-Control: private, no-store`.',
                 'parameters' => [$workspace],
                 'responses' => [
@@ -23054,7 +24312,7 @@ final class CoreApiSchemas
                 'request' => 'CalendarTimeOffRequest',
                 'responses' => [
                     201 => self::jsonResponse('The exception, and the bookings time off covers', SchemaBuilder::ref('CalendarTimeOffCreated')),
-                    403 => self::errorResponse('Not staff, extra hours without calendar:write, or another person\'s calendar without calendar:write and calendar:manage'),
+                    403 => self::errorResponse('Not staff, a private person (one who holds only private roles), extra hours without calendar:write, or another person\'s calendar without calendar:write and calendar:manage'),
                 ] + self::authErrors(),
             ]),
             self::ungatedRoute('DELETE', '/api/calendar/time-off/{id:\d+}', [
@@ -25470,6 +26728,515 @@ final class CoreApiSchemas
                     'exp' => self::str() + ['description' => 'When the file stops being served'],
                 ], ['band', 'state', 'valid_until', 'exp']),
             ], ['data']),
+        ];
+    }
+
+    /**
+     * Files, taking back, stopping, closing and reports in private chats (WHIT-1744).
+     *
+     * @return list<array{method: string, path: string, requiredRole: string|null, requiredPermission: string|null, schema: array<string, mixed>}>
+     */
+    private static function privateChatSafetyRoutes(): array
+    {
+        $notFound = [404 => self::errorResponse('Not found, or not yours to see')];
+
+        return [
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/files',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Upload a file, to send with your next message there',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        201 => self::jsonResponse('The file, not sent yet', 'PrivateChatFileResponse'),
+                        422 => self::errorResponse('Empty, too large or not a type taken here'),
+                        429 => self::errorResponse('Too many files in an hour'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/files/{file:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read a file sent in the group',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => ['description' => 'The bytes of the file, with its type'],
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change the words of your own message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatEditRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The message', 'PrivateChatMessageResponse'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take a message back for everyone: your own within 2 days, or any as a manager',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('It is gone', 'PrivateChatMadeResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether anybody here could handle a report of this message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Whether somebody could, and who outside to turn to if not', 'PrivateChatWhoHandlesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatReportRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The report', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('No reason, or the message is your own'),
+                        429 => self::errorResponse('Too many reports are waiting'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/files',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Upload a file, to send with your next message there',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        201 => self::jsonResponse('The file, not sent yet', 'PrivateChatFileResponse'),
+                        422 => self::errorResponse('Empty, too large or not a type taken here'),
+                        429 => self::errorResponse('Too many files in an hour'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/files/{file:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read a file sent in the chat',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => ['description' => 'The bytes of the file, with its type'],
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change the words of your own message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatEditRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The message', 'PrivateDirectMessageResponse'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take a message back for everyone, within 2 days',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('It is gone', 'PrivateChatMadeResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether anybody here could handle a report of this message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Whether somebody could, and who outside to turn to if not', 'PrivateChatWhoHandlesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatReportRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The report', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('No reason, or the message is your own'),
+                        429 => self::errorResponse('Too many reports are waiting'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/stopped',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: stop somebody writing in the group',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatStopRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                        409 => self::errorResponse('A manager can\'t be stopped'),
+                        422 => self::errorResponse('Who, or for how long, is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/{id:\d+}/stopped/{person:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: let them write again',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/closed',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Staff: close this chat with this person',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/closed',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Staff: open the chat you closed again',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What the caller reported, and whether it was handled',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their reports', 'PrivateChatMyReportsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports/to-decide',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The reports the caller decides, newest first',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('decided', 'integer', '1 answers the decided ones too')],
+                    'responses' => [
+                        200 => self::jsonResponse('The reports', 'PrivateChatReportsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One report with the copy it keeps while it is open',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/files/{file:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read a file on a message the report keeps',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => ['description' => 'The bytes of the file, with its type'],
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/decide',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Decide a report: remove the message, stop the person, close the chat, or dismiss it',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatDecideRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                        409 => self::errorResponse('It has been decided'),
+                        422 => self::errorResponse('Not something that can be done here'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/open-again',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Open the one to one chat again that this report closed. It shows nothing of the chat',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                        409 => self::errorResponse('It closed no chat, or the chat is open'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: the people on the list and who can be invited (WHIT-1749). `on` is false when this person may not invite them',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatInvitesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: email an invitation to the people on the list. A job sends them, within the limits of 24 hours',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatInviteRequest',
+                    'responses' => [
+                        202 => self::jsonResponse('They wait to be sent', 'PrivateChatInvitesResponse'),
+                        409 => self::errorResponse('The number is another one by now'),
+                        422 => self::errorResponse('Who, or how many, is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/private-chats/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Administrators: the invitations that wait to be sent',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('What waits', 'PrivateChatInvitesWaitingResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/private-chats/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Administrators: stop the invitations that wait. What went out stays',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('How many were stopped', 'PrivateChatInvitesStoppedResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> what both the list and one group say */
+    private static function privateChat(): array
+    {
+        return [
+            'id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['group']],
+            'name' => SchemaBuilder::ref('PrivateChatName'),
+            'my_role' => ['type' => 'string', 'nullable' => true, 'enum' => ['manager', 'helper', 'person']],
+            'can_write' => self::bool(),
+            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'managers_only', 'paused', 'stopped']],
+            'unread' => self::int(),
+            'last_message_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> what somebody is told of in one private chat */
+    private static function privateNotify(): array
+    {
+        return ['type' => 'string', 'enum' => ['usual', 'all', 'nothing'], 'description' => 'usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateChatSettings(): array
+    {
+        return [
+            'enabled' => self::bool(),
+            'groups_by' => ['type' => 'string', 'enum' => ['managers', 'admins']],
+            'everyone_may_write' => self::bool(),
+            'may_reply_privately' => self::bool(),
+            'may_show_names' => self::bool(),
+            'may_send_files' => self::bool(),
+            'private_messages' => self::bool(),
+            'file_max_mb' => ['type' => 'integer', 'description' => 'The largest file a private person sends, from 1 to 10'],
+            'read_only_after_days' => ['type' => 'integer', 'description' => 'How long people still write after a list ends, from 0 to 30 days (WHIT-1747)'],
+            'keep_months' => ['type' => 'integer', 'description' => 'How long they can read it after that, from 1 to 24 months. Then it is deleted'],
+            'may_invite' => ['type' => 'boolean', 'description' => 'Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)'],
+            'invite_role_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The private role invited people get, one of `invite_roles`'],
+            'invite_domains' => ['type' => 'string', 'description' => 'The only domains to invite at, with a space between them'],
+            'invite_any_address' => ['type' => 'boolean', 'description' => 'Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateChatReport(): array
+    {
+        return [
+            'id' => self::int(),
+            'chat_id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['group', 'direct']],
+            'group' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PrivateChatName')]],
+            'message_id' => self::int(),
+            'about' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
+            'reported_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
+            'reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS],
+            'note' => self::str(true),
+            'outcome' => ['type' => 'array', 'nullable' => true, 'items' => ['type' => 'string', 'enum' => ['dismissed', 'remove', 'stop', 'close']]],
+            'can_open_again' => ['type' => 'boolean', 'description' => 'It closed a one to one chat, which is closed still'],
+            'decided_by' => self::str(true),
+            'decided_at' => self::str(true),
+            'created_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateDirect(): array
+    {
+        return [
+            'id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['direct']],
+            'with' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
+            'my_role' => ['type' => 'string', 'enum' => ['staff', 'person']],
+            'can_write' => self::bool(),
+            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'closed', 'off_here', 'not_taking']],
+            'closed_as' => ['type' => 'string', 'nullable' => true, 'enum' => ['staff', 'moderators'], 'description' => 'Who closed it. Closed after a report (moderators), it stays closed'],
+            'unread' => self::int(),
+            'last_message_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> what a private person is told about a member of staff */
+    private static function privateStaffState(): array
+    {
+        return [
+            'takes_messages' => self::bool(),
+            'note' => self::str(true),
+            'usual' => ['type' => 'object', 'nullable' => true, 'description' => 'When they usually answer, in the workspace\'s time zone', 'properties' => [
+                'days' => ['type' => 'array', 'items' => self::int(), 'description' => '0 is Sunday'],
+                'from' => self::str(),
+                'to' => self::str(),
+                'now' => self::bool(),
+                'next' => ['type' => 'string', 'description' => 'When the hours begin next, in UTC'],
+            ]],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateStaffChoices(): array
+    {
+        return [
+            'takes_messages' => self::bool(),
+            'note' => self::str(true),
+            'usual_days' => ['type' => 'array', 'nullable' => true, 'items' => self::int(), 'description' => '0 is Sunday'],
+            'usual_from' => self::str(true),
+            'usual_to' => self::str(true),
         ];
     }
 }

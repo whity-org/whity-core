@@ -23,7 +23,7 @@ final class SettingsRegistryTest extends TestCase
              'branding_logo_wide', 'branding_logo_square', 'branding_favicon',
              'branding_logo_wide_dark', 'branding_logo_square_dark', 'branding_logo_wide_size',
              'branding_main_color',
-             'branding_theme', 'branding_theme_overrides',
+             'branding_theme', 'branding_theme_overrides', 'branding_skin',
              'mcp.enabled',
              'mcp.always_on_plugin_tools',
              'auth.self_registration_enabled', 'auth.registration_approval_required',
@@ -33,7 +33,7 @@ final class SettingsRegistryTest extends TestCase
              'auth.password_reset_approval_required',
              'auth.self_2fa_recovery_enabled',
              'auth.sso_enabled', 'auth.sso_self_provision_workspace',
-             'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'handles.reserved',
+             'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'workspaces.self_delete', 'workspaces.backup_days', 'handles.reserved',
              'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in',
              'auth.desktop_login_max_hours',
              'storage.driver', 'storage.s3.endpoint', 'storage.s3.region', 'storage.s3.bucket',
@@ -103,6 +103,8 @@ final class SettingsRegistryTest extends TestCase
              'forms.show_reviewer_names',
              // WHIT-1688: whether people are offered the guided way (beta). Off.
              'forms.guided_mode',
+             // WHIT-1812: easy mode's start and question.
+             'easy_mode.start', 'easy_mode.ask',
              // #1730: whether the public check names who signed. Off.
              'documents.qr_public_signer_names',
              // #999: how many people a USER GROUP preview SHOWS beside its
@@ -192,7 +194,7 @@ final class SettingsRegistryTest extends TestCase
              'accounting.bill_route_template_id',
              'feed.enabled',
              // WHIT-1416: the customer area.
-             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar',
+             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.show_new', 'splash.show_tips', 'splash.show_offers', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
              // WHIT-1438: plugin customer screens turned off.
              'customer_area.hidden_screens',
              'desktop.module_defaults',
@@ -377,7 +379,9 @@ final class SettingsRegistryTest extends TestCase
         // 72 since WHIT-1553: branding_logo_wide_size.
         // 73 since WHIT-1607: notifications.push_show_content.
         // 74 since WHIT-1688: forms.guided_mode.
-        self::assertCount(74, SettingsRegistry::tenantTextKeys());
+        // 75 since WHIT-1722: branding_skin.
+        // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
+        self::assertCount(77, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -583,7 +587,14 @@ final class SettingsRegistryTest extends TestCase
         // 201: workspaces.first_trial.
         // 202 since WHIT-1688: forms.guided_mode.
         // 203 since WHIT-1699: desktop.module_defaults.
-        self::assertCount(203, $describe);
+        // 204 since WHIT-1722: branding_skin.
+        // 206 since WHIT-1368: workspaces.self_delete and workspaces.backup_days.
+        // 207 since WHIT-1744: the outside contact of private chats.
+        // 208 since WHIT-1749: private_chats.invitations_per_day.
+        // 209 since WHIT-1746: private_chats.emails_per_day.
+        // 211 since WHIT-1812: easy_mode.start and easy_mode.ask.
+        // 214 since WHIT-1804: the three splash.show_* switches.
+        self::assertCount(214, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

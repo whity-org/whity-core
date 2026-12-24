@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "./alert"
 import { Button } from "./button"
 import { Icon, type IconName } from "./icon"
 import { Lottie, type MomentName } from "./lottie"
+import { useNothingFound } from "./page-search"
 import { Skeleton } from "./skeleton"
 import { cn } from "./utils"
 
@@ -145,6 +146,7 @@ function EmptyFiltered({
   onClear: () => void
   className?: string
 }) {
+  if (useNothingFound()) return null
   return (
     <EmptyBox
       icon="search"

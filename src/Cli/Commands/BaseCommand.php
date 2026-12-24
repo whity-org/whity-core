@@ -658,7 +658,9 @@ abstract class BaseCommand implements CliCommand, CommandHelp
                 static fn (): \Whity\Sdk\Render\DocumentRenderer => $documentParts->sdkRenderer()
             )
         );
-        \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger);
+        \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, skins: new \Whity\Core\Skin\SkinLibrary(
+            static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId)
+        ));
         // WHIT-838 (SDK 1.60): plugin secrets, as in public/index.php, so a
         // plugin's job reaches the same store its routes write. The cipher is
         // built on first use: a command that touches no secret needs no key.
@@ -738,6 +740,21 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         \Whity\register_service(\Whity\Core\Messaging\MessageChannelRegistry::class, $messageChannelRegistry);
         $pluginLoader->setInboxSources($inboxSourceRegistry);
         $pluginLoader->setMessageChannels($messageChannelRegistry);
+        // Plugins' lists for private chats (SDK 1.243, WHIT-1741): queue:work copies them.
+        $chatListRegistry = new \Whity\Core\Chat\Lists\ChatListRegistry();
+        $chatListRegistry->setWorkspaceGate($pluginLoader);
+        $pluginLoader->setChatLists($chatListRegistry);
+        \Whity\register_service(\Whity\Core\Chat\Lists\ChatListRegistry::class, $chatListRegistry);
+        \Whity\register_service(\Whity\Sdk\Chat\ChatLists::class, new \Whity\Core\Chat\Lists\HostChatLists(
+            $chatListRegistry,
+            new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())),
+            $db->getPdo(),
+        ));
+        // Who uses easy mode (SDK 1.252, WHIT-1820), for a plugin's jobs and commands.
+        \Whity\register_service(\Whity\Sdk\Easy\EasyMode::class, new \Whity\Core\EasyMode\HostEasyMode(
+            $db->getPdo(),
+            new \Whity\Core\EasyMode\EasyModeStart($db->getPdo(), $settingsService, static fn (int $tenantId): array => $pluginLoader->getEasyModes($tenantId)),
+        ));
         $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
         $walletIssuers->setWorkspaceGate($pluginLoader);
         \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
@@ -793,7 +810,6 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $router->register('GET',    '/api/tenants',      [$tenantsHandler, 'list'],   null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_READ);
         $router->register('POST',   '/api/tenants',      [$tenantsHandler, 'create'], null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_WRITE);
         $router->register('PATCH',  '/api/tenants/{id}', [$tenantsHandler, 'update'], null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_WRITE);
-        $router->register('DELETE', '/api/tenants/{id}', [$tenantsHandler, 'delete'], null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_DELETE);
 
         $permissionsHandler = new PermissionsApiHandler($db->getPdo());
         $router->register('GET', '/api/permissions', [$permissionsHandler, 'list'], null, null, \Whity\Core\RBAC\CorePermissions::PERMISSIONS_READ);

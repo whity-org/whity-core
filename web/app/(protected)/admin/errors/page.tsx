@@ -24,6 +24,7 @@ import type { DateDisplay } from '@whity/features/datetime';
 import { Button } from '@whity/ui/button';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { Badge } from '@whity/ui/badge';
+import { Input } from '@whity/ui/input';
 import { EmptyState } from '@whity/ui/empty-state';
 import { AccessDeniedPanel, AreaError } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
@@ -45,7 +46,7 @@ interface ErrorGroup {
 
 interface ListResponse {
   data: ErrorGroup[];
-  counts: Record<ErrorStatus, number>;
+  counts?: Record<ErrorStatus, number>;
 }
 
 /**
@@ -102,13 +103,18 @@ export default function ErrorsPage() {
   // A refused request and a failed one are not an empty inbox.
   const [problem, setProblem] = useState<'denied' | 'failed' | null>(null);
 
-  const load = useCallback(async (status: ErrorStatus) => {
+  // The reference somebody was shown with an error. Finds its entry in any tab.
+  const [typed, setTyped] = useState('');
+  const [reference, setReference] = useState('');
+
+  const load = useCallback(async (status: ErrorStatus, wanted: string) => {
     setLoading(true);
     try {
       // apiFetch, not the typed client: these routes are deliberately
       // KNOWN_UNDOCUMENTED for now, so they are absent from the generated
       // OpenAPI schema the typed client is built from.
-      const res = await apiFetch(`/api/v1/errors?status=${status}`, {
+      const query = wanted ? `reference=${encodeURIComponent(wanted)}` : `status=${status}`;
+      const res = await apiFetch(`/api/v1/errors?${query}`, {
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       });
       if (res.status === 403) {
@@ -120,7 +126,7 @@ export default function ErrorsPage() {
       const body = (await res.json()) as ListResponse;
       setProblem(null);
       setGroups(body.data ?? []);
-      setCounts(body.counts ?? {});
+      if (body.counts) setCounts(body.counts);
     } catch {
       setProblem('failed');
       setGroups([]);
@@ -134,9 +140,9 @@ export default function ErrorsPage() {
     if (!canManage) return;
     // Scheduled, not called synchronously in the effect body — a setState that
     // lands during the effect triggers a cascading render.
-    const timer = setTimeout(() => void load(tab), 0);
+    const timer = setTimeout(() => void load(tab, reference), 0);
     return () => clearTimeout(timer);
-  }, [canManage, tab, load]);
+  }, [canManage, tab, reference, load]);
 
   const setStatus = async (id: number, status: ErrorStatus) => {
     try {
@@ -157,7 +163,7 @@ export default function ErrorsPage() {
             : t('errors.toast.markedUnresolved', 'Marked unresolved'),
         'success'
       );
-      void load(tab);
+      void load(tab, reference);
     } catch {
       addToast(t('errors.toast.updateFailed', 'Could not update the error'), 'error');
     }
@@ -185,15 +191,53 @@ export default function ErrorsPage() {
         </p>
       </header>
 
+      <form
+        className="flex flex-wrap items-center gap-2"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setReference(typed.trim());
+        }}
+      >
+        <Input
+          className="max-w-60"
+          dir="ltr"
+          value={typed}
+          placeholder="7f3a-91c2"
+          aria-label={t('errors.reference.label', 'Error reference')}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+        <Button type="submit" size="sm" variant="outline">
+          {t('errors.reference.find', 'Find reference')}
+        </Button>
+        {reference ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setTyped('');
+              setReference('');
+            }}
+          >
+            {t('errors.reference.clear', 'Show all')}
+          </Button>
+        ) : null}
+      </form>
+
       <div className="flex gap-2" role="tablist">
         {TABS.map((entry) => (
           <Button
             key={entry.key}
             role="tab"
-            aria-selected={tab === entry.key}
-            variant={tab === entry.key ? 'default' : 'outline'}
+            aria-selected={!reference && tab === entry.key}
+            variant={!reference && tab === entry.key ? 'default' : 'outline'}
             size="sm"
-            onClick={() => setTab(entry.key)}
+            onClick={() => {
+              setTyped('');
+              setReference('');
+              setTab(entry.key);
+            }}
           >
             {t(entry.labelKey, entry.label)}
             {counts[entry.key] !== undefined ? (
@@ -220,19 +264,26 @@ export default function ErrorsPage() {
         <AreaError
           message={t('errors.toast.loadFailed', 'Could not load errors')}
           retryLabel={t('errors.retry', 'Try again')}
-          onRetry={() => void load(tab)}
+          onRetry={() => void load(tab, reference)}
         />
       ) : groups.length === 0 ? (
         <EmptyState
           title={
-            tab === 'unresolved'
+            reference
+              ? t('errors.reference.none', 'No error with this reference')
+              : tab === 'unresolved'
               ? t('errors.empty.unresolved', 'No unresolved errors')
               : tab === 'resolved'
                 ? t('errors.empty.resolved', 'No resolved errors')
                 : t('errors.empty.ignored', 'No ignored errors')
           }
           description={
-            tab === 'unresolved'
+            reference
+              ? t(
+                  'errors.reference.noneDescription',
+                  'Check the letters and numbers. Errors from before collecting was turned on, and old ones past the time you keep them, are not here.'
+                )
+              : tab === 'unresolved'
               ? t(
                   'errors.empty.unresolvedDescription',
                   'Nothing has failed since the last time errors were cleared.'
@@ -268,7 +319,9 @@ export default function ErrorsPage() {
                   */}
                   {(() => {
                     const location = g.file
-                      ? `${g.file}:${g.line ?? 0}`
+                      ? g.line
+                        ? `${g.file}:${g.line}`
+                        : g.file
                       : t('errors.row.unknownLocation', 'unknown location');
                     const lastSeen = when(g.last_seen_at, t, dates);
 
@@ -343,8 +396,8 @@ export default function ErrorsPage() {
       <p className="text-xs text-muted-foreground">
         {t(
           'errors.footnote',
-          'Messages and stack traces are scrubbed before they are stored — credentials, tokens ' +
-            'and email addresses are redacted at capture.'
+          'Before an error is stored, passwords, keys, email and network addresses, and what people ' +
+            'wrote are taken out as far as they can be recognised.'
         )}
       </p>
     </div>

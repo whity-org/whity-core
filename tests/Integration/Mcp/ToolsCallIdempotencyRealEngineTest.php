@@ -23,6 +23,8 @@ use Whity\Mcp\Tools\McpCallKeys;
 use Whity\Mcp\Tools\McpCallKeysPruneJob;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
+use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Sdk\Http\PrivateAnswer;
 use Whity\Sdk\Http\Response;
 
 /**
@@ -36,16 +38,26 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
     private const RANA   = 101;
     private const OMAR   = 202;
 
+    /** What a private answer holds; it must be in no table. */
+    private const PRIVATE = 'only-for-the-caller';
+
+    private int $reads = 0;
     private PDO $pdo;
     private McpCallKeys $keys;
     private AgentProposalRepository $proposals;
     private ToolsCallHandler $toolsCall;
+
+    /** @var \Closure(?AuthoredToolRegistry): ToolsCallHandler */
+    private \Closure $handler;
 
     /** @var list<array<string, mixed>> what the route was asked to make */
     private array $created = [];
 
     /** @var list<int> the statuses the route answers with, in order; 201 once empty */
     private array $statuses = [];
+
+    /** The Cache-Control the route answers with. */
+    private ?string $cacheControl = null;
 
     /** Run inside the route while it is handling a call. */
     private ?\Closure $whileRunning = null;
@@ -85,7 +97,12 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
                 return Response::json(['error' => 'Not now'], $status);
             }
             $this->created[] = (array) json_decode($request->getBody(), true);
-            return Response::json(['id' => count($this->created)], $status);
+            $answer = Response::json(['id' => count($this->created), 'private' => self::PRIVATE], $status);
+            return $this->cacheControl === null ? $answer : $answer->withHeaders(['Cache-Control' => $this->cacheControl]);
+        }, null, null, 'forms:manage');
+        $router->registerUnversioned('GET', '/api/forms', function (): Response {
+            $this->reads++;
+            return PrivateAnswer::mark(Response::json(['private' => self::PRIVATE]));
         }, null, null, 'forms:manage');
         $deriver = new ToolDeriver([[
             'method' => 'POST', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage',
@@ -93,6 +110,9 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
                 'name'   => ['type' => 'string'],
                 'fields' => ['type' => 'array'],
             ], 'required' => ['name']]],
+        ], [
+            'method' => 'GET', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage',
+            'schema' => ['summary' => 'List forms', 'tags' => ['forms'], 'mcp' => ['expose' => true]],
         ]], [], $router, static fn (string $m): null => null);
 
         $roles = $this->createStub(RoleChecker::class);
@@ -120,7 +140,8 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
                 $this->records[] = ['action' => $action] + $options;
             }
         };
-        $this->toolsCall = new ToolsCallHandler($deriver, $router, $roles, $tokens, auditLogger: $this->audit, proposals: $this->proposals, callKeys: $this->keys);
+        $this->handler = fn (?AuthoredToolRegistry $authored): ToolsCallHandler => new ToolsCallHandler($deriver, $router, $roles, $tokens, auditLogger: $this->audit, authoredTools: $authored, proposals: $this->proposals, callKeys: $this->keys);
+        $this->toolsCall = ($this->handler)(null);
     }
 
     protected function tearDown(): void
@@ -264,6 +285,81 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
         self::assertSame($first['id'], $this->proposalOf($second)['id']);
         self::assertTrue($second['_meta'][ToolsCallHandler::META_REPLAYED]);
         self::assertCount(1, $this->proposals->listFor(self::TENANT, self::RANA));
+    }
+
+    // ── Private answers (WHIT-1734) ─────────────────────────────────────────
+
+    public function testAPrivateAnswerIsHandedOverOnceAndKeptNowhere(): void
+    {
+        foreach (['no-store', 'private, No-Store'] as $i => $header) {
+            $this->cacheControl = $header;
+            $first = $this->call('rana', ['name' => 'Leave request'], "key-{$i}");
+            $again = $this->call('rana', ['name' => 'Leave request'], "key-{$i}");
+
+            self::assertStringContainsString(self::PRIVATE, $first['content'][0]['text']);
+            self::assertTrue($first['_meta'][ToolsCallHandler::META_NOT_KEPT]);
+            self::assertCount($i + 1, $this->created, 'the retry ran nothing');
+            self::assertTrue($again['isError']);
+            self::assertTrue($again['_meta'][ToolsCallHandler::META_REPLAYED]);
+            self::assertStringContainsString('already ran, and its answer was handed over', $again['content'][0]['text']);
+            self::assertStringNotContainsString(self::PRIVATE, (string) json_encode($again));
+            self::assertStringNotContainsString(self::PRIVATE, (string) json_encode($this->keyRow("key-{$i}")));
+        }
+        self::assertStringNotContainsString(self::PRIVATE, (string) json_encode($this->audit->records));
+    }
+
+    public function testAnotherCacheControlIsKeptAsBefore(): void
+    {
+        $this->cacheControl = 'private, no-cache';
+        $this->call('rana', ['name' => 'Leave request'], 'key-1');
+
+        self::assertStringContainsString(self::PRIVATE, $this->call('rana', ['name' => 'Leave request'], 'key-1')['content'][0]['text']);
+    }
+
+    public function testAPrivateReadIsReadAgainAndKeepsNoKey(): void
+    {
+        $this->call('rana', [], 'key-1', 'get_api_forms');
+        $again = $this->call('rana', [], 'key-1', 'get_api_forms');
+
+        self::assertSame(2, $this->reads);
+        self::assertStringContainsString(self::PRIVATE, $again['content'][0]['text']);
+        self::assertNull($this->keyRow('key-1'));
+    }
+
+    public function testAnApprovedRunKeepsOnlyThatItRan(): void
+    {
+        $this->cacheControl = 'no-store';
+        $asked  = $this->proposalOf($this->call('agent', ['name' => 'Leave request']));
+        $result = $this->toolsCall->runApproved($this->principals['agent'], 'post_api_forms', ['name' => 'Leave request'], $asked['id']);
+
+        self::assertCount(1, $this->created);
+        self::assertIsArray($result);
+        self::assertFalse($result['isError']);
+        self::assertStringNotContainsString(self::PRIVATE, (string) json_encode($result));
+        self::assertStringContainsString('no copy was kept', $result['content'][0]['text']);
+    }
+
+    public function testAHandWrittenToolCanAnswerPrivately(): void
+    {
+        $runs     = 0;
+        $authored = new AuthoredToolRegistry();
+        self::assertNull($authored->register([
+            'name' => 'hand_over', 'description' => 'Hands over one thing', 'requiredPermission' => 'forms:manage',
+            'inputSchema' => ['type' => 'object', 'properties' => []],
+            'handler' => static function () use (&$runs): PrivateAnswer {
+                $runs++;
+                return new PrivateAnswer(['private' => self::PRIVATE]);
+            },
+        ], 'Example'));
+        $this->toolsCall = ($this->handler)($authored);
+
+        $first = $this->call('rana', [], 'key-1', 'hand_over');
+        $again = $this->call('rana', [], 'key-1', 'hand_over');
+
+        self::assertSame(1, $runs);
+        self::assertStringContainsString(self::PRIVATE, $first['content'][0]['text']);
+        self::assertTrue($again['isError']);
+        self::assertStringNotContainsString(self::PRIVATE, (string) json_encode([$again, $this->keyRow('key-1')]));
     }
 
     // ── Ask first, no key ───────────────────────────────────────────────────

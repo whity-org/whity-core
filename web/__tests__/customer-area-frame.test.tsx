@@ -16,7 +16,7 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/@example-bakery/bills',
   useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
 }));
-jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ logout: jest.fn() }) }));
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ logout: jest.fn() }), useOptionalAuth: () => null }));
 // The switcher needs the app's language provider; the shell is what's tested here.
 jest.mock('@whity/features/i18n', () => ({
   ...jest.requireActual('@whity/features/i18n'),

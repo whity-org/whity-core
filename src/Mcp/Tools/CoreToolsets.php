@@ -150,9 +150,9 @@ final class CoreToolsets
             'description' => 'Working hours, periods and other time windows.',
         ],
         'core.goals' => [
-            'title'       => 'KPIs',
-            'titleAr'     => 'مؤشرات الأداء',
-            'description' => 'The numbers a company watches, their targets and whether they are reached.',
+            'title'       => 'Goals and KPIs',
+            'titleAr'     => 'الأهداف ومؤشرات الأداء',
+            'description' => 'What the company is trying to reach, the numbers it watches, and whether they are on track.',
         ],
         'core.timelog' => [
             'title'       => 'Time log',
@@ -181,7 +181,7 @@ final class CoreToolsets
         ],
         'core.agents' => [
             'title'       => 'Agents',
-            'titleAr'     => 'الوكلاء',
+            'titleAr'     => 'المساعدون',
             'description' => "The workspace's agents: their persona, tools and starting grant, and the presets they start from.",
         ],
         'core.plugins' => [

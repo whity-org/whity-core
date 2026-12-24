@@ -293,6 +293,14 @@ final class ToolDeriver
         return is_array($schema) ? \Whity\Mcp\Tools\Undo\UndoSpec::fromRouteSchema($schema) : null;
     }
 
+    /** Whether the route's `mcp` key says its answer is safe for the app that asked (WHIT-1844). */
+    public function answersInFull(string $toolName): bool
+    {
+        $mcp = $this->findDeclarationByName($toolName)['schema']['mcp'] ?? null;
+
+        return is_array($mcp) && ToolSurface::answersInFull($mcp['resultAfterApproval'] ?? null);
+    }
+
     /**
      * Find the route declaration whose derived tool name matches $toolName.
      *

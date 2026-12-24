@@ -165,6 +165,14 @@ class UsersApiHandler
         $this->logger = $logger;
     }
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /** Where Make staff records itself. `public/index.php` always wires it. */
     private ?\Whity\Core\Audit\AuditLogger $audit = null;
 
@@ -273,7 +281,9 @@ class UsersApiHandler
         if ($actorId === null) {
             return RoleGrantGuard::refusal([], 'You may not change roles');
         }
-        $missing = $this->grantGuard->roleNotHeld($actorId, $actingTenantId, $currentRoleId);
+        $missing = GivenPermissionsApiHandler::isSignedInPerson($request)
+            ? $this->grantGuard->roleNotHeldToTakeAway($actorId, $actingTenantId, $currentRoleId)
+            : $this->grantGuard->roleNotHeld($actorId, $actingTenantId, $currentRoleId);
 
         return $missing === []
             ? null
@@ -291,7 +301,8 @@ class UsersApiHandler
         int $targetProfileId,
         int $actingTenantId,
         int $ownerTenantId,
-        string $message = 'This person has access you do not hold, so you may not modify their account'
+        string $message = 'This person has access you do not hold, so you may not modify their account',
+        bool $takingRoleAway = false
     ): ?Response {
         if ($this->grantGuard === null) {
             return null;
@@ -318,7 +329,9 @@ class UsersApiHandler
             return RoleGrantGuard::refusal([], $message);
         }
 
-        $missing = $this->grantGuard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
+        // WHIT-1780: only their role changes, and it is one this caller may take away.
+        $guard = $takingRoleAway ? $this->grantGuard->afterConfirming() : $this->grantGuard;
+        $missing = $guard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
 
         return $missing === []
             ? null
@@ -432,6 +445,7 @@ class UsersApiHandler
                 return $filters;
             }
             [$filter, $filterParams] = $filters;
+            $filter .= \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id');
 
             // The COUNT carries the SELECT's JOINs even though it needs none of
             // their columns for itself, because the search predicate reads
@@ -1036,6 +1050,20 @@ class UsersApiHandler
      */
     public function update(Request $request, array $params): Response
     {
+        // Only a change of role or place can take the permission away. Deactivating somebody never waits.
+        $body = JsonBody::parsed($request);
+        $leaves = ($body['accountStatus'] ?? 'active') !== 'active' && $body['accountStatus'] !== '';
+        if ($leaves || (!isset($body['role']) && !isset($body['role_id']) && !array_key_exists('ou_id', $body))) {
+            return $this->updateNow($request, $params);
+        }
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
+    {
         try {
             $id = $params['id'] ?? null;
             if (!$id) {
@@ -1279,7 +1307,10 @@ class UsersApiHandler
             // a workspace owner or a user whose full effective permissions outrank
             // the caller (prevents horizontal-to-vertical takeover via users:write).
             if ($emailChanged || $passwordChanged || $accountStatusChanged || $roleChanged || $ouChanged) {
-                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId)) !== null) {
+                $onlyRole = $roleChanged && !$emailChanged && !$passwordChanged && !$accountStatusChanged && !$ouChanged && !$displayNameChanged
+                    && GivenPermissionsApiHandler::isSignedInPerson($request)
+                    && array_intersect(RoleGrantGuard::GIVEN_ON_PURPOSE, $this->grantGuard?->roleGives((int) $membership['role_id'], $currentTenantId) ?? []) !== [];
+                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId, takingRoleAway: $onlyRole)) !== null) {
                     return $refused;
                 }
             }
@@ -1666,6 +1697,9 @@ class UsersApiHandler
             // the CI guard reads these literals, so a query assembled from parts
             // hides the very thing both a reviewer and the guard are looking for.
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {
+                if (\Whity\Core\Privacy\PrivatePeople::hides($this->db, $profileId, $currentTenantId)) {
+                    return Response::error('User not found', 404);
+                }
                 // A profile with no membership anywhere is an empty list, not a
                 // 404: "this person is in no tenant" is an answer the operator
                 // needs, and it is exactly the state a repair leaves behind.
@@ -2122,6 +2156,14 @@ class UsersApiHandler
      */
     public function removeMembership(Request $request, array $params): Response
     {
+        $change = fn (): Response => $this->removeMembershipNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function removeMembershipNow(Request $request, array $params): Response
+    {
         try {
             $profileId    = (int) ($params['id'] ?? 0);
             $membershipId = (int) ($params['membershipId'] ?? 0);
@@ -2241,7 +2283,8 @@ class UsersApiHandler
      * cross-tenant "any tenant's membership" contract).
      *
      * A service account (WHIT-1497) is not a person: it is managed under
-     * Settings, Connections, and reads as absent here.
+     * Settings, Connections, and reads as absent here. So does a private person
+     * to a connected AI app (WHIT-1735), for reads and changes alike.
      *
      * @return array<string, mixed>|null Public-shaped row, or null when absent.
      */
@@ -2259,7 +2302,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ? AND m.status <> 'service'
+                WHERE m.profile_id = ? AND m.status <> 'service'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
                 ORDER BY m.created_at DESC, m.tenant_id ASC
                 LIMIT 1
             ");
@@ -2275,7 +2318,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status <> 'service'
+                WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status <> 'service'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
                 ORDER BY m.is_primary DESC, m.id ASC
                 LIMIT 1
             ");

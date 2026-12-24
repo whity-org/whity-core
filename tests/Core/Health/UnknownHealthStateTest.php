@@ -6,6 +6,8 @@ namespace Tests\Core\Health;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Document\Render\RenderServiceClient;
+use Whity\Core\Document\Render\RenderServiceClientInterface;
 use Whity\Core\Health\HealthProbe;
 use Whity\Core\Health\HealthSampleRepository;
 use Whity\Core\Health\HealthStatus;
@@ -135,7 +137,7 @@ final class UnknownHealthStateTest extends TestCase
 
     public function testAnUnconfiguredRenderServiceIsUnknownRatherThanOperational(): void
     {
-        self::assertSame('unknown', $this->statusAfterRun($this->pdoWithEverything(), 'render', ''));
+        self::assertSame('unknown', $this->statusAfterRun($this->pdoWithEverything(), 'render', new RenderServiceClient('', '')));
     }
 
     public function testMissingTablesAreUnknownRatherThanOperational(): void
@@ -156,10 +158,10 @@ final class UnknownHealthStateTest extends TestCase
     }
 
     /** Run the real collection pass and read back what it recorded. */
-    private function statusAfterRun(PDO $pdo, string $component, ?string $renderUrl): string
+    private function statusAfterRun(PDO $pdo, string $component, ?RenderServiceClientInterface $renderService): string
     {
         $repo = new HealthSampleRepository($pdo);
-        (new HealthProbe($pdo, $repo, $renderUrl))->runAll();
+        (new HealthProbe($pdo, $repo, $renderService))->runAll();
 
         $latest = $repo->latestPerComponent();
         self::assertArrayHasKey($component, $latest, "no sample was recorded for {$component}");
@@ -170,7 +172,8 @@ final class UnknownHealthStateTest extends TestCase
     private function pdoWithEverything(): PDO
     {
         $pdo = $this->pdoWithSamples();
-        $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, status TEXT, available_at TEXT)');
+        $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL DEFAULT 1, status TEXT, available_at TEXT)');
+        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, lifecycle TEXT NOT NULL DEFAULT 'active')");
         $pdo->exec('CREATE TABLE scheduled_jobs (id INTEGER PRIMARY KEY, enabled INTEGER, last_run_at TEXT)');
         $pdo->exec('CREATE TABLE app_settings (setting_key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)');
 

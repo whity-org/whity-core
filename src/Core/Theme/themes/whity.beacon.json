@@ -1,0 +1,24 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.beacon",
+  "version": "1.0.0",
+  "name": { "en": "Beacon", "ar": "منارة" },
+  "description": { "en": "Highest contrast, large text and strong edges, yellow on black at night. For anyone who needs clearer screens.", "ar": "أعلى تباين، ونص كبير وحدود واضحة، وأصفر على أسود ليلاً. لكل من يحتاج شاشة أوضح." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#00308f", "secondary": "#3a3a3a", "tertiary": "#5c0035" },
+    "contrast": "high",
+    "exactSeeds": true,
+    "overrides": {
+      "light": { "background": "#ffffff", "card": "#ffffff", "popover": "#ffffff", "border": "#1a1a1a", "divider": "#1a1a1a", "secondary": "#eeeeee", "muted": "#eeeeee", "accent": "#eeeeee", "table-header": "#e2e2e2", "sidebar": "#ffffff", "sidebar-border": "#1a1a1a", "sidebar-accent": "#e2e2e2", "sidebar-primary": "#00308f", "sidebar-primary-foreground": "#ffffff", "highlighter": "#ffe100", "on-highlighter": "#000000", "chart-2": "#524003", "chart-3": "#a54769", "chart-4": "#d97c50", "chart-5": "#b67ecf" },
+      "dark": { "background": "#000000", "card": "#0a0a0a", "popover": "#0a0a0a", "border": "#ffffff", "divider": "#ffffff", "secondary": "#262626", "muted": "#262626", "accent": "#262626", "table-header": "#1c1c1c", "plane-deep": "#8a7400", "primary": "#ffd90f", "chart-1": "#ffd90f", "brand": "#ffd90f", "primary-foreground": "#000000", "brand-foreground": "#000000", "primary-tint": "#332b00", "primary-tint-foreground": "#ffe45c", "ring": "#ffd90f", "highlight": "#ffd90f", "sidebar": "#000000", "sidebar-border": "#ffffff", "sidebar-primary": "#ffd90f", "sidebar-primary-foreground": "#000000", "chart-2": "#cf7347", "chart-3": "#9c3e60", "chart-4": "#e3d6fe", "chart-5": "#0db5b5" }
+    }
+  },
+  "type": { "family": "plex", "scale": "large" },
+  "shape": { "preset": "whity" },
+  "density": "comfortable",
+  "elevation": { "style": "outline", "float": "strong" },
+  "motion": { "preset": "calm" },
+  "documents": { "largePrint": true }
+}

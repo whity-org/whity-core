@@ -18,6 +18,7 @@ import { useTranslation } from '@whity/features/i18n';
 import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
+  isMoreAccessRefusal,
   startIdentityCheck,
   useFreshSignInReturn,
   type IdentityCheck,
@@ -108,6 +109,11 @@ export default function PasswordResetApprovalsPage() {
     }
   }, [isCapabilitiesLoading, canApprove, load]);
 
+  const moreAccess = t(
+    'recovery.moreAccess',
+    "This person has access you don't have, so you can't approve this. An administrator with the same access can, or the people who run this {product} site.",
+  );
+
   /** AG.1: find out the check, and have the code emailed when that is the check. */
   const startCheck = async (item: PendingPasswordReset) => {
     setBusyId(item.id);
@@ -116,6 +122,10 @@ export default function PasswordResetApprovalsPage() {
         api.POST('/api/v1/password-resets/identity-check', { body: { request_id: item.id } }),
       );
       if ('error' in started) {
+        if (isMoreAccessRefusal(started.body)) {
+          addToast(moreAccess, 'error', 10000);
+          return;
+        }
         addToast(started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
         return;
       }
@@ -139,6 +149,10 @@ export default function PasswordResetApprovalsPage() {
         return;
       }
       setChecking(null);
+      if (action === 'approve' && !res.ok && isMoreAccessRefusal(error)) {
+        addToast(moreAccess, 'error', 10000);
+        return;
+      }
       if (!res.ok) {
         addToast(
           action === 'approve'

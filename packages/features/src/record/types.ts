@@ -472,6 +472,8 @@ export interface RecordPageShellBaseProps<TFields extends object> {
 
 /** The record's tabs after Overview. */
 export interface RecordTabs {
+  /** The key of the tab to start on. Default: Overview. */
+  initial?: string;
   /** The first tab's label, "Overview". */
   overviewLabel: string;
   items: readonly RecordTab[];

@@ -108,9 +108,36 @@ namespace Whity\Sdk;
  *   Sending mail or notifications, queueing jobs and dispatching events are
  *   refused while it runs, and it has two seconds: a slower preview is
  *   discarded.
- *   Throwing or returning null leaves the proposal without a diff; it never
- *   blocks the proposal. A preview informs the person and nothing else: no
+ *   Returning null leaves the proposal without a diff. One that throws, or is
+ *   discarded, never stops the agent from asking, but the person is told the
+ *   change couldn't be shown and can't approve it until it shows (WHIT-1641).
+ *   A preview informs the person and nothing else: no
  *   plugin can approve, decline or change a proposal.
+ *
+ * SDK 1.249 (WHIT-1766), optional:
+ *
+ * - `'peopleOnly' => true` on a row of `preview`: the person sees the row, and
+ *   the agent is only told that something was shown to them. Any value but
+ *   `false` counts. An older host knows no such mark and hands the row to the
+ *   agent, so a plugin that uses it must require `"whity/plugin-sdk": "^1.249"`.
+ * - `version` (callable): `fn(array $arguments, McpToolContext $context): string|int|null`.
+ *   The version of the record the call acts on, such as its `updated_at` or a
+ *   counter; null when it has none. The host reads it when the call is asked for
+ *   and again just before an approved call runs, and refuses the call when the
+ *   two differ. Run like `preview`. When it throws, the call is not asked for,
+ *   and an approved one is not run.
+ * - `title` and `titleAr` (string, at most 80 characters): the tool in plain
+ *   words for the person, in English and Arabic, on the approvals card and in
+ *   the activity. Without them the card shows `description`.
+ *
+ * SDK 1.261 (WHIT-1844), optional:
+ *
+ * - `resultAfterApproval` (`'full'`): once a person approved the call, the app that
+ *   asked reads only that it is done, the operation and a reference: the proposal's
+ *   number, and the record's when the answer has a whole number under `id`, at the
+ *   top or in `data`. With `'full'` it reads everything the tool answered. Use it
+ *   only when the answer never holds anything about a person. Any other value is
+ *   refused.
  *
  * Budgets, REFUSED at load: `name` must match `[A-Za-z0-9_-]{1,64}` (some
  * model APIs refuse anything else) and `description` is at most 500

@@ -10,10 +10,12 @@ import { DirectionProvider } from "@/lib/direction-context";
 import { PluginFeaturesProvider } from "@/lib/plugin-features-context";
 import { CapabilitiesProvider } from "@/lib/capabilities-context";
 import { SessionScope } from "@/lib/session-scope";
+import { KeepPage } from "@/lib/workspaces/keep-page";
 import { ToastContainerMount } from "@/components/ui/toast-container-mount";
 import { PluginScreenRegistrations } from "@/lib/plugin-screens";
 import { PluginWebExtensionRegistrations } from "@/lib/generated/plugin-web-extensions";
 import { ReferralCapture } from "@/components/referral-capture";
+import { BrowserErrors } from "@/components/browser-errors";
 import { getBranding, getBrandThemeCss } from "@/lib/branding";
 import { BrandingProvider, BrandingSync } from "@/lib/branding-context";
 import { getThemeOverrides } from "@/lib/theme";
@@ -27,6 +29,7 @@ import { getAppInstall } from "@/lib/pwa/app-install";
 import { appIconUrl } from "@/lib/pwa/shared";
 import { AppInstall } from "@/components/pwa/app-install";
 import { pwaScope } from "@/lib/pwa/scope";
+import { skinAttributes } from "@/lib/skin";
 
 // Design-token font families (see src/design/tokens/base.json): Noto Sans
 // (latin) + Noto Sans Arabic together drive --font-sans / --font-heading (see
@@ -36,10 +39,15 @@ import { pwaScope } from "@/lib/pwa/scope";
 // content (e.g. an Arabic name inside an English sentence). Only the weights
 // design system 2.2 declares are loaded: no 700 anywhere (decision 3.6).
 // Readex Pro 600 is for document titles and brand headlines only (3.1, E.35).
+// `adjustFontFallback: false` on the Latin-only faces: next/font otherwise puts
+// an Arial-based fallback face right behind each one, and Arial has Arabic
+// letters, so on a computer with Arial every Arabic word was drawn in Arial and
+// never reached the Arabic face that follows in the stack.
 const notoSans = Noto_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-noto-sans",
+  adjustFontFallback: false,
 });
 const notoSansArabic = Noto_Sans_Arabic({
   subsets: ["arabic"],
@@ -67,6 +75,7 @@ const readexPro = Readex_Pro({
 // names it in --font-sans or --font-heading. 400, 500 and 600 only (3.6).
 const ibmPlexSans = IBM_Plex_Sans({
   variable: "--font-ibm-plex-sans",
+  adjustFontFallback: false,
   weight: ["400", "500", "600"],
   subsets: ["latin"],
   preload: false,
@@ -111,6 +120,7 @@ const notoNaskhArabic = Noto_Naskh_Arabic({
 });
 const notoSerif = Noto_Serif({
   variable: "--font-noto-serif",
+  adjustFontFallback: false,
   weight: ["400", "500", "600"],
   subsets: ["latin"],
   preload: false,
@@ -118,6 +128,7 @@ const notoSerif = Noto_Serif({
 // WHIT-1553: the source-sans pair and a face a theme may name on its own (OFL).
 const sourceSans3 = Source_Sans_3({
   variable: "--font-source-sans-3",
+  adjustFontFallback: false,
   weight: ["400", "500", "600"],
   subsets: ["latin"],
   preload: false,
@@ -206,6 +217,8 @@ export default async function RootLayout({
       dir="ltr"
       // WHIT-1553: the wide logo's size tokens (globals.css); BrandingProvider keeps it current.
       data-logo-size={branding.logoWideSize ?? 'standard'}
+      // WHIT-1722: the skin's variants, on the first paint too.
+      {...skinAttributes(branding.skin)}
       className={cn(
         "h-full",
         "antialiased",
@@ -273,6 +286,7 @@ export default async function RootLayout({
           customers who did not stop to think. Renders nothing.
         */}
         <ReferralCapture />
+        <BrowserErrors />
         {/*
           Decision 2.8: the main colour's <style> is rendered by BrandingProvider,
           not here, because only the browser knows the signed-in tenant (the
@@ -313,6 +327,7 @@ export default async function RootLayout({
                       <SessionScope>
                         <CapabilitiesProvider>
                           <NavigationProvider>
+                            <KeepPage />
                             <PluginFeaturesProvider>
                               {children}
                             </PluginFeaturesProvider>

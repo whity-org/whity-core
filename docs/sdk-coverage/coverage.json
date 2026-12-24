@@ -1,8 +1,8 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.232.0",
-    "core_version": "0.2.40",
-    "updated": "2026-12-22",
+    "sdk_version": "1.261.0",
+    "core_version": "0.2.41",
+    "updated": "2026-12-24",
     "ratings": {
         "full": "A plugin can read, change, react to and extend this area through a published SDK contract.",
         "partial": "Some of it is in the SDK; the rest is missing or reachable only through internal core classes.",
@@ -909,6 +909,10 @@
                 {
                     "what": "Workspace webhook addresses for outside services ('public' => 'webhook', PublicWebhook)",
                     "since": "1.213"
+                },
+                {
+                    "what": "Sign-in from a plugin's own app: a one-time code swapped for a token before there is a session ('public' => 'token')",
+                    "since": "1.255"
                 }
             ],
             "missing": [
@@ -1249,6 +1253,22 @@
                 {
                     "what": "Chat\\ObjectConversations host service: a conversation about one of the workspace's records (an order) with its customer or another workspace's staff, open, add and remove guests, close; Testing\\FakeObjectConversations",
                     "since": "1.216"
+                },
+                {
+                    "what": "Lists for private chats: Contribute\\PluginChatListsInterface says who is on a class or a course, Chat\\ChatLists::changed() that one changed; core keeps a copy and decides who may chat; Testing\\FakeChatLists",
+                    "since": "1.243"
+                },
+                {
+                    "what": "Chat\\ChatListInviteSource: the people on a list and how to reach them, so its managers can invite those with no account; membership.customer_joined says who joined",
+                    "since": "1.246"
+                },
+                {
+                    "what": "Contribute\\PluginChatListLabelsInterface: a plugin's own headings for private chats, in English and Arabic",
+                    "since": "1.247"
+                },
+                {
+                    "what": "Chat\\ChatListFileQuestion: a sentence to ask the staff before a file goes to a list's private people, by the file's checksum; it never refuses",
+                    "since": "1.250"
                 }
             ],
             "missing": [
@@ -1301,6 +1321,42 @@
                     "since": "1.12"
                 },
                 {
+                    "what": "Ship a skin: one folder that brands the web app, built with Skin or defineSkin and checked before it is installed (Contribute\\PluginSkinsInterface, or skins in plugin.json)",
+                    "since": "1.238"
+                },
+                {
+                    "what": "Read the live skin in a screen (useWhitySkin) and on the server (PluginScope::skin): colours, readable labels, chart colours, fonts, words",
+                    "since": "1.238"
+                },
+                {
+                    "what": "Fill two named places, sign-in.aside and home.hero, while the plugin's own skin is in use",
+                    "since": "1.238"
+                },
+                {
+                    "what": "Check that the menu entries and texts a skin names exist, with MENU_IDS and validateSkin's texts option, or with whity skin check",
+                    "since": "1.242"
+                },
+                {
+                    "what": "Give a skin's logo, mark, sign-in artwork and empty-list drawing a version for Arabic or English, with a light and a dark file",
+                    "since": "1.248"
+                },
+                {
+                    "what": "Give a skin its own ink, headings in its own bold, figures in its text face, a flat button and a raised menu entry",
+                    "since": "1.253"
+                },
+                {
+                    "what": "Give a skin its app icon, the logo for sign-in and error pages, a loader, and drawings for Home and errors",
+                    "since": "1.256"
+                },
+                {
+                    "what": "Choose a skin's icons, own icon files, label and heading fonts and weights, a marked page title, and the shape of numbers, steps, tabs, badges and avatars",
+                    "since": "1.257"
+                },
+                {
+                    "what": "Jobs worth timing while the operator compares two looks: `jobs` in defineWebExtension, useWhityJob() on the screen, and useWhityHost().skin.compared; totals only",
+                    "since": "1.259"
+                },
+                {
                     "what": "Ship theme files a workspace can choose (Contribute\\PluginThemesInterface)",
                     "since": "1.125"
                 },
@@ -1340,6 +1396,10 @@
             "name": "Home page",
             "rating": "full",
             "has": [
+                {
+                    "what": "Contribute\\PluginEasyModeInterface: up to four big actions on easy mode's Home, one route that says what is next for the person, the plugin's roles that start in easy mode, or an easy mode of the plugin's own",
+                    "since": "1.252"
+                },
                 {
                     "what": "One home card per plugin",
                     "since": "1.62"
@@ -1537,6 +1597,14 @@
                     "since": "1.124"
                 },
                 {
+                    "what": "workspace.deletion_scheduled and workspace.deletion_cancelled, and Billing\\RenewalControl: a workspace closes for 14 days before its data goes",
+                    "since": "1.245"
+                },
+                {
+                    "what": "Contribute\\WorkspaceExportPart: the plugin's data in \"Download everything\", written through Workspace\\ExportWriter",
+                    "since": "1.244"
+                },
+                {
                     "what": "PluginInstallLifecycleInterface: onInstalled and onUpgraded, once per version per deployment, after the plugin's migrations",
                     "since": "1.152"
                 },
@@ -1683,6 +1751,10 @@
                 {
                     "what": "Hooks\\EventCatalogue: each event's kind (observe, filter, veto, queued), documented payload keys, .async twin and the SDK minor it arrived in, readable at runtime and generated into HOOK_SYSTEM.md",
                     "since": "1.164"
+                },
+                {
+                    "what": "identity.account_closed and identity.account_deleted: a person closed or deleted their Whity ID, with their profile and workspaces",
+                    "since": "1.233"
                 }
             ],
             "missing": [
@@ -1708,8 +1780,13 @@
             "id": "preferences",
             "group": "runtime",
             "name": "Personal preferences",
-            "rating": "none",
-            "has": [],
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Easy\\EasyMode: whether a person uses easy mode, and handing over an answer they already gave the plugin; Testing\\FakeEasyMode",
+                    "since": "1.252"
+                }
+            ],
             "missing": [
                 "Reading the person's language, calendar and density",
                 "Plugin preference keys"
@@ -1723,6 +1800,10 @@
             "name": "Plugin screens and blocks",
             "rating": "full",
             "has": [
+                {
+                    "what": "Easy versions of a plugin's web screens (easyScreens, @whity/ui/easy), whether the person uses easy mode and light or dark in the host (useWhityHost: easy, theme)",
+                    "since": "1.252"
+                },
                 {
                     "what": "Frontend features (crud, action, custom)",
                     "since": "1.2"
@@ -1806,6 +1887,14 @@
                 {
                     "what": "Print or save a blocks screen as a dated PDF snapshot of what the person sees, made with their own session; printable false opts a screen out and printOrientation picks the paper",
                     "since": "1.232"
+                },
+                {
+                    "what": "Take a place in the queue after sign-in for a question or a tour (useAfterSignIn), so it never opens on top of a splash screen",
+                    "since": "1.254"
+                },
+                {
+                    "what": "Bring ready-made splash screens a person can start from (Contribute\\PluginSplashesInterface)",
+                    "since": "1.254"
                 }
             ],
             "missing": [
@@ -1954,6 +2043,22 @@
                     "since": "1.228"
                 },
                 {
+                    "what": "The app that made the current MCP call: Mcp\\CallingApp::of($request) in a route handler, McpToolContext::$app in a tool or resource",
+                    "since": "1.239"
+                },
+                {
+                    "what": "Private answers: Http\\PrivateAnswer::mark($response) in a route, new PrivateAnswer($data) from a tool; handed over once, kept nowhere",
+                    "since": "1.240"
+                },
+                {
+                    "what": "A role's name per language: 'label' => ['en' => ..., 'ar' => ...] in getRoles(), or the label in plugin.json; a workspace's own translation wins",
+                    "since": "1.258"
+                },
+                {
+                    "what": "Private roles: 'private' => true in getRoles() or plugin.json; core's lists of people leave their holders out for connected AI apps",
+                    "since": "1.241"
+                },
+                {
                     "what": "Ai\\Models host service: ask the Anthropic, Google Gemini or local model the workspace can use, by tier or model id, with tools returned and never run, streaming, token counts and usage counted per workspace; Testing\\FakeModels",
                     "since": "1.222"
                 }
@@ -1975,6 +2080,14 @@
                 {
                     "what": "Proposal created, decided and undone events",
                     "since": "1.78"
+                },
+                {
+                    "what": "People-only rows in a proposal's preview, the version of what a call acts on, and a tool's title in both languages (peopleOnly, version, title and titleAr on a tool in getMcpTools())",
+                    "since": "1.249"
+                },
+                {
+                    "what": "What the app that asked reads once its call was approved: done and a reference, or the whole answer with resultAfterApproval => 'full' on a tool or under mcp in a route's schema",
+                    "since": "1.261"
                 },
                 {
                     "what": "Plugin-provided previews of a proposal, run read-only",

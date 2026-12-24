@@ -516,6 +516,14 @@ that the plugin was installed (`onInstalled($version)`) or upgraded
 throw is logged and the call is made again next time, so make both idempotent.
 Per-workspace set-up belongs in `PluginWorkspaceLifecycleInterface`.
 
+A plugin with tables of its own should implement
+`Whity\Sdk\Contribute\WorkspaceExportPart` (SDK 1.244), so an owner who presses
+"Download everything" gets its data too. Write each table with
+`$export->records('orders', $rows)`, from a generator when it can be large, and
+say what you leave out with `leftOut()`. Only this workspace's rows, no secrets,
+and nothing an owner can't read in Whity. Without it, the copy says that your
+plugin's data is missing.
+
 ## Step 3 — Discovery and auto-loading
 
 You do not register the plugin anywhere. When the application boots,
@@ -1320,6 +1328,7 @@ Since SDK 1.52 an MCP client doesn't see every tool up front. It sees a handful 
 - **`visibility`:** almost everything should stay `discoverable`. One read-only tool may ask to be `always-on`, and it shows only after a tenant admin enables it.
 - **`agentPolicy`:** caps what an AI agent may do with the tool, on top of the person's scope grant. Use `propose` for anything with effects a person should approve.
 - **`undo`:** the tool that reverses this one, and for how long. A write without undo is always Ask first for agents.
+- **`resultAfterApproval`** (SDK 1.261): once a person approved the call, the app that asked reads that it is done and a reference, not what your tool answered. Return the record's number under `id` and the app gets it. `'full'` hands over the whole answer: use it only when the answer never holds anything about a person. A route says the same with `'mcp' => ['resultAfterApproval' => 'full']` in its schema.
 
 Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English and Arabic) and a one-line description. Search shows these before any tool:
 
@@ -1874,6 +1883,12 @@ Declare `'public' => 'webhook'` on POST `/api/<your slug>/webhooks/<name>/{key}`
 
 See [Workspace webhooks](Plugin-Public-Forms.md#workspace-webhooks-sdk-1213).
 
+## Step 12d-1a — Sign in from your own app (SDK 1.255)
+
+Declare `'public' => 'token'` on POST `/api/<your slug>/auth/<name>`, with a `rateLimit` from 1 to 60, for the one call your desktop or phone app makes before it has a session: swapping a one-time code for a token. Nobody is signed in and no workspace is set, so your handler decides everything from the code.
+
+Read [Signing in from a plugin's own app](Plugin-Sign-In-Exchange.md) first. It has the rules, the checklist and how to keep working on older hosts.
+
 ## Step 12d-2 — Keep a field in Arabic and English (SDK 1.93)
 
 Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` screen shows the reader's language in lists and both languages in forms. See [Translatable fields for plugins](Plugin-Localized-Text.md) and `plugins/Glossary`.
@@ -1912,6 +1927,32 @@ When an agent's call to one of your tools needs its person's approval, the host 
 ```
 
 The approvals card shows each row's `label`, `before` and `after`. The host runs the preview in a transaction it always rolls back, READ ONLY on PostgreSQL: a preview that writes gets no diff and changes nothing. A preview that throws or returns null leaves the proposal without a diff, and never stops it.
+
+**Name what the call acts on.** An AI app can ask for up to 50 calls of one tool as a single card (`call_operation_for_list`, WHIT-1766), and the person ticks the ones they want. Each item goes by the first row of your `preview` when that row has no `before`:
+
+```php
+return [
+    ['label' => 'Question', 'after' => $question['text']],            // names the item
+    ['label' => 'State', 'before' => 'Draft', 'after' => 'Approved'], // what changes
+];
+```
+
+Without such a row, or when every item would get the same name, the card shows the item's number and the arguments the call carries, with values under names such as `code`, `token` or `password` covered. The preview runs once per item, so keep it to a quick read.
+
+**From SDK 1.249** the same descriptor can also say:
+
+```php
+'title'   => 'Approve a question',      // on the card, instead of the description
+'titleAr' => 'الموافقة على سؤال',
+'version' => fn (array $arguments, McpToolContext $context): string => $this->questions->find($context->tenantId, $arguments['question'])['updated_at'],
+'preview' => fn (array $arguments, McpToolContext $context): array => [
+    ['label' => 'Question', 'after' => $text],
+    ['label' => 'Right answer', 'after' => $answer, 'peopleOnly' => true],
+],
+```
+
+- `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
+- `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
 
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
@@ -2523,6 +2564,10 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 
 **The manifest is checked as a whole, and refused as a whole.** A role may grant only permissions the manifest declares. A screen must be gated by one of them, and its blocks must pass the block contract. A data type must live in a table declared under `tables` with scope `tenant`, and a limit's key must start with the plugin's lowercase name. Every label needs `en` and `ar`, and an unknown key anywhere is an error, not a silent no-op. When anything fails, the constructor throws `InvalidManifestException` with every error, and the plugin doesn't load. Loading half of it would leave a role granting a permission that was dropped.
 
+**A role has a name in every language since SDK 1.258.** In PHP, `getRoles()` takes `'label' => ['en' => 'Lab manager', 'ar' => 'مدير المختبر']` beside `description`; in a manifest it is the `label` you already write. People read it wherever Whity names the role, and a workspace can write its own name in Translations, domain `roles`. Without one, `lab_manager` reads "Lab manager" in every language.
+
+**A role can be private since SDK 1.241.** `"private": true` on a role says its holders are private people, such as the learners of a school. Core leaves them out of its lists of people for connected AI apps, and they are not part of team chat. See [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md#private-roles-whit-1735). Your own routes and tools decide for themselves.
+
 **More of it is data since SDK 1.163 (D4).** `plugin.json` also takes `settings`, `notifications`, `jobs`, `dashboard`, `onboarding`, `contactFields` and `themes`, each in the shape its PHP interface returns (`PluginSettingsInterface`, `PluginNotificationsInterface`, `PluginDashboardInterface`, `PluginOnboardingInterface`, `PluginContactFieldsInterface`, `PluginThemesInterface`):
 
 ```json
@@ -2541,7 +2586,7 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 }
 ```
 
-A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
+A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. `skins` lists skin folders (SDK 1.238), such as `["skin"]`, each with a `skin.json` ([50-skins](../design/50-skins.md)). An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
 
 **Check it before you install it.** `whity-cli plugin validate <plugin directory>` runs the same check offline, with no database and no running Whity, and also reads each theme file. It prints every problem with its path and exits non-zero; `--json` gives the result to a script.
 

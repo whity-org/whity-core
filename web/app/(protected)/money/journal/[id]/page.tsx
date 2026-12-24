@@ -19,6 +19,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { UserText } from '@/components/ui/user-text';
 import { Amount, Code } from '@/components/money/ledger-bits';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -27,6 +28,7 @@ import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { cn } from '@/lib/utils';
 import { ACCOUNTING_POST, ACCOUNTING_READ, accountingApi, accountingErrorText, type Entry } from '@/lib/accounting/api';
 
 /** Where an entry's source record lives on the web, when it has a page. */
@@ -155,8 +157,8 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
       )}
 
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm" data-testid="entry-lines">
-          <thead className="bg-muted/50">
+        <table className={`w-full text-sm ${phoneTable}`} data-testid="entry-lines">
+          <thead className={`bg-muted/50 ${phoneHead}`}>
             <tr>
               <th className="px-4 py-3 text-start font-medium">{t('money.accounts.account', 'Account')}</th>
               <th className="px-4 py-3 text-start font-medium">{t('money.journal.note', 'Note')}</th>
@@ -164,10 +166,10 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
               <th className="px-4 py-3 text-end font-medium">{t('money.journal.credit', 'Credit')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className={`divide-y divide-border ${phoneBody}`}>
             {lines.map((l) => (
-              <tr key={l.id} className="h-12">
-                <td className="px-4">
+              <tr key={l.id} className={`h-12 ${phoneRow}`}>
+                <td className={`px-4 ${phoneName}`}>
                   <Link href={`/money/accounts/${l.account_id}`} className="hover:underline">
                     <span className="me-2">
                       <Code>{l.account_code}</Code>
@@ -175,29 +177,29 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
                     <UserText>{l.account_name}</UserText>
                   </Link>
                 </td>
-                <td className="px-4">
+                <td className={cn('px-4 max-sm:px-0', !l.description && 'max-sm:hidden')}>
                   <UserText>{l.description}</UserText>
                 </td>
-                <td className="px-4 text-end">
+                <FigureCell label={t('money.journal.debit', 'Debit')} empty={l.debit_minor === 0}>
                   <Amount minor={l.debit_minor} currency={entry.currency} />
-                </td>
-                <td className="px-4 text-end">
+                </FigureCell>
+                <FigureCell label={t('money.journal.credit', 'Credit')} empty={l.credit_minor === 0}>
                   <Amount minor={l.credit_minor} currency={entry.currency} />
-                </td>
+                </FigureCell>
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-border">
-            <tr className="h-12 font-semibold">
-              <td className="px-4" colSpan={2}>
+          <tfoot className={`border-t border-border ${phoneBody}`}>
+            <tr className={`h-12 font-semibold ${phoneRow}`}>
+              <td className={`px-4 ${phoneName}`} colSpan={2}>
                 {debit === credit ? t('money.journal.balanced', 'Balanced') : t('money.journal.notBalanced', 'Not balanced yet')}
               </td>
-              <td className="px-4 text-end">
+              <FigureCell label={t('money.journal.debit', 'Debit')} empty={debit === 0}>
                 <Amount minor={debit} currency={entry.currency} strong />
-              </td>
-              <td className="px-4 text-end">
+              </FigureCell>
+              <FigureCell label={t('money.journal.credit', 'Credit')} empty={credit === 0}>
                 <Amount minor={credit} currency={entry.currency} strong />
-              </td>
+              </FigureCell>
             </tr>
           </tfoot>
         </table>

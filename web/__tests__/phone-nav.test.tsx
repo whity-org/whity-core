@@ -24,10 +24,12 @@ const NAV: Record<string, string> = {
   'member-forms': '/forms',
 };
 let mockNav = { ...NAV };
+let mockSkinLabels: Record<string, string> = {};
 jest.mock('@/components/shell/use-shell-nav', () => ({
   useShellNav: () => ({
     counts: { inbox: 3, chat: 120, approvals: 2 },
     hrefOf: (id: string) => mockNav[id],
+    skinLabelOf: (id: string) => mockSkinLabels[id],
     groups: [
       {
         id: 'overview',
@@ -75,6 +77,7 @@ jest.mock('@whity/features/i18n', () => ({
   }),
 }));
 
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/components/sidebar', () => ({ TenantSwitcher: () => null }));
 
 import { PhoneNav } from '@/components/shell/phone-nav';
@@ -87,6 +90,15 @@ beforeEach(() => {
 });
 
 describe('PhoneNav', () => {
+  it('uses the names the skin gives in its menu', () => {
+    mockSkinLabels = { dashboard: 'Match day', chat: 'Team talk' };
+    render(<PhoneNav />);
+    mockSkinLabels = {};
+    expect(screen.getByText('Match day')).toBeInTheDocument();
+    expect(screen.getByText('Team talk')).toBeInTheDocument();
+    expect(screen.getByText('Inbox')).toBeInTheDocument();
+  });
+
   it('shows Home, Inbox, Create, Chat and More, with counts on Inbox and Chat', () => {
     render(<PhoneNav />);
     const bar = screen.getByRole('navigation', { name: 'Main' });
@@ -110,7 +122,8 @@ describe('PhoneNav', () => {
     delete mockNav.chat;
     render(<PhoneNav />);
     const row = screen.getByRole('navigation', { name: 'Main' }).firstElementChild as HTMLElement;
-    expect(row.children).toHaveLength(5);
+    // Search is the sixth, hidden until a page has a bar of its own (globals.css).
+    expect(row.children).toHaveLength(6);
     expect(row.children[2]).toHaveAttribute('data-testid', 'phone-tab-create');
     expect(screen.queryByTestId('phone-tab-chat')).toBeNull();
   });

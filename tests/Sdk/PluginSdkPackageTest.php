@@ -36,6 +36,18 @@ final class PluginSdkPackageTest extends TestCase
         self::assertSame(\Whity\Sdk\Sdk::VERSION, $package['version'] ?? null, 'Bump packages/plugin-sdk/package.json with the SDK.');
     }
 
+    /** `changeset version` runs at the release, and would move the package away from the SDK. */
+    public function testNoChangesetVersionsThePackage(): void
+    {
+        foreach (glob(dirname(__DIR__, 2) . '/.changeset/*.md') ?: [] as $file) {
+            self::assertStringNotContainsString(
+                '@whity/plugin-sdk"',
+                strstr(substr((string) file_get_contents($file), 3), '---', true) ?: '',
+                basename($file) . ': take @whity/plugin-sdk out. Its version is set with Sdk::VERSION.',
+            );
+        }
+    }
+
     /** Publishing waits for a release (owner): no publish workflow and no publish settings yet. */
     public function testThePackageIsNotPublishedYet(): void
     {

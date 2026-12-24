@@ -10,6 +10,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\PluginLoader;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -39,6 +40,14 @@ final class PluginCoreGrantsApiHandler
         private readonly RoleChecker $roleChecker,
         private readonly ?AuditLogger $audit = null,
     ) {
+    }
+
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
     }
 
     /** @param array<string, string> $params */
@@ -89,7 +98,9 @@ final class PluginCoreGrantsApiHandler
     /** @param array<string, string> $params */
     public function revoke(Request $request, array $params): Response
     {
-        return $this->change($request, $params, false);
+        $change = fn (): Response => $this->change($request, $params, false);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
     }
 
     /** @param array<string, string> $params */
@@ -166,6 +177,8 @@ final class PluginCoreGrantsApiHandler
             }
             try {
                 $changed = $grants->approve($plugin, $role, $tenantId, $actor, $permissions);
+            } catch (\DomainException) {
+                return StaffOnlyPermissions::refusal();
             } catch (\InvalidArgumentException) {
                 // What is left after the checks above: the role is not in
                 // that workspace.

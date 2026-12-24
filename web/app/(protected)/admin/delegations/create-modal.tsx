@@ -30,7 +30,7 @@ import {
 import { Skeleton } from '@whity/ui/skeleton';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useRichTranslation, useTranslation } from '@whity/features/i18n';
-import { groupOf, roleLabel, titleCase } from '@whity/features/roles';
+import { groupOf, titleCase, useRoleLabel } from '@whity/features/roles';
 import type {
   GranteeType,
   OuOption,
@@ -112,6 +112,7 @@ export function CreateDelegationModal({
 }: CreateDelegationModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const rt = useRichTranslation('admin');
 
   // Starts true: the dialog remounts on open (parent `key`) and immediately

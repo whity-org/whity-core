@@ -247,11 +247,14 @@ jobs:
               - '.github/workflows/automated-tests.yml'
             # ADR 0012: the render service is self-contained (no front-end
             # source is bundled in since the fixed-canvas harness went in
-            # editor M4c); the only outside file its image reads is
-            # src/Core/CoreVersion.php, for /health's identity.
+            # editor M4c); the only outside files its image reads are the two
+            # PHP constants files for /health's identity and render contract
+            # (WHIT-1720), and the fonts.
             render_service:
               - 'render-service/**'
               - 'src/Core/CoreVersion.php'
+              - 'src/Core/Document/Render/RenderContract.php'
+              - 'packages/tokens/fonts/**'
               - '.github/workflows/automated-tests.yml'
             # The English catalogue is derived from the t() calls in the
             # frontend, but the guard that checks it is PHP. It therefore
@@ -1056,6 +1059,28 @@ jobs:
           ENCRYPTION_KEY: ci_encryption_key_min_32_chars_bbbbbbbb
         run: vendor/bin/phpunit --testsuite Security
 
+      # Deleting a workspace deletes its files, so it is tried against a real
+      # S3-compatible server too (WHIT-1368). Everywhere else this test skips;
+      # --fail-on-skipped stops it quietly skipping here. A step and not a
+      # service, because the image needs a command.
+      - name: Start an S3-compatible server
+        run: |
+          # SeaweedFS 4.59. MinIO no longer publishes images.
+          docker run -d --name s3 -p 127.0.0.1:8333:8333 \
+            -e AWS_ACCESS_KEY_ID=ci-only -e AWS_SECRET_ACCESS_KEY=ci-only-password \
+            chrislusf/seaweedfs@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef mini -dir=/data
+          curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8333/healthz || { docker logs s3 | tail -50; exit 1; }
+
+      - name: Delete a workspace whose files are in a bucket
+        env:
+          PHPUNIT_PG_DSN: "pgsql:host=localhost;port=5432;dbname=whity_core"
+          PHPUNIT_PG_USER: whity
+          PHPUNIT_PG_PASSWORD: whity_dev
+          WHITY_TEST_S3_ENDPOINT: http://localhost:8333
+          WHITY_TEST_S3_ACCESS_KEY: ci-only
+          WHITY_TEST_S3_SECRET_KEY: ci-only-password
+        run: vendor/bin/phpunit --fail-on-skipped --display-skipped tests/Integration/WorkspacePurgeBucketTest.php
+
       # Every step above starts from an empty database. An existing install does
       # not: it starts the new code on the last release's schema and migrates
       # from inside that container, and v0.2.27 crash-looped doing exactly that.
@@ -1553,6 +1578,7 @@ jobs:
           docker run -d --name whity_render_ci \
             --cap-drop ALL --security-opt no-new-privileges:true \
             -e RENDER_SHARED_SECRET=ci_render_shared_secret_min_32_chars_zz \
+            -e RENDER_SHARED_SECRETS=northwind:ci_render_second_app_secret_32_chars_zz \
             -p 18130:8130 \
             whity-render:ci
 
@@ -1568,6 +1594,24 @@ jobs:
           echo "render service never became healthy"
           docker logs whity_render_ci || true
           exit 1
+
+      # WHIT-1720: the app and the image must mean the same number, and that
+      # number must still print what it printed. The layout check runs as the
+      # SECOND app this container serves, so it also proves that two secrets
+      # work at once and that each app has a render budget of its own.
+      - name: The image reports this repository's render contract
+        run: |
+          want=$(sed -nE 's/.*const (CURRENT|OLDEST_SERVED) = ([0-9]+);/\1=\2/p' src/Core/Document/Render/RenderContract.php | sort | paste -sd' ')
+          got=$(curl -fsS http://127.0.0.1:18130/health | python3 -c 'import json,sys; h=json.load(sys.stdin); print("CURRENT=%s OLDEST_SERVED=%s" % (h["render_contract"], h["render_contract_oldest"]))')
+          echo "repository: ${want} / image: ${got}"
+          [ -n "${want}" ] && [ "${want}" = "${got}" ]
+
+      - name: Existing payloads still print where the render contract promises
+        working-directory: render-service
+        env:
+          RENDER_SHARED_SECRET: ci_render_second_app_secret_32_chars_zz
+        run: |
+          node scripts/check-render-layout.js --url http://127.0.0.1:18130
 
       # The image installs `chromium` unpinned, so the browser can move without
       # this repository moving (#1134). Two things have to hold on every build:
@@ -1907,6 +1951,11 @@ jobs:
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-tall-blocks.js
 
+      # A running band may share its width by content, and a question's note may
+      # print under its text; both off by default.
+      - name: Flowing render running-band widths and question notes
+        run: docker exec whity_render_ci node scripts/check-flow-running-and-notes.js
+
       - name: Flowing render round-trip (LTR)
         run: |
           curl -fsS -X POST http://127.0.0.1:18130/render/flow \
@@ -2110,7 +2159,9 @@ jobs:
   web-tests:
     name: Frontend unit tests (Jest)
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    # Also for the render service: design-system-rules.test.ts reads render-service/src, and a pull
+    # request that changed only that reached the merge queue before this check saw it (WHIT-1827).
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
 
     defaults:

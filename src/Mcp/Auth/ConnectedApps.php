@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Hooks\HookManager;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Sdk\Hooks\Events;
+use Whity\Sdk\Mcp\CallingApp;
 
 /**
  * The AI apps people connected over MCP (WHIT-1670): recorded the first time
@@ -157,6 +158,25 @@ final class ConnectedApps
             ]);
         }
         return true;
+    }
+
+    /** The app $principal is calling from (WHIT-1729), or null when it is no app or was never recorded. */
+    public function callingApp(McpPrincipal $principal): ?CallingApp
+    {
+        $key  = self::keyOf($principal);
+        $kind = self::kindOf($principal);
+        if ($key === null || $kind === null) {
+            return null;
+        }
+        $row = $this->find($principal->tenantId, $principal->profileId, $key);
+
+        return $row === null || $row['revoked_at'] !== null ? null : new CallingApp((int) $row['id'], $row['name'], $kind);
+    }
+
+    /** {@see self::keyOf()}, or null when the app gave no id of its own, which others would share. */
+    public static function namedKeyOf(McpPrincipal $principal): ?string
+    {
+        return $principal->principalKind === 'oauth' && ($principal->clientId ?? $principal->clientKey ?? '') === '' ? null : self::keyOf($principal);
     }
 
     /** What names the app, hashed; null for a principal that is no app (a browser session). */

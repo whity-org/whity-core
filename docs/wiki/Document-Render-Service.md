@@ -21,8 +21,10 @@ itself) · [Feature Flags](Feature-Flags.md) (`documents.render_enabled`) ·
 
 ## Set up rendering
 
-Printing turns on by itself once the app can reach a renderer **of its own
-version** that **accepts its shared secret** (WHIT-1001). There is nothing to
+Printing turns on by itself once the app can reach a renderer that **serves its
+render contract** (its own release always does, see [The render
+contract](#the-render-contract)) and **accepts its shared secret** (WHIT-1001,
+WHIT-1720). There is nothing to
 switch on in the admin screens.
 
 **`whity install` (production).** Nothing to do. The installer writes
@@ -64,26 +66,34 @@ working:
   docker compose exec -u www-data frankenphp php bin/whity-cli render:check
   ```
 
-  Exit code 0 when ready, 1 when not.
+  Exit code 0 when ready, 1 when not. Add `--print` to print one real test page
+  too, and `--url=http://<host>:8130` to ask about another renderer without
+  switching to it: would this app accept that one?
+
+From outside, `GET /api/health` has a `printing` field: `ok`, `down`, `off` (not
+set up, or switched off) or `unknown` (nobody asked in the last 15 minutes, so
+ask again). Have a monitor watch it for `down`; it never changes the endpoint's
+status code. The status page's render component goes by the same answer as
+printing, so it is down whenever a print would fail.
 
 | What it says | What to do |
 |---|---|
 | Not set up | Set `RENDER_SHARED_SECRET` (32+ characters) on the app and the render service, and `RENDER_SERVICE_URL` on the app (default `http://render:8130`). |
 | Not reachable | Start the render service (`render` in `COMPOSE_PROFILES`), and check `RENDER_SERVICE_URL` reaches it from the app container. |
 | Key mismatch | The two `RENDER_SHARED_SECRET` values differ, or the render service has none. Set the same value on both and restart both. |
-| Version mismatch | The render image is another release. Run `render:v<app version>`; with `WHITY_VERSION` that is automatic. Printing stays paused until they match, because a mismatched renderer prints the other release's layout. |
+| Version mismatch | The renderer does not serve this app's render contract: it is too old or too new. Point the app at one that does; `render:v<app version>` always does, and with `WHITY_VERSION` that is automatic. Printing stays paused until then, because this renderer would print another layout. |
 | Switched off | The renderer works, but an administrator turned off `documents.render_enabled` (Settings, Feature flags). |
 
 A print that cannot happen answers `503` with the same plain sentence
-("The document renderer is not reachable", "...is version 0.2.26 but this app
-is 0.2.27..."), never a bare "unavailable". The URL and the secret never
+("The document renderer is not reachable", "...is version 0.2.26 and does not
+print for this app's version..."), never a bare "unavailable". The URL and the secret never
 appear in it. A document issued meanwhile is saved without its PDF and its
 page says "PDF not available yet" with the same reason (and, for system
 administrators, the fix); print it again once the renderer is fixed.
 
-A renderer swapped for another version between checks cannot slip a print
-through either: every answer carries an `X-Render-Core-Version` header, and
-core refuses a PDF whose version is not its own.
+A renderer swapped for another between checks cannot slip a print through
+either: every answer carries `X-Render-Contract` and `X-Render-Core-Version`
+headers, and core puts them to the same rule before it takes the PDF.
 
 **Upgrading from before 0.2.27.** An install that already has a renderer and
 never set `documents.render_enabled` stays off after the upgrade, and the Stats
@@ -100,6 +110,125 @@ someone turns it on.
 check (`GET /auth-check`) renders nothing and has its own rate limit, so it
 neither spends the 30-renders-a-minute budget nor serves as a free guessing
 oracle.
+
+---
+
+## The render contract
+
+One number, in `src/Core/Document/Render/RenderContract.php`, says what a
+payload may hold and what it looks like once printed. The app reads it there,
+and the render image reads the same file while it is built, so there is no
+second copy to forget. A renderer reports a range on `GET /health` and in the
+`X-Render-Contract` header of every answer: the oldest contract it still prints
+unchanged (`render_contract_oldest`) and its own (`render_contract`).
+
+**An app prints with a renderer when the app's contract is in that range**,
+whatever the two releases are. A renderer that is too old, too new or reports no
+range (any image from before contracts existed) must be the app's exact release.
+
+**When to raise it** (for whoever changes `render-service/`):
+
+| The change | `CURRENT` | `OLDEST_SERVED` |
+|---|---|---|
+| A payload may hold something new: a block type, a theme key, a field | +1 | leave |
+| A payload that already existed prints differently: a position, a size, a font, a line break, a page count, even as a fix | +1 | set to the new `CURRENT` |
+| Anything else: a release, a refactor, a faster render | leave | leave |
+
+The second row stops older apps printing with the new renderer until they are
+updated. That is the point: a sheet that is read back by position is wrong when
+it moves half a millimetre.
+
+Numbers are given out on `develop`. Merge a hotfix that raises one back before
+`develop` raises its own.
+
+CI holds the number to its word:
+
+- `render-service/test/contract-vocabulary.test.js` fails when a payload word or
+  field appears and the contract was not raised.
+- `render-service/scripts/check-render-layout.js` prints a fixed set of payloads
+  (a machine-read sheet, labels, a document in English and Arabic, a form
+  response, a certificate) in the built image and compares page counts and the
+  position of every line and shape with `test/layout-expectations.json`. After
+  raising the contract, record the new layout with `--record`.
+
+Chromium in the image is not pinned, so a new browser can fail the layout check
+without a change of ours. That is a real layout change: raise the contract.
+
+---
+
+## One renderer for several apps
+
+A server that runs several Whity apps needs one renderer, not one each (a warm
+Chromium holds about 210 MB). Every app must be on a release that has render
+contracts; an older app only accepts a renderer of its own release.
+
+**1. Run it once**, on a network the apps share and nothing else reaches:
+
+```yaml
+services:
+  render:
+    image: ghcr.io/whity-org/whity-core/render:v<version>
+    init: true
+    restart: unless-stopped
+    environment:
+      RENDER_SHARED_SECRETS: ${RENDER_SHARED_SECRETS}
+      RENDER_MAX_CONCURRENT: "4"
+    networks: [render]
+networks:
+  render:
+    external: true
+```
+
+**2. Give each app its own secret** (`openssl rand -hex 32`) and list them on
+the renderer by name, separated by commas or new lines:
+
+```bash
+RENDER_SHARED_SECRETS=northwind:<secret>,sunrise:<another secret>
+```
+
+`RENDER_SHARED_SECRET`, one secret for one app, still works alone or beside the
+list. The names appear in the renderer's log; the secrets never do.
+
+**3. Point each app at it**: `RENDER_SERVICE_URL`, and that app's own secret as
+its `RENDER_SHARED_SECRET`.
+
+**Changing or removing one app's secret** never touches the others, apart from
+the few seconds the renderer restarts:
+
+1. List the name twice, old and new: `northwind:<old>,northwind:<new>`. Restart
+   the renderer.
+2. Put the new secret in that app and restart it.
+3. Take the old entry out and restart the renderer. To remove an app, take its
+   entry out.
+
+**What one app can do to another.** Each app has its own render budget
+(`RENDER_RATE_LIMIT_MAX` a minute) and an app that is not printing always has a
+free slot, so one app's long exports can't block the others. That holds while
+`RENDER_MAX_CONCURRENT` is at least the number of apps; the renderer says so in
+its log when it isn't. Every print has a browser context of its own, nothing is
+written to disk, and neither an error answer nor the log repeats what an app
+sent.
+
+### Moving a shared renderer to another release
+
+Never change the image under the apps. A renderer moved to a release one app
+refuses stops every print in that app.
+
+1. **Start the new one beside the old one**, under another name, with the same
+   `RENDER_SHARED_SECRETS`.
+2. **Ask every app**, with that app's own secret:
+
+   ```bash
+   docker exec -u www-data <app> php bin/whity-cli render:check --url=http://render-next:8130 --print
+   ```
+
+   0 means the app accepts it and a test page came out, 1 means it doesn't (the
+   output says why), 2 means the command was not understood.
+3. **All of them 0**: point the apps at the new one, run `render:check` in each
+   again without `--url`, then stop the old one.
+4. **Any of them not 0**: keep the old one running and stop the new one. An app
+   that says "too new" is updated first; one that says "too old" needs a newer
+   renderer than that.
 
 ---
 
@@ -133,19 +262,18 @@ the original reason, #947, this image had to be published at all.)
 
 ### Version pairing — and how to check it
 
-**Run the render tag that matches your app tag.** `render:v0.3.0` is built from
-the same commit as `app:v0.3.0` and `web:v0.3.0`; the three are produced by one
-matrixed job with identical gates, so a matching set is the only combination
-that has been tested together.
+**For one app, run the render tag that matches the app tag.** `render:v0.3.0` is
+built from the same commit as `app:v0.3.0` and `web:v0.3.0`, and the three are
+tested together. A renderer several apps share can only match some of them; the
+[render contract](#the-render-contract) says which others it may print for.
 
-Mixing them is not a configuration the product supports, and it does not
-announce itself: a stale render container is healthy, answers every request,
-and simply emits the *previous* release's layout. So the image reports what it
-was built from:
+A stale render container is healthy and answers every request, so the image
+reports what it was built from:
 
 ```bash
 curl -s http://render:8130/health
 # {"status":"ok","core_version":"0.3.0","commit":"<sha>",
+#  "render_contract":1,"render_contract_oldest":1,
 #  "browser":{"version":"151.0.7922.173","source":"build", ...},
 #  "capabilities":{"status":"ok", ...}}
 ```
@@ -155,7 +283,7 @@ see [The browser is unpinned](#the-browser-is-unpinned-and-that-is-visible-on-pu
 
 `core_version` comes from `src/Core/CoreVersion.php` — the same constant
 `GET /api/health` reports as `version` and `/web-build` reports as
-`core_version`. **All three must agree.** One check for the whole deployment:
+`core_version`. **In a deployment with its own renderer all three agree.** One check for the whole deployment:
 
 ```bash
 curl -s http://localhost:8000/api/health  | grep -o '"version":"[^"]*"'
@@ -181,9 +309,9 @@ service before the first print and about once a minute after that:
 1. **Configured** — `RENDER_SERVICE_URL` set and `RENDER_SHARED_SECRET` at
    least 32 characters.
 2. **Reachable** — `GET /health` answers.
-3. **Same release** — `/health`'s `core_version` equals the app's. A renderer
-   at another version is treated as no renderer, because it would print the
-   other release's layout without a word.
+3. **Same render contract** — the app's is in the range `/health` reports, or
+   `core_version` equals the app's. Any other renderer is treated as none,
+   because it could print another layout without a word.
 4. **Same secret** — `GET /auth-check` accepts the app's `X-Render-Secret`.
 
 The **setting** `documents.render_enabled` (default `true` since WHIT-1001,
@@ -209,10 +337,12 @@ docker compose --profile render up -d --build
 | `RENDER_SERVICE_URL` | app | `http://render:8130` | In-network base URL of the render container. |
 | `WHITY_VERSION` | compose | `latest` | The tag for the app, web and render images together (published compose files). |
 | `RENDER_SHARED_SECRET` | app **and** render | — | Must match on both sides and be **≥ 32 chars**, or every render is refused (`401`, with a body naming which side to fix). |
+| `RENDER_SHARED_SECRETS` | render | — | `name:secret` for each app, separated by commas or new lines, when several apps share the renderer. An entry that can't be used is reported at start by name and skipped. |
+| `RENDER_MAX_CONCURRENT` | render | `4` | Prints at once, for all apps together. At least the number of apps. |
 | `RENDER_AUTH_CHECK_RATE_LIMIT_MAX` | render | `120` | Per-minute cap on `GET /auth-check`, separate from the render cap. |
 | `RENDER_TIMEOUT_SECONDS` | app | `30` | HTTP timeout for one render call. Large batches need this raised — see below. |
 | `RENDER_FLOW_PDF_TIMEOUT_MS` / `RENDER_FLOW_READY_TIMEOUT_MS` / `RENDER_FLOW_NAV_TIMEOUT_MS` | render | `180000` / `180000` / `30000` | `page.pdf()`, pagination, and loading the generated page — see [Flowing-mode configuration](#flowing-mode-configuration). |
-| `RENDER_RATE_LIMIT_MAX` / `_WINDOW_MS` | render | `30` / `60000` | Per-window cap, shared by `POST /render/flow` and `POST /render/labels` (one Chromium). |
+| `RENDER_RATE_LIMIT_MAX` / `_WINDOW_MS` | render | `30` / `60000` | Per-window cap for each app, shared by `POST /render/flow` and `POST /render/labels` (one Chromium). |
 | `RENDER_PROBE_TIMEOUT_MS` | render | `60000` | Per-step ceiling on the boot-time capability probe. Raise it only if `/health` reports `capabilities.status: "error"` with a launch timeout. |
 | `RENDER_FLOW_REQUIRE_CAPABILITIES` | render | `true` | Whether a **required** capability-probe failure refuses `POST /render/flow` with a `503`. The escape hatch, not a normal setting — see below. |
 | `RENDER_FLOW_CAPABILITY_WAIT_MS` | render | `RENDER_PROBE_TIMEOUT_MS` | How long a flow request waits for a probe that has not landed yet before rendering ungated. |
@@ -580,6 +710,27 @@ a stylesheet. Since editor M4d (document themes, E.44) the greys and rules
 register, not the caller. Core sends the theme resolved for the document (or
 frozen when its template was published). A label sheet takes `accent` only.
 
+**Named looks** (contract 3, WHIT-1827). `theme.look` picks a complete look:
+`framed` (rounded frames, ringed numbers, a highlighted second line) or
+`poster` (very large type, thick rules, a marker's stroke under the title).
+`theme.lookFor` says what it sets: `paper`, `letter` or `report` (the default).
+`theme.highlight` is its one colour (hex; light grey if not given). Both looks
+read without colour and never fill an area with ink. Long titles and names take
+a smaller size. A document without a look prints as before.
+
+`theme.headingFonts` is the caller's own heading font, as `[{script: latin|arabic,
+narrow?, src}]`: one woff2 `data:` file for each script and width, up to 1 MB each.
+It prints at weight 900 in titles, labels and big numbers, never in running text
+(SK.6, `docs/design/50-skins.md`). The service ships no such font: without one,
+Whity's own face stays at 600.
+
+With a look, a block can say what it is with `lookRole`: `subtitle` (the line under
+the title), `address` (a letter's second `letterhead`: whom it is to, and its
+number), `marks-table` (the table a marker fills in) or `question-part` (a
+table, figure or formula of the question above it). Two more keys work without a
+look too: `page.firstTopMm` (5-100) starts the first page higher when it has no
+running head, and a question's `marksLabel` prints a word beside its marks.
+
 A **running head or foot slot** (`start`, `center`, `end`) is still a string with
 `{{page}}`-style tokens, or now an object of parts:
 
@@ -605,9 +756,17 @@ fit fails the render rather than overflowing:
 | `facts` | `items: [{label, value}]` (1–6) | one bordered row of key facts |
 | `fields` | `title?`, `fields: [{label, kind: line\|boxes, boxes?, span: full\|half}]` | a panel of hand-written fields: a writing line, or 1–40 character boxes laid out left to right |
 | `list` | `title?`, `tone: plain\|outline\|tint`, `ordered?`, `items: [string]` (1–30) | a list in a panel |
-| `question` | `number?`, `text`, `marks?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble), and its answer space |
+| `question` | `number?`, `text`, `marks?`, `marksLabel?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text, image?: {src, heightMm, alt?}}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble; an `image` is an embedded picture, 5–100 mm high, under the choice's words, contract 2), and its answer space |
 | `divider` | `text?` | a rule, with words in the middle if given |
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
+
+**Blocks that print together** (contract 2, WHIT-1826). `keepWithNext` ties a
+block to the one after it. `keepChain: true` ties a whole run: the block, every
+following block that also has it, and the first one that hasn't, go on one page.
+The first of them moves to the next page when the run doesn't fit. A run taller
+than a page can't be kept, and its blocks then follow their own hints. A text
+and the question about it, or a question made of words, a table and its choices,
+are such runs.
 
 **Paper form blocks** (WHIT-1708), for a printout that follows an
 organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),

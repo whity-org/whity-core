@@ -41,8 +41,15 @@ export const SESSION_EXPIRED_EVENT = 'whity:session-expired';
 
 const REFRESH_PATH = '/api/v1/auth/refresh';
 const SWITCH_TENANT_PATH = '/api/v1/auth/switch-tenant';
+const MY_WORKSPACES_API = '/api/v1/me/workspaces/';
 
-/** Paths whose 401 means wrong credentials, not an expired session. */
+/**
+ * The server puts this on a 401 about a wrong password, code or key (WHIT-1759).
+ * Renewing the session can't fix it, and sending it again would use up a try.
+ */
+const CREDENTIAL_REFUSAL_HEADER = 'X-Auth-Refusal';
+
+/** Paths never answered with a refresh, whatever the server says. New ones need no entry here: see above. */
 const NO_REFRESH_PATHS = [
   '/api/v1/login',
   '/api/v1/login/2fa',
@@ -120,7 +127,9 @@ function appFetch(send: Transport): Transport {
     }
     // A refused workspace switch is about the workspace being opened, not the
     // one on screen: the switcher explains it, and the page stays put.
-    if (response.status === 402 && !pathOf(request.url).endsWith(SWITCH_TENANT_PATH)) {
+    // The same for My workspaces (WHIT-1365), which names the workspace in the path.
+    const path = pathOf(request.url);
+    if (response.status === 402 && !path.endsWith(SWITCH_TENANT_PATH) && !path.includes(MY_WORKSPACES_API)) {
       redirectToBilling();
     }
     return response;
@@ -209,7 +218,9 @@ export async function requestWith(
       return send(new Request(new URL(url, base()), { ...init, headers, credentials: 'omit' }));
     };
     const answered = await sendScoped(false);
-    return answered.status === 401 ? sendScoped(true) : answered;
+    return answered.status === 401 && !answered.headers.has(CREDENTIAL_REFUSAL_HEADER)
+      ? sendScoped(true)
+      : answered;
   }
   const build = (): Request => {
     const headers = new Headers(init.headers);
@@ -222,7 +233,11 @@ export async function requestWith(
   const first = build();
   const replay = first.clone();
   const response = await send(first);
-  if (response.status !== 401 || NO_REFRESH_PATHS.some((p) => pathOf(first.url).endsWith(p))) {
+  if (
+    response.status !== 401 ||
+    response.headers.has(CREDENTIAL_REFUSAL_HEADER) ||
+    NO_REFRESH_PATHS.some((p) => pathOf(first.url).endsWith(p))
+  ) {
     return response;
   }
 

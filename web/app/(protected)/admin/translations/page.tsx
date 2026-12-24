@@ -365,7 +365,7 @@ export default function TranslationsPage() {
                 </th>
               )}
               <th className="p-3 text-start font-medium">
-                {t('translations.column.systemDefault', 'Whity’s wording')}
+                {t('translations.column.systemDefault', '{product}’s wording')}
                 {isSystemTenant && (
                   <Badge variant="secondary" className="ms-2 text-xs">
                     {t('translations.badge.editable', 'editable')}

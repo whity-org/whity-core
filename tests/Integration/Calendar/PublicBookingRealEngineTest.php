@@ -64,6 +64,7 @@ final class PublicBookingRealEngineTest extends TestCase
     private int $cake;
     /** @var array<string, mixed>|null the visitor's session claims; null: signed out */
     private ?array $claims = null;
+    private ?\Whity\Auth\RequestSession $sessions = null;
     /** What "now" is for the service and the emails; tests move it (WHIT-1417). */
     private string $now = self::NOW;
 
@@ -137,7 +138,7 @@ final class PublicBookingRealEngineTest extends TestCase
             new BotCheck($globals, new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'), new HttpFetcher()),
             new DatabaseSharedStore($this->pdo),
             new BrandingService($this->settings),
-            new BookingVisitor(fn (): ?array => $this->claims, $this->pdo),
+            new BookingVisitor(fn (\Whity\Core\Request $r): ?array => $this->sessions !== null ? $this->sessions->claims($r) : $this->claims, $this->pdo),
             new \Whity\Core\Calendar\CustomerPrices($this->pdo, static fn (): string => '2026-11-16'),
         );
     }
@@ -731,7 +732,7 @@ final class PublicBookingRealEngineTest extends TestCase
     {
         $headers = array_change_key_case($response->getHeaders());
         self::assertSame('private, no-store', $headers['cache-control'] ?? null, 'the details of a person are never kept by a cache');
-        self::assertSame('Cookie', $headers['vary'] ?? null);
+        self::assertSame('Cookie, Authorization', $headers['vary'] ?? null);
     }
 
     public function testASignedOutVisitorGetsNothingToFill(): void
@@ -756,6 +757,20 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertStringNotContainsString('Other', $response->getBody());
         self::assertStringNotContainsString('000 0000', $response->getBody());
         self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'), 'looking adds nothing to the workspace');
+    }
+
+    /** WHIT-1834: a phone app sends its session in the header. */
+    public function testAPersonSignedInOnAnAppGetsTheirOwnAccountToo(): void
+    {
+        $jwt = new \Whity\Auth\JwtParser(str_repeat('booking-visitor-', 3));
+        $this->sessions = new \Whity\Auth\RequestSession(new \Whity\Auth\TokenValidator($jwt, $this->pdo));
+        $ask = fn (string $type): mixed => self::data($this->handler->visitor(
+            new Request('GET', '/api/v1/public/booking/example-bakery/me', ['Authorization' => 'Bearer ' . $jwt->create(['profile_id' => 21, 'active_tenant_id' => 2, 'token_epoch' => 0, 'email' => 'ahmad@example.com'], 900, $type)], ''),
+            ['workspace' => 'example-bakery'],
+        ))['data'];
+
+        self::assertSame('ahmad@example.com', $ask('access')['email'] ?? null);
+        self::assertNull($ask('refresh'));
     }
 
     public function testTheirOwnPhoneComesFromTheirProfileNeverFromAContact(): void

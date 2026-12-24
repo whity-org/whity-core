@@ -24,6 +24,7 @@ import { EmptyState } from '@whity/ui/empty-state';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { IconButton } from '@whity/ui/icon-button';
 import { Skeleton } from '@whity/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { Textarea } from '@whity/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { SearchField } from '@whity/ui/search-field';
@@ -39,7 +40,8 @@ import { LinkedRecord } from './discuss-in-chat';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
 import { chatDraftKey, flushChatDrafts, mergeChatDrafts, onDraftFromElsewhere, readChatDraft, saveChatDraft, setDraftSend } from '@/lib/chat-drafts';
-import { channelLabel, plainChatText } from '@/lib/chat-format';
+import { channelLabel, nameInSentence, plainChatText } from '@/lib/chat-format';
+import { usePhone } from '@/lib/use-phone';
 import { useIsActive, useLivePoll, useStatusOf } from '@/lib/live-updates';
 import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
 import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
@@ -61,6 +63,10 @@ import { useNewIntent } from '@/lib/commands/new-intent';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { useToast } from '@/lib/toast-context';
 import { NewTaskDialog } from '@/components/tasks/new-task-dialog';
+import { SESSION_BASE, privateChatApi } from '@/components/private-chats/private-chat-api';
+import { PrivateThread } from '@/components/private-chats/private-thread';
+import { PrivateStaffSection } from '@/components/private-chats/staff-section';
+import { usePrivateChats } from '@/components/private-chats/use-private-chats';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 
 /** How far back opening a message looks for it. */
@@ -176,12 +182,18 @@ export function ChatScreen() {
   const kindHint = params.get('k') === 'customer' ? 'customer' : null;
   // Threads and the search in every chat take the open chat's place (WHIT-1498).
   const asView = params.get('view');
-  const view = selected === null && (asView === 'threads' || asView === 'search' || asView === 'later') ? asView : null;
+  // A private chat has its own address, so it is never taken for a team chat (WHIT-1745).
+  const privateId = selected === null ? Number(params.get('p') ?? '') || null : null;
+  const view = selected === null && privateId === null && (asView === 'threads' || asView === 'search' || asView === 'later') ? asView : null;
   const asPart = params.get('show');
   const toMessage = Number(params.get('m') ?? '') || null;
   const toThread = Number(params.get('t') ?? '') || null;
   const myId = Number((user as { profile_id?: number; id?: number } | null)?.profile_id ?? (user as { id?: number } | null)?.id ?? 0);
   const api = useMemo(() => chatApi(apiFetch), []);
+  const privateApi = useMemo(() => privateChatApi(SESSION_BASE), []);
+  const privateChats = usePrivateChats(privateApi);
+  const privateRow = privateChats.rows?.find((r) => r.id === privateId) ?? null;
+  const openPrivate = useCallback((id: number) => router.replace(`/chat?p=${id}`, { scroll: false }), [router]);
 
   const [items, setItems] = useState<ChatInboxItem[] | null>(null);
   const [customersOn, setCustomersOn] = useState(false);
@@ -439,7 +451,7 @@ export function ChatScreen() {
   }
 
   return (
-    <div className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
+    <div data-fills-phone="" className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
       <ChatList
         t={t}
         api={api}
@@ -464,10 +476,23 @@ export function ChatScreen() {
         later={later}
         onLater={() => show('later')}
         onSearch={searchFor}
-        hidden={selected !== null || view !== null}
+        hidden={selected !== null || view !== null || privateId !== null}
+        below={<PrivateStaffSection api={privateApi} chats={privateChats} selected={privateId} onOpen={openPrivate} />}
       />
-      <div className={cn('relative min-w-0 flex-1', selected === null && view === null ? 'hidden md:flex' : 'flex')}>
-        {view === 'threads' ? (
+      <div className={cn('relative min-w-0 flex-1', selected === null && view === null && privateId === null ? 'hidden md:flex' : 'flex')}>
+        {privateId !== null && privateChats.rows !== null ? (
+          <PrivateThread
+            key={privateId}
+            api={privateApi}
+            // The list leaves out a one to one chat nobody has written in yet.
+            type={privateRow?.type ?? 'direct'}
+            id={privateId}
+            onBack={() => open(null)}
+            onOpen={(id) => void privateChats.reload().then(() => openPrivate(id))}
+            onRead={privateChats.seen}
+            onChanged={() => void privateChats.reload()}
+          />
+        ) : view === 'threads' ? (
           <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />
         ) : view === 'later' ? (
           <LaterView
@@ -521,7 +546,15 @@ export function ChatScreen() {
             onBack={back}
             onChanged={() => void loadList()}
           />
-        ) : selected !== null ? (
+        ) : privateId !== null && privateChats.failed ? (
+          <div className="grid flex-1 content-start justify-items-start gap-4 p-6">
+            <Button variant="ghost" size="sm" className="max-sm:min-h-12 md:hidden" onClick={() => open(null)}>
+              <Icon name="chevron-left" size={18} />
+              {t('action.back', 'Back to chats')}
+            </Button>
+            <AreaError message={t('private.error.open', 'This chat didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void privateChats.reload()} />
+          </div>
+        ) : selected !== null || (privateId !== null && privateChats.rows === null) ? (
           <div className="grid flex-1 content-start gap-3 p-6" aria-busy="true">
             <Skeleton className="h-10 w-2/3" />
             <Skeleton className="h-64 w-full" />
@@ -648,6 +681,7 @@ function ChatList({
   onLater,
   onSearch,
   hidden,
+  below,
 }: {
   t: TranslateFn;
   api: ChatApi;
@@ -674,6 +708,8 @@ function ChatList({
   /** Search the messages of every chat for these words. */
   onSearch: (q: string) => void;
   hidden: boolean;
+  /** Under every chat of the team: private chats. */
+  below: ReactNode;
 }) {
   // Looking for something, or at one kind of chat: one list, so nothing hides in a folded section.
   const inSections = tab === 'all' && query.trim() === '';
@@ -707,24 +743,17 @@ function ChatList({
           clearLabel={t('list.clear', 'Clear search')}
           placeholder={t('list.search', 'Search chats')}
         />
-        <div role="tablist" aria-label={t('list.show', 'Show')} className="flex flex-wrap gap-1.5 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]">
-          {tabs.map((tb) => (
-            <button
-              key={tb.value}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb.value}
-              onClick={() => onTab(tb.value)}
-              className={cn(
-                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm max-sm:h-10 max-sm:text-base',
-                tab === tb.value ? 'border-primary-tint bg-primary-tint font-medium text-primary-tint-foreground' : 'border-border text-foreground hover:bg-muted'
-              )}
-            >
-              {tb.label}
-              {tb.count !== undefined && tb.count > 0 && <span>{tb.count}</span>}
-            </button>
-          ))}
-        </div>
+        {/* The kinds that don't fit go into More (WHIT-1815). */}
+        <Tabs value={tab} onValueChange={(next) => onTab(next as Tab)} className="min-w-0">
+          <TabsList variant="chips" aria-label={t('list.show', 'Show')}>
+            {tabs.map((tb) => (
+              <TabsTrigger key={tb.value} value={tb.value}>
+                {tb.label}
+                {tb.count !== undefined && tb.count > 0 && <span>{tb.count}</span>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
         {query.trim() !== '' ? (
@@ -764,6 +793,7 @@ function ChatList({
             ))}
           </ul>
         )}
+        {items !== null && inSections && below}
       </div>
     </nav>
   );
@@ -1300,7 +1330,7 @@ function OpenChat({
     <>
       <section aria-label={chatTitle(chat)} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
-          <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden rtl:rotate-180" onClick={onBack} />
+          <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden" onClick={onBack} />
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>
@@ -1426,7 +1456,7 @@ function OpenChat({
       <ConfirmAction
         open={leaving}
         onOpenChange={setLeaving}
-        title={t('channel.leaveTitle', 'Leave {name}?', { name: chatTitle(chat) })}
+        title={t('channel.leaveTitle', 'Leave {name}?', { name: nameInSentence(chatTitle(chat)) })}
         description={t('channel.leaveBody', 'It is private, so you won’t see it any more. Someone in it can add you again.')}
         confirmLabel={t('channel.leave', 'Leave this channel')}
         cancelLabel={t('action.cancel', 'Cancel')}
@@ -2179,6 +2209,7 @@ function Composer({
 }) {
   const { addToast } = useToast();
   const { dateTime } = useDateDisplay();
+  const phone = usePhone();
   const [timing, setTiming] = useState(false);
   const [draft, setDraft] = useState(() => initialDraft ?? readChatDraft(draftKey).text);
   const [sending, setSending] = useState(false);
@@ -2788,7 +2819,7 @@ function Composer({
           aria-autocomplete="list"
           aria-controls={candidates.length + offered.length > 0 ? listId : undefined}
           aria-activedescendant={candidates.length + offered.length > 0 ? `${listId}-${mentionAt}` : undefined}
-          placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chatTitle(chat) })}
+          placeholder={placeholder ?? (phone ? t('compose.placeholderPhone', 'Message…') : t('compose.placeholderShort', 'Message {name}', { name: nameInSentence(chatTitle(chat)) }))}
           className="max-h-36 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
         />
         {!editing && draft.trim() === '' && ready.length === 0 && (
@@ -3023,7 +3054,7 @@ function ThreadPane({
                 draftKey={chatDraftKey(myId, chat.id, root.id)}
                 threadRoot={root.id}
                 placeholder={t('thread.placeholder', 'Reply in thread')}
-                alsoLabel={canPostIn(chat) ? t('thread.also', 'Also send to {chat}', { chat: chatTitle(chat) }) : undefined}
+                alsoLabel={canPostIn(chat) ? t('thread.also', 'Also send to {chat}', { chat: nameInSentence(chatTitle(chat)) }) : undefined}
                 onSent={(m) => {
                   setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
                   onPosted(m);
@@ -3079,6 +3110,7 @@ function SearchPane({
   return (
     <ChatSidePane title={t('search.title', 'Search in this chat')} subtitle={chatTitle(chat)} onClose={onClose} closeLabel={t('search.close', 'Close search')}>
       <SearchField
+        inPlace
         value={query}
         onValueChange={(v) => {
           setQuery(v);

@@ -28,7 +28,8 @@
       "@whity/api-client": ["../packages/api-client/src/index.ts"],
       "@whity/plugin-sdk": ["../packages/plugin-sdk/src/index.ts"],
       "@whity/plugin-sdk/testing": ["../packages/plugin-sdk/src/testing.ts"],
-      "@whity/plugin-sdk/web": ["../packages/plugin-sdk/src/web.ts"]
+      "@whity/plugin-sdk/web": ["../packages/plugin-sdk/src/web.ts"],
+      "@whity/plugin-sdk/skin": ["../packages/plugin-sdk/src/skin/index.ts"]
     }
   },
   "include": [

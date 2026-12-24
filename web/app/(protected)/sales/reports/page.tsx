@@ -14,6 +14,7 @@
 
 import { useState } from 'react';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { DealOwner, useDealPeople, useLocalName, useSourceLabel } from '@/components/crm/deal-bits';
 import { BarCell, MoneyLines, Tile, useReportTrend } from '@/components/crm/report-bits';
 import { FieldSelect } from '@/components/field-select';
@@ -355,8 +356,8 @@ function ReportBody({ report, title, hint, by, onBy }: { report: CrmReport; titl
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="reports-table">
-                <thead>
+              <table className={`${phoneTable} w-full text-sm`} data-testid="reports-table">
+                <thead className={phoneHead}>
                   <tr className="h-12 border-b border-border text-muted-foreground">
                     {head.map((h, i) => (
                       <th key={h + i} className={i === 0 ? 'pe-4 text-start font-medium' : 'px-2 text-start font-medium'}>
@@ -365,16 +366,16 @@ function ReportBody({ report, title, hint, by, onBy }: { report: CrmReport; titl
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className={phoneBody}>
                   {rows.map((row) => (
-                    <tr key={row.key} className="h-12 border-b border-divider" data-testid={`reports-row-${row.key}`}>
-                      <td className="pe-4">
+                    <tr key={row.key} className={`${phoneRow} h-12 border-b border-divider max-sm:px-0`} data-testid={`reports-row-${row.key}`}>
+                      <td className={`${phoneName} pe-4`}>
                         {report.key === 'win_rate' && report.by === 'owner' && row.key !== 'none' ? <DealOwner name={label(row)} /> : report.key === 'forecast' ? <bdi dir="ltr">{label(row)}</bdi> : label(row)}
                       </td>
                       {cells(row).map((cell, i) => (
-                        <td key={i} className="px-2 tabular-nums">
+                        <FigureCell key={i} label={head[i + 1]} className="px-2 text-start tabular-nums">
                           {cell}
-                        </td>
+                        </FigureCell>
                       ))}
                     </tr>
                   ))}

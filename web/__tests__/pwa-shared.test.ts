@@ -11,6 +11,9 @@ import {
   workerVersion,
   type AppInstall,
 } from '@/lib/pwa/shared';
+import { offlineSkin } from '@/lib/pwa/offline-skin';
+import { parseSkin, parseTokens } from '@/lib/skin';
+import compiled from '../../tests/fixtures/skin/compiled.json';
 
 const install: AppInstall = {
   state: 'on',
@@ -56,9 +59,10 @@ type Listener = (event: unknown) => void;
 function loadWorker(source: string, network: (req: Request) => Promise<Response>) {
   const listeners: Record<string, Listener> = {};
   const stored = new Map<string, Response>();
+  const address = (req: Request | string) => (typeof req === 'string' ? new URL(req, 'https://app.whity.dev').href : req.url);
   const cache = {
-    match: async (req: Request) => stored.get(req.url)?.clone(),
-    put: async (req: Request, res: Response) => void stored.set(req.url, res),
+    match: async (req: Request | string) => stored.get(address(req))?.clone(),
+    put: async (req: Request | string, res: Response) => void stored.set(address(req), res),
   };
   const self = {
     location: { origin: 'https://app.whity.dev' },
@@ -169,5 +173,85 @@ describe('the switched-off worker (#1733)', () => {
     expect(w.caches.delete).not.toHaveBeenCalledWith('someone-else');
     expect(w.self.registration.unregister).toHaveBeenCalled();
     expect(w.listeners.fetch).toBeUndefined();
+  });
+});
+
+describe('the offline page in a skin (WHIT-1754)', () => {
+  const comet = offlineSkin(parseSkin(compiled.comet.payload), parseTokens(compiled.comet))!;
+  const source = serviceWorkerSource({ version: 'v1', cacheStatic: true, name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' }, themeColor: '#ff5a1f', skin: comet });
+  const at = (file: string) => `https://app.whity.dev${file}`;
+
+  it('wears the brand in its own colours, font and drawing, in both languages', async () => {
+    const w = loadWorker(source, async () => {
+      throw new TypeError('offline');
+    });
+    const res = await w.fetchEvent('https://app.whity.dev/dashboard', 'navigate');
+    const html = (await res?.text()) ?? '';
+    expect(html).toContain('--brand:#ff5a1f;--on:#171717;');
+    expect(html).toContain('"skin-lalezar"');
+    expect(html).toContain('كوميت للناشئين</span>');
+    expect(html).toContain('src="/api/v1/skins/comet.juniors/error.svg?v=1.0.0"');
+    expect(html).not.toContain('undefined');
+    expect(html).not.toContain('class="mark"');
+    expect(res?.headers.get('Content-Security-Policy')).toContain("img-src 'self'; font-src 'self'");
+  });
+
+  it('keeps the files that page shows, and no other, and one that fails stops nothing', async () => {
+    const network = jest.fn(async (req: Request | string) => {
+      if (String(req).includes('empty.svg')) throw new TypeError('gone');
+      return new Response('file');
+    });
+    const w = loadWorker(source, network as never);
+    let done: Promise<unknown> = Promise.resolve();
+    w.listeners.install({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    expect([...w.stored.keys()]).toEqual(comet.files.filter((file) => !file.includes('empty.svg')).map(at));
+    expect(comet.files.some((file) => file.includes('cover'))).toBe(false);
+    expect(await w.fetchEvent(at('/api/v1/skins/comet.juniors/cover.svg?v=1.0.0'))).toBeUndefined();
+  });
+
+  it('shows a kept file only when the network is gone', async () => {
+    let online = true;
+    const w = loadWorker(source, async () => {
+      if (!online) throw new TypeError('offline');
+      return new Response('new');
+    });
+    const font = comet.files.find((file) => file.endsWith('latin.woff2?v=1.0.0'))!;
+    w.stored.set(at(font), new Response('kept'));
+    expect(await (await w.fetchEvent(at(font)))?.text()).toBe('new');
+    online = false;
+    expect(await (await w.fetchEvent(at(font)))?.text()).toBe('kept');
+  });
+
+  it('gives a button its own corners when the skin sets them apart', () => {
+    const tokens = { ...parseTokens(compiled.comet), vars: { 'wy-radius-control': '6px', 'wy-radius-card': '6px', 'wy-buttons-radius-control': '22px' } };
+    expect(offlineSkin(parseSkin(compiled.comet.payload), tokens)!.css).toContain('--control:22px;--corner:6px');
+  });
+
+  it('keeps the logo of each language, and the page has both to choose from', async () => {
+    const file = (name: string) => `/api/v1/skins/comet.juniors/${name}.svg?v=1`;
+    const logo = { light: file('logo'), dark: file('logo-dark'), ar: { light: file('logo-ar'), dark: null } };
+    const skin = offlineSkin(parseSkin({ ...compiled.comet.payload, brand: { ...compiled.comet.payload.brand, logo } }), parseTokens(compiled.comet))!;
+    expect(skin.files).toEqual(expect.arrayContaining([file('logo'), file('logo-dark'), file('logo-ar')]));
+    const w = loadWorker(serviceWorkerSource({ version: 'v1', cacheStatic: true, name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' }, themeColor: '#ff5a1f', skin }), async () => {
+      throw new TypeError('offline');
+    });
+    const html = (await (await w.fetchEvent(at('/dashboard'), 'navigate'))?.text()) ?? '';
+    expect(html).toContain(`<picture data-l="en"><source media="(prefers-color-scheme:dark)" srcset="${file('logo-dark')}"><img src="${file('logo')}" alt=""></picture>`);
+    expect(html).toContain(`<picture data-l="ar" hidden><img src="${file('logo-ar')}" alt=""></picture>`);
+  });
+
+  it('names an Arabic icon in the Arabic manifest only, and only when the skin has one', () => {
+    const install = { state: 'on' as const, siteName: 'Comet Juniors', themeColor: '#ff5a1f', logoSquareUrl: '/m.svg', version: 'v1' };
+    const icon = (lang: 'en' | 'ar', more = {}) => (buildManifest({ ...install, ...more }, lang).icons as { src: string }[])[0].src;
+    expect(icon('ar', { arabicLogoSquareUrl: '/m-ar.svg' })).toBe('/app-icon/192?v=v1&lang=ar');
+    expect(icon('en', { arabicLogoSquareUrl: '/m-ar.svg' })).toBe('/app-icon/192?v=v1');
+    expect(icon('ar')).toBe('/app-icon/192?v=v1');
+  });
+
+  it('without a skin there is nothing to keep and the page is what it was', () => {
+    expect(offlineSkin(null, parseTokens(null))).toBeNull();
+    expect(installName('Comet Juniors', 'ar', 'كوميت للناشئين')).toBe('كوميت للناشئين');
+    expect(installName('Comet Juniors', 'en', 'كوميت للناشئين')).toBe('Comet Juniors');
   });
 });

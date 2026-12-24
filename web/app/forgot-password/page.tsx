@@ -1,13 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useToast } from '@/lib/toast-context';
-import { useBranding } from '@/lib/branding-context';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
@@ -24,7 +22,6 @@ import { api } from '@/lib/api/client';
  */
 export default function ForgotPasswordPage() {
   const { addToast } = useToast();
-  const branding = useBranding();
   const t = useTranslation('auth');
 
   const [email, setEmail] = useState('');
@@ -82,94 +79,73 @@ export default function ForgotPasswordPage() {
     }
   };
 
-  const logo = branding.logoWideUrl ? (
-    <Image
-      src={branding.logoWideUrl}
-      alt={branding.siteName}
-      width={220}
-      height={40}
-      className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-    />
-  ) : null;
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          {logo}
-          <CardTitle className="text-2xl">
-            {t('forgotPassword.title', 'Forgot your password?')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'forgotPassword.subtitle',
-              'Enter your email and we’ll send you a link to reset it'
-            )}
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent>
-          {sent ? (
-            <div className="space-y-4 text-center" data-testid="forgot-password-sent">
-              <Alert>
-                <AlertDescription>
-                  {t(
-                    'forgotPassword.sent',
-                    'If that address has an account, a password-reset link is on its way. Check your inbox.'
-                  )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href="/login">{t('forgotPassword.backToSignIn', 'Back to sign in')}</Link>
-              </Button>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4" data-testid="forgot-password-form">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
+    <AuthCardPage
+      title={t('forgotPassword.title', 'Forgot your password?')}
+      description={t(
+        'forgotPassword.subtitle',
+        'Enter your email and we’ll send you a link to reset it'
+      )}
+    >
+      {sent ? (
+        <div className="space-y-4 text-center" data-testid="forgot-password-sent">
+          <Alert>
+            <AlertDescription>
+              {t(
+                'forgotPassword.sent',
+                'If that address has an account, a password-reset link is on its way. Check your inbox.'
               )}
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium">
-                  {t('forgotPassword.email.label', 'Email')}
-                </label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder={t('forgotPassword.email.placeholder', 'you@example.com')}
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (error) {
-                      setError(null);
-                    }
-                  }}
-                  disabled={submitting}
-                  className={error ? 'border-destructive' : ''}
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting
-                  ? t('forgotPassword.submit.pending', 'Sending…')
-                  : t('forgotPassword.submit', 'Send reset link')}
-              </Button>
-
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('forgotPassword.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-              <p className="text-sm text-center text-muted-foreground">
-                {t('forgotPassword.recovery.prompt', 'Lost your authenticator too?')}{' '}
-                <Link href="/account-recovery" className="font-medium text-link hover:underline">
-                  {t('forgotPassword.recovery.link', 'Recover your account')}
-                </Link>
-              </p>
-            </form>
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href="/login">{t('forgotPassword.backToSignIn', 'Back to sign in')}</Link>
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4" data-testid="forgot-password-form">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           )}
-        </CardContent>
-      </Card>
-    </div>
+          <div className="space-y-2">
+            <label htmlFor="email" className="text-sm font-medium">
+              {t('forgotPassword.email.label', 'Email')}
+            </label>
+            <Input
+              id="email"
+              type="email"
+              placeholder={t('forgotPassword.email.placeholder', 'you@example.com')}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) {
+                  setError(null);
+                }
+              }}
+              disabled={submitting}
+              className={error ? 'border-destructive' : ''}
+            />
+          </div>
+          <Button type="submit" className="w-full" disabled={submitting}>
+            {submitting
+              ? t('forgotPassword.submit.pending', 'Sending…')
+              : t('forgotPassword.submit', 'Send reset link')}
+          </Button>
+
+          <p className="text-sm text-center text-muted-foreground">
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('forgotPassword.backToSignIn', 'Back to sign in')}
+            </Link>
+          </p>
+          <p className="text-sm text-center text-muted-foreground">
+            {t('forgotPassword.recovery.prompt', 'Lost your authenticator too?')}{' '}
+            <Link href="/account-recovery" className="font-medium text-link hover:underline">
+              {t('forgotPassword.recovery.link', 'Recover your account')}
+            </Link>
+          </p>
+        </form>
+      )}
+    </AuthCardPage>
   );
 }

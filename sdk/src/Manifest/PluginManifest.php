@@ -130,17 +130,23 @@ final class PluginManifest
 
     /**
      * The {@see \Whity\Sdk\PluginRolesInterface::getRoles()} shape. The role's
-     * English label is its description, as an operator reads it.
+     * English label is its description, as an operator reads it, and both
+     * labels are its name (SDK 1.258).
      *
-     * @return array<string, array{description?: string, parent?: string}>
+     * @return array<string, array{description?: string, parent?: string, private?: bool, label?: array<string, string>}>
      */
     public function roles(): array
     {
         $roles = [];
         foreach ($this->map('roles') as $name => $role) {
-            $entry = ['description' => (string) $role['label']['en']];
+            /** @var array{en: string, ar: string} $label */
+            $label = $role['label'];
+            $entry = ['description' => $label['en'], 'label' => $label];
             if (isset($role['parent'])) {
                 $entry['parent'] = (string) $role['parent'];
+            }
+            if (($role['private'] ?? false) === true) {
+                $entry['private'] = true;
             }
             $roles[$name] = $entry;
         }
@@ -432,6 +438,17 @@ final class PluginManifest
     {
         /** @var list<string> */
         return $this->data['themes'] ?? [];
+    }
+
+    /**
+     * `skins`: skin folders inside the plugin (SDK 1.238).
+     *
+     * @return list<string>
+     */
+    public function skinFolders(): array
+    {
+        /** @var list<string> */
+        return $this->data['skins'] ?? [];
     }
 
     /**

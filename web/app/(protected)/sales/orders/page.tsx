@@ -4,14 +4,15 @@
  * /sales/orders (WHIT-1584): the Sales orders tab of Operations › Sales,
  * beside Quotes. Orders newest first, each with its number, its customer, its
  * date, its total in its own currency, how much is delivered and invoiced,
- * and its state; the state tabs filter; a row opens the order. No brand team
+ * and its state; one filter beside Sales' tabs keeps one state, and is in the
+ * address (`?status=open`, WHIT-1823); a row opens the order. No brand team
  * card yet; this follows section 21's list page meanwhile.
  */
 
-import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { FilterButton } from '@/components/filter-button';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -20,10 +21,10 @@ import { OrderStatus, Progress, useOrderStatusLabel } from '@/components/sales/o
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
+import { underWay } from '@/lib/under-way';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
@@ -35,15 +36,14 @@ import {
   type SalesOrderSummary,
 } from '@/lib/sales/api';
 
-const ALL = 'all';
-
 export default function SalesOrdersPage() {
   const t = useTranslation('admin');
   const router = useRouter();
   const dates = useDateDisplay();
   const statusLabel = useOrderStatusLabel();
   const { has, loading: accessLoading } = useCapabilities();
-  const [status, setStatus] = useState<Status | null>(null);
+  const asked = useSearchParams().get('status');
+  const status: Status | null = ORDER_STATUSES.find((s) => s === asked) ?? null;
   const orders = useFetch(() => salesOrdersApi.list({ status }), [status]);
 
   if (!accessLoading && !has(SALES_ORDERS_READ)) {
@@ -60,20 +60,22 @@ export default function SalesOrdersPage() {
         </bdi>
       ),
     },
-    { id: 'customer', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.contact_name}</UserText> },
+    { id: 'customer', phone: 'second', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.contact_name}</UserText> },
     { id: 'date', header: t('sales.order.column.date', 'Ordered on'), cell: (row) => dates.date(row.order_date ?? '') ?? '' },
-    { id: 'total', header: t('sales.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    { id: 'total', phone: 'second-end', header: t('sales.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
     {
       id: 'delivered',
+      phoneHide: (row) => !underWay(row.delivered_percent),
       header: t('sales.order.column.delivered', 'Delivered'),
       cell: (row) => <Progress percent={row.delivered_percent} label={t('sales.order.column.delivered', 'Delivered')} />,
     },
     {
       id: 'invoiced',
+      phoneHide: (row) => !underWay(row.invoiced_percent),
       header: t('sales.order.column.invoiced', 'Invoiced'),
       cell: (row) => <Progress percent={row.invoiced_percent ?? 0} label={t('sales.order.column.invoiced', 'Invoiced')} />,
     },
-    { id: 'state', header: '', cell: (row) => <OrderStatus status={row.status} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <OrderStatus status={row.status} /> },
   ];
 
   return (
@@ -93,18 +95,20 @@ export default function SalesOrdersPage() {
         }
       />
 
-      <SalesTabs current="orders" />
-
-      <Tabs value={status ?? ALL} onValueChange={(v) => setStatus(v === ALL ? null : (v as Status))}>
-        <TabsList className="max-w-full overflow-x-auto" data-testid="order-status-filter">
-          <TabsTrigger value={ALL}>{t('sales.order.filter.all', 'All orders')}</TabsTrigger>
-          {ORDER_STATUSES.map((s) => (
-            <TabsTrigger key={s} value={s}>
-              {statusLabel(s)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+        <div className="min-w-0">
+          <SalesTabs current="orders" />
+        </div>
+        <FilterButton
+          all={t('sales.order.filter.all', 'All orders')}
+          name={(choice) => t('sales.order.filter.name', 'State: {choice}', { choice })}
+          clear={t('sales.order.filter.clear', 'Show all orders')}
+          options={ORDER_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
+          value={status}
+          onChange={(next) => router.replace(next === null ? '/sales/orders' : `/sales/orders?status=${next}`, { scroll: false })}
+          testId="order-status-filter"
+        />
+      </div>
 
       {orders.error ? (
         <LoadProblem

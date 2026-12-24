@@ -82,6 +82,10 @@ class EnforceTenantIsolation
     /**
      * Routes that are reachable without authentication / tenant context.
      *
+     * CORE'S OWN ROUTES ONLY. A plugin makes its own route public with the
+     * `'public'` key ({@see \Whity\Core\Plugin\PluginPublicRoutes}); core never
+     * names one here. CorePublicRoutesTest fails on an entry core doesn't register.
+     *
      * @var list<string>
      */
     private const PUBLIC_ROUTES = [
@@ -182,8 +186,6 @@ class EnforceTenantIsolation
         // sign-in like branding. Public text for the workspace a handle, the
         // session or the host names; never person or workspace data.
         '/api/v1/app-messages',
-        // Northwind KiCad plugin native-client login — issues JWTs to the desktop app.
-        '/api/v1/northwind/auth/token',
         // WC-b-device-tokens: device-credential exchange. Self-authenticating via
         // the long-lived device credential (type='device') — like the MCP bearer
         // surface, the standard access-token flow would reject it, so it bypasses
@@ -204,6 +206,10 @@ class EnforceTenantIsolation
         // server to server BEFORE any tenant is chosen (choosing one is what it
         // is for); the handler verifies the issuer-signed assertion itself.
         '/api/v1/oauth/workspaces',
+        // WHIT-1635: Whity ID pushes account events (closed, reopened,
+        // deleted). Server to server, about a person in every workspace at
+        // once; the handler verifies the issuer-signed event itself.
+        '/api/v1/identity/account-events',
         // i18n: public endpoints for language/translation discovery. Clients must
         // fetch available languages and translations before auth is possible
         // (to render the UI in the correct language during login). The settings
@@ -238,6 +244,9 @@ class EnforceTenantIsolation
         // includes the tenant id and filename, so an exact-match list is not
         // practical — a prefix check is used instead.
         '/api/v1/branding/asset/',
+        // WHIT-1722: a skin's own fonts and artwork, which the sign-in page
+        // shows before anyone signs in. Only files the skin names are served.
+        '/api/v1/skins/',
         // WC-ae16: federated sign-in. /start and /callback carry a {provider}
         // segment, so a prefix match is used. Both are unauthenticated by design
         // (a pre-login user has no session/tenant); the OIDC state/nonce/PKCE flow
@@ -433,6 +442,12 @@ class EnforceTenantIsolation
         '#^/api/v1/public/proposals/[^/]+/phases/[0-9]{1,18}/(accept|decline)$#',
         '#^/api/v1/public/proposal-scopes/[^/]+$#',
         '#^/api/v1/public/proposal-questions/[^/]+$#',
+        // WHIT-1762: "Stop reminders" in an email. The 256-bit token names one person's
+        // reminders about one form, and stopping them is all it does.
+        '#^/api/v1/public/form-reminders/[^/]+/stop$#',
+        // WHIT-1765: an error in somebody's browser. It only adds a line in a fixed shape to
+        // the operator's error list, and reads nothing.
+        '#^/api/v1/public/browser-errors$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
         // WHIT-1707: which version a visitor is given while the form tests the guided way.
@@ -452,10 +467,12 @@ class EnforceTenantIsolation
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(invoices|receipts)/[0-9]{1,18}$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(orders|invoices|receipts)/[0-9]{1,18}$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/invoices/[0-9]{1,18}/pdf$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/proposals/[0-9]{1,18}(/(pdf|phases/[0-9]{1,18}/(accept|decline)))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/messages/[0-9]{1,18}$#',
+        // WHIT-1745: the same calls as /me/private-chats, in the handle's workspace.
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/private-chats(/[a-z0-9/-]{1,120})?$#',
         // SDK 1.174 (WHIT-1424): a plugin's screen for customers, and its token.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/x/[a-z][a-z0-9-]{0,63}(/token)?$#',
 

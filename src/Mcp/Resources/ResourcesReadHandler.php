@@ -17,6 +17,7 @@ use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolSurface;
+use Whity\Mcp\Tools\ToolSurfaceRequest;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
@@ -56,6 +57,9 @@ final class ResourcesReadHandler implements MethodHandler
         private readonly ?\Closure $pluginGranted = null,
         // WHIT-1015: the language a plugin's route handler reads on its Request.
         private readonly ?RequestLanguageResolver $languages = null,
+        // WHIT-1729: which connected app is calling, for a plugin's handler.
+        // Null: handlers are told no app.
+        private readonly ?\Whity\Mcp\Auth\ConnectedApps $connectedApps = null,
     ) {}
 
     /**
@@ -70,7 +74,7 @@ final class ResourcesReadHandler implements MethodHandler
             throw new McpException(ErrorCode::INVALID_PARAMS, 'Missing required parameter: uri');
         }
         if (str_starts_with($uri, PluginResourceRegistry::URI_SCHEME)) {
-            return $this->readPluginResource($uri, $bearerToken);
+            return $this->readPluginResource($uri, $bearerToken, ToolSurfaceRequest::fromParams($params));
         }
         if (!str_starts_with($uri, ResourceDeriver::URI_SCHEME)) {
             throw new McpException(ErrorCode::INVALID_PARAMS, 'Invalid resource URI scheme');
@@ -99,7 +103,7 @@ final class ResourcesReadHandler implements MethodHandler
 
         // From here the resource is known — audit the read regardless of outcome.
         try {
-            return $this->executeResolved($uri, $fullPath, $matched, $principal);
+            return $this->executeResolved($uri, $fullPath, $matched, $principal, ToolSurfaceRequest::fromParams($params));
         } finally {
             $this->auditLogger?->record('mcp.resources.read', [
                 'tenant_id'    => $principal->tenantId,
@@ -123,6 +127,7 @@ final class ResourcesReadHandler implements MethodHandler
         string $fullPath,
         array $matched,
         McpPrincipal $principal,
+        ToolSurfaceRequest $surface,
     ): array {
         // 5. Enforce RBAC — same RoleChecker as the HTTP path.
         $tenantId = TenantContext::getTenantId();
@@ -139,7 +144,8 @@ final class ResourcesReadHandler implements MethodHandler
         // answer wins, so a gated route that opts out (`'mcp' => ['expose' =>
         // false]`, declared in the static schemas) is not readable (#2202).
         $access = $this->surfaceAccess($matched);
-        if ($access === null) {
+        // WHIT-1730: nor is one outside the split this request came in on.
+        if ($access === null || !$surface->serves($access['toolset'])) {
             throw new McpException(ErrorCode::RESOURCE_NOT_FOUND, "Resource not found: {$uri}");
         }
 
@@ -260,6 +266,7 @@ final class ResourcesReadHandler implements MethodHandler
             'principal_kind'     => $principal->principalKind,
             'scope'              => $principal->scope,
             'agent_principal_id' => $principal->isAgent() ? $principal->agentPrincipalId() : null,
+            \Whity\Sdk\Mcp\CallingApp::CLAIM => $this->connectedApps?->callingApp($principal),
         ];
 
         $request = new Request('GET', $path, ['content-type' => 'application/json'], '');
@@ -283,10 +290,11 @@ final class ResourcesReadHandler implements MethodHandler
      *
      * @return array<string, mixed>
      */
-    private function readPluginResource(string $uri, ?string $bearerToken): array
+    private function readPluginResource(string $uri, ?string $bearerToken, ToolSurfaceRequest $surface): array
     {
         $resource = $this->pluginResources?->find($uri);
-        if ($resource === null || ($this->pluginGranted !== null && !($this->pluginGranted)($resource['plugin']))) {
+        if ($resource === null || !$surface->serves($resource['toolset'])
+            || ($this->pluginGranted !== null && !($this->pluginGranted)($resource['plugin']))) {
             throw new McpException(ErrorCode::RESOURCE_NOT_FOUND, "Resource not found: {$uri}");
         }
         $principal = $this->principalOf($bearerToken);
@@ -297,6 +305,11 @@ final class ResourcesReadHandler implements MethodHandler
         }
         if (!McpScope::of($principal)->allowsPermission($resource['requiredPermission'])
             || !$this->roleChecker->hasPermissionForProfile($principal->userId, $resource['requiredPermission'], $tenantId)) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
+        }
+        // WHIT-1730: it belongs to the whole plugin, so a token narrowed to
+        // areas needs the plugin itself, not only one of its areas.
+        if (!McpScope::of($principal)->allowsToolset($resource['toolset'], true)) {
             throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
         }
         // #2266: an agent's grant for the resource's permission holds here too.
@@ -312,6 +325,7 @@ final class ResourcesReadHandler implements MethodHandler
             $principal->isAgent() ? $principal->agentPrincipalId() : null,
             $principal->isAgent() ? $principal->agentName : null,
             $principal->subject,
+            $this->connectedApps?->callingApp($principal),
         );
         try {
             $text = ($resource['read'])($context);

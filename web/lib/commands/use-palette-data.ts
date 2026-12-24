@@ -20,6 +20,7 @@ import { channelLabel } from '@/lib/chat-format';
 import type { ChatChannelList, ChatDirectory } from '@/lib/chat-wire';
 import type { AgentProposal } from '@/components/agents/proposals';
 import { routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
+import { privateReportInboxHref } from '@/components/private-chats/private-chat-api';
 import type { ChatAgent, WaitingEntry } from './core-commands';
 import type { RecentPlace } from './recent';
 
@@ -103,9 +104,7 @@ export function toWaitingEntries(
         href:
           row.item.resource_type === 'conversation' && row.item.resource_id
             ? `/chat?c=${encodeURIComponent(row.item.resource_id)}&k=customer`
-            : meta === null
-              ? null
-              : routingHref(meta),
+            : (privateReportInboxHref(row.item) ?? (meta === null ? null : routingHref(meta))),
         proposal: false,
       },
     ];
@@ -195,13 +194,13 @@ export function usePaletteData(options: PaletteDataOptions): PaletteData {
     };
   }, [open, chat, documents, arabic]);
 
-  // What is waiting: when `/approve` is typed, fresh each time.
+  // What is waiting: when `/approve` is typed, fresh each time, in the Inbox's order (M.43).
   useEffect(() => {
     if (!open || !wantWaiting) return undefined;
     // The last answer stays on screen while a fresh one loads.
     let live = true;
     api
-      .GET('/api/v1/me/waiting', { params: { query: { limit: WAITING_LIMIT } } })
+      .GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit: WAITING_LIMIT } } })
       .then(({ data: body }) => (body === undefined ? null : (body as unknown as WaitingResponse)))
       .then(
         (body) => {

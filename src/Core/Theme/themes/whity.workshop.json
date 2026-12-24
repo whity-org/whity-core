@@ -1,0 +1,22 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.workshop",
+  "version": "1.0.0",
+  "name": { "en": "Workshop", "ar": "الورشة" },
+  "description": { "en": "Steel grey with safety-yellow marks, cut corners and close rows. For trades, garages and industry.", "ar": "رمادي فولاذي مع علامات بأصفر السلامة، وزوايا مقصوصة وصفوف متقاربة. للحرف والكراجات والصناعة." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#3b4854", "secondary": "#c07a00", "tertiary": "#a8441c" },
+    "neutral": "cool",
+    "overrides": {
+      "light": { "background": "#dfe3e6", "card": "#f9fafb", "popover": "#f9fafb", "border": "#c3cad0", "divider": "#c3cad0", "secondary": "#e9ecef", "muted": "#e9ecef", "accent": "#e9ecef", "table-header": "#d3d9de", "sidebar": "#22282e", "sidebar-foreground": "#f2f4f5", "sidebar-accent": "#333b43", "sidebar-accent-foreground": "#f2f4f5", "sidebar-border": "#3c454e", "sidebar-primary": "#ffc629", "sidebar-primary-foreground": "#171717", "highlight": "#a56d17", "highlighter": "#ffc629", "on-highlighter": "#171717", "input": "#8a8e91", "muted-foreground": "#5c5f62", "chart-2": "#a26f12", "chart-3": "#e88a7b", "chart-4": "#a472ba", "chart-5": "#495702" },
+      "dark": { "background": "#14181b", "card": "#1e2428", "popover": "#1e2428", "border": "#39434a", "divider": "#39434a", "secondary": "#2b3339", "muted": "#2b3339", "accent": "#2b3339", "table-header": "#262d32", "sidebar": "#0d1012", "sidebar-foreground": "#f2f4f5", "sidebar-accent": "#23292e", "sidebar-accent-foreground": "#f2f4f5", "sidebar-border": "#2f373e", "sidebar-primary": "#ffc629", "sidebar-primary-foreground": "#171717", "highlight": "#ffc629", "input": "#6c7175", "muted-foreground": "#9ba1a5", "chart-2": "#ffd7a0", "chart-3": "#ab5447", "chart-4": "#7c60ab", "chart-5": "#a4b960" }
+    }
+  },
+  "type": { "family": "plex", "headingFamily": "alexandria" },
+  "shape": { "preset": "cut" },
+  "density": "compact",
+  "elevation": { "style": "flat", "float": "strong" },
+  "motion": { "preset": "brisk" }
+}

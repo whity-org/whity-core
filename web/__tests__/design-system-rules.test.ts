@@ -47,6 +47,26 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+const relative = (f: string) => path.relative(ROOT, f).split(path.sep).join('/');
+
+/**
+ * SK.6 (docs/design/50-skins.md, question 6): a brand's own heading font may use its own weights, in
+ * headings only. One line in each of these files, and nothing else: the web's headings, and a printed
+ * look's titles, labels and numbers with the font a caller sends (WHIT-1827).
+ */
+const OWN_HEADING_FONT: Record<string, RegExp> = {
+  'packages/ui/src/skin.css': /^\[data-skin-heading-weight="bold"\] .*$/m,
+  // The skin tools carry a copy of skin.css.
+  'packages/cli/src/skin-tools.generated.js': /^\[data-skin-heading-weight="bold"\] .*$/m,
+  'render-service/src/flow/assets/looks.css': /^\.flow-own-heading-font :is\(.*\{ font-weight: 900; font-family: "Look Heading", .*$/m,
+  'render-service/src/flow/fonts.js': /^ *return `@font-face \{ font-family: 'Look Heading.*$/m,
+};
+
+function tooHeavy(file: string, text: string): boolean {
+  const own = OWN_HEADING_FONT[file];
+  return /font-weight:\s*(?:bold|bolder|[7-9]00)\b|fontWeight:\s*['"]?(?:[7-9]00)/.test(own ? text.replace(own, '') : text);
+}
+
 describe('no font weight 700 (decision 3.6)', () => {
   const files = [
     ...walk(path.join(ROOT, 'web', 'app')),
@@ -65,8 +85,22 @@ describe('no font weight 700 (decision 3.6)', () => {
   });
 
   it('declares no CSS font-weight of 700 or more', () => {
-    const hits = files.filter((f) => /font-weight:\s*(?:bold|bolder|[7-9]00)\b|fontWeight:\s*['"]?(?:[7-9]00)/.test(readFileSync(f, 'utf8')));
-    expect(hits.map((f) => path.relative(ROOT, f))).toEqual([]);
+    const hits = files.filter((f) => tooHeavy(relative(f), readFileSync(f, 'utf8')));
+    expect(hits.map(relative)).toEqual([]);
+  });
+
+  it('lets through only the rules of a brand\'s own heading font, each once and in its own file', () => {
+    for (const [file, rule] of Object.entries(OWN_HEADING_FONT)) {
+      const text = readFileSync(path.join(ROOT, file), 'utf8');
+      const line = rule.exec(text)?.[0] ?? '';
+      expect(line).toMatch(/font-weight: [79]00/);
+      expect(tooHeavy(file, text)).toBe(false);
+      // A stray weight in the same file, the same rule twice, or the rule in another file still fails.
+      expect(tooHeavy(file, `${text}\n.stray { font-weight: 700; }\n`)).toBe(true);
+      expect(tooHeavy(file, `${text}\n${line}\n`)).toBe(true);
+      expect(tooHeavy('render-service/src/flow/assets/flow.css', line)).toBe(true);
+    }
+    expect(tooHeavy('render-service/src/flow/html.js', "'<b style=\"font-weight: 700\">'")).toBe(true);
   });
 });
 
@@ -132,8 +166,6 @@ describe('ease of use (A.1)', () => {
     // phone opens its own picker; what shows is the styled +code.
     'packages/ui/src/phone-input.tsx',
   ];
-
-  const relative = (f: string) => path.relative(ROOT, f).split(path.sep).join('/');
 
   it('scans the product code', () => {
     expect(product.length).toBeGreaterThan(200);

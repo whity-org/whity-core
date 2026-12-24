@@ -81,7 +81,7 @@ final class ConversationRepository
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
             . ' WHERE c.tenant_id = :tid AND c.channel = :channel AND c.customer_profile_id = :pid
-                AND c.status <> \'closed\'
+                AND ' . self::CUSTOMER_ONLY . ' AND c.status <> \'closed\'
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':channel' => $channel, ':pid' => $profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -98,7 +98,7 @@ final class ConversationRepository
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
             . ' WHERE c.tenant_id = :tid AND c.channel = :channel AND LOWER(c.contact_address) = LOWER(:address)
-                AND c.status <> \'closed\'
+                AND ' . self::CUSTOMER_ONLY . ' AND c.status <> \'closed\'
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':channel' => $channel, ':address' => $address]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -116,7 +116,7 @@ final class ConversationRepository
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
             . ' WHERE c.tenant_id = :tid AND c.channel = :channel AND LOWER(c.contact_address) = LOWER(:address)
-                AND c.status <> \'closed\' AND LOWER(c.subject) = LOWER(:subject)
+                AND ' . self::CUSTOMER_ONLY . ' AND c.status <> \'closed\' AND LOWER(c.subject) = LOWER(:subject)
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':channel' => $channel, ':address' => $address, ':subject' => $subject]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -157,6 +157,24 @@ final class ConversationRepository
         $stmt->execute();
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Conversations as whoever is reading may see them (WHIT-1735): a private
+     * person's name and address are not shown. A reply goes to the address on
+     * the row as it is.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public function shown(int $tenantId, array $rows): array
+    {
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $rows, $tenantId, [
+            'customer_name' => 'customer_profile_id',
+            'contact_name' => 'customer_profile_id',
+            'contact_address' => 'customer_profile_id',
+            'assigned_name' => 'assigned_profile_id',
+        ]);
     }
 
     /** @param array{status?: ?string, assignee?: int|string|null, channel?: ?string, q?: ?string, viewer?: int} $filters */
@@ -204,7 +222,7 @@ final class ConversationRepository
     public function listForCustomer(int $tenantId, int $profileId, int $limit): array
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
-            . ' WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid
+            . ' WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid AND ' . self::CUSTOMER_ONLY . '
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':pid', $profileId, PDO::PARAM_INT);

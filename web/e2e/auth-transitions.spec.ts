@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { LoginPage, AppShell } from './support/pages';
 import { ADMIN, REGULAR_USER } from './support/constants';
@@ -57,6 +58,60 @@ test.describe('Auth transitions', () => {
     // the account link in the user row survives the identity swap.
     await expect(shell.navLink('Delegations')).toHaveCount(0);
     await expect(shell.accountMenuButton).toBeVisible();
+  });
+
+  test('what one person wrote in a private chat is not there for the next one, in either tab (WHIT-1791)', async ({ page, context }) => {
+    // No plugin in this app supplies a list, so the chats are answered here. The sessions are real.
+    const group = { id: 4, type: 'group', name: { en: 'Class 4B', ar: null }, my_role: 'person', can_write: true, why_not: null, unread: 0, last_message_at: '2026-12-22T09:00:00Z' };
+    await context.route(
+      (url) => url.pathname.startsWith('/api/v1/me/private-chats'),
+      (route) => {
+        const answers: Record<string, unknown> = {
+          '': { on: true, groups: [group], lists: [], labels: { section: null, people: null } },
+          '/contacts': { staff: [], lists: [] },
+          '/4': { ...group, managers: [], people_count: 24, settings: { everyone_writes: true, reply_privately: true, show_names: false, files: true }, paused_until: null, ends_on: null, stopped_until: null, notify: 'usual' },
+        };
+        return route.fulfill({ json: { data: answers[new URL(route.request().url()).pathname.slice('/api/v1/me/private-chats'.length)] ?? [] } });
+      }
+    );
+    const box = (tab: Page) => tab.getByTestId('private-thread').getByRole('textbox');
+    // As a link does: a page that loads again would have forgotten the words anyway.
+    const follow = (tab: Page) =>
+      tab.evaluate(() => {
+        const next = (window as unknown as { next: { router: { push: (href: string) => void } } }).next;
+        next.router.push('/private-chats?c=4');
+      });
+    const marked = (tab: Page) => tab.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload === true);
+
+    const login = new LoginPage(page);
+    const shell = new AppShell(page);
+    await login.loginExpectingSuccess(ADMIN);
+    const other = await context.newPage();
+    await other.goto('/private-chats?c=4');
+    await follow(page);
+    for (const tab of [page, other]) {
+      await tab.evaluate(() => {
+        (window as unknown as { __noReload?: boolean }).__noReload = true;
+      });
+      await box(tab).fill('Only for me');
+    }
+    // Kept while they look elsewhere: the words really are in the page.
+    await shell.clickNav('Dashboard');
+    await page.waitForURL('**/dashboard');
+    await follow(page);
+    await expect(box(page)).toHaveValue('Only for me');
+
+    await shell.logout();
+    await other.waitForURL('**/login');
+    // Not loginExpectingSuccess(): it opens /login anew, and that forgets the words.
+    await login.submit(REGULAR_USER);
+    await page.waitForURL('**/dashboard');
+    await other.waitForURL((url) => !url.pathname.startsWith('/login'));
+    for (const tab of [page, other]) {
+      await follow(tab);
+      await expect(box(tab)).toHaveValue('');
+      expect(await marked(tab), 'the same page all along').toBe(true);
+    }
   });
 
   test('the sidebar re-filters on identity switch: Delegations link hidden for user, restored for admin', async ({

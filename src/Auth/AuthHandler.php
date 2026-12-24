@@ -14,6 +14,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
@@ -195,6 +196,28 @@ class AuthHandler
         $this->proofThrottle = $throttle;
     }
 
+    /** Who may still sign in to a workspace that is closing (WHIT-1368). Null: nothing is closing. */
+    private ?\Whity\Core\Tenant\WorkspaceLifecycle $lifecycle = null;
+
+    public function useLifecycle(\Whity\Core\Tenant\WorkspaceLifecycle $lifecycle): void
+    {
+        $this->lifecycle = $lifecycle;
+    }
+
+    /** @var null|\Closure(int): array{0: ?string, 1: ?string} A workspace's square logo, light and dark (WHIT-1801). */
+    private ?\Closure $workspaceLogo = null;
+
+    /**
+     * Where `GET /me` finds each workspace's own logo. Set at boot, once
+     * branding is built; without it the switcher shows initials.
+     *
+     * @param \Closure(int): array{0: ?string, 1: ?string} $logo
+     */
+    public function useWorkspaceLogo(\Closure $logo): void
+    {
+        $this->workspaceLogo = $logo;
+    }
+
     /** Sends the confirmation link for a new address (WHIT-1246): set at boot once mail is wired. */
     private ?\Whity\Core\Identity\EmailVerificationProvider $emailVerificationProvider = null;
 
@@ -298,12 +321,12 @@ class AuthHandler
         ]);
         $missing = array_filter(['email', 'password'], static fn (string $key): bool => !isset($body[$key]));
         if ($missing !== []) {
-            return FieldValidator::refusal(
+            return CredentialRefusal::mark(FieldValidator::refusal(
                 'Email and password are required',
                 array_intersect_key($checked->problems(), array_flip($missing)),
                 [],
                 401
-            );
+            ));
         }
 
         // Normalize the submitted email BEFORE the lookup. Migration 035 and the
@@ -359,7 +382,7 @@ class AuthHandler
                 'reason' => 'profile_not_found',
             ]);
             $this->recordLoginFailure(null, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         $profileId = (int) $profileEmailRow['profile_id'];
@@ -389,7 +412,7 @@ class AuthHandler
                 'reason' => 'email_not_verified',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // WC-0abcc29f: throttle check keyed on the profile id.
@@ -416,7 +439,7 @@ class AuthHandler
                 'reason' => 'profile_row_missing',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // A deactivated account (WC-user-status, profiles.status = 'inactive')
@@ -434,7 +457,7 @@ class AuthHandler
                 'reason' => 'profile_inactive',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         if (!password_verify($password, (string) $profile['password_hash'])) {
@@ -443,7 +466,7 @@ class AuthHandler
                 'reason' => 'invalid_password',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
         // The password is right: earlier wrong tries at this address stop counting.
         $this->loginThrottle?->clearEmail($email);
@@ -461,7 +484,7 @@ class AuthHandler
             // GENERIC 401 rather than a distinct status: a membership-specific
             // error is a user-enumeration oracle.
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // ── Step 3: 2FA challenge (secret lives on the profile) ──────────────
@@ -547,7 +570,7 @@ class AuthHandler
     {
         $token = CookieManager::getTenantSelectionToken();
         if ($token === null) {
-            return Response::error('No pending tenant selection', 401);
+            return CredentialRefusal::error('No pending tenant selection');
         }
         $claims = $this->jwtParser->parse($token);
         if ($claims === null
@@ -555,12 +578,12 @@ class AuthHandler
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
             || !$this->signInStepTokenIsLive($claims)
         ) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         // Deactivated during the selection window: nothing to choose.
         if ($this->sessionRefusalReason($claims['profile_id']) !== null) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
         $memberships = $this->listActiveMemberships($claims['profile_id']);
         if ($memberships === []) {
@@ -612,7 +635,7 @@ class AuthHandler
         }
 
         if ($token === null) {
-            return Response::error('No pending tenant selection', 401);
+            return CredentialRefusal::error('No pending tenant selection');
         }
 
         $claims = $this->jwtParser->parse($token);
@@ -620,7 +643,7 @@ class AuthHandler
             || ($claims['type'] ?? null) !== 'tenant_select'
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
         ) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         $profileId = $claims['profile_id'];
@@ -628,13 +651,13 @@ class AuthHandler
 
         // One selection per token (#2267): a used or epoch-stale token is refused.
         if (!$this->signInStepTokenIsLive($claims)) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         // A profile deactivated during the 5-minute selection window must not
         // get the session it was about to choose (WHIT-672 review).
         if ($this->sessionRefusalReason($profileId) !== null) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         $body = JsonBody::parsed($request);
@@ -650,7 +673,7 @@ class AuthHandler
         // tenant-0 membership, so a non-system user selecting 0 is rejected (no
         // such membership) — the tenant-0 escalation guard.
         if (!$this->hasActiveMembershipInTenant($profileId, $tenantId)) {
-            return Response::error('Invalid tenant selection', 401);
+            return CredentialRefusal::error('Invalid tenant selection');
         }
 
         // Re-read the profile epoch (the selection token is short-lived but the
@@ -660,7 +683,7 @@ class AuthHandler
         // Spend the token before minting. Losing the race means another request
         // already used it (#2267).
         if (!$this->spendSignInStepToken($claims)) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         // Cookie mode only: clear the selection cookie after use.
@@ -840,7 +863,7 @@ class AuthHandler
                 'email' => $email, 'reason' => $refusal ?? 'no_active_membership', 'via' => 'email_code',
             ]);
 
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         $only = count($memberships) === 1 ? $memberships[0]['tenant_id'] : null;
@@ -1039,7 +1062,7 @@ class AuthHandler
                 'reason' => $refusalReason,
             ]);
 
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // #2249: a session confined to one workspace is only ever minted INTO
@@ -1047,6 +1070,14 @@ class AuthHandler
         // active one; this is the chokepoint that keeps it so.
         if ($confinedTenantId !== null && $confinedTenantId !== $activeTenantId) {
             return Response::error(TenantConfinement::REFUSAL, 403);
+        }
+
+        // WHIT-1368: a workspace that is closing opens for its owners only.
+        // Signing in, refreshing, switching and a device all end up here.
+        if ($this->lifecycle !== null && !$this->lifecycle->admits($activeTenantId, $profileId)) {
+            $told = $this->lifecycle->refusalFor($activeTenantId, $profileId);
+
+            return Response::error($told['message'] ?? 'Invalid credentials', 403, $told['more'] ?? []);
         }
 
         // Resolve role from the active membership (post-cutover: no legacy users row).
@@ -1071,7 +1102,7 @@ class AuthHandler
             // other caller pre-verifies membership; this is the chokepoint that
             // also covers the single-membership 2FA branch, which trusts the
             // temp-token claim.
-            return Response::json(['error' => 'No active membership for the requested tenant'], 401);
+            return CredentialRefusal::error('No active membership for the requested tenant');
         }
         $roleName = (string) ($membershipRow['role'] ?? '');
         $ouId = ($membershipRow['ou_id'] ?? null) !== null ? (int) $membershipRow['ou_id'] : null;
@@ -1295,6 +1326,28 @@ class AuthHandler
     }
 
     /**
+     * Whether a workspace's two-step rule would refuse this person a session
+     * there right now ({@see self::twoFactorPolicyRefusal()}): asked by the
+     * /api/me/workspaces routes, which act in a workspace without switching
+     * into it and must not be a way around its rule (WHIT-1365).
+     */
+    public function twoStepBlocks(int $profileId, int $tenantId): bool
+    {
+        if ($this->twoFactorPolicyResolver === null
+            || self::dbTruthy($this->profileTwoFactorEnabled($profileId))
+            || $this->usesEmailCodes($profileId, $tenantId)) {
+            return false;
+        }
+        $deadline = $this->twoFactorPolicyResolver->enforcementDeadline(
+            $tenantId,
+            $profileId,
+            $this->activeMembershipOuId($profileId, $tenantId)
+        );
+
+        return $deadline !== null && time() >= $deadline;
+    }
+
+    /**
      * WC-525 grace-period nag: the enrollment deadline to surface in a
      * successful login response (`two_factor_enrollment_required` +
      * `two_factor_enrollment_deadline`), or null when nothing should be
@@ -1363,7 +1416,7 @@ class AuthHandler
      * @param int $profileId The profile whose memberships to query.
      * @return list<array{tenant_id:int, tenant_name:string, tenant_name_language:string, tenant_names:array<string, string>|\stdClass, role:string, roles:list<string>, kind:string}>
      */
-    private function listActiveMemberships(int $profileId): array
+    public function listActiveMemberships(int $profileId): array
     {
         try {
             // m.* rather than m.kind: schemas from before migration 222 have
@@ -1572,7 +1625,7 @@ class AuthHandler
                 // WHIT-1617: they sign in with emailed codes and may create one.
                 'no_password' => (new AuthMethod($this->db))->hasNoWayIn($profileId),
             ],
-            'memberships' => $memberships,
+            'memberships' => $this->withLogoAndLastUse($profileId, $memberships),
             // The same grace-period reminder sign-in answers with (WC-525), so
             // the app can show it on every page until the authenticator is set
             // up: a Unix time, or null. Read only; sign-in already audits it.
@@ -1586,6 +1639,50 @@ class AuthHandler
                     false
                 ),
         ], 200);
+    }
+
+    /**
+     * What the workspace switcher shows beside each name (WHIT-1801): the
+     * workspace's own logo, and when this person last used it, so the ones in
+     * use come first on every device. Neither is worth failing `/me` for.
+     *
+     * @param list<array<string, mixed>> $memberships
+     * @return list<array<string, mixed>>
+     */
+    private function withLogoAndLastUse(int $profileId, array $memberships): array
+    {
+        $lastUse = [];
+        try {
+            // @tenant-guard-ignore: the person's own sessions across their workspaces, as at sign-in (ADR 0005 §6)
+            $stmt = $this->db->prepare('SELECT tenant_id, MAX(last_seen_at) AS last_used_at FROM sessions WHERE profile_id = ? GROUP BY tenant_id');
+            $stmt->execute([$profileId]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $at = strtotime($row['last_used_at'] . ' UTC');
+                if ($at !== false) {
+                    $lastUse[(int) $row['tenant_id']] = gmdate('Y-m-d\TH:i:s\Z', $at);
+                }
+            }
+        } catch (\Exception $e) {
+            $this->logger->warning('Could not read when each workspace was last used', ['profile_id' => $profileId, 'error' => $e->getMessage()]);
+        }
+
+        return array_map(function (array $membership) use ($lastUse): array {
+            $tenantId = (int) $membership['tenant_id'];
+            $logo = [null, null];
+            if ($this->workspaceLogo !== null) {
+                try {
+                    $logo = ($this->workspaceLogo)($tenantId);
+                } catch (\Exception $e) {
+                    $this->logger->warning('Could not read a workspace logo', ['tenant_id' => $tenantId, 'error' => $e->getMessage()]);
+                }
+            }
+
+            return $membership + [
+                'logo_url'      => $logo[0],
+                'logo_dark_url' => $logo[1],
+                'last_used_at'  => $lastUse[$tenantId] ?? null,
+            ];
+        }, $memberships);
     }
 
     private function profileDisplayName(int $profileId): ?string
@@ -1687,6 +1784,61 @@ class AuthHandler
             // caller's existing session row (matched by its current access jti).
             rotateSessionFromJti: isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : null
         );
+    }
+
+    /**
+     * What becomes of the caller's own session when they leave a workspace
+     * (WHIT-1366). Asked before they leave, while their token still counts.
+     *
+     * A browser session in that workspace moves on to the person's next one, as
+     * switch-tenant would, skipping any whose two-step rule refuses them. An
+     * app that keeps its own tokens switches itself first, unless it has
+     * nowhere to switch to.
+     */
+    public function sessionWhenLeaving(Request $request, int $tenantId): LeavingSession
+    {
+        $claims = $this->resolveAccessClaims($request);
+        $profileId = $claims['profile_id'] ?? null;
+        if ($claims === null || !is_int($profileId) || ($claims['active_tenant_id'] ?? null) !== $tenantId) {
+            return new LeavingSession();
+        }
+        $others = array_values(array_filter(
+            array_column($this->listActiveMemberships($profileId), 'tenant_id'),
+            static fn (int $id): bool => $id !== $tenantId,
+        ));
+        if (self::isTokenMode($request) || CookieManager::getAccessToken() === null) {
+            return new LeavingSession(isHere: true, mustSwitchFirst: $others !== []);
+        }
+        // The System workspace is the installation's own, so it comes last.
+        usort($others, static fn (int $a, int $b): int => [$a === 0, $a] <=> [$b === 0, $b]);
+        $email = is_string($claims['email'] ?? null) ? $claims['email'] : '';
+        $jti = is_string($claims['jti'] ?? null) ? $claims['jti'] : null;
+
+        return new LeavingSession(isHere: true, move: function () use ($request, $profileId, $others, $email, $jti): ?int {
+            foreach ($others as $next) {
+                if ($this->twoStepBlocks($profileId, $next)) {
+                    continue;
+                }
+                $moved = $this->issueSessionForProfile(
+                    $profileId,
+                    $next,
+                    $email,
+                    $this->currentProfileTokenEpoch($profileId),
+                    $request,
+                    false,
+                    'auth.tenant_switch',
+                    ['to_tenant_id' => $next],
+                    rotateSessionFromJti: $jti,
+                );
+                if ($moved->getStatusCode() === 200) {
+                    return $next;
+                }
+            }
+            CookieManager::clearAccessToken();
+            CookieManager::clearRefreshToken();
+
+            return null;
+        });
     }
 
     // MIN_PASSWORD_LENGTH is now the single PasswordPolicy::MIN_LENGTH constant.
@@ -1829,7 +1981,7 @@ class AuthHandler
                 $this->proofThrottle?->recordFailure($profileId, $ip);
             }
 
-            return Response::error('Current password is incorrect', 401);
+            return CredentialRefusal::error('Current password is incorrect');
         }
         $this->proofThrottle?->clearUser($profileId);
 
@@ -2702,7 +2854,7 @@ class AuthHandler
         $claims = $rawToken !== null ? $this->tokenValidator->validateDeviceToken($rawToken) : null;
         if ($claims === null) {
             $this->loginThrottle?->recordFailure(null, $ip);
-            return Response::error('Invalid device credential', 401);
+            return CredentialRefusal::error('Invalid device credential');
         }
 
         // Fail closed (WC-idcut-E): profile_id must be a strict positive int;
@@ -2711,7 +2863,7 @@ class AuthHandler
         $profileId      = $claims['profile_id'] ?? null;
         $activeTenantId = $claims['active_tenant_id'] ?? null;
         if (!is_int($profileId) || $profileId <= 0 || !is_int($activeTenantId) || $activeTenantId < 0) {
-            return Response::error('Invalid device credential', 401);
+            return CredentialRefusal::error('Invalid device credential');
         }
         $email = isset($claims['email']) && is_string($claims['email']) ? $claims['email'] : '';
         $jti   = isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
@@ -2758,7 +2910,7 @@ class AuthHandler
         $issuedAt = (isset($claims['iat']) && is_int($claims['iat'])) ? $claims['iat'] : time();
         if ((time() - $issuedAt) > $maxSeconds) {
             $this->loginThrottle?->recordFailure(null, $ip);
-            return Response::error('Device credential expired under current policy', 401);
+            return CredentialRefusal::error('Device credential expired under current policy');
         }
 
         // Native clients always want body tokens — force token mode. Echo the
@@ -2940,7 +3092,7 @@ class AuthHandler
         $tempToken = $this->resolveTempToken($request);
 
         if ($tempToken === null) {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // Parse temp token
@@ -2952,14 +3104,14 @@ class AuthHandler
         // profile_id was accepted as well (WHIT-1248). The TOTP code was still
         // required, but the step should not trust tokens minted for other jobs.
         if ($claims === null || ($claims['type'] ?? null) !== 'temp') {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // One sign-in per temp token (#2267): a used one, or one minted before a
         // password change, is refused. A wrong code does not spend it, so a typo
         // does not send the person back to the password step.
         if (!$this->signInStepTokenIsLive($claims)) {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // WC-0abcc29f: throttle check keyed on profile_id (post-cutover).
@@ -2969,7 +3121,7 @@ class AuthHandler
         }
 
         if ($throttleId === null) {
-            return Response::error('Invalid temporary token', 401);
+            return CredentialRefusal::error('Invalid temporary token');
         }
 
         $ip = $this->clientIp($request);
@@ -2984,12 +3136,12 @@ class AuthHandler
         $body    = JsonBody::parsed($request);
         $checked = FieldValidator::check($body, ['code' => Field::secret()->required()]);
         if (!$checked->ok() || empty($body['code'])) {
-            return FieldValidator::refusal(
+            return CredentialRefusal::mark(FieldValidator::refusal(
                 '2FA code is required',
                 $checked->problems() !== [] ? $checked->problems() : ['code' => Messages::problem(Messages::REQUIRED)],
                 [],
                 401
-            );
+            ));
         }
 
         $code = $checked->value('code');
@@ -2998,7 +3150,7 @@ class AuthHandler
         // Post-cutover: profile_id is required in the temp token (ADR 0005 §1)
         // and must be a positive int (is_int, never is_numeric).
         if (!is_int($claims['profile_id']) || $claims['profile_id'] <= 0) {
-            return Response::error('Invalid temporary token', 401);
+            return CredentialRefusal::error('Invalid temporary token');
         }
 
         $profileId      = $claims['profile_id'];
@@ -3018,7 +3170,7 @@ class AuthHandler
         $profRow = $profStmt->fetch(PDO::FETCH_ASSOC);
 
         if ($profRow === false) {
-            return Response::error('Profile not found', 401);
+            return CredentialRefusal::error('Profile not found');
         }
 
         $twoFactorSecret    = $profRow['two_factor_secret'];
@@ -3074,13 +3226,13 @@ class AuthHandler
                 ['reason' => 'invalid_2fa_code']
             );
             $this->loginThrottle?->recordFailure($throttleId, $ip ?? null);
-            return Response::error('Invalid 2FA code', 401);
+            return CredentialRefusal::error('Invalid 2FA code');
         }
 
         // Spend the temp token now the code is good; losing the race means a
         // parallel request already finished this sign-in with it (#2267).
         if (!$this->spendSignInStepToken($claims)) {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // Second factor verified — full login completes.
@@ -3126,7 +3278,7 @@ class AuthHandler
         if (!isset($claims['active_tenant_id']) || !is_numeric($claims['active_tenant_id'])) {
             $memberships = $this->listActiveMemberships($profileId);
             if ($memberships === []) {
-                return Response::error('Invalid credentials', 401);
+                return CredentialRefusal::error('Invalid credentials');
             }
             if (count($memberships) === 1) {
                 // Collapsed to one since the challenge: issue directly.

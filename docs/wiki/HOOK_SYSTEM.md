@@ -237,9 +237,18 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 
 | Event | Constant | Kind | Since | Payload | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `workspace.owner_added` | `WORKSPACE_OWNER_ADDED` | observe | 1.112 | `tenant_id`, `profile_id`, `added_by`, `offer_id` | Someone became an owner of a workspace: they accepted an offer to take it over or to co-own it. Payload: `tenant_id`, `profile_id`, `added_by` (the owner who offered), `offer_id`. |
-| `workspace.owner_removed` | `WORKSPACE_OWNER_REMOVED` | observe | 1.112 | `tenant_id`, `profile_id`, `removed_by`, `via` | Someone stopped being an owner of a workspace. Payload: `tenant_id`, `profile_id`, `removed_by` (who caused it: the new owner on a hand-over, another owner, or themselves), `via` (`transfer`, `removed` or `left`). |
+| `workspace.owner_added` | `WORKSPACE_OWNER_ADDED` | observe | 1.112 | `tenant_id`, `profile_id`, `added_by`, `offer_id` | Someone became an owner of a workspace: they accepted an offer to take it over or to co-own it, or (1.233) the only owner's Whity ID was deleted and they were the longest-serving admin. Payload: `tenant_id`, `profile_id`, `added_by` (the owner who offered; null when promoted), `offer_id` (null when promoted). |
+| `workspace.owner_removed` | `WORKSPACE_OWNER_REMOVED` | observe | 1.112 | `tenant_id`, `profile_id`, `removed_by`, `via` | Someone stopped being an owner of a workspace. Payload: `tenant_id`, `profile_id`, `removed_by` (who caused it: the new owner on a hand-over, another owner, or themselves; null when their Whity ID was deleted), `via` (`transfer`, `removed`, `left`, or `account_deleted` since 1.233). |
 | `workspace.ownership_transferred` | `WORKSPACE_OWNERSHIP_TRANSFERRED` | observe | 1.112 | `tenant_id`, `from_profile_id`, `to_profile_id`, `offer_id`, `from_left` | A workspace was handed over: fired after {@see self::WORKSPACE_OWNER_ADDED} and {@see self::WORKSPACE_OWNER_REMOVED} for the same change. Payload: `tenant_id`, `from_profile_id`, `to_profile_id`, `offer_id`, `from_left` (true when the old owner chose to leave … |
+| `workspace.deletion_scheduled` | `WORKSPACE_DELETION_SCHEDULED` | observe | 1.245 | `tenant_id`, `requested_by`, `purge_at` | An owner asked to delete a workspace. It is closed from now on, and its data is deleted at `purge_at` unless an owner keeps it. Delete nothing yet: that is for `tenant.deleting` and `tenant.deleted`. Payload: `tenant_id`, `requested_by`, `purge_at` (UTC). |
+| `workspace.deletion_cancelled` | `WORKSPACE_DELETION_CANCELLED` | observe | 1.245 | `tenant_id`, `kept_by` | An owner kept a workspace that was closing: it is open again with everything in it. Payload: `tenant_id`, `kept_by`. |
+
+### Whity ID accounts
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `identity.account_closed` | `IDENTITY_ACCOUNT_CLOSED` | observe | 1.233 | `profile_id`, `tenant_ids` | A person closed their Whity ID: signed out here, deleted in 30 days unless reopened. Global (no workspace). Payload: `profile_id`, `tenant_ids` (their workspaces). |
+| `identity.account_deleted` | `IDENTITY_ACCOUNT_DELETED` | observe | 1.233 | `profile_id`, `tenant_ids` | A person's Whity ID was deleted: the profile is now "Deleted person" with no email or phone, memberships stay. Stop what would still reach or charge them as a person. Global (no workspace). Payload: `profile_id`, `tenant_ids`. |
 
 ### Documents
 

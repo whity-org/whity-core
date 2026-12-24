@@ -48,6 +48,8 @@ final class ManifestValidator
         'settings', 'notifications', 'jobs', 'dashboard', 'onboarding', 'contactFields', 'themes',
         // Workspace templates as files (SDK 1.170, WHIT-1413).
         'workspaceTemplates', 'workspaceTemplateExtensions',
+        // Skin folders (SDK 1.238, WHIT-1722).
+        'skins',
     ];
 
     private const NAME_PATTERN = '/^[A-Za-z][A-Za-z0-9_]{0,63}$/';
@@ -149,6 +151,7 @@ final class ManifestValidator
             // The files' paths; what each says is checked when the plugin loads, and offline by `whity-cli plugin validate`.
             ...ThemeFilesValidator::errors($manifest['workspaceTemplates'] ?? null, 'workspaceTemplates'),
             ...ThemeFilesValidator::errors($manifest['workspaceTemplateExtensions'] ?? null, 'workspaceTemplateExtensions'),
+            ...ThemeFilesValidator::folderErrors($manifest['skins'] ?? null, 'skins'),
         ];
         if (array_key_exists('dashboard', $manifest)) {
             $errors = [...$errors, ...DashboardValidator::errors($manifest['dashboard'])];
@@ -312,10 +315,13 @@ final class ManifestValidator
                 $errors[] = "{$path}: must be an object";
                 continue;
             }
-            self::onlyKeys($role, ['label', 'parent', 'permissions'], $path, $errors);
+            self::onlyKeys($role, ['label', 'parent', 'permissions', 'private'], $path, $errors);
             self::checkLabel($role['label'] ?? null, "{$path}.label", self::MAX_LABEL, true, $errors);
             if (isset($role['parent']) && (!is_string($role['parent']) || $role['parent'] === '')) {
                 $errors[] = "{$path}.parent: must be a role name";
+            }
+            if (isset($role['private']) && !is_bool($role['private'])) {
+                $errors[] = "{$path}.private: must be true or false";
             }
             $grants = $role['permissions'] ?? [];
             if (!is_array($grants) || !array_is_list($grants)) {

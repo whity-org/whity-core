@@ -28,12 +28,23 @@ export const MARK = unicodeConsole()
   : { ok: 'ok', no: 'x', warn: '!', doing: '..', dot: '-' };
 
 const en = {
-  help: () => `whity: install and update a self-hosted Whity on Docker.
+  help: () => `whity: install and update a self-hosted Whity on Docker, and build a product on it.
 
 Usage:
   whity install [version]    Install Whity with Docker. Default: the latest release.
                              On a terminal it asks for the web address and your email.
   whity update [version]     Back up, then update to a release. Default: the latest.
+  whity new <name>           Make a product's repository: a plugin, a screen, a skin,
+                             product.json, tests and CI.
+  whity dev                  In that folder: run it on a real Whity on this computer.
+                             What you save shows at once.
+  whity check                In that folder: build the product's app and web images and
+                             check that it loads, as they will ship.
+  whity skin make            Start its brand, a skin, from a colour or a logo.
+  whity skin check           Say what is wrong with the skin and how to fix it.
+  whity skin preview         Show it in the browser: light, dark, Arabic and phone.
+  whity skin build           Write skin.json from a skin.ts.
+  whity skin words <text>    Find the key of a text, to change its words.
   whity --version            Print the version of this tool.
 
 Options for install and update:
@@ -55,9 +66,38 @@ Options for install:
 Options for update:
   --force                    Update even though an earlier update did not finish.
 
+Options for new:
+  --dir <path>               The new folder. Default: the name, such as ./learnco
+  --record <name>            What it keeps, such as Course: it names the example's table,
+                             API and screen. Person/People when the plural is irregular.
+  --whity <version>          Build on this release. Default: the latest
+
+  --core <path>              With a Whity checkout: use its plugin SDK.
+
+Options for skin (check, preview and build also take a folder; default: plugin/skin):
+  --colour <#rrggbb>         For make: the brand colour.
+  --logo <file.svg>          For make: take the colours from this logo, and use it.
+  --feel <name>              For make: calm, bold, formal or friendly. Default: calm
+  --port <port>              For preview. Default: 4400
+  --core <path>              For check and words: read a Whity checkout, not the release.
+
+Options for dev:
+  --stop                     Stop it. The data stays.
+  --reset                    Delete its data and start again.
+  --logs                     Follow the logs.
+  --port <port>              The port, the first time. Default: the first free one from 3200
+  --core <path>              Use a Whity checkout instead of the release.
+  --verbose                  Show each Docker command's own output.
+
+Options for check:
+  --whity <version>          Check on this release. Default: the one in product.json
+  --save                     With --whity: if it passes, move the product to that release.
+  --core <path>              Check on what is committed in a Whity checkout.
+  --verbose                  Show Docker's own output.
+
 Planned, not in this version:
   whity login                Sign in to an instance and work through its API.
-  whity plugin               Create, check and package plugins.
+  whity plugin               Package plugins for the store.
 
 The server's own tool, bin/whity-cli, runs inside the containers. This tool calls it.
 `,
@@ -176,6 +216,73 @@ The server's own tool, bin/whity-cli, runs inside the containers. This tool call
   updated: (to, backupPath) => `
 Whity is now on ${to}.
   Backup from before the update: ${backupPath}`,
+
+  // Products (new, dev)
+  nameNeeded: () => 'Give the product a name, for example: whity new Learnco',
+  badProductName: (name) => `"${name}" can't name a product. Use 2 to 30 Latin letters and digits, starting with a letter. `
+    + 'The name people see can be anything: change "name" in product.json afterwards.',
+  badRecordName: (name) => `"${name}" can't name a record. Use 2 to 24 Latin letters, digits and spaces, such as Course or "Study plan". `
+    + 'For an irregular plural give both: Person/People.',
+  askRecord: () => 'What does it keep? One record',
+  askRecordExample: () => '(e.g. Course; leave empty for Item)',
+  folderNotEmpty: (dir) => `${dir} isn't empty. Choose another folder with --dir.\n  Nothing was changed.`,
+  productMade: (name, version) => `Made ${name}, built on Whity ${version}`,
+  productNext: (dir) => `\nNext:\n  cd ${dir}\n  whity dev`,
+  noProduct: (dir) => `There is no product.json in ${dir}. Go to the product's folder, or make one with: whity new <name>`,
+  badFile: (path, reason) => `${path} can't be used: ${reason}`,
+  productNeedsPlugin: () => '"plugin" must be the plugin\'s name, in letters and digits.',
+  noPluginFile: (path) => `The plugin's main file is missing: ${path}`,
+  seconds: (count) => `${count} s`,
+  devGetting: (version, checkout) => (checkout ? 'Building Whity from your checkout' : `Getting Whity ${version}`),
+  devStartingWorkers: () => 'Starting the background jobs',
+  devFirstPage: () => 'Preparing the home page',
+  devStopping: () => 'Stopping; the data stays',
+  devResetting: () => 'Deleting the data',
+  devStepFailed: (label, detail) => `${label} failed.\n${detail}\nSee more with: whity dev --logs`,
+  verbatim: (text) => text,
+  devRefused: (call, status, detail) => `Whity is running, but ${call} answered HTTP ${status}.\n${detail}\nSee more with: whity dev --logs`,
+  sampleAdded: (count) => `Added ${count} rows from sample-data.json`,
+  devReady: (name, url, email, password) => `${name} is running.\n  Open     ${url}\n  Sign in  ${email} / ${password}\n`
+    + '  What you save in plugin/ and product.json shows at once. After adding a migration, run "whity dev" again.\n'
+    + '  Stop it with: whity dev --stop',
+
+  skinActions: () => 'Say what to do with the skin: whity skin make, check, preview, build or words. See whity --help.',
+  skinMissing: (folder) => `There is no skin.json or skin.ts in ${folder}. Start one with: whity skin make --colour "#0f766e"`,
+  skinPreview: (url) => `${url}\n  It follows each save. Ctrl+C stops it.`,
+  skinRefused: () => 'Whity won\'t use this skin until the errors above are fixed. Until then it shows its own look.',
+  skinTextsUnchecked: (reason) => `${MARK.warn} The keys in "words" weren't checked. ${reason}`,
+  skinFixedColours: (count, files, list) => `${MARK.warn} ${count} colours in ${files} of the plugin's screen files are written in place, so they won't follow the skin:\n`
+    + list.map(({ path, count: each, some }) => `  web/${path}  ${each}: ${some.join(', ')}`).join('\n')
+    + `${files > list.length ? `\n  ...and ${files - list.length} more files` : ''}\n  Use the design tokens instead, such as bg-primary, or useWhitySkin() in a chart.`,
+  skinDevNote: (report) => `${MARK.warn} The product's skin:\n${report}`,
+  skinWordsNeeded: () => 'Which words? For example: whity skin words Contacts',
+  skinWordsNoRelease: () => 'Run this in the product\'s folder: product.json says which release\'s words to look in.',
+  skinNoWords: (text) => `Nothing in Whity says "${text}".`,
+  skinWord: (key, en, ar) => `${key}\n    ${en}${ar && wantsArabic() ? `\n    ${ar}` : ''}`,
+  skinMoreWords: (count) => `...and ${count} more. Give more of the text to narrow it down.`,
+  skinColourOrLogo: () => 'Give the brand colour or the logo: whity skin make --colour "#0f766e", or --logo logo.svg',
+  skinFeels: (names) => `--feel is one of: ${names.join(', ')}.`,
+  skinLogoSvg: (path) => `${path} isn't an SVG file. Export the logo as SVG, or give the brand colour with --colour.`,
+  skinLogoNoColour: (path) => `There is no plain colour in ${path}. Give the brand colour with --colour instead.`,
+  skinBadColour: (colour) => `"${colour}" isn't a colour like #0f766e. In most shells it needs quotes.`,
+  skinMade: (folder) => `Made ${folder}`,
+  skinMadeNext: (id, cover, logo) => '\nNext:\n  1. Have the plugin ship it. With a plugin.json: "skins": ["skin"]. With a PHP class: implement\n'
+    + '     PluginSkinsInterface and return [__DIR__ . \'/skin\'] from getSkins().\n'
+    + `  2. In product.json, put "skin": "${id}" in place of "theme".\n`
+    + `  3. whity skin preview${cover ? '\n  This look has a picture behind the sign-in: add signIn.artwork.' : ''}${logo ? '\n  The logo shows in English and in Arabic. If it has letters in it, add the other wordmark as brand.logo.ar or brand.logo.en.' : ''}`,
+
+  saveNeedsVersion: () => '--save moves the product to a release, so name one: whity check --whity v0.2.41 --save',
+  checkSource: () => 'Getting Whity\'s source',
+  checkoutOf: (folder) => `from the ${folder} checkout`,
+  checkBase: () => 'Building Whity from the checkout',
+  checkApp: () => 'Building the app image',
+  checkLoads: () => 'The plugin loads',
+  checkWeb: () => 'Building the web image, with the screens type-checked',
+  checkStepFailed: (label, detail) => `${label} failed.\n${detail}`,
+  checkNote: (note) => `${MARK.warn} ${note}`,
+  checkProblems: (version, problems) => `This product doesn't fit Whity ${version} yet:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+  checkSaved: (version) => `Moved product.json and composer.json to ${version}`,
+  checkReady: (version, app, web) => `\nIt fits Whity ${version}. The images are ${app} and ${web}.`,
 
   // Backup
   backupStepFailed: (step, detail) => `The backup failed at "${step}".\n${detail}`,

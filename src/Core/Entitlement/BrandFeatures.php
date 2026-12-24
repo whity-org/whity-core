@@ -13,6 +13,8 @@ namespace Whity\Core\Entitlement;
  *  - own web address: `tenants.branding_host`. Setting one without it warns
  *    (BrandingApiHandler) and shows on Billing; it is never taken away.
  *  - "Built on Whity" removed: read by BrandingService for public pages.
+ *  - the product's logo, name and icon replaced: read by BrandingService
+ *    ({@see \Whity\Core\Branding\BrandingService::keepsProductBrand()}).
  *  - own sign-in: `sso.tenant_idp`, which existed before this.
  *  - own email sender and own app in the stores: no per-workspace feature
  *    exists yet. Whatever builds one asks here first.

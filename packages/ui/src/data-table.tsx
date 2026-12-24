@@ -57,6 +57,8 @@ import { Button } from "./button"
 import { Checkbox } from "./checkbox"
 import { Input } from "./input"
 import { Pagination } from "./pagination"
+import { PageSearchActions, PageSearchNote, usePageSearch } from "./page-search"
+import { usePhoneWidth } from "./phone-tab-bar"
 import { Skeleton } from "./skeleton"
 import { EmptyState, ErrorState, type EmptyStateProps } from "./empty-state"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet"
@@ -90,7 +92,19 @@ export interface DataTableColumn<TData> {
   /** Initial/fixed width in px, also used as the resize starting point. */
   size?: number
   className?: string
+  /**
+   * Where the value stands in the phone's card. "top-end": at the end of the
+   * first line, beside the title, such as the state. "second" and "second-end":
+   * the start and end of one line under it, such as the customer and the total.
+   * These show no label to the eye, so only for values that need none. Without
+   * it the column is a line of its own, label and value.
+   */
+  phone?: DataTablePhonePlace
+  /** Leaves the value out of the phone's card when it says nothing: empty, or 0% done. */
+  phoneHide?: (row: TData) => boolean
 }
+
+export type DataTablePhonePlace = "top-end" | "second" | "second-end"
 
 /** Server-driven pagination: caller owns the page/pageSize/total, we just render controls. */
 export interface DataTableServerPagination {
@@ -335,12 +349,18 @@ export function DataTablePhoneLabelsProvider({
   labels: DataTablePhoneLabels
   children: React.ReactNode
 }) {
-  return <DataTablePhoneLabelsContext.Provider value={labels}>{children}</DataTablePhoneLabelsContext.Provider>
+  return (
+    <DataTablePhoneLabelsContext.Provider value={labels}>{children}</DataTablePhoneLabelsContext.Provider>
+  )
 }
 
 export interface DataTablePhone {
-  /** The page's main action, the "+" at the end of the bottom bar. */
-  mainAction?: { label: string; onClick?: () => void; href?: string }
+  /**
+   * The page's main action, at the end of the bottom bar. `short` is one word to
+   * write on it ("Invite"), part of `label`; without it the button is a "+". It is
+   * an outline: the filled "+" on a phone is the app's own.
+   */
+  mainAction?: { label: string; short?: string; onClick?: () => void; href?: string }
   /** Filters in a bottom sheet, opened by Filter in the bottom bar. */
   filters?: {
     content: React.ReactNode
@@ -532,24 +552,6 @@ function SelectRowCell<TData>({ latest, rowId }: { latest: SelectionRef<TData>; 
   )
 }
 
-/**
- * True under 640px, where a stacked table takes the phone's list chrome
- * (PwLists). Rendered only there, not merely hidden, so a wide window has one
- * search box rather than two and the sheets never mount.
- */
-function usePhoneWidth(): boolean {
-  const [phone, setPhone] = React.useState(false)
-  React.useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return
-    const query = window.matchMedia("(max-width: 639.98px)")
-    const update = () => setPhone(query.matches)
-    update()
-    query.addEventListener?.("change", update)
-    return () => query.removeEventListener?.("change", update)
-  }, [])
-  return phone
-}
-
 /** `.wy-bulkbar`: the dark bar with the count, the total, the actions and Clear. */
 function BulkBar<TData>({
   selection,
@@ -631,6 +633,8 @@ export function DataTable<TData>({
   const [phoneSelectMode, setPhoneSelectMode] = React.useState(false)
   const [sortSheetOpen, setSortSheetOpen] = React.useState(false)
   const [filterSheetOpen, setFilterSheetOpen] = React.useState(false)
+  // Rendered only on a phone, not merely hidden, so a wide window has one search
+  // box rather than two and the sheets never mount.
   const isPhone = usePhoneWidth()
   const sharedPhoneLabels = React.useContext(DataTablePhoneLabelsContext)
   const [clientSorting, setClientSorting] = React.useState<SortingState>([])
@@ -690,14 +694,14 @@ export function DataTable<TData>({
   // caller. Cancelling on unmount is the whole of it.
   React.useEffect(() => clearSearchTimer, [])
 
-  const handleSearchInput = (next: string) => {
+  const handleSearchInput = (next: string, now = false) => {
     if (!serverSearch) {
       setGlobalFilter(next)
       return
     }
     setSearchDraft(next)
     clearSearchTimer()
-    const delay = serverSearch.debounceMs ?? DATA_TABLE_SEARCH_DEBOUNCE_MS
+    const delay = now ? 0 : serverSearch.debounceMs ?? DATA_TABLE_SEARCH_DEBOUNCE_MS
     if (delay <= 0) {
       lastEmittedSearch.current = next
       serverSearch.onSearchChange(next)
@@ -759,7 +763,7 @@ export function DataTable<TData>({
         enableColumnFilter: column.enableColumnFilter ?? false,
         enableHiding: column.enableHiding ?? true,
         size: column.size,
-        meta: { className: column.className },
+        meta: { className: column.className, phone: column.phone, phoneHide: column.phoneHide },
       }
     })
     if (rowActions) {
@@ -888,6 +892,23 @@ export function DataTable<TData>({
     enableColumnResizing,
   })
 
+  const listWords = serverSearch ? searchDraft : globalFilter
+  // The app's own field searches this table, so it draws none (54-phone-search).
+  const handedOver = usePageSearch(
+    showSearchInput && !overrideContent
+      ? {
+          hint: globalFilterPlaceholder,
+          words: listWords,
+          onWords: handleSearchInput,
+          found:
+            isLoading || (serverSearch != null && searchDraft !== appliedSearch)
+              ? null
+              : pagination && isServerPagination(pagination)
+                ? pagination.total
+                : table.getFilteredRowModel().rows.length,
+        }
+      : null
+  )
   if (overrideContent) {
     return <>{overrideContent}</>
   }
@@ -918,16 +939,51 @@ export function DataTable<TData>({
   // A choice made on a wider window carries the boxes over to the phone.
   const phoneSelecting = hasSelection && (phoneSelectMode || chosenCount > 0)
   const phoneBottomBar =
-    stack && isPhone && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
-  const phoneToolbar = stack && isPhone && (sortableColumns.length > 0 || hasSelection)
+    stack && isPhone && !handedOver && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
+  // A page with a bar of its own at the bottom: the app's search field stays out of its way.
+  const phoneDock = phoneBottomBar || (stack && isPhone && phoneSelecting) ? "" : undefined
+  // Searched and nothing found: the line above says it, with Clear and Search everywhere.
+  const saidAbove = handedOver && listWords.trim() !== "" && emptyState?.action === undefined && table.getRowModel().rows.length === 0
+  const phoneToolbar = stack && isPhone && !saidAbove && (sortableColumns.length > 0 || hasSelection)
   const chips = phone?.filters?.chips ?? []
   const pageIds = hasSelection ? pageRowIds(latestCells) : []
   const allOnPageChosen = pageIds.length > 0 && pageIds.every((id) => selection?.selected.has(id))
 
+  const mainActionClass = cn("h-11 shrink-0", phone?.mainAction?.short === undefined && "w-11 p-0")
+  const phoneActions = (
+    <>
+      {phone?.filters && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 gap-1.5"
+          onClick={() => setFilterSheetOpen(true)}
+          data-testid="data-table-phone-filter"
+        >
+          <IconFilter className="size-4" />
+          {phoneLabels.filter ?? "Filter"}
+          {chips.length > 0 && <span className="tabular-nums">({chips.length})</span>}
+        </Button>
+      )}
+      {phone?.mainAction &&
+        (phone.mainAction.href ? (
+          <Button asChild variant="outline" className={mainActionClass}>
+            <a href={phone.mainAction.href} aria-label={phone.mainAction.label}>
+              {phone.mainAction.short ?? <IconPlus className="size-5" />}
+            </a>
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" aria-label={phone.mainAction.label} onClick={phone.mainAction.onClick} className={mainActionClass}>
+            {phone.mainAction.short ?? <IconPlus className="size-5" />}
+          </Button>
+        ))}
+    </>
+  )
+
   if (isLoading) {
     const visibleCount = table.getVisibleLeafColumns().length
     return (
-      <div data-slot="data-table" className={cn("overflow-hidden rounded-card border border-border bg-card", className)}>
+      <div data-slot="data-table" className={cn("overflow-hidden rounded-card border border-border bg-card", className)} data-phone-dock={phoneDock}>
         {/* `aria-busy` marks this as the PLACEHOLDER, not the data.
             It carries the same `aria-label` as the real table — deliberately,
             so assistive technology names the region consistently while it
@@ -977,10 +1033,12 @@ export function DataTable<TData>({
   const rows = table.getRowModel().rows
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
-      {((showSearchInput && !phoneBottomBar) || enableColumnVisibility) && (
+    <div className={cn("flex flex-col gap-3", className)} data-phone-dock={phoneDock}>
+      {handedOver && <PageSearchNote />}
+      {handedOver && stack && isPhone && <PageSearchActions>{phoneActions}</PageSearchActions>}
+      {((showSearchInput && !handedOver && !phoneBottomBar) || enableColumnVisibility) && (
         <div className="flex items-center justify-between gap-2">
-          {showSearchInput && !phoneBottomBar ? (
+          {showSearchInput && !handedOver && !phoneBottomBar ? (
             <div className="relative w-full max-w-xs">
               <IconSearch className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -1108,7 +1166,7 @@ export function DataTable<TData>({
 
       {errorState ? (
         <ErrorState {...errorState} />
-      ) : rows.length === 0 ? (
+      ) : saidAbove ? null : rows.length === 0 ? (
         <EmptyState title={emptyStateTitle} {...emptyState} />
       ) : (
         <div
@@ -1119,6 +1177,7 @@ export function DataTable<TData>({
           <Table
             aria-label={ariaLabel}
             data-phone-layout={stack ? "stack" : undefined}
+            data-stack={stack ? "" : undefined}
             className={stack ? "max-sm:block max-sm:!w-full max-sm:[&_tbody]:block" : undefined}
             style={enableColumnResizing ? { width: table.getCenterTotalSize() } : undefined}
           >
@@ -1273,7 +1332,7 @@ export function DataTable<TData>({
                 </TableRow>
               )}
             </TableHeader>
-            <TableBody>
+            <TableBody data-page-search-results="">
               {rows.map((row) => (
                 <TableRow
                   key={row.id}
@@ -1281,7 +1340,8 @@ export function DataTable<TData>({
                   className={cn(
                     onRowClick && "cursor-pointer",
                     selection?.selected.has(row.id) && "bg-primary-tint hover:bg-primary-tint",
-                    stack && "max-sm:flex max-sm:flex-wrap max-sm:items-start max-sm:gap-x-3 max-sm:px-4 max-sm:py-3"
+                    stack && "max-sm:flex max-sm:flex-wrap max-sm:items-start max-sm:gap-x-3 max-sm:px-4 max-sm:py-3",
+                    stack && row.getVisibleCells().some((cell) => phoneMeta(cell).phone?.startsWith("second")) && PHONE_SECOND_LINE
                   )}
                   onClick={
                     onRowClick
@@ -1292,16 +1352,17 @@ export function DataTable<TData>({
                   }
                 >
                   {row.getVisibleCells().map((cell, cellIndex, cells) => {
-                    const role = stack ? phoneCellRole(cell.column.id, cellIndex, cells) : undefined
+                    const role = stack ? phoneCellRole(cell, cellIndex, cells) : undefined
                     const header = cell.column.columnDef.header
                     return (
                     <TableCell
                       key={cell.id}
-                      data-label={role === "line" && typeof header === "string" ? header : undefined}
+                      data-label={role && LABELLED.has(role) && typeof header === "string" && header !== "" ? header : undefined}
                       className={cn(
                         (cell.column.columnDef.meta as { className?: string } | undefined)?.className,
                         role && PHONE_CELL[role],
-                        role === "select" && !phoneSelecting && "max-sm:hidden"
+                        role === "select" && !phoneSelecting && "max-sm:hidden",
+                        role && phoneMeta(cell).phoneHide?.(row.original) && "max-sm:hidden"
                       )}
                       style={enableColumnResizing ? { width: cell.column.getSize() } : undefined}
                     >
@@ -1336,14 +1397,14 @@ export function DataTable<TData>({
       {phoneBottomBar && !phoneSelecting && (
         <div
           data-slot="data-table-phone-bar"
-          className="sticky bottom-0 z-[3] -mx-4 flex items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
+          className="sticky bottom-0 z-[3] -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
         >
           {showSearchInput ? (
-            <div className="relative min-w-0 flex-1">
+            <div className="relative min-w-40 flex-1">
               <IconSearch className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="search"
-                value={serverSearch ? searchDraft : globalFilter}
+                value={listWords}
                 onChange={(event) => handleSearchInput(event.target.value)}
                 placeholder={globalFilterPlaceholder}
                 aria-label={globalFilterPlaceholder}
@@ -1353,38 +1414,7 @@ export function DataTable<TData>({
           ) : (
             <span className="flex-1" />
           )}
-          {phone?.filters && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 gap-1.5"
-              onClick={() => setFilterSheetOpen(true)}
-              data-testid="data-table-phone-filter"
-            >
-              <IconFilter className="size-4" />
-              {phoneLabels.filter ?? "Filter"}
-              {chips.length > 0 && <span className="tabular-nums">({chips.length})</span>}
-            </Button>
-          )}
-          {phone?.mainAction &&
-            (phone.mainAction.href ? (
-              <a
-                href={phone.mainAction.href}
-                aria-label={phone.mainAction.label}
-                className="grid size-11 shrink-0 place-items-center rounded-control-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                <IconPlus className="size-5" />
-              </a>
-            ) : (
-              <Button
-                type="button"
-                aria-label={phone.mainAction.label}
-                onClick={phone.mainAction.onClick}
-                className="size-11 shrink-0 p-0"
-              >
-                <IconPlus className="size-5" />
-              </Button>
-            ))}
+          {phoneActions}
         </div>
       )}
 
@@ -1666,22 +1696,42 @@ export function useDataTableQuery({
  * column as the title and the row's actions share the top line (`order`
  * moves the actions up from the end of the row); every other
  * column is a full-width line with its header as a muted label at the start
- * and the value at the end. The header row is hidden, since each line now
+ * and the value at the end, unless it names a place of its own (`phone`): at the
+ * end of the top line, or on one line under it, where only screen readers get
+ * the label. The header row is hidden, since each line now
  * names itself. Classes only, so the markup and every selector stay the same.
  * ────────────────────────────────────────────────────────────────────────── */
-type PhoneCellRole = "select" | "title" | "actions" | "line"
+type PhoneCellRole = "select" | "title" | "actions" | "line" | DataTablePhonePlace
+
+/** The column's name, for screen readers only. */
+const QUIET_LABEL = "max-sm:relative max-sm:before:sr-only max-sm:before:content-[attr(data-label)]"
+/** Ends the top line, so the second one starts under it. */
+const PHONE_SECOND_LINE = "max-sm:before:order-5 max-sm:before:basis-full max-sm:before:content-['']"
+/** A name in the other direction still stands on the page's side. */
+const PAGE_SIDE = "max-sm:rtl:[&_bdi]:[text-align:right] max-sm:ltr:[&_bdi]:[text-align:left]"
+const LABELLED = new Set<PhoneCellRole>(["line", "top-end", "second", "second-end"])
 
 const PHONE_CELL: Record<PhoneCellRole, string> = {
   select: "max-sm:order-1 max-sm:h-auto max-sm:p-0 max-sm:pt-0.5",
-  title: "max-sm:order-2 max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium",
+  title: `${PAGE_SIDE} max-sm:order-2 max-sm:h-auto max-sm:min-w-20 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium`,
   actions: "max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:p-0",
+  "top-end": `max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:min-w-min max-sm:max-w-[60%] max-sm:p-0 max-sm:text-end max-sm:whitespace-normal ${QUIET_LABEL}`,
+  second: `${PAGE_SIDE} max-sm:order-6 max-sm:h-auto max-sm:min-w-[35%] max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:pt-1 max-sm:whitespace-normal max-sm:break-words ${QUIET_LABEL}`,
+  "second-end": `max-sm:order-6 max-sm:ms-auto max-sm:h-auto max-sm:max-w-full max-sm:p-0 max-sm:pt-1 max-sm:text-end ${QUIET_LABEL}`,
   line:
-    "max-sm:order-4 max-sm:flex max-sm:h-auto max-sm:min-w-0 max-sm:basis-full max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:p-0 max-sm:pt-1.5 max-sm:text-end max-sm:whitespace-normal max-sm:break-words max-sm:before:shrink-0 max-sm:before:text-start max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]",
+    "max-sm:order-7 max-sm:flex max-sm:h-auto max-sm:min-w-0 max-sm:basis-full max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:p-0 max-sm:pt-1.5 max-sm:text-end max-sm:whitespace-normal max-sm:break-words max-sm:before:shrink-0 max-sm:before:text-start max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]",
 }
 
-function phoneCellRole(columnId: string, index: number, cells: { column: { id: string } }[]): PhoneCellRole {
+type PhoneCell = { column: { id: string; columnDef: { meta?: unknown } } }
+
+function phoneMeta(cell: PhoneCell): { phone?: DataTablePhonePlace; phoneHide?: (row: unknown) => boolean } {
+  return (cell.column.columnDef.meta as ReturnType<typeof phoneMeta> | undefined) ?? {}
+}
+
+function phoneCellRole(cell: PhoneCell, index: number, cells: PhoneCell[]): PhoneCellRole {
+  const columnId = cell.column.id
   if (columnId === "__select") return "select"
   if (columnId === "__row-actions") return "actions"
   const firstData = cells.findIndex((c) => c.column.id !== "__select" && c.column.id !== "__row-actions")
-  return index === firstData ? "title" : "line"
+  return index === firstData ? "title" : (phoneMeta(cell).phone ?? "line")
 }

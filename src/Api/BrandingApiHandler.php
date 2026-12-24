@@ -49,6 +49,10 @@ final class BrandingApiHandler
         private readonly ?EntitlementService $entitlements = null,
         // WHIT-1597: names per language, the icon and the handle, for the apps.
         private readonly ?AppBrandingFields $appFields = null,
+        /** WHIT-1722: the skins this installation has, for their public files. */
+        private readonly ?\Whity\Core\Skin\SkinLibrary $skins = null,
+        /** WHIT-1819: the look each person has while looks are compared. */
+        private readonly ?\Whity\Core\Look\LookForPerson $looks = null,
     ) {}
 
     /**
@@ -69,11 +73,17 @@ final class BrandingApiHandler
      * old colour after a save. An anonymous answer depends only on the host or
      * the handle, so it is `public, no-cache`: it may be kept, but is checked
      * with the server every time, so a saved colour shows on the next request.
+     *
+     * LOOKS (WHIT-1819). While the operator compares looks, a signed-in person
+     * gets theirs, and `look` says which. The page itself is drawn before the
+     * browser says who is signed in, so it sends the look the browser had last
+     * as `X-Whity-Look`; it counts only while that look is being compared.
      */
     public function get(Request $request): Response
     {
         try {
             $handle = $this->handleParam($request);
+            $look = $remembered = null;
             if ($handle !== null) {
                 $tenantId = $this->hostRepo?->findIdBySlug($handle);
                 if ($tenantId === null) {
@@ -81,12 +91,18 @@ final class BrandingApiHandler
                 }
                 $anonymous = true;
             } else {
-                $tenantId = (new DisplayTenantResolver($this->hostResolver, $this->jwtParser))->resolve($request);
+                $who = new DisplayTenantResolver($this->hostResolver, $this->jwtParser);
+                $tenantId = $who->resolve($request);
                 $anonymous = TenantContext::getTenantId() === null && !$this->carriesCredentials($request);
+                if ($this->looks !== null) {
+                    $person = $who->person($request);
+                    $look = $person === null ? null : $this->looks->look($tenantId, $person);
+                    $remembered = $anonymous ? $this->looks->offered($request->getHeader('X-Whity-Look')) : null;
+                }
             }
 
-            $effective = $this->branding->effective($tenantId);
-            $data = $effective->toArray();
+            $effective = $this->branding->effective($tenantId, $look['shown'] ?? $remembered);
+            $data = $effective->toArray() + ($look === null ? [] : ['look' => $look]);
             if ($this->appFields !== null) {
                 $data += $this->appFields->for($tenantId, $effective);
             }
@@ -94,7 +110,7 @@ final class BrandingApiHandler
             $etag = '"' . substr(hash('sha256', (string) json_encode($data)), 0, 32) . '"';
             $headers = [
                 'ETag' => $etag,
-                'Cache-Control' => $anonymous ? 'public, no-cache' : 'no-store',
+                'Cache-Control' => $anonymous && $remembered === null ? 'public, no-cache' : 'no-store',
                 'Vary' => 'Cookie, Authorization, Host',
             ];
             if ($this->matches($request->getHeader('If-None-Match'), $etag)) {
@@ -158,6 +174,30 @@ final class BrandingApiHandler
         }
 
         return false;
+    }
+
+    /**
+     * GET /api/v1/skins/{skin}/{file}: public, one of the files a skin names.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function serveSkinAsset(Request $request, array $params = []): Response
+    {
+        $asset = $this->skins?->asset((string) ($params['skin'] ?? ''), (string) ($params['file'] ?? ''));
+        if ($asset === null) {
+            return Response::error('Not found', 404);
+        }
+
+        $asked = $_GET['v'] ?? null;
+
+        return new Response(200, $asset['bytes'], [
+            'Content-Type' => $asset['type'],
+            // The address the app writes carries the file's fingerprint, so that one may be kept for good.
+            'Cache-Control' => $asked === $asset['mark'] ? 'public, max-age=31536000, immutable' : 'public, no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'Content-Disposition' => 'inline',
+        ]);
     }
 
     /**
@@ -337,6 +377,11 @@ final class BrandingApiHandler
         // WHIT-932: own web address is a plan feature; say so, never refuse.
         if ($this->entitlements !== null && $ctx['tenantId'] !== 0) {
             $data['included_in_plan'] = $this->entitlements->isGranted($ctx['tenantId'], EntitlementRegistry::BRAND_CUSTOM_DOMAIN);
+        }
+        // WHIT-1808: whether the product's own logo and name stay, for Settings › Branding.
+        $kept = $this->branding->productBrand($ctx['tenantId']);
+        if ($kept !== null) {
+            $data['product_brand'] = $kept;
         }
 
         return Response::json(['data' => $data], 200);

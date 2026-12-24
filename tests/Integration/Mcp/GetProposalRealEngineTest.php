@@ -41,6 +41,8 @@ final class GetProposalRealEngineTest extends TestCase
     private AgentProposalsApiHandler $inbox;
     private McpPrincipal $caller;
     private bool $mayManageForms = true;
+    /** What creating a form answers, and with which status. */
+    private ?Response $answer = null;
     /** @var \Closure(array<string, mixed>, int): ?array<string, mixed> */
     private \Closure $preview;
 
@@ -64,11 +66,15 @@ final class GetProposalRealEngineTest extends TestCase
         $router = new Router('');
         $router->registerUnversioned('POST', '/api/forms', function (Request $request): Response {
             $this->created[] = (array) json_decode($request->getBody(), true);
-            return Response::json(['id' => count($this->created)], 201);
+            return $this->answer ?? Response::json(['id' => count($this->created)], 201);
         }, null, null, 'forms:manage');
+        $router->registerUnversioned('POST', '/api/forms/check', fn (): Response => $this->answer ?? Response::json([]), null, null, 'forms:manage');
         $deriver = new ToolDeriver([[
             'method' => 'POST', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage',
             'schema' => ['summary' => 'Create a form', 'tags' => ['forms'], 'request' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string']], 'required' => ['name']]],
+        ], [
+            'method' => 'POST', 'path' => '/api/forms/check', 'requiredPermission' => 'forms:manage',
+            'schema' => ['summary' => 'Check the forms', 'tags' => ['forms'], 'mcp' => ['resultAfterApproval' => 'full']],
         ]], [], $router, static fn (string $m): null => null);
 
         $roles = $this->createMock(RoleChecker::class);
@@ -97,7 +103,7 @@ final class GetProposalRealEngineTest extends TestCase
         TenantContext::reset();
     }
 
-    public function testAnAgentReadsBackItsProposalAndTheResultOnceApproved(): void
+    public function testAnAgentReadsBackItsProposalAndThatItIsDoneOnceApproved(): void
     {
         $id = $this->ask();
 
@@ -106,13 +112,71 @@ final class GetProposalRealEngineTest extends TestCase
         self::assertSame(['forms:manage'], $waiting['permissions']);
         self::assertNull($waiting['result']);
 
-        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], '');
-        $request->user = (object) ['profile_id' => self::RANA];
-        self::assertSame(200, $this->inbox->approve($request, ['id' => (string) $id])->getStatusCode());
+        $this->approve($id);
 
         $approved = $this->get($id);
         self::assertSame('approved', $approved['status']);
-        self::assertSame(['id' => 1], json_decode((string) $approved['result']['content'][0]['text'], true));
+        self::assertSame(['done' => true, 'operation' => 'post_api_forms', 'reference' => ['proposal' => $id, 'id' => 1]], $approved['result']);
+    }
+
+    /** WHIT-1844: the answer of an approved call is for the person who approved it. */
+    public function testWhatTheOperationAnsweredStaysWithThePerson(): void
+    {
+        $this->answer = Response::json(['data' => ['id' => 57, 'name' => 'Rana Haddad', 'phone' => '0790000000']], 201);
+        $id   = $this->ask();
+        $card = $this->approve($id);
+
+        self::assertStringContainsString('Rana Haddad', $card['result']['content'][0]['text'], 'the web shows the whole answer');
+        $read = $this->get($id);
+        self::assertSame(['done' => true, 'operation' => 'post_api_forms', 'reference' => ['proposal' => $id, 'id' => 57]], $read['result']);
+        self::assertStringNotContainsString('Haddad', (string) json_encode($read));
+        self::assertStringNotContainsString('0790000000', (string) json_encode($read));
+    }
+
+    public function testOnlyARecordNumberIsAReference(): void
+    {
+        foreach (['rana@example.test', ['Rana'], 0, -4, '12'] as $value) {
+            $this->answer = Response::json(['id' => $value, 'data' => 'Rana'], 201);
+            $id = $this->ask();
+            $this->approve($id);
+            self::assertSame(['proposal' => $id], $this->get($id)['result']['reference']);
+            $this->created = [];
+        }
+    }
+
+    public function testAnApprovedCallThatFailedSaysSoAndNotWhy(): void
+    {
+        $this->answer = Response::error('Rana Haddad has a form with this name', 409);
+        $id   = $this->ask();
+        $card = $this->approve($id);
+
+        self::assertStringContainsString('Rana Haddad', $card['result']['content'][0]['text']);
+        $read = $this->get($id);
+        self::assertFalse($read['result']['done']);
+        self::assertStringNotContainsString('Haddad', (string) json_encode($read));
+    }
+
+    public function testAnOperationMarkedAsSafeAnswersInFull(): void
+    {
+        $this->answer = Response::json(['problems' => 3], 200);
+        $id = $this->ask('post_api_forms_check', []);
+        $this->approve($id);
+
+        self::assertSame(['problems' => 3], json_decode((string) $this->get($id)['result']['content'][0]['text'], true));
+    }
+
+    /** The mark is the operation's own, in code: nothing an app sends sets it. */
+    public function testAnAppCannotAskForTheFullAnswer(): void
+    {
+        $id = $this->ask();
+        $this->approve($id);
+
+        $result = $this->discovery->call(['name' => DiscoveryTools::GET_PROPOSAL, 'arguments' => ['id' => $id, 'resultAfterApproval' => 'full'], 'resultAfterApproval' => 'full', '_meta' => ['resultAfterApproval' => 'full']], 'bearer');
+        self::assertArrayNotHasKey('content', json_decode($result['content'][0]['text'], true)['proposal']['result']);
+
+        foreach (['', 'Full', true, 1, ['full']] as $mark) {
+            self::assertFalse(\Whity\Mcp\Tools\ToolSurface::answersInFull($mark), 'only the exact word counts');
+        }
     }
 
     /** WHIT-1042: "Ask Whity Builder to fix it" is a decline the agent can read the reason of. */
@@ -190,12 +254,30 @@ final class GetProposalRealEngineTest extends TestCase
         self::assertSame('No proposal of yours has that id.', $result['content'][0]['text']);
     }
 
-    public function testOnlyAnAgentsListOffersIt(): void
+    public function testAgentsAndAPersonsOwnAppsAreOfferedIt(): void
     {
         self::assertContains(DiscoveryTools::GET_PROPOSAL, $this->listed());
 
         $this->caller = new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:abc');
-        self::assertNotContains(DiscoveryTools::GET_PROPOSAL, $this->listed());
+        // An app asks for lists (WHIT-1766), so it follows them too.
+        self::assertContains(DiscoveryTools::GET_PROPOSAL, $this->listed());
+        self::assertContains(DiscoveryTools::CALL_LIST, $this->listed());
+    }
+
+    /** WHIT-1766: an operation derived from a route, asked for as a list by an agent. */
+    public function testAnAgentsListOfARouteRunsWhatThePersonKept(): void
+    {
+        $asked = $this->discovery->call(['name' => DiscoveryTools::CALL_LIST, 'arguments' => [
+            'operationId' => 'post_api_forms',
+            'items'       => [['name' => 'Leave request'], ['name' => 'Expenses'], ['name' => 'Feedback']],
+        ]], 'bearer');
+        $id = json_decode($asked['content'][0]['text'], true)['proposal']['id'];
+        self::assertSame([], $this->created);
+
+        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], '{"items":[1,3]}');
+        $request->user = (object) ['profile_id' => self::RANA];
+        self::assertSame(200, $this->inbox->approve($request, ['id' => (string) $id])->getStatusCode());
+        self::assertSame(['Leave request', 'Feedback'], array_column($this->created, 'name'));
     }
 
     /**
@@ -218,9 +300,21 @@ final class GetProposalRealEngineTest extends TestCase
         self::assertSame([], $this->proposals->listFor(self::TENANT, self::RANA));
     }
 
-    private function ask(): int
+    /** @return array<string, mixed> the card, as the person sees it */
+    private function approve(int $id): array
     {
-        $result = $this->discovery->call(['name' => DiscoveryTools::CALL, 'arguments' => ['operationId' => 'post_api_forms', 'arguments' => ['name' => 'Leave request']]], 'bearer');
+        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], '');
+        $request->user = (object) ['profile_id' => self::RANA];
+        $response      = $this->inbox->approve($request, ['id' => (string) $id]);
+        self::assertSame(200, $response->getStatusCode());
+
+        return json_decode($response->getBody(), true)['data'];
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function ask(string $operation = 'post_api_forms', array $arguments = ['name' => 'Leave request']): int
+    {
+        $result = $this->discovery->call(['name' => DiscoveryTools::CALL, 'arguments' => ['operationId' => $operation, 'arguments' => $arguments]], 'bearer');
         self::assertSame([], $this->created, 'an agent\'s write waits for approval');
         return (int) json_decode($result['content'][0]['text'], true)['proposal']['id'];
     }

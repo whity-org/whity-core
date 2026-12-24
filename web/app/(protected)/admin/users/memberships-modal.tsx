@@ -1,7 +1,8 @@
 'use client';
 
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { useEffect, useState } from 'react';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { api, apiFetch } from '@/lib/api/client';
 import type { components } from '@whity/api-client';
 import { useAuth } from '@/lib/auth-context';
@@ -75,6 +76,7 @@ export function MembershipsModal({
   const { user: actor } = useAuth();
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const isSystemAdmin = actor?.tenant_id === SYSTEM_TENANT_ID;
 
   const [memberships, setMemberships] = useState<Membership[]>([]);
@@ -208,7 +210,9 @@ export function MembershipsModal({
 
       if (error !== undefined || !response.ok) {
         throw new Error(
-          error?.error ?? t('users.memberships.error.revoke', 'Failed to revoke the role')
+          isLastReportHandler(error)
+            ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
+            : (error?.error ?? t('users.memberships.error.revoke', 'Failed to revoke the role'))
         );
       }
 

@@ -160,14 +160,10 @@ class TenantsCommand extends BaseCommand implements CliCommand
 
         $id = array_shift($argv);
 
-        $response = $this->callApi('DELETE', "/api/tenants/{$id}");
+        // A person confirms it's them (WHIT-1368), and the shell can't ask for that.
+        echo "Workspace {$id} was not deleted. Delete it on the Tenants page, where you confirm it's you.\n";
+        echo "whity-cli workspace:purge shows what is waiting to be deleted.\n";
 
-        if ($response->getStatusCode() === 200) {
-            echo "Tenant deleted successfully.\n";
-            return 0;
-        }
-
-        echo "Error: " . $response->getBody() . "\n";
         return 1;
     }
 

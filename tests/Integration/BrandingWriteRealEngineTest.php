@@ -12,11 +12,15 @@ use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\SvgSanitizer;
 use Whity\Core\Branding\TenantHostRepository;
+use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Skin\SkinLibrary;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Storage\LocalStorageDriver;
@@ -76,6 +80,30 @@ final class BrandingWriteRealEngineTest extends TestCase
         $data = json_decode($res->getBody(), true)['data'];
         self::assertNotNull($data['logoWideUrl'], 'logoWideUrl must be set after upload');
         self::assertStringContainsString('/api/v1/branding/asset/', $data['logoWideUrl']);
+    }
+
+    /** WHIT-1808: a logo for the workspace's papers is free; only replacing the product's own needs the plan feature. */
+    public function testALogoForPapersUploadsWhereTheProductsBrandStays(): void
+    {
+        $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $settings->setGlobal('branding_skin', 'sample.fernlight');
+        $entitlements = new EntitlementService(new TenantEntitlementRepository($this->pdo));
+        $entitlements->set(self::TENANT_A, EntitlementRegistry::BRAND_REPLACE_PRODUCT, 'false');
+        $handler = $this->makeHandler($entitlements, new SkinLibrary(static fn (?int $workspace): array => [__DIR__ . '/../../examples/skins/fernlight']));
+        TenantContext::setTenantId(self::TENANT_A);
+
+        foreach (['logo_wide' => 'logoWideUrl', 'logo_square' => 'logoSquareUrl'] as $key => $field) {
+            $res = $handler->uploadTenant($this->multipartReq('POST', '/api/v1/branding/assets/' . $key, self::USER_WRITE_NO_MANAGE, $this->fakePng()), ['key' => $key]);
+            self::assertSame(200, $res->getStatusCode(), $res->getBody());
+            self::assertNull(json_decode($res->getBody(), true)['data'][$field], 'the app keeps the product\'s, and this one shows its name');
+            // Papers read the workspace's setting; Settings > Branding shows the same file.
+            self::assertStringStartsWith('tenants/1/branding/' . $key, $settings->effective(self::TENANT_A)['branding_' . $key]);
+            $host = json_decode($handler->getBrandingHost($this->plainReq('GET', '/api/v1/branding/host', self::USER_READ_ONLY))->getBody(), true)['data'];
+            self::assertStringStartsWith('/api/v1/branding/asset/1/' . $key, $host['product_brand']['own'][$field]);
+        }
+
+        $handler->clearTenant($this->plainReq('DELETE', '/api/v1/branding/assets/logo_wide', self::USER_WRITE_NO_MANAGE), ['key' => 'logo_wide']);
+        self::assertSame('', $settings->effective(self::TENANT_A)['branding_logo_wide'] ?? '');
     }
 
     public function testTenantUploadRequiresWrite(): void
@@ -301,14 +329,14 @@ final class BrandingWriteRealEngineTest extends TestCase
 
     // ==================== helpers ====================
 
-    private function makeHandler(): BrandingApiHandler
+    private function makeHandler(?EntitlementService $entitlements = null, ?SkinLibrary $skins = null): BrandingApiHandler
     {
         $storage = new LocalStorageDriver($this->root);
         $settings = new SettingsService(
             new GlobalSettingsRepository($this->pdo),
             new TenantSettingsRepository($this->pdo)
         );
-        $branding = new BrandingService($settings, $storage, new BrandingAssetValidator(new SvgSanitizer()));
+        $branding = new BrandingService($settings, $storage, new BrandingAssetValidator(new SvgSanitizer()), entitlements: $entitlements, skins: $skins);
         $hostRepo = new TenantHostRepository($this->pdo);
         $hostResolver = new HostResolver($hostRepo, 'whity.app');
         $registry = new PermissionRegistry();

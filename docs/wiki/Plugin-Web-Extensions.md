@@ -70,9 +70,12 @@ export default defineWebExtension({
 | `request(path, init)` | `fetch` on the app's origin with the person's session; never throws on a status |
 | `toast(message, tone)` | A toast: `success`, `error`, `warning` or `info` |
 | `text(value)` | A `{ en, ar }` value in the reading language |
+| `easy` | Whether the person uses easy mode here (SDK 1.252). An easy screen of its own goes in `easyScreens`: [Plugin-Easy-Mode](Plugin-Easy-Mode.md) |
+| `theme` | `mode`, `preference` and `set(preference)`: light or dark, changed at once without a reload (SDK 1.252) |
 | `basePath`, `path` | `/admin/x/<feature id>` and the decoded segments after it |
 | `pathname` | The app address showing now. On a screen it starts with `basePath`; an overlay sees every page's |
 | `search` | The address's query as `URLSearchParams`; change it with `navigate('?course=12')` |
+| `job(id)` | Starts a job of the extension's `jobs`; `done()` ends it (see Jobs) |
 | `navigate(to)`, `href(to)` | Go to, or link to, a path relative to `basePath` (`'12'`, `''`), or an app address (`'/inbox'`) |
 
 ## Ctrl+K actions
@@ -99,6 +102,25 @@ export default defineWebExtension({
 
 A row shows only for people who have its feature (the server's permission-filtered list) and, when it names one, its permission. Its label needs both English and Arabic, and it answers to the words of both.
 
+## Jobs
+
+An operator can compare two looks on real people. Name the few jobs that matter in your product, and the result says how often each is finished and how long it usually takes with each look. Totals only: nothing says who, or what they worked on. Outside a comparison nothing is sent.
+
+```tsx
+export default defineWebExtension({
+  plugin: 'Learnco',
+  screens: { 'learnco-exams': ExamsScreen },
+  jobs: [{ id: 'write-question', label: { en: 'Writing a question', ar: 'كتابة سؤال' } }],
+});
+
+// In the screen: it starts with the first word, and ends when the question is saved.
+const saved = useWhityJob('write-question', text !== '');
+await save();
+saved();
+```
+
+On a screen that shows one record after another, give the record's id instead of true or false: `useWhityJob('mark-sheet', sheet?.id ?? null)`.
+
 ## Overlays (tours)
 
 An overlay is shown over every page of the app, core pages included, such as a guided tour's step card. It is mounted once in the shell, beside the page: it can point at what a page shows, but it never changes or replaces a core component.
@@ -123,6 +145,25 @@ export default defineWebExtension({
 - Point at elements by what the page already marks (`data-testid`, headings, labels). Those can change between core releases, so a step that can't find its element should skip itself, not fail.
 - It hides for printing and on a screen in focus mode, with the rest of the shell.
 - If it throws, the host drops it and the page carries on.
+
+### After sign-in
+
+Don't open a question or a tour by yourself when somebody has just signed in: a splash screen or another plugin may want the same moment. Take a place in the queue (SDK 1.254), from the overlay's first render:
+
+```tsx
+import { useAfterSignIn } from '@whity/plugin-sdk/web';
+
+function LevelQuestion() {
+  const level = useMyLevel(); // undefined while loading, null when never answered
+  const place = useAfterSignIn({ id: 'level', kind: 'setup', wants: level === undefined ? null : level === null });
+  if (!place.active) return null;
+  return <LevelDialog onClose={place.done} />;
+}
+```
+
+- `kind` is `setup` for a question you need answered, or `tour`. Core's own short question goes first, then one of: a `setup`, a splash screen, a `tour`.
+- `wants` is `null` while you don't know yet. After 3 seconds, or once the person starts to click or type, nothing opens.
+- It opens once for each sign-in, on the home page only: never on a reload, nor over a link somebody followed. If another one took the moment, ask again at the next sign-in.
 
 ## Tabs and links on core records
 
@@ -178,7 +219,22 @@ import { ScreenLayout } from '@whity/plugin-sdk/web';
 
 It is a hidden marker the shell's CSS reads, so it follows what is on the
 page: put it in the compose sub-page only and the list keeps the menu. A
-focus screen must give the person its own way back (a Back or Done button).
+focus screen must give the person its own way back (a Back or Done button). In
+easy mode core's bar stays, with Home and Leave easy mode (SDK 1.252).
+
+On a phone the shell keeps a search field above the tab bar and leaves room for
+it, so a bar that is `sticky bottom-0` in the page ends above it. A screen with
+its own button or bar fixed at the bottom puts `data-phone-dock` on it: search
+is then a button in the tab bar while that bar is on the page.
+
+There is one search field on a page, and it is the shell's. `SearchField` and
+`DataTable` from `@whity/ui` hand it their search by themselves, so a list page
+needs nothing more: don't draw a plain `<input type="search">` for a list. In a
+dialog, a sheet or a popover they stay a field. A list with neither calls
+`usePageSearch` from `@whity/ui/page-search` with its words and what to do when
+they change, and puts `<PageSearchNote />` directly above the list. The words
+may come with the person from another page, so `onWords` can be called as soon
+as the page opens. A search inside a part of a page takes `inPlace`.
 
 Printing any page hides the shell's chrome and lets the content run across
 pages, so a print view only has to call `window.print()`. Hide the screen's

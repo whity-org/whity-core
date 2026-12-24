@@ -143,7 +143,7 @@ final class Kpis
             'metrics' => $metrics,
             'people' => array_map(static fn (array $p): array => ['profile_id' => (int) $p['id'], 'name' => (string) $p['display_name']], $this->db->all(
                 "SELECT DISTINCT p.id, p.display_name FROM memberships m JOIN profiles p ON p.id = m.profile_id
-                  WHERE m.tenant_id = :tenant_id AND m.status = 'active' ORDER BY p.display_name, p.id",
+                  WHERE m.tenant_id = :tenant_id AND m.status = 'active'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . ' ORDER BY p.display_name, p.id',
                 [':tenant_id' => $tenantId]
             )),
             'branches' => array_map(static fn (array $b): array => ['id' => (int) $b['id'], 'name' => (string) $b['name']], $branches),
@@ -499,7 +499,7 @@ final class Kpis
     /** @return list<array<string, mixed>> */
     private function rows(int $tenantId, string $where): array
     {
-        return $this->db->all(
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $this->db->all(
             'SELECT k.*, p.display_name AS owner_name, o.name AS ou_name, c.name AS calendar_name, c.names AS calendar_names
                FROM kpis k
                LEFT JOIN profiles p ON p.id = k.owner_profile_id
@@ -507,7 +507,7 @@ final class Kpis
                LEFT JOIN kpi_period_calendars c ON c.id = k.period_calendar_id AND c.tenant_id = k.tenant_id
               WHERE k.tenant_id = :tenant_id AND ' . $where . ' ORDER BY k.name, k.id LIMIT 500',
             [':tenant_id' => $tenantId]
-        );
+        ), $tenantId, ['owner_name' => 'owner_profile_id']);
     }
 
     /** @return array<string, mixed> */

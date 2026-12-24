@@ -10,9 +10,10 @@ Out of the box, people land on `/dashboard` after signing in, and every "home"
 link goes there. Choose another page with:
 
 - the instance setting `navigation.home_path`: Settings › General
-  (`/admin/settings`) in the system workspace, section **Pages**; or
+  (`/admin/settings`) in the system workspace, section **Pages**;
 - the environment variable `WHITY_HOME_PATH` on the backend container, used
-  while the setting is empty.
+  while the setting is empty; or
+- `home` in the [product file](Product-File.md), used while both are empty.
 
 From a script, signed in as the operator: `PATCH /api/v1/settings/global` with
 `{"settings": {"navigation.home_path": "/tasks"}}`. An address on another site

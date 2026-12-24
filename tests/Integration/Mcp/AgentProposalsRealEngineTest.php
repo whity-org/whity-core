@@ -238,6 +238,34 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame([], $this->created);
     }
 
+    public function testADeclineJustMadeCanBeUndoneByThePersonWhoMadeIt(): void
+    {
+        $id     = $this->ask(['name' => 'Leave request']);
+        $params = ['id' => (string) $id];
+
+        self::assertSame(409, $this->inbox->takeBack($this->as(self::RANA), $params)->getStatusCode(), 'nothing was declined yet');
+        $this->inbox->decline($this->as(self::RANA, '{"reason":"Not now"}'), $params);
+        self::assertSame(404, $this->inbox->takeBack($this->as(self::OMAR), $params)->getStatusCode(), 'someone else\'s');
+
+        $back = $this->inbox->takeBack($this->as(self::RANA), $params);
+        self::assertSame(200, $back->getStatusCode());
+        $shown = json_decode($back->getBody(), true)['data'];
+        self::assertSame(['waiting', null, null], [$shown['status'], $shown['decidedAt'], $shown['declineReason']]);
+        self::assertSame([], $this->created, 'nothing ran');
+        self::assertSame(200, $this->inbox->approve($this->as(self::RANA), $params)->getStatusCode(), 'it can be decided again');
+        self::assertSame(409, $this->inbox->takeBack($this->as(self::RANA), $params)->getStatusCode(), 'an approval is not a decline');
+    }
+
+    public function testAnOldDeclineStaysDeclined(): void
+    {
+        $id = $this->ask(['name' => 'Leave request']);
+        $this->inbox->decline($this->as(self::RANA), ['id' => (string) $id]);
+        $this->pdo->exec("UPDATE agent_proposals SET decided_at = '2000-01-01 00:00:00' WHERE id = {$id}");
+
+        self::assertSame(409, $this->inbox->takeBack($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
+        self::assertSame('declined', $this->stored($id, self::TENANT)['status']);
+    }
+
     public function testOnlyTheGrantingPersonDecides(): void
     {
         $id = $this->ask(['name' => 'Leave request']);

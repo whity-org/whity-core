@@ -26,7 +26,7 @@
  * internals without breaking a plugin. `react` and `@whity/ui` come from the
  * host's install.
  */
-import { createContext, createElement, useContext, type ComponentType, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import type { PluginFeature } from './blocks';
 import type { LocalizedText } from './localized';
 
@@ -42,6 +42,12 @@ export interface WhityHostUser {
 
 /** How a toast reads. */
 export type WhityToastTone = 'success' | 'error' | 'warning' | 'info';
+
+/** A job that was started, so its end can be counted (SDK 1.259). */
+export interface WhityJob {
+  /** It is finished: saved, printed or sent. Leaving the page without it counts as not finished. */
+  done: () => void;
+}
 
 /** What the host gives a plugin screen. */
 export interface WhityHost {
@@ -86,6 +92,96 @@ export interface WhityHost {
    * build serves at `/plugin-assets/<Plugin>/`: `host.asset('scan/zbar.wasm')`.
    */
   asset: (file: string) => string;
+  /**
+   * How the app looks right now (SDK 1.238): for a canvas, a chart or a map
+   * the plugin draws itself. HTML needs none of this: `var(--primary)` and
+   * `@whity/ui` follow the skin on their own. Changes with light and dark.
+   */
+  skin: WhityHostSkin;
+  /**
+   * Starts one of the extension's {@link WebExtension.jobs} (SDK 1.259), such as
+   * writing a question. While the operator compares two looks, it is counted
+   * how long the job takes and whether it is finished, with nobody's name;
+   * otherwise it does nothing. {@link useWhityJob} is the usual way to call it.
+   */
+  job: (id: string) => WhityJob;
+  /**
+   * Whether the person uses easy mode here (SDK 1.252): larger text and
+   * controls, and core's own bar in place of the menu. For a screen that needs
+   * only small changes; a screen of its own is {@link WebExtension.easyScreens}.
+   */
+  easy: boolean;
+  /**
+   * Light or dark, and a way to change it at once, without a reload (SDK
+   * 1.252). It is the person's own setting, the one in My settings, so change
+   * it only when they press something that says so.
+   */
+  theme: WhityHostTheme;
+}
+
+export interface WhityHostTheme {
+  /** What shows now. The same as `skin.mode`. */
+  mode: 'light' | 'dark';
+  /** What the person chose; `system` follows their device. */
+  preference: 'light' | 'dark' | 'system';
+  set: (preference: 'light' | 'dark' | 'system') => void;
+}
+
+/** The live skin, resolved: every colour has a value. */
+export interface WhityHostSkin {
+  /** The skin's id, or `whity.default`. */
+  id: string;
+  mode: 'light' | 'dark';
+  /** One colour as `#rrggbb`: `primary`, `brand`, `card`, `border`… Throws for a role that doesn't exist, and names the ones that do. */
+  colour: (role: string) => string;
+  /** The five chart colours in order, checked for colour-blind readers. */
+  charts: readonly string[];
+  /** Black or white, whichever reads better on this colour. */
+  labelOn: (hex: string) => string;
+  /** The font stacks, ready for `ctx.font` or an SVG. */
+  fonts: { body: string; heading: string };
+  /** The control radius in pixels. */
+  radius: number;
+  /** The product's name in the reading language. */
+  brandName: string;
+  /** Which variant of each component family is on: `variants.button` is `poster`. */
+  variants: Readonly<Record<string, string>>;
+  /** True while the operator compares two looks and this person takes part (SDK 1.259). Absent on an older host. */
+  compared?: boolean;
+  /** The brand's word for an interface string, or null: `word('common:sidebar.item.contacts')`. */
+  word: (key: string) => string | null;
+}
+
+/**
+ * The places in core pages a product's build may fill (SDK 1.238,
+ * docs/design/50-skins.md 6). Each name is versioned by its props: a new
+ * version is a new name with `@2`, and the old one keeps working for the
+ * SDK's deprecation period.
+ *
+ *   - `sign-in.aside`: the panel beside the sign-in form, in place of artwork.
+ *   - `home.hero`: above the cards on Home. Empty without a slot.
+ */
+export const WEB_EXTENSION_SLOTS = ['sign-in.aside', 'home.hero'] as const;
+export type WebExtensionSlotName = (typeof WEB_EXTENSION_SLOTS)[number];
+
+export interface WebExtensionSlotProps {
+  skin: WhityHostSkin;
+  language: string;
+  direction: 'ltr' | 'rtl';
+  /** A file from the plugin's `web/public/` folder. */
+  asset: (file: string) => string;
+}
+
+/**
+ * A component in one of those places, compiled with the app at build time. It
+ * shows only while the skin it names is in use, and the host's own content
+ * comes back if it throws.
+ */
+export interface WebExtensionSlot {
+  slot: WebExtensionSlotName;
+  /** The skin it belongs to: `acme.harbour`. */
+  skin: string;
+  component: ComponentType<WebExtensionSlotProps>;
 }
 
 /** Props every plugin web screen receives. */
@@ -219,12 +315,29 @@ export interface WebExtensionRecordLink {
   icon?: string;
 }
 
+/**
+ * Something people do with the product that is worth timing when two looks are
+ * compared (SDK 1.259), such as writing a question. Name a few that matter.
+ */
+export interface WebExtensionJob {
+  /** Unique within the plugin, kebab-case: `write-question`. Keep it: results are counted under it. */
+  id: string;
+  /** What the operator reads in the result, in English and Arabic: `{ en: 'Writing a question', ar: 'كتابة سؤال' }`. */
+  label: LocalizedText;
+}
+
 /** A plugin's web extension. */
 export interface WebExtension {
   /** The plugin's name, as its PHP `getName()` answers. */
   plugin: string;
   /** Screens by the feature id they render. */
   screens: Readonly<Record<string, WebExtensionScreen>>;
+  /**
+   * What some of those screens show in easy mode, by the same feature id and at
+   * the same address (optional, SDK 1.252). Build them from `@whity/ui/easy`.
+   * `?whole=1` in the address shows the ordinary screen.
+   */
+  easyScreens?: Readonly<Record<string, WebExtensionScreen>>;
   /** Rows for Ctrl+K's Actions (optional). */
   actions?: readonly WebExtensionAction[];
   /** Things shown over every page, such as tours (optional). */
@@ -233,6 +346,10 @@ export interface WebExtension {
   recordTabs?: readonly WebExtensionRecordTab[];
   /** Links on core records (optional). */
   recordLinks?: readonly WebExtensionRecordLink[];
+  /** Components in core's named places, with one of the plugin's skins (optional, SDK 1.238). */
+  slots?: readonly WebExtensionSlot[];
+  /** Jobs to time while two looks are compared (optional, SDK 1.259). */
+  jobs?: readonly WebExtensionJob[];
 }
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
@@ -246,7 +363,8 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     throw new Error('defineWebExtension: `plugin` must name the plugin.');
   }
   const ids = Object.keys(extension.screens ?? {});
-  if (ids.length === 0) {
+  const slots = extension.slots ?? [];
+  if (ids.length === 0 && slots.length === 0) {
     throw new Error(`defineWebExtension(${extension.plugin}): declare at least one screen.`);
   }
   for (const id of ids) {
@@ -257,6 +375,42 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
     if (typeof extension.screens[id] !== 'function' && typeof extension.screens[id] !== 'object') {
       throw new Error(`defineWebExtension(${extension.plugin}): screen '${id}' is not a component.`);
+    }
+  }
+  for (const [id, screen] of Object.entries(extension.easyScreens ?? {})) {
+    if (!ids.includes(id)) {
+      throw new Error(`defineWebExtension(${extension.plugin}): easy screen '${id}' has no ordinary screen in \`screens\`.`);
+    }
+    if (typeof screen !== 'function' && typeof screen !== 'object') {
+      throw new Error(`defineWebExtension(${extension.plugin}): easy screen '${id}' is not a component.`);
+    }
+  }
+
+  const jobs = new Set<string>();
+  for (const job of extension.jobs ?? []) {
+    const where = `defineWebExtension(${extension.plugin}) job '${String(job?.id)}'`;
+    if (!FEATURE_ID.test(job?.id ?? '') || job.id.length > 39) {
+      throw new Error(`${where}: an id is up to 39 lowercase letters, digits and hyphens.`);
+    }
+    if (jobs.has(job.id)) {
+      throw new Error(`${where}: this id is used twice.`);
+    }
+    jobs.add(job.id);
+    if (!job.label?.en || !job.label?.ar) {
+      throw new Error(`${where}: the label needs both English and Arabic.`);
+    }
+  }
+
+  for (const slot of slots) {
+    const where = `defineWebExtension(${extension.plugin}) slot '${String(slot?.slot)}'`;
+    if (!WEB_EXTENSION_SLOTS.includes(slot?.slot)) {
+      throw new Error(`${where}: there is no such place. Places: ${WEB_EXTENSION_SLOTS.join(', ')}.`);
+    }
+    if (typeof slot.skin !== 'string' || !/^[a-z0-9-]+\.[a-z0-9-]+$/.test(slot.skin)) {
+      throw new Error(`${where}: skin must be the id of a skin this plugin ships, such as 'acme.harbour'.`);
+    }
+    if (typeof slot.component !== 'function' && typeof slot.component !== 'object') {
+      throw new Error(`${where}: component is not a component.`);
     }
   }
 
@@ -334,11 +488,66 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
   return Object.freeze({
     plugin: extension.plugin,
     screens: Object.freeze({ ...extension.screens }),
+    easyScreens: Object.freeze({ ...extension.easyScreens }),
     actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
     overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
     recordTabs: Object.freeze(recordTabs.map((tab) => Object.freeze({ ...tab }))),
     recordLinks: Object.freeze(recordLinks.map((link) => Object.freeze({ ...link }))),
+    slots: Object.freeze(slots.map((slot) => Object.freeze({ ...slot }))),
+    jobs: Object.freeze((extension.jobs ?? []).map((job) => Object.freeze({ ...job }))),
   });
+}
+
+/**
+ * What wants the moment after sign-in (SDK 1.254): `setup`, a question the
+ * plugin needs answered before it can help; `tour`, which can always wait.
+ */
+export type AfterSignInKind = 'setup' | 'tour';
+
+export interface AfterSignInRequest {
+  /** Unique within the plugin, kebab-case: `level-question`. */
+  id: string;
+  kind: AfterSignInKind;
+  /** Whether you have something to show; `null` while you don't know yet. */
+  wants: boolean | null;
+}
+
+export interface AfterSignInPlace {
+  /** True while the moment is yours: show yourself. */
+  active: boolean;
+  /** Call it when the person has answered or closed you. */
+  done: () => void;
+}
+
+const AfterSignInContext = createContext<((request: AfterSignInRequest) => AfterSignInPlace) | null>(null);
+
+/** Provided by the host around every overlay. `use` is a hook, and always the same one. Plugins don't render it. */
+export function AfterSignInHost({ use, children }: { use: (request: AfterSignInRequest) => AfterSignInPlace; children?: ReactNode }) {
+  return createElement(AfterSignInContext.Provider, { value: use }, children);
+}
+
+/**
+ * Take a place in the queue for the moment after sign-in (SDK 1.254), in an
+ * overlay. At most one splash screen, question or tour opens for each sign-in,
+ * so a person is never met by two:
+ *
+ * ```tsx
+ * const place = useAfterSignIn({ id: 'level-question', kind: 'setup', wants: level === undefined ? null : level === null });
+ * if (!place.active) return null;
+ * return <LevelQuestion onAnswer={place.done} />;
+ * ```
+ *
+ * Ask from the overlay's first render, with `wants: null` until you know. After
+ * 3 seconds, or once the person starts to click or type, nothing opens and the
+ * next sign-in is yours to ask again. It never opens for somebody who followed
+ * a link, nor on a reload.
+ */
+export function useAfterSignIn(request: AfterSignInRequest): AfterSignInPlace {
+  const usePlace = useContext(AfterSignInContext);
+  if (usePlace === null) {
+    throw new Error('useAfterSignIn() is only available inside an overlay the host renders.');
+  }
+  return usePlace(request);
 }
 
 const WhityHostContext = createContext<WhityHost | null>(null);
@@ -355,6 +564,11 @@ export function useWhityHost(): WhityHost {
     throw new Error('useWhityHost() is only available inside a plugin web screen the host renders.');
   }
   return host;
+}
+
+/** The live skin, inside a plugin web screen: `useWhityHost().skin`. */
+export function useWhitySkin(): WhityHostSkin {
+  return useWhityHost().skin;
 }
 
 /**
@@ -389,6 +603,7 @@ export interface ScreenLayoutProps {
    * showing, for work that needs the whole window: composing a paper,
    * scanning, a letter editor. Implies full width. The screen must give the
    * person its own way back (a Back or Done button), because the menu is gone.
+   * In easy mode core's own bar stays, with Home and Leave easy mode (SDK 1.252).
    */
   focus?: boolean;
 }
@@ -407,4 +622,33 @@ export function ScreenLayout({ width, focus }: ScreenLayoutProps) {
     'data-full-width': width === 'full' || focus ? '' : undefined,
     'data-whity-focus': focus ? '' : undefined,
   });
+}
+
+/**
+ * Times one job on a screen (SDK 1.259): it starts when `started` turns true,
+ * and the function it answers ends it. Call that when the work is saved. For
+ * one record after another on the same screen, give the record's id instead:
+ * another id starts another job.
+ *
+ *     const saved = useWhityJob('write-question', text !== '');
+ *     // after the save succeeded:
+ *     saved();
+ */
+export function useWhityJob(id: string, started: boolean | string | number | null = true): () => void {
+  const host = useWhityHost();
+  const job = useRef<{ of: boolean | string | number; running: WhityJob } | null>(null);
+  const start = useRef(host.job);
+  useEffect(() => {
+    start.current = host.job;
+  });
+  useEffect(() => {
+    // A failed save turns `started` off and on again: that is still the same job.
+    if (started === null || started === false || job.current?.of === started) return;
+    job.current = { of: started, running: start.current(id) };
+  }, [id, started]);
+
+  return useCallback(() => {
+    job.current?.running.done();
+    job.current = null;
+  }, []);
 }

@@ -36,7 +36,35 @@ final class FormResponsesApiHandler
         private readonly FormFieldRepository $fields,
         private readonly FormSubmissionRepository $submissions,
         private readonly ?AuditLogger $audit = null,
+        private readonly ?\Whity\Core\Form\UnfinishedForms $unfinished = null,
     ) {
+    }
+
+    /**
+     * GET /api/v1/forms/{id}/unfinished — how many started the form and have not sent
+     * it, and at which step they stopped (WHIT-1762). Numbers only: a draft is its
+     * author's own, so no name and no answer.
+     *
+     * @param array<string, string> $params
+     */
+    public function unfinished(Request $request, array $params): Response
+    {
+        try {
+            $tenantId = TenantContext::getTenantId();
+            if ($tenantId === null) {
+                return Response::error('Tenant context is required', 403);
+            }
+            $form = $this->forms->find($tenantId, (int) ($params['id'] ?? 0));
+            if ($form === null || $this->unfinished === null) {
+                return Response::error('Form not found', 404);
+            }
+
+            return Response::json(['data' => $this->unfinished->summary($form)]);
+        } catch (\Exception $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[FormResponsesApiHandler] unfinished failed', $e);
+
+            return Response::error('Failed to count the unfinished forms', 500);
+        }
     }
 
     /**
@@ -148,8 +176,8 @@ final class FormResponsesApiHandler
             $language = self::language($request);
             $fields = $this->fields->listForForm($tenantId, $formId);
 
-            $rows = iterator_to_array($this->rows($tenantId, $formId), false);
-            $csv = ResponsesCsv::build($fields, $rows, $language, $this->submissions->profileNames());
+            $rows = $this->submissions->shown($tenantId, iterator_to_array($this->rows($tenantId, $formId), false));
+            $csv = ResponsesCsv::build($fields, $rows, $language, $this->submissions->profileNamesShown($tenantId));
 
             $actor = $request->user;
             $this->audit?->record('forms.responses_exported', [

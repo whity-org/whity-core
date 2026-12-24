@@ -1,11 +1,11 @@
 /**
  * A01 Home: Waiting for you merges every inbox source and the person's
- * agent proposals, oldest first (H.2), and collapses to one line when empty.
+ * agent proposals, urgent first and then newest (H.2), and collapses to one line when empty.
  * From your apps and Finish setting up also carry what apps add (SDK 1.115, H.5).
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mockApiClient = jest.fn();
@@ -65,10 +65,10 @@ import { RecentDocuments } from '@/app/(protected)/dashboard/recent-documents';
 const json = (body: unknown, status = 200) =>
   Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
 
-/** The server's merged answer: oldest first, as `GET /api/me/waiting` gives it. */
+/** The server's merged answer: urgent first and then newest, as the Inbox gets it. */
 function serve(rows: unknown[], counts = { inbox: 0, proposals: 0, total: rows.length }, unavailable: string[] = []) {
   mockApiClient.mockImplementation((url: string) => {
-    if (url === '/api/v1/me/waiting?limit=6') return json({ data: rows, counts, unavailable });
+    if (url === '/api/v1/me/waiting?order=newest&limit=6') return json({ data: rows, counts, unavailable });
     return json({ data: {} });
   });
 }
@@ -85,6 +85,10 @@ const item = (id: string, timestamp: string) => ({
 });
 
 const proposal = (id: number, createdAt: string) => ({
+  permissions: ['contacts:write'],
+  undoWindowSeconds: 1800,
+  arguments: { name: 'Learnco' },
+  diff: null,
   id,
   status: 'waiting',
   summary: `Reorder ${id}`,
@@ -95,6 +99,19 @@ const proposal = (id: number, createdAt: string) => ({
 beforeEach(() => jest.clearAllMocks());
 
 describe('WaitingForYou', () => {
+  it('says why an older item leads: it is urgent', async () => {
+    serve([
+      { key: 'inbox:1', kind: 'inbox', at: '2026-11-01 09:00:00', item: { ...item('1', '2026-11-01 09:00:00'), urgent: true } },
+      { key: 'inbox:2', kind: 'inbox', at: '2026-11-02 09:00:00', item: item('2', '2026-11-02 09:00:00') },
+    ]);
+    render(<WaitingForYou />);
+    await screen.findByText('Document 1');
+    const order = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
+    expect(order[0]).toContain('Urgent');
+    expect(order[1]).not.toContain('Urgent');
+    expect(screen.getByText(/Urgent first, then newest/)).toBeInTheDocument();
+  });
+
   it('shows the merged rows in the order the server gives', async () => {
     serve(
       [
@@ -111,7 +128,7 @@ describe('WaitingForYou', () => {
     expect(order[0]).toContain('Reorder 1');
     expect(order[1]).toContain('Document 2');
     expect(order[2]).toContain('Reorder 2');
-    expect(screen.getByText('Open Inbox (1)')).toBeInTheDocument();
+    expect(screen.getByText('Open Inbox (3)')).toBeInTheDocument();
     expect(screen.getByText('Open Approvals (2)')).toBeInTheDocument();
   });
 
@@ -126,7 +143,7 @@ describe('WaitingForYou', () => {
   });
 
   it('approves a proposal through the server', async () => {
-    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: proposal(1, '2026-11-01 09:00:00') }]);
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1 } }]);
     render(<WaitingForYou />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
@@ -135,13 +152,48 @@ describe('WaitingForYou', () => {
     );
   });
 
-  it('opens a Needs verifying proposal on Approvals instead of approving it here (AG.1)', async () => {
-    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 3 } }]);
+  it('names the record a proposal acts on beside Approve, and opens it when core cannot name it (WHIT-1641)', async () => {
+    const change = { tier: 1, arguments: { id: 5, phone: '06 555 0142' } };
+    serve([
+      { key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), ...change, subject: 'Example Bakery · Amman' } },
+      { key: 'proposal:2', kind: 'proposal', at: '2026-11-02 09:00:00', proposal: { ...proposal(2, '2026-11-02 09:00:00'), ...change, subject: null } },
+    ]);
+    render(<WaitingForYou />);
+
+    expect((await screen.findByText('Example Bakery')).tagName).toBe('BDI');
+    const [named, unnamed] = screen.getAllByRole('listitem');
+    expect(named).toHaveTextContent('Example Bakery · Amman');
+    expect(within(named).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(within(unnamed).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(within(unnamed).getByRole('button', { name: 'Open' })).toBeInTheDocument();
+  });
+
+  it('never offers Approve for a change that could not be shown, and tries again (WHIT-1641)', async () => {
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1, previewFailed: true } }]);
+    render(<WaitingForYou />);
+
+    expect(await screen.findByText('Whity couldn’t show what this changes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(mockApiClient).toHaveBeenCalledWith('/api/v1/me/agent-proposals/1/preview', expect.objectContaining({ method: 'POST' })));
+  });
+
+  it('opens a reply to a customer instead of approving it here, as the Inbox does (WHIT-1816)', async () => {
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1, permissions: ['messages:reply'], arguments: { id: 5, body: 'Yes' } } }]);
+    render(<WaitingForYou />);
+
+    expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+  });
+
+  it.each([2, 3])('opens a tier %i proposal on Approvals instead of approving it here (AG.1)', async (tier) => {
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier } }]);
     render(<WaitingForYou />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(mockPush).toHaveBeenCalledWith('/admin/approvals');
+    expect(mockPush).toHaveBeenCalledWith('/admin/approvals?proposal=1');
     expect(mockApiClient).not.toHaveBeenCalledWith('/api/v1/me/agent-proposals/1/approve', expect.anything());
   });
 

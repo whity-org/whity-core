@@ -206,6 +206,11 @@ body {
   text-align: center;
 }
 
+/* slotWidths "content": each slot as wide as it needs, the rest shared. */
+.flow-running-fit-content .flow-running-slot {
+  flex: 1 1 auto;
+}
+
 .flow-running-slot-end {
   text-align: end;
 }
@@ -726,6 +731,28 @@ body {
   border-radius: 50%;
   font-size: 8.5pt; /* the 11px floor (3.5a): labels are 8.5pt (6.5) */
   font-weight: 600;
+}
+
+/* A choice with a picture (WHIT-1826): the picture under its words, never wider than its column. */
+.flow-choice:has(.flow-choice-body) {
+  align-items: flex-start;
+}
+
+.flow-choice-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1mm;
+  min-width: 0;
+}
+
+.flow-choice-body .flow-choice-text:empty {
+  display: none;
+}
+
+.flow-choice-body img {
+  max-width: 100%;
+  object-fit: contain;
 }
 
 .flow-question-note {

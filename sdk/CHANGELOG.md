@@ -6,6 +6,142 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.261
+
+WHAT AN APPROVED CALL ANSWERS THE APP (WHIT-1844): once a person approves what an AI app asked for, `get_proposal` tells the app that it is done, which operation it was, and a reference: the proposal's number, and the record's when the answer has a whole number under `id`, at the top or in `data`. The answer itself stays with the person. An operation whose answer holds nothing about people can say so with `'resultAfterApproval' => 'full'`, on a tool in `getMcpTools()` or under `mcp` in a route's schema, and the app then reads all of it. `full` is the only value: a tool with another one is refused, and a route's is ignored.
+
+Additive: one optional key. A tool or route without it now answers "done" where the app used to read the whole answer, so add the key where the app needs more than a reference to go on. An older host ignores the key.
+
+## 1.259
+
+JOBS WORTH TIMING (WHIT-1819): while an operator compares two looks, a plugin can say how long its own jobs take with each. A web extension names them, `jobs: [{ id: 'write-question', label: { en: 'Writing a question', ar: 'كتابة سؤال' } }]`, and a screen calls `useWhityJob('write-question', started)` and the function it answers once the work is saved. The host counts totals for each look, never who or what, and sends nothing outside a comparison. `useWhityHost().skin.compared` says whether this person takes part, for a "tell us what went wrong" that should stay open that long.
+
+Additive: one optional key, one hook, `job` on the host and `compared` on its skin. PHP is unchanged.
+
+## 1.258
+
+A ROLE'S NAME PER LANGUAGE (WHIT-1758): `PluginRolesInterface::getRoles()` takes `'label' => ['en' => 'Lab manager', 'ar' => 'مدير المختبر']` beside `description`. People read it wherever Whity names the role, in their own language: the People and Roles pages, the workspace switcher, invitations and approval routes. English is required, and stands in for a language without a name. A workspace can write its own in Translations (domain `roles`), and that one wins. A manifest's role labels are used the same way. The key stays what the host stores and what permissions refer to.
+
+Additive: a role without a label reads as before, and an older host ignores the label.
+
+## 1.257
+
+A SKIN'S CHARACTER (WHIT-1814): what still made two products look alike. `icons` says how every icon is drawn (weight, ends, two-tone), what stands behind the menu's (a tile or a circle, filled for the open page), and takes a skin's own SVG for an icon by its name. `typography` gains `labels`, a face for buttons, the menu, tabs and badges; `headingWeight` and `labelWeight`, up to 900 from the skin's own files; `headingMark`, a highlighter behind a page's title, line by line; `textLine`; `headingScale: "poster"`; and `numbers: "heading"`. `components` gains `stat`, `step`, `tab`, `badge`, `avatar` and `header`, and new variants: `button: "bold"`, `card: "outlined"`, `field: "soft"` and `navigation: "icon"`. Tables, forms and long text stay quiet in every skin; put `data-skin-calm` on a region of your own that must, such as a marking screen. A plugin's own list of steps follows `step` with `data-slot="step"`, `data-state` (`done`, `current`, `next`) and `data-slot="step-number"`. In PHP: `Skin::icons()`, `iconFile()`, and new arguments of `typography()` and `components()`.
+
+Additive: a skin that sets none of these looks as before. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.257`.
+
+## 1.256
+
+THE REST OF A BRAND'S PICTURES (WHIT-1772, WHIT-1773): `brand.icon` is the app's icon with its own background, for an installed app and the browser tab, with a file for phones that cut icons to a shape and one for 16 pixels; before, the mark was always put on white. `brand.standalone` is the logo where the product stands alone: signing in, an error, a public page, offline. `brand.loader` takes the place of the spinner while a page or a panel loads. `art.error` and `art.home` are drawings for error pages and for Home. An icon or logo a workspace sets by hand still wins over the skin's. In PHP: `Skin::icon()`, `standaloneLogo()`, `loader()`, `errorArt()` and `homeArt()`.
+
+Additive: a skin that sets none of these looks as before. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.256`.
+## 1.255
+
+SIGNING IN FROM A PLUGIN'S OWN APP (WHIT-1810): `'public' => 'token'` on POST `/api/<slug>/auth/<name>` opens one route to an app that has no session yet, so it can swap a one-time code for a token. A `rateLimit` from 1 to 60 calls a minute per address is required, and the route isn't registered without it. The host removes cookies and credentials, takes small JSON bodies only, refuses other sites' pages, sends the answer as `no-store` and keeps codes and tokens out of its logs. The handler decides everything from the code, which must be random, used once, short-lived and bound to the app with PKCE. A plugin installed from a store needs a live Verified mark. The rules and a checklist are in `docs/wiki/Plugin-Sign-In-Exchange.md`.
+
+Additive: one new value for `'public'`. An older host refuses a route that has it, so add the key only when `Sdk::VERSION` is 1.255.0 or higher.
+
+## 1.254
+
+THE MOMENT AFTER SIGN-IN (WHIT-1805): two ways in for a plugin. `useAfterSignIn({ id, kind, wants })` from `@whity/plugin-sdk/web`, in an overlay, takes a place in core's queue, so a plugin's own question (`setup`) or tour (`tour`) never opens on top of a splash screen or another plugin's. And `Contribute\PluginSplashesInterface` brings ready-made splash screens, each a `Splash\Splash` with words in English and Arabic, a picture and one link. They are offered in Settings where the plugin is on, start a draft that belongs to the workspace, and are seen by nobody until a person publishes them. One with problems is dropped with the reasons in the log; the plugin keeps loading.
+
+Additive: nothing changes for a plugin that uses neither. An older host never calls `getSplashes()`, and its web build has no `useAfterSignIn`, so a plugin that uses the hook must require `^1.254`.
+
+## 1.253
+
+MORE OF A BRAND IN A SKIN (WHIT-1774): five things a skin couldn't say. `brand.ink` is the brand's own near-black: text on the brand colour where it reads at least as well as white, and the ground of an ink-toned menu. `theme.colour.overrides.<mode>.brand-foreground` now counts when it reads (4.5:1); before, it was replaced without a word. A heading font may have a 700 file, and headings, and only headings, are then drawn with it. `typography.numbers: "text"` draws figures in tables and totals in the text face, still in columns. Two new variants: `button: "flat"`, a plain fill and a bold label, and `navigation: "raised"`, the open page on the card colour with the highlight at its start. In PHP: `Skin::ink()` and `typography(numbers: 'text')`.
+
+Additive: a skin that sets none of these looks as before, unless it set a readable `brand-foreground`, which now shows. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.253`.
+
+## 1.252
+
+EASY MODE (WHIT-1820): a plugin can be part of the mode with large text and a few big buttons. `Contribute\PluginEasyModeInterface` adds up to four big actions to its Home, one GET route that says what is next for the person, names the plugin's roles that start in it, or says the plugin brings an easy mode of its own (`own`), and core's then stays out of the way in that workspace. In a web extension, `easyScreens` are easy versions of its screens at the same address, built from `@whity/ui/easy`, and the host has `easy` and `theme`, which reads and changes light and dark without a reload. `Easy\EasyMode` reads a person's mode on the server, and `adopt()` hands over an answer they already gave the plugin, with "don't ask me again". `Testing\FakeEasyMode` stands in for it. See docs/wiki/Plugin-Easy-Mode.md.
+
+Additive: a plugin without it works in easy mode as before, except that a screen with `<ScreenLayout focus />` now keeps core's bar there, with Home and Leave easy mode. An older host ignores the interface and `easyScreens`, and has neither `host.easy` nor `host.theme`, so a plugin that reads those must require `^1.252`.
+
+## 1.250
+
+ASKING FIRST ABOUT A FILE (WHIT-1794): a list for private chats can have a question about a file its staff attach, such as one the plugin made that isn't meant for the people on the list yet. The source implements `Chat\ChatListFileQuestion`, whose `askBeforeAttaching()` gets the list and the file's SHA-256 and answers a sentence in English and Arabic, or null. The message box shows it with "Remove" and "Attach anyway". It asks and never refuses: a plugin that throws or answers something else is logged, and the file is attached as before. Private people are not asked.
+
+Additive: a source without it works as before. An older host never calls it.
+
+## 1.249
+
+APPROVALS THE PERSON CAN TRUST (WHIT-1766): three optional keys on a tool in `getMcpTools()`. A row of its `preview` with `'peopleOnly' => true` is shown to the person and never given back to the agent, which only learns that something was shown; any value but `false` counts. `version` names the version of the record a call acts on, and an approved call is refused when the record changed after the card was made. `title` and `titleAr` are what the card calls the tool, in the person's language. The same rules hold for one call and for a list of up to 50 (`call_operation_for_list`), where the first row of the preview without a `before` names the item.
+
+Additive: optional keys only. An older host ignores them, and would hand a `peopleOnly` row to the agent, so a plugin that marks one must require `^1.249`.
+
+## 1.248
+
+A SKIN'S PICTURES PER LANGUAGE (WHIT-1767): a wordmark in Arabic letters can now show to Arabic readers and the Latin one to everybody else. `brand.logo`, `brand.mark`, `signIn.artwork` and `art.empty` may have an `en` and an `ar`, each with a `light` and a `dark` file. A language without its own shows the default, and one without a dark file shows its light one. `art.empty` may also be a picture with a dark file, not only one file. In PHP, `Skin::logo()`, `signIn()` and `emptyArt()` take a language. `artIn(picture, language)` chooses in TypeScript, and `WorkspaceSkin::current()['brand']` has `names`, `logo` and `mark` for server code. `validateSkin` and `whity skin check` point out a logo that is one file for both alphabets, until the skin names a file for one of them. A child skin's picture now replaces its base's whole, so its own logo never shows its base's dark one.
+
+Additive in the file: a skin with one file works as before. In a compiled skin, `payload.art.empty` is a picture instead of an address; no release had it.
+
+## 1.247
+
+WORDS FOR PRIVATE CHATS (WHIT-1745): a plugin with lists for private chats can name them in its own words. `Contribute\PluginChatListLabelsInterface` returns `section`, the heading over the chats in the staff's Chat, and `people`, the heading over the staff a private person can write to, each in English and Arabic. Without them Whity says "Private chats" and "People you can write to", and it does so too where two plugins with lists don't say the same. Settings, roles and reports keep Whity's words.
+
+Additive: one new interface. A plugin without it sees no change, and an older host ignores it.
+
+## 1.246
+
+INVITING THE PEOPLE ON A LIST (WHIT-1749): a plugin with lists for private chats can let the list's managers invite its people who have no account yet. The source implements `Chat\ChatListInviteSource`, whose `invitees()` names each person as a `Chat\ChatListInvitee`: your own key, a name, an email address, and their profile once you know it. Core decides who may invite and how many emails go out in a day, and asks the source again just before each one, so whoever left the list gets none. An invitation makes a customer of the workspace, never a member of staff. When one is accepted, `membership.customer_joined` carries `annotations.chat_list` with the list's `type` and `id`, your key as `person`, and the `name` you gave: store the profile and call `Chat\ChatLists::changed()`.
+
+Additive: one interface that extends `ChatListSource`, and one class. A source without it sees no change.
+
+## 1.245
+
+A WORKSPACE CAN BE DELETED (WHIT-1368): an owner can delete a workspace, which first closes for 14 days. `workspace.deletion_scheduled` and `workspace.deletion_cancelled` say when that starts and when an owner keeps it; delete nothing on either. `tenant.deleting`, `tenant.deleted` and `tenant.deleted.async` still fire when the data goes, with the same payload. A payment plugin can implement `Billing\RenewalControl`, so that renewal stops when the workspace closes and starts again if it is kept.
+
+Purely additive: two events and one optional interface. A payment plugin without it keeps working; its customers cancel their subscription before they can delete a workspace.
+
+## 1.244
+
+A WORKSPACE'S EXPORT (WHIT-1367): a plugin adds its data to "Download everything", the copy an owner can take of a whole workspace. The plugin class implements `Contribute\WorkspaceExportPart`, and core calls it in the background with the workspace in scope and a `Workspace\ExportWriter`: `records()` writes a file with a record per line, from a generator for a large table, `file()` writes one file, and `leftOut()` says in the README what is not there. Write only this workspace's rows, no secrets, and nothing an owner can't read in Whity.
+
+Purely additive: two new interfaces. A plugin without one keeps working; the README names it as a plugin whose data is not included.
+
+## 1.243
+
+LISTS FOR PRIVATE CHATS (WHIT-1741): a plugin says who is on its lists, such as a class with its coaches and its learners, so that private people can write to the staff who look after them without seeing team chat. `Contribute\PluginChatListsInterface` returns one `Chat\ChatListSource` for each kind of list, and a source answers a `Chat\ChatList`: the staff (`Chat\ChatListStaff`), the private people, how many have no account yet, the last day and the starting settings of a new group. Core keeps its own copy, asks again within a minute of `Chat\ChatLists::changed($type, $id)`, and checks every list once a night. `ChatLists::group($type, $id)` answers the list's group. In tests, `Testing\FakeChatLists`. Core owns the chats and the rule for who may write to whom.
+
+Additive: new classes only. A plugin that supplies no list sees no change.
+
+## 1.242
+
+SKIN NAMES (WHIT-1738): a skin's check now knows what it names in Whity. `MENU_IDS` and the type `MenuId` list Whity's own menu entries, the skin schema offers them while you type, and `validateSkin` warns about an entry that doesn't exist and suggests the nearest one. A plugin's screen is `plugin-<feature id>`. With the new option `texts` (key to words) it also warns about a key in `words` that no text has. The `whity` command does all of this without installing anything: `whity skin make`, `check`, `preview`, `build` and `words`.
+
+Purely additive: one list, one type and one option. An unknown id or key stays a warning, so every skin that was accepted still is.
+## 1.241
+
+PRIVATE ROLES (WHIT-1735): a plugin can say that the people who hold one of its roles are private, such as the learners of a school. `'private' => true` in `getRoles()`, or `"private": true` on a role in `plugin.json`. Core's lists of people, searches and pickers leave somebody out for a connected AI app when all their active roles in the workspace are private. People in Whity and API keys see the lists as before, and headcounts still count everybody. The mark is stored with the role, so it stays when the plugin is disabled, and an administrator can't remove it. The plugin still decides what its own routes and tools answer (`Mcp\CallingApp`).
+
+Additive: a role without the key is ordinary, and an older host ignores it. A `plugin.json` with it needs `"sdk": "^1.241"`, because an older host refuses a key it doesn't know.
+
+## 1.240
+
+PRIVATE ANSWERS (WHIT-1734): an answer sent with `Cache-Control: no-store` is handed over once and the host keeps no copy of it. `Http\PrivateAnswer::mark($response)` sets that header on a route's answer; a hand-written MCP tool returns `new PrivateAnswer($data)`. Before, a call with an idempotency key had its answer kept for 24 hours, and an approved proposal and an undo record could hold it for longer. Now a retry with the same key does not run again and is told that the answer was already handed over (a `GET` runs again instead), an approved run keeps only that it ran, and no undo is recorded. `class_exists(PrivateAnswer::class)` tells a plugin that the host does this.
+
+Additive: one new class. A route that already sent `no-store` changes: its answer is no longer replayed to a retry.
+
+## 1.239
+
+WHICH APP IS CALLING (WHIT-1729): `Mcp\CallingApp` tells a plugin which connected AI app made the current MCP call, so a screen that asks a person to confirm something can name the app that asked. A route handler reads it with `CallingApp::of($request)`; an authored tool or a resource reads `McpToolContext::$app`. It has the app's `id`, the same as in `McpConnections::apps()`, its `name` and its `kind`. It is null when no app made the call or the host can't tell which. The name is what the app calls itself, so it is not proof of who the app is. No token, token id or client id is in it.
+
+Purely additive: a new class and one new optional constructor argument, last; nothing is deprecated.
+
+## 1.238
+
+SKINS (WHIT-1722): one folder, `skin.json` and its files, that brands the web app. `Skin\Skin` builds it in PHP and `defineSkin` (`@whity/plugin-sdk/skin`) in TypeScript, and both write the same file; `resources/skin.schema.json` is its schema. `Skin\SkinValidator::folder($dir)` lists what is wrong, where, and how to fix it. A plugin ships skins with `Contribute\PluginSkinsInterface::getSkins()`, or lists the folder under `skins` in `plugin.json`. `product.json` or an administrator chooses one for the installation, and a workspace may choose another for its own look. `PluginScope::skin()` (`Skin\WorkspaceSkin`; `Context\Service::SKIN`) gives server code the live colours, a readable label for any colour, and the skin's words. In the browser, `useWhityHost().skin` (or `useWhitySkin()`) gives screens the same, with the chart colours, real font families and the brand's name, and a web extension may fill two named places, `sign-in.aside` and `home.hero`, while its own skin is in use. A skin's `theme` is a theme v1 body, unchanged.
+
+Purely additive: new classes, one optional contribution interface, one new host service, one new key on the host object and one new optional key on a web extension. Themes and `getThemes()` work as before.
+
+## 1.233
+
+WHITY ID ACCOUNTS (WHIT-1635): two hook events, `Events::IDENTITY_ACCOUNT_CLOSED` (`identity.account_closed`) when a person closes their Whity ID and `Events::IDENTITY_ACCOUNT_DELETED` (`identity.account_deleted`) when it is deleted 30 days later, both with `profile_id` and `tenant_ids` (the workspaces they are a member of) and fired with no workspace. On deletion the profile is already "Deleted person" with no email or phone and its memberships stay; a plugin stops what would still reach or charge that person, such as their own subscriptions renewing. `workspace.owner_added` now also fires when the only owner's Whity ID is deleted and the longest-serving admin becomes the owner (`added_by` and `offer_id` null), and `workspace.owner_removed` has a fourth `via`, `account_deleted` (`removed_by` null).
+
+Purely additive: two new event constants and a new value for an existing payload key; nothing is deprecated.
+
 ## 1.232
 
 PRINT A BLOCKS SCREEN (#2864): every `screen: 'blocks'` screen gets "Print or save as PDF", a dated snapshot of what the person has on screen with the values its selectors hold, made through Whity Render with the person's own session, so it never shows more than they can see. The header says who made it and when. Two optional descriptor keys: `printable` (`false` takes the button off and the host refuses to print the screen) and `printOrientation` (`'portrait'`, the default, or `'landscape'`). Charts print as the register says a chart prints on paper: grey, the one bar that matters in ink, values on the bars, no legend.

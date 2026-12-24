@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  APP_MODE_STORAGE_KEY,
+  type AppMode,
   DisplayPreferencesContextProvider,
   MOTION_STORAGE_KEY,
   CONTRAST_STORAGE_KEY,
@@ -65,9 +67,52 @@ function storeContrast(contrast: Contrast): void {
   }
 }
 
+function toAppMode(value: unknown): AppMode | null {
+  return value === 'easy' || value === 'full' ? value : null;
+}
+
+/** The person's own answer, and what the workspace starts them with while they have none. */
+interface ModeFound {
+  value: AppMode | null;
+  start: AppMode;
+  /** A plugin on in this workspace brings an easy mode of its own. */
+  own: boolean;
+}
+
+/**
+ * What this browser remembers for this person here, so the right frame shows
+ * before the account answers. Undefined when it doesn't know: somebody who
+ * hasn't chosen may start differently in each workspace.
+ */
+function storedAppMode(userId: number, tenantId: number): ModeFound | undefined {
+  try {
+    const stored = localStorage.getItem(APP_MODE_STORAGE_KEY) ?? '';
+    if (!stored.startsWith(`${userId}:`)) return undefined;
+    const own = toAppMode(stored.slice(`${userId}:`.length));
+    if (own !== null) return { value: own, start: 'full', own: false };
+    if (stored === `${userId}:own:${tenantId}`) return { value: null, start: 'full', own: true };
+    const unanswered = `${userId}:none:${tenantId}:`;
+    const start = stored.startsWith(unanswered) ? toAppMode(stored.slice(unanswered.length)) : null;
+    return start === null ? undefined : { value: null, start, own: false };
+  } catch {
+    return undefined;
+  }
+}
+
+function storeAppMode(userId: number, tenantId: number, { value, start, own }: ModeFound): void {
+  try {
+    localStorage.setItem(APP_MODE_STORAGE_KEY, `${userId}:${own ? `own:${tenantId}` : (value ?? `none:${tenantId}:${start}`)}`);
+  } catch {
+    // As for the text size.
+  }
+}
+
 function toMotion(value: unknown): MotionMode {
   return (MOTION_MODES as readonly unknown[]).includes(value) ? (value as MotionMode) : 'full';
 }
+
+/** On a browser that doesn't know the person yet: longer than this and the full app shows. */
+const MODE_WAIT_MS = 3000;
 
 const INIT_SCRIPT = `try{var d=document.documentElement;if(localStorage.getItem(${JSON.stringify(TEXT_SIZE_STORAGE_KEY)})==='larger')d.dataset.textSize='larger';var m=localStorage.getItem(${JSON.stringify(MOTION_STORAGE_KEY)});if(m==='calm'||m==='off')d.dataset.motion=m;if(localStorage.getItem(${JSON.stringify(CONTRAST_STORAGE_KEY)})==='high')d.dataset.contrast='high'}catch(e){}`;
 
@@ -85,6 +130,11 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     contrast: 'standard',
   });
 
+  const userId = user !== null ? user.id : null;
+  const tenantId = user?.tenant_id ?? 0;
+  // Kept with whose it is: the next person to sign in here never gets the last one's frame.
+  const [mode, setMode] = useState<(ModeFound & { userId: number; tenantId: number; asked: boolean }) | null>(null);
+
   const accept = useCallback((next: DisplayPreferences) => {
     setPreferences(next);
     applyTextSize(next.textSize);
@@ -95,33 +145,47 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     storeContrast(next.contrast ?? 'standard');
   }, []);
 
-  const userId = user !== null ? user.id : null;
+  // Whose mode, and where, is not worth waiting for any longer: the account didn't answer, or not in time.
+  const [gaveUp, setGaveUp] = useState<string | null>(null);
   useEffect(() => {
     if (userId === null) return;
     let cancelled = false;
+    const timer = setTimeout(() => setGaveUp(`${userId}:${tenantId}`), MODE_WAIT_MS);
     void (async () => {
       try {
         const { data, response } = await api.GET('/api/v1/me/display-preferences');
         if (!response.ok || cancelled) return;
-        const body = (data ?? {}) as { data?: Partial<DisplayPreferences> };
+        const body = (data ?? {}) as { data?: Partial<DisplayPreferences> & { appModeStart?: unknown; appModeAsked?: unknown; appModeOwn?: unknown } };
         if (cancelled || body.data === undefined) return;
         accept({
           textSize: body.data.textSize === 'larger' ? 'larger' : 'standard',
           showTechnicalDetails: body.data.showTechnicalDetails === true,
           animations: toMotion(body.data.animations),
           contrast: body.data.contrast === 'high' ? 'high' : 'standard',
+          askAppMode: body.data.askAppMode !== false,
         });
+        const found = { value: toAppMode(body.data.appMode), start: toAppMode(body.data.appModeStart) ?? 'full', own: body.data.appModeOwn === true };
+        setMode({ ...found, userId, tenantId, asked: body.data.appModeAsked === true });
+        storeAppMode(userId, tenantId, found);
       } catch {
         // Offline or a failed request: keep what's showing.
+      } finally {
+        if (!cancelled) setGaveUp(`${userId}:${tenantId}`);
       }
     })();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [userId, accept]);
+  }, [userId, tenantId, accept]);
 
   const update = useCallback(
     (patch: Partial<DisplayPreferences>) => {
+      const value = patch.appMode;
+      if (value !== undefined && userId !== null) {
+        setMode((current) => ({ start: 'full', asked: false, own: false, ...(current?.userId === userId ? current : {}), userId, tenantId, value }));
+        storeAppMode(userId, tenantId, { value, start: 'full', own: false });
+      }
       setPreferences((current) => {
         const next = { ...current, ...patch };
         accept(next);
@@ -131,10 +195,24 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         // The browser keeps the choice; the next change retries the account.
       });
     },
-    [accept],
+    [accept, userId, tenantId],
   );
 
-  const value = useMemo(() => ({ ...preferences, update }), [preferences, update]);
+  // Theirs, and for this workspace unless they chose, which holds in all of them.
+  const answered = mode !== null && mode.userId === userId && (mode.tenantId === tenantId || mode.value !== null) ? mode : null;
+  // Read only once somebody is signed in, which is never so on the server.
+  const found = useMemo(() => (userId === null ? null : (answered ?? storedAppMode(userId, tenantId))), [userId, tenantId, answered]);
+  const waitedFor = gaveUp === `${userId}:${tenantId}`;
+  const appMode = found?.value ?? null;
+  const appModeStart = found?.start ?? 'full';
+  // About this workspace, unlike the person's answer, which holds in all of them.
+  const appModeOwn = found?.own === true && (answered === null || answered.tenantId === tenantId);
+  const appModeKnown = found !== undefined || waitedFor;
+  const appModeAsked = answered?.asked ?? (waitedFor ? false : null);
+  const value = useMemo(
+    () => ({ ...preferences, appMode, appModeStart, appModeKnown, appModeAsked, appModeOwn, update }),
+    [preferences, appMode, appModeStart, appModeKnown, appModeAsked, appModeOwn, update],
+  );
 
   return <DisplayPreferencesContextProvider value={value}>{children}</DisplayPreferencesContextProvider>;
 }

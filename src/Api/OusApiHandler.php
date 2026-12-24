@@ -70,6 +70,14 @@ class OusApiHandler
     private PDO $db;
     private HookManager $hookManager;
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /**
      * @param RoleGrantGuard|null $grantGuard #2235: an OU only gets a role the caller holds. `public/index.php` always wires it.
      */
@@ -502,6 +510,18 @@ class OusApiHandler
      * PATCH /api/ous/{id} - Update an organizational unit
      */
     public function update(Request $request, array $params): Response
+    {
+        // Only another place in the organisation changes who has which roles.
+        if (!array_key_exists('parent_id', JsonBody::parsed($request))) {
+            return $this->updateNow($request, $params);
+        }
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
     {
         try {
             $id = $params['id'] ?? null;
@@ -997,6 +1017,14 @@ class OusApiHandler
      */
     public function removeRole(Request $request, array $params): Response
     {
+        $change = fn (): Response => $this->removeRoleNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function removeRoleNow(Request $request, array $params): Response
+    {
         try {
             $ouId = $params['ouId'] ?? null;
             $roleId = $params['roleId'] ?? null;
@@ -1155,7 +1183,7 @@ class OusApiHandler
                 JOIN profiles p ON p.id = m.profile_id
                 JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
                 JOIN roles r ON r.id = m.role_id
-                WHERE m.ou_id = ? AND m.tenant_id = ? AND m.status = 'active'
+                WHERE m.ou_id = ? AND m.tenant_id = ? AND m.status = 'active'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
                 ORDER BY m.created_at DESC
             ");
             $stmt->execute([$id, $tenantId]);

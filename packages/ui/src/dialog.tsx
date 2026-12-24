@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { PageSearchOff } from "./page-search"
 import { cn, useIsDarkMode } from "./utils"
 import { Button } from "./button"
 import { IconX } from "@tabler/icons-react"
@@ -78,7 +79,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <PageSearchOff>{children}</PageSearchOff>
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button

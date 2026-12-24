@@ -77,10 +77,10 @@ test.describe('Connect an AI app', () => {
     const body = (await response.json()) as { result?: { tools: { name: string }[] } };
     expect(Array.isArray(body.result?.tools)).toBe(true);
     // WHIT-750: the bare URL lists init_session and the always-on tools
-    // first, then search and call.
+    // first, then search, call and call for a list (WHIT-1766).
     const names = body.result?.tools.map((tool) => tool.name) ?? [];
     expect(names[0]).toBe('init_session');
-    expect(names.slice(-2)).toEqual(['search_operations', 'call_operation']);
+    expect(names.slice(-3)).toEqual(['search_operations', 'call_operation', 'call_operation_for_list']);
 
     await expect(dialog.getByText('Connected', { exact: true })).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Done' }).click();

@@ -255,6 +255,11 @@ final class CoreTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // Goals (WHIT-1512, design section 48 §3, §7). Every query binds tenant_id,
+        // except the daily snapshot's list of workspaces with open goals.
+        'goals' => '458_create_goals.php',
+        'goal_updates' => '458_create_goals.php',
+        'goal_snapshots' => '459_create_goal_snapshots.php',
         // KPI period calendars (#2863). Every query binds tenant_id.
         'kpi_period_calendars' => '448_add_kpi_period_calendars_and_ou_scope.php',
         'kpi_periods' => '448_add_kpi_period_calendars_and_ou_scope.php',
@@ -312,9 +317,11 @@ final class CoreTables
         'error_groups' => '087_create_error_groups.php',
         'event_outbox' => '066_create_domain_events.php',
         'external_identities' => '047_create_external_identities.php',
+        'identity_account_events' => '454_create_identity_account_events.php',
         'form_fields' => '127_create_forms.php',
         'form_submissions' => '127_create_forms.php',
         'form_uploads' => '133_create_form_uploads.php',
+        'form_draft_reminders' => '476_create_form_draft_reminders.php',
         'form_drafts' => '210_create_form_drafts.php',
         'form_guided_runs' => '463_create_form_guided_test.php',
         'plugin_document_links' => '214_create_plugin_document_links.php',
@@ -405,8 +412,31 @@ final class CoreTables
         // order or any record (MK10, WHIT-1594). tenant_id is the OWNER; a guest's
         // own list is read by profile (ChatGuests, annotated).
         'chat_participants' => '436_create_chat_participants.php',
+        // Core's copy of plugins' lists for private chats (WHIT-1741).
+        'chat_lists' => '469_create_chat_lists.php',
+        'chat_list_people' => '469_create_chat_lists.php',
+        // Which error each reference a person was shown belongs to (WHIT-1761).
+        'error_references' => '477_create_error_references.php',
+        // Groups made from those lists, and the workspace's limits (WHIT-1742).
+        'private_chats' => '470_create_private_chats.php',
+        'private_chat_people' => '470_create_private_chats.php',
+        'private_chat_settings' => '470_create_private_chats.php',
+        'private_chat_staff' => '471_add_private_direct_chats.php',
+        'private_chat_stopped' => '472_add_private_chat_safety.php',
+        'private_chat_reports' => '472_add_private_chat_safety.php',
+        'private_chat_report_lines' => '472_add_private_chat_safety.php',
+        'private_chat_kept_words' => '472_add_private_chat_safety.php',
+        'chat_list_invites' => '475_add_chat_list_invites.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
+        // Splash screens after sign-in, and what each person did with them (WHIT-1802).
+        'splashes' => '484_create_splashes.php',
+        'splash_roles' => '484_create_splashes.php',
+        'splash_answers' => '484_create_splashes.php',
+        // The operator compares two looks (WHIT-1819).
+        'look_comparisons' => '485_create_look_comparisons.php',
+        'look_comparison_people' => '485_create_look_comparisons.php',
+        'look_comparison_jobs' => '485_create_look_comparisons.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
         'device_events' => '442_create_device_events.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
@@ -442,6 +472,8 @@ final class CoreTables
         'workspace_owners' => '300_create_workspace_owners.php',
         // Offers to hand a workspace over or co-own it (WHIT-1170).
         'workspace_ownership_offers' => '301_create_workspace_ownership_offers.php',
+        // The copies of a workspace its owners asked for (WHIT-1367).
+        'workspace_exports' => '473_create_workspace_exports.php',
         // A workspace's earlier @handles (WHIT-1363, design section 36).
         'tenant_handle_history' => '356_create_tenant_handle_history.php',
         'workspace_template_items' => '305_create_workspace_templates.php',

@@ -57,6 +57,7 @@ use Whity\Mcp\Prompts\PromptMessage;
 use Whity\Mcp\Prompts\PromptRegistry;
 use Whity\Mcp\Resources\PluginResourceRegistry;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Mcp\Tools\CoreToolsets;
 use Whity\Sdk\PluginAgentPresetsInterface;
 use Whity\Sdk\PluginAgentsInterface;
 use Whity\Sdk\PluginHomeCardInterface;
@@ -177,6 +178,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?\Whity\Core\Connectors\Connectors $connectors = null;
     private ?MessageChannelRegistry $messageChannels = null;
+    private ?\Whity\Core\Chat\Lists\ChatListRegistry $chatLists = null;
 
     private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
@@ -579,6 +581,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->inboxSources = $inboxSources;
     }
 
+    /** Accept plugins' lists for private chats (SDK 1.243, WHIT-1741). */
+    public function setChatLists(\Whity\Core\Chat\Lists\ChatListRegistry $chatLists): void
+    {
+        $this->chatLists = $chatLists;
+    }
+
     /** Accept plugins' message channels (SDK 1.97, ADR 0016), stored as `<plugin>:<key>`. */
     public function setMessageChannels(MessageChannelRegistry $messageChannels): void
     {
@@ -688,6 +696,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private static function pluginNameFromFqcn(string $fqcn): string
     {
         return explode('\\', ltrim($fqcn, '\\'))[0];
+    }
+
+    /**
+     * The name on disk a plugin's class came from, which is the name its install
+     * record has: the folder, or the file for a plugin of one file. Unlike
+     * getName(), the plugin can't answer something else at run time.
+     */
+    private static function installedName(string $fqcn): string
+    {
+        $fqcn = ltrim($fqcn, '\\');
+
+        return str_starts_with($fqcn, 'Whity\\Plugins\\') ? substr($fqcn, strlen('Whity\\Plugins\\')) : self::pluginNameFromFqcn($fqcn);
     }
 
     /** Switch plugins on and off per workspace (WHIT-1122). */
@@ -1147,6 +1167,189 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * Each plugin's checked skin folders (SDK 1.238, WHIT-1722), by plugin key.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $skins = [];
+
+    /**
+     * The skin folders of the active plugins; with a workspace, only of those
+     * that are on there. The caller names the workspace: the one a page shows
+     * isn't always the one the request is signed in to.
+     *
+     * @return list<string>
+     */
+    public function getPluginSkins(?int $tenantId = null): array
+    {
+        $out = [];
+        foreach ($this->skins as $pluginKey => $folders) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && ($tenantId === null || !$this->isOffForWorkspace($pluginKey, $tenantId))) {
+                array_push($out, ...$folders);
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> */
+    private function collectSkins(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginSkinsInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getSkins();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getSkins');
+
+            return [];
+        }
+        $out = [];
+        foreach ($declared as $i => $folder) {
+            $problems = is_string($folder) ? \Whity\Sdk\Skin\SkinValidator::folder($folder) : [['message' => 'It is not a path.', 'fix' => 'Answer the folder that holds skin.json.']]; // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+            $id = $problems === [] ? json_decode((string) file_get_contents($folder . '/skin.json'), true)['id'] : '';
+            if (str_starts_with($id, 'whity.')) {
+                $problems[] = ['message' => 'Ids starting with "whity." are Whity\'s own.', 'fix' => 'Start the id with your own name.'];
+            }
+            if ($problems !== []) {
+                $this->logWarning("[Plugin:{$pluginKey}] getSkins(): skin {$i} dropped: " . implode(' ', array_map(static fn (array $p): string => $p['message'] . ' ' . $p['fix'], array_slice($problems, 0, 5))));
+                continue;
+            }
+            $out[] = $folder;
+        }
+
+        return $out;
+    }
+
+    /**
+     * What each plugin calls its roles (SDK 1.258), by plugin key and role.
+     *
+     * @var array<string, array<string, array<string, string>>>
+     */
+    private array $roleNames = [];
+
+    /**
+     * The names active plugins give their roles, per language; with a
+     * workspace, only of the plugins that are on there.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function getPluginRoleNames(?int $tenantId = null): array
+    {
+        $out = [];
+        foreach ($this->roleNames as $pluginKey => $names) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && ($tenantId === null || !$this->isOffForWorkspace($pluginKey, $tenantId))) {
+                $out += $names;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A name without English, or with nothing in it, is left out: the role
+     * then shows as it does without one.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function collectRoleNames(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\PluginRolesInterface) {
+            return [];
+        }
+        try {
+            $roles = $plugin->getRoles();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getRoles');
+
+            return [];
+        }
+        $out = [];
+        foreach ($roles as $role => $descriptor) {
+            if (!is_array($descriptor) || !isset($descriptor['label'])) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                continue;
+            }
+            $label = $descriptor['label'];
+            $names = [];
+            foreach (is_array($label) ? $label : [] as $language => $name) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                if (is_string($name) && trim($name) !== '' && mb_strlen(trim($name)) <= self::ROLE_NAME_MAX) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                    $names[(string) $language] = trim($name);
+                }
+            }
+            if (!isset($names['en'])) {
+                $this->logWarning("[Plugin:{$pluginKey}] getRoles(): the label of role '{$role}' needs an English name of 1 to " . self::ROLE_NAME_MAX . " letters; left out.");
+                continue;
+            }
+            $out[(string) $role] = $names;
+        }
+
+        return $out;
+    }
+
+    /** The longest name a plugin may give a role. */
+    private const ROLE_NAME_MAX = 60;
+
+    /**
+     * Each plugin's checked ready-made splash screens (SDK 1.254, WHIT-1805), by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Splash\Splash>>
+     */
+    private array $splashes = [];
+
+    /**
+     * The ready-made splash screens of the plugins that are on in a workspace.
+     *
+     * @return list<array{plugin: string, splash: \Whity\Sdk\Splash\Splash}>
+     */
+    public function getPluginSplashes(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            foreach ($this->splashes[$pluginKey] ?? [] as $splash) {
+                $out[] = ['plugin' => $info['plugin']->getName(), 'splash' => $splash];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<\Whity\Sdk\Splash\Splash> */
+    private function collectSplashes(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginSplashesInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getSplashes();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getSplashes');
+
+            return [];
+        }
+        $out = [];
+        foreach ($declared as $i => $splash) {
+            $problems = $splash instanceof \Whity\Sdk\Splash\Splash ? \Whity\Core\Splash\ReadySplash::problems($splash) : ['it is not a Splash']; // @phpstan-ignore instanceof.alwaysTrue (plugin-supplied value; the SDK type is PHPDoc only)
+            if ($problems === [] && isset($out[$splash->id])) {
+                $problems = ["another one has the id {$splash->id}"];
+            }
+            if ($problems !== []) {
+                $this->logWarning("[Plugin:{$pluginKey}] getSplashes(): splash {$i} dropped: " . implode('; ', array_slice($problems, 0, 5)));
+                continue;
+            }
+            $out[$splash->id] = $splash;
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * Each plugin's checked contact fields (SDK 1.119), by plugin key.
      *
      * @var array<string, list<array{key: string, label: array{en: string, ar: string}, kind: string, options: list<string>, required: bool, in_list: bool, edit_permission: ?string}>>
@@ -1296,6 +1499,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @var array<string, list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>>
      */
     private array $chatCommands = [];
+
+    /**
+     * What each plugin adds to easy mode (SDK 1.252), checked.
+     *
+     * @var array<string, array{actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}|null>
+     */
+    private array $easyModes = [];
 
     /**
      * States and steps each plugin adds to core's records (SDK 1.195,
@@ -1516,6 +1726,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 continue;
             }
             $out[] = ['plugin' => $info['plugin']->getName(), 'setup' => $dashboard['setup'], 'widgets' => $dashboard['widgets']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the plugins that are on in a workspace add to easy mode (SDK 1.252,
+     * WHIT-1820), in load order. Who may see an action is the caller's business:
+     * {@see \Whity\Api\EasyModeApiHandler} checks the permissions.
+     *
+     * @param int|null $tenantId null for the workspace the call runs in
+     * @return list<array{plugin: string, actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}>
+     */
+    public function getEasyModes(?int $tenantId = null): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $part = $this->easyModes[$pluginKey] ?? null;
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($part === null || isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $out[] = ['plugin' => $info['plugin']->getName()] + $part;
         }
 
         return $out;
@@ -1807,6 +2040,42 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $out;
+    }
+
+    /**
+     * Read what a plugin adds to easy mode (SDK 1.252, WHIT-1820). A bad part is
+     * left out alone, with a logged reason.
+     *
+     * @param array<string, string|null> $registeredGetRoutes
+     * @param list<string> $screenIds
+     * @return array{actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}|null
+     */
+    private function collectEasyMode(PluginInterface $plugin, string $pluginKey, array $registeredGetRoutes, array $screenIds): ?array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginEasyModeInterface) {
+            return null;
+        }
+        try {
+            [$part, $problems] = \Whity\Core\EasyMode\PluginEasyMode::read(
+                $plugin->getEasyMode(),
+                array_values(array_map('strval', $plugin->getPermissions())),
+                $registeredGetRoutes,
+                $screenIds,
+                $plugin instanceof PluginRolesInterface ? array_map('strval', array_keys($plugin->getRoles())) : [],
+            );
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getEasyMode');
+
+            return null;
+        }
+        foreach ($problems as $problem) {
+            $this->logWarning("[Plugin:{$pluginKey}] getEasyMode(): left out: {$problem}");
+        }
+        if ($part['next'] !== null) {
+            $part['next']['source'] = $this->router->versionedPath($part['next']['source']);
+        }
+
+        return $part;
     }
 
     /**
@@ -3488,6 +3757,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             requiredRole:       $requiredRole,
             requiredPermission: $requiredPermission,
             plugin:             $pluginName,
+            toolset:            CoreToolsets::pluginToolsetIdForClass($pluginKey),
         ));
     }
 
@@ -3524,7 +3794,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
             foreach ($descriptors as $descriptor) {
                 $refused = is_array($descriptor) // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
-                    ? $registry->register($descriptor, $plugin->getName())
+                    ? $registry->register($descriptor, $plugin->getName(), CoreToolsets::pluginToolsetIdForClass($pluginKey))
                     : 'getMcpResources() returned a non-array descriptor';
                 if ($refused !== null) {
                     $this->logWarning("[Plugin:{$pluginKey}] {$refused} — skipped.");
@@ -5299,6 +5569,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $wantsPublicRead = $wantsPublic && $declared['public'] === 'read';
             // A WORKSPACE WEBHOOK (WHIT-1579): `'public' => 'webhook'` on a keyed POST.
             $wantsPublicWebhook = $wantsPublic && $declared['public'] === 'webhook';
+            // A SIGN-IN EXCHANGE (WHIT-1810): `'public' => 'token'` on a POST under /auth/.
+            $wantsPublicToken = $wantsPublic && $declared['public'] === 'token';
             // A SERVICE route (SDK 1.84, WHIT-1011): called server to server with
             // the trusted issuer's token for this scope, never by a person.
             $wantsService = array_key_exists('service', $declared);
@@ -5364,7 +5636,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                         $requiredPermission,
                         $requiredRole,
                     ),
-                    default => "'public' must be the boolean true, 'form', 'read' or 'webhook'",
+                    $wantsPublicToken => \Whity\Core\Plugin\PluginPublicRoutes::tokenRefusal(
+                        $plugin->getName(),
+                        (string) $method,
+                        (string) $path,
+                        $requiredPermission,
+                        $requiredRole,
+                        $declared['rateLimit'] ?? null,
+                    ),
+                    default => "'public' must be the boolean true, 'form', 'read', 'webhook' or 'token'",
                 };
                 if ($refusal !== null) {
                     $this->logWarning(
@@ -5380,7 +5660,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // OpenAPI declaration through to the router/generator.
                 $schema = isset($route['schema']) && is_array($route['schema']) ? $route['schema'] : null;
 
-                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer, $wantsPublicWebhook);
+                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer, $wantsPublicWebhook, $wantsPublicToken);
                 $accepted = $this->router->register(
                     $method,
                     $path,
@@ -5405,8 +5685,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
 
                 // A per-route limit (SDK 1.152, #1686), kept for the route the
-                // router really resolves to this plugin's handler.
-                if (array_key_exists('rateLimit', $route)) {
+                // router really resolves to this plugin's handler. A sign-in
+                // exchange's is counted by its own gate instead (WHIT-1810).
+                if (array_key_exists('rateLimit', $route) && !$wantsPublicToken) {
                     $limitRefusal = \Whity\Core\Plugin\PluginRouteLimits::refusal($route['rateLimit']);
                     $served = $this->router->versionedPath((string) $path);
                     $probe = (string) preg_replace('/\{[^}]+\}/', '1', $served);
@@ -5479,6 +5760,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                                     . "this plugin's keyed routes; it was registered PRIVATE."
                                 );
                             }
+                        } elseif ($wantsPublicToken) {
+                            \Whity\Core\Plugin\PluginPublicRoutes::addToken($namespacePrefix, self::installedName($pluginKey), $plugin->getName(), (string) $resolved['path'], (int) ($declared['rateLimit'] ?? 1));
                         } else {
                             \Whity\Core\Plugin\PluginPublicRoutes::add($namespacePrefix, 'POST', $served);
                         }
@@ -5747,6 +6030,23 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logWarning("Plugin {$pluginKey} declares an invalid inbox source: " . $e->getMessage());
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getInboxSources');
+            }
+        }
+        if ($this->chatLists !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginChatListsInterface) {
+            try {
+                $this->chatLists->register($plugin->getName(), $plugin->getChatLists());
+            } catch (\InvalidArgumentException $e) {
+                $this->logWarning("Plugin {$pluginKey} declares an invalid chat list: " . $e->getMessage());
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getChatLists');
+            }
+            // Its own words for them (SDK 1.247). Without good ones, Whity's show.
+            try {
+                $this->chatLists?->label($plugin->getName(), $plugin instanceof \Whity\Sdk\Contribute\PluginChatListLabelsInterface ? $plugin->getChatListLabels() : []);
+            } catch (\InvalidArgumentException $e) {
+                $this->logWarning("Plugin {$pluginKey} declares invalid chat list labels: " . $e->getMessage());
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getChatListLabels');
             }
         }
         if ($this->messageChannels !== null && $plugin instanceof PluginMessageChannelsInterface) {
@@ -6095,6 +6395,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // 4c'. Commands it adds to team chat (SDK 1.191, WHIT-1503).
         $this->chatCommands[$pluginKey] = $this->collectChatCommands($plugin, $pluginKey, $registeredWriteRoutes);
 
+        // What it adds to easy mode (SDK 1.252, WHIT-1820).
+        $this->easyModes[$pluginKey] = $this->collectEasyMode($plugin, $pluginKey, $registeredGetRoutes, $screenIds);
+
         // 4c''. States and steps it adds to core's records (SDK 1.195, WHIT-1520).
         unset($this->stateExtensions[$pluginKey]);
         $stateExtension = $this->collectStateExtensions($plugin, $pluginKey);
@@ -6127,6 +6430,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
         // 4d'. Themes (SDK 1.125, WHIT-1225): data only, each checked alone.
         $this->themes[$pluginKey] = $this->collectThemes($plugin, $pluginKey);
+        $this->skins[$pluginKey] = $this->collectSkins($plugin, $pluginKey);
+        $this->roleNames[$pluginKey] = $this->collectRoleNames($plugin, $pluginKey);
+        $this->splashes[$pluginKey] = $this->collectSplashes($plugin, $pluginKey);
 
         // 4e. Fields on contacts (SDK 1.119, WHIT-1209): data only, each
         //     checked alone and named under the plugin.
@@ -7530,9 +7836,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @param callable $handler The raw plugin route handler.
      * @return callable(Request, array<string, string>): Response
      */
-    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false, bool $publicWebhook = false): callable
+    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false, bool $publicWebhook = false, bool $publicToken = false): callable
     {
-        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer, $publicWebhook): Response {
+        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer, $publicWebhook, $publicToken): Response {
             // SDK 1.174 (WHIT-1424): the customer area's token opens only
             // customer routes; on one, who the customer is goes on the request.
             if ($request instanceof \Whity\Core\Request) {
@@ -7559,6 +7865,10 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // And for a workspace webhook (WHIT-1579): without the gate's resolved
             // key there is no workspace to run it for, so it never runs.
             if ($publicWebhook && \Whity\Sdk\Http\PublicWebhook::from($request) === null) {
+                return Response::error('Not Found', 404);
+            }
+            // And for a sign-in exchange (WHIT-1810), which only its own gate opens.
+            if ($publicToken && $request->getAttribute(\Whity\Core\Plugin\PluginPublicRoutes::TOKEN_ATTRIBUTE) !== true) {
                 return Response::error('Not Found', 404);
             }
 
@@ -7603,7 +7913,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // A PUBLIC route's failures do not count toward quarantine: an
                 // anonymous caller must not be able to switch a plugin off by
                 // sending it input it throws on (WHIT-671).
-                $this->handlePluginThrowable($pluginKey, $e, 'route handler', !$public);
+                $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken);
                 return Response::error('Internal plugin error', 500);
             }
         };
@@ -7771,9 +8081,16 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @param string $boundary Human-readable description of the boundary that caught it.
      * @return void
      */
-    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true): void
+    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false): void
     {
         $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+        // A sign-in exchange (WHIT-1810): the message and the trace's arguments
+        // can hold the one-time code or the token, so only where it broke is kept.
+        if ($secretInput) {
+            $this->logWarning(sprintf('Plugin "%s" threw %s in %s at %s:%d (details withheld)', $pluginKey, $e::class, $boundary, basename($e->getFile()), $e->getLine()));
+
+            return;
+        }
         if ($countsTowardQuarantine) {
             $lifecycle?->recordError($e);
         }

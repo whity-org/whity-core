@@ -357,6 +357,22 @@ POST /api/roles
 
 Ids are validated against the catalogue; names are resolved to ids via `permissions.name`. **Unknown ids/names are dropped, never fabricated**, before being linked through `role_permissions` (which references permissions by id). Every mutating write calls `RoleChecker::clearCache()` so RBAC checks never go stale.
 
+### Private roles (WHIT-1735)
+
+`roles.private_set_by` marks a role whose holders are private people, such as the learners of a school. NULL is an ordinary role, `admin` means an administrator marked it (`PATCH /api/roles/{id}` with `private`), and `plugin` means the plugin that made the role declares it (`'private' => true` in `getRoles()`, or `"private": true` in `plugin.json`; SDK 1.241). The API answers with `private` and `privateLocked`; a plugin's mark is locked.
+
+- **Who is private:** somebody with a private role in the workspace and no active ordinary one. A learner who also teaches is not. Suspending a learner changes nothing.
+- **For whom:** connected AI apps, and in team chat everybody. Core's lists of people leave private people out, totals of those lists included, and opening one answers 404. Headcounts, such as `peopleCount` on a role, still count everybody.
+- **Names on a record.** A connected AI app that may open a document, a form's answers, a customer conversation, an agent's activity, a goal, time entries, a coupon or the audit log reads "A private person" where the record names one, with no address. In the audit log, what an event about them recorded is left out too. The record itself does not change: what is stored, printed, signed or sent keeps the name. What people wrote themselves, such as an answer, a comment or a document's text, is shown as it is.
+- **Not affected:** people in Whity, and API keys, which an administrator makes on purpose.
+- **Team chat is the exception, for everybody (WHIT-1740).** Private people are not in the people search, can't open Chat, and can't start, join or be added to a chat. A place they had before gives them nothing: no list, search, files, live updates or notifications. What they wrote stays for the others. When their role is no longer private, their groups and direct chats are open to them again. One rule decides, `Whity\Core\Chat\ChatAudience::allows()`: may this person be in a chat with that one, or in this group. Its answer for a private person is always no today.
+- **Routes every member may use (WHIT-1751).** Some routes have no permission because every member needs them. For private people the owners list, naming a stand-in, the workspace's agents, the plan and adding time off are closed: refused, or empty where the web app reads the route on every page. My workspaces still gives the owners' names, without addresses, so they know whom to ask.
+- **Taking the mark off** is for a person in Whity. An AI app gets 403.
+
+A new list of people calls `PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id')` in its WHERE clause, for the rows and the count. A read that names people on a record calls `PrivatePeople::names()` or `onRecords()` on what it answers, never on a name it stores or sends. `tests/Core/Privacy/PrivatePeopleListsTest.php` fails for a file that reads people with their memberships until it does, or until the reason not to is written there.
+
+A new route without a permission goes into `tests/Core/Privacy/open-routes.txt` with what a private person gets from it; `OpenRoutesTest` fails until it is there. `PrivatePeople::includes()` tells a handler that the caller is one.
+
 ## Permission delegation (WC-34)
 
 Delegation lets a **role-holder grant a SUBSET of their OWN effective permissions** to a role or a user, tenant- and optionally OU-scoped, with a revocable lifecycle. It layers on top of the RBAC resolution above without replacing it.

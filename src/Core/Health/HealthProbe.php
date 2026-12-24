@@ -7,8 +7,10 @@ namespace Whity\Core\Health;
 use PDO;
 use Throwable;
 use Whity\Core\Calendar\BusyCheckFailures;
+use Whity\Core\Document\Render\RenderServiceClientInterface;
 use Whity\Core\Scheduler\SchedulerHeartbeat;
 use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
 
 /**
  * Samples the health of each component this deployment depends on.
@@ -50,7 +52,7 @@ final class HealthProbe
     public function __construct(
         private readonly PDO $pdo,
         private readonly HealthSampleRepository $samples,
-        private readonly ?string $renderUrl = null,
+        private readonly ?RenderServiceClientInterface $renderService = null,
         private readonly ?HealthProbeRegistry $registry = null,
     ) {
     }
@@ -188,7 +190,8 @@ final class HealthProbe
 
         // @tenant-guard-ignore: queue health is a property of the DEPLOYMENT, not of any one tenant — a stuck worker starves every tenant's jobs, so this reads the backlog across all of them (as the scheduler tick does). No tenant data is returned: the result is a single timestamp.
         $stmt = $this->pdo->query(
-            "SELECT MIN(available_at) AS oldest FROM jobs WHERE status = 'pending'"
+            // What a closing workspace waits for says nothing about the worker.
+            "SELECT MIN(available_at) AS oldest FROM jobs WHERE status = 'pending' AND " . \Whity\Core\Tenant\WorkspaceLifecycle::open('jobs.tenant_id')
         );
         $oldest = $stmt ? ($stmt->fetch(PDO::FETCH_ASSOC)['oldest'] ?? null) : null;
         if ($oldest === null) {
@@ -264,29 +267,47 @@ final class HealthProbe
     }
 
     /**
-     * The render microservice is optional: an instance without WHITY_RENDER_URL
-     * configured is not "down", it simply has no renderer.
+     * Whether a print would go through, from the SAME readiness answer the
+     * print paths act on (WHIT-1720): the renderer answers, serves this app's
+     * render contract and takes its secret. "It answers" alone is not health: a
+     * renderer moved to a release this app refuses answers every check while
+     * every print fails.
+     *
+     * Printing is optional, so not set up, or switched off by an
+     * administrator, is unknown rather than down.
      *
      * @return array{0: HealthStatus, 1: ?int, 2: ?string}
      */
     private function probeRender(): array
     {
-        if ($this->renderUrl === null || $this->renderUrl === '') {
+        if ($this->renderService === null) {
             return [HealthStatus::Unknown, null, 'no render service is configured'];
+        }
+        if (!$this->printingSwitchedOn()) {
+            return [HealthStatus::Unknown, null, 'printing is switched off (documents.render_enabled)'];
         }
 
         $start = microtime(true);
-        $context = stream_context_create([
-            'http' => ['timeout' => 5, 'ignore_errors' => true, 'method' => 'GET'],
-        ]);
-        $body = @file_get_contents(rtrim($this->renderUrl, '/') . '/health', false, $context);
+        $readiness = $this->renderService->readiness(true);
         $ms = (int) round((microtime(true) - $start) * 1000);
 
-        if ($body === false) {
-            return [HealthStatus::Down, $ms, 'render service unreachable'];
+        return match (true) {
+            $readiness->isReady() => [HealthStatus::Operational, $ms, null],
+            $readiness->isSetUp() => [HealthStatus::Down, $ms, $readiness->message . '. ' . $readiness->fix],
+            default => [HealthStatus::Unknown, null, $readiness->message . '. ' . $readiness->fix],
+        };
+    }
+
+    /** The operator's switch; on when it was never saved, or can't be read. */
+    private function printingSwitchedOn(): bool
+    {
+        try {
+            $stored = (new GlobalSettingsRepository($this->pdo))->get(SettingsRegistry::DOCUMENTS_RENDER_ENABLED);
+        } catch (Throwable) {
+            return true;
         }
 
-        return [HealthStatus::Operational, $ms, null];
+        return ($stored ?? 'true') === 'true';
     }
 
     private function tableExists(string $table): bool

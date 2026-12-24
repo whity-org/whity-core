@@ -11,7 +11,12 @@
  * another's session on a shared phone. Pages always come from the network; when
  * the network is not there, the reader gets the offline page, which is drawn
  * from the worker's own source and holds nothing but the app's name and colour.
+ *
+ * With a skin (WHIT-1754) the worker also keeps the few files that page shows:
+ * the skin's logo, drawing and fonts, each named by address. They are public,
+ * the same for everyone, and shown from there only when the network is gone.
  */
+import type { OfflineSkin } from '@/lib/pwa/offline-skin';
 
 /** Whity Blue, the colour an unbranded installation uses (decision register). */
 export const WHITY_BLUE = '#0961bb';
@@ -29,8 +34,16 @@ export type AppInstall = {
   /** `unknown`: the backend did not answer, so nothing should change. */
   state: 'on' | 'off' | 'unknown';
   siteName: string;
+  /** The skin's Arabic name, when the name shown is the skin's (WHIT-1754). */
+  arabicName?: string | null;
+  /** What the offline page needs to wear the skin; null without one. */
+  skin?: OfflineSkin | null;
   themeColor: string;
   logoSquareUrl: string | null;
+  /** The skin's square logo for Arabic, when it has one (SDK 1.248). */
+  arabicLogoSquareUrl?: string | null;
+  /** The skin's complete icons, background included, when it has them (SDK 1.256). */
+  icon?: { app: string; maskable: string | null } | null;
   /** Changes when the name, colour or logo does; busts cached icons. */
   version: string;
 };
@@ -53,17 +66,19 @@ export function isAppIconName(value: string): value is AppIconName {
   return Object.prototype.hasOwnProperty.call(APP_ICONS, value);
 }
 
-export function appIconUrl(name: AppIconName, version: string): string {
-  return `/app-icon/${name}${version ? `?v=${version}` : ''}`;
+export function appIconUrl(name: AppIconName, version: string, lang: 'en' | 'ar' = 'en'): string {
+  const query = [...(version ? [`v=${version}`] : []), ...(lang === 'ar' ? ['lang=ar'] : [])].join('&');
+  return `/app-icon/${name}${query ? `?${query}` : ''}`;
 }
 
 /**
  * The name to install under in a language. A workspace's own name is the
  * workspace's to write and is shown as written; only the product's own name
- * has an Arabic form.
+ * has an Arabic form, or a skin's, which carries both.
  */
-export function installName(siteName: string, lang: 'en' | 'ar'): string {
-  return lang === 'ar' && siteName.trim() === 'Whity' ? WHITY_ARABIC_NAME : siteName;
+export function installName(siteName: string, lang: 'en' | 'ar', arabicName: string | null = null): string {
+  if (lang === 'en') return siteName;
+  return arabicName ?? (siteName.trim() === 'Whity' ? WHITY_ARABIC_NAME : siteName);
 }
 
 /** `ar…` is Arabic; anything else installs in English. */
@@ -78,9 +93,9 @@ const DESCRIPTION = {
 
 /** The web app manifest for this host in one language. */
 export function buildManifest(install: AppInstall, lang: 'en' | 'ar', scope: string = '/'): Record<string, unknown> {
-  const name = installName(install.siteName, lang);
+  const name = installName(install.siteName, lang, install.arabicName);
   const icon = (n: AppIconName, purpose: 'any' | 'maskable') => ({
-    src: appIconUrl(n, install.version),
+    src: appIconUrl(n, install.version, lang === 'ar' && install.arabicLogoSquareUrl ? 'ar' : 'en'),
     sizes: `${APP_ICONS[n].size}x${APP_ICONS[n].size}`,
     type: 'image/png',
     purpose,
@@ -151,6 +166,7 @@ export function serviceWorkerSource(opts: {
   cacheStatic: boolean;
   name: { en: string; ar: string };
   themeColor: string;
+  skin?: OfflineSkin | null;
   /** #2386: Whity's top-level paths; navigations anywhere else are left alone. Empty: every path. */
   ownPaths?: string[];
 }): string {
@@ -160,6 +176,7 @@ export function serviceWorkerSource(opts: {
     prefix: CACHE_PREFIX,
     name: opts.name,
     color: opts.themeColor,
+    skin: opts.skin ?? null,
     own: opts.ownPaths ?? [],
   });
 
@@ -168,8 +185,14 @@ export function serviceWorkerSource(opts: {
 const CONFIG = ${config};
 const STATIC_CACHE = CONFIG.prefix + 'static-' + CONFIG.version;
 
-self.addEventListener('install', () => {
+self.addEventListener('install', (event) => {
   // Wait: the page asks for the swap (SKIP_WAITING) when the reader agrees.
+  // The skin's files are fetched now, for when there is no network. One that
+  // can't be had never stops the install.
+  if (CONFIG.skin) {
+    event.waitUntil(caches.open(STATIC_CACHE).then((cache) => Promise.all(CONFIG.skin.files.map((file) =>
+      fetch(file).then((res) => (res.ok ? cache.put(file, res) : undefined)).catch(() => undefined)))));
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -207,6 +230,12 @@ self.addEventListener('fetch', (event) => {
 
   if (CONFIG.cacheStatic && url.pathname.startsWith('/_next/static/')) {
     event.respondWith(staticFirst(req));
+    return;
+  }
+  if (CONFIG.skin && CONFIG.skin.files.includes(url.pathname + url.search)) {
+    // The network first, so an edited file shows at once.
+    event.respondWith(fetch(req).catch(async () => (await (await caches.open(STATIC_CACHE)).match(url.pathname + url.search)) || Response.error()));
+    return;
   }
   // Everything else, /api above all, goes straight to the network untouched.
 });
@@ -294,6 +323,29 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// The offline page in the skin: its colours, fonts and corners on the same words.
+function skinCss(skin) {
+  return skin.css
+    + 'body{font-family:var(--body)}'
+    + 'main{box-sizing:border-box;width:100%;padding:40px 24px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--corner)}'
+    + '.brand{font:600 24px/1.25 var(--heading);margin-block-end:24px}.brand img{height:40px;max-width:220px;object-fit:contain}'
+    + '.art img{height:128px;width:192px;object-fit:contain;margin-block-end:16px}'
+    + 'h1{font-family:var(--heading)}button{background:var(--brand);color:var(--on);border-radius:var(--control)}';
+}
+
+// A skin's picture; one with a version for a language is there twice, and the page shows the reader's.
+function picture(art) {
+  if (!art) return '';
+  const one = (files, attributes) => '<picture' + attributes + '>' + (files.dark ? '<source media="(prefers-color-scheme:dark)" srcset="' + esc(files.dark) + '">' : '')
+    + '<img src="' + esc(files.light) + '" alt=""></picture>';
+  return art.en || art.ar ? one(art.en || art, ' data-l="en"') + one(art.ar || art, ' data-l="ar" hidden') : one(art, '');
+}
+
+function skinHead(skin, en, ar) {
+  const name = '<span data-l="en">' + en + '</span><span data-l="ar" lang="ar" hidden>' + ar + '</span>';
+  return '<div class="brand">' + (picture(skin.logo) || name) + '</div>' + (skin.art ? '<div class="art">' + picture(skin.art) + '</div>' : '');
+}
+
 function offlinePage() {
   const en = esc(CONFIG.name.en);
   const ar = esc(CONFIG.name.ar);
@@ -313,8 +365,9 @@ function offlinePage() {
     + 'p{margin:0 0 24px;color:var(--muted)}'
     + 'button{font:inherit;font-weight:500;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:' + color + ';color:#fff;cursor:pointer}'
     + '[lang=ar]{line-height:1.7}'
+    + (CONFIG.skin ? skinCss(CONFIG.skin) : '')
     + '</style></head><body><main>'
-    + '<div class="mark" aria-hidden="true"></div>'
+    + (CONFIG.skin ? skinHead(CONFIG.skin, en, ar) : '<div class="mark" aria-hidden="true"></div>')
     + '<div data-l="en"><h1>You are offline</h1><p>' + en + ' needs a connection to open this page. Check your connection, then try again.</p></div>'
     + '<div data-l="ar" lang="ar" dir="rtl" hidden><h1>أنت غير متصل بالإنترنت</h1><p>يحتاج ' + ar + ' إلى اتصال لفتح هذه الصفحة. تحقّق من اتصالك ثم حاول مرة أخرى.</p></div>'
     + '<button type="button" onclick="location.reload()"><span data-l="en">Try again</span><span data-l="ar" lang="ar" hidden>حاول مرة أخرى</span></button>'
@@ -330,7 +383,7 @@ function offlinePage() {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; " + (CONFIG.skin ? "img-src 'self'; font-src 'self'; " : '') + "style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
     },
   });
 }

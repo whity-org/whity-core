@@ -14,10 +14,11 @@
  */
 
 import React from 'react';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { render, screen, waitFor } from '@testing-library/react';
+import { pathToFileURL } from 'node:url';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import {
   defineWebExtension,
   resolveExtensionHref,
@@ -26,6 +27,8 @@ import {
   type WebExtensionScreenProps,
 } from '@whity/plugin-sdk/web';
 import type { PluginFeature } from '@/lib/plugin-features';
+import { DisplayPreferencesContextProvider, type DisplayPreferencesValue } from '@whity/ui/display-preferences';
+import { ThemeModeProvider } from '@/lib/theme-mode-context';
 
 let params: Record<string, string | string[]> = {};
 let pathname = '/admin/x/demo-catalog';
@@ -131,6 +134,10 @@ describe('defineWebExtension', () => {
       /not a feature id/
     );
   });
+
+  it('refuses an easy screen without an ordinary one', () => {
+    expect(() => defineWebExtension({ plugin: 'Learnco', screens: { a: Screen }, easyScreens: { b: Screen } })).toThrow(/no ordinary screen/);
+  });
 });
 
 describe('defineWebExtension actions', () => {
@@ -232,7 +239,7 @@ describe('the build step', () => {
 
   /** Run one of the script's exported helpers in a child node (Jest can't load the .mjs). */
   function runHelper(code: string): string {
-    const specifier = JSON.stringify(SCRIPT);
+    const specifier = JSON.stringify(pathToFileURL(SCRIPT).href);
     return execFileSync(process.execPath, ['--input-type=module', '-e', `import * as g from ${specifier};\n${code}`], {
       encoding: 'utf8',
     });
@@ -275,6 +282,35 @@ describe('the build step', () => {
     expect(readFileSync(path.join(out, 'Learnco', 'scan', 'zbar.wasm'), 'utf8')).toBe('wasm');
     expect(readdirSync(out)).toEqual(['Learnco']);
   });
+
+  // WHIT-1755: `@source "../../plugins/*/web"` looked right and matched nothing, and plugins/ is
+  // ignored by git, which Tailwind obeys. Nothing failed: the screens just lost their styles.
+  it('builds a class only a plugin uses into the stylesheet, although git ignores the plugin', () => {
+    const REPO = path.join(__dirname, '..', '..');
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'web-ext-css-')));
+    made.push(root);
+    for (const dir of ['.git', 'plugins/Acme/web', 'web/app', 'web/lib/generated']) mkdirSync(path.join(root, dir), { recursive: true });
+    // This app's own stylesheet and ignore file, with a plugin dropped in as a product build does.
+    for (const dir of ['node_modules', 'packages']) symlinkSync(path.join(REPO, dir), path.join(root, dir), 'junction');
+    for (const file of ['web/app/globals.css', 'plugins/.gitignore']) copyFileSync(path.join(REPO, file), path.join(root, file));
+    writeFileSync(
+      path.join(root, 'plugins/Acme/web/whity-web-extension.tsx'),
+      'export default () => <p className="[--only-in-a-plugin:1]" />;'
+    );
+    const css = runHelper(`
+      import { readFileSync, writeFileSync } from 'node:fs';
+      import { createRequire } from 'node:module';
+      const root = ${JSON.stringify(root)};
+      writeFileSync(root + '/web/lib/generated/plugin-web-extensions.css', g.renderSources(g.findExtensions(root + '/plugins')));
+      const require = createRequire(${JSON.stringify(path.join(REPO, 'web', 'package.json'))});
+      const from = root + '/web/app/globals.css';
+      const tailwind = require('@tailwindcss/postcss');
+      const postcss = createRequire(require.resolve('@tailwindcss/postcss'))('postcss');
+      const built = await postcss([tailwind({ base: root + '/web' })]).process(readFileSync(from, 'utf8'), { from });
+      process.stdout.write(built.css.includes('--only-in-a-plugin: 1') ? 'built' : 'missing');
+    `);
+    expect(css).toBe('built');
+  }, 60_000);
 
   it('has its checked-in registrations in step with this repository’s plugins', () => {
     // --check exits non-zero (and execFileSync throws) when they differ.
@@ -333,6 +369,55 @@ describe('the DemoCatalog extension in the host', () => {
 
     expect(() => render(<PluginExtensionDeepPage />)).toThrow('NEXT_NOT_FOUND');
     expect(notFound).toHaveBeenCalled();
+  });
+
+  it('shows the easy screen at the same address in easy mode, and the ordinary one with whole=1', () => {
+    let seen: ReturnType<typeof useWhityHost> | null = null;
+    const Ordinary = () => {
+      seen = useWhityHost();
+      return <p>ordinary</p>;
+    };
+    registerWebExtension(defineWebExtension({ plugin: 'EasyProbe', screens: { 'easy-probe': Ordinary }, easyScreens: { 'easy-probe': () => <p>easy</p> } }));
+    features = [feature({ id: 'easy-probe', plugin: 'EasyProbe' })];
+    params = { featureId: 'easy-probe' };
+    pathname = '/admin/x/easy-probe';
+    window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+    const page = (preferences: Partial<DisplayPreferencesValue>) => {
+      const value: DisplayPreferencesValue = { textSize: 'standard', showTechnicalDetails: false, animations: 'full', update: () => {}, ...preferences };
+      return render(
+        <ThemeModeProvider>
+          <DisplayPreferencesContextProvider value={value}>
+            <PluginFeaturePage />
+          </DisplayPreferencesContextProvider>
+        </ThemeModeProvider>
+      ).unmount;
+    };
+
+    try {
+      let unmount = page({ appMode: 'easy' });
+      expect(screen.getByText('easy')).toBeInTheDocument();
+      unmount();
+
+      search = 'whole=1';
+      unmount = page({ appMode: 'easy' });
+      expect(screen.getByText('ordinary')).toBeInTheDocument();
+      expect(seen!.easy).toBe(true);
+      // Light and dark change at once, without a reload.
+      act(() => seen!.theme.set('dark'));
+      expect(seen!.theme).toMatchObject({ mode: 'dark', preference: 'dark' });
+      expect(document.documentElement).toHaveClass('dark');
+      unmount();
+
+      search = '';
+      page({ appMode: 'easy', appModeOwn: true });
+      expect(screen.getByText('ordinary')).toBeInTheDocument();
+      expect(seen!.easy).toBe(false);
+    } finally {
+      search = '';
+      localStorage.clear();
+      document.documentElement.classList.remove('dark');
+      unregisterPluginScreen('easy-probe');
+    }
   });
 
   it('gives a screen the person, language, direction, permissions and its path', () => {
@@ -400,13 +485,15 @@ describe('ScreenLayout', () => {
     expect(shell).toMatch(/data-shell-root=""/);
     expect(shell.match(/data-shell-chrome=""/g)?.length).toBe(2);
     expect(shell).toMatch(/data-shell-content=""/);
-    // The sidebar and the top bar sit inside the chrome.
-    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*<Sidebar \/>/);
-    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*<TopBar \/>/);
+    // The sidebar (or a skin's bar) and the top bar sit inside the chrome.
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*\{!easy && \(topbar \? <BrandBar \/> : <Sidebar \/>\)\}/);
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>[\s\S]{0,80}\{!topbar && <TopBar \/>\}/);
 
     const css = readFileSync(path.join(WEB, 'app', 'globals.css'), 'utf8');
     expect(css).toMatch(/body:has\(\[data-whity-focus\]\) \[data-shell-chrome\]/);
     expect(css).toMatch(/@media print \{\s*\[data-shell-chrome\]/);
+    // Easy mode's own bars stay on a screen in focus (SDK 1.252).
+    expect(css).toMatch(/\[data-shell-root\] > nav:not\(\[data-easy-bar\]\)/);
   });
 });
 

@@ -49,6 +49,7 @@ final class ChatPersonal
                 AND (s.status_until IS NULL OR s.status_until > :now)
                 AND EXISTS (SELECT 1 FROM memberships m
                              WHERE m.tenant_id = s.tenant_id AND m.profile_id = s.profile_id AND m.kind = 'member' AND m.status = 'active')
+                AND " . ChatAudience::allows('s.profile_id', 's.tenant_id') . "
               ORDER BY s.profile_id LIMIT 2000"
         );
         $stmt->execute([':tid' => $tenantId, ':now' => gmdate('Y-m-d H:i:s', $now)]);
@@ -65,6 +66,9 @@ final class ChatPersonal
             ];
         }
         foreach ($this->away->inForce($tenantId, gmdate('Y-m-d', $now)) as $id => $away) {
+            if (!ChatAudience::mayBeIn($this->db, $tenantId, $id)) {
+                continue;
+            }
             $own = $out[$id] ?? ['profile_id' => $id, 'emoji' => null, 'text' => null, 'until' => null, 'paused' => false, 'away' => null];
             $own['away'] = $away;
             $out[$id] = $own;

@@ -21,6 +21,7 @@ use Whity\Sdk\Ou\PluginOuTypesInterface;
 use Whity\Sdk\PluginMcpInterface;
 use Whity\Sdk\PluginRequirementsInterface;
 use Whity\Sdk\PluginRolesInterface;
+use Whity\Sdk\Tenant\PluginTablesInterface;
 
 /**
  * HelloWorldPlugin
@@ -61,7 +62,7 @@ use Whity\Sdk\PluginRolesInterface;
  * time (see {@see self::resolvePdo()}), analogous to the migration runner
  * injecting a PDO into plugin migrations.
  */
-final class HelloWorldPlugin implements PluginInterface, PluginRequirementsInterface, PluginFrontendInterface, PluginRolesInterface, PluginMcpInterface, PluginJobsInterface, PluginEventsInterface, PluginOuTypesInterface, PluginDocumentsInterface
+final class HelloWorldPlugin implements PluginInterface, PluginRequirementsInterface, PluginFrontendInterface, PluginRolesInterface, PluginMcpInterface, PluginJobsInterface, PluginEventsInterface, PluginOuTypesInterface, PluginDocumentsInterface, PluginTablesInterface
 {
     /**
      * @inheritDoc
@@ -69,6 +70,15 @@ final class HelloWorldPlugin implements PluginInterface, PluginRequirementsInter
     public function getName(): string
     {
         return 'HelloWorld';
+    }
+
+    /**
+     * What Whity may empty when a workspace is deleted. A plugin that doesn't
+     * say makes the deletion wait.
+     */
+    public function getOwnedTables(): array
+    {
+        return ['hello_greetings' => self::SCOPE_TENANT];
     }
 
     /**
@@ -358,7 +368,10 @@ final class HelloWorldPlugin implements PluginInterface, PluginRequirementsInter
     public function getRoles(): array
     {
         return [
-            'hello_viewer' => ['description' => 'Can view Hello World content'],
+            'hello_viewer' => [
+                'description' => 'Can view Hello World content',
+                'label' => ['en' => 'Hello viewer', 'ar' => 'قارئ مرحبا بالعالم'],
+            ],
         ];
     }
 

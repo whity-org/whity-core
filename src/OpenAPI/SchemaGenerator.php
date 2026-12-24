@@ -156,7 +156,7 @@ class SchemaGenerator
     public function generateAndValidate(): array
     {
         $builder = new SchemaBuilder($this->title, $this->version, self::DOCUMENT_DESCRIPTION);
-        $builder->addBearerAuth();
+        $builder->addBearerAuth()->addCookieAuth();
         $this->conflicts = [];
 
         // Every operation references the uniform error envelope (the standard
@@ -486,6 +486,14 @@ class SchemaGenerator
             $operation['security'] = [
                 ['bearerAuth' => []],
             ];
+        } elseif (in_array($schema['session'] ?? null, ['required', 'optional'], true)) {
+            // A person's own route (WHIT-1834): no permission guards it, and its
+            // handler takes the session either way. `{}` says it answers signed
+            // out too.
+            $operation['security'] = [['bearerAuth' => []], ['cookieAuth' => []]];
+            if ($schema['session'] === 'optional') {
+                $operation['security'][] = new \stdClass();
+            }
         }
 
         // Inject the standard error envelopes, MERGE-NOT-CLOBBER: an
@@ -493,7 +501,7 @@ class SchemaGenerator
         // emitted iff the operation carries security; 403 iff a role/permission
         // gate exists; 400 iff a request body is declared.
         $standard = $this->standardErrorResponses(
-            isset($operation['security']),
+            isset($operation['security']) && ($schema['session'] ?? null) !== 'optional',
             $requiredRole !== null,
             isset($operation['requestBody'])
         );

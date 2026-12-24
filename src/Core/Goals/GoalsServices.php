@@ -37,6 +37,12 @@ final class GoalsServices
         return new Kpis(new InventoryDb($pdo), $metrics, static fn (int $tenantId): array => $settings->effective($tenantId), self::clock(), $audit);
     }
 
+    /** WHIT-1512: the goals, the same way for a request and the worker. */
+    public static function goals(PDO $pdo, SettingsService $settings, ?AuditLogger $audit = null): Goals
+    {
+        return new Goals(new InventoryDb($pdo), static fn (int $tenantId): array => $settings->effective($tenantId), self::clock(), $audit);
+    }
+
     public static function counter(PDO $pdo, Kpis $kpis, MetricRegistry $metrics, ?LoggerInterface $logger = null): KpiCounter
     {
         return new KpiCounter(new InventoryDb($pdo), $kpis, $metrics, self::clock(), $logger);

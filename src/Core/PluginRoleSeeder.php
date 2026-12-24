@@ -8,6 +8,7 @@ use PDO;
 use PDOException;
 use Psr\Log\LoggerInterface;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Sdk\PluginInterface;
 use Whity\Sdk\PluginRolesInterface;
@@ -181,9 +182,11 @@ final class PluginRoleSeeder
                 ? $descriptor['parent']
                 : null;
 
-            $id = $this->seedRole($roleName, $description, $parentName, $tenantId, $pluginName);
+            $private = ($descriptor['private'] ?? false) === true;
+            $id = $this->seedRole($roleName, $description, $parentName, $tenantId, $pluginName, $private);
             if ($id !== null) {
                 $roleIds[$roleName] = $id;
+                $this->markPrivate($id, $private, $pluginName, $tenantId);
             }
         }
 
@@ -403,6 +406,7 @@ final class PluginRoleSeeder
      * @param string|null $parentName  Optional parent role name to resolve.
      * @param int         $tenantId    Tenant to scope the role to.
      * @param string      $pluginName  Recorded as the role's creator when it is inserted.
+     * @param bool        $private     Whether the plugin declares it private.
      * @return int|null The role id, or null when the operation failed.
      */
     private function seedRole(
@@ -410,7 +414,8 @@ final class PluginRoleSeeder
         string $description,
         ?string $parentName,
         int $tenantId,
-        string $pluginName
+        string $pluginName,
+        bool $private
     ): ?int {
         try {
             // Resolve parent role id (if declared).
@@ -419,6 +424,15 @@ final class PluginRoleSeeder
                 $parentId = $this->findRoleId($parentName, $tenantId)
                     ?? $this->findRoleId($parentName, self::SYSTEM_TENANT_ID);
                 // If parent still not found, proceed without it (safe fallback).
+                // WHIT-1778: nor does a private role build on one that opens visit records.
+                if ($private && $parentId !== null && (new StaffOnlyPermissions($this->pdo))->has($parentId)) {
+                    $this->log(
+                        'warning',
+                        sprintf('PluginRoleSeeder: private role "%s" of plugin "%s" can\'t build on "%s", which opens visit records; made without it', $name, $pluginName, $parentName),
+                        ['plugin' => $pluginName, 'role' => $name, 'tenant_id' => $tenantId]
+                    );
+                    $parentId = null;
+                }
             }
 
             // Normalise tenant_id: NULL in the DB means system/global; 0 in PHP
@@ -540,6 +554,53 @@ final class PluginRoleSeeder
         }
 
         return $own;
+    }
+
+    /**
+     * Keep the role's private mark as the plugin declares it (SDK 1.241, WHIT-1735).
+     *
+     * On every start, so a role made before the plugin declared it gets the
+     * mark, and one the plugin no longer declares private loses it. An
+     * administrator's own mark stays, unless the plugin says private too. Only on a role
+     * the plugin may grant to. {@see \Whity\Core\Privacy\PrivatePeople}
+     */
+    private function markPrivate(int $roleId, bool $private, string $pluginName, int $tenantId): void
+    {
+        try {
+            $current = $this->pdo->prepare('SELECT private_set_by FROM roles WHERE id = :id AND (tenant_id = :tenant_id OR (tenant_id IS NULL AND 0 = :no_tenant))');
+            $current->bindValue(':id', $roleId, PDO::PARAM_INT);
+            $current->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+            $current->bindValue(':no_tenant', $tenantId, PDO::PARAM_INT);
+            $current->execute();
+            $setBy = $current->fetchColumn();
+            if ($private ? $setBy === 'plugin' : $setBy !== 'plugin') {
+                return;
+            }
+            if (!$this->mayGrantTo($roleId, $pluginName, $tenantId)) {
+                return;
+            }
+            // WHIT-1778: a role that opens visit records is not a private one.
+            if ($private && !is_string($setBy) && (new StaffOnlyPermissions($this->pdo))->has($roleId)) {
+                $this->log(
+                    'warning',
+                    sprintf('PluginRoleSeeder: role %d of plugin "%s" opens visit records, so it is not made private', $roleId, $pluginName),
+                    ['plugin' => $pluginName, 'role_id' => $roleId, 'tenant_id' => $tenantId]
+                );
+                return;
+            }
+            $stmt = $this->pdo->prepare('UPDATE roles SET private_set_by = :by WHERE id = :id AND (tenant_id = :tenant_id OR (tenant_id IS NULL AND 0 = :no_tenant))');
+            $stmt->bindValue(':by', $private ? 'plugin' : null, $private ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':id', $roleId, PDO::PARAM_INT);
+            $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+            $stmt->bindValue(':no_tenant', $tenantId, PDO::PARAM_INT);
+            $stmt->execute();
+        } catch (PDOException $e) {
+            $this->log(
+                'error',
+                sprintf('PluginRoleSeeder: could not set the private mark of role %d for plugin "%s": %s', $roleId, $pluginName, $e->getMessage()),
+                ['role_id' => $roleId, 'plugin' => $pluginName, 'tenant_id' => $tenantId]
+            );
+        }
     }
 
     /**

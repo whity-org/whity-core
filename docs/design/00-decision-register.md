@@ -418,7 +418,7 @@ The page people land on after signing in, replacing the `/dashboard` placeholder
 | # | Decision | Locked value |
 | --- | --- | --- |
 | H.1 | One home | Everyone lands on `/dashboard`, the sidebar's Dashboard. It is built per person: it shows only the cards for what that person can see and do. System-tenant operators also get the platform cards of the admin dashboard. |
-| H.2 | What leads | **Waiting for you**: one list merging Inbox documents and agent Approvals, oldest first, with the decision buttons inline. |
+| H.2 | What leads | **Waiting for you**: one list merging Inbox documents and agent Approvals, **urgent first, then newest, as in the Inbox** (M.43; it was oldest first), with the decision buttons inline. A row is approved in place only when the whole change is shown there, stays inside the workspace and can be undone; anything else opens. |
 | H.3 | Server statistics | `/admin/stats` becomes **System**, under Platform, for system-tenant operators only. Its numbers also feed the operators' cards on the home. |
 | H.4 | Cards | Installed apps can each add one card to the home. People can hide cards but not rearrange them (v1). **Owner, 19 Nov 2026 (SDK decision D5, "Fold into widgets"):** the home card folds into the dashboard's widgets (H.5). A new app adds a `stat` widget instead; an existing app's card is shown as a widget, and `PluginHomeCardInterface` is deprecated and goes in SDK 2.0. |
 | H.5 | Apps on the dashboard (SDK 1.115) | **Owner, 17 Nov 2026:** apps add setup points to Finish setting up (each opens the app's setup step or screen, done by the app's own check) and widgets of four kinds, stat, list, chart and actions, built from blocks, several per app. People hide, show, move and resize the cards and widgets from their apps, for themselves in each workspace; this replaces H.4's "not rearrange". A widget that fails shows one calm line and never stops the page. |
@@ -582,7 +582,7 @@ The phone app, designed mobile first and for one-handed use. Decided one part at
 | M.40 | Management on the phone | On-the-go essentials: approve, let people in, invite, pause or remove people, pause agents, see activity and billing, sign documents, fill forms, count stock. Deep setup (roles, route templates, form builder, branding, plugins) opens on the web, with a one-time link emailed and approved on the phone. |
 | M.41 | More tab | The person's card on top (picture, name, role, workspace), the workspace switcher, then grouped 56px rows: My work, Manage (admins only), You (preferences, sign-in and security), Help and about. |
 | M.42 | Sign-in and security | A status checklist on top ("Well protected, 3 of 4": strong password, this phone as a passkey, recovery codes, authenticator app) with the missing step as a button; then ways to sign in, devices, recent sign-ins, app lock, recovery. |
-| M.43 | Inbox tab | Three tabs at the top (Waiting for me, Mentions, Updates); search and filters at the bottom (M.7); swipes as the person set them (M.6). |
+| M.43 | Inbox tab | **Owner decision (WHIT-1816), web and phone:** one list of everything waiting, whatever part it came from, **urgent first, then newest**. Four tabs (To do, Mentions, Updates, Done) and one filter, All types, beside them; never a second row of tabs. The app's one search field searches it, at the bottom on a phone (M.7). Each row says what to do in one word: Decide, Reply, Read, Fix or Open. Swipes as the person set them (M.6). |
 | M.44 | Push notifications | Notifications only open the app: no Approve or Decline on a notification. Opening asks for Face ID and lands on that decision. |
 | M.45 | Arabic | Fully mirrored: tab order, back arrows, lists, sheets and swipe directions. Numbers, amounts and codes stay Western digits, left to right. |
 | M.46 | Which hand | A preference, right hand by default, that moves the main button in two-button bars and steppers to the thumb's side and flips the swipe-to-approve direction. |
@@ -598,7 +598,7 @@ Values set while drawing the picture step (open to change):
 - Components: `Avatar pattern=… hue=…`, `W.avatarPattern(seed, hue)` and `W.brandHue(hex)`; two icons added (shuffle, rotate), 123 in all.
 
 Values set while drawing the full app pages (open to change):
-- Inbox: Waiting for me is oldest first; Updates group by day and show Undo with the time left; filters are what, from, how long waiting, and order.
+- Inbox: Updates group by day and show Undo with the time left. The order and the filter are the owner's decision (M.43).
 - More shows the Manage group only to people with admin rights. Help and about includes a help assistant (an agent), replay the tour, the story, reporting a problem with a screenshot and log.
 - Preferences: Display, Using Whity, Feel (haptics, sounds, reduce motion), Data (Wi-Fi only downloads). Swipe left and right are each chosen from a list; swipe right to approve is off by default. Sign-in approvals can't be turned off; quiet hours default 22:00 to 07:00; the lock screen hides amounts by default.
 - Security: app lock asks again after 5 minutes by default; three failed Face IDs fall back to the 6-digit PIN; tier-3 decisions always ask for Face ID. Authenticator setup on the same phone uses a direct link or a copyable key instead of a QR. Showing recovery codes asks for Face ID; ten codes.
@@ -791,14 +791,15 @@ Answers WHIT-1006. Applies to the web app under 640px wide, in the browser and i
 | PW.1 | Navigation | **Owner decision:** the bottom tab bar on phones, in the browser as well as installed: Home, Inbox, the centre Create button, Chat, More (M.2, CH.3). Counts on Inbox and Chat. 640–767px keeps the top bar and drawer (`AppShellMobile`); 768–1023px the rail |
 | PW.2 | More and Create | More lists everything the sidebar has, in the same groups and order, the account first, Settings and Help last. Create opens the phone app's sheet (M.11) |
 | PW.3 | Keyboard | While the keyboard is open the tab bar hides and the screen's main button rides on the keyboard. In the browser our bar sits above the browser's own bar, padded for the safe area |
-| PW.4 | Lists | Every data table becomes stacked rows: the title with status and a row menu, then up to three label and value lines. Search with Filter and the main button sit at the bottom (M.4, M.7); Sort is a button by the title with the current order written under it; sort and filters open as sheets. **Select** shows boxes; the bulk bar takes the tab bar's place (main action, Export, More); Clear all / Choose all in the header, and a line offers every match when the screen is all chosen. Active filters are chips with ✕; nothing found offers Clear filters |
-| PW.5 | Document library | A Folder button above the list says where you are and opens the folders as a sheet (unit filter, then the tree). Collections are chips under it, Starred first. List or grid by the title; sort beside the folder button; search at the bottom, results split into "In the title" and "In the text" |
+| PW.4 | Lists | Every data table becomes stacked rows: the title with status and a row menu, then who it is with and its amount together on one line without labels, then up to three label and value lines. A line that says nothing (empty, or nothing or everything done) is left out (WHIT-1815). Search with Filter and the main button sit at the bottom (M.4, M.7); Sort is a button by the title with the current order written under it; sort and filters open as sheets. **Select** shows boxes; the bulk bar takes the tab bar's place (main action, Export, More); Clear all / Choose all in the header, and a line offers every match when the screen is all chosen. Active filters are chips with ✕; nothing found offers Clear filters |
+| PW.5 | Document library | A Folder button above the list says where you are and opens the folders as a sheet (unit filter, then the tree). Collections are in that sheet, Starred first (WHIT-1815: no strip of chips to swipe). List or grid by the title; sort beside the folder button; search at the bottom, results split into "In the title" and "In the text" |
 | PW.6 | Editor | A full-screen task with no tab bar. Two short lines on top: Back, the title and Publish; then the mode button and the save state. The mode opens a sheet (Editing, Suggesting, Viewing); Suggesting tints amber. The toolbar docks at the bottom and rides on the keyboard: text style, bold, italic, list, insert, comment, More, hide keyboard. More tools is a sheet (Preview, Page view, PDF, Find, Version history, then insert tiles). Publish opens the check as a sheet and waits for required items. Viewing shows Comment, PDF and Share at the bottom |
 | PW.7 | Calendar | Day is the phone agenda; Week is a list of day cards; Month is a grid of counts with the chosen day's bookings under it. The range on its own line between ‹ and ›, Today by the title, who and where as chips, three bookings then "n more" when busy, the weekend shaded. Services, Rooms and branches, Hours and time off and Settings switch from the title, as a sheet |
 | PW.8 | Settings | The settings menu is its own page: the five groups as titled lists. Coming back marks the page you came from **Last opened**. Pages have a back link, the path in small text, then the title. Groups a role can't open are hidden, with a line saying so. The save bar docks above the tab bar with Discard; search settings at the bottom |
 | PW.9 | Builders | **Read-only on a phone** for the route template editor and the role permissions grid: routes as numbered steps in sentences, permissions as one list per area with Allowed / Not allowed in words. A note says why; **Open on a computer** emails or copies the link. Flows stay editable as sentences (`TmFlowsMobile`) |
 | PW.10 | Sidebar on short screens | The workspace switcher at the top, and Settings and the account row at the bottom, stay put; only the links between them scroll, with a fade at either end and a line under the workspace once scrolled. The current page is scrolled into view. The account row opens its menu upward (WHIT-827): Account settings, Language, Light or Dark, Help, Sign out. Below 480px tall, groups fold to the current one (2.5) |
 | PW.11 | Installing it, and notifications | More offers “Install … on this phone” once, in the browser only (Android: the browser’s prompt; iPhone: three steps). Icon, name (12 characters) and splash come from the workspace’s branding; Whity’s console uses the Whity mark; “Built on Whity” on the splash only where the plan shows it (section 11). Notifications are asked for once from a card that says what they’re for and that there’s never marketing; the system prompt follows the tap, never on page load. They come in the workspace’s name and open the item. Card `PwInstall` |
+| PW.12 | Search | **Owner, 23 Dec 2026:** at the bottom of a phone, near the thumb; one field on every page, never two; it searches this page first and shows a switch to everywhere; “/” commands always work; each screen keeps its own text, and text goes along to a screen that has none. On a computer the field is in the top bar. A phone's top bar holds the logo and the workspace switcher. [54](54-phone-search.md) |
 
 New icons for these: `folder`, `folder-open`, `grid`, `star`, `keyboard`, `checkbox`, `square` (Tabler, in `handoff/icons/`).
 
@@ -1109,8 +1110,15 @@ Asked for 22 November 2026: a place where people manage their own workspaces (ha
 | MW.3 | Owners | Rename, change the handle, co-owners, hand over (also to an email), step down, download everything, delete; through `/api/me/workspaces`, the same services as Settings › Owners |
 | MW.4 | Leaving | Anyone but the last owner leaves; what they hold is listed first and handed back to the admins; what they made stays under their name; confirmed by a plain dialog |
 | MW.5 | Export | Download everything: a ZIP of JSON, CSV, files and issued PDFs with a bilingual README, for owners, link valid 7 days, plugins add parts; no secrets |
-| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups age out within 30 days; Whity's invoices and the audit log stay |
+| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; on app.whity.dev, backups can hold its data for up to 36 days after that, and on a self-hosted server the operator's own backup rules apply; Whity's invoices and the audit log stay |
 | MW.7 | Switcher | Manage workspaces as the last item; @handle under each name; Closing shown and only owners may enter |
+| MW.8 | Join (asked for by the owner, 22 December 2026) | Invitations waiting for you are on top of the list, beside ownership offers, with Accept and Decline. Only for addresses your account has confirmed; accepting follows the same rules as the emailed link; the workspace sees Declined and can invite again |
+| MW.9 | Invite (asked for by the owner, 22 December 2026) | Invite people from a workspace's page, for whoever may invite there (`users:write`), through the same invitations, limits and roles as Users › Invite people, without switching in |
+| MW.10 | Private messages in an export | Direct messages and reviewers' private notes are left out of Download everything, and the export says how many |
+| MW.11 | Telling customers | Customers with bookings are told when the 14 days end; bookings inside the 14 days are listed for the owner at the start |
+| MW.12 | The workspace's own bucket | Whity leaves the files in a bucket the workspace connected itself, and says so |
+| MW.13 | Where owners may delete | On by default only where people can create workspaces; the operator can switch it on elsewhere |
+| MW.14 | A deleted workspace's audit log | Kept; how long is set with the open retention question (CO-6) |
 
 ## Appointments you can rely on (decided 25 November 2026)
 
@@ -1137,7 +1145,7 @@ Asked for 25 November 2026: failed-to-attend (FTA) rates and an appointment syst
 | AP.18 | Resources | Rooms become "Rooms and equipment" (`calendar_resources`: kind room, chair, equipment or other; group; branch). Several of a thing are several rows in a group. A service needs specific resources or any one from a group, possibly several; the first free one is taken, and the desk can change it. The customer never picks a chair (Q9) |
 | AP.19 | The person and the service | Each person providing a service can have their own length, buffer after and price. The booking keeps the values it used. The public page shows the person's values, or a range for "anyone" |
 | AP.20 | Intake forms | A service names forms to fill on booking or before the visit, for new customers or every visit, required or not. The submission links the booking and contact. The desk sees done, not done or not needed, with Send again and Fill in at the desk (kiosk). A missing form never blocks check-in |
-| AP.21 | The visit record | Notes, forms and files for each booking, behind `calendar:visit_notes`, which only an admin grants. The treating staff member always sees their own. Finish visit signs it, and after that only dated corrections are added. Never shown to customers. Not a medical records system: "stored in the EU", no compliance claims (Q10) |
+| AP.21 | The visit record | Notes, forms and files for each booking, behind `calendar:visit_notes`, which only an admin grants, on the role's page: they need not hold it, they confirm it's them first, and it is always in the audit log (WHIT-1778). The treating staff member always sees their own. Finish visit signs it, and after that only dated corrections are added. Never shown to customers. Not a medical records system: "stored in the EU", no compliance claims (Q10) |
 | AP.22 | Treatment plans | A plan is a customer, a staff member and steps (service, gap in days as a range). Made from a per-service template or by hand. Book the next visit at the end of each visit, or Book all up front. Progress "3 of 6"; a missed step is a no-show like any booking (Q11) |
 | AP.23 | Waitlist | Customers or staff add a wish (service, person or anyone, dates, times of day). A freed time is offered to everyone matching at once, by email and WhatsApp or SMS when connected; the first to take it books it under the locks, and the others are told kindly. Staff can offer by hand. A rule, never a decision (Q12) |
 | AP.24 | The widget | A script tag opens the booking page in an overlay. Only `/book/*/embed` can be framed, by the sites the workspace lists in Settings › Calendar › Your website (none by default). The link and QR poster stay |
@@ -1379,7 +1387,7 @@ The owner asked for "a tenant wide calendar, OU wide calendar events, and more c
 | SH.1 | Core or paid | Core and free on every plan and self-hosted. Built in order: workspace and unit calendars, categories and closures first; periods, working-day maths and public holidays next; the rest after |
 | SH.2 | Which calendars | One shared calendar for the workspace and one for each unit; an event names where it belongs, so there is nothing to create first |
 | SH.3 | Who sees a unit's events | The people in that unit and in every unit below it, the people whose reach includes it (OuReachResolver), and those who manage every shared calendar. Nobody else |
-| SH.4 | Who posts | `calendar:shared_manage` (the roles that run the workspace) posts anywhere and edits categories; `calendar:unit_post` (no role until an admin grants it) posts to the units in the person's reach |
+| SH.4 | Who posts | `calendar:shared_manage` (the roles that run the workspace) posts anywhere and edits categories; `calendar:unit_post` (the same roles, who grant it to others) posts to the units in the person's reach |
 | SH.5 | An event | Title and notes in English and Arabic; a category; a first and last day; all day by default, or times; the unit's branch zone, else the workspace's; at most 366 days |
 | SH.6 | Not busy | Shared events are nobody's busy time and never block a booking, except closures |
 | SH.7 | Categories | Per workspace, up to 30, each with names, a colour from the 2.7 series and whether it closes. Seven to start: Holiday or closure (closes), Term or period, Exam, Deadline, Meeting, Ceremony, Registration window. Archived, never deleted while used |
@@ -1401,5 +1409,91 @@ An installation that runs Whity under another product's name (BM.6, BM.10) must 
 | PI.2 | What stays Whity | Strings about Whity itself keep the name: "Built on Whity" and its removal (BM.5), Whity ID, Whity Pay and the other Whity services, Whity's own review and signature of plugins, the Whity theme and Whity Blue, and the store and support pages. Server-written sentences (audit, emails, PDFs) follow in their own stage |
 | PI.3 | Setting it | Only the people who run the installation set the name, as the instance's `site_name`. Workspaces, plugins and themes never change it |
 
+## Chats with private people (decided 22 December 2026)
+
+People whose role is private (WHIT-1735), such as the learners of a school, stay out of team chat and can still write to the staff who look after them. Specified in section 51 (`51-chats-with-private-people.md`, WHIT-1737). The owner answered with **"Accept all"** on 22 December 2026.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| PV.1 | Two kinds of chat | Team chat is for the people who work here. A private chat has its own way in and looks different to staff. A chat never changes from one to the other |
+| PV.2 | Where they live | A kind of conversation of their own (`private`, with `private_chats`), never as team chat members and never as customer conversations. *Technical change of 22 December 2026, not an owner answer: it was "on the guests of WHIT-1594". Team chat and the shared inbox read only their own kinds, so a query that doesn't know about private chats finds nothing* |
+| PV.3 | Who may chat | A private person and a member of staff who are on an open list together. A plugin supplies the lists. Never two private people one to one |
+| PV.4 | Who writes in a group | Only its managers, to begin with. They can let everyone write, for each group; the workspace can fix it |
+| PV.5 | Names | Private people get no list of names. Where everyone writes, those who write show their name (Q1) |
+| PV.6 | Private messages to staff | On from the first day; each member of staff can turn them off for themselves and nobody can force them on (Q2) |
+| PV.7 | What administrators see | That chats exist, and what someone reports. Reading with a reason is for owners, off until switched on, recorded, told to the chat's staff, and waits for a lawyer's check (Q3) |
+| PV.8 | Keeping | Read-only 14 days after the list ends, readable for 12 months, then deleted. The workspace can change both. Differs from WC.6 (Q4) |
+| PV.9 | AI apps | Never read these chats and are never added to them. Later they may leave a draft, which the person sends |
+| PV.10 | When it shows | Nothing shows in a workspace where no plugin supplies a list. No private person is let in before files, reports and removal are built |
+
+## Skins (decided 22 December 2026)
+
+The owner's direction: "accelerate this general use case of plugin devs using whity for everything and applying a skin for their brand", and "the skin system must be smart and versatile to not limit branding". Specified in section 50 (`50-skins.md`, WHIT-1722). The owner answered section 50 §14 on 22 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| SK.1 | Direction | Skins replace "tokens-only themes" as the direction. A theme stays as it is and lives inside a skin; TH.1–TH.25 stay in force for it. A skin is data: no CSS and no scripts (Q1) |
+| SK.2 | Own fonts | Allowed, self-hosted woff2 only, with a declared licence. The publisher is responsible for it (Q2) |
+| SK.3 | Own components | A product's build may fill places core names. From a build only, never from the store at run time (Q3) |
+| SK.4 | Shell and menu | The installation's skin decides them. A workspace may change name, logo, colour and words, and may choose another skin for its look, but not the shell or the menu (Q4) |
+| SK.5 | Core or paid | Core and free. Removing "Built on Whity" stays with the plan (BM.5) (Q5) |
+| SK.6 | Weights | A skin's own heading font may use its own weights, in headings only. Whity's own faces keep 400, 500 and 600 (3.6) (Q6) |
+| SK.7 | Order of work | Skins in the web app and the published SDK first, together: the foundation, then every page before sign-in and the error pages in the same release, and the developer tools (Q7) |
+
+Every page before sign-in, every error page, the offline page and the operator's first steps (`/onboarding`) follow the skin (WHIT-1739, WHIT-1754).
+
+## Splash screens after sign-in (PROPOSED 23 December 2026; the kinds DECIDED the same day)
+
+Asked for by the owner on 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later". Specified in section 52 (`52-splash-screens.md`, WHIT-1797). **SP.9 is the owner's decision; the other rows are proposals**, which the owner can still change.
+
+| # | Decision | Proposed |
+| --- | --- | --- |
+| SP.1 | What it is | One large card over the home page after signing in: a picture, a heading, a short text, one filled main button, Show me later (outline) and Dismiss (plain) |
+| SP.2 | Shape | 920px wide on a computer, picture on one side; the whole screen on a phone, buttons at the bottom. Heading 24px, text 18px, buttons 44px, 48px on a phone. A picture that is late or broken is left out, never an empty box |
+| SP.3 | Answers | Dismiss: never again, on any device. The main button counts as Dismiss. Show me later and Escape: at the next sign-in |
+| SP.4 | Next sign-in | A new sign-in only: not a reload, a new tab or a session that renews itself |
+| SP.5 | The moment after sign-in | One queue. One short question (easy mode, EZ.12), then at most one of a set-up or a plugin's question, a splash, a tour. On the home page only, never for somebody who followed a link |
+| SP.6 | Never in the way | Nothing opens when the call fails, takes over 3 seconds, or the person has started to click or type |
+| SP.7 | Who makes them | People with "Make splash screens", for their workspace; the operator, for all workspaces |
+| SP.8 | Who sees them | Staff: all, or chosen roles; for the operator's, all or the people who run each workspace. Never private people or customers |
+| SP.9 | The operator's kinds | Required notice, what's new, tips and training, offers and marketing. A required notice always shows, first, on every plan, with a reason in the audit log. A workspace on a paid plan turns each of the others off or on; on a free plan all show. **The owner, 23 Dec 2026:** "make it tiered… so they can keep what they want if paid". Names and details: coordinating agent |
+| SP.10 | Fields only | No HTML or scripts. English and Arabic; one language is enough to publish, with a warning (coordinating agent, 23 Dec 2026). Text for the picture is required |
+| SP.11 | Links | A page in Whity, or https. The splash says where an outside link leads, and opens it in a new tab |
+| SP.12 | States | Draft, published, ended, with a first and last day. A change doesn't bring it back to people who dismissed it; a copy does |
+| SP.13 | Numbers | People shown to, opened, dismissed, later. Totals only, never names |
+| SP.14 | Plugins | A plugin brings a ready-made splash; an admin publishes it (coordinating agent, 23 Dec 2026). A plugin can take a place in the queue |
+| SP.15 | Easy mode | Its sizes, one button and "Not now". The second "Not now" counts as Dismiss (coordinating agent, 23 Dec 2026) |
+| SP.16 | Look and motion | The workspace's skin and theme, light and dark. Fades in and moves 8px in 250 ms; still with reduce motion |
+
+## Easy mode (owner, 23 December 2026)
+
+Asked for by the owner on 23 December 2026: easy mode "in whity native also", with "a toggle for dark mode/light mode", and to "ask people clearly about easy mode". Specified in section 53 (`53-easy-mode.md`, WHIT-1799). The owner saw the pictures and the clickable cards the same day and answered "Yes, build it".
+
+**Decided** is what he saw and approved. **Working choice** was not put to him on its own: it is built this way and he can change it. **Open** waits for him.
+
+| # | Decision | Choice | Status |
+| --- | --- | --- | --- |
+| EZ.1 | What it is | A mode of the same app, for a person: the same addresses, permissions and data. Leaving it is one visible button away on every page. Full stays the default | Decided |
+| EZ.2 | Where it is kept | With the account, for all the person's workspaces and devices. Easy, Full, or not answered yet | Working choice |
+| EZ.3 | The frame | Replaces the sidebar, search bar and phone tab bar: the workspace's logo and name, Home, All of Whity, Light/Dark, Leave easy mode. On a phone Home, All of Whity and Leave are at the bottom | Decided |
+| EZ.4 | Light and dark | Two labelled buttons side by side, the current one filled, always on screen. The same setting as in My settings | Decided |
+| EZ.5 | Sizes | Easy screens: 20px text, nothing under 18px, buttons 60px, choices 88px. Ordinary pages in the frame: 18px text, 16px small print, 48px controls. Applies in easy mode only; A.1 stays for the rest | Decided |
+| EZ.6 | Home | One thing that is next, with the one filled button, then up to four big actions | Decided |
+| EZ.7 | Which actions | Only what the person may do; what they did in the last 90 days first, read from the records. What people press is not recorded | Working choice |
+| EZ.8 | The first jobs | Answer what waits, reply to a message, today's bookings, find a person, make an invoice, fill a form; in this order. Approved with the cards, without a remark on each | Decided |
+| EZ.9 | Undo or ask | What can be undone happens at once, with Undo on the next page. What can't be undone gets a page that says what will happen and who is told | Decided |
+| EZ.10 | Other pages | Open at their own address in the easy frame, larger, with a line that says so | Decided |
+| EZ.11 | The question | After sign-in: Easy or Full, each with a picture and a line. "Don't ask me again" starts empty; asked at every sign-in until it is ticked, never on a reload. Nothing is chosen for somebody who hasn't answered before | Decided |
+| EZ.12 | Its place | First in the one queue after sign-in (WHIT-1798), on Home. At most one splash or tour may follow it at the same sign-in | Working choice |
+| EZ.13 | Workspace settings | What people start with (Full, Easy, or Easy for some roles) and whether they are asked. Full and not asked are built in; an installation or a workspace changes them, never an update. A person's own answer always wins | Open: who is asked. Built as off everywhere until a workspace turns it on |
+| EZ.14 | Apps | An app adds actions, what is next and its own easy screens through the SDK (1.252), inside core's frame. It may name roles that start in easy mode. An app that brings its own easy mode says so, and core then asks nothing and hides its own | Working choice |
+| EZ.15 | Changing workspace | With more than one workspace, the name at the top is a button that opens a large list, using core's switcher | Decided |
+| EZ.16 | Sizes in a group | Cards in one group have the same width and height and line up, on a phone and a computer, in Arabic and English. The tallest sets the height; text is never cut | Decided |
+| EZ.17 | A request's facts | The total first with its currency, then up to three main fields, only what the document prints. It says so when there is no amount | Decided |
+| EZ.18 | Numbers | Home and the lists count by one rule and in the same words | Decided |
+| EZ.19 | The product's logo | Always in the bar, beside the workspace's name when there is more than one; the square mark is enough on a phone. White-labeling and skins change it as in the full app | Decided |
+| EZ.20 | Apps' places on Home | Core's actions first; where core has enough to fill the four, two are for apps, in load order | Proposed |
+
 ## Carried forward, to be re-confirmed in their own stage
+
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

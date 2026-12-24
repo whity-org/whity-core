@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Api\Exception\SystemTenantProtectedException;
 use Whity\Core\Plan\DefaultPlanAssigner;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\ProfileProvisioner;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\PasswordPolicy;
+use Whity\Core\Security\GatedApproval;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTexts;
@@ -18,13 +19,18 @@ use Whity\Http\InputLimits;
 use Whity\Http\JsonBody;
 use Whity\Http\ListQuery;
 use Whity\Http\ListSpec;
+use Whity\Core\Tenant\Deletion\DeletionProgress;
+use Whity\Core\Tenant\Deletion\DeletionRefused;
+use Whity\Core\Tenant\Deletion\DeletionWait;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\TenantProvisioner;
 use Whity\Core\Tenant\HandleException;
 use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
+use Whity\Core\Tenant\WorkspaceLifecycle;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Core\Tenant\WorkspaceOwners;
-use Whity\Sdk\Hooks\HookVetoException;
 use PDO;
 
 /**
@@ -53,11 +59,19 @@ class TenantsApiHandler
 
     private Handles $handles;
 
-    public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null)
+    private ?WorkspaceDeletion $deletion = null;
+
+    public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null, private readonly ?GatedApproval $deletionGate = null)
     {
         $this->db = $db;
         $this->hookManager = $hookManager;
         $this->handles = $handles ?? new Handles($db, null, null, $hookManager);
+    }
+
+    /** Set once the payment portal exists, far below this handler in public/index.php. */
+    public function useDeletion(WorkspaceDeletion $deletion): void
+    {
+        $this->deletion = $deletion;
     }
 
     /**
@@ -198,9 +212,10 @@ class TenantsApiHandler
             $search = $q->andSearch($this->db);
 
             if ($isSystemUser) {
-                // System user: all tenants except the system tenant itself.
+                // System user: all tenants except the system tenant itself, and
+                // the rows that only hold the number of a deleted one.
                 // System-tenant (isSystemUser) lists all tenants; scoped else-branch binds t.id = :tenant_id
-                $countStmt = $this->db->prepare('SELECT COUNT(*) AS cnt FROM tenants t WHERE t.id != 0' . $search);
+                $countStmt = $this->db->prepare("SELECT COUNT(*) AS cnt FROM tenants t WHERE t.id != 0 AND t.lifecycle <> 'deleted'" . $search);
                 // The COUNT carries the same search predicate as the SELECT —
                 // an unfiltered total would render page controls for pages that
                 // come back empty.
@@ -214,7 +229,7 @@ class TenantsApiHandler
                 // are counted (invited/suspended do not represent active accounts).
                 // System-tenant (isSystemUser) lists all real tenants; memberships LEFT JOIN is unscoped by design — each row is a distinct tenant
                 $stmt = $this->db->prepare('
-                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at,
+                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at,
                            tp.status AS subscription_status, tp.current_period_end,
                            pl.plan_key, pl.name AS plan_name,
                            COUNT(DISTINCT m.profile_id) as userCount
@@ -222,8 +237,8 @@ class TenantsApiHandler
                     LEFT JOIN memberships m ON t.id = m.tenant_id AND m.status = \'active\'
                     LEFT JOIN tenant_plan tp ON tp.tenant_id = t.id
                     LEFT JOIN plans pl ON pl.id = tp.plan_id
-                    WHERE t.id != 0' . $search . '
-                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
+                    WHERE t.id != 0 AND t.lifecycle <> \'deleted\'' . $search . '
+                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
                     ' . $q->orderBy() . '
                     LIMIT :limit OFFSET :offset
                 ');
@@ -244,7 +259,7 @@ class TenantsApiHandler
                 // caller's own tenant so no cross-tenant data leaks.
                 // Caller's own tenant; WHERE t.id = :tenant_id on tenants constrains the memberships LEFT JOIN to one tenant's rows
                 $stmt = $this->db->prepare('
-                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at,
+                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at,
                            tp.status AS subscription_status, tp.current_period_end,
                            pl.plan_key, pl.name AS plan_name,
                            COUNT(DISTINCT m.profile_id) as userCount
@@ -253,7 +268,7 @@ class TenantsApiHandler
                     LEFT JOIN tenant_plan tp ON tp.tenant_id = t.id
                     LEFT JOIN plans pl ON pl.id = tp.plan_id
                     WHERE t.id = :tenant_id' . $search . '
-                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
+                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
                     ' . $q->orderBy() . '
                     LIMIT :limit OFFSET :offset
                 ');
@@ -291,11 +306,47 @@ class TenantsApiHandler
                 $rows
             );
 
-            return Response::json(['data' => $tenants, 'pagination' => $q->meta($total)], 200);
+            return Response::json([
+                'data' => $tenants,
+                'pagination' => $q->meta($total),
+                // Whatever the page and the search: the operator should not have to find them.
+                'waitingDeletions' => $isSystemUser ? $this->waitingDeletions() : [],
+            ], 200);
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] list failed: ' . $e->getMessage());
             return Response::error('Failed to fetch tenant', 500);
         }
+    }
+
+    /**
+     * Why each deletion waits, or will when its 14 days are over (WHIT-1368).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function waitingDeletions(): array
+    {
+        $waiting = DeletionProgress::waiting($this->db);
+        $others = $waiting === [] ? [] : (new LocalizedTexts($this->db))->forTenants(array_column($waiting, 'id'));
+        // What a file is called can say something about a person, so a connected AI app only learns that there are files.
+        $isApp = McpCallerScope::active() !== null;
+
+        return array_map(static function (array $it) use ($others, $isApp): array {
+            $names = LocalizedText::merge($it['name'], $it['name_language'], $others[$it['id']] ?? []);
+
+            return [
+                'id' => $it['id'],
+                'name' => $it['name'],
+                'nameLanguage' => $it['name_language'],
+                'names' => $names === [] ? new \stdClass() : $names,
+                'closesAt' => $it['closes_at'] === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($it['closes_at'] . ' UTC')),
+                'since' => gmdate('Y-m-d\TH:i:s\Z', $it['waits']['since']),
+                'ahead' => $it['waits']['ahead'],
+                'reasons' => array_map(
+                    static fn (array $reason): array => $isApp && $reason['code'] === DeletionWait::FILES ? [...$reason, 'details' => []] : $reason,
+                    $it['waits']['reasons'],
+                ),
+            ];
+        }, $waiting);
     }
 
     /**
@@ -314,7 +365,7 @@ class TenantsApiHandler
      *
      * @param array<string, mixed> $row Raw row from the tenants SELECT.
      * @param array<string, string> $otherNames Its names in other languages.
-     * @return array{id: int, name: string, nameLanguage: string, names: array<string, string>|\stdClass, slug: string|null, userCount: int, createdAt: string|null, plan: array{key: string, name: string}|null, status: array{state: string, daysLeft: int|null}}
+     * @return array{id: int, name: string, nameLanguage: string, names: array<string, string>|\stdClass, slug: string|null, userCount: int, createdAt: string|null, closesAt: string|null, plan: array{key: string, name: string}|null, status: array{state: string, daysLeft: int|null}}
      */
     private function toPublicTenant(array $row, array $otherNames = []): array
     {
@@ -336,6 +387,8 @@ class TenantsApiHandler
             'slug' => isset($row['slug']) ? (string)$row['slug'] : null,
             'userCount' => (int)$userCount,
             'createdAt' => isset($row['created_at']) ? (string)$row['created_at'] : null,
+            // Closing: when everything in it is deleted (WHIT-1368).
+            'closesAt' => isset($row['deletion_purge_at']) ? gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($row['deletion_purge_at'] . ' UTC')) : null,
             'plan' => isset($row['plan_key'])
                 ? ['key' => (string) $row['plan_key'], 'name' => (string) ($row['plan_name'] ?? $row['plan_key'])]
                 : null,
@@ -581,128 +634,153 @@ class TenantsApiHandler
                 return Response::error('Unauthorized: Cannot update other tenants', 403);
             }
 
-            $body = JsonBody::parsed($request);
-
-            // Get target tenant
-            $stmt = $this->db->prepare('SELECT * FROM tenants WHERE id = ?');
-            $stmt->execute([$id]);
-            $tenant = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if (!$tenant) {
-                return Response::error('Tenant not found', 404);
-            }
-
-            // Dispatch filter hook before updating tenant
-            $this->hookManager->dispatch('tenant.updating', [
-                'id' => (int)$id,
-                'changes' => $body,
-            ]);
-
-            $updates = [];
-            $params_array = [];
-
-            // Bound the free-text fields (VARCHAR(255)) before the write; only the
-            // fields actually present in the body are checked (null = skipped).
-            if ($tooLong = InputLimits::firstViolation([
-                'name' => [isset($body['name']) ? (string) $body['name'] : null, InputLimits::NAME_MAX],
-                'slug' => [isset($body['slug']) ? (string) $body['slug'] : null, InputLimits::NAME_MAX],
-            ])) {
-                return $tooLong;
-            }
-
-            // WHIT-1189: a `name` that is present but blank is a mistake, not
-            // "leave it as it is" (LocalizedText::fromBody ignores a blank one).
-            // Settings › General sends the name the person typed; say so
-            // rather than answer 200 and keep the old one.
-            if (array_key_exists('name', $body) && (!is_scalar($body['name']) || trim((string) $body['name']) === '')) {
-                return Response::error('Validation failed', 422, ['name' => 'The workspace name cannot be empty.']);
-            }
-
-            // Names (#821). `name` alone renames the original; `names` replaces
-            // every language at once; `nameLanguage` says which one is the
-            // original. Nothing here unless one of them was sent.
-            $naming = null;
-            if (isset($body['name']) || array_key_exists('names', $body) || array_key_exists('nameLanguage', $body)) {
-                $store = new LocalizedTexts($this->db);
-                $currentLanguage = (string) ($tenant['name_language'] ?? '') !== '' ? (string) $tenant['name_language'] : 'en';
-                $naming = $this->namingFromBody(
-                    $body,
-                    (string) $tenant['name'],
-                    $currentLanguage,
-                    $store->forTenants([$id])[$id] ?? []
-                );
-                if ($naming instanceof Response) {
-                    return $naming;
-                }
-            }
-
-            if ($naming !== null && $naming['name'] !== $tenant['name']) {
-                $checkStmt = $this->db->prepare('SELECT id FROM tenants WHERE name = ? AND id != ?');
-                $checkStmt->execute([$naming['name'], $id]);
-                if ($checkStmt->fetch()) {
-                    return Response::error('Tenant name already exists', 409);
-                }
-                $updates[] = 'name = ?';
-                $params_array[] = $naming['name'];
-            }
-
-            // The @handle (design section 36, HD.4, HD.9): owners and
-            // operators only, checked and recorded by Handles, which keeps the
-            // old one leading here for 90 days. Checked before anything is
-            // written, and changed after the rest of the update.
-            $newHandle = null;
-            $currentHandle = (string) ($tenant['slug'] ?? '');
-            if (isset($body['slug']) && is_string($body['slug'])
-                && HandleRules::normalize($body['slug']) !== $currentHandle) {
-                $operator = $this->isSystemUser();
-                $profileId = $this->callerProfileId($request);
-                if (!$operator && ($profileId === null || !(new WorkspaceOwners($this->db))->isOwner($id, $profileId))) {
-                    return Response::error("Only an owner can change the workspace's handle.", 403, [
-                        'code' => 'handle_owner_only',
-                        'fields_ar' => ['slug' => 'يمكن للمالك فقط تغيير معرّف مساحة العمل.'],
-                    ]);
-                }
-                $newHandle = HandleRules::normalize($body['slug']);
-                $problem = $this->handles->problem($newHandle, $id, $operator);
-                if ($problem !== null) {
-                    return self::handleRefusal($problem);
-                }
-                if (!$operator && $currentHandle !== '' && !HandleRules::isGenerated($currentHandle)) {
-                    $next = $this->handles->nextChangeAllowedAt($id);
-                    if ($next !== null) {
-                        return self::handleRefusal(HandleRules::TOO_SOON, $next);
-                    }
-                }
-            }
-
-            if (!empty($updates)) {
-                $params_array[] = $id;
-                $sql = 'UPDATE tenants SET ' . implode(', ', $updates) . ' WHERE id = ?';
-                $updateStmt = $this->db->prepare($sql);
-                $updateStmt->execute($params_array);
-            }
-            if ($naming !== null) {
-                $this->writeNaming($id, $naming['language'], $naming['others']);
-            }
-            if ($newHandle !== null) {
-                try {
-                    $this->handles->change($id, $newHandle, $this->callerProfileId($request), $this->isSystemUser());
-                } catch (HandleException $e) {
-                    return self::handleRefusal($e->reason, $this->handles->nextChangeAllowedAt($id));
-                }
-            }
-
-            // Dispatch synchronous hook after tenant is updated
-            $this->hookManager->dispatch('tenant.updated', [
-                'id' => (int)$id,
-                'changes' => $body,
-            ]);
-
-            return Response::json(['data' => ['id' => (int)$id, 'message' => 'Tenant updated']], 200);
+            return $this->applyUpdate($id, JsonBody::parsed($request), $this->callerProfileId($request), $this->isSystemUser());
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] update failed: ' . $e->getMessage());
             return Response::error('Failed to update tenant', 500);
         }
+    }
+
+    /**
+     * An owner renames their workspace or changes its handle from My workspaces
+     * (WHIT-1365), whichever workspace they are signed in to. The caller has
+     * already checked that they own `$tenantId`; the rules are PATCH
+     * /api/tenants/{id}'s own, and a System operator gets no more here than any
+     * other owner.
+     *
+     * @param array<string, mixed> $changes name, names, nameLanguage and slug, as in PATCH /api/tenants/{id}
+     */
+    public function updateAsOwner(int $tenantId, int $profileId, array $changes): Response
+    {
+        try {
+            // The audit row belongs to that workspace, not to the active one.
+            return $this->applyUpdate($tenantId, $changes, $profileId, false, ['tenant_id' => $tenantId]);
+        } catch (\Exception $e) {
+            ScrubbedErrorLog::failure('[TenantsApiHandler] owner update failed', $e);
+            return Response::error('Failed to update the workspace', 500);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $announce Added to what `tenant.updating` and `tenant.updated` carry.
+     */
+    private function applyUpdate(int $id, array $body, ?int $profileId, bool $operator, array $announce = []): Response
+    {
+        // Get target tenant
+        $stmt = $this->db->prepare('SELECT * FROM tenants WHERE id = ?');
+        $stmt->execute([$id]);
+        $tenant = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$tenant) {
+            return Response::error('Tenant not found', 404);
+        }
+
+        // Dispatch filter hook before updating tenant
+        $this->hookManager->dispatch('tenant.updating', [
+            'id' => (int)$id,
+            'changes' => $body,
+        ] + $announce);
+
+        $updates = [];
+        $params_array = [];
+
+        // Bound the free-text fields (VARCHAR(255)) before the write; only the
+        // fields actually present in the body are checked (null = skipped).
+        if ($tooLong = InputLimits::firstViolation([
+            'name' => [isset($body['name']) ? (string) $body['name'] : null, InputLimits::NAME_MAX],
+            'slug' => [isset($body['slug']) ? (string) $body['slug'] : null, InputLimits::NAME_MAX],
+        ])) {
+            return $tooLong;
+        }
+
+        // WHIT-1189: a `name` that is present but blank is a mistake, not
+        // "leave it as it is" (LocalizedText::fromBody ignores a blank one).
+        // Settings › General sends the name the person typed; say so
+        // rather than answer 200 and keep the old one.
+        if (array_key_exists('name', $body) && (!is_scalar($body['name']) || trim((string) $body['name']) === '')) {
+            return Response::error('Validation failed', 422, ['name' => 'The workspace name cannot be empty.']);
+        }
+
+        // Names (#821). `name` alone renames the original; `names` replaces
+        // every language at once; `nameLanguage` says which one is the
+        // original. Nothing here unless one of them was sent.
+        $naming = null;
+        if (isset($body['name']) || array_key_exists('names', $body) || array_key_exists('nameLanguage', $body)) {
+            $store = new LocalizedTexts($this->db);
+            $currentLanguage = (string) ($tenant['name_language'] ?? '') !== '' ? (string) $tenant['name_language'] : 'en';
+            $naming = $this->namingFromBody(
+                $body,
+                (string) $tenant['name'],
+                $currentLanguage,
+                $store->forTenants([$id])[$id] ?? []
+            );
+            if ($naming instanceof Response) {
+                return $naming;
+            }
+        }
+
+        if ($naming !== null && $naming['name'] !== $tenant['name']) {
+            $checkStmt = $this->db->prepare('SELECT id FROM tenants WHERE name = ? AND id != ?');
+            $checkStmt->execute([$naming['name'], $id]);
+            if ($checkStmt->fetch()) {
+                return Response::error('Tenant name already exists', 409);
+            }
+            $updates[] = 'name = ?';
+            $params_array[] = $naming['name'];
+        }
+
+        // The @handle (design section 36, HD.4, HD.9): owners and
+        // operators only, checked and recorded by Handles, which keeps the
+        // old one leading here for 90 days. Checked before anything is
+        // written, and changed after the rest of the update.
+        $newHandle = null;
+        $currentHandle = (string) ($tenant['slug'] ?? '');
+        if (isset($body['slug']) && is_string($body['slug'])
+            && HandleRules::normalize($body['slug']) !== $currentHandle) {
+            if (!$operator && ($profileId === null || !(new WorkspaceOwners($this->db))->isOwner($id, $profileId))) {
+                return Response::error("Only an owner can change the workspace's handle.", 403, [
+                    'code' => 'handle_owner_only',
+                    'fields_ar' => ['slug' => 'يمكن للمالك فقط تغيير معرّف مساحة العمل.'],
+                ]);
+            }
+            $newHandle = HandleRules::normalize($body['slug']);
+            $problem = $this->handles->problem($newHandle, $id, $operator);
+            if ($problem !== null) {
+                return self::handleRefusal($problem);
+            }
+            if (!$operator && $currentHandle !== '' && !HandleRules::isGenerated($currentHandle)) {
+                $next = $this->handles->nextChangeAllowedAt($id);
+                if ($next !== null) {
+                    return self::handleRefusal(HandleRules::TOO_SOON, $next);
+                }
+            }
+        }
+
+        if (!empty($updates)) {
+            $params_array[] = $id;
+            $sql = 'UPDATE tenants SET ' . implode(', ', $updates) . ' WHERE id = ?';
+            $updateStmt = $this->db->prepare($sql);
+            $updateStmt->execute($params_array);
+        }
+        if ($naming !== null) {
+            $this->writeNaming($id, $naming['language'], $naming['others']);
+        }
+        if ($newHandle !== null) {
+            try {
+                $this->handles->change($id, $newHandle, $profileId, $operator);
+            } catch (HandleException $e) {
+                return self::handleRefusal($e->reason, $this->handles->nextChangeAllowedAt($id));
+            }
+        }
+
+        // Dispatch synchronous hook after tenant is updated
+        $this->hookManager->dispatch('tenant.updated', [
+            'id' => (int)$id,
+            'changes' => $body,
+        ] + $announce);
+
+        return Response::json(['data' => ['id' => (int)$id, 'message' => 'Tenant updated']], 200);
     }
 
     /**
@@ -753,156 +831,122 @@ class TenantsApiHandler
     }
 
     /**
-     * DELETE /api/tenants/{id} - Delete a tenant
+     * DELETE /api/tenants/{id} - Delete a tenant. Body: { code }.
+     *
+     * The operator's alone, from the System workspace, and after "Confirm it's
+     * you" ({@see self::deleteIdentityCheck()}). An owner deletes their own from
+     * My workspaces. Off MCP (`expose` in the schema), and an API key never
+     * belongs to the System workspace.
      */
     public function delete(Request $request, array $params): Response
     {
         try {
-            $id = $params['id'] ?? null;
-            if ($id === null || $id === '') {
-                return Response::error('Tenant ID is required', 400);
+            $asked = $this->toDelete($request, $params);
+            if ($asked instanceof Response) {
+                return $asked;
             }
-            $id = (int)$id;
-
-            // Protect the system tenant: it anchors the platform and must never
-            // be deleted, regardless of who is asking. This guard runs before
-            // authorization so that even a system user cannot remove tenant 0.
-            if ($id === self::SYSTEM_TENANT_ID) {
-                throw SystemTenantProtectedException::forAction('delete');
+            [$id, $isClosing, $actor, $deletion] = $asked;
+            $method = GatedApprovalHttp::confirm($this->deletionGate, self::SYSTEM_TENANT_ID, $actor, GatedApproval::WORKSPACE_DELETION, self::deletionSubject($id, $isClosing), JsonBody::parsed($request));
+            if ($method instanceof Response) {
+                return $method;
             }
+            // WHIT-1368: the same way as for its owner. It closes for 14 days,
+            // and then everything it has is deleted in the background. Asked
+            // again while it is closing, its days are over now.
+            $until = $isClosing ? $deletion->now($id, $actor) : $deletion->startAsOperator($id, $actor);
 
-            // System users may delete any tenant; regular users only their own.
-            if (!$this->canManageTenant($id)) {
-                error_log(sprintf(
-                    '[tenants] denied delete: tenant_id=%s target_tenant_id=%d',
-                    var_export(TenantContext::getTenantId(), true),
-                    $id
-                ));
-                return Response::error('Unauthorized: Cannot delete other tenants', 403);
-            }
-
-            $stmt = $this->db->prepare('SELECT id FROM tenants WHERE id = ?');
-            $stmt->execute([$id]);
-            if (!$stmt->fetch()) {
-                return Response::error('Tenant not found', 404);
-            }
-
-            // Check if tenant has ACTIVE members (ROLE/TENANT data: memberships are
-            // the authoritative tenant-scoped membership table, ADR 0005 §3). Only
-            // active memberships block deletion — a tenant whose only memberships are
-            // invited/suspended has no active occupants and can be deleted.
-            $checkStmt = $this->db->prepare(
-                "SELECT COUNT(DISTINCT profile_id) as count FROM memberships WHERE tenant_id = ? AND status = 'active'"
-            );
-            $checkStmt->execute([$id]);
-            $activeMembers = (int) $checkStmt->fetchColumn();
-            if ($activeMembers > 0) {
-                return Response::error('Cannot delete tenant with ' . $activeMembers . ' member(s)', 409);
-            }
-
-            // WC-713: the `tenant.deleting` hook, the DELETE, and the
-            // `tenant.deleted` hook run inside ONE transaction — see the same
-            // comment on OusApiHandler::delete(). Deleting a tenant cascades
-            // across 32 core FK constraints; a plugin's own tenant-scoped tables
-            // carry NO such FK, so the synchronous hook is their only cleanup
-            // mechanism and it must be atomic with the tenant row itself.
-            $ownTransaction = !$this->db->inTransaction();
-            if ($ownTransaction) {
-                $this->db->beginTransaction();
-            }
-
-            try {
-                // Filter hook BEFORE the delete — the row (and everything that
-                // cascades off it) is still readable here, so this is where a
-                // listener reads what it needs, and where it may veto.
-                $this->hookManager->dispatch('tenant.deleting', [
-                    'id' => (int)$id,
-                ]);
-
-                // Its names in other languages (#821). The foreign key cascades
-                // on PostgreSQL; this also covers an engine that does not.
-                (new LocalizedTexts($this->db))->forgetTenant((int) $id);
-
-                // #2584: blacklist active access/refresh JTIs before CASCADE deletes
-                // sessions so stateless JWTs cannot continue hitting /api/me/* routes.
-                $sessStmt = $this->db->prepare(
-                    'SELECT access_jti, refresh_jti, expires_at FROM sessions WHERE tenant_id = ? AND revoked_at IS NULL'
-                );
-                $sessStmt->execute([$id]);
-                $activeSessions = $sessStmt->fetchAll(PDO::FETCH_ASSOC);
-                if ($activeSessions !== []) {
-                    $revokeStmt = $this->db->prepare(
-                        'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
-                    );
-                    foreach ($activeSessions as $sess) {
-                        $exp = is_string($sess['expires_at'] ?? null) ? $sess['expires_at'] : gmdate('Y-m-d H:i:s', time() + 86400);
-                        foreach (['access_jti', 'refresh_jti'] as $col) {
-                            $jti = $sess[$col] ?? null;
-                            if (is_string($jti) && $jti !== '') {
-                                $revokeStmt->execute([$jti, $exp]);
-                            }
-                        }
-                    }
-                }
-
-                // Delete tenant
-                $deleteStmt = $this->db->prepare('DELETE FROM tenants WHERE id = ?');
-                $deleteStmt->execute([$id]);
-
-                // Synchronous cleanup hook, still INSIDE the transaction: a
-                // listener that throws takes the delete down with it.
-                $this->hookManager->dispatch('tenant.deleted', [
-                    'id' => (int)$id,
-                ]);
-
-                if ($ownTransaction) {
-                    $this->db->commit();
-                }
-            } catch (\Throwable $e) {
-                if ($ownTransaction && $this->db->inTransaction()) {
-                    $this->db->rollBack();
-                }
-                throw $e;
-            }
-
-            // Durable/async notification only AFTER the delete has COMMITTED.
-            $this->hookManager->dispatchAsync('tenant.deleted.async', [
-                'id' => (int)$id,
-            ]);
-
-            return Response::json(['data' => ['id' => (int)$id, 'message' => 'Tenant deleted']], 200);
-        } catch (HookVetoException $e) {
-            // A plugin refused the deletion (or its cleanup failed); the
-            // transaction rolled back, so the tenant still exists. 409 matches
-            // the active-members guard above. `reason()` is the plugin's own
-            // client-safe text — the raw exception message never leaks (WC-186).
-            error_log(sprintf(
-                '[tenants] delete vetoed by a hook listener: tenant_id=%s target_tenant_id=%s event=%s',
-                var_export(TenantContext::getTenantId(), true),
-                var_export($params['id'] ?? null, true),
-                $e->eventName()
-            ));
-            return Response::error(
-                'Cannot delete tenant: blocked by an installed plugin',
-                409,
-                ['reason' => $e->reason()]
-            );
-        } catch (SystemTenantProtectedException $e) {
-            error_log(sprintf(
-                '[tenants] blocked system tenant deletion: tenant_id=%s, detail=%s',
-                var_export(TenantContext::getTenantId(), true),
-                $e->getMessage()
-            ));
-            // Safe, explicit domain message — never the raw exception text. This is
-            // a deliberate 400 for a known guard (system tenant id=0 is protected),
-            // not a generic failure, so the client gets actionable but leak-free text.
-            // The literal mirrors SystemTenantProtectedException::forAction('delete')
-            // so the client contract is unchanged while no $e->getMessage() reaches it.
-            return Response::error('Cannot delete system tenant', 400);
+            return Response::json(['data' => [
+                'id' => $id,
+                'message' => $isClosing ? 'Tenant is being deleted' : 'Tenant is closing',
+                'purge_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($until . ' UTC')),
+            ]], 200);
+        } catch (DeletionRefused $e) {
+            return $e->reason === DeletionRefused::BLOCKED
+                ? self::blocked($e->blocks)
+                : Response::error($e->reason === DeletionRefused::BILLING ? 'The payment service did not answer, so nothing changed' : 'This workspace changed a moment ago. Look again.', $e->reason === DeletionRefused::BILLING ? 503 : 409, ['code' => $e->reason]);
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] delete failed: ' . $e->getMessage());
             return Response::error('Failed to delete tenant', 500);
         }
+    }
+
+    /**
+     * POST /api/tenants/{id}/deletion/identity-check - Start "Confirm it's you" before {@see self::delete()}.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function deleteIdentityCheck(Request $request, array $params): Response
+    {
+        $asked = $this->toDelete($request, $params);
+
+        return $asked instanceof Response
+            ? $asked
+            : GatedApprovalHttp::start($this->deletionGate, self::SYSTEM_TENANT_ID, $asked[2], GatedApproval::WORKSPACE_DELETION, self::deletionSubject($asked[0], $asked[1]));
+    }
+
+    /** @param list<string> $blocks */
+    private static function blocked(array $blocks): Response
+    {
+        return Response::error('Something has to end before this workspace can be deleted', 409, ['code' => DeletionRefused::BLOCKED, 'blocks' => $blocks]);
+    }
+
+    /** A code for closing it is not one for ending its days, and neither is an owner's. */
+    private static function deletionSubject(int $id, bool $isClosing): string
+    {
+        return $isClosing ? "operator-now-{$id}" : "operator-{$id}";
+    }
+
+    /**
+     * Everything but the identity check.
+     *
+     * @param array<string, mixed> $params
+     * @return array{0: int, 1: bool, 2: int, 3: WorkspaceDeletion}|Response the workspace, whether it is closing already, and who asks
+     */
+    private function toDelete(Request $request, array $params): array|Response
+    {
+        $id = $params['id'] ?? null;
+        if ($id === null || $id === '') {
+            return Response::error('Tenant ID is required', 400);
+        }
+        $id = (int) $id;
+        // The system tenant anchors the platform and is never deleted, whoever asks.
+        if ($id === self::SYSTEM_TENANT_ID) {
+            return Response::error('Cannot delete system tenant', 400);
+        }
+        if (!$this->isSystemUser()) {
+            error_log(sprintf('[tenants] denied delete: tenant_id=%s target_tenant_id=%d', var_export(TenantContext::getTenantId(), true), $id));
+
+            return Response::error('Only the System workspace can delete workspaces here', 403);
+        }
+        $actor = $this->callerProfileId($request);
+        if ($actor === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $stmt = $this->db->prepare('SELECT lifecycle FROM tenants WHERE id = ?');
+        $stmt->execute([$id]);
+        $lifecycle = $stmt->fetchColumn();
+        // One that is being deleted, or was, is no workspace any more.
+        if (!in_array($lifecycle, [WorkspaceLifecycle::ACTIVE, WorkspaceLifecycle::CLOSING], true)) {
+            return Response::error('Tenant not found', 404);
+        }
+        $isClosing = $lifecycle === WorkspaceLifecycle::CLOSING;
+
+        // Only ACTIVE memberships (ADR 0005 §3) stand in the way: one with only
+        // invited or suspended people has nobody in it.
+        $members = $this->db->prepare("SELECT COUNT(DISTINCT profile_id) FROM memberships WHERE tenant_id = ? AND status = 'active'");
+        $members->execute([$id]);
+        $count = (int) $members->fetchColumn();
+        if (!$isClosing && $count > 0) {
+            return Response::error('Cannot delete tenant with ' . $count . ' member(s)', 409);
+        }
+
+        if ($this->deletion === null) {
+            return Response::error('Deleting workspaces is not available', 503);
+        }
+        // Before a code is sent, not after it is used up.
+        $blocks = $isClosing ? [] : $this->deletion->blocks($id);
+
+        return $blocks === [] ? [$id, $isClosing, $actor, $this->deletion] : self::blocked($blocks);
     }
 
     /**

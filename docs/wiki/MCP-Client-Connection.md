@@ -49,11 +49,12 @@ The page learns of the connection from the app's first handshake, counted for an
 
 Owner decision, 6 December 2026. An app that signs in (Gemini, or any MCP client using `MCP_OAUTH_ISSUER`) gets a token for one workspace (`tenant_id`) or for all of the person's workspaces (no `tenant_id`, chosen as *All my workspaces* on the consent screen).
 
-- A token with `tenant_id`, or a token for someone with one workspace, works exactly as before.
+- A token with `tenant_id`, or a token for someone with one workspace, gets no extra tools and no extra text. Its tool results carry `_meta["whity/workspace"]` too, so an app can tell which workspace its connection is for.
 - A token without `tenant_id`, for someone with several, covers all of them. The app gets two more tools, **`list_workspaces`** and **`choose_workspace`** (by id, `@handle` or name), on every tool list (`/mcp`, `?tools=full`, `?tools=discover`).
 - Until the person chooses, every other tool answers with the list of workspaces and asks for a choice, and resources are not read. Nothing is done in a workspace nobody picked.
 - The choice is remembered per person and app (the token's `client_id`), in `mcp_workspace_choices`, so the next conversation starts where the last one ended.
 - Every tool result then ends with `Workspace: Olive Grove (@olive-grove)` and carries `_meta["whity/workspace"]` (`id`, `name`, `handle`).
+- An app may name the workspace a request is for, in the request's own `_meta["whity/workspace"]` (`{"id": 7}`), on `tools/call` and `resources/read`. If the connection would act in another one, the request is refused before anything runs, and the refusal is in the audit log of the workspace it would have acted in (`mcp.workspace.refused`). Whity Desktop does this on every call. Without it, nothing changes.
 - The membership is checked on **every call**. Suspended or removed from the chosen workspace, the app must choose again; it never falls back to an older choice. Workspaces with MCP turned off are not offered. The system workspace (0) is never offered and cannot be chosen.
 - A workspace agent's own address (`/mcp/agents/<slug>`) still needs one workspace.
 
@@ -87,7 +88,7 @@ The endpoint `https://your-whity-host/mcp` gives the app `init_session`, a few e
 
 ### When a call answers with a proposal
 
-If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved (with the result), declined or expired.
+If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved, declined or expired. Once approved, `result` says whether it is done, which operation it was and a `reference`: the proposal's number, and the record's when there is one. What the operation answered is for the person, in Approvals.
 
 ### Per-app setup, and what is not yet confirmed
 

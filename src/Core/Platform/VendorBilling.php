@@ -10,8 +10,6 @@ use Whity\Core\Billing\External\AccessSnapshot;
 use Whity\Core\Billing\External\BillingActor;
 use Whity\Core\Billing\External\BillingPortalException;
 use Whity\Core\Billing\External\SdkBillingPortalBridge;
-use Whity\Core\Billing\External\BillingPortalFactory;
-use Whity\Core\Billing\External\PluginBillingPortals;
 use Whity\Core\Billing\External\ResolvingBillingPortal;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
@@ -20,8 +18,6 @@ use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Sdk\Billing\PlanPriceTerms;
 use Whity\Sdk\Hooks\HookVetoException;
-use Whity\Sdk\PluginBillingPortalInterface;
-use Whity\Sdk\PluginInterface;
 
 /**
  * What a vendor pays its platform for a plan (WHIT-1519, design section 45
@@ -68,20 +64,7 @@ final class VendorBilling
      */
     public static function outsideTheApp(\PDO $pdo, \Closure $plugins, ?LoggerInterface $logger = null): self
     {
-        $portal = static function () use ($plugins): ?SdkBillingPortalBridge {
-            $slot = new PluginBillingPortals();
-            foreach ($plugins() as $plugin) {
-                if ($plugin instanceof PluginInterface && $plugin instanceof PluginBillingPortalInterface) {
-                    try {
-                        $slot->offer($plugin->getName(), $plugin->getBillingPortal());
-                    } catch (\Throwable) {
-                        continue;
-                    }
-                }
-            }
-
-            return (new ResolvingBillingPortal(BillingPortalFactory::fromEnvironment(), $slot))->pluginBridge();
-        };
+        $portal = static fn (): ?SdkBillingPortalBridge => ResolvingBillingPortal::outsideTheApp($plugins())->pluginBridge();
 
         return new self(new InventoryDb($pdo), $portal, FrontendUrls::fromEnv()->base() . VendorNotifier::PAGE, $logger ?? new NullLogger());
     }

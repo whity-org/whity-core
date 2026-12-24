@@ -308,6 +308,7 @@ final class ConnectionStore
               WHERE c.status IN ('active', 'failing', 'preview')
                 AND j.next_run_at IS NOT NULL AND j.next_run_at <= :now
                 AND (j.waiting_until IS NULL OR j.waiting_until <= :now2)
+                AND " . \Whity\Core\Tenant\WorkspaceLifecycle::open('j.tenant_id') . "
               ORDER BY j.next_run_at, j.id LIMIT " . max(1, $limit)
         );
         $stmt->execute([':now' => $now, ':now2' => $now]);

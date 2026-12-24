@@ -1,6 +1,6 @@
 {
   "name": "@whity/ui",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Shared UI primitives for Whity products",
   "license": "MIT",
   "repository": {
@@ -15,6 +15,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./skin.css": "./src/skin.css",
     "./access-denied": "./src/access-denied.tsx",
     "./actor-chip": "./src/actor-chip.tsx",
     "./agent-run-status": "./src/agent-run-status.tsx",
@@ -93,6 +94,7 @@
     "./editor/suggestions": "./src/editor/suggestions.ts",
     "./editor/table-keys": "./src/editor/table-keys.ts",
     "./editor/toolbar": "./src/editor/toolbar.tsx",
+    "./easy": "./src/easy.tsx",
     "./empty-state": "./src/empty-state.tsx",
     "./confirm-action": "./src/confirm-action.tsx",
     "./display-preferences": "./src/display-preferences.tsx",
@@ -119,7 +121,10 @@
     "./menu-bar": "./src/menu-bar.tsx",
     "./money/currency": "./src/money/currency.ts",
     "./page-header": "./src/page-header.tsx",
+    "./page-title": "./src/page-title.tsx",
     "./phone-tab-bar": "./src/phone-tab-bar.tsx",
+    "./page-search": "./src/page-search.tsx",
+    "./search-scope": "./src/search-scope.tsx",
     "./page-shell": "./src/page-shell.tsx",
     "./pagination": "./src/pagination.tsx",
     "./plugin-card": "./src/plugin-card.tsx",

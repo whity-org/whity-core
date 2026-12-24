@@ -67,6 +67,11 @@ final class SettingsRegistry
     // installation theme (30-themes.md section 5).
     public const BRANDING_THEME = 'branding_theme';
     public const BRANDING_THEME_OVERRIDES = 'branding_theme_overrides';
+    // WHIT-1722 (SK.1-SK.7): the skin in use, by id ('' for none: Whity's own
+    // look, and today's behaviour). The global value is the installation's, and
+    // `skin` in product.json its default. A workspace may choose another; the
+    // shell and the menus stay the installation's (50-skins section 7).
+    public const BRANDING_SKIN = 'branding_skin';
 
     // MCP feature flag (WC-149b2fc9). Value is the literal string 'true' or
     // 'false'; an admin sets it per-tenant to enable the MCP endpoint.
@@ -163,9 +168,21 @@ final class SettingsRegistry
     public const WORKSPACES_SELF_CREATE_ENABLED = 'workspaces.self_create_enabled';
 
     // How many workspaces one person may own (WHIT-1169). Global/operator-level.
-    // Counted over workspace_owners, so co-owned workspaces count for each owner.
+    // Counted over workspace_owners, so co-owned workspaces count for each owner,
+    // without the paid ones (WHIT-1817): free, trial, lapsed and closing ones count.
     // '0' means no limit (the self-hosted default); app.whity.dev uses 3.
     public const WORKSPACES_MAX_OWNED_PER_PERSON = 'workspaces.max_owned_per_person';
+
+    // Whether owners may delete their workspaces (WHIT-1368, MW.13). Global/
+    // operator-level. 'auto' follows workspaces.self_create_enabled: where
+    // people can't create a workspace, deleting one could delete the whole site.
+    // Off until the operator chooses, for as long as deletion is new.
+    public const WORKSPACES_SELF_DELETE = 'workspaces.self_delete';
+
+    // After how many days no backup of this installation holds a deleted
+    // workspace any more (WHIT-1368). Global/operator-level. Whity can't know
+    // it, so '0' (the default) says nothing about days to the owner.
+    public const WORKSPACES_BACKUP_DAYS = 'workspaces.backup_days';
 
     // Handles no workspace may take, besides Whity's own reserved words
     // (design section 36, HD.2; WHIT-1363). Global/operator-level: one
@@ -758,6 +775,13 @@ final class SettingsRegistry
     // only adds an offer; the normal form stays, and both share one draft.
     public const FORMS_GUIDED_MODE = 'forms.guided_mode';
 
+    // WHIT-1812 (design section 53 §8). What people here start with until they
+    // choose: `full`, `easy`, or `roles:` and the role ids that start with easy
+    // mode; and whether they are asked after they sign in. Full and not asked,
+    // so an update changes nothing for anybody.
+    public const EASY_MODE_START = 'easy_mode.start';
+    public const EASY_MODE_ASK = 'easy_mode.ask';
+
     // #1730. At the `signed` level of `documents.qr_public_detail`, whether the
     // public check also names who signed. Off: a holder reads "Director, signed
     // 21 Nov 2026", not the director's name. Tenant-overridable: the workspace
@@ -1165,6 +1189,21 @@ final class SettingsRegistry
     public const CUSTOMER_AREA_WELCOME_AR = 'customer_area.welcome_ar';
     public const CUSTOMER_AREA_HOW_TO_PAY_EN = 'customer_area.how_to_pay_en';
     public const CUSTOMER_AREA_HOW_TO_PAY_AR = 'customer_area.how_to_pay_ar';
+    // WHIT-1804 (section 52 §3): the operator's splash screens this workspace
+    // shows; {@see \Whity\Core\Splash\OperatorKinds} decides with the plan.
+    public const SPLASH_SHOW_NEW = 'splash.show_new';
+    public const SPLASH_SHOW_TIPS = 'splash.show_tips';
+    public const SPLASH_SHOW_OFFERS = 'splash.show_offers';
+    // WHIT-1744 (section 51 §8): who outside the workspace a person can turn to
+    // when nobody inside can handle what they report.
+    public const PRIVATE_CHATS_OUTSIDE_CONTACT = 'private_chats.outside_contact';
+    public const PRIVATE_CHATS_OUTSIDE_CONTACT_MAX = 200;
+    // WHIT-1749 (section 51 §11): invitations from plugins' lists that the whole
+    // installation sends in 24 hours, so sign-in mail always finds room. 0 stops them.
+    public const PRIVATE_CHATS_INVITATIONS_PER_DAY = 'private_chats.invitations_per_day';
+    // WHIT-1746 (section 51 §9): emails about announcements nobody read that the whole
+    // installation sends in a day, from the same mailbox. 0 stops them.
+    public const PRIVATE_CHATS_EMAILS_PER_DAY = 'private_chats.emails_per_day';
     // WHIT-1438 (Q8): plugin customer screens the workspace turned off, by
     // screen id. A screen not listed is on (it still shows only to customers
     // who hold its permission).
@@ -1232,6 +1271,12 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR,
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
+        self::SPLASH_SHOW_NEW,
+        self::SPLASH_SHOW_TIPS,
+        self::SPLASH_SHOW_OFFERS,
+        self::PRIVATE_CHATS_OUTSIDE_CONTACT,
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
+        self::PRIVATE_CHATS_EMAILS_PER_DAY,
         self::CUSTOMER_AREA_HIDDEN_SCREENS,
         self::DESKTOP_MODULE_DEFAULTS,
     ];
@@ -1278,7 +1323,11 @@ final class SettingsRegistry
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
+        self::PRIVATE_CHATS_EMAILS_PER_DAY,
         self::WORKSPACES_MAX_OWNED_PER_PERSON,
+        self::WORKSPACES_SELF_DELETE,
+        self::WORKSPACES_BACKUP_DAYS,
         self::HANDLES_RESERVED,
         self::WORKSPACES_ADDITIONAL_PLAN,
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS,
@@ -1366,6 +1415,9 @@ final class SettingsRegistry
      */
     private const BOOL_KEYS = [
         self::SIGNUP_CUSTOMER_INVITES,
+        self::SPLASH_SHOW_NEW,
+        self::SPLASH_SHOW_TIPS,
+        self::SPLASH_SHOW_OFFERS,
         self::CUSTOMER_AREA_ENABLED,
         self::MESSAGING_WEBCHAT_ENABLED,
         self::CHAT_CHANNELS_ADMINS_ONLY,
@@ -1402,6 +1454,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
         self::FORMS_GUIDED_MODE,
+        self::EASY_MODE_ASK,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
@@ -1486,6 +1539,7 @@ final class SettingsRegistry
      * @var array<string, list<string>>
      */
     private const ENUM_OPTIONS = [
+        self::WORKSPACES_SELF_DELETE => ['auto', 'on', 'off'],
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
@@ -1549,6 +1603,7 @@ final class SettingsRegistry
         self::BRANDING_MAIN_COLOR => '',
         self::BRANDING_THEME => '',
         self::BRANDING_THEME_OVERRIDES => '',
+        self::BRANDING_SKIN => '',
         self::MCP_ENABLED => 'false',
         self::MCP_ALWAYS_ON_PLUGIN_TOOLS => '',
         // Secure-by-default: signup CLOSED, approval REQUIRED when opened.
@@ -1570,6 +1625,8 @@ final class SettingsRegistry
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
+        self::WORKSPACES_SELF_DELETE => 'off',
+        self::WORKSPACES_BACKUP_DAYS => '0',
         self::HANDLES_RESERVED => '',
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',
@@ -1737,6 +1794,8 @@ final class SettingsRegistry
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
         self::FORMS_GUIDED_MODE => 'false',
+        self::EASY_MODE_START => 'full',
+        self::EASY_MODE_ASK => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
         // Ten faces. Enough to recognise a group at a glance — "yes, those are
         // the instructors" — and small enough that nobody mistakes the sample
@@ -1850,6 +1909,12 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
+        self::SPLASH_SHOW_NEW => 'true',
+        self::SPLASH_SHOW_TIPS => 'true',
+        self::SPLASH_SHOW_OFFERS => 'true',
+        self::PRIVATE_CHATS_OUTSIDE_CONTACT => '',
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY => '1000',
+        self::PRIVATE_CHATS_EMAILS_PER_DAY => '500',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
         self::DESKTOP_MODULE_DEFAULTS => '{}',
         // WHIT-1607: on keeps what every workspace had before the switch existed.
@@ -2085,7 +2150,8 @@ final class SettingsRegistry
     }
 
     /**
-     * The hardcoded fallback default for a known key.
+     * The default for a known key: the product's, when this installation has a
+     * product file that sets it ({@see ProductFile}), else Whity's own.
      *
      * @throws \InvalidArgumentException When the key is unknown.
      */
@@ -2095,7 +2161,10 @@ final class SettingsRegistry
             throw new \InvalidArgumentException("Unknown setting key: {$key}");
         }
 
-        return self::DEFAULTS[$key];
+        // An uploaded logo is a storage key, never a line in a file.
+        return self::kindFor($key) === 'asset'
+            ? self::DEFAULTS[$key]
+            : ProductFile::valid($key, self::DEFAULTS[$key], static fn (string $value): ?string => self::validate($key, $value));
     }
 
     /**
@@ -2105,7 +2174,12 @@ final class SettingsRegistry
      */
     public static function defaults(): array
     {
-        return self::DEFAULTS;
+        $defaults = [];
+        foreach (self::keys() as $key) {
+            $defaults[$key] = self::defaultFor($key);
+        }
+
+        return $defaults;
     }
 
     /**
@@ -2194,6 +2268,9 @@ final class SettingsRegistry
                 ? null
                 : 'branding_theme must be a theme id like vendor.name, or empty for the installation\'s theme.',
             self::BRANDING_THEME_OVERRIDES => self::validateThemeOverrides($value),
+            self::BRANDING_SKIN => $value === '' || preg_match(\Whity\Core\Theme\ThemeValidator::ID_RE, $value) === 1
+                ? null
+                : 'branding_skin must be a skin id like vendor.name, or empty for none.',
             self::MCP_ENABLED => self::validateMcpEnabled($value),
             self::MCP_ALWAYS_ON_PLUGIN_TOOLS => self::validateToolNameList($value, self::MCP_ALWAYS_ON_PLUGIN_TOOLS),
             self::SELF_REGISTRATION_ENABLED => self::validateBoolean($value, self::SELF_REGISTRATION_ENABLED),
@@ -2207,7 +2284,11 @@ final class SettingsRegistry
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
+            self::PRIVATE_CHATS_INVITATIONS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_INVITATIONS_PER_DAY, 0, 100000),
+            self::PRIVATE_CHATS_EMAILS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_EMAILS_PER_DAY, 0, 100000),
             self::WORKSPACES_MAX_OWNED_PER_PERSON => self::validateWholeNumberBetween($value, self::WORKSPACES_MAX_OWNED_PER_PERSON, 0, 1000),
+            self::WORKSPACES_BACKUP_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_BACKUP_DAYS, 0, 3650),
+            self::WORKSPACES_SELF_DELETE => in_array($value, self::ENUM_OPTIONS[self::WORKSPACES_SELF_DELETE], true) ? null : "workspaces.self_delete must be 'auto', 'on' or 'off'.",
             self::HANDLES_RESERVED => self::validateReservedHandles($value),
             self::WORKSPACES_ADDITIONAL_PLAN => self::validatePlanKey($value),
             self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_ADDITIONAL_TRIAL_DAYS, 0, 90),
@@ -2297,6 +2378,10 @@ final class SettingsRegistry
             self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
+            self::EASY_MODE_START => preg_match('/^(full|easy|roles:[1-9][0-9]{0,17}(,[1-9][0-9]{0,17}){0,99})$/D', $value) === 1
+                ? null
+                : 'easy_mode.start must be full, easy, or roles: and at least one role.',
+            self::EASY_MODE_ASK => self::validateBoolean($value, self::EASY_MODE_ASK),
             self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => self::validateBoolean($value, self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES),
             self::GROUPS_PREVIEW_SAMPLE_SIZE => self::validateGroupsPreviewSampleSize($value),
             self::DATA_TYPES_BULK_MAX_IDS => self::validateBulkMaxIds($value),
@@ -2419,11 +2504,14 @@ final class SettingsRegistry
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
             self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
-            self::CUSTOMER_AREA_ENABLED => self::validateBoolean($value, $key),
+            self::CUSTOMER_AREA_ENABLED, self::SPLASH_SHOW_NEW, self::SPLASH_SHOW_TIPS, self::SPLASH_SHOW_OFFERS => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300
                 ? null
                 : $key . ' must be at most 300 characters.',
+            self::PRIVATE_CHATS_OUTSIDE_CONTACT => mb_strlen($value) <= self::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX
+                ? null
+                : $key . ' must be at most ' . self::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters.',
             self::CUSTOMER_AREA_HOW_TO_PAY_EN, self::CUSTOMER_AREA_HOW_TO_PAY_AR => mb_strlen($value) <= 2000
                 ? null
                 : $key . ' must be at most 2000 characters.',
