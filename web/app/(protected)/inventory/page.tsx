@@ -189,7 +189,7 @@ export default function InventoryPage() {
         <Icon name="package" size={16} />
       </span>
       <div className="min-w-0">
-        <UserText className="block truncate font-medium">{itemName(row)}</UserText>
+        <UserText className="block truncate font-medium max-sm:whitespace-normal">{itemName(row)}</UserText>
         <div className="text-xs text-muted-foreground">
           <bdi dir="ltr" className="font-mono">
             {skuText(row)}
@@ -294,9 +294,9 @@ export default function InventoryPage() {
             <Icon name="store" size={16} />
           </span>
           <div className="min-w-0">
-            <UserText className="block truncate font-medium">{nameIn(row.names, row.name, language)}</UserText>
+            <UserText className="block truncate font-medium max-sm:whitespace-normal">{nameIn(row.names, row.name, language)}</UserText>
             {row.address !== '' && (
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="truncate text-xs max-sm:whitespace-normal text-muted-foreground">
                 <UserText>{row.address}</UserText>
               </div>
             )}
