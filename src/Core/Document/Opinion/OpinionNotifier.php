@@ -82,14 +82,51 @@ final class OpinionNotifier
         }
     }
 
+    /**
+     * The email about a request, for whoever is about to send it (WHIT-1863).
+     * What they wrote goes under the body.
+     *
+     * @param array{title: string, due_at: string, reviewer: string, requested_by: string} $about
+     * @return array{language: string, subject: string, body: string, button: string}|null null when this workspace emails none
+     */
+    public function requestEmail(int $tenantId, array $about): ?array
+    {
+        if ($this->sender === null || !$this->sender->canDeliver() || !in_array('email', RoutingNotifications::channelsFor($this->settings, $tenantId), true)) {
+            return null;
+        }
+        $language = $this->sender->language($tenantId);
+        [$subject, $body] = $this->words(self::REQUESTED, $language, $tenantId, $about);
+
+        return ['language' => $language, 'subject' => $subject, 'body' => $body, 'button' => self::button($language === 'ar')];
+    }
+
+    /** Whether a request emails this person, or only waits for them in the app. */
+    public function emailsReviewer(int $tenantId, int $profileId): bool
+    {
+        return $this->address(self::REQUESTED, $tenantId, $profileId) !== null;
+    }
+
+    private static function button(bool $ar): string
+    {
+        return $ar ? 'اقرأ وأرسل رأيك' : 'Read it and send your opinion';
+    }
+
+    /** Where to email them, or null when the workspace or the person has it off. */
+    private function address(string $type, int $tenantId, int $profileId): ?string
+    {
+        if ($this->sender === null || $this->emails === null || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
+            return null;
+        }
+        $address = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));
+
+        return $address !== '' ? $address : null;
+    }
+
     /** @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about */
     private function email(string $type, int $tenantId, int $profileId, string $path, array $about): void
     {
-        if ($this->sender === null || $this->emails === null || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
-            return;
-        }
-        $address = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));
-        if ($address === '') {
+        $address = $this->address($type, $tenantId, $profileId);
+        if ($this->sender === null || $address === null) {
             return;
         }
         $language = $this->sender->language($tenantId);
@@ -104,7 +141,7 @@ final class OpinionNotifier
             // Nothing is left to open once a request was taken back.
             ctaLabel: match ($type) {
                 self::CANCELLED => null,
-                self::REQUESTED, self::REMINDER => $ar ? 'اقرأ وأرسل رأيك' : 'Read it and send your opinion',
+                self::REQUESTED, self::REMINDER => self::button($ar),
                 default => $ar ? 'افتح الطلب' : 'Open the application',
             },
             ctaUrl: $type === self::CANCELLED ? null : rtrim($this->appUrl, '/') . $path,

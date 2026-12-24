@@ -70,7 +70,7 @@ final class InvitationMailer
      */
     public function sendInvitation(string $email, int $tenantId, string $rawToken, int $ttlDays): string
     {
-        if (!$this->eventEnabled() || !$this->sender->canDeliver()) {
+        if (!$this->canSend()) {
             return self::OFF;
         }
 
@@ -126,6 +126,12 @@ final class InvitationMailer
         $stmt->execute([EmailAddress::normalise($email)]);
 
         return ReaderLanguage::from($stmt->fetchColumn());
+    }
+
+    /** Whether an invitation would be emailed at all, before its link is replaced by a new one. */
+    public function canSend(): bool
+    {
+        return $this->eventEnabled() && $this->sender->canDeliver();
     }
 
     private function eventEnabled(): bool

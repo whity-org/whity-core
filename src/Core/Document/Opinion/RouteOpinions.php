@@ -172,6 +172,57 @@ final class RouteOpinions
     }
 
     /**
+     * The people the caller could ask now, for the page that asks before sending
+     * (WHIT-1863). Null for somebody who holds no stage here that asks.
+     *
+     * @return array{role_id: int, days: int, people: array<int, string>, asked: list<int>}|null
+     *         Names by profile, as the caller may see them; `asked` is who has it open.
+     */
+    public function askable(int $tenantId, int $callerId, int $routeId): ?array
+    {
+        $route = $this->route($tenantId, $routeId);
+        $step = $route === null || $this->isAuthor($tenantId, $callerId, $route) ? null : $this->heldStep($tenantId, $callerId, $routeId);
+        if ($route === null || $step === null) {
+            return null;
+        }
+        $people = $this->eligible($tenantId, $callerId, $route, $step, true);
+
+        return [
+            'role_id' => $step['opinion_role_id'],
+            'days' => $step['opinion_days'],
+            'people' => $people,
+            'asked' => array_values(array_diff(array_keys($people), array_keys($this->eligible($tenantId, $callerId, $route, $step, false)))),
+        ];
+    }
+
+    /**
+     * The email a request made now would send, or null when the workspace sends none.
+     * Made by what sends it, so what is read is what goes.
+     *
+     * @return array{language: string, subject: string, body: string, button: string}|null
+     */
+    public function requestEmail(int $tenantId, int $callerId, int $routeId, int $days): ?array
+    {
+        $route = $this->route($tenantId, $routeId);
+        if ($route === null || $this->notifier === null) {
+            return null;
+        }
+
+        return $this->notifier->requestEmail($tenantId, [
+            'title' => $this->titleOf($tenantId, $route),
+            'due_at' => $this->now()->modify("+{$days} days")->format('Y-m-d H:i:s'),
+            'reviewer' => '',
+            'requested_by' => $this->opinions->namesShown($tenantId, [$callerId])[$callerId] ?? '',
+        ]);
+    }
+
+    /** Whether the email about a request would reach this person. */
+    public function emailsReviewer(int $tenantId, int $profileId): bool
+    {
+        return $this->notifier?->emailsReviewer($tenantId, $profileId) ?? false;
+    }
+
+    /**
      * Ask people for an opinion.
      *
      * @param list<int> $reviewerIds
@@ -661,13 +712,7 @@ final class RouteOpinions
         }
         $names = $this->opinions->names($tenantId, array_values(array_filter([$opinion['reviewer_profile_id'], $opinion['requested_by']])));
 
-        // WHIT-1856: which application, by its own title. Never who applied: a
-        // reviewer reads that on the form, when the form says it.
-        $study = $route['subject_type'] === FormSubmissionRouteSubject::TYPE
-            ? (new SubmissionNames($this->db))->of($tenantId, (int) $route['subject_id'])['title']
-            : null;
-        $title = trim((string) $route['title']);
-        $title = $study === null || $title === '' ? ($study ?? $title) : "{$title}: {$study}";
+        $title = $this->titleOf($tenantId, $route);
 
         $to = [$opinion['reviewer_profile_id']];
         if ($type === OpinionNotifier::ANSWERED || $type === OpinionNotifier::LATE) {
@@ -688,6 +733,22 @@ final class RouteOpinions
                 'message' => $opinion['message'],
             ]);
         }
+    }
+
+    /**
+     * WHIT-1856: which application, by its own title. Never who applied: a
+     * reviewer reads that on the form, when the form says it.
+     *
+     * @param array<string, mixed> $route
+     */
+    private function titleOf(int $tenantId, array $route): string
+    {
+        $study = $route['subject_type'] === FormSubmissionRouteSubject::TYPE
+            ? (new SubmissionNames($this->db))->of($tenantId, (int) $route['subject_id'])['title']
+            : null;
+        $title = trim((string) $route['title']);
+
+        return $study === null || $title === '' ? ($study ?? $title) : "{$title}: {$study}";
     }
 
     /** Who did what, for the audit record. The words themselves stay with the opinion. */

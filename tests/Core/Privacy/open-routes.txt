@@ -383,6 +383,8 @@ POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note
 GET /api/routes
 POST /api/routes/{routeId:\d+}/actions
+GET /api/routes/{routeId:\d+}/ask
+POST /api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind
 GET /api/routes/{routeId:\d+}/files/{fileId:\d+}
 GET /api/routes/{routeId:\d+}/final-document
 POST /api/routes/{routeId:\d+}/final-document/retry

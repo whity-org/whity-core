@@ -150662,6 +150662,207 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/ask": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_ask",
+                "summary": "Whom the caller can ask for an opinion, and the email they get",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever holds a stage of a route on the easy review pages that asks for opinions; everybody else gets a 404. Nothing is sent: `POST /api/v1/routes/{routeId}/opinions` asks.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "required": false,
+                        "description": "Days to answer in, 1 to 90. The stage's own number when absent.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whom to ask, and what they are sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GuidedAskResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or nobody here for the caller to ask",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a number of days that can be given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/ask/invitations/{id}/remind": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_ask_invitations_id_remind",
+                "summary": "Email somebody who was invited to the role this stage asks their invitation again",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever may ask on this route. Once a day for each person; it replaces the link they had.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not an invitation to the role this stage asks",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Emailed today already, no longer waiting, or this workspace sends no emails",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/files/{fileId}": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_files_fileid",
@@ -212363,6 +212564,126 @@
                 "properties": {
                     "data": {
                         "$ref": "#/components/schemas/GuestConversation"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "GuidedAskResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "days": {
+                                "type": "integer"
+                            },
+                            "default_days": {
+                                "type": "integer",
+                                "description": "The stage's own number."
+                            },
+                            "due_at": {
+                                "type": "string",
+                                "description": "When an answer would be due, asked now (UTC)."
+                            },
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "profile_id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "asked": {
+                                            "type": "boolean",
+                                            "description": "Asked already, and has not answered."
+                                        },
+                                        "reading": {
+                                            "type": "integer",
+                                            "description": "Other applications they still have to give an opinion on."
+                                        },
+                                        "emailed": {
+                                            "type": "boolean",
+                                            "description": "False when the workspace or this person has emails off; they still find it in the app."
+                                        }
+                                    },
+                                    "required": [
+                                        "profile_id",
+                                        "name",
+                                        "asked",
+                                        "reading",
+                                        "emailed"
+                                    ]
+                                }
+                            },
+                            "invited": {
+                                "type": "array",
+                                "description": "Invited to the role this stage asks, and not joined yet.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "address": {
+                                            "type": "string",
+                                            "description": "Shortened for a caller who may not read invitations."
+                                        },
+                                        "sent_at": {
+                                            "type": "string",
+                                            "description": "When they were last emailed (UTC)."
+                                        },
+                                        "can_remind": {
+                                            "type": "boolean",
+                                            "description": "False for a day after an email."
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "address",
+                                        "sent_at",
+                                        "can_remind"
+                                    ]
+                                }
+                            },
+                            "email": {
+                                "type": "object",
+                                "properties": {
+                                    "language": {
+                                        "type": "string"
+                                    },
+                                    "subject": {
+                                        "type": "string"
+                                    },
+                                    "body": {
+                                        "type": "string"
+                                    },
+                                    "button": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "language",
+                                    "subject",
+                                    "body",
+                                    "button"
+                                ],
+                                "nullable": true,
+                                "description": "The email that is sent; the caller's own words go under the body."
+                            }
+                        },
+                        "required": [
+                            "days",
+                            "default_days",
+                            "due_at",
+                            "people",
+                            "invited",
+                            "email"
+                        ]
                     }
                 },
                 "required": [
