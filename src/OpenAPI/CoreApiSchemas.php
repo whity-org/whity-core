@@ -12247,6 +12247,23 @@ final class CoreApiSchemas
                 ], ['ignored_keys']),
             ], ['data', 'meta']),
             // WHIT-920: a subject and its routes, for a reviewer.
+            // WHIT-1858: what waits on the easy review pages.
+            'GuidedReviewListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('GuidedReviewItem')]),
+            'GuidedReviewItem' => self::object([
+                'route_id' => self::int(),
+                'subject_type' => self::str(),
+                'subject_id' => self::int(),
+                'headline' => self::str(true) + ['description' => 'What it is about, when the form asks for a title.'],
+                'form' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The form\'s name, by language.'],
+                'reference' => self::str(true),
+                'applicant' => self::str(true),
+                'sent_at' => self::str(),
+                'since' => self::str(),
+                'state' => ['type' => 'string', 'enum' => ['returned', 'opinions', 'changed', 'decide', 'new', 'asked']],
+                'from' => self::str(true) + ['description' => 'Whose act brought it to the caller.'],
+                'opinions' => self::object(['undecided' => self::int(), 'waiting' => self::int()], ['undecided', 'waiting']),
+                'on_behalf_of' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']) + ['nullable' => true],
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'opinions', 'on_behalf_of']),
             'RoutesBySubjectResponse' => self::dataEnvelope(self::object([
                 'subject' => self::object([
                     'type' => self::str(),
@@ -12256,13 +12273,18 @@ final class CoreApiSchemas
                     'version' => self::int(true),
                     'content_hash' => self::str(true),
                     'can_send_back' => self::bool(),
-                    'form' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true, 'description' => 'On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, and the questions that were not asked (`hidden`).'],
+                    'author_profile_id' => self::int(true) + ['description' => 'Who sent it, while they belong to the workspace. The name is in `people`.'],
+                    'form' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true, 'description' => 'On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`).'],
                 ], ['type', 'id', 'title', 'document_id', 'version', 'can_send_back']),
                 'routes' => ['type' => 'array', 'items' => [
                     'allOf' => [
                         SchemaBuilder::ref('DocumentRoute'),
                         self::object([
                             'guided' => self::bool() + ['description' => 'Whether this route is read on the easy review pages first.'],
+                            'my_item' => self::object([
+                                'step_id' => self::int(),
+                                'on_behalf_of' => self::str(true) + ['description' => 'The person who is away, when the caller decides for them.'],
+                            ], ['step_id', 'on_behalf_of']) + ['nullable' => true, 'description' => 'On an easy review route: what is open there for the caller, or null.'],
                             'trail' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentTrailEvent')],
                             'recipients' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteRecipient')],
                             'changes' => self::object([
@@ -21260,6 +21282,21 @@ final class CoreApiSchemas
             // WHIT-920 (#1724). Routes by SUBJECT: a route on a form submission
             // has no document, so these reach any route. Session-gated with no
             // permission, like the document routes above.
+            [
+                'method' => 'GET',
+                'path' => '/api/me/reviews',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The applications waiting for the caller on the easy review pages, with what is next for each',
+                    'description' => 'Only forms on a route template that has easy review turned on, and only what the caller '
+                        . 'holds, or holds for somebody away. Ordered by what is next, then the one sent first.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('What waits for the caller', 'GuidedReviewListResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
             [
                 'method' => 'GET',
                 'path' => '/api/routes',

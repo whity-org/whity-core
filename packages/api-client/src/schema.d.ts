@@ -15503,6 +15503,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The applications waiting for the caller on the easy review pages, with what is next for each
+         * @description Only forms on a route template that has easy review turned on, and only what the caller holds, or holds for somebody away. Ordered by what is next, then the one sent first.
+         */
+        get: operations["get_api_v1_me_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/setup-steps": {
         parameters: {
             query?: never;
@@ -35328,6 +35348,36 @@ export interface components {
         GuestConversationResponse: {
             data: components["schemas"]["GuestConversation"];
         };
+        GuidedReviewItem: {
+            route_id: number;
+            subject_type: string;
+            subject_id: number;
+            /** @description What it is about, when the form asks for a title. */
+            headline: string | null;
+            /** @description The form's name, by language. */
+            form: {
+                [key: string]: string;
+            };
+            reference: string | null;
+            applicant: string | null;
+            sent_at: string;
+            since: string;
+            /** @enum {string} */
+            state: "returned" | "opinions" | "changed" | "decide" | "new" | "asked";
+            /** @description Whose act brought it to the caller. */
+            from: string | null;
+            opinions: {
+                undecided: number;
+                waiting: number;
+            };
+            on_behalf_of: {
+                profile_id: number;
+                name: string;
+            } | null;
+        };
+        GuidedReviewListResponse: {
+            data: components["schemas"]["GuidedReviewItem"][];
+        };
         HealthResponse: {
             /** @enum {string} */
             status: "ok" | "degraded";
@@ -44441,7 +44491,9 @@ export interface components {
                     version: number | null;
                     content_hash?: string | null;
                     can_send_back: boolean;
-                    /** @description On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, and the questions that were not asked (`hidden`). */
+                    /** @description Who sent it, while they belong to the workspace. The name is in `people`. */
+                    author_profile_id?: number | null;
+                    /** @description On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`). */
                     form?: {
                         [key: string]: unknown;
                     } | null;
@@ -44449,6 +44501,12 @@ export interface components {
                 routes: (components["schemas"]["DocumentRoute"] & {
                     /** @description Whether this route is read on the easy review pages first. */
                     guided?: boolean;
+                    /** @description On an easy review route: what is open there for the caller, or null. */
+                    my_item?: {
+                        step_id: number;
+                        /** @description The person who is away, when the caller decides for them. */
+                        on_behalf_of: string | null;
+                    } | null;
                     trail: components["schemas"]["DocumentTrailEvent"][];
                     recipients: components["schemas"]["DocumentRouteRecipient"][];
                     changes: {
@@ -131078,6 +131136,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecentDocumentListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What waits for the caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewListResponse"];
                 };
             };
             /** @description Missing or invalid authentication */

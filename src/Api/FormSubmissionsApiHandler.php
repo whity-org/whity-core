@@ -14,6 +14,7 @@ use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\i18n\LocalizedText;
+use Whity\Core\Form\SubmissionHeadline;
 use Whity\Core\Form\SubmissionIssuer;
 use Whity\Core\Form\SubmissionProgress;
 use Whity\Core\Request;
@@ -393,7 +394,7 @@ final class FormSubmissionsApiHandler
      * (WHIT-920): every question, the applicant's and the office's, with the
      * files described rather than addressed by their storage key.
      *
-     * @return array{fields: list<array<string, mixed>>, files: list<array<string, mixed>>, data: mixed, sections: list<array<string, mixed>>, hidden: list<string>}|null
+     * @return array{fields: list<array<string, mixed>>, files: list<array<string, mixed>>, data: mixed, references: array<string, list<array{value: string, label: string}>>, headline: ?string, sections: list<array<string, mixed>>, hidden: list<string>}|null
      */
     public function contentForReviewer(int $tenantId, int $submissionId): ?array
     {
@@ -407,6 +408,10 @@ final class FormSubmissionsApiHandler
             'fields' => $fields,
             'files' => self::publicFiles($this->filesOf($tenantId, $submissionId, $fields, $submission['data'] ?? null)),
             'data' => $submission['data'] ?? new \stdClass(),
+            // WHIT-1858: the people and units the answers name.
+            'references' => $this->submissions->answerNames($tenantId, $fields, $submission['data'] ?? null),
+            // WHIT-1858: what it is about, when the form asks for a title.
+            'headline' => SubmissionHeadline::of($fields, $submission['data'] ?? null),
             // WHIT-1857: the pages the applicant filled in, and the questions
             // that weren't asked because of an earlier answer.
             'sections' => FormRenderer::sectionsOf($fields, FormRenderer::sectionMeta($this->forms->find($tenantId, (int) $submission['form_id']) ?? [])),

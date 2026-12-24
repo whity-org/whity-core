@@ -183,7 +183,9 @@ final class RoutesApiHandler
                 $this->recipients->cohortCountsByStep($routeId, $tenantId),
             ) + [
                 // WHIT-1857: this person's first page for it is the easy one.
-                'guided' => $this->guided?->appliesTo($tenantId, $route, $steps, $edges) ?? false,
+                'guided' => $guided = $this->guided?->appliesTo($tenantId, $route, $steps, $edges) ?? false,
+                // WHIT-1858: the item of theirs, or of somebody away they decide for, that is open on it.
+                'my_item' => $guided ? $this->openItemOf($tenantId, $callerId, $items) : null,
                 'trail' => array_map(RoutingPresenter::event(...), $trail),
                 'recipients' => array_map(RoutingPresenter::recipient(...), $items),
                 // WHIT-1016: what people entered at the steps that ask for values.
@@ -215,7 +217,12 @@ final class RoutesApiHandler
             // Whether anybody can take it back for changes: false for an
             // anonymous submission, which has nobody to send it to.
             'can_send_back' => $provider?->author($tenantId, $subjectId) !== null,
+            // WHIT-1858: who sent it, by the names below.
+            'author_profile_id' => $author = $provider?->author($tenantId, $subjectId),
         ];
+        if ($author !== null) {
+            $people[$author] = true;
+        }
         if ($type === FormSubmissionRouteSubject::TYPE && $this->submissions !== null) {
             $subject['form'] = $this->submissions->contentForReviewer($tenantId, $subjectId);
         }
@@ -229,6 +236,30 @@ final class RoutesApiHandler
             // WHIT-1712: what this person was asked themselves, beside the step they held.
             'my_opinions' => $this->opinions?->forReviewer($tenantId, $type, $subjectId, $callerId) ?? [],
         ]]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $items the route's
+     * @return array{step_id: int, on_behalf_of: string|null}|null
+     */
+    private function openItemOf(int $tenantId, int $callerId, array $items): ?array
+    {
+        $open = [];
+        foreach ($items as $item) {
+            if ($item['closed_by_event_id'] === null && $item['role'] === RouteRecipientRepository::ROLE_STEP) {
+                $open[(int) $item['profile_id']] = (int) $item['step_id'];
+            }
+        }
+        if (isset($open[$callerId])) {
+            return ['step_id' => $open[$callerId], 'on_behalf_of' => null];
+        }
+        foreach ($open === [] ? [] : $this->recipients->coveredBy($tenantId, $callerId) as $awayId) {
+            if (isset($open[$awayId])) {
+                return ['step_id' => $open[$awayId], 'on_behalf_of' => $this->recipients->memberName($tenantId, $awayId)];
+            }
+        }
+
+        return null;
     }
 
     /**
