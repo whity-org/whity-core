@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use InvalidArgumentException;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Document\Routing\RouteStepOpinions;
 use Whity\Core\Document\RouteTemplate\GuidedAsking;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
@@ -52,8 +53,8 @@ final class GuidedAskingApiHandler
                     $days === null ? null : (int) $days,
                     $this->roles->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId),
                 );
-            } catch (InvalidArgumentException $e) {
-                return Response::error($e->getMessage(), 422);
+            } catch (InvalidArgumentException) {
+                return Response::error("'days' must be from 1 to " . RouteStepOpinions::MAX_DAYS . '.', 422);
             }
 
             return $page === null ? Response::error('Not found', 404) : Response::json(['data' => $page]);
