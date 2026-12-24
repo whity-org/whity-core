@@ -99,7 +99,7 @@ export function Paper({ route, version, page, signed, onSigned }: Pages & { sign
       ) : (
         <EasyNote icon="alert">{t('easyReview.paper.failed', 'Whity could not make the certificate. An administrator can try again under “Show everything”. If you have a certificate on paper, you can sign that one.')}</EasyNote>
       )}
-      <label className="flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-input bg-card px-5 py-3.5 hover:bg-muted has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ring">
+      <label className="relative flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-input bg-card px-5 py-3.5 hover:bg-muted has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ring">
         <input
           type="checkbox"
           className="peer sr-only"

@@ -70,8 +70,9 @@ export function Quoted({ children }: { children: string }) {
   return <blockquote dir="auto" className="border-s-4 border-input ps-4 break-words whitespace-pre-line">{children}</blockquote>;
 }
 
+// `relative` holds the hidden input: without it, choosing one scrolls the whole app shell away on a phone.
 const OPTION =
-  'flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-input bg-card px-5 py-3.5 hover:bg-muted has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ring';
+  'relative flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-input bg-card px-5 py-3.5 hover:bg-muted has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ring';
 
 export interface Option<T extends string | number> {
   value: T;
