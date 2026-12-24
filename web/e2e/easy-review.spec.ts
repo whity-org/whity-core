@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { SUMMARY, showApplication } from './support/easy-review';
+import { SUMMARY, showApplication, showRoute } from './support/easy-review';
 import { PICTURES, picture } from './support/pictures';
 
 /** WHIT-1858, WHIT-1859: an application read section by section on the easy review pages, and passed on with a summary. */
@@ -63,6 +63,16 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText(words.sent);
     expect(sent).toEqual([{ action: 'forwarded', note: SUMMARY.en }]);
     await expect(link(page, 'Next application')).toBeVisible();
+  });
+
+  test('is turned on by an administrator, for one route', async ({ page }) => {
+    const turned = await showRoute(page, 'en');
+    await page.goto('/admin/document-route-templates/9');
+    const easy = main(page).getByRole('switch', { name: 'Easy review' });
+    await expect(easy).not.toBeChecked();
+    await easy.click();
+    await expect(easy).toBeChecked();
+    expect(turned).toEqual([{ guided_review: true }]);
   });
 
   for (const width of [320, 390]) test.describe(`on a ${width}px phone`, () => {
@@ -139,6 +149,18 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.goto('/admin/routes/form_submission/14');
       await expect(title(page)).toHaveText(words.got);
       await shot('10-received');
+      if (device === 'computer') {
+        await showRoute(page, language, [{ code: 'all_must_act', position: 1 }]);
+        await page.goto('/admin/document-route-templates/9');
+        await expect(main(page).getByRole('switch')).toBeDisabled();
+        await shot('11-switch-why-not');
+        await page.unrouteAll();
+        await showRoute(page, language);
+        await page.goto('/admin/document-route-templates/9');
+        await main(page).getByRole('switch').click();
+        await expect(main(page).getByRole('switch')).toBeChecked();
+        await shot('12-switch-on');
+      }
     });
   });
 });

@@ -157,6 +157,24 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   });
 }
 
+/** One route template in the editor. What was sent to change it is in the list it returns. */
+export async function showRoute(page: Page, language: 'en' | 'ar', problems: { code: string; position: number | null }[] = []): Promise<unknown[]> {
+  const l = L(language);
+  const step = (position: number, label: string, decision: boolean) => ({
+    position, rule_kind: 'role', rule_config: { role_id: 1 }, label, decision, decision_quorum: null, satisfied_by: 'act', allow_send_back: !decision, inputs: [], exclude_named_in: [], opinion_role_id: null, opinion_days: 7, first_act_closes: true, canvas_x: 0, canvas_y: position * 160,
+  });
+  const template = {
+    id: 9, name: l('Research applications', 'طلبات البحث'), description: null, step_count: 2, usage_count: 0, created_by: null, created_at: ago(DAY), updated_at: ago(DAY),
+    default_quorum: 'all', max_steps: 20, steps: [step(1, l('Coordinator', 'التنسيق'), false), step(2, l('Final decision', 'القرار النهائي'), true)], edges: [], guided_review: false, guided_problems: problems,
+  };
+  const changes: unknown[] = [];
+  await page.route((url) => url.pathname === '/api/v1/document-route-templates/9', (route) => {
+    if (route.request().method() === 'PATCH') changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: template } });
+  });
+  return changes;
+}
+
 export const SUMMARY = {
   en: 'The consent form and the way people are invited are clear. I suggest approving it.',
   ar: 'نموذج الموافقة وطريقة الدعوة واضحان. أقترح الموافقة.',
