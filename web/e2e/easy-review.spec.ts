@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { SUMMARY, showApplication, showRoute } from './support/easy-review';
+import { NOTE, SUMMARY, showApplication, showRoute } from './support/easy-review';
 import { PICTURES, picture } from './support/pictures';
 
 /** WHIT-1858, WHIT-1859: an application read section by section on the easy review pages, and passed on with a summary. */
@@ -63,6 +63,21 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText(words.sent);
     expect(sent).toEqual([{ action: 'forwarded', note: SUMMARY.en }]);
     await expect(link(page, 'Next application')).toBeVisible();
+  });
+
+  test('keeps a note beside an answer, and it is still there on the way back', async ({ page }) => {
+    await showApplication(page, 'en', 'new');
+    await page.goto('/admin/routes/form_submission/14?at=read.1');
+    await expect(main(page).getByRole('group', { name: 'When does it start and end?' }).getByLabel('Your note')).toHaveValue(NOTE.en);
+    const about = main(page).getByRole('group', { name: 'What is the project about?' });
+    await about.getByRole('button', { name: 'Write a note' }).click();
+    const saved = page.waitForRequest((request) => request.url().endsWith('/routes/5/notes') && request.method() === 'PUT');
+    await about.getByLabel('Your note').fill('Clear.');
+    await link(page, 'Next section').click();
+    expect((await saved).postDataJSON()).toEqual({ field: 'about', text: 'Clear.' });
+    await expect(title(page)).toHaveText('The people taking part');
+    await page.goBack();
+    await expect(about.getByLabel('Your note')).toHaveValue('Clear.');
   });
 
   test('is turned on by an administrator, for one route', async ({ page }) => {

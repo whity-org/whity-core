@@ -12273,6 +12273,14 @@ final class CoreApiSchemas
                     'button' => self::str(),
                 ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
             ], ['people', 'total', 'decides', 'problem', 'email'])),
+            // WHIT-1862: the caller's own notes beside the answers.
+            'ReviewNotesResponse' => self::dataEnvelope(self::object([
+                'notes' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'By the question\'s key.'],
+            ], ['notes'])),
+            'ReviewNoteWriteRequest' => self::object([
+                'field' => self::str() + ['description' => 'The question\'s key.'],
+                'text' => ['type' => 'string', 'maxLength' => 4000, 'description' => 'Empty takes the note away.'],
+            ], ['field', 'text']),
             'GuidedReviewItem' => self::object([
                 'route_id' => self::int(),
                 'subject_type' => self::str(),
@@ -21382,6 +21390,38 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Who gets it, and what they are told', 'GuidedReviewPassOnResponse'),
                         404 => self::errorResponse('Not found, or nothing here to pass on'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/notes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The caller\'s own notes beside the answers of an application',
+                    'description' => 'For somebody who reviews it on the easy pages, or was asked for an opinion there; everybody else '
+                        . 'gets a 404. Nobody can read another person\'s notes. A note that was sent is no longer here.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Their notes by question', 'ReviewNotesResponse'),
+                        404 => self::errorResponse('Not found, or nothing here for the caller to review'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/routes/{routeId:\d+}/notes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write, change or take away the caller\'s own note on one question',
+                    'tags' => ['documents'],
+                    'request' => 'ReviewNoteWriteRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Saved', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, nothing here for the caller to review, or no such question'),
+                        422 => self::errorResponse('The question or the text is missing, or the text is too long'),
                     ] + self::authErrors(),
                 ],
             ],

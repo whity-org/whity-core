@@ -159,14 +159,14 @@ it('leaves out the questions that weren’t asked, and a section left empty by i
 });
 
 const json = (body: unknown, status = 200) => Promise.resolve({ ok: status < 300, status, json: async () => body });
-let answers: Record<string, () => Promise<unknown>>;
+let answers: Record<string, (init?: RequestInit) => Promise<unknown>>;
 beforeEach(() => {
   mockSearch = '';
   answers = {};
   mockFetch.mockReset();
-  mockFetch.mockImplementation((url: string) => {
+  mockFetch.mockImplementation((url: string, init?: RequestInit) => {
     const path = Object.keys(answers).find((one) => url.includes(one));
-    return path ? answers[path]() : json({}, 404);
+    return path ? answers[path](init) : json({}, 404);
   });
 });
 
@@ -219,6 +219,67 @@ describe('reading', () => {
     show(route({ my_item: null, recipients: [item({ open: false })] }));
     expect(await screen.findByText('With Lina Head, Final decision')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'What should happen now?' })).not.toBeInTheDocument();
+  });
+});
+
+describe('notes beside the answers', () => {
+  const sent = () => mockFetch.mock.calls.filter(([url, init]) => String(url).endsWith('/notes') && (init as RequestInit | undefined)?.method === 'PUT').map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+  const reading = (one: GuidedRoute = route()) => <GuidedReview view={view(one)} route={one} viewerId={ME} version={0} onChanged={jest.fn()} />;
+  beforeEach(() => {
+    mockSearch = 'at=read.1';
+    let kept: Record<string, string> = { lead: 'Is this the right person?' };
+    answers['/notes'] = (init?: RequestInit) => {
+      if (init?.method !== 'PUT') return json({ data: { notes: kept } });
+      const { field: key, text } = JSON.parse(String(init.body)) as { field: string; text: string };
+      kept = { ...kept, [key]: text };
+      return json({ data: { ok: true } });
+    };
+  });
+
+  it('are saved when the writer leaves them, and are there on the next page and back', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(reading());
+    const title = await screen.findByRole('group', { name: 'Title' });
+    expect(screen.getByText('Write a note beside any answer. Only you see it until you send it.')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Who leads it?' })).getByLabelText('Your note')).toHaveValue('Is this the right person?');
+
+    await user.click(within(title).getByRole('button', { name: 'Write a note' }));
+    const box = within(title).getByLabelText('Your note');
+    expect(box).toHaveFocus();
+    await user.type(box, 'Clear.');
+    await user.tab();
+    expect(await within(title).findByText('Saved. Only you see it.')).toBeInTheDocument();
+    expect(sent()).toEqual([{ field: 'project_title', text: 'Clear.' }]);
+
+    mockSearch = 'at=read.2';
+    rerender(reading());
+    mockSearch = 'at=read.1';
+    rerender(reading());
+    expect(within(screen.getByRole('group', { name: 'Title' })).getByLabelText('Your note')).toHaveValue('Clear.');
+  });
+
+  it('say when they are not saved, and can be saved again', async () => {
+    const user = userEvent.setup();
+    render(reading());
+    const lead = await screen.findByRole('group', { name: 'Who leads it?' });
+    const works = answers['/notes'];
+    answers['/notes'] = () => json({}, 503);
+    await user.type(within(lead).getByLabelText('Your note'), ' Yes');
+    await user.tab();
+    expect(await within(lead).findByRole('alert')).toHaveTextContent('This note is not saved.');
+    answers['/notes'] = works;
+    await user.click(within(lead).getByRole('button', { name: 'Try again' }));
+    expect(await within(lead).findByText('Saved. Only you see it.')).toBeInTheDocument();
+    expect(sent().at(-1)).toEqual({ field: 'lead', text: 'Is this the right person? Yes' });
+  });
+
+  it('are not for whoever decides, nor for somebody it is no longer with', async () => {
+    const { unmount } = render(reading(route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22 })] })));
+    unmount();
+    render(reading(route({ my_item: null, recipients: [item({ open: false })] })));
+    await screen.findByText('Orbit study', { selector: 'dd *' });
+    expect(screen.queryByRole('button', { name: 'Write a note' })).not.toBeInTheDocument();
+    expect(mockFetch.mock.calls.filter(([url]) => String(url).endsWith('/notes'))).toEqual([]);
   });
 });
 

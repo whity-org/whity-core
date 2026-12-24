@@ -379,6 +379,7 @@ final class CoreTables
         'relations' => '020_create_relations.php',
         'relationship_types' => '019_create_relationship_types.php',
         'resource_role_assignments' => '088_create_resource_role_assignments.php',
+        'review_notes' => '489_create_review_notes.php',
         'revoked_tokens' => '011_create_revoked_tokens.php',
         'role_permissions' => '002_create_permissions.php',
         'roles' => '001_create_users_roles.php',
