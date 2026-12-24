@@ -239,7 +239,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     }
     if (path.endsWith('/ask')) {
       const days = Number(new URL(route.request().url()).searchParams.get('days') ?? 7);
-      const person = (profile_id: number, name: string, more = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, ...more });
+      const person = (profile_id: number, name: string, more = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, language, ...more });
       return route.fulfill({
         json: {
           data: {
@@ -248,12 +248,12 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
             due_at: ago(-days * DAY),
             people: [person(903, l('Ahmad Khalil', 'أحمد خليل'), { reading: 2 }), person(904, l('Emad Nasser', 'عماد ناصر')), person(905, l('Rana Karam', 'رنا كرم'), { asked: true })],
             invited: [{ id: 3, address: 'sa•••@example.edu', sent_at: ago(3 * DAY), can_remind: true }],
-            email: {
+            emails: [{
               language,
-              subject: `${l('Your opinion is asked for: ', 'مطلوب رأيك: ')}${title}`,
-              body: l(`${names.me} asks for your opinion on “${title}” by 30 December 2026. Only the people handling it read your opinion, never the person who applied.`, `طلب ${names.me} رأيك في «${title}» قبل 30 كانون الأول 2026. لا يقرأ رأيك إلا من يتولى الطلب، ولا يصل إلى مقدّمه.`),
+              subject: `${l('Your opinion is asked for: ', 'مطلوب رأيك: ')}${formName}`,
+              body: l(`${names.me} asks for your opinion on an application: “${formName}”. The last day is 30 December 2026. Only the people handling it read your opinion, never the person who applied.`, `طلب منك ${names.me} رأيك في طلب من نموذج «${formName}». آخر يوم للرد 30 كانون الأول 2026. لا يقرأ رأيك إلا من يتولى الطلب، ولا يصل إلى مقدّمه.`),
               button: l('Read it and send your opinion', 'اقرأ وأرسل رأيك'),
-            },
+            }],
           },
         },
       });

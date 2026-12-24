@@ -91,7 +91,9 @@ test.describe('Easy review', () => {
     await main(page).getByLabel('What should they look at?').fill(QUESTION.en);
     await main(page).getByRole('button', { name: 'Check before sending' }).click();
     await expect(title(page)).toHaveText('Ask Emad Nasser?');
-    await expect(main(page).locator('[data-slot="review-email"]')).toContainText(QUESTION.en);
+    // What they wrote is on the page the email opens, not in the email.
+    await expect(main(page)).toContainText(QUESTION.en);
+    await expect(main(page).locator('[data-slot="review-email"]')).not.toContainText(QUESTION.en);
     const sent = page.waitForRequest((request) => request.url().endsWith('/routes/5/opinions') && request.method() === 'POST');
     await main(page).getByRole('button', { name: 'Send to Emad Nasser' }).click();
     expect((await sent).postDataJSON()).toEqual({ reviewers: [904], days: 3, message: QUESTION.en });
