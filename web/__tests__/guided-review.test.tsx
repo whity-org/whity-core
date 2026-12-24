@@ -332,6 +332,14 @@ describe('passing it on', () => {
     expect(screen.getByLabelText('Your summary')).toHaveValue('');
   });
 
+  it('shows a summary that was changed after it was sent, and a wish to have it back', async () => {
+    answers['/where'] = () => json({ data: { next: null, now: null, take_back: null, return_to: null, return_asked: { by: 'Rana Coordinator', at: '2026-12-20 09:00:00', mine: false } } });
+    render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' }), event({ id: 3, action: 'changed', actor_profile_id: HEAD, note: 'Wait with this one.' })] })));
+    expect(screen.getByText('Wait with this one.')).toBeInTheDocument();
+    expect(screen.queryByText('Fine to approve.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Rana Coordinator asks you to return it')).toBeInTheDocument();
+  });
+
   it('starts with the summary for whoever gets it', () => {
     render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' })] })));
     expect(screen.getByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();

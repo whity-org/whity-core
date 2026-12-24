@@ -107,6 +107,13 @@ export function arrival(route: GuidedRoute): TrailEvent | null {
   return route.trail.find((event) => event.id === item?.created_by_event_id) ?? null;
 }
 
+/** What came with it, as its sender last left it: they may change it until somebody works on it. */
+export function lastWritten(route: GuidedRoute, came: TrailEvent): TrailEvent {
+  return (
+    route.trail.findLast((event) => event.action === 'changed' && event.id > came.id && event.step_id === came.step_id && event.actor_profile_id === came.actor_profile_id) ?? came
+  );
+}
+
 /** What was last asked of the applicant, for the page that shows the changes. */
 export function lastSentBack(route: GuidedRoute): TrailEvent | null {
   return route.trail.findLast((event) => event.action === 'sent_back' && event.note !== null) ?? null;

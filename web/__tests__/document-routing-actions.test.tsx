@@ -627,6 +627,67 @@ describe('RouteActPanel says where it goes', () => {
     expect(await screen.findByText(/Awss Haddad has worked on it since/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Take it back' })).not.toBeInTheDocument();
   });
+
+  const sent = { step_id: 11, note: 'First words', values: {}, changed_at: null, can_change: true };
+  const mine = { can: true, event_id: 9, sent_at: '2026-08-20T10:00:00Z', reason: null, by: null, at: null };
+  const posted = () => JSON.parse(String(mockApiClient.mock.calls[0][1].body));
+
+  it('lets the sender change their own part while nobody has worked on it', async () => {
+    answer({ now, take_back: mine, sent });
+    mockApiClient.mockImplementation(() => jsonResponse(201, { data: {}, resolved: 1, delivered: 1 }));
+    const onActed = show(false);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change what you sent' }));
+    const note = await screen.findByLabelText('Your note');
+    expect(note).toHaveValue('First words');
+    expect(screen.getByRole('button', { name: 'Save the change' })).toBeDisabled();
+    fireEvent.change(note, { target: { value: 'Better words' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the change' }));
+    await waitFor(() => expect(onActed).toHaveBeenCalled());
+    expect(posted()).toEqual({ action: 'changed', note: 'Better words' });
+  });
+
+  it('keeps what was typed when the change is refused, and says why', async () => {
+    answer({ now, take_back: mine, sent });
+    mockApiClient.mockImplementation(() => jsonResponse(422, { error: 'Awss Haddad has already worked on this.' }));
+    show(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change what you sent' }));
+    fireEvent.change(await screen.findByLabelText('Your note'), { target: { value: 'Better words' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the change' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Awss Haddad has already worked on this.');
+    expect(screen.getByLabelText('Your note')).toHaveValue('Better words');
+  });
+
+  it('asks whoever has it to return it, once', async () => {
+    const late = { ...mine, can: false, reason: 'acted', by: 'Awss Haddad', at: '2026-08-20T11:00:00Z' };
+    answer({ now, take_back: late, sent: null, can_ask_return: true });
+    mockApiClient.mockImplementation(() => jsonResponse(201, { data: {}, resolved: 0, delivered: 0 }));
+    const onActed = show(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask Awss Haddad to return it' }));
+    await waitFor(() => expect(onActed).toHaveBeenCalled());
+    expect(posted()).toEqual({ action: 'return_asked' });
+  });
+
+  it('says that it was asked for already', async () => {
+    const late = { ...mine, can: false, reason: 'acted', by: 'Awss Haddad', at: '2026-08-20T11:00:00Z' };
+    answer({ now, take_back: late, sent: null, can_ask_return: false, return_asked: { by: 'Me', at: '2026-08-20T12:00:00Z', mine: true } });
+    show(false);
+    expect(await screen.findByText(/You asked for it back at/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /to return it$/ })).not.toBeInTheDocument();
+  });
+
+  it('tells whoever has it that it changed and that it is wanted back', async () => {
+    answer({ next, changed: { by: 'Ibrahim Mansour', at: '2026-08-20T11:00:00Z' }, return_asked: { by: 'Ibrahim Mansour', at: '2026-08-20T12:00:00Z', mine: false } });
+    show();
+    expect(await screen.findByText(/^Changed at/)).toBeInTheDocument();
+    expect(screen.getByText('Ibrahim Mansour asks you to return it')).toBeInTheDocument();
+  });
+
+  it('has the note ready again after it was taken back', async () => {
+    answer({ next, sent: { ...sent, can_change: false } });
+    show();
+    expect(await screen.findByDisplayValue('First words')).toBeInTheDocument();
+  });
 });
 
 // WHIT-1712: a step that prepares somebody else's decision.

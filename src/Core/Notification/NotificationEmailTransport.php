@@ -51,9 +51,13 @@ final class NotificationEmailTransport implements NotificationTransport
         $language = $message->locale !== null && $message->locale !== ''
             ? (str_starts_with(strtolower($message->locale), 'ar') ? 'ar' : 'en')
             : $this->sender->language($message->tenantId);
-        $subject = trim($message->subject) !== '' ? trim($message->subject) : ($language === 'ar' ? 'إشعار' : 'Notification');
+        // WHIT-1856: a notice with Arabic words of its own says them in an Arabic workspace.
+        $arabic = $language === 'ar' && ($message->data['_own_words'] ?? false) === true;
+        $words = trim($arabic ? (string) ($message->data['subjectAr'] ?? '') : $message->subject);
+        $body = $arabic ? (string) ($message->data['bodyAr'] ?? '') : $message->body;
+        $subject = $words !== '' ? $words : ($language === 'ar' ? 'إشعار' : 'Notification');
         $paragraphs = array_values(array_filter(
-            array_map('trim', preg_split('/\R+/u', $message->body) ?: [$message->body]),
+            array_map('trim', preg_split('/\R+/u', $body) ?: [$body]),
             static fn (string $p): bool => $p !== '',
         ));
 

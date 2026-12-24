@@ -110,15 +110,13 @@
  * been walked.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Textarea } from '@whity/ui/textarea';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { IconCheck, IconX } from '@tabler/icons-react';
-import { useLanguageDirection, useTranslation } from '@whity/features/i18n';
+import { useTranslation } from '@whity/features/i18n';
 import { api, apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import {
@@ -133,8 +131,9 @@ import {
 } from './routing-wire';
 import { SignPanel } from './sign-panel';
 import { StampPanel } from './stamp-panel';
-import { RoutePersonValue } from './route-person-value';
+import { RouteStepValues } from './route-step-values';
 import {
+  RouteNews,
   RouteWhereLine,
   SendConfirm,
   sendHint,
@@ -227,7 +226,6 @@ export function RouteActPanel({
   const [note, setNote] = useState('');
   /** WHIT-1016: what the viewer has typed into the values their step asks for, by key. */
   const [values, setValues] = useState<Record<string, string>>({});
-  const dir = useLanguageDirection();
   const [busy, setBusy] = useState<string | null>(null);
   /**
    * The server's refusal, held on the panel rather than only toasted.
@@ -320,6 +318,15 @@ export function RouteActPanel({
    * so inferring it would render the final sign-off as an ordinary circulation.
    */
   const isDecision = myStep?.decision === true;
+
+  /** WHIT-1856: they took it back, so what they wrote is there to change and send again. */
+  const takenBack = where.data?.sent != null && !where.data.sent.can_change && where.data.sent.step_id === myStep?.id ? where.data.sent : null;
+  useEffect(() => {
+    if (takenBack === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fills in what the server kept, once it is known
+    setNote((current) => (current === '' ? (takenBack.note ?? '') : current));
+    setValues((current) => (Object.keys(current).length === 0 ? takenBack.values : current));
+  }, [takenBack]);
 
   /** WHIT-1016: the values the viewer's step asks them to fill in before letting it through. */
   const stepInputs = myStep?.inputs ?? [];
@@ -616,13 +623,21 @@ export function RouteActPanel({
   // WHIT-922: a signing step is answered by signing or declining, with its own
   // panel. Nothing on this panel would be accepted there.
   if (myStep?.kind === 'sign') {
-    return <SignPanel documentId={documentId} route={route} onActed={onActed} onSigned={() => setJustSigned(true)} />;
+    return (
+      <>
+        <RouteNews where={where.data} />
+        <SignPanel documentId={documentId} route={route} onActed={onActed} onSigned={() => setJustSigned(true)} />
+      </>
+    );
   }
   // #1729: a stamp step is answered by a holder applying the company stamp, or
   // by declining, with its own panel.
   if (myStep?.kind === 'stamp') {
     return (
-      <StampPanel documentId={documentId} route={route} onActed={onActed} onStamped={() => setJustStamped(true)} />
+      <>
+        <RouteNews where={where.data} />
+        <StampPanel documentId={documentId} route={route} onActed={onActed} onStamped={() => setJustStamped(true)} />
+      </>
     );
   }
 
@@ -690,8 +705,9 @@ export function RouteActPanel({
 
       {/* WHIT-1856: after it was sent, where it is, and taking it back while that is possible. */}
       {myOpenItem === null && where.data !== null && (
-        <RouteWhereLine routeId={route.id} where={where.data} onTakenBack={onActed} />
+        <RouteWhereLine routeId={route.id} where={where.data} steps={route.steps} onChanged={onActed} />
       )}
+      {myOpenItem !== null && <RouteNews where={where.data} />}
 
       {/*
         THE ANSWER GOES FIRST.
@@ -799,49 +815,12 @@ export function RouteActPanel({
               ? t('routing.act.values.decisionTitle', 'Fill in before you approve')
               : t('routing.act.values.title', 'Fill in before you pass it on')}
           </legend>
-          {stepInputs.map((input) => (
-            <div key={input.key} className="space-y-1">
-              <label htmlFor={`route-value-${route.id}-${input.key}`} className="block text-sm">
-                {(dir === 'rtl' && input.label_ar) || input.label}
-                {!input.required && (
-                  <span className="ms-1 text-muted-foreground">{t('routing.act.values.optional', '(optional)')}</span>
-                )}
-              </label>
-              {input.type === 'choice' ? (
-                // WHIT-1163: one of the stage's options, such as the decision.
-                <Select
-                  value={values[input.key] ?? ''}
-                  onValueChange={(value) => setValues((current) => ({ ...current, [input.key]: value }))}
-                >
-                  <SelectTrigger id={`route-value-${route.id}-${input.key}`} aria-required={input.required}>
-                    <SelectValue placeholder={t('routing.act.values.choose', 'Choose one')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(input.options ?? []).map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {(dir === 'rtl' && option.label_ar) || option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : input.type === 'person' ? (
-                <RoutePersonValue
-                  id={`route-value-${route.id}-${input.key}`}
-                  value={values[input.key] ?? ''}
-                  required={input.required}
-                  onChange={(value) => setValues((current) => ({ ...current, [input.key]: value }))}
-                />
-              ) : (
-                <Input
-                  id={`route-value-${route.id}-${input.key}`}
-                  value={values[input.key] ?? ''}
-                  maxLength={input.max_length}
-                  aria-required={input.required}
-                  onChange={(e) => setValues((current) => ({ ...current, [input.key]: e.target.value }))}
-                />
-              )}
-            </div>
-          ))}
+          <RouteStepValues
+            inputs={stepInputs}
+            idPrefix={`route-value-${route.id}`}
+            values={values}
+            onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
+          />
         </fieldset>
       )}
 

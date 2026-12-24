@@ -115,7 +115,7 @@ export function PushSettings() {
     },
     {
       id: 'documents-waiting',
-      types: ['document.routing.awaiting', 'document.routing.taken_back'],
+      types: ['document.routing.awaiting', 'document.routing.taken_back', 'document.routing.changed', 'document.routing.return_asked'],
       label: t('settings.push.kind.awaiting', 'Documents waiting for you'),
     },
     {

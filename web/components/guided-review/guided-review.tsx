@@ -23,7 +23,7 @@ import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { FileAnswer } from './file-answer';
 import { WhereLine } from './line';
 import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
-import { answersOf, arrival, lastSentBack, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from './model';
+import { answersOf, arrival, lastSentBack, lastWritten, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from './model';
 
 interface Props {
   view: GuidedView & { subject: { form: GuidedForm } };
@@ -57,7 +57,9 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const came = arrival(route);
   const changed = mine !== null && came?.action === 'resubmitted' && route.changes.changes.length > 0;
   const read = /^read\.(\d+)$/.exec(at);
-  const summed = mine !== null && came?.action === 'forwarded' && came.note !== null && came.note.trim() !== '';
+  const written = came?.action === 'forwarded' ? lastWritten(route, came) : null;
+  const summed = mine !== null && written !== null && (written.note ?? '').trim() !== '';
+  const asked = mine === null ? null : (where.data?.return_asked ?? null);
   const first = mine === null ? 'where' : changed ? 'changed' : summed ? 'summary' : 'read';
   const decides = route.steps.find((step) => step.id === mine?.step_id)?.decision === true;
   // What a decider does is still on the ordinary page.
@@ -79,11 +81,11 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
 
   let body: ReactNode;
   if (open === 'where') {
-    body = <WhereItIs {...shared} where={where.data} onTakenBack={onChanged} />;
+    body = <WhereItIs {...shared} where={where.data} onChanged={onChanged} />;
   } else if (open === 'changed') {
     body = <Changed {...shared} next={mine === null ? null : <EasyButton main {...onward} />} />;
-  } else if (open === 'summary' && came !== null) {
-    body = <Summary came={came} page={page} nameOf={nameOf} next={{ ...onward, label: t('easyReview.summary.done', 'I’ve read it') }} />;
+  } else if (open === 'summary' && written !== null) {
+    body = <Summary written={written} page={page} nameOf={nameOf} next={{ ...onward, label: t('easyReview.summary.done', 'I’ve read it') }} />;
   } else if (open === 'choose') {
     body = <Choose key="choose" {...passing} where={where.data} opinions={opinions.data} last={page(`read.${sections.length}`)} />;
   } else if (open === 'final') {
@@ -150,6 +152,12 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
       />
       {mine?.on_behalf_of != null && (
         <EasyNote icon="user">{t('easyReview.standIn', '{name} is away, so this waits for you.', { name: mine.on_behalf_of })}</EasyNote>
+      )}
+      {asked !== null && !asked.mine && (
+        <EasyNote icon="undo">
+          <span className="font-semibold">{t('where.asksReturn', '{name} asks you to return it', { name: asked.by || t('where.somebody', 'Somebody') })}</span>{' '}
+          {t('where.asksReturn.detail', 'Return it if something has to change. If not, go on with it.')}
+        </EasyNote>
       )}
       {body}
       <nav aria-label={t('easyReview.more', 'More')} className="flex flex-wrap gap-x-8 border-t border-border pt-2 text-base">
@@ -290,12 +298,12 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
 }
 
 /** For somebody it is not waiting on: who has it, and taking it back while that is possible. */
-function WhereItIs({ route, page, where, onTakenBack }: Shared & { where: ReturnType<typeof useRouteWhere>['data']; onTakenBack: () => void }) {
+function WhereItIs({ route, page, where, onChanged }: Shared & { where: ReturnType<typeof useRouteWhere>['data']; onChanged: () => void }) {
   const t = useTranslation('documents');
   const whereText = useWhereText();
   return (
     <EasyPage wide title={t('easyReview.notYours', 'This is not waiting for you')}>
-      {where?.now != null && (where.take_back !== null ? <RouteWhereLine routeId={route.id} where={where} onTakenBack={onTakenBack} /> : <p>{whereText(where.now)}</p>)}
+      {where?.now != null && (where.take_back !== null || where.can_ask_return === true ? <RouteWhereLine routeId={route.id} where={where} steps={route.steps} onChanged={onChanged} /> : <p>{whereText(where.now)}</p>)}
       <EasyButtons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />

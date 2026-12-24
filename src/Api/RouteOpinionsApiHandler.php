@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Opinion\RouteOpinions;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -28,8 +30,11 @@ use Whity\Http\JsonBody;
  */
 final class RouteOpinionsApiHandler
 {
-    public function __construct(private readonly RouteOpinions $opinions)
-    {
+    public function __construct(
+        private readonly RouteOpinions $opinions,
+        /** WHIT-1856: who was invited is shown to people who may read invitations. Without it, only how many. */
+        private readonly ?RoleChecker $roleChecker = null,
+    ) {
     }
 
     /** @param array<string, string> $params */
@@ -103,7 +108,8 @@ final class RouteOpinionsApiHandler
 
     private function shown(int $tenantId, int $callerId, int $routeId, int $status): Response
     {
-        $data = $this->opinions->forCoordinator($tenantId, $callerId, $routeId);
+        $seesInvitations = $this->roleChecker?->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId) ?? false;
+        $data = $this->opinions->forCoordinator($tenantId, $callerId, $routeId, $seesInvitations);
 
         return $data === null ? Response::error('Not found', 404) : Response::json(['data' => $data], $status);
     }

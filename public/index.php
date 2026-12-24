@@ -5697,7 +5697,7 @@ $router->register('GET',  '/api/me/reviews',                                    
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
 // WHIT-1712: session-gated the same way: holding the step lets a person ask,
 // being asked lets a person answer, and everybody else gets a 404.
-$routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions);
+$routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions, $roleChecker);
 $router->register('GET',  '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'list'],   null);
 $router->register('POST', '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'ask'],    null);
 $router->register('POST', '/api/route-opinions/{id:\d+}/cancel',               [$routeOpinionsHandler, 'cancel'], null);
@@ -6203,6 +6203,7 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     $settingsService,
     // E2: people at a sign step get the sign-request email instead of an emailed notice.
     $db->getPdo(),
+    new \Whity\Core\Form\SubmissionNames($db->getPdo()),
     // WHIT-1859: and so does whoever gets an application on the easy review pages.
     $guidedReviewEmail,
 );

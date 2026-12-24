@@ -9,6 +9,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import type { components } from '@whity/api-client';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
 import { useTakeBack, type RouteWhere } from '@/components/documents/route-where';
@@ -331,14 +332,16 @@ export function SentOn({ route, sent, onTakenBack }: { route: GuidedRoute; sent:
 }
 
 /** The first page for whoever got it with a summary. */
-export function Summary({ came, page, nameOf, next }: Pick<Shared, 'page' | 'nameOf'> & { came: TrailEvent; next: { label: string; href: string } }) {
+export function Summary({ written, page, nameOf, next }: Pick<Shared, 'page' | 'nameOf'> & { written: TrailEvent; next: { label: string; href: string } }) {
   const t = useTranslation('documents');
-  const name = nameOf(came.actor_profile_id);
+  const { dateTime } = useDateDisplay();
+  const name = nameOf(written.actor_profile_id);
   return (
     <EasyPage wide title={t('easyReview.summary.title', '{name} sent you this application', { name })}>
       <EasyCard>
         <h2 className="font-semibold">{t('easyReview.summary.by', 'Summary by {name}', { name })}</h2>
-        <p dir="auto" className="break-words whitespace-pre-line">{came.note}</p>
+        <p dir="auto" className="break-words whitespace-pre-line">{written.note}</p>
+        {written.action === 'changed' && <p className="text-sm">{t('where.changedAt', 'Changed at {when}', { when: dateTime(written.occurred_at) ?? '' })}</p>}
       </EasyCard>
       <EasyButtons>
         <EasyButton main label={t('easyReview.summary.read', 'Read the application')} href={page('read.1')} />

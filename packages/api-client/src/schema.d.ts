@@ -32607,10 +32607,10 @@ export interface components {
         };
         DocumentRouteActionRequest: {
             /**
-             * @description What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason) or `taken_back` (what you forwarded, while nobody in the next stage has acted). Signing has its own endpoint.
+             * @description What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason), `taken_back` (what you forwarded, while nobody in the next stage has acted), `changed` (your own note and values on what you forwarded, for as long as you can take it back: send all of them as they should be) or `return_asked` (asking the people who have it now to return it). Signing has its own endpoint.
              * @enum {string}
              */
-            action: "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "declined" | "taken_back";
+            action: "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "declined" | "taken_back" | "changed" | "return_asked";
             /** @description Comment for the trail. Required for `noted`. */
             note?: string | null;
             /**
@@ -33781,7 +33781,7 @@ export interface components {
             step_id?: number | null;
             actor_profile_id?: number | null;
             /** @enum {string} */
-            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back";
+            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked";
             from_ou_id?: number | null;
             to_ou_id?: number | null;
             note?: string | null;
@@ -44352,6 +44352,17 @@ export interface components {
                 undecided: number;
                 /** @description The kept notes joined, to start the note to the applicant from. */
                 note: string;
+                /** @description Why nobody can be asked, when the caller would ask. */
+                nobody: {
+                    /** @enum {string} */
+                    reason: "no_holder" | "invited" | "left_out" | "all_asked";
+                    /** @description The role the stage asks. */
+                    role: string | null;
+                    /** @description How many people were invited to the role and have not accepted. */
+                    invited: number;
+                    /** @description Their addresses, for a caller who may read invitations. */
+                    invited_people: string[];
+                } | null;
             };
         };
         RouteStepInput: {
@@ -44523,6 +44534,31 @@ export interface components {
                     by: string | null;
                     at: string | null;
                 } | null;
+                /** @description The caller’s own part of what they passed on, as it stands. */
+                sent: {
+                    step_id: number;
+                    note: string | null;
+                    /** @description What the caller filled in, by key. */
+                    values: {
+                        [key: string]: string;
+                    };
+                    changed_at: string | null;
+                    /** @description Whether `changed` is open to them now. False after they took it back, when this fills in what they send again. */
+                    can_change: boolean;
+                } | null;
+                /** @description When the sender last changed what the people who have it now were sent. */
+                changed: {
+                    by: string | null;
+                    at: string;
+                } | null;
+                /** @description Who asked the people who have it now to return it. */
+                return_asked: {
+                    by: string | null;
+                    at: string;
+                    mine: boolean;
+                } | null;
+                /** @description Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet. */
+                can_ask_return: boolean;
             };
         };
         RoutesBySubjectResponse: {
@@ -100327,7 +100363,7 @@ export interface operations {
                              * @description Only at the `stage`, `described` and `signed` disclosure levels
                              * @enum {string}
                              */
-                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back";
+                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked";
                             /** @description Date only, and only at the `stage` level */
                             stage_on?: string | null;
                             /** @description Only at `described`, and only when the template has a public name: what kind of document it is. Never its title. */

@@ -79,7 +79,7 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         );
         $this->email->subscribe($this->flow->hooks);
         $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app,email');
-        (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings, $this->flow->pdo, $this->email))->subscribe($this->flow->hooks);
+        (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings, $this->flow->pdo, reviewsEmailed: $this->email))->subscribe($this->flow->hooks);
     }
 
     protected function tearDown(): void

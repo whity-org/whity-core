@@ -76,6 +76,10 @@ function actionLabel(t: (key: string, fallback?: string) => string, action: stri
       return t('record.trail.action.returned', 'Returned');
     case 'taken_back':
       return t('record.trail.action.takenBack', 'Taken back');
+    case 'changed':
+      return t('record.trail.action.changed', 'Changed what they sent');
+    case 'return_asked':
+      return t('record.trail.action.returnAsked', 'Asked for it back');
     case 'noted':
       return t('record.trail.action.noted', 'Note added');
     case 'sent_back':

@@ -627,6 +627,8 @@ export interface RoutingItemMeta {
   /** They passed it on themselves, rather than a colleague settling it. */
   sent_on: boolean;
   can_take_back: boolean;
+  /** On an item still with them: when the sender changed it since it came. */
+  changed_at: string | null;
 }
 
 /**
@@ -687,6 +689,7 @@ export function routingMeta(item: InboxItem): RoutingItemMeta | null {
     now: typeof meta['now'] === 'object' ? (meta['now'] as RoutingItemMeta['now']) : null,
     sent_on: meta['sent_on'] === true,
     can_take_back: meta['can_take_back'] === true,
+    changed_at: typeof meta['changed_at'] === 'string' ? meta['changed_at'] : null,
   };
 }
 

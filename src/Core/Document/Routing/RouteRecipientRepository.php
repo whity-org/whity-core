@@ -790,11 +790,11 @@ final class RouteRecipientRepository
     }
 
     /**
-     * Close what one act opened and nobody has closed since (WHIT-1856).
+     * The people who still have what one act opened for them (WHIT-1856).
      *
-     * @return list<int> The people it was taken from.
+     * @return list<int>
      */
-    public function closeOpenedBy(int $tenantId, int $routeId, int $openedBy, int $eventId): array
+    public function holdersOpenedBy(int $tenantId, int $routeId, int $openedBy): array
     {
         $held = $this->db->prepare(
             'SELECT DISTINCT profile_id FROM document_route_recipients
@@ -803,8 +803,18 @@ final class RouteRecipientRepository
               ORDER BY profile_id ASC'
         );
         $held->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':opened_by' => $openedBy]);
-        $people = array_values(array_map(intval(...), $held->fetchAll(PDO::FETCH_COLUMN)));
 
+        return array_values(array_map(intval(...), $held->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * Close what one act opened and nobody has closed since (WHIT-1856).
+     *
+     * @return list<int> The people it was taken from.
+     */
+    public function closeOpenedBy(int $tenantId, int $routeId, int $openedBy, int $eventId): array
+    {
+        $people = $this->holdersOpenedBy($tenantId, $routeId, $openedBy);
         $this->db->prepare(
             'UPDATE document_route_recipients SET closed_by_event_id = :event_id
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND created_by_event_id = :opened_by
@@ -812,6 +822,24 @@ final class RouteRecipientRepository
         )->execute([':event_id' => $eventId, ':tenant_id' => $tenantId, ':route_id' => $routeId, ':opened_by' => $openedBy]);
 
         return $people;
+    }
+
+    /**
+     * The people a route waits for at a stage now, the person who sent the form
+     * left out (WHIT-1856).
+     *
+     * @return list<int>
+     */
+    public function holdersNow(int $tenantId, int $routeId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT DISTINCT profile_id FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND role = :role AND closed_by_event_id IS NULL
+              ORDER BY profile_id ASC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP]);
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /** Whether the newest item a person had on a route was taken back from them (WHIT-1856). */

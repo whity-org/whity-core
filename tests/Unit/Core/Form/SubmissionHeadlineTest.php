@@ -35,11 +35,21 @@ final class SubmissionHeadlineTest extends TestCase
         self::assertNull(SubmissionHeadline::of(self::fields(['title']), null));
     }
 
+    public function testALabelThatAsksForOneIsEnoughAndAPersonsOwnTitleIsNot(): void
+    {
+        $field = static fn (string $key, string $en, string $ar): array => ['field_key' => $key, 'field_type' => 'text', 'label' => ['en' => $en, 'ar' => $ar]];
+
+        self::assertSame('Orbit study', SubmissionHeadline::of(
+            [$field('q1', 'Job title', 'المسمى الوظيفي'), $field('job_title', 'Your job', 'عنوان السكن'), $field('q2', 'Name it', 'عنوان البحث')],
+            ['q1' => 'Lecturer', 'job_title' => 'Lecturer', 'q2' => 'Orbit study'],
+        ));
+    }
+
     public function testAVeryLongOneIsCut(): void
     {
         $said = SubmissionHeadline::of(self::fields(['title']), ['title' => str_repeat('ب', 400)]);
 
-        self::assertSame(200, mb_strlen((string) $said));
+        self::assertSame(120, mb_strlen((string) $said));
         self::assertStringEndsWith('…', (string) $said);
     }
 }

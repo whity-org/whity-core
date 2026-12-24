@@ -622,7 +622,7 @@ final class DocumentRouter
         // WHIT-1016: values go with letting the item through, never with
         // stopping it, so the value a route holds is one entered on the way on.
         $carriesValues = $verdict !== RouteVerdict::REJECTED
-            && in_array($action, [RouteAction::FORWARDED, RouteAction::ACKNOWLEDGED], true);
+            && in_array($action, [RouteAction::FORWARDED, RouteAction::ACKNOWLEDGED, RouteAction::CHANGED], true);
         if ($values !== [] && !$carriesValues) {
             throw RoutingRejectedException::because(
                 'Values are filled in when you approve or pass it on. Leave them out here.'
@@ -651,6 +651,15 @@ final class DocumentRouter
             }
 
             return $this->takeBack($tenantId, $actorId, $route, $note);
+        }
+        if ($action === RouteAction::CHANGED || $action === RouteAction::RETURN_ASKED) {
+            if ($verdict !== null || $resumeFrom !== null) {
+                throw RoutingRejectedException::because('This moves nothing, so it carries no decision.');
+            }
+
+            return $action === RouteAction::CHANGED
+                ? $this->changeSent($tenantId, $actorId, $route, $note, $values)
+                : $this->askReturn($tenantId, $actorId, $route, $note);
         }
         if ($action === RouteAction::SENT_BACK) {
             return $this->sendBack($tenantId, $actorId, $route, $note, $resumeFrom ?? RouteResume::SENDER);
@@ -761,19 +770,9 @@ final class DocumentRouter
         // WHIT-1016: checked before anything is written, like the plan below.
         $entered = [];
         if ($carriesValues) {
-            try {
-                $entered = RouteStepInputs::accept(RouteStepInputs::decode($step['inputs'] ?? []), $values);
-            } catch (InvalidArgumentException $e) {
-                throw RoutingRejectedException::because($e->getMessage());
-            }
-            // Merge map A3: a person named at a step is someone in this workspace.
+            $entered = $this->acceptValues($tenantId, $step, $values);
+            // Merge map A3: whoever is named here may be left out of the next step.
             foreach (RouteStepInputs::decode($step['inputs'] ?? []) as $input) {
-                if ($input['type'] === RouteStepInputs::TYPE_PERSON
-                    && isset($entered[$input['key']])
-                    && !$this->isActiveMember($tenantId, (int) $entered[$input['key']])
-                ) {
-                    throw RoutingRejectedException::because("Choose someone in this workspace for “{$input['label']}”.");
-                }
                 if ($input['type'] === RouteStepInputs::TYPE_PERSON && isset($entered[$input['key']])) {
                     $this->namingNow[$input['key']] = (int) $entered[$input['key']];
                 }
@@ -1626,6 +1625,272 @@ final class DocumentRouter
         ]);
 
         return ['event' => $event, 'resolved' => $reopened, 'delivered' => $reopened, 'decided' => null];
+    }
+
+    /**
+     * The values a step asked for, checked. A person named is someone in this
+     * workspace (merge map A3).
+     *
+     * @param array<string, mixed> $step
+     * @param array<string, string> $values
+     * @return array<string, string>
+     *
+     * @throws RoutingRejectedException
+     */
+    private function acceptValues(int $tenantId, array $step, array $values): array
+    {
+        $inputs = RouteStepInputs::decode($step['inputs'] ?? []);
+        try {
+            $entered = RouteStepInputs::accept($inputs, $values);
+        } catch (InvalidArgumentException $e) {
+            throw RoutingRejectedException::because($e->getMessage());
+        }
+        foreach ($inputs as $input) {
+            if ($input['type'] === RouteStepInputs::TYPE_PERSON
+                && isset($entered[$input['key']])
+                && !$this->isActiveMember($tenantId, (int) $entered[$input['key']])
+            ) {
+                throw RoutingRejectedException::because("Choose someone in this workspace for “{$input['label']}”.");
+            }
+        }
+
+        return $entered;
+    }
+
+    /**
+     * Change what was passed on (WHIT-1856), for as long as it can be taken back:
+     * the sender's own note and the values their stage asked for. The applicant's
+     * answers are not part of it.
+     *
+     * An act like any other: it is ADDED to the trail with the whole of the
+     * sender's part as it is now, and what they sent first stays. It moves
+     * nothing. The people who have it are told the first time.
+     *
+     * @param array<string, mixed> $route
+     * @param array<string, string> $values
+     *
+     * @return array{event: array<string, mixed>, resolved: int, delivered: int, decided: null}
+     *
+     * @throws RoutingRejectedException
+     */
+    private function changeSent(int $tenantId, int $actorId, array $route, ?string $note, array $values): array
+    {
+        $routeId = (int) $route['id'];
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+        $note = $note !== null && trim($note) !== '' ? $note : null;
+
+        [$event, $told, $different] = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $actorId, $routeId, $documentId, $subjectType, $subjectId, $note, $values): array {
+            $whereabouts = $this->recipients->whereabouts();
+            $may = $whereabouts->takeBack($tenantId, $actorId, $routeId);
+            if ($may === null) {
+                throw RoutingRejectedException::because('Only the person who sent it on can change what they sent.');
+            }
+            if (!$may['can']) {
+                throw RoutingRejectedException::because($may['reason'] === 'acted'
+                    ? sprintf(
+                        '%s has already worked on this, so what you sent can’t be changed. Ask them to return it to you.',
+                        $may['by'] ?? 'The next person'
+                    )
+                    : 'This has already gone all the way through, so what you sent can’t be changed.');
+            }
+            $forward = $this->events->findById($may['event_id'], $tenantId);
+            $sent = $whereabouts->sent($tenantId, $actorId, $routeId);
+            $step = $sent === null ? null : $this->steps->findById($sent['step_id'], $tenantId);
+            if ($forward === null || $sent === null || $step === null) {
+                throw new \RuntimeException('The act being changed could not be read.');
+            }
+
+            $entered = $this->acceptValues($tenantId, $step, $values);
+            $different = [];
+            foreach (RouteStepInputs::decode($step['inputs'] ?? []) as $input) {
+                $value = $entered[$input['key']] ?? '';
+                if ($value !== ($sent['values'][$input['key']] ?? '')) {
+                    // An answer taken out is kept as an empty one, so it counts.
+                    $different[$input['key']] = $value;
+                    if ($this->decidedWhoGotIt($tenantId, $routeId, (int) $forward['id'], $input['key'])) {
+                        throw RoutingRejectedException::because(
+                            "Who gets it depends on “{$input['label']}”. Take it back, change it, and send it again."
+                        );
+                    }
+                }
+            }
+            if ($different === [] && $note === $sent['note']) {
+                throw RoutingRejectedException::because('This is what you already sent. Change something first.');
+            }
+            $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
+
+            $eventId = $this->events->append($tenantId, $documentId, [
+                'route_id' => $routeId,
+                'step_id' => $forward['step_id'],
+                'actor_profile_id' => $actorId,
+                'action' => RouteAction::CHANGED,
+                'from_ou_id' => $forward['from_ou_id'],
+                'to_ou_id' => $forward['to_ou_id'],
+                'note' => $note,
+                'verdict' => null,
+                'subject_version' => $version['version'],
+                'content_hash' => $version['content_hash'],
+                'on_behalf_of_profile_id' => $forward['on_behalf_of_profile_id'],
+            ]);
+            $this->stepValues->record($tenantId, $routeId, (int) $step['id'], $eventId, $actorId, $different);
+
+            return [
+                $this->events->findById($eventId, $tenantId),
+                $sent['changed_at'] === null ? $this->recipients->holdersOpenedBy($tenantId, $routeId, (int) $forward['id']) : [],
+                $different,
+            ];
+        });
+        if ($event === null) {
+            throw new \RuntimeException('Routing event was appended but could not be read back.');
+        }
+
+        $this->broadcastStill($tenantId, $route, $event, ['changed_for' => $told]);
+        if ($different !== [] && $subjectType === \Whity\Core\Form\FormSubmissionRouteSubject::TYPE) {
+            $this->announceSubmissionReviewed($tenantId, $subjectId, $actorId, $routeId, (int) $event['step_id'], null);
+        }
+
+        return ['event' => $event, 'resolved' => 0, 'delivered' => 0, 'decided' => null];
+    }
+
+    /**
+     * Ask the people who have it to return it (WHIT-1856), once it is too late to
+     * take it back. An entry in the trail and a message, nothing more: whether to
+     * return it stays theirs to decide. Once for each time it changes hands.
+     *
+     * @param array<string, mixed> $route
+     *
+     * @return array{event: array<string, mixed>, resolved: int, delivered: int, decided: null}
+     *
+     * @throws RoutingRejectedException
+     */
+    private function askReturn(int $tenantId, int $actorId, array $route, ?string $note): array
+    {
+        $routeId = (int) $route['id'];
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+
+        [$event, $holders] = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $actorId, $routeId, $documentId, $subjectType, $subjectId, $note): array {
+            $whereabouts = $this->recipients->whereabouts();
+            $may = $whereabouts->takeBack($tenantId, $actorId, $routeId);
+            if ($may === null) {
+                throw RoutingRejectedException::because('Only the person who sent it on can ask for it back.');
+            }
+            if ($may['can']) {
+                throw RoutingRejectedException::because('Nobody has worked on it yet, so you can take it back yourself.');
+            }
+            $holders = $this->recipients->holdersNow($tenantId, $routeId);
+            if (in_array($actorId, $holders, true)) {
+                throw RoutingRejectedException::because('It is already with you.');
+            }
+            if ($holders === []) {
+                throw RoutingRejectedException::because('Nobody at a stage has it now, so there is nobody to ask.');
+            }
+            if ($whereabouts->returnAsked($tenantId, $routeId, $actorId) !== null) {
+                throw RoutingRejectedException::because('You have already asked for it back. They were told.');
+            }
+            $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
+            $eventId = $this->events->append($tenantId, $documentId, [
+                'route_id' => $routeId,
+                'step_id' => $this->events->findById($may['event_id'], $tenantId)['step_id'] ?? null,
+                'actor_profile_id' => $actorId,
+                'action' => RouteAction::RETURN_ASKED,
+                'note' => $note !== null && trim($note) !== '' ? $note : null,
+                'subject_version' => $version['version'],
+                'content_hash' => $version['content_hash'],
+            ]);
+
+            return [$this->events->findById($eventId, $tenantId), $holders];
+        });
+        if ($event === null) {
+            throw new \RuntimeException('Routing event was appended but could not be read back.');
+        }
+        $this->broadcastStill($tenantId, $route, $event, ['return_asked_of' => $holders]);
+
+        return ['event' => $event, 'resolved' => 0, 'delivered' => 0, 'decided' => null];
+    }
+
+    /** Whether a value the sender filled in chose who got it: a stage it reached leaves out whoever it names. */
+    private function decidedWhoGotIt(int $tenantId, int $routeId, int $forwardId, string $key): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.exclude_named_in FROM document_route_steps s
+              WHERE s.tenant_id = :tenant_id AND s.route_id = :route_id AND s.exclude_named_in IS NOT NULL
+                AND (EXISTS (SELECT 1 FROM document_route_recipients r
+                              WHERE r.tenant_id = :tenant_id AND r.step_id = s.id AND r.created_by_event_id = :forward_id)
+                  OR EXISTS (SELECT 1 FROM document_route_events e
+                               JOIN document_route_steps f ON f.id = e.step_id AND f.tenant_id = :tenant_id
+                              WHERE e.tenant_id = :tenant_id AND e.id = :forward_id
+                                AND s.position = (SELECT MIN(n.position) FROM document_route_steps n
+                                                   WHERE n.tenant_id = :tenant_id AND n.route_id = f.route_id AND n.position > f.position)))'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':forward_id' => $forwardId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $keys) {
+            if (in_array($key, RouteStepExclusions::decode($keys), true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Work with the route held in one transaction, so it never crosses the next
+     * person's own act.
+     *
+     * @template T
+     * @param array<string, mixed> $route
+     * @param \Closure(): T $work
+     * @return T
+     *
+     * @throws RoutingRejectedException
+     */
+    private function holdingRoute(int $tenantId, array $route, \Closure $work): mixed
+    {
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+        $ownTransaction = !$this->db->inTransaction();
+        if ($ownTransaction) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $this->opinions->lockRoute($tenantId, (int) $route['id']);
+            $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
+            $result = $work();
+            if ($ownTransaction) {
+                $this->db->commit();
+            }
+
+            return $result;
+        } catch (Throwable $e) {
+            if ($ownTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * An act that moved nothing: nobody new is asked, and no stage was dealt with.
+     *
+     * @param array<string, mixed> $route
+     * @param array<string, mixed> $event
+     * @param array<string, list<int>> $told
+     */
+    private function broadcastStill(int $tenantId, array $route, array $event, array $told): void
+    {
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+        $this->broadcast(Events::DOCUMENT_ROUTE_ACTED, $tenantId, $documentId, [
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'route_id' => (int) $route['id'],
+            'title' => (string) $route['title'],
+            'action' => (string) $event['action'],
+            'actor_profile_id' => (int) $event['actor_profile_id'],
+            'event_id' => (int) $event['id'],
+            'step_id' => null,
+            'delivered' => 0,
+            'verdict' => null,
+            'decided' => null,
+            'recipients' => [],
+        ] + $told);
     }
 
     /**
