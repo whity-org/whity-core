@@ -204,7 +204,7 @@ export function PhoneTabBar({
             className="hidden min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icon name="search" size={24} />
-            <span className="max-w-full truncate px-0.5">{search.label}</span>
+            <span className="max-w-full truncate [font-size:min(1em,3.6vw)]">{search.label}</span>
           </button>
         )}
         {end.slice(-1).map((item) => tab(item, end.length))}
