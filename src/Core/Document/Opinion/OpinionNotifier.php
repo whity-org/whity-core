@@ -12,7 +12,9 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Notification\NotificationDispatcher;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\WorkspaceCountry;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -26,6 +28,12 @@ use Whity\Core\Settings\SettingsService;
  * The in-app notice carries English and Arabic; the email is the workspace's
  * card in its language, with one button that opens the submission. An opinion's
  * own words are in neither: they stay behind the sign-in.
+ *
+ * Where easy review is on (WHIT-1871), a reviewer gets two emails at most, whatever
+ * the routing channels say: when they are asked, and once when the day has
+ * passed. Both name who asks, the form and the day, in the reader's language.
+ * Never another reviewer, nothing from the answers (the application's own title
+ * is one), and not what the asker wrote, which waits on the page.
  */
 final class OpinionNotifier
 {
@@ -47,18 +55,19 @@ final class OpinionNotifier
 
     /**
      * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about
+     * @param bool $email false where the easy review emails take this one's place
      */
-    public function notify(string $type, int $tenantId, int $profileId, array $about): void
+    public function notify(string $type, int $tenantId, int $profileId, array $about, bool $email = true): void
     {
         $channels = RoutingNotifications::channelsFor($this->settings, $tenantId);
         if ($channels === []) {
             return;
         }
-        $path = '/admin/routes/' . rawurlencode($about['subject_type']) . '/' . $about['subject_id'];
+        $path = self::path($about);
         [$subject, $body] = $this->words($type, 'en', $tenantId, $about);
         [$subjectAr, $bodyAr] = $this->words($type, 'ar', $tenantId, $about);
 
-        $email = in_array('email', $channels, true);
+        $email = $email && in_array('email', $channels, true);
         $others = array_values(array_diff($channels, ['email']));
         if ($others !== []) {
             $this->notifications->dispatch($tenantId, $profileId, $type, [
@@ -83,21 +92,108 @@ final class OpinionNotifier
     }
 
     /**
-     * The email about a request, for whoever is about to send it (WHIT-1863).
-     * What they wrote goes under the body.
+     * Tell a reviewer on the easy review pages that the day has passed: in the
+     * app as the other notices are, and by the one reminder they are emailed.
      *
-     * @param array{title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string} $about
-     * @return array{language: string, subject: string, body: string, button: string}|null null when this workspace emails none
+     * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, form: array<string, string>, due_at: string, requested_by: string} $about
      */
-    public function requestEmail(int $tenantId, array $about): ?array
+    public function overdue(int $tenantId, int $profileId, array $about, ?string $language): void
     {
-        if ($this->sender === null || !$this->sender->canDeliver() || !in_array('email', RoutingNotifications::channelsFor($this->settings, $tenantId), true)) {
-            return null;
+        $others = array_values(array_diff(RoutingNotifications::channelsFor($this->settings, $tenantId), ['email']));
+        if ($others !== []) {
+            $english = $this->easyWords(true, 'en', $tenantId, $about);
+            $arabic = $this->easyWords(true, 'ar', $tenantId, $about);
+            $this->notifications->dispatch($tenantId, $profileId, self::REMINDER, [
+                'channels' => $others,
+                'subject' => mb_substr($english['subject'], 0, 250),
+                'body' => $english['body'],
+                'data' => [
+                    'subjectAr' => $arabic['subject'],
+                    'bodyAr' => $arabic['body'],
+                    'url' => self::path($about),
+                    'opinion_id' => $about['opinion_id'],
+                    'route_id' => $about['route_id'],
+                    'subject_type' => $about['subject_type'],
+                    'subject_id' => $about['subject_id'],
+                ],
+            ]);
         }
-        $language = $this->sender->language($tenantId);
-        [$subject, $body] = $this->words(self::REQUESTED, $language, $tenantId, $about);
+        $this->emailReviewer($tenantId, $profileId, true, $about, $language);
+    }
 
-        return ['language' => $language, 'subject' => $subject, 'body' => $body, 'button' => self::button($language === 'ar')];
+    /**
+     * The easy review email to a reviewer. Best-effort: a mail server that says
+     * no never undoes the request, and never sends the coordinator's notice twice.
+     *
+     * @param array{subject_type: string, subject_id: int, form: array<string, string>, due_at: string, requested_by: string, ...} $about
+     * @param string|null $language the reader's own; null for the workspace's
+     */
+    public function emailReviewer(int $tenantId, int $profileId, bool $late, array $about, ?string $language): void
+    {
+        $address = $this->address($late ? self::REMINDER : self::REQUESTED, $tenantId, $profileId);
+        if ($this->sender === null || $address === null) {
+            return;
+        }
+        $words = $this->easyWords($late, $language ?? $this->sender->language($tenantId), $tenantId, $about);
+        try {
+            $this->sender->send($tenantId, $address, $words['subject'], new EmailContent(
+                heading: $words['subject'],
+                paragraphs: [$words['body']],
+                ctaLabel: $words['button'],
+                ctaUrl: rtrim($this->appUrl, '/') . self::path($about),
+                notice: self::notice($words['language'] === 'ar'),
+                language: $words['language'],
+            ));
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure('[opinions] a reviewer could not be emailed', $e);
+        }
+    }
+
+    /**
+     * The email a request made now would send on the easy review pages, for
+     * whoever is about to make it (WHIT-1863). Made by what sends it.
+     *
+     * @param array{form: array<string, string>, due_at: string, requested_by: string} $about
+     * @return array{language: string, subject: string, body: string, button: string}|null null when no email leaves here
+     */
+    public function requestEmail(int $tenantId, array $about, ?string $language): ?array
+    {
+        return $this->sender === null || !$this->sender->canDeliver()
+            ? null
+            : $this->easyWords(false, $language ?? $this->sender->language($tenantId), $tenantId, $about);
+    }
+
+    /**
+     * @param array{form: array<string, string>, due_at: string, requested_by: string, ...} $about
+     * @return array{language: string, subject: string, body: string, button: string}
+     */
+    private function easyWords(bool $late, string $language, int $tenantId, array $about): array
+    {
+        $ar = $language === 'ar';
+        $form = trim(($about['form'][$language] ?? '') !== '' ? $about['form'][$language] : LocalizedText::resolve($about['form']));
+        $form = $form !== '' ? $form : ($ar ? 'طلب' : 'An application');
+        $asker = $about['requested_by'] !== '' ? $about['requested_by'] : ($ar ? 'منسّق الطلب' : 'The coordinator');
+        $due = $this->date($tenantId, $about['due_at'], $language);
+        [$subject, $body] = match (true) {
+            $late && $ar => ["ما زال رأيك مطلوبًا: {$form}", "ينتظر {$asker} رأيك في طلب من نموذج «{$form}». كان آخر يوم للرد {$due}، وما زال بإمكانك إرساله."],
+            $late => ["Your opinion is still needed: {$form}", "{$asker} is still waiting for your opinion on an application: “{$form}”. The last day was {$due}. You can still send it."],
+            $ar => ["مطلوب رأيك: {$form}", "طلب منك {$asker} رأيك في طلب من نموذج «{$form}». آخر يوم للرد {$due}. لا يقرأ رأيك إلا من يتولى الطلب، ولا يصل إلى مقدّمه."],
+            default => ["Your opinion is asked for: {$form}", "{$asker} asks for your opinion on an application: “{$form}”. The last day is {$due}. Only the people handling it read your opinion, never the person who applied."],
+        };
+
+        // A mail server may refuse a very long line.
+        return ['language' => $ar ? 'ar' : 'en', 'subject' => mb_substr($subject, 0, 200), 'body' => $body, 'button' => self::button($ar)];
+    }
+
+    /** @param array{subject_type: string, subject_id: int, ...} $about */
+    private static function path(array $about): string
+    {
+        return '/admin/routes/' . rawurlencode($about['subject_type']) . '/' . $about['subject_id'];
+    }
+
+    private static function notice(bool $ar): string
+    {
+        return $ar ? 'غيّر الرسائل التي تصلك من التفضيلات › الإشعارات.' : 'Change which emails you get in Preferences › Notifications.';
     }
 
     /** Whether a request emails this person, or only waits for them in the app. */
@@ -145,7 +241,7 @@ final class OpinionNotifier
                 default => $ar ? 'افتح الطلب' : 'Open the application',
             },
             ctaUrl: $type === self::CANCELLED ? null : rtrim($this->appUrl, '/') . $path,
-            notice: $ar ? 'غيّر الرسائل التي تصلك من التفضيلات › الإشعارات.' : 'Change which emails you get in Preferences › Notifications.',
+            notice: self::notice($ar),
             language: $language,
         ));
     }

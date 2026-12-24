@@ -10,6 +10,9 @@ use InvalidArgumentException;
 use PDO;
 use Throwable;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteSeen;
@@ -25,6 +28,7 @@ use Whity\Core\Form\FormRenderer;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Form\SubmissionNames;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Mail\ReaderLanguage;
 
 /**
  * Asking for opinions on a form submission while it is on a step (WHIT-1712).
@@ -226,31 +230,76 @@ final class RouteOpinions
     }
 
     /**
-     * The email a request made now would send, or null when the workspace sends none.
-     * Made by what sends it, so what is read is what goes.
+     * The email a request made now on the easy review pages would send this
+     * person, or null when they get none. Made by what sends it, so what is read
+     * is what goes.
      *
      * @return array{language: string, subject: string, body: string, button: string}|null
      */
-    public function requestEmail(int $tenantId, int $callerId, int $routeId, int $days): ?array
+    public function requestEmail(int $tenantId, int $callerId, int $routeId, int $days, int $reviewerId): ?array
     {
         $route = $this->route($tenantId, $routeId);
-        if ($route === null || $this->notifier === null) {
+        if ($route === null || $this->notifier === null || !$this->notifier->emailsReviewer($tenantId, $reviewerId)) {
             return null;
         }
 
         return $this->notifier->requestEmail($tenantId, [
-            'title' => $this->titleOf($tenantId, $route),
-            'title_ar' => $this->titleOf($tenantId, $route, true),
+            'form' => $this->formOf($tenantId, $route),
             'due_at' => $this->now()->modify("+{$days} days")->format('Y-m-d H:i:s'),
-            'reviewer' => '',
             'requested_by' => $this->opinions->namesShown($tenantId, [$callerId])[$callerId] ?? '',
-        ]);
+        ], ReaderLanguage::of($this->db, $reviewerId));
     }
 
-    /** Whether the email about a request would reach this person. */
-    public function emailsReviewer(int $tenantId, int $profileId): bool
+    /**
+     * How the last request to somebody ended without an answer, on the easy
+     * review pages (WHIT-1871), for the page their email still opens. Null when
+     * one is open or answered, or when nobody asked them.
+     *
+     * @return 'cancelled'|'moved_on'|null
+     */
+    public function endedFor(int $tenantId, string $subjectType, int $subjectId, int $callerId): ?string
     {
-        return $this->notifier?->emailsReviewer($tenantId, $profileId) ?? false;
+        $last = $this->opinions->lastForReviewer($tenantId, $subjectType, $subjectId, $callerId);
+        if ($last === null || $last['closed_at'] === null || $last['answered_at'] !== null
+            || $this->opinions->listForReviewer($tenantId, $subjectType, $subjectId, $callerId) !== []) {
+            return null;
+        }
+        $route = $this->route($tenantId, $last['route_id']);
+        if ($route === null || !$this->easy($tenantId, $route)) {
+            return null;
+        }
+
+        return $last['closed_reason'] === RouteOpinionRepository::CANCELLED ? RouteOpinionRepository::CANCELLED : RouteOpinionRepository::MOVED_ON;
+    }
+
+    /**
+     * Whether the route is read on the easy review pages now.
+     *
+     * @param array<string, mixed> $route
+     */
+    private function easy(int $tenantId, array $route): bool
+    {
+        $routeId = (int) $route['id'];
+
+        return (new GuidedReview(new RouteTemplateRepository($this->db)))->appliesTo(
+            $tenantId,
+            $route,
+            $this->steps->listForRoute($routeId, $tenantId),
+            (new RouteEdgeRepository($this->db))->listForRoute($routeId, $tenantId),
+        );
+    }
+
+    /**
+     * The form's own name by language, and nothing that was answered on it.
+     *
+     * @param array<string, mixed> $route
+     * @return array<string, string>
+     */
+    private function formOf(int $tenantId, array $route): array
+    {
+        $id = (int) $route['subject_id'];
+
+        return (new SubmissionNames($this->db))->forms($tenantId, [$id])[$id] ?? [];
     }
 
     /**
@@ -844,19 +893,33 @@ final class RouteOpinions
             $holders = $this->opinions->openHolders($tenantId, $opinion['route_id'], $opinion['step_id']);
             $to = in_array($opinion['requested_by'], $holders, true) ? [(int) $opinion['requested_by']] : $holders;
         }
+        $about = [
+            'opinion_id' => $opinion['id'],
+            'route_id' => $opinion['route_id'],
+            'subject_type' => (string) $route['subject_type'],
+            'subject_id' => (int) $route['subject_id'],
+            'title' => $title,
+            'title_ar' => $titleAr,
+            'due_at' => $opinion['due_at'],
+            'reviewer' => $names[$opinion['reviewer_profile_id']] ?? '',
+            'requested_by' => $names[(int) $opinion['requested_by']] ?? '',
+            'message' => $opinion['message'],
+        ];
+        // WHIT-1871: on the easy review pages the reviewer has emails of their own.
+        $easy = $this->easy($tenantId, $route);
+        $asReviewer = in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::CANCELLED], true);
         foreach ($to as $profileId) {
-            $this->notifier->notify($type, $tenantId, $profileId, [
-                'opinion_id' => $opinion['id'],
-                'route_id' => $opinion['route_id'],
-                'subject_type' => (string) $route['subject_type'],
-                'subject_id' => (int) $route['subject_id'],
-                'title' => $title,
-                'title_ar' => $titleAr,
-                'due_at' => $opinion['due_at'],
-                'reviewer' => $names[$opinion['reviewer_profile_id']] ?? '',
-                'requested_by' => $names[(int) $opinion['requested_by']] ?? '',
-                'message' => $opinion['message'],
-            ]);
+            $this->notifier->notify($type, $tenantId, $profileId, $about, !($easy && $asReviewer));
+        }
+        if ($easy && in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::LATE], true)) {
+            $reviewer = $opinion['reviewer_profile_id'];
+            $about['form'] = $this->formOf($tenantId, $route);
+            $language = ReaderLanguage::of($this->db, $reviewer);
+            if ($type === OpinionNotifier::LATE) {
+                $this->notifier->overdue($tenantId, $reviewer, $about, $language);
+            } else {
+                $this->notifier->emailReviewer($tenantId, $reviewer, false, $about, $language);
+            }
         }
     }
 

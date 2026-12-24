@@ -95,6 +95,25 @@ final class RouteOpinionRepository
     }
 
     /**
+     * The newest request to one person about one subject, however it ended.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lastForReviewer(int $tenantId, string $subjectType, int $subjectId, int $reviewerId): ?array
+    {
+        $rows = $this->rows(
+            'SELECT ' . self::COLUMNS . ' FROM route_opinions o
+               JOIN document_routes dr ON dr.id = o.route_id AND dr.tenant_id = :tenant_id
+              WHERE o.tenant_id = :tenant_id AND o.reviewer_profile_id = :reviewer
+                AND dr.subject_type = :subject_type AND dr.subject_id = :subject_id
+              ORDER BY o.id DESC LIMIT 1',
+            [':tenant_id' => $tenantId, ':reviewer' => $reviewerId, ':subject_type' => $subjectType, ':subject_id' => $subjectId]
+        );
+
+        return $rows[0] ?? null;
+    }
+
+    /**
      * What one person was asked about one subject and may still read: open
      * requests, and those they answered. A request taken back or overtaken
      * before they answered is not theirs any more.

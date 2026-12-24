@@ -39,7 +39,7 @@ import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
-import { GivingOpinion } from '@/components/guided-review/giving-opinion';
+import { GivingOpinion, OpinionEnded } from '@/components/guided-review/giving-opinion';
 import { GuidedReview } from '@/components/guided-review/guided-review';
 import { CertificateNotice } from '@/components/guided-review/certificate';
 import { certificateRoute, guidedOpinion, guidedRoute, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
@@ -90,6 +90,8 @@ interface SubjectRoute extends DocumentRoute {
   };
 }
 
+type Ended = 'cancelled' | 'moved_on';
+
 interface SubjectView {
   subject: {
     type: string;
@@ -108,6 +110,8 @@ interface SubjectView {
   people: Record<string, string>;
   /** WHIT-1712: what the viewer was asked an opinion on, newest first (absent on an older server). */
   my_opinions?: MyOpinion[];
+  /** WHIT-1871: how their last request ended, when nobody waits for their opinion any more. */
+  opinion_ended?: Ended | null;
 }
 
 function text(value: Localized, preferArabic: boolean): string {
@@ -142,18 +146,22 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   const pathname = usePathname() ?? '';
 
   const [view, setView] = useState<SubjectView | null>(null);
-  const [failed, setFailed] = useState<'missing' | 'error' | null>(null);
+  const [failed, setFailed] = useState<'missing' | 'error' | Ended | null>(null);
   const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     setFailed(null);
     try {
       // `id` is the URL segment, passed through as given (the spec calls it a number).
-      const { data, response } = await api.GET('/api/v1/routes', {
+      const { data, response, error } = await api.GET('/api/v1/routes', {
         params: { query: { subject_type: type, subject_id: id as unknown as number } },
       });
       if (response.status === 404) {
         setFailed('missing');
+        return;
+      }
+      if (response.status === 410) {
+        setFailed((error as { opinion_ended?: Ended } | undefined)?.opinion_ended ?? 'missing');
         return;
       }
       const body = (data ?? null) as { data?: SubjectView } | null;
@@ -193,6 +201,9 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   if (failed === 'error') {
     return <AreaError message={t('subject.error', 'This could not be loaded.')} retryLabel={t('subject.retry', 'Try again')} onRetry={() => void load()} />;
   }
+  if (failed !== null) {
+    return <OpinionEnded how={failed} whole={false} />;
+  }
   if (view === null) {
     return <p className="text-sm text-muted-foreground">{t('subject.loading', 'Loading…')}</p>;
   }
@@ -215,6 +226,10 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         onChanged={() => setVersion((current) => current + 1)}
       />
     );
+  }
+
+  if (view.opinion_ended && !whole) {
+    return <OpinionEnded how={view.opinion_ended} whole />;
   }
 
   const form = view.subject.form ?? null;

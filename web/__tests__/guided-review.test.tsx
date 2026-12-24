@@ -472,9 +472,9 @@ describe('passing it on', () => {
 describe('asking reviewers', () => {
   const BASE = '/admin/routes/form_submission/14';
   const email = { language: 'en', subject: 'Your opinion is asked for: Orbit study', body: 'Rana asks for your opinion on “Orbit study” by 28 December 2026.', button: 'Read it and send your opinion' };
-  const person = (profile_id: number, name: string, over: Record<string, unknown> = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, ...over });
+  const person = (profile_id: number, name: string, over: Record<string, unknown> = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, language: 'en', ...over });
   const asks = (over: Record<string, unknown> = {}) => ({
-    data: { days: 7, default_days: 7, due_at: '2026-12-28 09:00:00', people: [person(30, 'Omar Sami'), person(31, 'Dana Nasser', { asked: true }), person(32, 'Emad Adel', { reading: 2 })], invited: [], email, ...over },
+    data: { days: 7, default_days: 7, due_at: '2026-12-28 09:00:00', people: [person(30, 'Omar Sami'), person(31, 'Dana Nasser', { asked: true }), person(32, 'Emad Adel', { reading: 2 })], invited: [], emails: [email], ...over },
   });
   const opinion = (id: number, profile_id: number) => ({ id, status: 'waiting', can_cancel: true, reviewer: { profile_id, name: 'x' } });
   const listed = (...some: unknown[]) => ({ data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [], opinions: some } });
@@ -516,7 +516,10 @@ describe('asking reviewers', () => {
     const { user } = await toCheck(onChanged);
     expect(await screen.findByRole('heading', { name: 'Ask Omar Sami, Emad Adel?' })).toBeInTheDocument();
     expect(screen.getByText(email.body)).toBeInTheDocument();
+    // What they wrote is shown, and not as part of the email.
     expect(screen.getByText('The budget?')).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="review-email"]')).not.toHaveTextContent('The budget?');
+    expect(screen.getByText(/not in the email/)).toBeInTheDocument();
     expect(screen.getByText('The applicant is told nothing.')).toBeInTheDocument();
     expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/ask?days=3'))).toBe(true);
     expect(posted('/routes/5/opinions')).toEqual([]);
@@ -582,8 +585,20 @@ describe('asking reviewers', () => {
     await screen.findByRole('heading', { name: 'Ask Omar Sami, Emad Adel?' });
   });
 
+  it('shows the email in each language somebody chosen reads', async () => {
+    const arabic = { language: 'ar', subject: 'مطلوب رأيك: طلب بحث', body: 'طلب منك Rana رأيك.', button: 'اقرأ وأرسل رأيك' };
+    answers['/ask'] = () => json(asks({ emails: [email, arabic], people: [person(30, 'Omar Sami'), person(32, 'Emad Adel', { language: 'ar' })] }));
+    const user = userEvent.setup();
+    const shown = render(element());
+    await user.click(await screen.findByRole('checkbox', { name: 'Emad Adel' }));
+    mockSearch = 'at=askcheck';
+    shown.rerender(element());
+    expect(await screen.findByText(arabic.body)).toBeInTheDocument();
+    expect(screen.queryByText(email.body)).not.toBeInTheDocument();
+  });
+
   it('says when no email goes out', async () => {
-    answers['/ask'] = () => json(asks({ email: null, people: [person(30, 'Omar Sami', { emailed: false }), person(31, 'Dana Nasser', { asked: true }), person(32, 'Emad Adel', { reading: 2, emailed: false })] }));
+    answers['/ask'] = () => json(asks({ emails: [], people: [person(30, 'Omar Sami', { emailed: false, language: null }), person(31, 'Dana Nasser', { asked: true }), person(32, 'Emad Adel', { reading: 2, emailed: false, language: null })] }));
     const user = userEvent.setup();
     const shown = render(element());
     await user.click(await screen.findByRole('checkbox', { name: 'Omar Sami' }));

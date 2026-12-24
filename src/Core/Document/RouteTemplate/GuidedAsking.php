@@ -66,16 +66,22 @@ final class GuidedAsking
         RouteStepOpinions::assertDays($days);
         $names = PrivatePeople::names($this->db, $askable['people'], $tenantId);
         $reading = $this->reading($tenantId, $routeId, array_keys($names));
-        $email = $this->opinions->requestEmail($tenantId, $callerId, $routeId, $days);
 
         $people = [];
+        /** @var array<string, array{language: string, subject: string, body: string, button: string}> $emails */
+        $emails = [];
         foreach ($names as $id => $name) {
+            $email = $this->opinions->requestEmail($tenantId, $callerId, $routeId, $days, $id);
+            if ($email !== null) {
+                $emails[$email['language']] = $email;
+            }
             $people[] = [
                 'profile_id' => $id,
                 'name' => $name,
                 'asked' => in_array($id, $askable['asked'], true),
                 'reading' => $reading[$id] ?? 0,
-                'emailed' => $email !== null && $this->opinions->emailsReviewer($tenantId, $id),
+                'emailed' => $email !== null,
+                'language' => $email['language'] ?? null,
             ];
         }
 
@@ -90,7 +96,7 @@ final class GuidedAsking
                 'sent_at' => $row['sent_at'],
                 'can_remind' => $row['sent_at'] <= $this->remindableBefore(),
             ], $this->invited($tenantId, $askable['role_id'])),
-            'email' => $email,
+            'emails' => array_values($emails),
         ];
     }
 

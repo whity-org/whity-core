@@ -145,7 +145,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
                 };
               })}
             />
-            <p>{t('easyReview.days.reminder', 'They get one reminder before the day. You are told if somebody is late.')}</p>
+            <p>{t('easyReview.days.reminder', 'They get one reminder before the day, and one if it passes. You are told too if somebody is late.')}</p>
           </section>
           <EasyText
             label={t('easyReview.ask.message', 'What should they look at?')}
@@ -265,7 +265,7 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
   const shown = useAskPage(route.id, asking.days, version);
   if (shown.data === null) return shown.error ? <EasyFailed onRetry={() => void shown.refetch()} /> : <EasyLoading />;
 
-  const { days, due_at, email } = shown.data;
+  const { days, due_at, emails } = shown.data;
   const free = shown.data.people.filter((one) => !one.asked && asking.people.includes(one.profile_id));
   const who = names(free, free.length);
   const emailed = free.filter((one) => one.emailed);
@@ -308,16 +308,19 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
           ))}
         </ul>
       )}
-      {email !== null && emailed.length > 0 && (
-        <EmailCard to={names(emailed, emailed.length)} language={email.language} subject={email.subject} button={email.button}>
-          <p className="break-words">{email.body}</p>
-          {message !== '' && <Quoted>{message}</Quoted>}
-        </EmailCard>
-      )}
-      {free.length > 0 && emailed.length === 0 && message !== '' && (
+      {emails.map((email) => {
+        const readers = emailed.filter((one) => one.language === email.language);
+        return readers.length === 0 ? null : (
+          <EmailCard key={email.language} to={names(readers, readers.length)} language={email.language} subject={email.subject} button={email.button}>
+            <p className="break-words">{email.body}</p>
+          </EmailCard>
+        );
+      })}
+      {free.length > 0 && message !== '' && (
         <section className="grid gap-2">
           <h2 className="font-semibold">{t('easyReview.ask.yourWords', 'What you wrote to them')}</h2>
           <Quoted>{message}</Quoted>
+          {emailed.length > 0 && <p className="text-sm">{t('easyReview.ask.yourWords.where', 'They read this on the page the email opens, not in the email.')}</p>}
         </section>
       )}
       {free.length > 0 && (
@@ -325,7 +328,7 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
           {emailed.length < free.length && (
             <Fact icon="mail">{t('easyReview.check.noEmail', 'No email goes to {who}. It waits for them in Whity.', { who: names(free.filter((one) => !one.emailed), free.length - emailed.length) })}</Fact>
           )}
-          {due !== null && <Fact icon="clock">{t('easyReview.askcheck.due', 'They have until {date}, and get one reminder before that.', { date: due })}</Fact>}
+          {due !== null && <Fact icon="clock">{t('easyReview.askcheck.due', 'They have until {date}. They get one reminder before that, and one if it passes.', { date: due })}</Fact>}
           <Fact icon="form">{t('easyReview.askcheck.sees', 'They read the whole application with its files. Not your notes.')}</Fact>
           <Fact icon="user">{t('easyReview.askcheck.applicant', 'The applicant is told nothing.')}</Fact>
           <Fact icon="undo">{t('easyReview.askcheck.undo', 'You can take it back until they answer.')}</Fact>

@@ -137,6 +137,31 @@ export function GivingOpinion({ view, opinion, onChanged }: { view: GuidedView &
   );
 }
 
+/** Asked once, and no longer (WHIT-1871): what the button in their email opens then. */
+export function OpinionEnded({ how, whole }: { how: 'cancelled' | 'moved_on'; whole: boolean }) {
+  const t = useTranslation('documents');
+  const pathname = usePathname() ?? '';
+  return (
+    <div data-easy-sizes="" data-slot="opinion-ended" className="mx-auto grid w-full max-w-[53.75rem] gap-6">
+      <EasyPage title={how === 'cancelled' ? t('easyReview.opinionEnded.takenBack', 'This request was taken back') : t('easyReview.opinionEnded', 'Your opinion is no longer needed')}>
+        <p>
+          {how === 'cancelled'
+            ? t('easyReview.opinionEnded.takenBackLine', 'Your opinion is no longer needed. There is nothing you need to do.')
+            : t('easyReview.opinionEnded.line', 'The application went on without it. There is nothing you need to do.')}
+        </p>
+        <EasyButtons>
+          <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
+        </EasyButtons>
+      </EasyPage>
+      {whole && (
+        <nav aria-label={t('easyReview.more', 'More')} className="border-t border-border pt-2 text-base">
+          <EasyLink href={`${pathname}?${WHOLE_PAGE}`} label={t('easyReview.whole', 'Show everything')} />
+        </nav>
+      )}
+    </div>
+  );
+}
+
 /** A box for each section and one for the whole application, with the notes made while reading already in them. */
 function boxesOf(sections: ReadingSection[], notes: Record<string, string>, content: ContentLanguage, whole: string): Written[] {
   const boxes = new Map<string, Written>();

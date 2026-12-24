@@ -125,8 +125,12 @@ final class RoutesApiHandler
         }
         $subjectId = (int) $id;
 
+        // WHIT-1871: a reviewer whose request ended opens a page that says so.
+        $ended = $this->opinions?->endedFor($tenantId, $type, $subjectId, $callerId);
         if (!$this->canView($tenantId, $callerId, $type, $subjectId, null, true)) {
-            return Response::error('Not found', 404);
+            return $ended === null
+                ? Response::error('Not found', 404)
+                : Response::json(['error' => 'Your opinion is no longer needed.', 'opinion_ended' => $ended], 410);
         }
         // WHIT-1712: somebody only asked for an opinion reads the submission and
         // their own opinion: no trail, no other reviewer, nobody's name but the
@@ -255,6 +259,7 @@ final class RoutesApiHandler
             'people' => $names === [] ? new \stdClass() : $names,
             // WHIT-1712: what this person was asked themselves, beside the step they held.
             'my_opinions' => $this->myOpinions($tenantId, $type, $subjectId, $callerId),
+            'opinion_ended' => $ended,
         ]]);
     }
 

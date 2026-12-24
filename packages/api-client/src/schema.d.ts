@@ -35533,6 +35533,8 @@ export interface components {
                     reading: number;
                     /** @description False when the workspace or this person has emails off; they still find it in the app. */
                     emailed: boolean;
+                    /** @description The language of their email; null when they get none. */
+                    language: string | null;
                 }[];
                 /** @description Invited to the role this stage asks, and not joined yet. */
                 invited: {
@@ -35544,13 +35546,13 @@ export interface components {
                     /** @description False for a day after an email. */
                     can_remind: boolean;
                 }[];
-                /** @description The email that is sent; the caller's own words go under the body. */
-                email: {
+                /** @description The email word for word, once for each language somebody here reads. The caller's own words are not in it: they are on the page it opens. */
+                emails: {
                     language: string;
                     subject: string;
                     body: string;
                     button: string;
-                } | null;
+                }[];
             };
         };
         GuidedDecisionEmail: {
@@ -44671,6 +44673,11 @@ export interface components {
                 ok: boolean;
             };
         };
+        RouteOpinionEndedResponse: {
+            error: string;
+            /** @enum {string} */
+            opinion_ended: "cancelled" | "moved_on";
+        };
         RouteOpinionNoteRequest: {
             /** @enum {string} */
             decision: "kept" | "edited" | "removed";
@@ -44981,6 +44988,11 @@ export interface components {
                 };
                 /** @description What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people. */
                 my_opinions: components["schemas"]["MyRouteOpinion"][];
+                /**
+                 * @description How the caller's last request for an opinion ended without an answer, on the easy review pages.
+                 * @enum {string|null}
+                 */
+                opinion_ended?: "cancelled" | "moved_on" | null;
             };
         };
         RoutingRule: {
@@ -162036,6 +162048,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Asked for an opinion here, and no longer: it was taken back, or the application went on */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionEndedResponse"];
                 };
             };
             /** @description The subject type and id are required */

@@ -91,8 +91,8 @@ final class GuidedAskingRealEngineTest extends TestCase
 
         $page = $this->page($route, Flow::COORDINATOR, 3);
         self::assertSame([
-            ['profile_id' => Flow::REVIEWER_TWO, 'name' => 'Reviewer Dana', 'asked' => false, 'reading' => 0, 'emailed' => true],
-            ['profile_id' => Flow::REVIEWER, 'name' => 'Reviewer Omar', 'asked' => false, 'reading' => 1, 'emailed' => true],
+            ['profile_id' => Flow::REVIEWER_TWO, 'name' => 'Reviewer Dana', 'asked' => false, 'reading' => 0, 'emailed' => true, 'language' => 'en'],
+            ['profile_id' => Flow::REVIEWER, 'name' => 'Reviewer Omar', 'asked' => false, 'reading' => 1, 'emailed' => true, 'language' => 'en'],
         ], $page['people']);
         self::assertSame([3, 7, '2026-12-24 09:00:00'], [$page['days'], $page['default_days'], $page['due_at']]);
         self::assertCount(0, $this->mails(), 'Reading it asks nobody.');
@@ -100,29 +100,123 @@ final class GuidedAskingRealEngineTest extends TestCase
         $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER_TWO], 3, 'Is the budget right?');
         self::assertSame(['dana@example.test'], array_column($this->mails(), 'to'));
         [$mail] = $this->mails();
-        self::assertSame($page['email']['subject'], $mail['subject']);
-        foreach ([$page['email']['body'], $page['email']['button'], 'Is the budget right?'] as $words) {
+        self::assertCount(1, $page['emails'], 'Both read English.');
+        self::assertSame($page['emails'][0]['subject'], $mail['subject']);
+        foreach ([$page['emails'][0]['body'], $page['emails'][0]['button'], 'Coordinator Rana', 'Grant request', '24 December 2026', 'https://app.example.test/admin/routes/form_submission/' . $route['subject_id']] as $words) {
             self::assertStringContainsString($words, $mail['body']);
         }
-        // The reviewer isn't told who applied.
-        self::assertStringNotContainsString('Applicant Huda', $mail['body']);
+        // Nobody else, nothing that was answered, and what the asker wrote waits on the page.
+        foreach (['Applicant Huda', 'Omar', 'Orbit study', 'Is the budget right?'] as $kept) {
+            self::assertStringNotContainsString($kept, $mail['subject'] . $mail['body']);
+        }
         self::assertTrue($this->page($route, Flow::COORDINATOR)['people'][0]['asked']);
     }
 
-    public function testItIsWrittenInTheWorkspacesLanguageAndSaysWhoGetsNone(): void
+    public function testEachReadsTheirOwnLanguageAndSomebodyWhoWantsNoneGetsNone(): void
     {
-        $this->flow->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
-        (new NotificationPreferenceRepository($this->flow->pdo))->set(Flow::TENANT, Flow::REVIEWER, OpinionNotifier::REQUESTED, 'email', false);
-        [, $route] = $this->flow->send();
-        $page = $this->page($route, Flow::COORDINATOR);
-        self::assertSame('ar', $page['email']['language']);
-        self::assertStringStartsWith('مطلوب رأيك', $page['email']['subject']);
-        self::assertSame([true, false], array_column($page['people'], 'emailed'));
-
+        $pdo = $this->flow->pdo;
+        $pdo->prepare('UPDATE forms SET name = :name')->execute([':name' => '{"en":"Grant request","ar":"طلب منحة"}']);
+        // On its own: the general switch for emails about routes is for the other notices.
         $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app');
-        $page = $this->page($route, Flow::COORDINATOR);
-        self::assertNull($page['email']);
-        self::assertSame([false, false], array_column($page['people'], 'emailed'));
+        $this->flow->settings->setGlobal(SettingsRegistry::LOCALE, 'ar-JO');
+        $pdo->exec("UPDATE profiles SET language_code = 'en' WHERE id = " . Flow::REVIEWER_TWO);
+        [, $route] = $this->flow->send();
+        $page = $this->page($route, Flow::COORDINATOR, 3);
+        self::assertSame(['en', 'ar'], array_column($page['people'], 'language'));
+        self::assertSame(['en', 'ar'], array_column($page['emails'], 'language'));
+
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER, Flow::REVIEWER_TWO], 3, null);
+        $mails = array_column($this->mails(), null, 'to');
+        self::assertCount(2, $this->mails());
+        self::assertSame('مطلوب رأيك: طلب منحة', $mails['omar@example.test']['subject']);
+        self::assertStringContainsString('24 كانون الأول 2026', $mails['omar@example.test']['body']);
+        self::assertSame('Your opinion is asked for: Grant request', $mails['dana@example.test']['subject']);
+
+        (new NotificationPreferenceRepository($pdo))->set(Flow::TENANT, Flow::REVIEWER, OpinionNotifier::REQUESTED, 'email', false);
+        [, $next] = $this->flow->send();
+        $page = $this->page($next, Flow::COORDINATOR);
+        self::assertSame([true, false], array_column($page['people'], 'emailed'));
+        self::assertSame(['en'], array_column($page['emails'], 'language'));
+        $this->sent = [];
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $next['id'], [Flow::REVIEWER], null, null);
+        self::assertSame([], $this->mails());
+    }
+
+    public function testOneReminderByEmailOnceTheDayHasPassed(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        $this->sent = [];
+        $this->flow->now = $this->flow->now->modify('+2 days');
+        self::assertSame(['reminded' => 1, 'late' => 0], $this->flow->opinions->sweep());
+        self::assertSame([], $this->mails(), 'The one before the day is in the app.');
+
+        $this->flow->now = $this->flow->now->modify('+2 days');
+        self::assertSame(['reminded' => 0, 'late' => 1], $this->flow->opinions->sweep());
+        self::assertSame(['reminded' => 0, 'late' => 0], $this->flow->opinions->sweep());
+        $mails = array_values(array_filter($this->mails(), static fn (array $mail): bool => $mail['to'] === 'omar@example.test'));
+        self::assertSame(['Your opinion is still needed: Grant request'], array_column($mails, 'subject'));
+        self::assertStringContainsString('The last day was 24 December 2026.', $mails[0]['body']);
+        self::assertStringNotContainsString('Orbit study', $mails[0]['subject'] . $mails[0]['body']);
+
+        // Answered or taken back before the day: no reminder.
+        [, $next] = $this->flow->send();
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $next['id'], [Flow::REVIEWER], 3, null);
+        $this->flow->opinions->cancel(Flow::TENANT, Flow::COORDINATOR, (int) $this->flow->opinionRows->listForRoute((int) $next['id'], Flow::TENANT)[0]['id']);
+        $this->sent = [];
+        $this->flow->now = $this->flow->now->modify('+9 days');
+        self::assertSame(['reminded' => 0, 'late' => 0], $this->flow->opinions->sweep());
+        self::assertSame([], $this->mails());
+    }
+
+    public function testAMailServerThatRefusesUndoesNothing(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->flow->opinions->notifyWith(new OpinionNotifier($this->flow->dispatcher(), $this->flow->settings, new BrandedEmailSender(new class implements Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('refused');
+            }
+        }, new EmailLayout(), $this->flow->settings), new ProfileEmailRepository($this->flow->pdo), 'https://app.example.test'));
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        $this->flow->now = $this->flow->now->modify('+4 days');
+        self::assertSame(['reminded' => 0, 'late' => 1], $this->flow->opinions->sweep());
+    }
+
+    public function testARequestThatEndedSaysSo(): void
+    {
+        [$submission, $route] = $this->flow->send();
+        $read = fn (int $by, bool $readsForms = false): \Whity\Core\Response => $this->flow->routesApi($readsForms)->bySubject(Flow::request('GET', "/x?subject_type=form_submission&subject_id={$submission}", $by));
+        self::assertSame(404, $read(Flow::REVIEWER)->getStatusCode(), 'Never asked.');
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER, Flow::REVIEWER_TWO], 3, null);
+        self::assertSame(200, $read(Flow::REVIEWER)->getStatusCode());
+        $this->flow->opinions->cancel(Flow::TENANT, Flow::COORDINATOR, (int) $this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id']);
+
+        $gone = $read(Flow::REVIEWER);
+        self::assertSame(410, $gone->getStatusCode());
+        self::assertSame(['error' => 'Your opinion is no longer needed.', 'opinion_ended' => 'cancelled'], Flow::body($gone), 'Nothing about the application.');
+        // Somebody who reads every response anyway is told on the page itself.
+        self::assertSame('cancelled', Flow::body($read(Flow::REVIEWER, true))['data']['opinion_ended']);
+        self::assertNull(Flow::body($read(Flow::COORDINATOR))['data']['opinion_ended']);
+
+        // Asked again, it opens; with easy review off, it is as it always was.
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        self::assertSame(200, $read(Flow::REVIEWER)->getStatusCode());
+        $rows = $this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT);
+        $this->flow->opinions->cancel(Flow::TENANT, Flow::COORDINATOR, (int) $rows[count($rows) - 1]['id']);
+        $this->turn(false);
+        self::assertSame(404, $read(Flow::REVIEWER)->getStatusCode());
+    }
+
+    public function testARouteWithoutEasyReviewSendsWhatItAlwaysDid(): void
+    {
+        $this->turn(false);
+        [, $route] = $this->flow->send();
+        $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app');
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        $this->flow->now = $this->flow->now->modify('+4 days');
+        self::assertSame(['reminded' => 0, 'late' => 1], $this->flow->opinions->sweep());
+        self::assertSame([], $this->mails());
     }
 
     public function testOnlyWhoeverMayAskReadsIt(): void
