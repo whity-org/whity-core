@@ -265,11 +265,14 @@ export function RolesScreen({
     },
     {
       accessorKey: 'description',
+      phone: 'second',
+      phoneHide: (role) => !role.description,
       header: t('roles.table.description', 'Description'),
       enableSorting: true,
     },
     {
       accessorKey: 'peopleCount',
+      phoneHide: (role) => (role.peopleCount ?? 0) === 0,
       header: t('roles.table.people', 'People'),
       enableSorting: false,
       cell: (role) =>

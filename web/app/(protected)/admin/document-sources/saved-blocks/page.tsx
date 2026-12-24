@@ -120,14 +120,14 @@ export default function SavedBlocksPage() {
           </span>
         ),
       },
-      { id: 'kind', header: t('savedBlocks.column.kind', 'Kind'), cell: kindBadge },
+      { id: 'kind', phone: 'top-end', header: t('savedBlocks.column.kind', 'Kind'), cell: kindBadge },
       {
-        id: 'sharing',
+        id: 'sharing', phone: 'second',
         header: t('savedBlocks.column.sharing', 'Who can use it'),
         cell: (b) => (b.sharing === 'workspace' ? t('savedBlocks.everyone', 'Everyone in the workspace') : t('savedBlocks.onlyMe', 'Only me')),
       },
       {
-        id: 'usedIn',
+        id: 'usedIn', phoneHide: (b) => b.mode !== 'synced',
         header: t('savedBlocks.column.usedIn', 'Used in'),
         cell: (b) =>
           b.mode !== 'synced'

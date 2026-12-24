@@ -83,6 +83,8 @@ export interface DateColumnSpec<TData> {
   enableSorting?: boolean
   size?: number
   className?: string
+  /** Where the date stands in a phone's card, as `DataTableColumn.phone`. */
+  phone?: DataTableColumn<TData>['phone']
 }
 
 export interface DateDisplay {
@@ -182,6 +184,9 @@ export function useDateDisplay(options: DateDisplayOptions = {}): DateDisplay {
         enableSorting: spec.enableSorting,
         size: spec.size,
         className: spec.className,
+        phone: spec.phone,
+        // A phone's card leaves out a date that isn't there, unless words stand for it.
+        phoneHide: spec.empty === undefined ? (row: TData) => !spec.value(row) : undefined,
       }))
     },
     [hidden, locale, timeZone]

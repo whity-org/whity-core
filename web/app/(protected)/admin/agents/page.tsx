@@ -149,6 +149,7 @@ export default function AgentsPage() {
     ]),
     {
       accessorKey: 'status',
+      phone: 'top-end',
       header: t('agents.table.status', 'Status'),
       cell: (agent: WorkspaceAgent) => <AgentStatusBadge status={agent.status} paused={agent.paused} />,
     },

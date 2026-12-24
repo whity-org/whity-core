@@ -94,10 +94,10 @@ export function CouponsTab({ basics, canWrite, adding, onAdding }: { basics: Men
         </span>
       ),
     },
-    { id: 'off', header: t('catalogue.coupon.off', 'What comes off'), cell: (row) => off(row) },
+    { id: 'off', phone: 'second', header: t('catalogue.coupon.off', 'What comes off'), cell: (row) => off(row) },
     ...(dates.hidden ? [] : [{ id: 'when', header: t('catalogue.coupon.when', 'When'), cell: (row: Promotion) => when(row) }]),
     {
-      id: 'used',
+      id: 'used', phoneHide: (row) => row.used_count === 0,
       header: t('catalogue.coupon.used', 'Used'),
       cell: (row) => (
         <span className="block">
@@ -111,7 +111,7 @@ export function CouponsTab({ basics, canWrite, adding, onAdding }: { basics: Men
       ),
     },
     {
-      id: 'state',
+      id: 'state', phone: 'top-end',
       header: t('catalogue.column.status', 'Status'),
       cell: (row) => (
         <Badge variant={STATE_VARIANT[row.state]} data-testid={`coupon-state-${row.id}`}>

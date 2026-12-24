@@ -207,12 +207,12 @@ export default function McpToolsPage() {
       ),
     },
     {
-      id: 'area',
+      id: 'area', phone: 'second',
       header: t('mcpTools.table.area', 'Area'),
       cell: (tool) => <span className="text-sm">{areaOf(tool)}</span>,
     },
     {
-      accessorKey: 'agentAccess',
+      accessorKey: 'agentAccess', phone: 'top-end',
       header: t('mcpTools.table.agentPolicy', 'Agents'),
       enableSorting: true,
       cell: (tool) => <Badge variant={accessVariant(tool.agentAccess)}>{accessLabelOf(tool.agentAccess)}</Badge>,

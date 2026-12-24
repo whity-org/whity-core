@@ -188,7 +188,7 @@ export default function BillingPage() {
       ),
     },
     {
-      accessorKey: 'status',
+      accessorKey: 'status', phone: 'top-end',
       header: t('billing.invoices.column.status', 'Status'),
       enableSorting: true,
       cell: (row) => (
@@ -198,12 +198,12 @@ export default function BillingPage() {
       ),
     },
     {
-      accessorKey: 'total_minor',
+      accessorKey: 'total_minor', phone: 'second-end',
       header: t('billing.invoices.column.total', 'Total'),
       cell: (row) => <span>{money(row.total_minor, row.currency)}</span>,
     },
     {
-      accessorKey: 'balance_minor',
+      accessorKey: 'balance_minor', phoneHide: (row) => row.balance_minor <= 0,
       header: t('billing.invoices.column.balance', 'Still to pay'),
       cell: (row) => (
         <span className={row.balance_minor > 0 ? 'font-medium' : 'text-muted-foreground'}>
@@ -212,7 +212,7 @@ export default function BillingPage() {
       ),
     },
     {
-      accessorKey: 'due_at',
+      accessorKey: 'due_at', phoneHide: (row) => !row.due_at,
       header: t('billing.invoices.column.due', 'Due'),
       enableSorting: true,
       cell: (row) => (

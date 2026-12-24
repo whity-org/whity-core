@@ -147,9 +147,9 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
         onRowClick={(row) => setOpenId(row.id)}
         columns={[
           { id: "person", header: t("responses.col.person", "From"), cell: (row) => row.submitted_by_name ?? t("responses.visitor", "A visitor") },
-          { id: "reference", header: headers[0], cell: (row) => <span className="font-mono">{row.reference ?? `#${row.id}`}</span> },
-          { id: "submitted", header: headers[1], cell: (row) => dateTime(row.submitted_at) ?? "" },
-          { id: "routing", header: headers[2], cell: (row) => <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge> },
+          { id: "reference", phone: "second", header: headers[0], cell: (row) => <span className="font-mono">{row.reference ?? `#${row.id}`}</span> },
+          { id: "submitted", phone: "second-end", header: headers[1], cell: (row) => dateTime(row.submitted_at) ?? "" },
+          { id: "routing", phone: "top-end", header: headers[2], cell: (row) => <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge> },
         ]}
       />
       {moving && (

@@ -149,7 +149,7 @@ export default function TenantsPage() {
       ),
     },
     {
-      accessorKey: 'slug',
+      accessorKey: 'slug', phone: 'second',
       header: t('tenants.table.slug', 'Handle'),
       enableSorting: true,
       enableColumnFilter: true,
@@ -161,7 +161,7 @@ export default function TenantsPage() {
     },
     { accessorKey: 'userCount', header: t('tenants.table.userCount', 'Users'), enableSorting: true },
     {
-      id: 'status',
+      id: 'status', phone: 'top-end',
       header: t('tenants.table.status', 'Status'),
       cell: (tenant) => <TenantStatus status={tenant.status} closing={tenant.closesAt !== null} />,
     },

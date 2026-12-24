@@ -139,9 +139,10 @@ export function MySubmissionsScreen({ env }: { env: FormsScreenEnv }) {
               onRowClick={openRow}
               columns={[
                 { id: "form", header: headers[0], cell: (row) => (row.kind === "draft" ? nameOfDraft(row.draft) : nameOfSent(row.submission)) },
-                { id: "sent", header: headers[1], cell: (row) => (row.kind === "draft" ? "—" : dateTime(row.submission.submitted_at) ?? "") },
+                { id: "sent", phone: "second", phoneHide: (row) => row.kind === "draft", header: headers[1], cell: (row) => (row.kind === "draft" ? "—" : dateTime(row.submission.submitted_at) ?? "") },
                 {
                   id: "where",
+                  phone: "top-end",
                   header: headers[2],
                   cell: (row) =>
                     row.kind === "draft" ? (
@@ -154,7 +155,7 @@ export function MySubmissionsScreen({ env }: { env: FormsScreenEnv }) {
                       <Badge variant={routingVariant(row.submission.state)}>{routingLabel(row.submission)}</Badge>
                     ),
                 },
-                { id: "reference", header: headers[3], cell: (row) => (row.kind === "sent" ? <span className="font-mono">{row.submission.reference ?? "—"}</span> : "") },
+                { id: "reference", phone: "second-end", phoneHide: (row) => row.kind !== "sent" || !row.submission.reference, header: headers[3], cell: (row) => (row.kind === "sent" ? <span className="font-mono">{row.submission.reference ?? "—"}</span> : "") },
               ]}
               rowActionsLabel={t("builder.col.actions", "Actions")}
               rowActions={(row) => {

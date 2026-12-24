@@ -209,7 +209,7 @@ export default function RouteTemplatesPage() {
       ),
     },
     {
-      id: 'sentence',
+      id: 'sentence', phone: 'second', phoneHide: (row) => !(sentences.data?.[row.id] ?? row.description),
       header: t('routeTemplates.column.route', 'The route'),
       cell: (row) => (
         <span className="text-muted-foreground" dir="auto">
@@ -224,7 +224,7 @@ export default function RouteTemplatesPage() {
       cell: (row) => row.step_count,
     },
     {
-      accessorKey: 'usage_count',
+      accessorKey: 'usage_count', phoneHide: (row) => row.usage_count === 0,
       header: t('routeTemplates.column.used', 'Used'),
       enableSorting: true,
       cell: (row) =>

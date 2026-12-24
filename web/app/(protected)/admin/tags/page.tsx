@@ -112,7 +112,7 @@ export default function TagsPage() {
       cell: (row) => <span className="font-medium">{row.label}</span>,
     },
     {
-      accessorKey: 'tagLine',
+      accessorKey: 'tagLine', phone: 'second',
       header: t('tags.table.tags', 'Tags'),
       cell: (row) =>
         row.tagLine !== '' ? (
