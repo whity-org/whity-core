@@ -58,10 +58,9 @@ export function FileAnswer({ address, file }: { address: string; file: GuidedFil
 
   const download = (
     <Button asChild variant="outline" className={BUTTON}>
-      <a href={address} download>
+      <a href={address} download aria-label={`${t('easyReview.file.download', 'Download')} ${name}`}>
         <Icon name="download" size={24} />
         {t('easyReview.file.download', 'Download')}
-        <span className="sr-only"> {name}</span>
       </a>
     </Button>
   );
