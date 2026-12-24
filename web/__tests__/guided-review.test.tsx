@@ -1,13 +1,15 @@
 /**
- * The easy review pages (WHIT-1858): whose first page they are, where the
- * application is in every case, reading it section by section, and the list.
+ * The easy review pages (WHIT-1858, WHIT-1859): whose first page they are, where
+ * the application is in every case, reading it section by section, passing it
+ * on with a summary, the list, and the admin's switch.
  */
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 let mockSearch = '';
-jest.mock('next/navigation', () => ({ usePathname: () => '/admin/routes/form_submission/14', useSearchParams: () => new URLSearchParams(mockSearch), useRouter: () => ({ push: jest.fn() }) }));
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
+jest.mock('next/navigation', () => ({ usePathname: () => '/admin/routes/form_submission/14', useSearchParams: () => new URLSearchParams(mockSearch), useRouter: () => mockRouter }));
 jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard' }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 const mockFetch = jest.fn();
@@ -16,6 +18,7 @@ jest.mock('@/lib/api/client', () => ({
   apiFetch: (...args: unknown[]) => mockFetch(...args),
 }));
 
+import { EasyReviewSwitch } from '@/app/(protected)/admin/document-route-templates/[id]/easy-review-switch';
 import { GuidedReview } from '@/components/guided-review/guided-review';
 import { guidedRoute, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
 import { ReviewsLine } from '@/components/guided-review/reviews-line';
@@ -216,6 +219,163 @@ describe('reading', () => {
     show(route({ my_item: null, recipients: [item({ open: false })] }));
     expect(await screen.findByText('With Lina Head, Final decision')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'What should happen now?' })).not.toBeInTheDocument();
+  });
+});
+
+describe('passing it on', () => {
+  const BASE = '/admin/routes/form_submission/14';
+  const next = { stage: 'Final decision', position: 2, asks: 'decide', people: [{ profile_id: HEAD, name: 'Lina Head' }], total: 1, told: 0, leaves_out: [], final_document: false, problem: null };
+  const email = { language: 'en', subject: 'An application waits for your decision: Orbit study', heading: 'An application waits for your decision', before: 'Rana sent you this application: ', title: 'Orbit study', after: ', from Huda Saleh.', button: 'Read the application' };
+  const plan = (over: Record<string, unknown> = {}) => ({ data: { people: [{ profile_id: HEAD, name: 'Lina Head', emailed: true }], total: 1, decides: true, problem: null, email, ...over } });
+  const acted = () => mockFetch.mock.calls.filter(([url]) => String(url).includes('/actions'));
+  const open = (at: string) => {
+    mockSearch = `at=${at}`;
+  };
+  beforeEach(() => {
+    mockRouter.push.mockReset();
+    mockRouter.replace.mockReset();
+    answers['/where'] = () => json({ data: { next, now: null, take_back: null, return_to: null } });
+    answers['/opinions'] = () => json({ data: { can_ask: true, default_days: 7, undecided: 1, note: '', reviewers: [], opinions: [{ id: 1, status: 'waiting', reviewer: { profile_id: 30, name: 'Reviewer 1' } }] } });
+    answers['/pass-on'] = () => json(plan());
+    answers['/me/reviews'] = () => json({ data: [{ route_id: 5, subject_type: 'form_submission', subject_id: 14 }, { route_id: 6, subject_type: 'form_submission', subject_id: 15 }] });
+    answers['/actions'] = () => json({ data: {} });
+  });
+  const element = (onChanged = jest.fn(), one = route({ can_send_back: true })) => <GuidedReview view={view(one)} route={one} viewerId={ME} version={0} onChanged={onChanged} />;
+
+  it('names who hears what on every choice, and what is still open', async () => {
+    open('choose');
+    render(element());
+    expect(await screen.findByRole('link', { name: /Send it to Lina Head for the decision.*Told: Lina Head\. Not the applicant yet/ })).toHaveAttribute('href', `${BASE}?at=final`);
+    expect(screen.getByRole('link', { name: /Ask somebody else for an opinion/ })).toHaveAttribute('href', `${BASE}?whole=1`);
+    expect(screen.getByRole('link', { name: /Send it back to the applicant.*Told: Huda Saleh/ })).toBeInTheDocument();
+    expect(screen.getByText('1 opinion still needs you.')).toBeInTheDocument();
+    expect(screen.getByText(/No answer yet from Reviewer 1\./)).toBeInTheDocument();
+  });
+
+  it('offers only what the stage allows, and a decider nothing here', async () => {
+    open('choose');
+    answers['/opinions'] = () => json({}, 404);
+    const one = route({ can_send_back: true });
+    one.steps[0].allow_send_back = false;
+    const { unmount } = render(element(jest.fn(), one));
+    await screen.findByRole('link', { name: /Send it to Lina Head/ });
+    expect(screen.queryByRole('link', { name: /Send it back/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Ask reviewers/ })).not.toBeInTheDocument();
+    unmount();
+    render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22 })] })));
+    expect(screen.queryByRole('heading', { name: 'What should happen now?' })).not.toBeInTheDocument();
+  });
+
+  /** Writes the summary and goes on to the page that checks it. */
+  async function toCheck(onChanged = jest.fn()) {
+    const user = userEvent.setup();
+    open('final');
+    const shown = render(element(onChanged));
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Write at least one sentence.');
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Your summary'), 'Checked it.');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`${BASE}?at=check`);
+    open('check');
+    shown.rerender(element(onChanged));
+    return { user, shown };
+  }
+
+  it('shows the email word for word, sends once, and can be taken back', async () => {
+    const onChanged = jest.fn();
+    const { user, shown } = await toCheck(onChanged);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Send it to Lina Head?' })).toBeInTheDocument();
+    for (const words of [email.subject, email.heading, 'Checked it.', email.button]) expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.getByText('The applicant is told nothing yet.')).toBeInTheDocument();
+    expect(acted()).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Send to Lina Head' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sent to Lina Head' })).toBeInTheDocument();
+    expect(acted()).toHaveLength(1);
+    expect(JSON.parse(String((acted()[0][1] as RequestInit).body))).toEqual({ action: 'forwarded', note: 'Checked it.' });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    // Not this one again.
+    expect(await screen.findByRole('link', { name: 'Next application' })).toHaveAttribute('href', '/admin/routes/form_submission/15');
+
+    shown.rerender(element(onChanged, route({ my_item: null, recipients: [item({ open: false })] })));
+    await user.click(screen.getByRole('button', { name: 'Take it back' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith(`${BASE}?at=choose`));
+  });
+
+  it('says why when somebody else was first, and reads it again', async () => {
+    answers['/actions'] = () => json({ error: 'Somebody else has passed it on.' }, 409);
+    const onChanged = jest.fn();
+    const { user } = await toCheck(onChanged);
+    await user.click(await screen.findByRole('button', { name: 'Send to Lina Head' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Somebody else has passed it on.');
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('can’t be sent to nobody, and says when no email goes out', async () => {
+    answers['/pass-on'] = () => json(plan({ people: [], total: 0 }));
+    const { shown } = await toCheck();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nobody is at the next stage yet');
+    expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument();
+    shown.unmount();
+    mockRouter.push.mockReset();
+
+    answers['/pass-on'] = () => json(plan({ people: [{ profile_id: HEAD, name: 'Lina Head', emailed: false }] }));
+    await toCheck();
+    expect(await screen.findByText('No email goes to Lina Head. It waits for them in Whity.')).toBeInTheDocument();
+    expect(screen.queryByText(email.subject)).not.toBeInTheDocument();
+  });
+
+  it('asks for the summary again after a reload', () => {
+    open('check');
+    render(element());
+    expect(screen.getByLabelText('Your summary')).toHaveValue('');
+  });
+
+  it('starts with the summary for whoever gets it', () => {
+    render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' })] })));
+    expect(screen.getByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();
+    expect(screen.getByText('Fine to approve.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'I’ve read it' })).toHaveAttribute('href', `${BASE}?whole=1`);
+  });
+});
+
+describe('the admin’s switch', () => {
+  const turned = jest.fn();
+  const shown = (over: Partial<React.ComponentProps<typeof EasyReviewSwitch>> = {}) => render(<EasyReviewSwitch templateId={3} on={false} problems={[]} unsaved={false} onTurned={turned} {...over} />);
+  beforeEach(() => turned.mockReset());
+
+  it('is off until it is turned on', async () => {
+    answers['/document-route-templates/3'] = () => json({ data: {} });
+    shown();
+    expect(screen.getByRole('switch', { name: 'Easy review' })).not.toBeChecked();
+    await userEvent.setup().click(screen.getByRole('switch'));
+    await waitFor(() => expect(turned).toHaveBeenCalledWith(true));
+    expect(JSON.parse(String((mockFetch.mock.calls[0][1] as RequestInit).body))).toEqual({ guided_review: true });
+  });
+
+  it('stays as it was when the server refuses', async () => {
+    answers['/document-route-templates/3'] = () => json({ error: 'No.' }, 422);
+    shown();
+    await userEvent.setup().click(screen.getByRole('switch'));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    expect(turned).not.toHaveBeenCalled();
+  });
+
+  it('says why it can’t, and can always be turned off', () => {
+    const problems = [{ code: 'signs', position: 1 }, { code: 'signs', position: 2 }];
+    const { unmount } = shown({ problems });
+    expect(screen.getAllByText(/asks for a signature or a stamp/)).toHaveLength(1);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    unmount();
+    shown({ problems, on: true });
+    expect(screen.getByRole('switch')).toBeEnabled();
+  });
+
+  it('waits for the route to be saved', () => {
+    shown({ unsaved: true });
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText('Save the route first, then you can change this.')).toBeInTheDocument();
   });
 });
 

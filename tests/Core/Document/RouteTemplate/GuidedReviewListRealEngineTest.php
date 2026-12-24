@@ -7,6 +7,7 @@ namespace Tests\Core\Document\RouteTemplate;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\CoordinatorFlow as Flow;
 use Whity\Api\GuidedReviewsApiHandler;
+use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
@@ -48,7 +49,7 @@ final class GuidedReviewListRealEngineTest extends TestCase
         [$submission, $route] = $this->flow->send();
         $this->flow->pdo->exec("UPDATE form_submissions SET data = '{\"subject\":\"x\",\"project_title\":\"Orbit study\"}', reference = 'GR-7' WHERE tenant_id = 1 AND id = {$submission}");
 
-        $response = (new GuidedReviewsApiHandler($this->list()))->mine(Flow::request('GET', '/api/v1/me/reviews', Flow::COORDINATOR));
+        $response = (new GuidedReviewsApiHandler($this->list(), (new \ReflectionClass(GuidedReviewEmail::class))->newInstanceWithoutConstructor(), $this->flow->router))->mine(Flow::request('GET', '/api/v1/me/reviews', Flow::COORDINATOR));
         self::assertSame(200, $response->getStatusCode());
         $item = Flow::body($response)['data'][0];
 

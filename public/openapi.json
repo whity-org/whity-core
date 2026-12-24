@@ -151117,6 +151117,88 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/pass-on": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_pass_on",
+                "summary": "Who gets an application when the caller passes it on, and the email they get",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever holds a stage of a route on the easy review pages that is passed on; everybody else gets a 404. The email is the one that is sent, without the summary, which is quoted in it as typed.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Who gets it, and what they are told",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GuidedReviewPassOnResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or nothing here to pass on",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/where": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_where",
@@ -212161,6 +212243,97 @@
                         "items": {
                             "$ref": "#/components/schemas/GuidedReviewItem"
                         }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "GuidedReviewPassOnResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "profile_id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "emailed": {
+                                            "type": "boolean",
+                                            "description": "False when the workspace or this person has emails off; they still find it in the app."
+                                        }
+                                    },
+                                    "required": [
+                                        "profile_id",
+                                        "name",
+                                        "emailed"
+                                    ]
+                                }
+                            },
+                            "total": {
+                                "type": "integer"
+                            },
+                            "decides": {
+                                "type": "boolean",
+                                "description": "Whether they decide, rather than read it and pass it on."
+                            },
+                            "problem": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Why it can't be passed on now."
+                            },
+                            "email": {
+                                "type": "object",
+                                "properties": {
+                                    "language": {
+                                        "type": "string"
+                                    },
+                                    "subject": {
+                                        "type": "string"
+                                    },
+                                    "heading": {
+                                        "type": "string"
+                                    },
+                                    "before": {
+                                        "type": "string"
+                                    },
+                                    "title": {
+                                        "type": "string"
+                                    },
+                                    "after": {
+                                        "type": "string"
+                                    },
+                                    "button": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "language",
+                                    "subject",
+                                    "heading",
+                                    "before",
+                                    "title",
+                                    "after",
+                                    "button"
+                                ],
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "people",
+                            "total",
+                            "decides",
+                            "problem",
+                            "email"
+                        ]
                     }
                 },
                 "required": [

@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
-import { showApplication } from './support/easy-review';
+import { SUMMARY, showApplication } from './support/easy-review';
 import { PICTURES, picture } from './support/pictures';
 
-/** WHIT-1858: an application read section by section on the easy review pages. */
+/** WHIT-1858, WHIT-1859: an application read section by section on the easy review pages, and passed on with a summary. */
 
 const main = (page: Page) => page.locator('main').first();
 const speak = (page: Page, language: 'en' | 'ar') => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -10,8 +10,8 @@ const link = (page: Page, name: string) => main(page).getByRole('link', { name, 
 const title = (page: Page) => main(page).getByRole('heading', { level: 1 });
 
 const WORDS = {
-  en: { question: 'See the question', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back' },
-  ar: { question: 'اعرض السؤال', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل' },
+  en: { question: 'See the question', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application' },
+  ar: { question: 'اعرض السؤال', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد' },
 } as const;
 
 test.describe('Easy review', () => {
@@ -40,11 +40,36 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText(words.about);
   });
 
+  test('is passed on with a summary, after the email was read', async ({ page }) => {
+    const words = WORDS.en;
+    await showApplication(page, 'en', 'new');
+    const sent: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/routes/5/actions')) sent.push(request.postDataJSON());
+    });
+    await page.goto('/admin/routes/form_submission/14?at=read.3');
+    await link(page, words.now).click();
+    await main(page).getByRole('link', { name: words.on }).click();
+    await main(page).getByLabel(words.summary).fill(SUMMARY.en);
+    await main(page).getByRole('button', { name: words.check }).click();
+    await expect(title(page)).toHaveText(words.ask);
+    await expect(main(page).locator('[data-slot="review-email"]')).toContainText(SUMMARY.en);
+    // Back keeps what was written.
+    await page.goBack();
+    await expect(main(page).getByLabel(words.summary)).toHaveValue(SUMMARY.en);
+    await main(page).getByRole('button', { name: words.check }).click();
+    expect(sent).toEqual([]);
+    await main(page).getByRole('button', { name: words.send }).click();
+    await expect(title(page)).toHaveText(words.sent);
+    expect(sent).toEqual([{ action: 'forwarded', note: SUMMARY.en }]);
+    await expect(link(page, 'Next application')).toBeVisible();
+  });
+
   for (const width of [320, 390]) test.describe(`on a ${width}px phone`, () => {
     test.use({ viewport: { width, height: 780 }, hasTouch: true, isMobile: true });
     test('fits, with text and buttons large enough', async ({ page }) => {
       await showApplication(page, 'en', 'changed');
-      for (const address of ['/admin/reviews', '/admin/routes/form_submission/14', '/admin/routes/form_submission/14?at=read.1', '/admin/routes/form_submission/14?at=read.3']) {
+      for (const address of ['/admin/reviews', '/admin/routes/form_submission/14', '/admin/routes/form_submission/14?at=read.1', '/admin/routes/form_submission/14?at=read.3', '/admin/routes/form_submission/14?at=choose', '/admin/routes/form_submission/14?at=final']) {
         await page.goto(address);
         await expect(title(page)).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -96,6 +121,24 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.goto('/admin/routes/form_submission/14');
       await expect(title(page)).toHaveText(words.changed);
       await shot('5-changed');
+      await page.goto('/admin/routes/form_submission/14?at=choose');
+      await expect(main(page).getByRole('link', { name: words.on })).toBeVisible();
+      await shot('6-what-now');
+      await main(page).getByRole('link', { name: words.on }).click();
+      await main(page).getByLabel(words.summary).fill(SUMMARY[language]);
+      await shot('7-summary');
+      await main(page).getByRole('button', { name: words.check }).click();
+      await expect(title(page)).toHaveText(words.ask);
+      await expect(main(page).locator('[data-slot="review-email"]')).toBeVisible();
+      await shot('8-check');
+      await main(page).getByRole('button', { name: words.send }).click();
+      await expect(title(page)).toHaveText(words.sent);
+      await shot('9-sent');
+      await page.unrouteAll();
+      await showApplication(page, language, 'decide');
+      await page.goto('/admin/routes/form_submission/14');
+      await expect(title(page)).toHaveText(words.got);
+      await shot('10-received');
     });
   });
 });

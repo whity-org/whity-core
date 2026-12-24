@@ -5674,14 +5674,27 @@ $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  
 // WHIT-1856: who gets it next, who has it now, and whether the caller can take it back.
 $router->register('GET',  '/api/routes/{routeId:\d+}/where',                    [$routesHandler, 'where'],     null);
 // WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
+$guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
+    $db->getPdo(),
+    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
+    $routeRepository,
+    $routeStepRepository,
+    $routeEdgeRepository,
+    $formFieldRepository,
+    $profileEmailRepository,
+    $brandedEmailSender,
+    $frontendUrls->base(),
+);
+$guidedReviewEmail->subscribe($hookManager);
 $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
     $db->getPdo(),
     $routeStepRepository,
     $routeEdgeRepository,
     $routeRecipientRepository,
     $formFieldRepository,
-));
+), $guidedReviewEmail, $documentRouter);
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
+$router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
 // WHIT-1712: session-gated the same way: holding the step lets a person ask,
 // being asked lets a person answer, and everybody else gets a 404.
 $routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions);
@@ -6190,6 +6203,8 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     $settingsService,
     // E2: people at a sign step get the sign-request email instead of an emailed notice.
     $db->getPdo(),
+    // WHIT-1859: and so does whoever gets an application on the easy review pages.
+    $guidedReviewEmail,
 );
 $routingNotifications->subscribe($hookManager);
 $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(

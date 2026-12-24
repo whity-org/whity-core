@@ -8,8 +8,8 @@
  *
  * Which page is open is in the address, so the browser's Back works.
  */
-import type { ReactNode } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText, type ContentLanguage } from '@whity/ui/localized-text';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
@@ -22,6 +22,7 @@ import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { FileAnswer } from './file-answer';
 import { WhereLine } from './line';
+import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
 import { answersOf, arrival, lastSentBack, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from './model';
 
 interface Props {
@@ -37,6 +38,10 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const arabic = useFormattingLocale() === 'ar';
   const pathname = usePathname() ?? '';
   const at = useSearchParams().get('at') ?? '';
+  const router = useRouter();
+  // Kept over the pages that ask for it and show it.
+  const [summary, setSummary] = useState('');
+  const [sent, setSent] = useState<Sent | null>(null);
   const opinions = useRouteOpinions(route, viewerId, version);
   const where = useRouteWhere(route.id, version);
   const { form } = view.subject;
@@ -52,15 +57,66 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const came = arrival(route);
   const changed = mine !== null && came?.action === 'resubmitted' && route.changes.changes.length > 0;
   const read = /^read\.(\d+)$/.exec(at);
-  const first = mine === null ? 'where' : changed ? 'changed' : 'read';
-  const open = read ? 'read' : at === 'changed' && route.changes.changes.length > 0 ? 'changed' : first;
+  const summed = mine !== null && came?.action === 'forwarded' && came.note !== null && came.note.trim() !== '';
+  const first = mine === null ? 'where' : changed ? 'changed' : summed ? 'summary' : 'read';
+  const decides = route.steps.find((step) => step.id === mine?.step_id)?.decision === true;
+  // What a decider does is still on the ordinary page.
+  const choosing = mine !== null && !decides;
+  const open =
+    read ? 'read'
+    : at === 'changed' && route.changes.changes.length > 0 ? 'changed'
+    : at === 'check' && sent !== null ? 'sent'
+    : choosing && (at === 'choose' || at === 'final') ? at
+    // Opened again without the summary, such as after a reload: write it first.
+    : choosing && at === 'check' ? (summary.trim() === '' ? 'final' : 'check')
+    : first;
   const shared = { view, route, form, content, page, nameOf };
+  const onward = decides
+    ? { label: t('easyReview.toDecision', 'To the decision'), href: `${pathname}?${WHOLE_PAGE}` }
+    : { label: t('easyReview.whatNow', 'What should happen now?'), href: page('choose') };
+  const returned = mine !== null && came?.action === 'returned' ? came : null;
+  const passing = { view, route, pathname, page, nameOf, returned };
 
   let body: ReactNode;
   if (open === 'where') {
     body = <WhereItIs {...shared} where={where.data} onTakenBack={onChanged} />;
   } else if (open === 'changed') {
-    body = <Changed {...shared} next={<Onward route={route} pathname={pathname} />} />;
+    body = <Changed {...shared} next={mine === null ? null : <EasyButton main {...onward} />} />;
+  } else if (open === 'summary' && came !== null) {
+    body = <Summary came={came} page={page} nameOf={nameOf} next={{ ...onward, label: t('easyReview.summary.done', 'I’ve read it') }} />;
+  } else if (open === 'choose') {
+    body = <Choose key="choose" {...passing} where={where.data} opinions={opinions.data} last={page(`read.${sections.length}`)} />;
+  } else if (open === 'final') {
+    body = <Final key="final" {...passing} where={where.data} summary={summary} onSummary={setSummary} />;
+  } else if (open === 'check') {
+    body = (
+      <Check
+        key="check"
+        {...passing}
+        summary={summary}
+        version={version}
+        onRefused={onChanged}
+        onSent={(done) => {
+          setSent(done);
+          setSummary('');
+          onChanged();
+        }}
+      />
+    );
+  } else if (open === 'sent' && sent !== null) {
+    body = (
+      <SentOn
+        key="sent"
+        route={route}
+        sent={sent}
+        onTakenBack={(back) => {
+          setSent(null);
+          onChanged();
+          // Refused: somebody has worked on it, and the first page says who.
+          router.replace(back ? page('choose') : pathname);
+        }}
+      />
+    );
   } else {
     const n = Math.min(Math.max(1, Number(read?.[1] ?? 1)), sections.length);
     body = (
@@ -70,7 +126,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         n={n}
         section={sections[n - 1]}
         total={sections.length}
-        previous={n > 1 ? page(`read.${n - 1}`) : mine === null || changed ? pathname : REVIEWS_PATH}
+        previous={n > 1 ? page(`read.${n - 1}`) : mine === null || changed || summed ? pathname : REVIEWS_PATH}
         note={
           n === 1 && mine !== null && came?.action === 'returned' && came.note ? (
             <EasyNote icon="undo">
@@ -79,7 +135,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
             </EasyNote>
           ) : null
         }
-        last={mine === null ? null : <Onward route={route} pathname={pathname} />}
+        last={mine === null ? null : <EasyButton main {...onward} />}
       />
     );
   }
@@ -111,13 +167,6 @@ interface Shared {
   content: ContentLanguage;
   page: (to: string) => string;
   nameOf: (id: number | null | undefined) => string;
-}
-
-/** On to what happens with it, which is on the ordinary page for now. */
-function Onward({ route, pathname }: { route: GuidedRoute; pathname: string }) {
-  const t = useTranslation('documents');
-  const decides = route.steps.find((step) => step.id === route.my_item?.step_id)?.decision === true;
-  return <EasyButton main label={decides ? t('easyReview.toDecision', 'To the decision') : t('easyReview.whatNow', 'What should happen now?')} href={`${pathname}?${WHOLE_PAGE}`} />;
 }
 
 /** One of the form's own pages: each question with its answer. */

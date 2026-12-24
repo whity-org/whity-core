@@ -31,6 +31,8 @@ export interface TrailEvent {
 
 export interface GuidedRoute extends DocumentRoute {
   guided?: boolean;
+  can_send_back?: boolean;
+  steps: (RouteStep & { allow_send_back?: boolean })[];
   /** What is open here for the reader, or for somebody away they decide for. */
   my_item?: { step_id: number; on_behalf_of: string | null } | null;
   finalisation?: { status: 'waiting' | 'done' | 'failed' } | null;
@@ -50,7 +52,7 @@ export interface GuidedForm {
 }
 
 export interface GuidedView {
-  subject: { id: number; title: string | null; author_profile_id?: number | null; form?: GuidedForm | null };
+  subject: { id: number; title: string | null; author_profile_id?: number | null; can_send_back?: boolean; form?: GuidedForm | null };
   routes: GuidedRoute[];
   people: Record<string, string>;
   my_opinions?: MyOpinion[];

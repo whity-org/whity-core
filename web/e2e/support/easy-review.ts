@@ -64,6 +64,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   const item = (id: number, over: Record<string, unknown>) => ({
     id, document_id: null, route_id: 5, step_id: 11, profile_id: me, role: 'step', ou_id: null, parent_recipient_id: null, created_by_event_id: 1, closed_by_event_id: null, open: true, closed_by_delivery: false, created_at: ago(3 * DAY), ...over,
   });
+  const summary = SUMMARY[language];
   const passed = event(2, { action: 'forwarded', actor_profile_id: me, occurred_at: ago(DAY) });
   const closed = item(1, { open: false, closed_by_event_id: 2 });
   const [trail, recipients] = {
@@ -76,7 +77,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
       [event(1, {}), event(2, { action: 'sent_back', actor_profile_id: me, note: l('Please find another way to invite people.', 'يرجى اختيار طريقة أخرى للدعوة.') }), event(3, { action: 'resubmitted' })],
       [closed, item(3, { created_by_event_id: 3 })],
     ],
-    decide: [[event(1, {}), event(2, { action: 'forwarded', actor_profile_id: head })], [item(1, { profile_id: head, open: false, closed_by_event_id: 2 }), item(2, { step_id: 12, created_by_event_id: 2 })]],
+    decide: [[event(1, {}), event(2, { action: 'forwarded', actor_profile_id: head, note: summary })], [item(1, { profile_id: head, open: false, closed_by_event_id: 2 }), item(2, { step_id: 12, created_by_event_id: 2 })]],
   }[kind];
   const decides = kind === 'decide';
 
@@ -112,6 +113,28 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
+    if (path.endsWith('/pass-on')) {
+      return route.fulfill({
+        json: {
+          data: {
+            people: [{ profile_id: head, name: names.head, emailed: true }],
+            total: 1,
+            decides: true,
+            problem: null,
+            email: {
+              language,
+              subject: `${l('An application waits for your decision: ', 'طلب ينتظر قرارك، ')}${title}`,
+              heading: l('An application waits for your decision', 'طلب ينتظر قرارك'),
+              before: l(`${names.me} sent you this application: `, `وصلك من ${names.me} هذا الطلب: `),
+              title,
+              after: l(`, from ${names.author}.`, `، مقدَّم من ${names.author}.`),
+              button: l('Read the application', 'اقرأ الطلب'),
+            },
+          },
+        },
+      });
+    }
+    if (path.endsWith('/actions')) return route.fulfill({ json: { data: {} } });
     if (path.endsWith('/opinions')) return route.fulfill({ json: { data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [{ profile_id: 903, name: l('Ahmad Khalil', 'أحمد خليل') }], opinions: [] } } });
     if (/\/files\/\d+$/.test(path)) return route.fulfill({ contentType: 'image/png', body: Buffer.from(PIXELS, 'base64') });
     return route.fulfill({
@@ -133,6 +156,11 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     });
   });
 }
+
+export const SUMMARY = {
+  en: 'The consent form and the way people are invited are clear. I suggest approving it.',
+  ar: 'نموذج الموافقة وطريقة الدعوة واضحان. أقترح الموافقة.',
+};
 
 /** Two by two pixels, which a browser draws as a picture. */
 const PIXELS = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4//8/AwMDAAv+Af8xqR3rAAAAAElFTkSuQmCC';
