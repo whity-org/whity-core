@@ -52,6 +52,8 @@ final class RouteTemplatePresenter
             'description' => $template['description'],
             // WHIT-1857: people on its routes get the easy review pages first.
             'guided_review' => $template['guided_review'] ?? false,
+            // WHIT-1866: somebody signs the final document by hand, and says when it is ready.
+            'certificate_by_hand' => $template['certificate_by_hand'] ?? false,
             'step_count' => $template['step_count'] ?? 0,
             // S5: how many routes were started from this design, finished or not.
             'usage_count' => $template['usage_count'] ?? 0,

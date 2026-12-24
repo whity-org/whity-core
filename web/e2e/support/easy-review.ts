@@ -82,6 +82,9 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     decide: [[event(1, {}), event(2, { action: 'forwarded', actor_profile_id: head, note: summary })], [item(1, { profile_id: head, open: false, closed_by_event_id: 2 }), item(2, { step_id: 12, created_by_event_id: 2 })]],
   }[kind];
   const decides = kind === 'decide';
+  // WHIT-1866: approved here, then signed by hand and told.
+  let approved = false;
+  let place: string | null = null;
 
   // WHIT-1864: one answer that arrived for the coordinator, or the one the reader is asked for.
   const people = { part: 'people', title: { en: 'The people taking part', ar: 'المشاركون' } };
@@ -153,6 +156,46 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
+    if (path.endsWith('/decide')) {
+      return route.fulfill({
+        json: {
+          data: {
+            certificate: true, passed_on_by: names.head, return_to: names.head, emailed: true, approved: null,
+            refused: {
+              language,
+              subject: `${l('Not approved: ', 'لم تتم الموافقة: ')}${formName}`,
+              heading: l('Not approved', 'لم تتم الموافقة'),
+              lines: [l(`Hello ${names.author}, Example Research Centre decided on your ${formName} on 24 December 2026.`, `مرحباً ${names.author}، أصدرت جهة المثال للأبحاث قرارها بشأن ${formName} في 24 كانون الأول 2026.`)],
+              rows: [{ label: l('Decision', 'القرار'), value: l('Not approved', 'لم تتم الموافقة') }],
+              button: l('See what you sent', 'اعرض ما أرسلته'),
+              footnote: null,
+            },
+          },
+        },
+      });
+    }
+    if (path.endsWith('/certificate')) {
+      if (route.request().method() === 'POST') {
+        place = (route.request().postDataJSON() as { place: string }).place;
+        return route.fulfill({ json: { data: { emailed: true } } });
+      }
+      return route.fulfill({
+        json: {
+          data: {
+            document: 'ready', place: PLACE[language], told: null, emailed: true,
+            email: {
+              language,
+              subject: `${l('Your certificate is ready: ', 'شهادتك جاهزة: ')}${title}`,
+              heading: l('Your certificate is ready', 'شهادتك جاهزة'),
+              before: l(`Hello ${names.author}, “`, `مرحباً ${names.author}، تمت الموافقة على «`),
+              title,
+              after: l('” is approved. The signed certificate waits for you here:', '». الشهادة الموقّعة بانتظارك هنا:'),
+              button: l('See what you sent', 'اعرض ما أرسلته'),
+            },
+          },
+        },
+      });
+    }
     if (path.endsWith('/pass-on')) {
       return route.fulfill({
         json: {
@@ -217,7 +260,10 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     }
     if (path.endsWith('/remind')) return route.fulfill({ json: { data: { ok: true } } });
     if (path.endsWith('/notes')) return route.fulfill({ json: { data: route.request().method() === 'PUT' ? { ok: true } : { notes: { dates: NOTE[language] } } } });
-    if (path.endsWith('/actions')) return route.fulfill({ json: { data: {} } });
+    if (path.endsWith('/actions')) {
+      approved = (route.request().postDataJSON() as { verdict?: string }).verdict === 'approved';
+      return route.fulfill({ json: { data: {} } });
+    }
     if (path.endsWith('/opinions')) return route.fulfill({ json: { data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [{ profile_id: 903, name: l('Ahmad Khalil', 'أحمد خليل') }], opinions: [] } } });
     if (/\/files\/\d+$/.test(path)) return route.fulfill({ contentType: 'image/png', body: Buffer.from(PIXELS, 'base64') });
     if (kind === 'giving') {
@@ -229,11 +275,12 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
           subject: { type: 'form_submission', id: 14, title: formName, document_id: null, version: 1, can_send_back: true, author_profile_id: author, form },
           routes: [{
             id: 5, document_id: null, title: formName, created_by: author, created_at: ago(3 * DAY), default_quorum: 'all', edges: [], values: [], can_send_back: true, finalisation: null, superseded_by_route_id: null,
-            guided: true, my_item: { step_id: decides ? 12 : 11, on_behalf_of: null },
+            guided: true, my_item: approved ? null : { step_id: decides ? 12 : 11, on_behalf_of: null },
+            certificate: decides ? { approved, told_at: place === null ? null : ago(0), told_by: place === null ? null : me, place, can_tell: approved && place === null } : null,
             steps: [step(11, 1, review, { opinion_role_id: 8, opinion_days: 7 }), step(12, 2, final, { decision: true, kind: 'decide' }), step(13, 3, l('Certificate', 'الشهادة'), { kind: 'finalise' })],
-            recipients,
+            recipients: approved ? recipients.map((one) => ({ ...one, open: false })) : recipients,
             changes: { seen_version: kind === 'changed' ? 1 : null, current_version: 2, changes: kind === 'changed' ? [{ key: 'invite', before: invite.was, after: invite.now }] : [] },
-            trail,
+            trail: approved ? [...trail, event(4, { step_id: 12, action: 'acknowledged', actor_profile_id: me, verdict: 'approved', occurred_at: ago(0) })] : trail,
           }],
           people: { [String(me)]: names.me, [author]: names.author, [head]: names.head },
           my_opinions: [],
@@ -266,6 +313,8 @@ export const SUMMARY = {
   ar: 'نموذج الموافقة وطريقة الدعوة واضحان. أقترح الموافقة.',
 };
 
+export const REASON = { en: 'The lecturer still invites the students. They can’t say no freely.', ar: 'ما زال المحاضر يدعو الطلبة، ولا يستطيعون الرفض بحرية.' };
+export const PLACE = { en: 'The committee’s office, Sunday to Thursday, 9 to 2.', ar: 'مكتب اللجنة، من الأحد إلى الخميس، من 9 إلى 2.' };
 export const QUESTION = { en: 'Is the way they invite people fair?', ar: 'هل طريقة دعوة المشاركين منصفة؟' };
 export const OPINION = { en: 'The lecturer reads out the invitation. Students may feel they have to say yes.', ar: 'يقرأ المحاضر الدعوة، وقد يشعر الطلبة بأن عليهم القبول.' };
 export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل إن كان يمكن البدء بعد الامتحانات.' };

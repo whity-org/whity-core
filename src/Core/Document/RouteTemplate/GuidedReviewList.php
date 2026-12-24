@@ -11,6 +11,7 @@ use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteStepRepository;
+use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Form\SubmissionHeadline;
@@ -36,10 +37,12 @@ final class GuidedReviewList
     public const FRESH = 'new';
     /** They were asked for their opinion themselves (WHIT-1864). */
     public const GIVE_OPINION = 'give_opinion';
+    /** They approved it, and its certificate waits for their signature (WHIT-1866). */
+    public const CERTIFICATE = 'certificate';
     /** People were asked for an opinion, and nobody has answered. */
     public const ASKED = 'asked';
 
-    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::OPINIONS, self::CHANGED, self::DECIDE, self::FRESH, self::ASKED];
+    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::OPINIONS, self::CHANGED, self::CERTIFICATE, self::DECIDE, self::FRESH, self::ASKED];
 
     /** Nobody reads through more than this; the ordinary inbox has them all. */
     private const MOST = 200;
@@ -58,7 +61,8 @@ final class GuidedReviewList
     {
         $rows = $this->held($tenantId, [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)]);
         $requests = $this->requests($tenantId, $profileId);
-        if ($rows === [] && $requests === []) {
+        $certificates = $this->certificates($tenantId, $profileId);
+        if ($rows === [] && $requests === [] && $certificates === []) {
             return [];
         }
         // Their own item first, when they also hold the same one for somebody away.
@@ -73,6 +77,9 @@ final class GuidedReviewList
             if (!isset($byRoute[(int) $row['route_id']]) && $this->fits($tenantId, (int) $row['route_id'])) {
                 $byRoute[(int) $row['route_id']] = $row;
             }
+        }
+        foreach ($certificates as $row) {
+            $byRoute[(int) $row['route_id']] ??= $row;
         }
         $names = $this->names($tenantId, $byRoute);
 
@@ -93,7 +100,11 @@ final class GuidedReviewList
                 'applicant' => $row['submitted_by_profile_id'] !== null ? ($names[(int) $row['submitted_by_profile_id']] ?? null) : null,
                 'sent_at' => (string) $row['submitted_at'],
                 'since' => (string) $row['created_at'],
-                'state' => isset($row['due_at']) ? self::GIVE_OPINION : self::state($row, $asked),
+                'state' => match (true) {
+                    isset($row['due_at']) => self::GIVE_OPINION,
+                    isset($row['approved_at']) => self::CERTIFICATE,
+                    default => self::state($row, $asked),
+                },
                 'from' => $row['actor_profile_id'] !== null ? ($names[(int) $row['actor_profile_id']] ?? null) : null,
                 'due_at' => isset($row['due_at']) ? substr((string) $row['due_at'], 0, 19) : null,
                 'opinions' => ['undecided' => $asked['undecided'], 'waiting' => $asked['waiting']],
@@ -182,6 +193,33 @@ final class GuidedReviewList
               ORDER BY o.due_at ASC, o.id ASC LIMIT ' . self::MOST
         );
         $stmt->execute([$tenantId, $profileId, FormSubmissionRouteSubject::TYPE]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * What this person approved and has not said is signed. Whether the easy
+     * pages are still on or not: nobody else would tell the applicant.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function certificates(int $tenantId, int $profileId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT c.route_id, e.step_id, e.actor_profile_id AS profile_id, e.occurred_at AS created_at, e.occurred_at AS approved_at, NULL AS actor_profile_id,
+                    dr.subject_id, fs.data, fs.submitted_by_profile_id, fs.submitted_at, fs.reference, f.id AS form_id, f.name AS form_name
+               FROM route_certificates c
+               JOIN document_routes dr ON dr.id = c.route_id AND dr.tenant_id = c.tenant_id
+               JOIN document_route_events e ON e.route_id = c.route_id AND e.tenant_id = c.tenant_id
+                AND e.id = (SELECT MAX(v.id) FROM document_route_events v WHERE v.route_id = c.route_id AND v.tenant_id = c.tenant_id AND v.verdict IS NOT NULL)
+               JOIN form_submissions fs ON fs.id = dr.subject_id AND fs.tenant_id = c.tenant_id
+               JOIN forms f ON f.id = fs.form_id AND f.tenant_id = c.tenant_id
+              WHERE c.tenant_id = ? AND c.told_at IS NULL AND e.verdict = ? AND e.actor_profile_id = ?
+                AND dr.subject_type = ? AND dr.superseded_by_route_id IS NULL AND fs.withdrawn_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM document_route_recipients r WHERE r.route_id = c.route_id AND r.tenant_id = c.tenant_id AND r.closed_by_event_id IS NULL)
+              ORDER BY c.route_id ASC LIMIT " . self::MOST
+        );
+        $stmt->execute([$tenantId, RouteVerdict::APPROVED, $profileId, FormSubmissionRouteSubject::TYPE]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }

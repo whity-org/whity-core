@@ -83,6 +83,36 @@ final class GuidedReviewRealEngineTest extends TestCase
         );
     }
 
+    public function testACertificateIsSignedByHandOnlyWhereSomebodyTurnedItOn(): void
+    {
+        [, $route] = $this->flow->send();
+        $id = (int) $route['template_id'];
+        // Nothing that was there before has one.
+        self::assertSame(0, $this->flow->count('SELECT COUNT(*) FROM route_certificates'));
+        self::assertFalse($this->template($id)['certificate_by_hand']);
+
+        self::assertSame(422, $this->patch($id, ['certificate_by_hand' => true])->getStatusCode(), 'Easy review is off.');
+        self::assertSame(422, $this->patch($id, ['guided_review' => true, 'certificate_by_hand' => true])->getStatusCode(), 'No final document.');
+        self::assertFalse($this->template($id)['guided_review'], 'Refused as a whole.');
+
+        $this->flow->pdo->exec("INSERT INTO document_route_template_steps (tenant_id, template_id, position, rule_kind, rule_config, label, kind)
+            VALUES (" . Flow::TENANT . ", {$id}, 3, 'finalise', '{}', 'Certificate', 'finalise')");
+        self::assertSame(422, $this->patch($id, ['certificate_by_hand' => 'yes'])->getStatusCode());
+        $on = $this->patch($id, ['guided_review' => true, 'certificate_by_hand' => true]);
+        self::assertSame(200, $on->getStatusCode(), $on->getBody());
+        self::assertTrue(Flow::body($on)['data']['certificate_by_hand']);
+        self::assertTrue(Flow::body($this->patch($id, ['name' => 'Ethics review']))['data']['certificate_by_hand']);
+
+        // Nothing here makes a PDF, so the stage goes again before anything is sent.
+        $this->flow->pdo->exec("DELETE FROM document_route_template_steps WHERE template_id = {$id} AND kind = 'finalise'");
+        self::assertSame(0, $this->flow->count('SELECT COUNT(*) FROM route_certificates'), 'The one already running ends as it began.');
+        $this->flow->send(Flow::MEMBER);
+        self::assertSame(1, $this->flow->count('SELECT COUNT(*) FROM route_certificates'));
+        $this->patch($id, ['certificate_by_hand' => false]);
+        $this->flow->send(Flow::MEMBER);
+        self::assertSame(1, $this->flow->count('SELECT COUNT(*) FROM route_certificates'));
+    }
+
     public function testARunningRouteKeepsItsOwnShapeWhenTheTemplateIsRedrawnOrDeleted(): void
     {
         [$submission, $route] = $this->flow->send();

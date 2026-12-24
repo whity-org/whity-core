@@ -11,6 +11,8 @@ use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Opinion\RouteOpinions;
 use Whity\Core\Document\RouteTemplate\GuidedReview;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
+use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteAction;
@@ -92,6 +94,8 @@ final class RoutesApiHandler
         private readonly ?RouteOpinions $opinions = null,
         // WHIT-1857: whether a route is read on the easy review pages.
         private readonly ?GuidedReview $guided = null,
+        // WHIT-1866: certificates signed by hand.
+        private readonly ?RouteCertificates $certificate = null,
     ) {
     }
 
@@ -208,7 +212,12 @@ final class RoutesApiHandler
                     RoutingPresenter::finalisation($this->finalisations?->findForRoute($tenantId, $routeId)),
                     $this->canManageFinal($tenantId, $callerId, $route),
                 ),
+                // WHIT-1866: the certificate somebody signs by hand, once it is approved.
+                'certificate' => $certificate = $this->certificate?->onRoute($tenantId, $callerId, $route),
             ];
+            if (($certificate['told_by'] ?? null) !== null) {
+                $people[$certificate['told_by']] = true;
+            }
         }
 
         $latest = $this->versions->latest($tenantId, $type, $subjectId);
@@ -584,7 +593,10 @@ final class RoutesApiHandler
             return true;
         }
 
-        return DbBool::of($row['final_document_to_applicant'] ?? true);
+        // WHIT-1866: not before they were told that the signed one is ready.
+        $certificate = (new RouteCertificateRepository($this->db))->find($tenantId, (int) $route['id']);
+
+        return DbBool::of($row['final_document_to_applicant'] ?? true) && ($certificate === null || $certificate['told_at'] !== null);
     }
 
     /**

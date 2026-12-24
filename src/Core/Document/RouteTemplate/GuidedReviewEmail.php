@@ -271,12 +271,22 @@ final class GuidedReviewEmail
         return $note !== '' ? $note : null;
     }
 
+    /** What the application is about, when its form asks for a title. */
+    public function titleOf(int $tenantId, int $submissionId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT form_id, data FROM form_submissions WHERE tenant_id = :tid AND id = :id');
+        $stmt->execute([':tid' => $tenantId, ':id' => $submissionId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? SubmissionHeadline::of($this->fields->listForForm($tenantId, (int) $row['form_id']), json_decode((string) $row['data'], true)) : null;
+    }
+
     /**
      * A member's name. In an email it is their own: it goes to somebody who may
      * read the application. Shown to the caller, a private person's is kept back
      * from connected AI apps.
      */
-    private function nameOf(int $tenantId, int $profileId, bool $shown = false): string
+    public function nameOf(int $tenantId, int $profileId, bool $shown = false): string
     {
         $stmt = $this->db->prepare(
             'SELECT p.display_name FROM profiles p

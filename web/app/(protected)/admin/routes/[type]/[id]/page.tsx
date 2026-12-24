@@ -41,7 +41,8 @@ import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
 import { GivingOpinion } from '@/components/guided-review/giving-opinion';
 import { GuidedReview } from '@/components/guided-review/guided-review';
-import { guidedOpinion, guidedRoute, type GuidedForm, type GuidedView } from '@/components/guided-review/model';
+import { CertificateNotice } from '@/components/guided-review/certificate';
+import { certificateRoute, guidedOpinion, guidedRoute, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
 
 type Localized = Record<string, string> | string | null | undefined;
 
@@ -135,7 +136,9 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   const preferArabic = dir === 'rtl';
   const { dateTime } = useDateDisplay();
   const viewerProfileId = user?.id ?? null;
-  const whole = useSearchParams().get('whole') === '1';
+  const search = useSearchParams();
+  const whole = search.get('whole') === '1';
+  const at = search.get('at');
   const pathname = usePathname() ?? '';
 
   const [view, setView] = useState<SubjectView | null>(null);
@@ -197,7 +200,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   // WHIT-1858: where an administrator turned easy review on, its pages come
   // first for the people of that route. `whole=1` is this page, as it always was.
   const easy = view as unknown as GuidedView;
-  const easyRoute = guidedRoute(easy, viewerProfileId);
+  const easyRoute = guidedRoute(easy, viewerProfileId) ?? (at === 'paper' || at === 'tell' ? certificateRoute(easy) : null);
   const asked = guidedOpinion(easy, easyRoute);
   if (asked !== null && !whole) {
     return <GivingOpinion view={easy as GuidedView & { subject: { form: GuidedForm } }} opinion={asked} onChanged={() => setVersion((current) => current + 1)} />;
@@ -321,6 +324,8 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                 </ul>
               </section>
             )}
+
+            <CertificateNotice route={route as unknown as GuidedRoute} nameOf={nameOf} />
 
             <RouteWork
               route={route}

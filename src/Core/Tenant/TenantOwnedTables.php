@@ -432,6 +432,7 @@ final class TenantOwnedTables
         'route_opinion_notes'        => '465_create_route_opinions.php',
         // WHIT-1862: what a person writes beside the answers while they review.
         'review_notes'               => '489_create_review_notes.php',
+        'route_certificates'         => '490_create_route_certificates.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
         'saved_signatures'           => '232_add_route_signatures.php',

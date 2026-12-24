@@ -142,6 +142,10 @@ describe('the line of steps', () => {
       ['told', 'Huda Saleh', 'next'],
     ]);
     expect(line(decided('approved', { status: 'done' })).slice(-1)).toEqual([['told', 'Huda Saleh', 'done']]);
+    // Signed by hand: it is there once the applicant was told, not when the PDF is.
+    const byHand = (told_at: string | null) => ({ ...decided('approved', { status: 'done' }), certificate: { approved: true, told_at, told_by: null, place: null, can_tell: true } });
+    expect(line(byHand(null)).slice(-2).map((step) => step[2])).toEqual(['now', 'next']);
+    expect(line(byHand('2026-12-22 08:00:00')).slice(-2).map((step) => step[2])).toEqual(['done', 'done']);
     expect(line(decided('rejected')).slice(-2)).toEqual([
       ['decision', 'Lina Head', 'done'],
       ['refused', 'Huda Saleh', 'now'],
@@ -191,7 +195,7 @@ describe('reading', () => {
     mockSearch = 'at=read.2';
     show(route()).unmount();
     show(route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22 })] }));
-    expect(screen.getByRole('link', { name: 'To the decision' })).toHaveAttribute('href', '/admin/routes/form_submission/14?whole=1');
+    expect(screen.getByRole('link', { name: 'To the decision' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=decide');
   });
 
   it('starts with the question when it was returned, and says for whom somebody stands in', () => {
@@ -450,7 +454,7 @@ describe('passing it on', () => {
     render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' })] })));
     expect(screen.getByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();
     expect(screen.getByText('Fine to approve.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'I’ve read it' })).toHaveAttribute('href', `${BASE}?whole=1`);
+    expect(screen.getByRole('link', { name: 'I’ve read it' })).toHaveAttribute('href', `${BASE}?at=decide`);
   });
 });
 
@@ -580,7 +584,7 @@ describe('asking reviewers', () => {
 
 describe('the admin’s switch', () => {
   const turned = jest.fn();
-  const shown = (over: Partial<React.ComponentProps<typeof EasyReviewSwitch>> = {}) => render(<EasyReviewSwitch templateId={3} on={false} problems={[]} unsaved={false} onTurned={turned} {...over} />);
+  const shown = (over: Partial<React.ComponentProps<typeof EasyReviewSwitch>> = {}) => render(<EasyReviewSwitch templateId={3} on={false} problems={[]} unsaved={false} finalises byHand={false} onTurned={turned} onByHand={turned} {...over} />);
   beforeEach(() => turned.mockReset());
 
   it('is off until it is turned on', async () => {
@@ -607,7 +611,21 @@ describe('the admin’s switch', () => {
     expect(screen.getByRole('switch')).toBeDisabled();
     unmount();
     shown({ problems, on: true });
-    expect(screen.getByRole('switch')).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'Easy review' })).toBeEnabled();
+  });
+
+  it('asks whether the document is signed by hand, once it is on and there is one', async () => {
+    const { unmount } = shown();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    unmount();
+    answers['/document-route-templates/3'] = () => json({ data: {} });
+    const { unmount: gone } = shown({ on: true });
+    await userEvent.setup().click(screen.getByRole('switch', { name: 'The final document is signed by hand' }));
+    await waitFor(() => expect(turned).toHaveBeenCalledWith(true));
+    expect(JSON.parse(String((mockFetch.mock.calls[0][1] as RequestInit).body))).toEqual({ certificate_by_hand: true });
+    gone();
+    shown({ on: true, finalises: false });
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
   });
 
   it('waits for the route to be saved', () => {

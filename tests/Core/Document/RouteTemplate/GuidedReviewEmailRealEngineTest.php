@@ -11,7 +11,9 @@ use Whity\Api\GuidedReviewsApiHandler;
 use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
+use Whity\Core\Document\RouteTemplate\GuidedDecision;
 use Whity\Core\Document\RouteTemplate\GuidedSendBack;
+use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
@@ -388,6 +390,8 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
             $this->email,
             $f->router,
             new GuidedSendBack($this->email, $f->steps, $f->recipients, $this->sentBack),
+            (new \ReflectionClass(GuidedDecision::class))->newInstanceWithoutConstructor(),
+            (new \ReflectionClass(RouteCertificates::class))->newInstanceWithoutConstructor(),
         );
     }
 

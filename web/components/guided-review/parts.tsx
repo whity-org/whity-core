@@ -22,6 +22,19 @@ export function useNames() {
   );
 }
 
+/** Under a choice: what it does, and who hears of it. */
+export function Told({ line, children }: { line: string; children: ReactNode }) {
+  return (
+    <span className="grid gap-1.5">
+      <span>{line}</span>
+      <span className="flex items-start gap-2 font-medium">
+        <Icon name="mail" size={20} className="mt-0.5" />
+        <span className="min-w-0">{children}</span>
+      </span>
+    </span>
+  );
+}
+
 /** What they can and can't see, and what can still be undone. */
 export function Fact({ icon, children }: { icon: IconName; children: ReactNode }) {
   return (
@@ -33,7 +46,7 @@ export function Fact({ icon, children }: { icon: IconName; children: ReactNode }
 }
 
 /** The email word for word, in the language it is sent in. */
-export function EmailCard({ to, language, subject, button, children }: { to: string; language: string; subject: string; button: string; children: ReactNode }) {
+export function EmailCard({ to, language, subject, button, footnote = null, children }: { to: string; language: string; subject: string; button: string; footnote?: string | null; children: ReactNode }) {
   const t = useTranslation('documents');
   return (
     <section className="grid gap-2">
@@ -45,6 +58,7 @@ export function EmailCard({ to, language, subject, button, children }: { to: str
           </p>
           {children}
           <p className="justify-self-start rounded-control border border-input px-4 py-2 font-medium">{button}</p>
+          {footnote && <p className="text-sm">{footnote}</p>}
         </div>
       </EasyCard>
     </section>

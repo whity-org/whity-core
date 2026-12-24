@@ -145,6 +145,9 @@ final class FormSubmissionWithdrawalApiHandler
         // #2204: also when the document it produced was withdrawn on its own.
         return $submission['withdrawn_at'] !== null || ($submission['state'] ?? null) === 'withdrawn'
             ? Response::error('This submission has already been withdrawn', 409, ['reason' => 'already_withdrawn'])
-            : Response::error('This submission has already been decided', 409, ['reason' => 'already_decided']);
+            : (($submission['state'] ?? null) === 'in progress'
+                // WHIT-1866: approved, and they are told when the certificate is ready.
+                ? Response::error('This is nearly finished, so it can\'t be withdrawn any more. You will hear from us soon.', 409, ['reason' => 'too_late'])
+                : Response::error('This submission has already been decided', 409, ['reason' => 'already_decided']));
     }
 }

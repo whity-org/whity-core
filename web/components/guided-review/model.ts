@@ -36,6 +36,8 @@ export interface GuidedRoute extends DocumentRoute {
   /** What is open here for the reader, or for somebody away they decide for. */
   my_item?: { step_id: number; on_behalf_of: string | null } | null;
   finalisation?: { status: 'waiting' | 'done' | 'failed' } | null;
+  /** Somebody prints and signs it by hand; the applicant hears of an approval only then (WHIT-1866). */
+  certificate?: { approved: boolean; told_at: string | null; told_by: number | null; place: string | null; can_tell: boolean } | null;
   trail: TrailEvent[];
   recipients: RouteRecipient[];
   changes: { seen_version: number | null; current_version: number | null; changes: { key: string; before: unknown; after: unknown }[] };
@@ -72,6 +74,15 @@ export function guidedRoute(view: GuidedView, viewerId: number | null): GuidedRo
         (route.my_item != null || route.recipients.some((item) => item.profile_id === viewerId && item.role !== 'author')),
     ) ?? null
   );
+}
+
+/**
+ * The route whose certificate somebody signs now. It opens on these pages even
+ * when they were turned off since, or for whoever manages forms: it is the only
+ * place where the applicant is told.
+ */
+export function certificateRoute(view: GuidedView): GuidedRoute | null {
+  return view.subject.form == null ? null : (view.routes.find((route) => route.certificate?.approved === true) ?? null);
 }
 
 /**
@@ -221,7 +232,8 @@ export function lineSteps(view: GuidedView, route: GuidedRoute, viewerId: number
   if (verdict === 'rejected') return [...line, { key: 'refused', kind: 'refused', label: null, ...author, state: 'now' }];
 
   const document = steps.find((step) => step.kind === 'finalise');
-  const made = route.finalisation?.status === 'done';
+  // One signed by hand is there once somebody said so.
+  const made = route.certificate != null ? route.certificate.told_at !== null : route.finalisation?.status === 'done';
   if (document) line.push({ key: 'document', kind: 'document', label: document.label, people: [], more: 0, state: verdict === null ? 'next' : made ? 'done' : 'now' });
   line.push({ key: 'told', kind: 'told', label: null, ...author, state: verdict === 'approved' && (document === undefined || made) ? 'done' : 'next' });
   return line;

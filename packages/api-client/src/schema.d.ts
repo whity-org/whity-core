@@ -21296,6 +21296,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The certificate of an approved application that somebody signs by hand
+         * @description For whoever could decide on it, or who manages forms, once it is approved; everybody else gets a 404.
+         */
+        get: operations["get_api_v1_routes_routeid_certificate"];
+        put?: never;
+        /**
+         * Say that the certificate is signed, and tell the applicant where to collect it
+         * @description Once. Until then the applicant sees the application as still in progress.
+         */
+        post: operations["post_api_v1_routes_routeid_certificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What approving and refusing an application send, before the caller decides
+         * @description For whoever decides on a route on the easy review pages, themselves or for somebody away; everybody else gets a 404. The reason of a refusal is quoted in its email as typed.
+         */
+        get: operations["get_api_v1_routes_routeid_decide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -35489,6 +35533,31 @@ export interface components {
                 } | null;
             };
         };
+        GuidedDecisionEmail: {
+            language: string;
+            subject: string;
+            heading: string;
+            lines: string[];
+            rows: {
+                label: string;
+                value: string;
+            }[];
+            button: string;
+            footnote: string | null;
+        };
+        GuidedReviewDecisionResponse: {
+            data: {
+                /** @description Whether somebody signs a certificate by hand after an approval. The applicant then hears of it only when it is ready. */
+                certificate: boolean;
+                /** @description Who passed it on; they are told what is decided. */
+                passed_on_by: string | null;
+                return_to: string | null;
+                /** @description False when the workspace or the applicant has these emails off; they still find it in the app. */
+                emailed: boolean;
+                approved: components["schemas"]["GuidedDecisionEmail"];
+                refused: components["schemas"]["GuidedDecisionEmail"];
+            };
+        };
         GuidedReviewItem: {
             route_id: number;
             subject_type: string;
@@ -35504,7 +35573,7 @@ export interface components {
             sent_at: string;
             since: string;
             /** @enum {string} */
-            state: "give_opinion" | "returned" | "opinions" | "changed" | "decide" | "new" | "asked";
+            state: "give_opinion" | "returned" | "opinions" | "changed" | "certificate" | "decide" | "new" | "asked";
             /** @description Whose act brought it to the caller. */
             from: string | null;
             /** @description When their opinion is due, with `give_opinion` (UTC). */
@@ -44408,6 +44477,43 @@ export interface components {
             /** @description The complete new permission set, replacing the current one: `[]` revokes everything, omitting the key leaves grants unchanged. */
             permissions?: (number | string)[];
         };
+        RouteCertificateReadyRequest: {
+            /** @description Where it can be collected, in the words the applicant reads. */
+            place: string;
+            /** @description The route's `state` when it was read. Refused (409) if it was changed since. */
+            seen?: number;
+        };
+        RouteCertificateReadyResponse: {
+            data: {
+                emailed: boolean;
+            };
+        };
+        RouteCertificateResponse: {
+            data: {
+                /**
+                 * @description The document to print and sign.
+                 * @enum {string}
+                 */
+                document: "ready" | "waiting" | "failed" | "none";
+                /** @description Where the last one from the same design was collected; empty for the first. */
+                place: string;
+                told: {
+                    at: string;
+                    by: string | null;
+                    place: string;
+                } | null;
+                emailed: boolean;
+                email: {
+                    language: string;
+                    subject: string;
+                    heading: string;
+                    before: string;
+                    title: string;
+                    after: string;
+                    button: string;
+                } | null;
+            };
+        };
         RouteChangedSinceResponse: {
             error: string;
             changed_at: string;
@@ -44625,6 +44731,8 @@ export interface components {
             usage_count?: number;
             /** @description Whether people on routes started from it get the easy review pages first. Off until somebody turns it on. */
             guided_review?: boolean;
+            /** @description Whether somebody signs the final document by hand, so the applicant hears of an approval only when it is ready. */
+            certificate_by_hand?: boolean;
             created_by?: number | null;
             created_at: string;
             updated_at: string;
@@ -44654,6 +44762,7 @@ export interface components {
                 name: string;
                 description?: string | null;
                 guided_review?: boolean;
+                certificate_by_hand?: boolean;
                 /** @description Why this design can't use the easy review pages; empty when it can. */
                 guided_problems?: {
                     /** @enum {string} */
@@ -44712,6 +44821,8 @@ export interface components {
             description?: string | null;
             /** @description Turning it on is refused (422) for a design the easy review pages can't show, with the reason. */
             guided_review?: boolean;
+            /** @description Needs easy review and a final document (422 without them). For routes started from now on. */
+            certificate_by_hand?: boolean;
         };
         RouteWhereResponse: {
             data: {
@@ -44810,6 +44921,15 @@ export interface components {
                 routes: (components["schemas"]["DocumentRoute"] & {
                     /** @description Whether this route is read on the easy review pages first. */
                     guided?: boolean;
+                    /** @description Null unless the route ends with a certificate signed by hand. */
+                    certificate?: {
+                        approved: boolean;
+                        told_at: string | null;
+                        told_by: number | null;
+                        place: string | null;
+                        /** @description Whether the caller may say that it is signed and ready. */
+                        can_tell: boolean;
+                    } | null;
                     /** @description On an easy review route: what is open there for the caller, or null. */
                     my_item?: {
                         step_id: number;
@@ -162150,6 +162270,238 @@ export interface operations {
             };
             /** @description Emailed today already, no longer waiting, or this workspace sends no emails */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_certificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The certificate, and the email the applicant gets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteCertificateResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to sign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_certificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteCertificateReadyRequest"];
+            };
+        };
+        responses: {
+            /** @description The applicant was told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteCertificateReadyResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to sign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody already told the applicant, or it was changed since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No place, or it is too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What each decision sends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewDecisionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to decide */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

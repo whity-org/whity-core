@@ -9,7 +9,9 @@ use Tests\Support\CoordinatorFlow as Flow;
 use Whity\Api\GuidedReviewsApiHandler;
 use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
+use Whity\Core\Document\RouteTemplate\GuidedDecision;
 use Whity\Core\Document\RouteTemplate\GuidedSendBack;
+use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
@@ -50,7 +52,7 @@ final class GuidedReviewListRealEngineTest extends TestCase
         [$submission, $route] = $this->flow->send();
         $this->flow->pdo->exec("UPDATE form_submissions SET data = '{\"subject\":\"x\",\"project_title\":\"Orbit study\"}', reference = 'GR-7' WHERE tenant_id = 1 AND id = {$submission}");
 
-        $response = (new GuidedReviewsApiHandler($this->list(), (new \ReflectionClass(GuidedReviewEmail::class))->newInstanceWithoutConstructor(), $this->flow->router, (new \ReflectionClass(GuidedSendBack::class))->newInstanceWithoutConstructor()))->mine(Flow::request('GET', '/api/v1/me/reviews', Flow::COORDINATOR));
+        $response = (new GuidedReviewsApiHandler($this->list(), (new \ReflectionClass(GuidedReviewEmail::class))->newInstanceWithoutConstructor(), $this->flow->router, (new \ReflectionClass(GuidedSendBack::class))->newInstanceWithoutConstructor(), (new \ReflectionClass(GuidedDecision::class))->newInstanceWithoutConstructor(), (new \ReflectionClass(RouteCertificates::class))->newInstanceWithoutConstructor()))->mine(Flow::request('GET', '/api/v1/me/reviews', Flow::COORDINATOR));
         self::assertSame(200, $response->getStatusCode());
         $item = Flow::body($response)['data'][0];
 

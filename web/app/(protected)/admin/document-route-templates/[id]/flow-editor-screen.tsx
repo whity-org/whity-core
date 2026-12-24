@@ -295,6 +295,7 @@ function RouteFlowBody({
   const [savedName, setSavedName] = useState(template.name);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [byHand, setByHand] = useState(template.certificate_by_hand === true);
   const [easy, setEasy] = useState({ on: template.guided_review === true, problems: template.guided_problems ?? [] });
   useLeaveGuard(dirty);
 
@@ -606,6 +607,9 @@ function RouteFlowBody({
           on={easy.on}
           problems={easy.problems}
           unsaved={dirty}
+          finalises={graph.steps.some((step) => step.kind === 'finalise')}
+          byHand={byHand}
+          onByHand={setByHand}
           onTurned={(on) => setEasy((current) => ({ ...current, on }))}
         />
       )}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\Routing;
 
 use PDO;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 
 /**
  * Data-access for `document_routes` (#947 item 3) — one circulation of one
@@ -99,7 +100,13 @@ final class RouteRepository
             ':template_name' => $templateName,
         ]);
 
-        return (int) $this->db->lastInsertId();
+        $id = (int) $this->db->lastInsertId();
+        if ($templateId !== null) {
+            // WHIT-1866: whether it ends with a certificate signed by hand.
+            (new RouteCertificateRepository($this->db))->start($tenantId, $id, $templateId);
+        }
+
+        return $id;
     }
 
     /**

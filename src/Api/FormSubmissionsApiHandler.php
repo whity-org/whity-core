@@ -479,7 +479,8 @@ final class FormSubmissionsApiHandler
                 \Whity\Core\Form\FormSubmissionRouteSubject::TYPE,
                 (int) $submission['id'],
             );
-            if ($finalisation === null) {
+            if ($finalisation === null || $this->submissions->certificateWaits($tenantId, (int) $submission['id'])) {
+                // WHIT-1866: also while the applicant hasn't been told that the certificate is ready.
                 return Response::error('There is no final document yet', 404);
             }
             /** @var array<string, string> $name */
