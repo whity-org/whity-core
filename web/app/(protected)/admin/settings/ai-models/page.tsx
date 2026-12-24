@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Button } from '@whity/ui/button';
@@ -401,8 +402,8 @@ function UsageCard({ usage, t }: { usage: UsageRow[]; t: TranslateFn }) {
         {usage.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('settings.aiModels.usage.empty', 'No AI model has been used yet.')}</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
+          <table className={`${phoneTable} w-full text-sm`}>
+            <thead className={phoneHead}>
               <tr className="text-muted-foreground text-start">
                 <th className="py-2 text-start font-medium">{t('settings.aiModels.usage.model', 'Model')}</th>
                 <th className="py-2 text-end font-medium">{t('settings.aiModels.usage.calls', 'Answers')}</th>
@@ -410,13 +411,13 @@ function UsageCard({ usage, t }: { usage: UsageRow[]; t: TranslateFn }) {
                 <th className="py-2 text-end font-medium">{t('settings.aiModels.usage.output', 'Tokens out')}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={phoneBody}>
               {usage.map((row) => (
-                <tr key={`${row.provider}:${row.model}`} className="h-12 border-t border-border">
-                  <td className="font-mono" dir="ltr">{row.model}</td>
-                  <td className="text-end font-mono" dir="ltr">{row.calls}</td>
-                  <td className="text-end font-mono" dir="ltr">{row.input_tokens}</td>
-                  <td className="text-end font-mono" dir="ltr">{row.output_tokens}</td>
+                <tr key={`${row.provider}:${row.model}`} className={`${phoneRow} h-12 border-t border-border max-sm:px-0`}>
+                  <td className={`font-mono ${phoneName}`}><bdi dir="ltr">{row.model}</bdi></td>
+                  <FigureCell label={t('settings.aiModels.usage.calls', 'Answers')} className="px-0 font-mono"><bdi dir="ltr">{row.calls}</bdi></FigureCell>
+                  <FigureCell label={t('settings.aiModels.usage.input', 'Tokens in')} className="px-0 font-mono"><bdi dir="ltr">{row.input_tokens}</bdi></FigureCell>
+                  <FigureCell label={t('settings.aiModels.usage.output', 'Tokens out')} className="px-0 font-mono"><bdi dir="ltr">{row.output_tokens}</bdi></FigureCell>
                 </tr>
               ))}
             </tbody>

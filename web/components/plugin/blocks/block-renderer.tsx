@@ -90,6 +90,7 @@ import { buildFlowModel } from '@/components/plugin/blocks/flow-model';
 import { Chart, DocumentViewer, MathText } from '@/components/lazy-heavy';
 import { DataTable as SharedDataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { FieldSelect } from '@/components/field-select';
 import { WeeklyHoursFields, WeeklyHoursProblem } from '@/components/calendar/weekly-hours-fields';
 import { firstBadDay, rowsOf, weekOf, weekOrder } from '@/lib/calendar/hours';
@@ -742,8 +743,8 @@ function ListRenderer({ block }: { block: ListBlock }) {
 function TableRenderer({ block }: { block: TableBlock }) {
   return (
     <div className="overflow-x-auto rounded-lg ring-1 ring-foreground/10">
-      <table className="w-full border-collapse text-xs/relaxed">
-        <thead>
+      <table className={`${phoneTable} w-full border-collapse text-xs/relaxed`}>
+        <thead className={phoneHead}>
           <tr className="border-b border-border bg-muted/40">
             {block.columns.map((column) => (
               <th
@@ -755,13 +756,13 @@ function TableRenderer({ block }: { block: TableBlock }) {
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className={phoneBody}>
           {block.rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className="border-b border-border last:border-0">
+            <tr key={rowIndex} className={`${phoneRow} border-b border-border last:border-0`}>
               {block.columns.map((column) => (
-                <td key={column.key} className="px-3 py-2 text-foreground">
-                  <bdi>{row[column.key] ?? ''}</bdi>
-                </td>
+                <FigureCell key={column.key} label={column.label} empty={(row[column.key] ?? '') === ''} className="px-3 py-2 text-start text-foreground max-sm:py-0 max-sm:text-end">
+                  <bdi className="max-sm:[overflow-wrap:anywhere]">{row[column.key] ?? ''}</bdi>
+                </FigureCell>
               ))}
             </tr>
           ))}

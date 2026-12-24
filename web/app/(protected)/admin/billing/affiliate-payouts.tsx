@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toDecimalString } from '@whity/ui/money/currency';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
@@ -217,8 +218,8 @@ export function AffiliatePayouts({
 
       {payouts.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
+          <table className={`${phoneTable} w-full text-sm`}>
+            <thead className={phoneHead}>
               <tr className="text-muted-foreground border-b">
                 <th className="text-start font-medium py-1 pe-3">{t('payout.col.earned', 'Earned')}</th>
                 <th className="text-start font-medium py-1 pe-3">{t('payout.col.withheld', 'Withheld')}</th>
@@ -227,27 +228,27 @@ export function AffiliatePayouts({
                 <th className="text-start font-medium py-1" />
               </tr>
             </thead>
-            <tbody>
+            <tbody className={phoneBody}>
               {payouts.map((p) => (
-                <tr key={p.id} className="border-b last:border-0">
-                  <td className="py-1 pe-3 tabular-nums">
+                <tr key={p.id} className={`${phoneRow} border-b last:border-0 max-sm:px-0`}>
+                  <FigureCell label={t('payout.col.earned', 'Earned')} className="px-0 py-1 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums">
                     {p.currency} {toDecimalString(p.total_minor, p.currency)}
                     <span className="text-xs text-muted-foreground ms-1">
                       {t('payout.lines', '({count} commissions)', { count: p.commission_count })}
                     </span>
-                  </td>
-                  <td className="py-1 pe-3 tabular-nums">
+                  </FigureCell>
+                  <FigureCell label={t('payout.col.withheld', 'Withheld')} className="px-0 py-1 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums">
                     {p.currency} {toDecimalString(p.withholding_minor, p.currency)}
                     {/* STATED EVEN AT ZERO. A withholding of nothing is a
                         decision that was made, not a blank. */}
                     <span className="text-xs text-muted-foreground ms-1">
                       {t('payout.rate', 'at {percent}%', { percent: percent(p.withholding_bp) })}
                     </span>
-                  </td>
-                  <td className="py-1 pe-3 tabular-nums font-medium">
+                  </FigureCell>
+                  <FigureCell label={t('payout.col.net', 'Transferred')} className="px-0 py-1 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums font-medium">
                     {p.currency} {toDecimalString(p.net_minor, p.currency)}
-                  </td>
-                  <td className="py-1 pe-3">
+                  </FigureCell>
+                  <FigureCell label={t('payout.col.status', 'Status')} className="px-0 py-1 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0">
                     {p.status === 'paid' ? (
                       <div>
                         <Badge variant="secondary">{t('payout.paid', 'Paid')}</Badge>
@@ -258,10 +259,10 @@ export function AffiliatePayouts({
                     ) : (
                       <Badge>{t('payout.draft', 'Draft')}</Badge>
                     )}
-                  </td>
-                  <td className="py-1">
+                  </FigureCell>
+                  <td className="py-1 max-sm:p-0">
                     {p.status !== 'paid' && (
-                      <div className="flex gap-1 justify-end">
+                      <div className="flex flex-wrap justify-end gap-1">
                         <Button
                           size="sm"
                           variant="ghost"

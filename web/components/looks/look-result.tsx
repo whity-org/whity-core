@@ -90,8 +90,9 @@ export function LookResult({ comparison, result }: { comparison: Comparison; res
         <AlertTitle>{title}</AlertTitle>
         <AlertDescription>{text}</AlertDescription>
       </Alert>
-      <Table>
-        <TableHeader>
+      {/* On a phone the measure is a line of its own, with each look and its number under it. */}
+      <Table className="max-sm:block">
+        <TableHeader className="max-sm:hidden">
           <TableRow>
             <TableHead>{t('looks.measure', 'What we counted')}</TableHead>
             {result.looks.map((look) => (
@@ -99,15 +100,18 @@ export function LookResult({ comparison, result }: { comparison: Comparison; res
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="max-sm:block">
           {rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell className="whitespace-normal">
+            <TableRow key={row.id} className="max-sm:flex max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:py-3">
+              <TableCell className="whitespace-normal max-sm:h-auto max-sm:p-0 max-sm:font-medium">
                 {row.label}
-                {row.hint && <span className="block text-xs text-muted-foreground">{row.hint}</span>}
+                {row.hint && <span className="block text-xs font-normal text-muted-foreground">{row.hint}</span>}
               </TableCell>
               {result.looks.map((look) => (
-                <TableCell key={look.skin}>{row.cell(look)}</TableCell>
+                <TableCell key={look.skin} className="max-sm:flex max-sm:h-auto max-sm:flex-wrap max-sm:justify-between max-sm:gap-x-3 max-sm:p-0 max-sm:whitespace-normal">
+                  <span className="text-muted-foreground sm:hidden">{name(look.skin)}</span>
+                  <span className="max-sm:ms-auto">{row.cell(look)}</span>
+                </TableCell>
               ))}
             </TableRow>
           ))}

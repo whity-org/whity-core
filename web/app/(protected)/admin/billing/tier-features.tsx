@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
@@ -265,8 +266,8 @@ export function TierFeatures() {
           width grows with the price list, and the page itself must never scroll
           sideways. */}
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[40rem] text-sm">
-          <thead>
+        <table className={`${phoneTable} w-full text-sm sm:min-w-[40rem]`}>
+          <thead className={phoneHead}>
             <tr className="border-b bg-muted/40">
               <th className="p-3 text-start font-medium">{t('tiers.feature', 'Feature')}</th>
               {tiers.map((tier) => (
@@ -289,12 +290,12 @@ export function TierFeatures() {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className={phoneBody}>
             {grouped.map(([owner, keys]) => (
               <>
                 {owner !== '' && (
-                  <tr key={`group-${owner}`} className="border-b bg-muted/20">
-                    <td className="p-2 ps-3 text-xs font-medium uppercase tracking-wide" colSpan={tiers.length + 1}>
+                  <tr key={`group-${owner}`} className="border-b bg-muted/20 max-sm:block">
+                    <td className="p-2 ps-3 max-sm:block text-xs font-medium uppercase tracking-wide" colSpan={tiers.length + 1}>
                       {t('tiers.providedBy', 'Provided by')} {owner}
                     </td>
                   </tr>
@@ -302,13 +303,13 @@ export function TierFeatures() {
                 {keys.map((key) => {
                   const entry = catalogue[key];
                   return (
-                    <tr key={key} className="border-b last:border-0 align-top">
-                      <td className="p-3">
+                    <tr key={key} className={`${phoneRow} border-b last:border-0 align-top`}>
+                      <td className="p-3 max-sm:p-0">
                         <p className="font-medium">{featureLabel(key, t)}</p>
                         <p className="text-xs text-muted-foreground">{entry.description}</p>
                       </td>
                       {tiers.map((tier) => (
-                        <td key={tier.id} className="p-3">
+                        <FigureCell key={tier.id} label={tier.name} className="p-3 text-start max-sm:items-center max-sm:px-0 max-sm:py-1">
                           <Cell
                             entry={entry}
                             value={valueOf(tier.id, key)}
@@ -318,7 +319,7 @@ export function TierFeatures() {
                             inheritLabel={t('tiers.inherit', 'Default')}
                             periodLabel={periodLabel(entry.period, t)}
                           />
-                        </td>
+                        </FigureCell>
                       ))}
                     </tr>
                   );

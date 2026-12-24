@@ -798,7 +798,7 @@ function ScanTrail({
 
       {data.scans.recent.length > 0 && (
         <>
-          <div className="overflow-x-auto">
+          <div className="max-sm:[&_table]:block">
             <Table>
               {/*
                 #1068: the "When" column GOES, header and cells together, rather
@@ -808,16 +808,20 @@ function ScanTrail({
                 members of the public or by named readers, and whether any were
                 refused.
               */}
-              <TableHeader>
+              <TableHeader className="max-sm:hidden">
                 <TableRow>
                   {!dates.hidden && <TableHead>{t('record.qr.scans.when', 'When')}</TableHead>}
                   <TableHead>{t('record.qr.scans.who', 'Who')}</TableHead>
                   <TableHead>{t('record.qr.scans.result', 'Result')}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-sm:block">
                 {data.scans.recent.map((scan) => (
-                  <TableRow key={scan.id} data-testid={`document-record-qr-scan-${scan.id}`}>
+                  <TableRow
+                    key={scan.id}
+                    className="max-sm:flex max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:py-3 max-sm:[&>td]:h-auto max-sm:[&>td]:p-0 max-sm:[&>td]:whitespace-normal"
+                    data-testid={`document-record-qr-scan-${scan.id}`}
+                  >
                     {!dates.hidden && (
                       <TableCell>{dates.dateTime(scan.scanned_at) ?? '—'}</TableCell>
                     )}

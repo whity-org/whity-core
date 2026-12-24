@@ -11,21 +11,24 @@ export interface PhonePage {
   answers: Record<string, unknown>;
   /** Text of the row that shows the records have arrived. */
   shows: string;
+  /** Where that text stands, when it is not in a row. */
+  within?: string;
   /** What to do before looking, such as opening a tab. */
   before?: (page: Page) => Promise<void>;
 }
 
 const main = (page: Page) => page.locator('main').first();
-const row = (page: Page, text: string) => main(page).locator('tr:visible, [role="row"]:visible, li:visible').filter({ hasText: text }).first();
+const row = (page: Page, { shows, within = 'tr:visible, [role="row"]:visible, li:visible' }: PhonePage) => main(page).locator(within).filter({ hasText: shows }).first();
 
-async function open(page: Page, language: Language, { path, permissions, answers, shows, before }: PhonePage) {
+async function open(page: Page, language: Language, each: PhonePage) {
+  const { path, permissions, answers, before } = each;
   await allow(page, permissions);
   await answer(page, answers);
   await speak(page, language);
   await page.goto(path);
   await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
   await before?.(page);
-  await expect(row(page, shows)).toBeVisible();
+  await expect(row(page, each)).toBeVisible();
 }
 
 /** Each page fits at the largest text, and has its pictures when they are asked for. */
@@ -60,7 +63,7 @@ export function phonePages(group: string, pages: readonly PhonePage[]): void {
           if (text === 'larger') await withLargerText(page);
           for (const each of pages) {
             await open(page, language, each);
-            await row(page, each.shows).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+            await row(page, each).evaluate((el) => el.scrollIntoView({ block: 'center' }));
             await still(page);
             await picture(page, testInfo, `round-${each.name}-${language}-${colorScheme}-${text}-${width}`);
           }

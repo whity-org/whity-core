@@ -176,7 +176,7 @@ function DatesButton({ text, children }: { text: string | null; children: ReactN
     <Popover>
       <PopoverTrigger className={CHOICE_BUTTON} aria-label={text === null ? name : `${name}: ${text}`} data-testid="report-dates">
         <Icon name="calendar" size={16} />
-        <span className="truncate">{text ?? name}</span>
+        <span className="truncate max-sm:whitespace-normal max-sm:text-start">{text ?? name}</span>
         <Icon name="chevron-down" size={16} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto max-w-[calc(100vw-2rem)]">

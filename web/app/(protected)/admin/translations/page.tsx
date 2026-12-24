@@ -5,6 +5,7 @@ import { NoAccess } from '@/components/no-access';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
+import { phoneBody, phoneHead, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { TRANSLATIONS_MANAGE } from '@/lib/capabilities';
@@ -356,8 +357,8 @@ export default function TranslationsPage() {
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/40">
+        <table className={`${phoneTable} w-full text-sm`}>
+          <thead className={`${phoneHead} bg-muted/40`}>
             <tr>
               {showSourceColumn && (
                 <th className="p-3 text-start font-medium">
@@ -385,16 +386,16 @@ export default function TranslationsPage() {
               </TechnicalDetails>
             </tr>
           </thead>
-          <tbody>
+          <tbody className={phoneBody}>
             {isLoading ? (
-              <tr>
-                <td colSpan={columnCount} className="p-6 text-center text-muted-foreground">
+              <tr className="max-sm:block">
+                <td colSpan={columnCount} className="p-6 text-center text-muted-foreground max-sm:block">
                   {t('translations.loading', 'Loading…')}
                 </td>
               </tr>
             ) : visibleRows.length === 0 ? (
-              <tr>
-                <td colSpan={columnCount} className="p-6 text-center text-muted-foreground">
+              <tr className="max-sm:block">
+                <td colSpan={columnCount} className="p-6 text-center text-muted-foreground max-sm:block">
                   {untranslatedOnly
                     ? t(
                         'translations.empty.untranslated',
@@ -408,11 +409,12 @@ export default function TranslationsPage() {
               </tr>
             ) : (
               visibleRows.map((row) => (
-                <tr key={row.key} className="border-t border-border align-top">
+                <tr key={row.key} className="border-t border-border align-top max-sm:flex max-sm:flex-col max-sm:gap-2 max-sm:p-4">
                   {showSourceColumn && (
-                    <td className="p-3 text-sm text-muted-foreground">{row.source_text ?? '—'}</td>
+                    <td className="p-3 text-sm text-muted-foreground max-sm:p-0 max-sm:break-words">{row.source_text ?? '—'}</td>
                   )}
-                  <td className="p-3">
+                  <td className="p-3 max-sm:p-0">
+                    <span className="text-xs text-muted-foreground sm:hidden">{t('translations.column.systemDefault', '{product}’s wording')}</span>
                     <EditableTranslationCell
                       value={row.system_default?.translation ?? null}
                       editable={isSystemTenant}
@@ -429,7 +431,8 @@ export default function TranslationsPage() {
                       }
                     />
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 max-sm:p-0">
+                    <span className="block text-xs text-muted-foreground sm:hidden">{t('translations.column.tenantOverride', 'Yours')}</span>
                     {isSystemTenant ? (
                       <span className="text-sm text-muted-foreground">
                         {t(
@@ -459,7 +462,7 @@ export default function TranslationsPage() {
                     )}
                   </td>
                   <TechnicalDetails>
-                    <td className="p-3 font-mono text-xs" dir="ltr">
+                    <td className="p-3 font-mono text-xs max-sm:p-0 max-sm:[overflow-wrap:anywhere]" dir="ltr">
                       {row.key}
                     </td>
                   </TechnicalDetails>

@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import { toDecimalString } from '@whity/ui/money/currency';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
@@ -209,11 +210,10 @@ export function Affiliates() {
       )}
 
       {affiliates.length > 0 && (
-        // The table scrolls in its own container rather than pushing the page
-        // sideways, which is what a wide table does at phone width.
+        // On a phone each affiliate is a block with a label beside each figure.
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
+          <table className={`${phoneTable} w-full text-sm`}>
+            <thead className={phoneHead}>
               <tr className="text-start text-muted-foreground border-b">
                 <th className="text-start font-medium py-2 pe-3">{t('affiliate.col.code', 'Code')}</th>
                 <th className="text-start font-medium py-2 pe-3">{t('affiliate.col.name', 'Name')}</th>
@@ -226,21 +226,21 @@ export function Affiliates() {
                 <th className="text-start font-medium py-2" />
               </tr>
             </thead>
-            <tbody>
+            <tbody className={phoneBody}>
               {affiliates.map((a) => (
                 <Fragment key={a.id}>
-                <tr className="border-b last:border-0">
-                  <td className="py-2 pe-3 font-mono">{a.code}</td>
-                  <td className="py-2 pe-3">
+                <tr className={`${phoneRow} border-b last:border-0 max-sm:px-0`}>
+                  <td className="py-2 pe-3 font-mono max-sm:p-0">{a.code}</td>
+                  <td className="py-2 pe-3 max-sm:p-0 max-sm:break-words">
                     <div>{a.name}</div>
                     {a.email && <div className="text-xs text-muted-foreground">{a.email}</div>}
                   </td>
                   {/* Tabular figures so the rates line up down the column. */}
-                  <td className="py-2 pe-3 tabular-nums">{percent(a.commission_bp)}%</td>
-                  <td className="py-2 pe-3 tabular-nums">
+                  <FigureCell label={t('affiliate.col.rate', 'Rate')} className="px-0 py-2 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums">{percent(a.commission_bp)}%</FigureCell>
+                  <FigureCell label={t('affiliate.col.window', 'Window')} className="px-0 py-2 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums">
                     {t('affiliate.window.months', '{count} months', { count: a.window_months })}
-                  </td>
-                  <td className="py-2 pe-3 tabular-nums">
+                  </FigureCell>
+                  <FigureCell label={t('affiliate.col.referrals', 'Referred')} className="px-0 py-2 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums">
                     {/* BOTH NUMBERS, because they answer different questions: how
                         many workspaces the link produced, and how many of those
                         ever paid for anything. */}
@@ -248,8 +248,8 @@ export function Affiliates() {
                       converted: a.converted_count,
                       total: a.referral_count,
                     })}
-                  </td>
-                  <td className="py-2 pe-3 tabular-nums">
+                  </FigureCell>
+                  <FigureCell label={t('affiliate.col.owed', 'Owed')} className="px-0 py-2 pe-3 text-start max-sm:text-end max-sm:py-0 max-sm:pe-0 tabular-nums">
                     {a.balances.length === 0 ? (
                       <span className="text-muted-foreground">—</span>
                     ) : (
@@ -259,9 +259,9 @@ export function Affiliates() {
                         </div>
                       ))
                     )}
-                  </td>
-                  <td className="py-2">
-                    <div className="flex items-center gap-2 justify-end">
+                  </FigureCell>
+                  <td className="py-2 max-sm:p-0">
+                    <div className="flex flex-wrap items-center gap-2 justify-end">
                       {!a.is_active && (
                         <Badge variant="secondary">{t('affiliate.retired', 'Retired')}</Badge>
                       )}
@@ -293,8 +293,8 @@ export function Affiliates() {
                   </td>
                 </tr>
                 {expanded === a.id && (
-                  <tr>
-                    <td colSpan={7} className="p-0">
+                  <tr className="max-sm:block">
+                    <td colSpan={7} className="p-0 max-sm:block">
                       <AffiliatePayouts
                         affiliateId={a.id}
                         balances={a.balances}
