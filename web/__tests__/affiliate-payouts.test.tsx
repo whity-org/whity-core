@@ -105,12 +105,13 @@ describe('the three amounts', () => {
     // is the exact bug this describes.
     const cells = screen.getAllByRole('cell').map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
 
+    // Each cell starts with its column's name, which a phone shows beside the figure.
     // Anchored at the START of each cell — the separation between the figure
     // and its annotation is CSS margin, so it is not in the text. Anchoring is
     // what makes a swapped pair fail: "9500…" cannot satisfy /^500 JOD/.
-    expect(cells[0]).toMatch(/^JOD 10\.000/);
-    expect(cells[1]).toMatch(/^JOD 0\.500/);
-    expect(cells[2]).toBe('JOD 9.500');
+    expect(cells[0]).toMatch(/^EarnedJOD 10\.000/);
+    expect(cells[1]).toMatch(/^WithheldJOD 0\.500/);
+    expect(cells[2]).toBe('TransferredJOD 9.500');
   });
 
   it('states the rate the payout was assembled at', async () => {

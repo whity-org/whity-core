@@ -158,7 +158,8 @@ export function PhoneTabBar({
           <span data-slot="nav-icon">
             <Icon name={item.icon} size={24} />
           </span>
-          <span className="max-w-full truncate px-0.5">{item.label}</span>
+          {/* On the narrowest phones the largest text stops growing here, so the word stays whole. */}
+          <span className="max-w-full truncate [font-size:min(1em,3.6vw)]">{item.label}</span>
           {count && (
             <b
               className="absolute -top-1 start-[calc(50%+6px)] grid h-5 min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-xs leading-none font-semibold text-destructive-foreground"
@@ -203,7 +204,7 @@ export function PhoneTabBar({
             className="hidden min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icon name="search" size={24} />
-            <span className="max-w-full truncate px-0.5">{search.label}</span>
+            <span className="max-w-full truncate [font-size:min(1em,3.6vw)]">{search.label}</span>
           </button>
         )}
         {end.slice(-1).map((item) => tab(item, end.length))}

@@ -22,7 +22,8 @@
  * List has 48px rows with Check in on the row and the rest in a sheet (AP.30).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { ColumnPicker } from '@/components/column-picker';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Input } from '@/components/ui/input';
@@ -693,6 +694,8 @@ function DeskColumns({
   const nowMs = useMinuteClock();
   const nowMinute = minuteOf(new Date(nowMs).toISOString());
 
+  const [phoneKey, setPhoneKey] = useState<number | null>(null);
+
   const columns =
     by === 'people'
       ? staff
@@ -720,13 +723,29 @@ function DeskColumns({
     );
   }
 
+  // A phone shows one person or room at a time (WHIT-1853).
+  const shown = columns.find((c) => c.key === phoneKey) ?? columns[0];
+  const grid = 'grid-cols-[3.5rem_repeat(var(--desk-columns),minmax(11rem,1fr))] max-sm:grid-cols-[3.5rem_minmax(0,1fr)]';
+  const count = { '--desk-columns': columns.length } as CSSProperties;
+  const away = (key: number) => (key === shown.key ? '' : 'max-sm:hidden');
+
   return (
+    <div className="space-y-3">
+    {columns.length > 1 && (
+      <ColumnPicker
+        label={by === 'people' ? t('desk.by.people', 'Person') : t('desk.by.rooms', 'Room or equipment')}
+        columns={columns.map((c) => ({ value: String(c.key), label: c.label, count: bookings.filter((b) => inColumn(b, c.key)).length }))}
+        value={String(shown.key)}
+        onChange={(key) => setPhoneKey(Number(key))}
+        testId="desk-column-picker"
+      />
+    )}
     <Card className="overflow-x-auto" data-testid="desk-columns">
-      <div className="min-w-fit">
-        <div className="sticky top-0 z-10 grid border-b border-border bg-card" style={{ gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(11rem, 1fr))` }}>
+      <div className="min-w-fit max-sm:min-w-0">
+        <div className={`sticky top-0 z-10 grid border-b border-border bg-card ${grid}`} style={count}>
           <span />
           {columns.map((c) => (
-            <div key={c.key} className="flex min-h-12 items-center justify-between gap-2 border-s border-border px-3 py-2">
+            <div key={c.key} className={`flex min-h-12 items-center justify-between gap-2 border-s border-border px-3 py-2 ${away(c.key)}`}>
               <span className="truncate text-sm font-medium text-foreground">{c.label}</span>
               {c.person && (
                 <Button variant="outline" size="sm" onClick={() => c.person && onStaffLate(c.person)} data-testid={`desk-staff-late-${c.key}`}>
@@ -736,7 +755,7 @@ function DeskColumns({
             </div>
           ))}
         </div>
-        <div className="relative grid" style={{ gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(11rem, 1fr))`, height: px(last) }}>
+        <div className={`relative grid ${grid}`} style={{ ...count, height: px(last) }}>
           <div className="relative">
             {hours.map((h) => (
               <span key={h} dir="ltr" className="absolute end-2 text-xs tabular-nums text-muted-foreground" style={{ top: px(h * 60) }}>
@@ -745,7 +764,7 @@ function DeskColumns({
             ))}
           </div>
           {columns.map((c) => (
-            <div key={c.key} className="relative border-s border-border">
+            <div key={c.key} className={`relative border-s border-border ${away(c.key)}`}>
               {hours.map((h) => (
                 <span key={h} className="absolute inset-x-0 border-t border-divider" style={{ top: px(h * 60) }} aria-hidden />
               ))}
@@ -769,7 +788,7 @@ function DeskColumns({
                     >
                       <span className="flex min-w-0 items-center gap-1">
                         <span dir="ltr" className="shrink-0 tabular-nums font-medium text-foreground">{dates.time(b.starts_at) ?? ''}</span>
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{b.customer.name}</span>
+                        <span dir="auto" className="min-w-0 flex-1 truncate font-medium text-foreground">{b.customer.name}</span>
                         <Badge variant={desk.variant(status)} className="shrink-0">{desk.status(status)}</Badge>
                         {b.late_minutes ? <Badge variant="warning" className="shrink-0">{t('desk.lateShort', '+{minutes} min', { minutes: b.late_minutes })}</Badge> : null}
                       </span>
@@ -784,6 +803,7 @@ function DeskColumns({
         </div>
       </div>
     </Card>
+    </div>
   );
 }
 

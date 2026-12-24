@@ -24,6 +24,7 @@ import { CalendarNav } from '@/components/calendar/calendar-nav';
 import { useCalendarAccess, useCalendarBasics } from '@/components/calendar/use-calendar-basics';
 import { useCalendarWords } from '@/components/calendar/use-calendar-words';
 import { percent, useTrend } from '@/components/calendar/report-words';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -263,8 +264,8 @@ export default function CalendarReportsPage() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm" data-testid="reports-table">
-                    <thead>
+                  <table className={`${phoneTable} w-full text-sm`} data-testid="reports-table">
+                    <thead className={phoneHead}>
                       <tr className="h-12 border-b border-border text-start text-muted-foreground">
                         <th className="text-start font-medium">{breakdowns.find((b) => b.value === by)?.label}</th>
                         <th className="text-end font-medium">{t('reports.due', 'Due')}</th>
@@ -275,16 +276,16 @@ export default function CalendarReportsPage() {
                         <th className="text-end font-medium">{t('reports.unmarked', 'Not marked')}</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className={phoneBody}>
                       {data.rows.map((row) => (
-                        <tr key={row.key} className="h-12 border-b border-divider" data-testid={`reports-row-${row.key}`}>
-                          <td className="pe-4">{rowLabel(row)}</td>
-                          <td className="text-end tabular-nums" dir="ltr">{row.due}</td>
-                          <td className="text-end tabular-nums" dir="ltr">{row.came}</td>
-                          <td className="text-end tabular-nums" dir="ltr">{row.no_show}</td>
-                          <td className="text-end tabular-nums" dir="ltr">{row.late_cancels}</td>
-                          <td className="min-w-40 ps-4">
-                            <div className="flex items-center gap-2">
+                        <tr key={row.key} className={`${phoneRow} h-12 border-b border-divider max-sm:px-0`} data-testid={`reports-row-${row.key}`}>
+                          <td className={`pe-4 ${phoneName}`}>{rowLabel(row)}</td>
+                          <FigureCell label={t('reports.due', 'Due')} className="px-0 tabular-nums"><bdi dir="ltr">{row.due}</bdi></FigureCell>
+                          <FigureCell label={t('reports.came', 'Came')} className="px-0 tabular-nums"><bdi dir="ltr">{row.came}</bdi></FigureCell>
+                          <FigureCell label={t('booking.noShow', 'Didn’t come')} className="px-0 tabular-nums"><bdi dir="ltr">{row.no_show}</bdi></FigureCell>
+                          <FigureCell label={t('reports.lateCancels', 'Late cancels')} className="px-0 tabular-nums"><bdi dir="ltr">{row.late_cancels}</bdi></FigureCell>
+                          <FigureCell label={t('reports.noShowRate', 'No-show rate')} className="min-w-40 px-0 ps-4 max-sm:ps-0">
+                            <div className="flex items-center gap-2 max-sm:w-32">
                               <span className="w-14 shrink-0 text-end tabular-nums" dir="ltr">
                                 {percent(row.no_show_rate)}
                               </span>
@@ -292,8 +293,8 @@ export default function CalendarReportsPage() {
                                 <span className="block h-2 rounded-full bg-primary" style={{ width: `${Math.round((row.no_show_rate ?? 0) * 100)}%` }} />
                               </span>
                             </div>
-                          </td>
-                          <td className="text-end tabular-nums" dir="ltr">{row.unmarked}</td>
+                          </FigureCell>
+                          <FigureCell label={t('reports.unmarked', 'Not marked')} className="px-0 tabular-nums"><bdi dir="ltr">{row.unmarked}</bdi></FigureCell>
                         </tr>
                       ))}
                     </tbody>

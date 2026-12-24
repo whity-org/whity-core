@@ -94,8 +94,8 @@ describe('the result', () => {
   it('names no winner without a clear difference, and shows how many never tried', () => {
     render(<LookResult comparison={COMPARISON} result={RESULT} />);
     expect(screen.getByTestId('look-verdict')).toHaveTextContent('No clear difference yet');
-    expect(screen.getByRole('row', { name: /Never tried/ })).toHaveTextContent('55');
-    expect(screen.getByRole('row', { name: /Tried both/ })).toHaveTextContent('20 (29%)50 (71%)');
+    expect(screen.getByRole('row', { name: /Never tried/ })).toHaveTextContent('Bold5Soft5');
+    expect(screen.getByRole('row', { name: /Tried both/ })).toHaveTextContent(/20 \(29%\).*50 \(71%\)/);
   });
 
   it('names a job in plain words, never by its code', () => {

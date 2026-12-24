@@ -27,6 +27,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { fieldLabel } from '@/components/contacts/field-input';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { cn } from '@/lib/utils';
@@ -151,8 +152,8 @@ export default function FieldsSettingsPage() {
         <LoadProblem forbidden={list.forbidden} message={t('fields.error.load', 'The fields could not be loaded.')} onRetry={list.refetch} area={t('fields.area', 'fields')} />
       ) : (
         <div className="overflow-hidden rounded-lg border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted text-start text-xs text-muted-foreground">
+          <table className={`${phoneTable} w-full text-sm`}>
+            <thead className={`${phoneHead} bg-muted text-start text-xs text-muted-foreground`}>
               <tr>
                 <th className="px-4 py-2 text-start font-semibold">{t('fields.column.field', 'Field')}</th>
                 <th className="px-4 py-2 text-start font-semibold">{t('fields.column.kind', 'Kind')}</th>
@@ -160,20 +161,20 @@ export default function FieldsSettingsPage() {
                 <th className="px-4 py-2" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className={`${phoneBody} divide-y divide-border`}>
               {builtIn.map((name) => (
-                <tr key={name} className="h-(--row-h)">
-                  <td className="px-4 font-medium">
+                <tr key={name} className={`h-(--row-h) ${phoneRow}`}>
+                  <td className={`px-4 ${phoneName} font-medium max-sm:pb-0`}>
                     {name} <Badge variant="outline">{t('fields.builtIn', 'Built in')}</Badge>
                   </td>
-                  <td className="px-4 text-muted-foreground" />
-                  <td className="px-4 text-muted-foreground" />
-                  <td className="px-4" />
+                  <td className="px-4 max-sm:hidden" />
+                  <td className="px-4 max-sm:hidden" />
+                  <td className="px-4 max-sm:hidden" />
                 </tr>
               ))}
               {(list.data ?? []).map((field) => (
-                <tr key={field.id} className={cn('h-(--row-h)', field.archived && 'text-muted-foreground')}>
-                  <td className="px-4 font-medium">
+                <tr key={field.id} className={cn('h-(--row-h)', phoneRow, field.archived && 'text-muted-foreground')}>
+                  <td className={`px-4 ${phoneName} font-medium`}>
                     {fieldLabel(field, language)}
                     {field.required && <Badge variant="secondary" className="ms-2">{t('fields.required', 'Required')}</Badge>}
                     {field.archived && <Badge variant="outline" className="ms-2">{t('fields.archivedBadge', 'Archived')}</Badge>}
@@ -182,12 +183,12 @@ export default function FieldsSettingsPage() {
                         {t('fields.fromPlugin', 'From {plugin}', { plugin: field.owner_plugin })}
                       </Badge>
                     )}
-                    <code dir="ltr" className="ms-2 font-mono text-xs text-muted-foreground">
+                    <code dir="ltr" className="ms-2 font-mono text-xs text-muted-foreground max-sm:ms-0 max-sm:block max-sm:text-start max-sm:rtl:text-end max-sm:[overflow-wrap:anywhere]">
                       {field.merge_field}
                     </code>
                   </td>
-                  <td className="px-4">{kindName[field.kind] ?? field.kind}</td>
-                  <td className="px-4 text-muted-foreground">
+                  <FigureCell label={t('fields.column.kind', 'Kind')} className="text-start max-sm:text-end">{kindName[field.kind] ?? field.kind}</FigureCell>
+                  <FigureCell label={t('fields.column.used', 'Where it’s used')} className="text-start max-sm:text-end text-muted-foreground">
                     {[
                       field.show_in_list ? t('fields.used.list', 'List and filters') : null,
                       t('fields.used.documents', 'Documents'),
@@ -195,10 +196,10 @@ export default function FieldsSettingsPage() {
                     ]
                       .filter(Boolean)
                       .join(' · ')}
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <td className="px-4 text-end max-sm:px-0">
                     {canManage && (
-                      <div className="flex justify-end gap-2">
+                      <div className="flex flex-wrap justify-end gap-2 max-sm:pt-1">
                         {!field.archived && (
                           <Button size="sm" variant="outline" onClick={() => setEditing(field)}>
                             {t('fields.change', 'Change')}
