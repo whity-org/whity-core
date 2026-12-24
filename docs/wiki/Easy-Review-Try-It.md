@@ -1,0 +1,60 @@
+# Trying easy review
+
+A made-up workspace: one form, one route that ends with a certificate signed by
+hand, two applications, and three invented people. It takes about five minutes.
+It is only for a local or a test copy: a live installation refuses to make it.
+
+## Making it
+
+The document renderer has to run, because the route ends with a printed
+certificate.
+
+```
+docker compose --profile render up -d
+docker exec whity_frankenphp php public/index.php seed --with-review-demo
+```
+
+One password for the three people is made up and printed once. To choose it,
+set `REVIEW_DEMO_PASSWORD`. On a staging install that is a test copy, add
+`--test-copy`. Run it again for two new applications.
+
+| Who | Signs in as |
+|---|---|
+| Omar Zaki, coordinator | `coordinator@review.example.com` |
+| Huda Karim, committee head, also asked for an opinion | `head@review.example.com` |
+| Sara Nabil, who applied | `applicant@review.example.com` |
+
+These addresses belong to nobody. On a copy that sends real email, messages to
+them come back undelivered.
+
+## Five steps
+
+Keep three private windows open, one for each person.
+
+1. **Omar** signs in, opens **Approvals** and the first application, reads it,
+   and asks Huda for an opinion.
+2. **Huda** signs in, opens the same application from **Approvals**, and answers
+   in a sentence.
+3. **Omar** opens it again and passes it on for the final decision. On the other
+   application, Omar sends it back and says what to change.
+4. **Huda** approves the first one, prints the certificate, signs it, and tells
+   the applicant where to collect it.
+5. **Sara** signs in and opens **My submissions**. One says that the certificate
+   is ready and where. The other says what to change. Nobody is named, and
+   nothing said "approved" before step 4 was finished.
+
+## خمس خطوات
+
+افتح ثلاث نوافذ خاصة، نافذة لكل شخص.
+
+1. يدخل **عمر** (`coordinator@review.example.com`) إلى **الموافقات**، ويفتح الطلب
+   الأول ويقرؤه، ثم يطلب رأي هدى.
+2. تدخل **هدى** (`head@review.example.com`)، وتفتح الطلب نفسه من **الموافقات**،
+   وتجيب بجملة.
+3. يفتح **عمر** الطلب مرة أخرى ويحيله إلى القرار النهائي. أما الطلب الآخر فيعيده
+   ويكتب المطلوب تعديله.
+4. توافق **هدى** على الطلب الأول، وتطبع الشهادة وتوقّعها، ثم تخبر مقدّمة الطلب بمكان
+   استلامها.
+5. تدخل **سارة** (`applicant@review.example.com`) إلى **ما أرسلته**. أحد الطلبين يقول إن الشهادة جاهزة
+   ومن أين تُستلم، والآخر يقول ما المطلوب تعديله. لا يظهر اسم أي مراجع، ولم تظهر كلمة
+   «موافقة» قبل انتهاء الخطوة الرابعة.
