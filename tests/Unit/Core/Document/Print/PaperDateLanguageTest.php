@@ -85,7 +85,7 @@ final class PaperDateLanguageTest extends TestCase
 
         self::assertSame('6 كانون الأول 2026', $this->valuesFor('ar')['today']);
         $offered = array_merge(...array_map(static fn (array $g): array => array_column($g['items'], 'path'), $this->fields->groups(81, null)));
-        self::assertSame(['today'], array_values($offered));
+        self::assertSame(['today'], $offered);
     }
 
     /** @return array<string, ?string> */
