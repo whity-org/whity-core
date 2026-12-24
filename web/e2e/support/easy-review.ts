@@ -174,6 +174,26 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
+    if (path.endsWith('/send-back')) {
+      return route.fulfill({
+        json: {
+          data: {
+            emailed: true,
+            email: {
+              language,
+              subject: `${l('Changes needed: ', 'مطلوب تعديل: ')}${formName}`,
+              heading: l('Please change something first', 'مطلوب تعديل قبل المتابعة'),
+              before: l(`Hello ${names.author}, Whity read your `, `مرحباً ${names.author}، اطلعت Whity على `),
+              title: formName,
+              after: l(' and asks for this:', ' وتطلب ما يلي:'),
+              button: l('Change it and send it again', 'عدّل وأعد الإرسال'),
+              footnote: l('Your answers and files are still there. Change only what is needed, then send it again.', 'إجاباتك وملفاتك محفوظة. عدّل المطلوب فقط ثم أرسله مرة أخرى.'),
+              reference: null,
+            },
+          },
+        },
+      });
+    }
     if (path.endsWith('/ask')) {
       const days = Number(new URL(route.request().url()).searchParams.get('days') ?? 7);
       const person = (profile_id: number, name: string, more = {}) => ({ profile_id, name, asked: false, reading: 0, emailed: true, ...more });

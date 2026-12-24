@@ -5686,15 +5686,23 @@ $guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
     $frontendUrls->base(),
 );
 $guidedReviewEmail->subscribe($hookManager);
+// Subscribed further down, beside the other emails of a form.
+$formSentBackEmail = new \Whity\Core\Form\FormSentBackEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base(), $guidedReviewEmail);
 $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
     $db->getPdo(),
     $routeStepRepository,
     $routeEdgeRepository,
     $routeRecipientRepository,
     $formFieldRepository,
-), $guidedReviewEmail, $documentRouter);
+), $guidedReviewEmail, $documentRouter, new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
+    $guidedReviewEmail,
+    $routeStepRepository,
+    $routeRecipientRepository,
+    $formSentBackEmail,
+));
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
+$router->register('GET',  '/api/routes/{routeId:\d+}/send-back',                [$guidedReviewsHandler, 'sendBack'], null);
 // WHIT-1863: whom to ask for an opinion, the email they get, and an invited person's reminder.
 $guidedAskingHandler = new \Whity\Api\GuidedAskingApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedAsking(
     $db->getPdo(),
@@ -6245,7 +6253,7 @@ $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
 (new \Whity\Core\Document\Routing\SignRequestEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base()))->subscribe($hookManager);
 (new \Whity\Core\Form\FormReceivedEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base()))->subscribe($hookManager);
 // WHIT-1713: the note and a link to change it, for a form that turned this on.
-(new \Whity\Core\Form\FormSentBackEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base()))->subscribe($hookManager);
+$formSentBackEmail->subscribe($hookManager);
 // E2 `form-decision` (WHIT-1034): the decision, with the final document's PDF (P1) when there is one.
 // The worker subscribes it too, for a final document its retry makes; the shared store keeps it to one email.
 (new \Whity\Core\Form\FormDecisionEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base(), $documentArtifactStore, new DatabaseSharedStore($db->getPdo())))->subscribe($hookManager);
