@@ -36,13 +36,14 @@ const WHOLE = Symbol('the whole answer');
 /** An answer with more than `data`, such as its pages. */
 export const whole = (body: Record<string, unknown>) => ({ [WHOLE]: body });
 
-/** Answers GETs under /api/v1 by path, with made-up records. */
+/** Answers GETs under /api/v1 by path, with or without its first slash, with made-up records. */
 export async function answer(page: Page, answers: Record<string, unknown>): Promise<void> {
+  const byPath = new Map(Object.entries(answers).map(([path, found]) => [path.replace(/^\/?/, '/api/v1/'), found]));
   await page.route(
-    (url) => url.pathname.startsWith('/api/v1/') && url.pathname.slice(7) in answers,
+    (url) => byPath.has(url.pathname),
     (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
-      const found = answers[new URL(route.request().url()).pathname.slice(7)];
+      const found = byPath.get(new URL(route.request().url()).pathname);
       const body = typeof found === 'object' && found !== null && WHOLE in found ? found[WHOLE] : { data: found };
       return route.fulfill({ json: body });
     },
