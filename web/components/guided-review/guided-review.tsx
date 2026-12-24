@@ -58,7 +58,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
 
   let body: ReactNode;
   if (open === 'where') {
-    body = <WhereItIs {...shared} where={where.data} onTakenBack={onChanged} />;
+    body = <WhereItIs {...shared} where={where.data} onChanged={onChanged} />;
   } else if (open === 'changed') {
     body = <Changed {...shared} next={<Onward route={route} pathname={pathname} />} />;
   } else {
@@ -241,12 +241,12 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
 }
 
 /** For somebody it is not waiting on: who has it, and taking it back while that is possible. */
-function WhereItIs({ route, page, where, onTakenBack }: Shared & { where: ReturnType<typeof useRouteWhere>['data']; onTakenBack: () => void }) {
+function WhereItIs({ route, page, where, onChanged }: Shared & { where: ReturnType<typeof useRouteWhere>['data']; onChanged: () => void }) {
   const t = useTranslation('documents');
   const whereText = useWhereText();
   return (
     <EasyPage wide title={t('easyReview.notYours', 'This is not waiting for you')}>
-      {where?.now != null && (where.take_back !== null ? <RouteWhereLine routeId={route.id} where={where} onTakenBack={onTakenBack} /> : <p>{whereText(where.now)}</p>)}
+      {where?.now != null && (where.take_back !== null || where.can_ask_return === true ? <RouteWhereLine routeId={route.id} where={where} steps={route.steps} onChanged={onChanged} /> : <p>{whereText(where.now)}</p>)}
       <EasyButtons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />
