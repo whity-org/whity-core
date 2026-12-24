@@ -89,6 +89,8 @@ final class SeatConsumingSitesTest extends TestCase
         'src/Core/Document/Demo/DemoOrganisationSeeder.php' => false,
         'src/Database/ScaleSeeder/ScaleSeeder.php' => false,
         'src/Database/Seeder.php' => false,
+        // WHIT-1868: three invented people in a workspace of its own, never on a live install.
+        'src/Database/Seeders/ReviewDemoSeeder.php' => false,
     ];
 
     /** The exemptions that are not seeders: service accounts. */
