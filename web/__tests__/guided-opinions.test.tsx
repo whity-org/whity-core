@@ -249,6 +249,7 @@ describe('sending it back to the applicant', () => {
         { part: '', title: null, original: 'Well written.', decision: 'kept', text: 'Well written.' },
       ] }] } });
     answers['/send-back'] = () => json({ data: { emailed: true, email } });
+    answers['/actions'] = () => json({ data: {} });
   });
 
   async function toCheck(onChanged = jest.fn()) {
