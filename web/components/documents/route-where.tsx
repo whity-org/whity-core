@@ -134,22 +134,72 @@ export function useTakeBack(): (routeId: number) => Promise<boolean> {
   );
 }
 
-/** What the sender did since it came, for whoever has it now. */
-export function RouteNews({ where }: { where: RouteWhere | null }) {
+/**
+ * Why an act was refused because it changed after the reader opened it, or null
+ * when that is not why. The time is the reader's own.
+ */
+export function useChangedSince(): (status: number, body: unknown) => string | null {
   const t = useTranslation('documents');
+  const { dateTime } = useDateDisplay();
+  return useCallback(
+    (status, body) => {
+      const at = (body as { changed_at?: unknown } | null | undefined)?.changed_at;
+      return status === 409 && typeof at === 'string' ? t('where.changedSince', 'This was changed at {when}. Look at it first.', { when: dateTime(at) ?? '' }) : null;
+    },
+    [t, dateTime]
+  );
+}
+
+/** The same news inside a dialog or a page that doesn't ask where the route is itself. */
+export function RouteNewsFor({ route }: { route: DocumentRoute }) {
+  const where = useRouteWhere(route.id, route.state);
+  return <RouteNews where={where.data} steps={route.steps} />;
+}
+
+/** What the sender did since it came, for whoever has it now. */
+export function RouteNews({ where, steps }: { where: RouteWhere | null; steps: DocumentRoute['steps'] }) {
+  const t = useTranslation('documents');
+  const arabic = useFormattingLocale() === 'ar';
   const { dateTime } = useDateDisplay();
   const changed = where?.changed ?? null;
   const asked = where?.return_asked ?? null;
   if (changed === null && (asked === null || asked.mine)) return null;
   const somebody = t('where.somebody', 'Somebody');
+  const inputs = steps.flatMap((step) => step.inputs ?? []);
+  const differs = [
+    ...(changed?.note ? [{ key: 'note', label: t('where.changed.note', 'Note'), before: changed.note.before ?? '', after: changed.note.after ?? '' }] : []),
+    ...(changed?.values ?? []).map((value) => {
+      const input = inputs.find((one) => one.key === value.key);
+      const option = (text: string) => {
+        const found = (input?.options ?? []).find((one) => one.value === text);
+        return found === undefined ? text : (arabic && found.label_ar) || found.label;
+      };
+      return { key: `value-${value.key}`, label: (arabic && input?.label_ar) || input?.label || value.key, before: option(value.before), after: option(value.after) };
+    }),
+  ];
 
   return (
     <div className="space-y-3 rounded-control border border-border p-3 text-sm" role="status" data-slot="route-news">
       {changed !== null && (
-        <p>
+        <div className="space-y-2">
           <span className="block font-medium">{t('where.changedAt', 'Changed at {when}', { when: dateTime(changed.at) ?? '' })}</span>
-          {t('where.changed.detail', '{name} changed what they sent you. What they wrote is below, under What happened.', { name: changed.by || somebody })}
-        </p>
+          <p>{t('where.changed.by', '{name} changed what they sent you.', { name: changed.by || somebody })}</p>
+          {differs.length > 0 && (
+            <dl className="space-y-2">
+              {differs.map((one) => (
+                <div key={one.key} className="border-s border-border ps-3">
+                  <dt className="font-medium">{one.label}</dt>
+                  <dd className="whitespace-pre-wrap break-words">
+                    <span className="sr-only">{t('where.changed.before', 'Before:')} </span>
+                    <del dir="auto" className="block text-muted-foreground">{one.before || t('where.changed.empty', 'Nothing')}</del>
+                    <span className="sr-only">{t('where.changed.now', 'Now:')} </span>
+                    <ins dir="auto" className="block no-underline">{one.after || t('where.changed.empty', 'Nothing')}</ins>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
       )}
       {asked !== null && !asked.mine && (
         <p>

@@ -36,6 +36,7 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
+import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
 import { GuidedReview } from '@/components/guided-review/guided-review';
@@ -422,7 +423,7 @@ function RouteWork({
 
   return (
     <>
-      <RouteOpinionsPanel routeId={route.id} state={opinions} />
+      <RouteOpinionsPanel routeId={route.id} state={opinions} route={route} onStale={onActed} />
       <RouteActPanel
         documentId={route.document_id ?? 0}
         route={route}
@@ -560,6 +561,8 @@ function SendBack({
   const [resume, setResume] = useState<'sender' | 'start'>('sender');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [lookAgain, setLookAgain] = useState(false);
+  const changedSince = useChangedSince();
 
   const myStep = useMemo(() => {
     if (viewerProfileId === null) return null;
@@ -584,9 +587,17 @@ function SendBack({
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/actions', {
         params: { path: { routeId: route.id } },
-        body: { action: 'sent_back', note: note.trim(), resume_from: resume },
+        body: { action: 'sent_back', note: note.trim(), resume_from: resume, ...(route.state === undefined ? {} : { seen: route.state }) },
       });
       const body = (error ?? null) as { error?: string } | null;
+      const changed = changedSince(response.status, body);
+      if (changed !== null) {
+        // The note stays, and the dialog shows what changed.
+        setRefusal(changed);
+        setLookAgain(true);
+        onSent();
+        return;
+      }
       if (!response.ok) {
         setRefusal(body?.error ?? t('subject.sendBack.failed', 'It could not be sent back. Try again.'));
         return;
@@ -614,6 +625,7 @@ function SendBack({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            {lookAgain && <RouteNewsFor route={route} />}
             <div className="space-y-1">
               <label htmlFor="send-back-note" className="text-sm font-medium">
                 {t('subject.sendBack.note', 'What needs to change')}

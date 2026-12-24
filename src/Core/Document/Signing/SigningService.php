@@ -154,7 +154,7 @@ final class SigningService
      * Sign.
      *
      * @param array<string, mixed> $route
-     * @param array{content_hash: mixed, consent: mixed, consent_version: mixed, appearance?: mixed,
+     * @param array{content_hash: mixed, consent: mixed, consent_version: mixed, seen?: mixed, appearance?: mixed,
      *              use_saved_signature?: mixed, save_signature?: mixed,
      *              second_factor?: mixed} $input
      *
@@ -268,6 +268,7 @@ final class SigningService
                 },
                 $seen['version'],
                 $seen['content_hash'],
+                is_int($input['seen'] ?? null) ? $input['seen'] : null,
             );
         } catch (RouteVersionChangedException) {
             throw new SigningRefusedException(
@@ -353,7 +354,7 @@ final class SigningService
      * stamp's names and image copied in.
      *
      * @param array<string, mixed> $route
-     * @param array{content_hash: mixed, consent: mixed, consent_version: mixed, second_factor?: mixed} $input
+     * @param array{content_hash: mixed, consent: mixed, consent_version: mixed, seen?: mixed, second_factor?: mixed} $input
      *
      * @return array{event: array<string, mixed>, signature: array<string, mixed>, decided: ?string,
      *               resolved: int, delivered: int}
@@ -473,6 +474,7 @@ final class SigningService
                 },
                 $seen['version'],
                 $seen['content_hash'],
+                is_int($input['seen'] ?? null) ? $input['seen'] : null,
             );
         } catch (RouteVersionChangedException) {
             throw new SigningRefusedException(

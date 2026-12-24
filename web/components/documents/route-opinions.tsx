@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import type { OpinionsBeforeSending } from './route-where';
+import { RouteNewsFor, useChangedSince } from './route-where';
 import type { DocumentRoute, RouteRecipient } from './routing-wire';
 
 type RouteOpinion = components['schemas']['RouteOpinion'];
@@ -105,7 +106,18 @@ export function opinionsBeforeSending({ data, setAsking }: RouteOpinionsState): 
 }
 
 /** What the holder of the step sees and does. Nothing at all where there is nothing to say. */
-export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state: RouteOpinionsState }) {
+export function RouteOpinionsPanel({
+  routeId,
+  state,
+  route,
+  onStale,
+}: {
+  routeId: number;
+  state: RouteOpinionsState;
+  /** What the reader is looking at, and reading it again when it changed under them (WHIT-1856). */
+  route?: DocumentRoute;
+  onStale?: () => void;
+}) {
   const t = useTranslation('documents');
   const { data, failed, reload, asking, setAsking } = state;
 
@@ -158,6 +170,8 @@ export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state:
       {asking && (
         <AskDialog
           routeId={routeId}
+          route={route}
+          onStale={onStale}
           reviewers={data.reviewers}
           defaultDays={data.default_days}
           onClose={() => setAsking(false)}
@@ -362,12 +376,16 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
 
 function AskDialog({
   routeId,
+  route,
+  onStale,
   reviewers,
   defaultDays,
   onClose,
   onAsked,
 }: {
   routeId: number;
+  route?: DocumentRoute;
+  onStale?: () => void;
   reviewers: RouteOpinions['reviewers'];
   defaultDays: number;
   onClose: () => void;
@@ -380,6 +398,8 @@ function AskDialog({
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [lookAgain, setLookAgain] = useState(false);
+  const changedSince = useChangedSince();
   const wholeDays = /^\d+$/.test(days) ? Number(days) : 0;
   const daysFit = wholeDays >= 1 && wholeDays <= MAX_DAYS;
 
@@ -389,8 +409,16 @@ function AskDialog({
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/opinions', {
         params: { path: { routeId } },
-        body: { reviewers: chosen, days: wholeDays, message: message.trim() === '' ? null : message.trim() },
+        body: { reviewers: chosen, days: wholeDays, message: message.trim() === '' ? null : message.trim(), ...(route?.state === undefined ? {} : { seen: route.state }) },
       });
+      const changed = changedSince(response.status, error);
+      if (changed !== null) {
+        // What was chosen stays, and the dialog shows what changed.
+        setRefusal(changed);
+        setLookAgain(true);
+        onStale?.();
+        return;
+      }
       if (!response.ok) {
         setRefusal(refusalText(error, t('opinions.ask.failed', 'They could not be asked. Try again.')));
         return;
@@ -415,6 +443,7 @@ function AskDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {lookAgain && route !== undefined && <RouteNewsFor route={route} />}
           <fieldset className="space-y-1">
             <legend className="text-sm font-medium">{t('opinions.ask.who', 'Who to ask')}</legend>
             <div className="max-h-60 overflow-y-auto rounded-control border border-border">

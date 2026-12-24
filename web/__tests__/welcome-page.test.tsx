@@ -153,3 +153,13 @@ test('the main language is two choices side by side, and the chosen one is sent'
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
   expect(JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body)).toMatchObject({ locale: 'ar' });
 });
+
+test('the company named in the website’s demo comes before their own name (WHIT-1860)', async () => {
+  window.localStorage.setItem('whity.demoSetup', JSON.stringify({ setup: { v: 1, kind: 'bakery', name: 'Example Bakery' }, at: Date.now() }));
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    json(200, { data: { state: 'create', email: 'amro@example.test', suggested_name: 'Amro Saleh' } })
+  );
+  await renderPage();
+  expect(await screen.findByLabelText('Workspace name')).toHaveValue('Example Bakery');
+  window.localStorage.clear();
+});

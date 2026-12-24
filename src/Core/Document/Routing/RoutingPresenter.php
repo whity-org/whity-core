@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\Routing;
 
 use Whity\Core\Db\DbBool;
+use Whity\Core\Response;
 
 /**
  * Wire shapes for the routing surface (#947 item 3).
@@ -244,6 +245,17 @@ final class RoutingPresenter
         }
 
         return $out;
+    }
+
+    /**
+     * A refused act. 409 with the time when it changed after the caller read it
+     * (WHIT-1856), so a client can show the new version; 422 otherwise.
+     */
+    public static function refused(RoutingRejectedException $e): Response
+    {
+        return $e->changedAt === null
+            ? Response::error($e->clientMessage, 422)
+            : Response::json(['error' => $e->clientMessage, 'changed_at' => $e->changedAt], 409);
     }
 
     /**

@@ -44,10 +44,14 @@ final class RoutingRejectedException extends \RuntimeException
     /** Text written to be shown to the caller, never a wrapped internal error. */
     public readonly string $clientMessage;
 
-    private function __construct(string $clientMessage)
+    /** WHIT-1856: when what the caller was looking at changed (UTC), when that is why. */
+    public readonly ?string $changedAt;
+
+    private function __construct(string $clientMessage, ?string $changedAt = null)
     {
         parent::__construct($clientMessage);
         $this->clientMessage = $clientMessage;
+        $this->changedAt = $changedAt;
     }
 
     /**
@@ -59,5 +63,11 @@ final class RoutingRejectedException extends \RuntimeException
     public static function because(string $clientMessage): self
     {
         return new self($clientMessage);
+    }
+
+    /** It changed after the caller read it (WHIT-1856), so they look at it first. */
+    public static function changedSince(string $clientMessage, string $changedAt): self
+    {
+        return new self($clientMessage, $changedAt);
     }
 }

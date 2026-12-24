@@ -72796,6 +72796,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "It changed after the caller read it (`seen`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteChangedSinceResponse"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "No open item on this route, a forward from the last step, a return from the first, an empty note, or an unknown action",
                         "content": {
@@ -150619,6 +150629,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "It changed after the caller read it (`seen`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteChangedSinceResponse"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "The act is not available to the caller on this route",
                         "content": {
@@ -151092,6 +151112,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It changed after the caller read it (`seen`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteChangedSinceResponse"
                                 }
                             }
                         }
@@ -203370,6 +203400,10 @@
                             "first"
                         ]
                     },
+                    "state": {
+                        "type": "integer",
+                        "description": "The newest entry of its history when it was read. An act sends it back as `seen`."
+                    },
                     "values": {
                         "type": "array",
                         "items": {
@@ -203439,6 +203473,11 @@
                             "type": "string"
                         },
                         "description": "The values the step asks for, by key. Only with an approval, `acknowledged` or `forwarded`; required ones must be filled in."
+                    },
+                    "seen": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route\u2019s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared."
                     }
                 },
                 "required": [
@@ -242506,6 +242545,21 @@
                     }
                 }
             },
+            "RouteChangedSinceResponse": {
+                "type": "object",
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    },
+                    "changed_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error",
+                    "changed_at"
+                ]
+            },
             "RouteFinalisation": {
                 "type": "object",
                 "properties": {
@@ -242775,6 +242829,11 @@
             "RouteOpinionAskRequest": {
                 "type": "object",
                 "properties": {
+                    "seen": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route\u2019s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared."
+                    },
                     "reviewers": {
                         "type": "array",
                         "items": {
@@ -243590,11 +243649,55 @@
                                     },
                                     "at": {
                                         "type": "string"
+                                    },
+                                    "note": {
+                                        "type": "object",
+                                        "properties": {
+                                            "before": {
+                                                "type": "string",
+                                                "nullable": true
+                                            },
+                                            "after": {
+                                                "type": "string",
+                                                "nullable": true
+                                            }
+                                        },
+                                        "required": [
+                                            "before",
+                                            "after"
+                                        ],
+                                        "nullable": true,
+                                        "description": "Null when the note is as it was sent."
+                                    },
+                                    "values": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "before": {
+                                                    "type": "string"
+                                                },
+                                                "after": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "key",
+                                                "before",
+                                                "after"
+                                            ]
+                                        },
+                                        "description": "The values that differ. A person is given by name."
                                     }
                                 },
                                 "required": [
                                     "by",
-                                    "at"
+                                    "at",
+                                    "note",
+                                    "values"
                                 ],
                                 "nullable": true,
                                 "description": "When the sender last changed what the people who have it now were sent."
@@ -246516,6 +246619,11 @@
             "SignRequest": {
                 "type": "object",
                 "properties": {
+                    "seen": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route\u2019s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared."
+                    },
                     "content_hash": {
                         "type": "string",
                         "description": "The `subject.content_hash` the signer was shown. Refused (409) when the content changed since."
@@ -248104,6 +248212,11 @@
             "StampRequest": {
                 "type": "object",
                 "properties": {
+                    "seen": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route\u2019s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared."
+                    },
                     "content_hash": {
                         "type": "string"
                     },

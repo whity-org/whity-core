@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useContext, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
@@ -12,10 +12,11 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
+import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
 import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
 import { templatePickerPath } from '@/lib/workspace-template';
+import { arriveWithDemoSetup, demoSetupPath, pendingDemoSetup, type DemoSetup } from '@/lib/demo-setup';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { useHomePath } from '@/lib/branding-context';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
@@ -67,6 +68,8 @@ export default function RegisterPage() {
   const [referralCode, setReferralCode] = useState<string | null>(null);
   // WHIT-1156: a sign-up link for a plugin, such as ?plugin=salons.
   const [signupPlugin, setSignupPlugin] = useState<string | null>(null);
+  // WHIT-1860: what they built in the website's demo ("Make it real").
+  const [demo, setDemo] = useState<DemoSetup | null>(null);
   // WHIT-1168: false when this server signs people up only through its
   // identity provider. The plugin from the link is remembered above either
   // way, and the welcome step starts its trial once the workspace exists.
@@ -107,15 +110,49 @@ export default function RegisterPage() {
         rememberSignupPlugin(plugin);
         setSignupPlugin(plugin);
       }
+      const built = arriveWithDemoSetup();
+      if (built !== null) {
+        setDemo(built);
+        setTenantName((current) => (current === '' ? built.name : current));
+      }
     });
   }, []);
 
   // Already signed in → no need to register.
   useEffect(() => {
     if (isMounted && isAuthenticated()) {
-      router.push(homePath);
+      // WHIT-1860: a workspace that hasn't been set up yet can still take the demo's.
+      if (pendingDemoSetup() === null) router.push(homePath);
+      else void demoSetupPath().then((path) => router.push(path ?? homePath));
     }
   }, [isAuthenticated, router, isMounted, homePath]);
+
+  // The demo's language, once: they were reading the website in it. Their own
+  // choice on this page afterwards stays.
+  const languages = useContext(LanguageContext);
+  const demoLanguage = useRef(false);
+  useEffect(() => {
+    if (!demo?.lang || !languages || languages.isLoading || demoLanguage.current) return;
+    demoLanguage.current = true;
+    if (languages.currentLanguage !== demo.lang && languages.availableLanguages.some((l) => l.code === demo.lang)) {
+      languages.setLanguage(demo.lang).catch(() => {
+        // The page stays in the language it has.
+      });
+    }
+  }, [demo, languages]);
+
+  const demoNote = demo ? (
+    <p className="text-sm text-muted-foreground" data-testid="registration-demo">
+      {demo.name === ''
+        ? t('register.demo.kept', 'The setup you built is waiting. You confirm it after you sign up.')
+        : rt(
+            'register.demo.keptNamed',
+            'Your setup for <0>{name}</0> is waiting. You confirm it after you sign up.',
+            { name: demo.name },
+            [<bdi key="name" className="font-medium text-foreground" />]
+          )}
+    </p>
+  ) : null;
 
   const validateFields = (): boolean => {
     const errors: { email?: string; password?: string; tenantName?: string } = {};
@@ -338,6 +375,7 @@ export default function RegisterPage() {
         </div>
       ) : !passwordSignIn ? (
         <div className="space-y-4" data-testid="register-provider-only">
+          {demoNote}
           <SsoLoginButtons />
           <p className="text-center text-sm text-muted-foreground">
             {t(
@@ -385,6 +423,8 @@ export default function RegisterPage() {
             )}
           </p>
         )}
+
+        {demoNote}
 
         {signupPlugin && (
           <p className="text-sm text-muted-foreground" data-testid="registration-plugin">

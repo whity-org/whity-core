@@ -12,6 +12,7 @@ use Throwable;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteSeen;
 use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepOpinions;
 use Whity\Core\Document\Routing\RouteStepRepository;
@@ -177,7 +178,7 @@ final class RouteOpinions
      *
      * @throws RoutingRejectedException
      */
-    public function ask(int $tenantId, int $callerId, int $routeId, array $reviewerIds, ?int $days, ?string $message): void
+    public function ask(int $tenantId, int $callerId, int $routeId, array $reviewerIds, ?int $days, ?string $message, ?int $seen = null): void
     {
         $reviewerIds = array_values(array_unique($reviewerIds));
         if ($reviewerIds === []) {
@@ -188,8 +189,12 @@ final class RouteOpinions
         }
         $message = self::text($message, 'The message', false);
 
-        $asked = $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $reviewerIds, $days, $message): array {
+        $asked = $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $reviewerIds, $days, $message, $seen): array {
             $step = $this->requireStep($tenantId, $callerId, $route, null);
+            // WHIT-1856: they ask about what they read. Answering needs no such check:
+            // a reviewer never sees the sender's part, and it can't change once somebody was asked here.
+            $held = $this->recipients->findOpenForProfile($tenantId, (int) $route['id'], $callerId);
+            (new RouteSeen($this->db))->assertCurrent($tenantId, (int) $route['id'], $callerId, $held === null ? null : (int) $held['created_by_event_id'], $seen);
             $days ??= $step['opinion_days'];
             try {
                 RouteStepOpinions::assertDays($days);

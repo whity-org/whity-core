@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Opinion\RouteOpinions;
+use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
@@ -64,7 +65,11 @@ final class RouteOpinionsApiHandler
             if ($message !== null && !is_string($message)) {
                 return Response::error("'message' must be text", 422);
             }
-            $this->opinions->ask($tenantId, $callerId, $routeId, $reviewers, $days, $message);
+            $seen = $body['seen'] ?? null;
+            if ($seen !== null && !is_int($seen)) {
+                return Response::error("'seen' must be the route's 'state', a whole number", 422);
+            }
+            $this->opinions->ask($tenantId, $callerId, $routeId, $reviewers, $days, $message, $seen);
 
             return $this->shown($tenantId, $callerId, $routeId, 201);
         });
@@ -133,7 +138,7 @@ final class RouteOpinionsApiHandler
         try {
             return $answer($tenantId, $actor->profile_id);
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return RoutingPresenter::refused($e);
         }
     }
 }

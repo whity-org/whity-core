@@ -194,6 +194,134 @@ final class RouteChangeSentRealEngineTest extends TestCase
         $this->refused(fn () => $this->askReturn($route), 'already with you');
     }
 
+    /** A decision is about what the person saw: they look at a change before they decide. */
+    public function testADecisionMadeOnWhatChangedSinceIsRefusedUntilTheyLook(): void
+    {
+        [$submission, $route] = $this->flow->send();
+        $id = (int) $route['id'];
+        $this->forward($route, 'First words', ['summary' => 'Sound', 'supervisor' => (string) Flow::MEMBER]);
+        $seen = $this->flow->router->state(Flow::TENANT, $id);
+        // Other acts and notes change nothing the head read.
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::NOTED, 'A remark');
+        $this->change($route, 'Better words', ['summary' => 'Sound, with one condition', 'supervisor' => (string) Flow::MEMBER]);
+        $trail = $this->trail($route);
+
+        $act = fn (array $body): \Whity\Core\Response => $this->flow->routesApi()->act(Flow::request('POST', '/x', Flow::HEAD, $body), ['routeId' => (string) $id]);
+        foreach ([
+            ['action' => 'acknowledged', 'verdict' => 'approved'],
+            ['action' => 'acknowledged', 'verdict' => 'rejected', 'note' => 'No.'],
+            ['action' => 'returned', 'note' => 'Why?'],
+        ] as $body) {
+            $refused = $act($body + ['seen' => $seen]);
+            self::assertSame(409, $refused->getStatusCode());
+            self::assertStringContainsString('Look at it first.', Flow::body($refused)['error']);
+            self::assertSame($trail[count($trail) - 1]['occurred_at'] ?? null, Flow::body($refused)['changed_at']);
+        }
+        self::assertSame($trail, $this->trail($route));
+        self::assertTrue($this->flow->holds($route, Flow::HEAD));
+
+        // What differs, for the page to mark.
+        $changed = $this->where($route, Flow::HEAD)['changed'];
+        self::assertSame(['before' => 'First words', 'after' => 'Better words'], $changed['note']);
+        self::assertSame([['key' => 'summary', 'before' => 'Sound', 'after' => 'Sound, with one condition']], $changed['values']);
+
+        // Read again, the state is new, and the same decision goes through.
+        $_GET = ['subject_type' => 'form_submission', 'subject_id' => (string) $submission];
+        try {
+            $read = Flow::body($this->flow->routesApi()->bySubject(Flow::request('GET', '/x', Flow::HEAD)))['data']['routes'][0]['state'];
+        } finally {
+            $_GET = [];
+        }
+        self::assertGreaterThan($seen, $read);
+        self::assertSame(422, $act(['action' => 'acknowledged', 'verdict' => 'approved', 'seen' => 'x'])->getStatusCode());
+        self::assertSame(201, $act(['action' => 'acknowledged', 'verdict' => 'approved', 'seen' => $read])->getStatusCode());
+    }
+
+    public function testTakenBackAndSentAgainIsLookedAtAgainToo(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->forward($route, 'First words', self::FIRST);
+        $seen = $this->flow->router->state(Flow::TENANT, (int) $route['id']);
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::TAKEN_BACK, null);
+        $this->forward($route, 'Other words', self::FIRST);
+        $approve = fn (?int $state) => $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED, seen: $state);
+        $this->refused(static fn () => $approve($seen), 'sent to you again');
+        $approve($this->flow->router->state(Flow::TENANT, (int) $route['id']));
+        self::assertFalse($this->flow->holds($route, Flow::HEAD));
+    }
+
+    /** Clients from before it send nothing, and act as they did. */
+    public function testWithoutAStateNothingIsCompared(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->forward($route, 'First words', self::FIRST);
+        $this->change($route, 'Better words', self::FIRST);
+        $status = $this->flow->routesApi()->act(
+            Flow::request('POST', '/x', Flow::HEAD, ['action' => 'acknowledged', 'verdict' => 'approved']),
+            ['routeId' => (string) $route['id']],
+        )->getStatusCode();
+        self::assertSame(201, $status);
+    }
+
+    /** One of two deciders answering is no reason for the other to look again. */
+    public function testAColleaguesOwnDecisionNeverStopsAnother(): void
+    {
+        $this->design(['rule_kind' => 'explicit', 'rule_config' => ['profile_ids' => [Flow::HEAD, Flow::MEMBER]], 'decision_quorum' => 'all']);
+        [, $route] = $this->flow->send();
+        $this->forward($route, null, self::FIRST);
+        $seen = $this->flow->router->state(Flow::TENANT, (int) $route['id']);
+        foreach ([Flow::HEAD, Flow::MEMBER] as $person) {
+            $this->flow->router->act(Flow::TENANT, $person, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED, seen: $seen);
+        }
+        self::assertSame([], $this->flow->recipients->holdersNow(Flow::TENANT, (int) $route['id']));
+    }
+
+    /** Asking for an opinion and sending back for changes are about what was read, too. */
+    public function testAskingAndSendingBackLookFirst(): void
+    {
+        $this->design([
+            'decision' => false, 'opinion_role_id' => Flow::ROLE_REVIEWER, 'opinion_days' => 7, 'allow_send_back' => true,
+        ]);
+        [, $route] = $this->flow->send();
+        $id = (int) $route['id'];
+        $this->forward($route, 'First words', self::FIRST);
+        $seen = $this->flow->router->state(Flow::TENANT, $id);
+        $this->change($route, 'Better words', self::FIRST);
+        $ask = fn (?int $state) => $this->flow->opinions->ask(Flow::TENANT, Flow::HEAD, $id, [Flow::REVIEWER], null, null, $state);
+        $back = fn (?int $state) => $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::SENT_BACK, 'More, please.', seen: $state);
+        $this->refused(static fn () => $ask($seen), 'Look at it first.');
+        $this->refused(static fn () => $back($seen), 'Look at it first.');
+        self::assertSame(0, $this->flow->count('SELECT COUNT(*) FROM route_opinions'));
+        $now = $this->flow->router->state(Flow::TENANT, $id);
+        $ask($now);
+        $back($now);
+        self::assertFalse($this->flow->holds($route, Flow::HEAD));
+    }
+
+    /** Two connections: a decision that waited for the change is refused by it, never written over it. */
+    public function testADecisionThatWaitedForTheChangeIsRefused(): void
+    {
+        $a = $this->flow->pdo;
+        if ($a->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Needs PostgreSQL: a row lock between two connections.');
+        }
+        $b = $this->secondConnection($a);
+        $other = $this->flow->routerOn($b);
+        [, $route] = $this->flow->send();
+        $this->forward($route, null, self::FIRST);
+        $seen = $other->state(Flow::TENANT, (int) $route['id']);
+        $approve = static fn () => $other->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED, seen: $seen);
+
+        $a->beginTransaction();
+        $this->change($route, 'Better words', self::FIRST);
+        // Not committed: the decision has to wait, whatever it saw.
+        $this->waits($b, $approve);
+        $a->commit();
+
+        $this->refused($approve, 'Look at it first.');
+        self::assertTrue($this->flow->holds($route, Flow::HEAD));
+    }
+
     /** Two connections: whoever holds the route first wins, and the other is told what happened. */
     public function testChangingAndDecidingNeverCross(): void
     {
