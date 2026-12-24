@@ -114,6 +114,11 @@ namespace Whity\Sdk;
  *   A preview informs the person and nothing else: no
  *   plugin can approve, decline or change a proposal.
  *
+ *   The app that asked reads the rows through `get_proposal`, so from SDK 1.263
+ *   (WHIT-1849) core's services answer a preview, and `version`, as they answer
+ *   the tool: private people left out, activity entries without their values.
+ *   That holds for `peopleOnly` rows too.
+ *
  * SDK 1.249 (WHIT-1766), optional:
  *
  * - `'peopleOnly' => true` on a row of `preview`: the person sees the row, and
