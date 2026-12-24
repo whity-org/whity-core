@@ -73,7 +73,7 @@ phonePages('Settings and report tables', [
     name: 'ai-models', path: '/admin/settings/ai-models', permissions: ['settings:manage'], shows: 'claude',
     answers: { 'workspace/ai': { providers: [], local_runner: false, default_provider: null, usage: [{ provider: 'anthropic', model: 'claude-haiku-5-5', calls: 1286, input_tokens: 123456789, output_tokens: 9876543 }] } },
   },
-  { name: 'translations', path: '/admin/translations', permissions: ['translations:manage'], answers: {}, shows: '' },
+  { name: 'translations', path: '/admin/translations', permissions: ['translations:manage'], answers: {}, within: 'tbody tr:nth-child(3)', shows: '' },
   {
     name: 'affiliates-and-plans', path: '/admin/billing', permissions: ['plans:manage'], shows: 'RAINBOW',
     answers: {

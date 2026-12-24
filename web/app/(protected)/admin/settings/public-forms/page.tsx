@@ -414,7 +414,7 @@ function KeyRow({
             {t('settings.publicForms.origins.instanceOnly', 'Only this instance’s own allowed sites')}
           </span>
         ) : (
-          <span dir="ltr" className="break-all">
+          <span dir="ltr" className="break-all max-sm:break-normal max-sm:[overflow-wrap:anywhere]">
             {/* The address without its scheme, as the card lists it; the full origin is in the editor. */}
             {formKey.allowed_origins.map((origin) => origin.replace(/^https?:\/\//, '')).join(', ')}
           </span>

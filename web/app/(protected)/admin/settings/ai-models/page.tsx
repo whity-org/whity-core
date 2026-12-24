@@ -415,9 +415,9 @@ function UsageCard({ usage, t }: { usage: UsageRow[]; t: TranslateFn }) {
               {usage.map((row) => (
                 <tr key={`${row.provider}:${row.model}`} className={`${phoneRow} h-12 border-t border-border max-sm:px-0`}>
                   <td className={`font-mono ${phoneName}`}><bdi dir="ltr">{row.model}</bdi></td>
-                  <FigureCell label={t('settings.aiModels.usage.calls', 'Answers')} className="px-0 font-mono"><bdi dir="ltr">{row.calls}</bdi></FigureCell>
-                  <FigureCell label={t('settings.aiModels.usage.input', 'Tokens in')} className="px-0 font-mono"><bdi dir="ltr">{row.input_tokens}</bdi></FigureCell>
-                  <FigureCell label={t('settings.aiModels.usage.output', 'Tokens out')} className="px-0 font-mono"><bdi dir="ltr">{row.output_tokens}</bdi></FigureCell>
+                  <FigureCell label={t('settings.aiModels.usage.calls', 'Answers')} className="px-0"><bdi dir="ltr" className="font-mono">{row.calls}</bdi></FigureCell>
+                  <FigureCell label={t('settings.aiModels.usage.input', 'Tokens in')} className="px-0"><bdi dir="ltr" className="font-mono">{row.input_tokens}</bdi></FigureCell>
+                  <FigureCell label={t('settings.aiModels.usage.output', 'Tokens out')} className="px-0"><bdi dir="ltr" className="font-mono">{row.output_tokens}</bdi></FigureCell>
                 </tr>
               ))}
             </tbody>

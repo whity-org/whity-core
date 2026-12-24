@@ -183,7 +183,7 @@ export default function FieldsSettingsPage() {
                         {t('fields.fromPlugin', 'From {plugin}', { plugin: field.owner_plugin })}
                       </Badge>
                     )}
-                    <code dir="ltr" className="ms-2 font-mono text-xs text-muted-foreground max-sm:[overflow-wrap:anywhere]">
+                    <code dir="ltr" className="ms-2 font-mono text-xs text-muted-foreground max-sm:ms-0 max-sm:block max-sm:text-start max-sm:rtl:text-end max-sm:[overflow-wrap:anywhere]">
                       {field.merge_field}
                     </code>
                   </td>

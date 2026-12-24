@@ -788,7 +788,7 @@ function DeskColumns({
                     >
                       <span className="flex min-w-0 items-center gap-1">
                         <span dir="ltr" className="shrink-0 tabular-nums font-medium text-foreground">{dates.time(b.starts_at) ?? ''}</span>
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{b.customer.name}</span>
+                        <span dir="auto" className="min-w-0 flex-1 truncate font-medium text-foreground">{b.customer.name}</span>
                         <Badge variant={desk.variant(status)} className="shrink-0">{desk.status(status)}</Badge>
                         {b.late_minutes ? <Badge variant="warning" className="shrink-0">{t('desk.lateShort', '+{minutes} min', { minutes: b.late_minutes })}</Badge> : null}
                       </span>
