@@ -34,10 +34,10 @@ export default function LoyaltyProgramsPage() {
   const number = (n: number) => <bdi dir="ltr">{countText(n)}</bdi>;
   const columns: DataTableColumn<LoyaltyProgram>[] = [
     { id: 'name', header: t('loyalty.column.program', 'Programme'), cell: (row) => <UserText className="font-medium">{name(row.names, row.name)}</UserText> },
-    { id: 'kind', header: t('loyalty.column.kind', 'Collect'), cell: (row) => (row.kind === 'stamps' ? t('loyalty.add.stamps', 'Stamps') : t('loyalty.add.points', 'Points')) },
+    { id: 'kind', phone: 'second', header: t('loyalty.column.kind', 'Collect'), cell: (row) => (row.kind === 'stamps' ? t('loyalty.add.stamps', 'Stamps') : t('loyalty.add.points', 'Points')) },
     { id: 'rewards', header: t('loyalty.rewards', 'Rewards'), cell: (row) => number(row.rewards.length) },
     { id: 'members', header: t('loyalty.part.customers', 'Customers'), cell: (row) => number(row.members) },
-    { id: 'status', header: t('loyalty.column.status', 'Status'), cell: (row) => <ProgramStatus status={row.status} /> },
+    { id: 'status', phone: 'top-end', header: t('loyalty.column.status', 'Status'), cell: (row) => <ProgramStatus status={row.status} /> },
   ];
 
   return (

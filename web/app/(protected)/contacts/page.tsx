@@ -167,6 +167,7 @@ export default function ContactsPage() {
     ...listFields.map(
       (field): DataTableColumn<Contact> => ({
         id: `field-${field.key}`,
+        phoneHide: (row) => ['', null, undefined].includes((row.fields as Record<string, string | null | undefined> | undefined)?.[field.key]),
         header: fieldLabel(field, language),
         cell: (row) =>
           fieldText(

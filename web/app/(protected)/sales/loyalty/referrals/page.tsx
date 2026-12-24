@@ -331,7 +331,7 @@ function ReferralTable({ rows, loading }: { rows: Referral[]; loading: boolean }
     { id: 'source', header: t('referral.column.source', 'How'), cell: (row) => source(row.source) },
     { id: 'joined', header: t('referral.column.joined', 'Joined'), cell: (row) => <span className="whitespace-nowrap">{dates.date(row.joined_at)}</span> },
     {
-      id: 'status',
+      id: 'status', phone: 'top-end',
       header: t('referral.column.status', 'Where it is'),
       cell: (row) => (
         <span className="flex flex-col gap-1">
@@ -343,7 +343,7 @@ function ReferralTable({ rows, loading }: { rows: Referral[]; loading: boolean }
       ),
     },
     {
-      id: 'cost',
+      id: 'cost', phoneHide: (row) => row.status !== 'rewarded' || !row.currency,
       header: t('referral.column.cost', 'Cost'),
       cell: (row) => (row.status === 'rewarded' && row.currency ? <Money minor={row.cost_minor} currency={row.currency} /> : <span className="text-muted-foreground">–</span>),
     },

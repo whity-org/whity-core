@@ -1,0 +1,71 @@
+import { test, expect, type Page } from '@playwright/test';
+import { PICTURES, picture } from './pictures';
+import { PHONE, PICTURE_PHONES, allow, answer, expectFitsTheSmallest, expectNothingSideways, expectRowsFit, speak, still, withLargerText, type Language } from './phone';
+
+/** One page of the phone round (WHIT-1815), with made-up records. */
+export interface PhonePage {
+  name: string;
+  path: string;
+  permissions: readonly string[];
+  /** GETs under /api/v1 by path: the `data` of the answer, or the whole answer from `whole`. */
+  answers: Record<string, unknown>;
+  /** Text of the row that shows the records have arrived. */
+  shows: string;
+  /** What to do before looking, such as opening a tab. */
+  before?: (page: Page) => Promise<void>;
+}
+
+const main = (page: Page) => page.locator('main').first();
+const row = (page: Page, text: string) => main(page).locator('tr:visible, [role="row"]:visible, li:visible').filter({ hasText: text }).first();
+
+async function open(page: Page, language: Language, { path, permissions, answers, shows, before }: PhonePage) {
+  await allow(page, permissions);
+  await answer(page, answers);
+  await speak(page, language);
+  await page.goto(path);
+  await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
+  await before?.(page);
+  await expect(row(page, shows)).toBeVisible();
+}
+
+/** Each page fits at the largest text, and has its pictures when they are asked for. */
+export function phonePages(group: string, pages: readonly PhonePage[]): void {
+  test.describe(`${group} on a phone`, () => {
+    test.use(PHONE);
+    test.afterEach(async ({ page }) => {
+      await speak(page, 'en');
+    });
+    for (const language of ['en', 'ar'] as const) for (const each of pages) {
+      test(`${each.name} fits, with the largest text, ${language}`, async ({ page }) => {
+        await withLargerText(page);
+        await open(page, language, each);
+        await expect(page.locator('html')).toHaveAttribute('data-text-size', 'larger');
+        await expectNothingSideways(page);
+        await expectRowsFit(page);
+        await expectFitsTheSmallest(page);
+      });
+    }
+  });
+
+  test.describe(`Pictures: ${group}`, { tag: '@pictures' }, () => {
+    test.skip(!PICTURES, 'taken only when the workflow is started with pictures on');
+    test.afterEach(async ({ page }) => {
+      await speak(page, 'en');
+    });
+    for (const { width, use } of PICTURE_PHONES) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
+      test.use({ ...use, colorScheme });
+      for (const language of ['en', 'ar'] as const) for (const text of ['standard', 'larger'] as const) {
+        test(`${language} ${text}`, async ({ page }, testInfo) => {
+          test.setTimeout(180_000);
+          if (text === 'larger') await withLargerText(page);
+          for (const each of pages) {
+            await open(page, language, each);
+            await row(page, each.shows).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+            await still(page);
+            await picture(page, testInfo, `round-${each.name}-${language}-${colorScheme}-${text}-${width}`);
+          }
+        });
+      }
+    });
+  });
+}

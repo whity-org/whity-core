@@ -90,17 +90,17 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
         ),
     },
     {
-      id: 'date',
+      id: 'date', phone: 'second',
       header: t('money.column.date', 'Date'),
       cell: (r) => dates.date(r.issue_date) ?? '',
     },
     {
-      id: 'total',
+      id: 'total', phone: 'second-end',
       header: t('money.column.total', 'Total'),
       cell: (r) => <Money minor={r.total_minor} currency={r.currency} />,
     },
     {
-      id: 'state',
+      id: 'state', phone: 'top-end',
       header: '',
       cell: (r) => <InvoiceStatus status={r.status} overdue={r.overdue === true} />,
     },
@@ -116,7 +116,7 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
       ),
     },
     {
-      id: 'date',
+      id: 'date', phone: 'second',
       header: t('money.column.date', 'Date'),
       cell: (r) => dates.date(r.paid_on) ?? '',
     },
@@ -126,11 +126,11 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
       cell: (r) => methodLabel(r.method),
     },
     {
-      id: 'amount',
+      id: 'amount', phone: 'second-end',
       header: t('money.column.amount', 'Amount'),
       cell: (r) => <Money minor={r.direction === 'out' ? -r.amount_minor : r.amount_minor} currency={r.currency} />,
     },
-    { id: 'state', header: '', cell: (r) => <PaymentStatus payment={r} /> },
+    { id: 'state', phone: 'top-end', header: '', cell: (r) => <PaymentStatus payment={r} /> },
   ];
 
   return (
