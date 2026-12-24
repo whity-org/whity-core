@@ -30,6 +30,10 @@ interface AuditTrail
      * This plugin's entries in this workspace, newest first, including its
      * declared audited events.
      *
+     * SDK 1.263 (WHIT-1849): while your code runs for an AI app, in a tool, a
+     * resource, a preview or a route offered as a tool, every entry's `metadata`
+     * is empty. What was done, when and by whom stay.
+     *
      * @param int         $limit    At most 200.
      * @param int|null    $beforeId Continue after the last entry of the previous page.
      * @param string|null $action   Only this bare action.

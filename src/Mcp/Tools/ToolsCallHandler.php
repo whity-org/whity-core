@@ -30,6 +30,7 @@ use Whity\Mcp\Tools\Undo\UndoSpec;
 use Whity\Mcp\Tools\Undo\UndoConflictException;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpScope;
 
 /**
@@ -163,7 +164,7 @@ final class ToolsCallHandler implements MethodHandler
             return;
         }
         try {
-            $now = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+            $now = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         } catch (\RuntimeException) {
             $now = null;
         }
@@ -193,7 +194,7 @@ final class ToolsCallHandler implements MethodHandler
                 return null;
             }
         }
-        $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+        $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
 
         return $diff === [] ? null : $diff;
     }
@@ -349,7 +350,8 @@ final class ToolsCallHandler implements MethodHandler
         $context = $this->contextFor($principal, $tenantId);
 
         try {
-            $result = ($tool['handler'])($arguments, $context);
+            // WHIT-1849: core's services answer a plugin's own tool as they answer a route.
+            $result = McpCallerScope::runAs($this->callerOf($principal), static fn (): mixed => ($tool['handler'])($arguments, $context));
         } catch (McpException $e) {
             // A handler that speaks the protocol deliberately (a domain refusal
             // as FORBIDDEN, say) is relayed as it meant it.
@@ -1235,7 +1237,7 @@ final class ToolsCallHandler implements MethodHandler
         // first is still waiting is that proposal, not a second card.
         // Read before the preview: a change between the two is then caught, not missed.
         try {
-            $version = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+            $version = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         } catch (\RuntimeException) {
             return self::notAsked('What this would change could not be read just now, so nothing was asked for. Try again.');
         }
@@ -1247,7 +1249,7 @@ final class ToolsCallHandler implements MethodHandler
             return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
-        $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+        $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         $id = $this->proposals->create(
             $principal->tenantId,
             $principal->agentPrincipalId(),
@@ -1420,9 +1422,10 @@ final class ToolsCallHandler implements MethodHandler
         $context = $this->contextFor($principal, $principal->tenantId);
         // Read before the previews: a change between the two is then caught, not missed.
         $versions = [];
+        $caller   = $this->callerOf($principal);
         foreach ($checked as $i => $arguments) {
             try {
-                $versions[] = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $context);
+                $versions[] = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $context, $caller);
             } catch (\RuntimeException) {
                 return self::notAsked('Nothing was asked for: item ' . ($i + 1) . ' could not be read just now. Try again.');
             }
@@ -1435,7 +1438,7 @@ final class ToolsCallHandler implements MethodHandler
 
         $rows = [];
         foreach ($checked as $i => $arguments) {
-            $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $context);
+            $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $context, $caller);
             $diff    = $preview['diff'] ?? null;
             if (AgentProposalsApiHandler::hasImpactPlan($toolName, $diff)) {
                 return self::notAsked("{$toolName} can't be asked for in a list: its plan is read on its own.");
@@ -1844,12 +1847,32 @@ final class ToolsCallHandler implements MethodHandler
         $request = new Request($method, $path, $headers, $body);
 
         // Stash JWT claims — mirrors EnforceTenantIsolation for the HTTP path.
-        // Post-identity-cutover handlers read the caller off the CANONICAL
-        // {profile_id, active_tenant_id} claims, so stamp those (the legacy
-        // {user_id, tenant_id} aliases are retained for any consumer still on
-        // them). Without profile_id, a handler that reads $request->user->profile_id
-        // gets null.
-        $claims = [
+        $claims = $this->claimsOf($principal);
+        $request->setAttribute(Request::ATTR_JWT_CLAIMS, $claims);
+        $request->user = (object) $claims;
+        RequestContext::stamp(
+            $request,
+            $principal->tenantId > 0 ? $principal->tenantId : null,
+            RequestContext::languageOf($this->languages, $principal->userId),
+            $principal->actor()->kind,
+        );
+
+        return $request;
+    }
+
+    /**
+     * The caller as handlers read it off the request.
+     * Post-identity-cutover handlers read the caller off the CANONICAL
+     * {profile_id, active_tenant_id} claims, so stamp those (the legacy
+     * {user_id, tenant_id} aliases are retained for any consumer still on
+     * them). Without profile_id, a handler that reads $request->user->profile_id
+     * gets null.
+     *
+     * @return array<string, mixed>
+     */
+    private function claimsOf(McpPrincipal $principal): array
+    {
+        return [
             'profile_id'       => $principal->userId,
             'active_tenant_id' => $principal->tenantId,
             'user_id'          => $principal->userId,
@@ -1863,16 +1886,12 @@ final class ToolsCallHandler implements MethodHandler
             'agent_principal_id' => $principal->isAgent() ? $principal->agentPrincipalId() : null,
             \Whity\Sdk\Mcp\CallingApp::CLAIM => $this->connectedApps?->callingApp($principal),
         ];
-        $request->setAttribute(Request::ATTR_JWT_CLAIMS, $claims);
-        $request->user = (object) $claims;
-        RequestContext::stamp(
-            $request,
-            $principal->tenantId > 0 ? $principal->tenantId : null,
-            RequestContext::languageOf($this->languages, $principal->userId),
-            $principal->actor()->kind,
-        );
+    }
 
-        return $request;
+    /** The same, for {@see McpCallerScope::runAs()} around a plugin's own code. */
+    private function callerOf(McpPrincipal $principal): object
+    {
+        return (object) $this->claimsOf($principal);
     }
 
     /**

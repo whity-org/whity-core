@@ -252,12 +252,16 @@ final class ResourcesReadHandler implements MethodHandler
         ];
     }
 
-    private function buildRequest(string $path, McpPrincipal $principal): Request
+    /**
+     * The same claims tools/call stamps (#2202): handlers read the caller off the
+     * canonical {profile_id, active_tenant_id}; the legacy aliases stay for any
+     * consumer still on them.
+     *
+     * @return array<string, mixed>
+     */
+    private function claimsOf(McpPrincipal $principal): array
     {
-        // The same claims tools/call stamps (#2202): handlers read the caller
-        // off the canonical {profile_id, active_tenant_id}; the legacy aliases
-        // stay for any consumer still on them.
-        $claims = [
+        return [
             'profile_id'         => $principal->userId,
             'active_tenant_id'   => $principal->tenantId,
             'user_id'            => $principal->userId,
@@ -268,6 +272,11 @@ final class ResourcesReadHandler implements MethodHandler
             'agent_principal_id' => $principal->isAgent() ? $principal->agentPrincipalId() : null,
             \Whity\Sdk\Mcp\CallingApp::CLAIM => $this->connectedApps?->callingApp($principal),
         ];
+    }
+
+    private function buildRequest(string $path, McpPrincipal $principal): Request
+    {
+        $claims = $this->claimsOf($principal);
 
         $request = new Request('GET', $path, ['content-type' => 'application/json'], '');
         $request->setAttribute(Request::ATTR_JWT_CLAIMS, $claims);
@@ -328,7 +337,8 @@ final class ResourcesReadHandler implements MethodHandler
             $this->connectedApps?->callingApp($principal),
         );
         try {
-            $text = ($resource['read'])($context);
+            // WHIT-1849: core's services answer a plugin's resource as they answer a route.
+            $text = \Whity\Mcp\Auth\McpCallerScope::runAs((object) $this->claimsOf($principal), static fn (): mixed => ($resource['read'])($context));
             if (!is_string($text)) {
                 throw new \UnexpectedValueException('read() must return a string');
             }

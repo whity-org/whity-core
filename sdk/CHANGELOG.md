@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.263
+
+WHAT YOUR CODE READS FOR AN AI APP (WHIT-1849): when an AI app calls a tool, a resource or a preview you wrote, core's services now answer as they already did for a route the app calls. Lists of people leave out the ones the workspace keeps private, and a call through `WorkspaceSetup` needs a permission the app was given too. In all of these, routes included, `AuditTrail::entries()` says what was done, when and by whom, and `metadata` is empty. A preview follows the same rule because the app reads its rows through `get_proposal`; `peopleOnly` rows follow it too.
+
+Additive: no signature changes, and your code reads the same as before for a person on the web, an API key and a job. If a tool answered from `metadata`, read it from your own tables instead, and decide there what an app may know.
+
 ## 1.262
 
 ARABIC MONTHS BY COUNTRY (WHIT-1837): in Iraq, Jordan, Lebanon, Palestine and Syria December is كانون الأول; elsewhere, and where the country isn't known, it is ديسمبر. Core now follows the workspace's country, and a plugin can print the same names. In PHP, `$ctx->dates()->arabicMonths()->date($day)` writes a day, `name(12)` one month, and `$ctx->dates()->country()` answers the country or null. It needs no declaration. `Whity\Sdk\I18n\ArabicMonths` holds the names and the rule. In a screen, `new Intl.DateTimeFormat(host.dateLocale, …)` with `useWhityHost()`, or `ctx.dateLocale` from `whity.ready()` in an embedded page. There is no new setting: the country is the one in the main language when that is Arabic with a country (`ar-JO`), else the time zone's.
