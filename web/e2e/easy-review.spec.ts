@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
-import { NOTE, QUESTION, SUMMARY, showApplication, showRoute } from './support/easy-review';
+import { NOTE, OPINION, QUESTION, SUMMARY, showApplication, showRoute } from './support/easy-review';
 import { PICTURES, picture } from './support/pictures';
 
-/** WHIT-1858, WHIT-1859: an application read section by section on the easy review pages, and passed on with a summary. */
+/** WHIT-1858 to WHIT-1864: an application read section by section on the easy review pages, passed on with a summary, and opinions about it. */
 
 const main = (page: Page) => page.locator('main').first();
 const speak = (page: Page, language: 'en' | 'ar') => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -10,8 +10,8 @@ const link = (page: Page, name: string) => main(page).getByRole('link', { name, 
 const title = (page: Page) => main(page).getByRole('heading', { level: 1 });
 
 const WORDS = {
-  en: { question: 'See the question', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask reviewers/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser' },
-  ar: { question: 'اعرض السؤال', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي المراجعين/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر' },
+  en: { question: 'See the question', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask reviewers/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', read: 'Read them', goOn: 'Continue', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour' },
+  ar: { question: 'اعرض السؤال', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي المراجعين/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', read: 'اقرأها', goOn: 'متابعة', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور' },
 } as const;
 
 test.describe('Easy review', () => {
@@ -100,6 +100,46 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText('What should happen now?');
   });
 
+  test('is read by a reviewer, who sends one opinion', async ({ page }) => {
+    await showApplication(page, 'en', 'giving');
+    await page.goto('/admin/reviews');
+    await expect(title(page)).toHaveText('1 application waits for your opinion');
+    await link(page, 'Read it').click();
+    await expect(main(page)).toContainText('Ibrahim Mansour asks for your opinion by');
+    await expect(main(page)).not.toContainText('Sara Haddad');
+    await link(page, 'Next section').click();
+    await link(page, 'Next section').click();
+    await link(page, 'What do you think?').click();
+    await main(page).getByText('It needs changes').click();
+    await main(page).getByRole('button', { name: 'Continue' }).click();
+    // The note made beside an answer is here already.
+    await expect(main(page).getByLabel('About the project')).toHaveValue(NOTE.en);
+    await main(page).getByLabel('The people taking part').fill(OPINION.en);
+    await main(page).getByRole('button', { name: 'Check before sending' }).click();
+    await expect(title(page)).toHaveText('Send your opinion to Ibrahim Mansour?');
+    const sent = page.waitForRequest((request) => request.url().endsWith('/route-opinions/7/answer'));
+    await main(page).getByRole('button', { name: 'Send to Ibrahim Mansour' }).click();
+    expect((await sent).postDataJSON()).toEqual({ overall: 'changes', parts: [{ part: 'project', text: NOTE.en }, { part: 'people', text: OPINION.en }], seen_version: 1 });
+    await expect(title(page)).toHaveText('Your opinion was sent to Ibrahim Mansour');
+    await expect(main(page)).toContainText(OPINION.en);
+  });
+
+  test('shows each opinion by itself, to keep, edit or remove', async ({ page }) => {
+    await showApplication(page, 'en', 'opinions');
+    await page.goto('/admin/routes/form_submission/14?at=opinions');
+    await expect(title(page)).toHaveText('A note about “The people taking part”');
+    await main(page).getByText('Edit', { exact: true }).click();
+    await main(page).getByLabel('Your words').fill('Please find another way to invite people.');
+    await main(page).getByRole('button', { name: 'Next note' }).click();
+    await expect(title(page)).toHaveText('A note about the application as a whole');
+    await main(page).getByText('Remove', { exact: true }).click();
+    await main(page).getByRole('button', { name: 'What should happen now?' }).click();
+    await expect(title(page)).toHaveText('What should happen now?');
+    await expect(main(page)).toContainText('What the reviewers think');
+    await link(page, 'Read their notes again').click();
+    await expect(main(page).getByRole('radio', { name: 'Edit' })).toBeChecked();
+  });
+
   test('is turned on by an administrator, for one route', async ({ page }) => {
     const turned = await showRoute(page, 'en');
     await page.goto('/admin/document-route-templates/9');
@@ -125,6 +165,13 @@ test.describe('Easy review', () => {
         );
         expect(small).toEqual([]);
         expect(await main(page).locator('[data-easy-sizes] p').first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize))).toBeGreaterThanOrEqual(18);
+      }
+      for (const [kind, at] of [['opinions', 'opinions'], ['giving', 'read.1'], ['giving', 'think']] as const) {
+        await page.unrouteAll();
+        await showApplication(page, 'en', kind);
+        await page.goto(`/admin/routes/form_submission/14?at=${at}`);
+        await expect(title(page)).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
       }
     });
   });
@@ -190,6 +237,32 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await main(page).getByRole('button', { name: words.send }).click();
       await expect(title(page)).toHaveText(words.sent);
       await shot('9-sent');
+      await page.unrouteAll();
+      await showApplication(page, language, 'opinions');
+      await page.goto('/admin/routes/form_submission/14?at=opinions');
+      await expect(main(page).getByText(OPINION[language])).toBeVisible();
+      await main(page).getByRole('radio').nth(1).check({ force: true });
+      await shot('13-opinion');
+      await page.goto('/admin/routes/form_submission/14?at=choose');
+      await expect(link(page, words.read)).toBeVisible();
+      await shot('14-they-think');
+      await page.unrouteAll();
+      await showApplication(page, language, 'giving');
+      await page.goto('/admin/routes/form_submission/14');
+      await expect(main(page)).toContainText(QUESTION[language]);
+      await shot('15-asked');
+      await page.goto('/admin/routes/form_submission/14?at=think');
+      await main(page).getByRole('radio').nth(1).check({ force: true });
+      await shot('16-think');
+      await main(page).getByRole('button', { name: words.goOn }).click();
+      await main(page).getByRole('textbox').nth(1).fill(OPINION[language]);
+      await shot('17-write');
+      await main(page).getByRole('button', { name: words.check }).click();
+      await expect(main(page).getByText(OPINION[language])).toBeVisible();
+      await shot('18-opinion-check');
+      await main(page).getByRole('button', { name: words.toMe }).click();
+      await expect(title(page)).toHaveText(words.opinionSent);
+      await shot('19-opinion-sent');
       await page.unrouteAll();
       await showApplication(page, language, 'decide');
       await page.goto('/admin/routes/form_submission/14');

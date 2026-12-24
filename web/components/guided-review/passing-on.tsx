@@ -17,6 +17,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute, GuidedView, TrailEvent } from './model';
+import { WhatTheyThink } from './opinions-read';
 import { EmailCard, Fact, Quoted, SentPage, useNames } from './parts';
 
 type PassOn = components['schemas']['GuidedReviewPassOnResponse']['data'];
@@ -80,7 +81,7 @@ export function Choose({ view, route, pathname, page, nameOf, returned, where, o
               other: t('easyReview.undecided.other', '{n} opinions still need you.', { n: undecided }),
             })}
           </EasyNote>
-          <EasyLink href={whole} label={t('easyReview.undecided.read', 'Read them')} />
+          <EasyLink href={page('opinions')} label={t('easyReview.undecided.read', 'Read them')} />
         </div>
       )}
       {waiting.length > 0 && (
@@ -90,6 +91,7 @@ export function Choose({ view, route, pathname, page, nameOf, returned, where, o
           })}
         </EasyNote>
       )}
+      <WhatTheyThink opinions={opinions} again={undecided === 0 ? page('opinions.1') : null} />
       <EasyChoices
         label={t('easyReview.whatNow', 'What should happen now?')}
         choices={[

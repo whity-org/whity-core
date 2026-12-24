@@ -126,7 +126,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
   const actions: EasyChoice[] = [];
   // WHIT-1858: only while something waits on the easy review pages, which an administrator turns on.
   if (reviews.length > 0) {
-    actions.push({ key: 'reviews', icon: 'form', title: t('easy.action.reviews', 'Read applications'), line: reviewsTitle(reviews.length), count: reviews.length, href: REVIEWS_PATH });
+    actions.push({ key: 'reviews', icon: 'form', title: t('easy.action.reviews', 'Read applications'), line: reviewsTitle(reviews), count: reviews.length, href: REVIEWS_PATH });
   }
   if (chatHref) {
     actions.push({ key: 'messages', icon: 'comment', title: t('easy.action.messages', 'Reply to messages'), line: messages.line ?? undefined, count: unread.length, href: chatHref });

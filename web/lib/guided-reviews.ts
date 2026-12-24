@@ -4,6 +4,7 @@
 import { useCallback } from 'react';
 import { localizedText } from '@whity/ui/localized-text';
 import type { IconName } from '@whity/ui/icon';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { useFetch } from '@/hooks/useFetch';
@@ -25,21 +26,31 @@ export function useGuidedReviews(wanted = true) {
 }
 
 export function reviewHref(item: GuidedReviewItem): string {
-  return `/admin/routes/${encodeURIComponent(item.subject_type)}/${item.subject_id}`;
+  return `/admin/routes/${encodeURIComponent(item.subject_type)}/${item.subject_id}${item.state === 'opinions' ? '?at=opinions' : ''}`;
 }
 
-/** "3 applications wait for you", in the words the number takes. */
-export function useReviewsTitle(): (n: number) => string {
+/** "3 applications wait for you", in the words the number takes; "for your opinion" when that is all they are. */
+export function useReviewsTitle(): (items: GuidedReviewItem[]) => string {
   const t = useTranslation('documents');
   const counted = useCounted();
   return useCallback(
-    (n) =>
-      counted(n, {
+    (items) => {
+      const n = items.length;
+      if (n > 0 && items.every((item) => item.state === 'give_opinion')) {
+        return counted(n, {
+          one: t('easyReview.list.opinion.one', '1 application waits for your opinion'),
+          two: t('easyReview.list.opinion.two', '2 applications wait for your opinion'),
+          few: t('easyReview.list.opinion.few', '{n} applications wait for your opinion', { n }),
+          other: t('easyReview.list.opinion.other', '{n} applications wait for your opinion', { n }),
+        });
+      }
+      return counted(n, {
         one: t('easyReview.list.one', '1 application waits for you'),
         two: t('easyReview.list.two', '2 applications wait for you'),
         few: t('easyReview.list.few', '{n} applications wait for you', { n }),
         other: t('easyReview.list.other', '{n} applications wait for you', { n }),
-      }),
+      });
+    },
     [t, counted],
   );
 }
@@ -55,6 +66,7 @@ export interface ReviewWords {
 export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
   const t = useTranslation('documents');
   const language = useLanguageCode();
+  const { date } = useDateDisplay();
   const counted = useCounted();
   return useCallback(
     (item) => {
@@ -62,6 +74,15 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
       const read = t('easyReview.open.read', 'Read it');
       const from = item.from ?? t('where.somebody', 'Somebody');
       switch (item.state) {
+        case 'give_opinion': {
+          const due = date(item.due_at ?? null);
+          return {
+            title,
+            icon: 'comment',
+            line: due === null ? t('easyReview.state.giveOpinion', '{name} asks for your opinion', { name: from }) : t('easyReview.state.giveOpinionBy', '{name} asks for your opinion by {date}', { name: from, date: due }),
+            button: read,
+          };
+        }
         case 'returned':
           return { title, icon: 'undo', line: t('easyReview.state.returned', 'Returned to you by {name} with a question', { name: from }), button: t('easyReview.open.question', 'See the question') };
         case 'opinions': {
@@ -75,7 +96,7 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
               few: t('easyReview.state.opinions.few', '{n} opinions arrived', { n }),
               other: t('easyReview.state.opinions.other', '{n} opinions arrived', { n }),
             }),
-            button: t('easyReview.open.open', 'Open it'),
+            button: t('easyReview.open.opinions', 'Read the opinions'),
           };
         }
         case 'changed':
@@ -100,6 +121,6 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
           return { title, icon: 'form', line: t('easyReview.state.new', 'New'), button: read };
       }
     },
-    [t, language, counted],
+    [t, language, counted, date],
   );
 }

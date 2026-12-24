@@ -52,7 +52,7 @@ export interface GuidedForm {
 }
 
 export interface GuidedView {
-  subject: { id: number; title: string | null; author_profile_id?: number | null; can_send_back?: boolean; form?: GuidedForm | null };
+  subject: { id: number; title: string | null; version?: number | null; author_profile_id?: number | null; can_send_back?: boolean; form?: GuidedForm | null };
   routes: GuidedRoute[];
   people: Record<string, string>;
   my_opinions?: MyOpinion[];
@@ -60,10 +60,10 @@ export interface GuidedView {
 
 /**
  * The route these pages show, or null for the ordinary page: the person holds
- * or held a stage of it. Somebody asked for an opinion still has today's page.
+ * or held a stage of it.
  */
 export function guidedRoute(view: GuidedView, viewerId: number | null): GuidedRoute | null {
-  if (view.subject.form == null || (view.my_opinions ?? []).some((opinion) => opinion.status === 'waiting')) return null;
+  if (view.subject.form == null) return null;
   return (
     view.routes.find(
       (route) =>
@@ -74,7 +74,20 @@ export function guidedRoute(view: GuidedView, viewerId: number | null): GuidedRo
   );
 }
 
+/**
+ * The opinion somebody was asked for and gives on these pages (WHIT-1864):
+ * first while it is waited for, and after it was sent only when nothing else
+ * on the application is theirs.
+ */
+export function guidedOpinion(view: GuidedView, route: GuidedRoute | null): MyOpinion | null {
+  if (view.subject.form == null) return null;
+  const mine = (view.my_opinions ?? []).filter((opinion) => opinion.guided === true);
+  return mine.find((opinion) => opinion.status === 'waiting') ?? (route === null ? (mine[0] ?? null) : null);
+}
+
 export interface ReadingSection {
+  /** Null for the questions outside every section. */
+  key: string | null;
   title: FormSectionSpec['title'];
   description: FormSectionSpec['description'];
   fields: FillableField[];
@@ -87,6 +100,7 @@ export function readingSections(form: GuidedForm): ReadingSection[] {
   const sections = form.sections?.length ? form.sections : [{ key: null, field_keys: form.fields.map((field) => field.field_key) }];
   return sections
     .map((section) => ({
+      key: section.key ?? null,
       title: section.title ?? null,
       description: section.description ?? null,
       fields: section.field_keys.flatMap((key) => byKey.get(key) ?? []),

@@ -6,6 +6,7 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { EasyButton, EasyButtons, EasyCard, EasyPage } from '@/components/easy/easy-parts';
 import { REVIEWS_PATH, reviewHref, useGuidedReviews } from '@/lib/guided-reviews';
+import { cn } from '@/lib/utils';
 
 /** Three names, then how many more. */
 export function useNames() {
@@ -64,11 +65,11 @@ export interface Option<T extends string | number> {
   line?: string;
 }
 
-/** One of a few, side by side on a computer. */
-export function PickOne<T extends string | number>({ label, options, value, onChange }: { label: string; options: Option<T>[]; value: T | null; onChange: (value: T) => void }) {
+/** One of a few, side by side on a computer unless `stacked`. */
+export function PickOne<T extends string | number>({ label, options, value, stacked = false, onChange }: { label: string; options: Option<T>[]; value: T | null; stacked?: boolean; onChange: (value: T) => void }) {
   const id = useId();
   return (
-    <div role="radiogroup" aria-label={label} data-easy-group="" className="grid auto-rows-fr gap-3 sm:auto-cols-fr sm:grid-flow-col">
+    <div role="radiogroup" aria-label={label} data-easy-group="" className={cn('grid auto-rows-fr gap-3', !stacked && 'sm:auto-cols-fr sm:grid-flow-col')}>
       {options.map((one) => (
         <label key={one.value} className={OPTION}>
           <input

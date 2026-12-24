@@ -54,7 +54,7 @@ function List() {
   const first = words(next);
   const shown = all ? rest : rest.slice(0, SHOWN);
   return (
-    <EasyPage title={titleOf(list.data.length)} wide>
+    <EasyPage title={titleOf(list.data)} wide>
       <EasyCard>
         <p className="text-sm font-medium text-link">{t('easyReview.list.next', 'Next for you')}</p>
         <div className="grid gap-2">
