@@ -114,7 +114,7 @@ export function StockLinesEditor({
           {lines.map((line, index) => (
             <li key={line.key} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{line.label}</div>
+                <div className="truncate text-sm font-medium max-sm:whitespace-normal">{line.label}</div>
                 <bdi dir="ltr" className="font-mono text-xs text-muted-foreground">
                   {line.sku}
                 </bdi>
