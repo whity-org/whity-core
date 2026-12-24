@@ -51,7 +51,9 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
   const { has } = useCapabilities();
   const canInvoices = has(buying ? BILLS_READ : INVOICES_READ);
   const canPayments = has(PAYMENTS_READ);
-  const [tab, setTab] = useState<Tab>(canInvoices ? 'invoices' : 'payments');
+  // Until somebody picks one it follows what the person may see, which can arrive after the first paint.
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab = picked ?? (canInvoices ? 'invoices' : 'payments');
   const [paying, setPaying] = useState(false);
 
   const aged = useFetch(() => (canInvoices ? (buying ? accountingApi.agedPayables({ contactId }) : accountingApi.agedReceivables({ contactId })) : Promise.resolve(null)), [contactId, canInvoices, buying]);
