@@ -29,11 +29,13 @@ them come back undelivered.
 
 ## Five steps
 
-Keep three private windows open, one for each person.
+Keep three private windows open, one for each person. On a local copy,
+`omar.localhost`, `huda.localhost` and `sara.localhost` keep the three apart in
+one window.
 
-1. **Omar** signs in, opens **Approvals** and the first application, reads it,
-   and asks Huda for an opinion.
-2. **Huda** signs in, opens the same application from **Approvals**, and answers
+1. **Omar** signs in, opens **Inbox** and an application, reads it, and asks
+   Huda for an opinion.
+2. **Huda** signs in, opens the same application from **Inbox**, and answers
    in a sentence.
 3. **Omar** opens it again and passes it on for the final decision. On the other
    application, Omar sends it back and says what to change.
@@ -47,9 +49,9 @@ Keep three private windows open, one for each person.
 
 افتح ثلاث نوافذ خاصة، نافذة لكل شخص.
 
-1. يدخل **عمر** (`coordinator@review.example.com`) إلى **الموافقات**، ويفتح الطلب
-   الأول ويقرؤه، ثم يطلب رأي هدى.
-2. تدخل **هدى** (`head@review.example.com`)، وتفتح الطلب نفسه من **الموافقات**،
+1. يدخل **عمر** (`coordinator@review.example.com`) إلى **الوارد**، ويفتح أحد الطلبين
+   ويقرؤه، ثم يطلب رأي هدى.
+2. تدخل **هدى** (`head@review.example.com`)، وتفتح الطلب نفسه من **الوارد**،
    وتجيب بجملة.
 3. يفتح **عمر** الطلب مرة أخرى ويحيله إلى القرار النهائي. أما الطلب الآخر فيعيده
    ويكتب المطلوب تعديله.
