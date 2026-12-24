@@ -1,5 +1,31 @@
 # @whity/features
 
+## 0.5.0
+
+### Minor Changes
+
+- fae0270: `LanguageProvider` takes `productNames`, the product's name by language, so `{product}` reads in the reader's own script.
+- 671c568: `useRoleLabel()` gives a role the name its plugin has for it in the reader's language. The People and Roles screens use it.
+- a8a1640: `whity skin` makes, checks and previews a product's brand. `@whity/ui` has the component variants a skin chooses (`@whity/ui/skin.css`), and `LanguageProvider` takes the brand's own `words`.
+
+### Patch Changes
+
+- fbc0c13: The document editor and its theme picker say the product's own name.
+- Updated dependencies [d79872a]
+- Updated dependencies [8ca17ad]
+- Updated dependencies [8405ee9]
+- Updated dependencies [d24e20c]
+- Updated dependencies [8ec565e]
+- Updated dependencies [b579c28]
+- Updated dependencies [fbc0c13]
+- Updated dependencies [573ddb1]
+- Updated dependencies [c7a16d2]
+- Updated dependencies [cd7b2cf]
+- Updated dependencies [a8a1640]
+- Updated dependencies [fbe7381]
+- Updated dependencies [b2aa657]
+  - @whity/ui@1.1.0
+
 ## 0.4.2
 
 ### Patch Changes
