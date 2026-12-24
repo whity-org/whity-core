@@ -130,6 +130,25 @@ export function getCachedTranslations(
   }
 }
 
+/** A kept copy younger than this is not asked for again (WHIT-1870). */
+export const FRESH_MS = 5 * 60 * 1000
+
+/** Whether the kept copy was written within the last `ms` milliseconds. */
+export function cachedWithin(languageCode: string, domain: string, ms: number): boolean {
+  try {
+    const entry = JSON.parse(window.localStorage.getItem(getCacheKey(languageCode, domain)) ?? '{}') as Partial<CacheEntry>
+    return typeof entry.timestamp === 'number' && Date.now() - entry.timestamp < ms
+  } catch {
+    return false
+  }
+}
+
+/** Whether two bundles say the same, whatever the order of their keys. */
+export function sameTexts(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
 /**
  * Clear all cached translations for a specific language.
  *
