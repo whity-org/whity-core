@@ -75,6 +75,7 @@ test.describe('Easy review', () => {
     await about.getByLabel('Your note').fill('Clear.');
     await link(page, 'Next section').click();
     expect((await saved).postDataJSON()).toEqual({ field: 'about', text: 'Clear.' });
+    await expect(title(page)).toHaveText('The people taking part');
     await page.goBack();
     await expect(about.getByLabel('Your note')).toHaveValue('Clear.');
   });
