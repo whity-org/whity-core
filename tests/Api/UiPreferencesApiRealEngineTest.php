@@ -173,7 +173,7 @@ final class UiPreferencesApiRealEngineTest extends TestCase
     }
 
     /**
-     * It carries ONLY the display preference. A stray extra key here would be a
+     * It carries ONLY what a screen needs to write a date. A stray extra key here would be a
      * tenant setting published to anonymous callers, which is precisely what the
      * gated settings surface exists to prevent.
      */
@@ -183,7 +183,7 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         $this->settings->setGlobal('mail.smtp.host', 'smtp.internal');
         TenantContext::setTenantId(self::TENANT_A);
 
-        self::assertSame(['hideDates', 'timeZone'], array_keys($this->getAll()));
+        self::assertSame(['hideDates', 'timeZone', 'country', 'arabicMonths'], array_keys($this->getAll()));
     }
 
     /**
