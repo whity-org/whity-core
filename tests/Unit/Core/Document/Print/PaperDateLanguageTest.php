@@ -12,7 +12,10 @@ use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Fields\FieldLabels;
 use Whity\Core\Document\Fields\TodayFieldProvider;
+use Whity\Core\Document\Issuing\WorkerDocumentParts;
+use Whity\Core\Document\Print\PrintLabels;
 use Whity\Core\Document\Print\SourceDocumentPrinter;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\i18n\LanguageRegistry;
 use Whity\Core\i18n\LanguageRepository;
 use Whity\Core\i18n\ServerLabels;
@@ -25,7 +28,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\StaticTenantContextAdapter;
 use Whity\Core\Tenant\TenantContext;
 
-/** The date at the top of a paper is in the paper's language, whoever prints it (WHIT-1854). */
+/** The dates and the words Whity adds to a paper are in the paper's language, whoever prints it (WHIT-1854, WHIT-1855). */
 final class PaperDateLanguageTest extends TestCase
 {
     private PDO $pdo;
@@ -41,7 +44,8 @@ final class PaperDateLanguageTest extends TestCase
         $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
         $this->settings->setTenant(81, SettingsRegistry::COMPANY_NAME, 'Example Bakery');
         $this->fields = new DocumentFieldRegistry();
-        $this->printer = new SourceDocumentPrinter($this->fields, new DocumentEmbedRegistry(), $this->settings);
+        $this->shipTheArabicWords();
+        $this->printedBy(null);
     }
 
     protected function tearDown(): void
@@ -68,6 +72,45 @@ final class PaperDateLanguageTest extends TestCase
 
         self::assertContains($date, $this->letterheadLines($paper, $values));
         self::assertStringContainsString($date, $this->frame($paper, $values));
+        self::assertSame('Dated ' . $date, $this->payload($paper, $values, [])['content'][1]['text'], 'the Today field in the text');
+    }
+
+    #[DataProvider('papers')]
+    public function testTheWordsWhityAddsAreInThePapersLanguage(?string $reader, string $paper, string $zone, string $date): void
+    {
+        $this->settings->setTenant(81, SettingsRegistry::TIMEZONE, $zone);
+        $values = $this->valuesFor($reader);
+        $this->printedBy($reader);
+
+        self::assertSame(
+            $paper === 'ar'
+                ? ['المرجع LET-7', 'صفحة {{page}} من {{pages}} · LET-7', 'Supplier letter · تتمة']
+                : ['Ref LET-7', 'Page {{page}} of {{pages}} · LET-7', 'Supplier letter · continued'],
+            $this->words($paper, $values),
+        );
+    }
+
+    /** Printing it again, whoever does, gives the words and the dates it was issued with. */
+    public function testAPaperAlreadyIssuedKeepsItsWordsAndTheDateInItsText(): void
+    {
+        $this->settings->setTenant(81, SettingsRegistry::TIMEZONE, 'Asia/Amman');
+        $issued = ['today' => '29 October 2026'];
+        $this->printedBy('en');
+
+        self::assertSame(['Ref LET-7', 'Page {{page}} of {{pages}} · LET-7', 'Supplier letter · continued'], $this->words('ar', $issued));
+        self::assertSame('Dated 29 October 2026', $this->payload('ar', $issued, [])['content'][1]['text']);
+    }
+
+    /** One issued from now on reads the same when somebody else prints it again. */
+    public function testAPaperPrintedAgainByAnotherReaderIsTheSame(): void
+    {
+        $this->settings->setTenant(81, SettingsRegistry::TIMEZONE, 'Asia/Amman');
+        $values = $this->valuesFor('en');
+        $this->printedBy('en');
+        $first = $this->payload('ar', $values, []);
+        $this->printedBy('ar');
+
+        self::assertSame($first, $this->payload('ar', $values, []));
     }
 
     /** A document issued before keeps only `today`, so printing it again changes nothing. */
@@ -91,21 +134,65 @@ final class PaperDateLanguageTest extends TestCase
     /** @return array<string, ?string> */
     private function valuesFor(?string $reader): array
     {
-        $labels = null;
-        if ($reader !== null) {
-            $languages = new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter());
-            $languages->setCurrentLanguage($reader);
-            self::assertSame($reader, $languages->getCurrentLanguageCode());
-            $labels = new ServerLabels($languages);
-        }
         $this->fields->add(new TodayFieldProvider(
-            new FieldLabels($labels, new WorkspaceCountry($this->settings)),
+            new FieldLabels($this->labelsFor($reader), new WorkspaceCountry($this->settings)),
             static fn (): \DateTimeImmutable => new \DateTimeImmutable('2026-12-06 10:00:00'),
         ));
         $resolved = $this->fields->resolve(81, 1, static fn (string $permission): bool => true, null, null);
         self::assertNotNull($resolved);
 
         return $resolved['values'];
+    }
+
+    private function labelsFor(?string $reader): ?ServerLabels
+    {
+        if ($reader === null) {
+            return null;
+        }
+        $languages = new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter());
+        $languages->setCurrentLanguage($reader);
+        self::assertSame($reader, $languages->getCurrentLanguageCode());
+
+        return new ServerLabels($languages);
+    }
+
+    /** The printer as a request by this reader has it, or as a background job does. */
+    private function printedBy(?string $reader): void
+    {
+        $embeds = new DocumentEmbedRegistry();
+        $labels = $reader !== null
+            ? new PrintLabels($this->labelsFor($reader))
+            : (new WorkerDocumentParts($this->pdo, $this->settings, new HookManager(), $this->fields, $embeds, [], sys_get_temp_dir()))->printLabels();
+        $this->printer = new SourceDocumentPrinter($this->fields, $embeds, $this->settings, printLabels: $labels);
+    }
+
+    /** The Arabic of the words on a page, as Whity ships it. */
+    private function shipTheArabicWords(): void
+    {
+        $arabic = (new LanguageRepository($this->pdo))->findByCode('ar');
+        self::assertNotNull($arabic);
+        $file = json_decode((string) file_get_contents(dirname(__DIR__, 5) . '/database/i18n/ar/documents.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($file);
+        $words = $file['keys'] ?? null;
+        self::assertIsArray($words);
+        $translations = new TranslationRepository($this->pdo);
+        foreach (['print.reference', 'print.pageOf', 'print.continued'] as $key) {
+            self::assertIsString($words[$key] ?? null);
+            $translations->create($arabic->id, 'documents', $key, $words[$key], null);
+        }
+    }
+
+    /**
+     * The reference at the top, the foot of the page and the head of the pages after the first.
+     *
+     * @param array<string, ?string> $values
+     * @return list<string>
+     */
+    private function words(string $paper, array $values): array
+    {
+        $payload = $this->payload($paper, $values, []);
+
+        return [$payload['content'][0]['end']['lines'][0], $payload['footer']['start'], $payload['header']['end']];
     }
 
     /**
@@ -137,9 +224,9 @@ final class PaperDateLanguageTest extends TestCase
     private function payload(string $paper, array $values, array $tokens): array
     {
         return $this->printer->payload(
-            $this->printer->printer(81, 1, static fn (string $permission): bool => true, 5, $values, null),
+            $this->printer->printer(81, 1, static fn (string $permission): bool => true, 5, $values, null, $paper),
             81,
-            ['title' => 'Supplier letter', 'lang' => $paper, 'page' => [], 'blocks' => [['id' => 'a', 'type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Hello']]]]],
+            ['title' => 'Supplier letter', 'lang' => $paper, 'page' => [], 'blocks' => [['id' => 'a', 'type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Dated '], ['type' => 'field', 'path' => 'today', 'label' => 'Today']]]]],
             'LET-7',
             $values,
             ['tokens' => $tokens],
