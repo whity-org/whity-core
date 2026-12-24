@@ -1,5 +1,26 @@
 # @whity/ui
 
+## 1.1.0
+
+### Minor Changes
+
+- 8ca17ad: Display preferences carry `appMode`: easy mode, the full app, or null while the person has not chosen, and `appModeKnown`: false until that is known. `appModeStart` is what the workspace starts people with who have not chosen, `appModeAsked` whether they are asked after sign-in, and `askAppMode` the person's own choice to be asked.
+- 8405ee9: Easy mode for plugins (SDK 1.252). `@whity/ui/easy` has the parts core's easy screens are made of, `defineWebExtension` takes `easyScreens`, and the host has `easy` and `theme`, which reads and sets light or dark without a reload. Display preferences carry `appModeOwn`: a plugin here brings an easy mode of its own.
+- 8ec565e: `DataTable`'s phone `mainAction` is an outline button and takes `short`, one word to write on it. A list searched from the app's own field no longer says a second time that nothing matches. `useNothingFound` returns whether the line above the list says it.
+- b579c28: One search field for a page: `usePageSearch`, `PageSearchNote`, `PageSearchActions` and `PageSearchProvider` hand a list's search to the app's own field; `SearchField` and `DataTable` do it by themselves inside the provider, and `SearchField` takes `inPlace` to stay where it is. `CommandPalette` takes `phone`, `closeLabel`, `scope`, `slashLabel` and `anchor`; `PhoneTabBar` takes `search`; `SearchScope` is new. A bar at the bottom of a page is marked `data-phone-dock`.
+- 573ddb1: `@whity/ui/skin.css` draws a skin's icons, labels, marked titles, headline numbers, steps, tabs, badges and avatars. The kit names those parts with `data-slot`: `nav-icon`, `page-title`, `kpi`, `kpi-value`, `step`, `step-number`, `phone-tab`.
+- c7a16d2: `Spinner` says its size as `data-size`, and `@whity/ui/skin.css` shows a skin's own loader in its place.
+- a8a1640: `whity skin` makes, checks and previews a product's brand. `@whity/ui` has the component variants a skin chooses (`@whity/ui/skin.css`), and `LanguageProvider` takes the brand's own `words`.
+- fbe7381: `SystemState` takes `brand` and `art`, so a product shows its own logo and drawing.
+- b2aa657: `TabsList` never scrolls sideways: tabs that don't fit go into a "More" menu at its end, with their counts, and the open tab always stays in the strip. `TabsMoreLabelProvider` translates the word once for an app.
+
+### Patch Changes
+
+- d79872a: `AgentActivity` shows an item's `tool` only with Show technical details on.
+- d24e20c: A width on a number `Input` sizes the whole field, buttons included, and a picked date, time or colour leaves room for its clear button.
+- fbc0c13: The document editor and its theme picker say the product's own name.
+- cd7b2cf: With a skin, the open tab and the text of a notice are always dark enough to read.
+
 ## 1.0.2
 
 ### Patch Changes
