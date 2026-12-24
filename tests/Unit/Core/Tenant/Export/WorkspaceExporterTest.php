@@ -38,6 +38,7 @@ final class WorkspaceExporterTest extends TestCase
 
     private PDO $pdo;
     private string $root;
+    private string|false $errorLogBefore = false;
     private LocalStorageDriver $storage;
     private ?ExportPackage $package = null;
 
@@ -49,11 +50,16 @@ final class WorkspaceExporterTest extends TestCase
         $this->pdo = FullWorkspaces::emptyDatabase() ?? self::markTestSkipped('The filler rows are for SQLite');
         $this->root = sys_get_temp_dir() . '/export-test-' . bin2hex(random_bytes(6));
         mkdir($this->root, 0700);
+        // The exporter logs each file or plugin it leaves out. On the command
+        // line that goes to STDERR, and Infection stops the whole run at the
+        // first byte there (WHIT-1850).
+        $this->errorLogBefore = ini_set('error_log', $this->root . '/error.log');
         $this->storage = new LocalStorageDriver($this->root . '/storage');
     }
 
     protected function tearDown(): void
     {
+        ini_set('error_log', $this->errorLogBefore === false ? '' : $this->errorLogBefore);
         $this->package?->discard();
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
         foreach ($files as $file) {
@@ -179,6 +185,7 @@ final class WorkspaceExporterTest extends TestCase
         $this->fill(self::OURS, self::READABLE);
         $this->storage->put('tenants/' . self::OURS . '/files/a.pdf', 'NOT WHAT WAS STORED');
         $this->assertFileIsMissing();
+        self::assertStringContainsString('[workspace-export] a stored file is not what was stored', $this->logged());
         $this->storage->delete('tenants/' . self::OURS . '/files/a.pdf');
         $this->assertFileIsMissing();
         // A row that points into another workspace gets nothing from there.
@@ -209,6 +216,7 @@ final class WorkspaceExporterTest extends TestCase
 
         self::assertFalse($result->isComplete());
         self::assertSame(['Broken', 'Climber', 'Silent'], $result->missingPlugins);
+        self::assertStringContainsString('[workspace-export] Broken failed: no', $this->logged());
         self::assertSame("{\"id\":1,\"for\":9000001}\n{\"id\":2,\"for\":9000001}\n", $this->zip['plugins/orders/orders.jsonl']);
         self::assertArrayNotHasKey('plugins/broken/half.txt', $this->zip);
         self::assertStringContainsString('THIS COPY IS NOT COMPLETE', $this->zip['README.txt']);
@@ -226,6 +234,11 @@ final class WorkspaceExporterTest extends TestCase
         $this->export();
 
         self::assertCount(1101, array_unique(array_column($this->lines('data/tags.jsonl'), 'name')));
+    }
+
+    private function logged(): string
+    {
+        return (string) file_get_contents($this->root . '/error.log');
     }
 
     private function assertFileIsMissing(): void
