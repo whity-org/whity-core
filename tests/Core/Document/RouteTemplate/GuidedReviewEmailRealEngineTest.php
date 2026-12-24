@@ -6,10 +6,12 @@ namespace Tests\Core\Document\RouteTemplate;
 
 use PHPUnit\Framework\TestCase;
 use Tests\Support\CoordinatorFlow as Flow;
+use Tests\Support\TwoConnections;
 use Whity\Api\GuidedReviewsApiHandler;
 use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
+use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RoutingNotifications;
@@ -31,6 +33,8 @@ use Whity\Mcp\Auth\McpCallerScope;
  */
 final class GuidedReviewEmailRealEngineTest extends TestCase
 {
+    use TwoConnections;
+
     private const SUMMARY = "Checked the consent form.\nI suggest approving.";
 
     private Flow $flow;
@@ -166,6 +170,46 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         self::assertCount(1, $this->sent);
         // The head decides; there is nothing to pass on.
         self::assertSame(404, $this->answer($route, Flow::HEAD));
+    }
+
+    /**
+     * WHIT-1861: both read it, and both press the last button at the same
+     * instant. One goes through, with one email; the other waits for it and is
+     * told who sent it on. Whoever is second, it is the same.
+     */
+    public function testOfTwoAtTheSameInstantOneSendsItAndTheOtherIsToldWho(): void
+    {
+        $mine = $this->flow->pdo;
+        if ($mine->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Needs PostgreSQL: a row lock between two connections.');
+        }
+        $theirs = $this->secondConnection($mine);
+        $second = $this->flow->routerOn($theirs);
+        $people = [[Flow::COORDINATOR, Flow::COORDINATOR_TWO, 'Coordinator Rana'], [Flow::COORDINATOR_TWO, Flow::COORDINATOR, 'Coordinator Sami']];
+        foreach ($people as [$one, $other, $name]) {
+            [$submission, $route] = $this->sendForm();
+            $this->sent = [];
+            $id = (int) $route['id'];
+            $seen = Flow::body($this->flow->routesApi()->bySubject(Flow::request('GET', "/api/v1/routes?subject_type=form_submission&subject_id={$submission}", $other)))['data']['routes'][0]['state'];
+            $press = static fn (DocumentRouter $router, int $who, string $summary): array => $router->act(Flow::TENANT, $who, $route, RouteAction::FORWARDED, $summary, seen: $seen);
+
+            $mine->beginTransaction();
+            $press($this->flow->router, $one, self::SUMMARY);
+            $this->waits($theirs, static fn () => $press($second, $other, 'The other summary.'));
+            $mine->commit();
+            try {
+                $press($second, $other, 'The other summary.');
+                self::fail('It was passed on twice.');
+            } catch (RoutingRejectedException $refused) {
+                self::assertStringContainsString($name, $refused->getMessage());
+            }
+
+            self::assertCount(1, $this->sent);
+            self::assertSame('head@example.test', $this->sent[0]['to']);
+            self::assertStringNotContainsString('The other summary.', $this->sent[0]['body']);
+            self::assertSame(1, $this->flow->count("SELECT COUNT(*) FROM document_route_events WHERE route_id = {$id} AND action = 'forwarded'"));
+            self::assertSame(1, $this->flow->count("SELECT COUNT(*) FROM document_route_recipients WHERE route_id = {$id} AND profile_id = " . Flow::HEAD));
+        }
     }
 
     public function testNobodyIsEmailedWhoHasItOff(): void

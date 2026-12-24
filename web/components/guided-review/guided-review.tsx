@@ -23,7 +23,7 @@ import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { FileAnswer } from './file-answer';
 import { WhereLine } from './line';
 import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
-import { answersOf, arrival, lastSentBack, lastWritten, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from './model';
+import { answersOf, arrival, firstByOther, lastSentBack, lastWritten, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from './model';
 
 interface Props {
   view: GuidedView & { subject: { form: GuidedForm } };
@@ -80,7 +80,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
 
   let body: ReactNode;
   if (open === 'where') {
-    body = <WhereItIs {...shared} where={where.data} onChanged={onChanged} />;
+    body = <WhereItIs {...shared} viewerId={viewerId} unsent={summary.trim()} where={where.data} onChanged={onChanged} />;
   } else if (open === 'changed') {
     body = <Changed {...shared} next={mine === null ? null : <EasyButton main {...onward} />} />;
   } else if (open === 'summary' && written !== null) {
@@ -292,12 +292,32 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
 }
 
 /** For somebody it is not waiting on: who has it, and taking it back while that is possible. */
-function WhereItIs({ route, page, where, onChanged }: Shared & { where: ReturnType<typeof useRouteWhere>['data']; onChanged: () => void }) {
+function WhereItIs({ route, page, nameOf, viewerId, unsent, where, onChanged }: Shared & { viewerId: number | null; unsent: string; where: ReturnType<typeof useRouteWhere>['data']; onChanged: () => void }) {
   const t = useTranslation('documents');
   const whereText = useWhereText();
+  // Two hold the same stage, and the other one was first.
+  const first = firstByOther(route, viewerId);
+  const name = nameOf(first?.actor_profile_id);
+  const title =
+    first === null
+      ? t('easyReview.notYours', 'This is not waiting for you')
+      : first.verdict !== null
+        ? t('easyReview.first.decided', '{name} already decided this', { name })
+        : first.action === 'forwarded' || first.action === 'acknowledged'
+          ? t('easyReview.first.sentOn', '{name} already sent this on', { name })
+          : first.action === 'sent_back'
+            ? t('easyReview.first.sentBack', '{name} already sent this back to the applicant', { name })
+            : t('easyReview.first.other', '{name} was first, so this is not waiting for you', { name });
   return (
-    <EasyPage wide title={t('easyReview.notYours', 'This is not waiting for you')}>
+    <EasyPage wide title={title}>
+      {first !== null && <p>{t('easyReview.first.nothing', 'Nothing more is needed from you.')}</p>}
       {where?.now != null && (where.take_back !== null || where.can_ask_return === true ? <RouteWhereLine routeId={route.id} where={where} steps={route.steps} onChanged={onChanged} /> : <p>{whereText(where.now)}</p>)}
+      {unsent !== '' && (
+        <section className="grid gap-1.5 rounded-card border border-border bg-card p-5 sm:p-6">
+          <h2 className="font-semibold">{t('easyReview.first.unsent', 'What you wrote was not sent')}</h2>
+          <p dir="auto" className="break-words whitespace-pre-line">{unsent}</p>
+        </section>
+      )}
       <EasyButtons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />

@@ -333,6 +333,29 @@ describe('passing it on', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it('names who was first, and keeps what was written', async () => {
+    answers['/actions'] = () => json({ error: 'x' }, 422);
+    const { user, shown } = await toCheck();
+    await user.click(await screen.findByRole('button', { name: 'Send to Lina Head' }));
+    const after = (over: Partial<GuidedRoute['trail'][number]>) =>
+      route({ my_item: null, recipients: [item({ open: false, closed_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: 13, ...over })] });
+    const named = (over: Partial<GuidedRoute['trail'][number]>) => {
+      const one = after(over);
+      return <GuidedReview view={view(one, { people: { 13: 'Sam Coordinator', [ME]: 'Rana Coordinator' } })} route={one} viewerId={ME} version={1} onChanged={jest.fn()} />;
+    };
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    shown.rerender(named({}));
+    expect(heading()).toHaveTextContent('Sam Coordinator already sent this on');
+    expect(screen.getByRole('heading', { name: 'What you wrote was not sent' }).parentElement).toHaveTextContent('Checked it.');
+    shown.rerender(named({ action: 'sent_back' }));
+    expect(heading()).toHaveTextContent('Sam Coordinator already sent this back to the applicant');
+    shown.rerender(named({ action: 'acknowledged', verdict: 'rejected' }));
+    expect(heading()).toHaveTextContent('Sam Coordinator already decided this');
+    // Their own act is not somebody else's.
+    shown.rerender(named({ actor_profile_id: ME }));
+    expect(heading()).toHaveTextContent('This is not waiting for you');
+  });
+
   it('can’t be sent to nobody, and says when no email goes out', async () => {
     answers['/pass-on'] = () => json(plan({ people: [], total: 0 }));
     const { shown } = await toCheck();
