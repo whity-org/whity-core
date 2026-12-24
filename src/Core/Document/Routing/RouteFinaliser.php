@@ -348,7 +348,7 @@ final class RouteFinaliser implements RouteFinaliseService
         }
 
         $footnote = $approved['version'] > 0
-            ? $this->labels->madeFrom($approved['version'], $approved['content_hash'])
+            ? $this->labels->onPaper((string) ($source['lang'] ?? 'en'))->madeFrom($approved['version'], $approved['content_hash'])
             : '';
         // #1730: who signed and stamped on this route, and the evidence page.
         $evidence = (new \Whity\Core\Document\Signing\SignatureEvidence($this->db))
@@ -400,15 +400,15 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($document === null) {
             return [self::FAILED, self::REASON_NO_SUBJECT, null, null];
         }
-        $footnote = $approved['version'] > 0 ? $this->labels->madeFrom($approved['version'], $approved['content_hash']) : '';
+        $labels = $this->labels;
         $printouts = $issuing->formPrintouts($this->db);
         $evidence = new \Whity\Core\Document\Signing\SignatureEvidence($this->db);
 
-        [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $footnote, $evidence): ?array {
-            $closing = static function (string $lang) use ($tenantId, $routeId, $footnote, $evidence): array {
+        [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $approved, $labels, $evidence): ?array {
+            $closing = static function (string $lang) use ($tenantId, $routeId, $approved, $labels, $evidence): array {
                 return [
                     // WHIT-921: which version a final document was made from.
-                    ...($footnote !== '' ? [['type' => 'paragraph', 'text' => $footnote]] : []),
+                    ...($approved['version'] > 0 ? [['type' => 'paragraph', 'text' => $labels->onPaper($lang)->madeFrom($approved['version'], $approved['content_hash'])]] : []),
                     // #1730: a submission route that still carries a document can be signed.
                     ...$evidence->blocksForRoute($tenantId, $routeId, $lang),
                 ];
