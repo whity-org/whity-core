@@ -274,6 +274,7 @@ function validateLetterheadLayout(block, at, validateImage) {
 /* ---------------------------------------------------------------- drawing */
 
 const t = (text, direction) => isolateForeignRuns(String(text), direction);
+const part = (text, direction) => `<bdi>${t(text, direction)}</bdi>`;
 
 /** ☒ / ☐ as vectors (FP.3): 3.4 mm box, 0.25 mm rule. */
 function box(chosen) {
@@ -511,7 +512,8 @@ function renderFormBlock(block, direction, renderQrMarkup) {
         return unit('approvals', 'ff-approvals', `${title}<div class="ff-cards">${cards}</div>${nc}`, ' data-keep-together="1"');
       }
       const rows = block.rows.map((r) => `<div class="ff-appr"${ITEM}>${word(r.status, r.word, direction)}`
-        + `<span>${t(r.name, direction)}${r.role ? `, ${t(r.role, direction)}` : ''}</span><span class="ff-when">${t(r.at || '—', direction)}</span></div>`).join('');
+        // Each part stands alone: name, then stage, whatever language each is in.
+        + `<span>${part(r.name, direction)}${r.role ? `${direction === 'rtl' ? '،' : ','} ${part(r.role, direction)}` : ''}</span><span class="ff-when">${t(r.at || '—', direction)}</span></div>`).join('');
       return unit('approvals', 'ff-approvals', `${title}${rows}${nc}`, ' data-keep-together="1"');
     }
     case 'officeStrip': {

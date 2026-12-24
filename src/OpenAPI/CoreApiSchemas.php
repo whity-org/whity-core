@@ -12350,20 +12350,21 @@ final class CoreApiSchemas
                     'asked' => self::bool() + ['description' => 'Asked already, and has not answered.'],
                     'reading' => self::int() + ['description' => 'Other applications they still have to give an opinion on.'],
                     'emailed' => self::bool() + ['description' => 'False when the workspace or this person has emails off; they still find it in the app.'],
-                ], ['profile_id', 'name', 'asked', 'reading', 'emailed'])],
+                    'language' => self::str(true) + ['description' => 'The language of their email; null when they get none.'],
+                ], ['profile_id', 'name', 'asked', 'reading', 'emailed', 'language'])],
                 'invited' => ['type' => 'array', 'description' => 'Invited to the role this stage asks, and not joined yet.', 'items' => self::object([
                     'id' => self::int(),
                     'address' => self::str() + ['description' => 'Shortened for a caller who may not read invitations.'],
                     'sent_at' => self::str() + ['description' => 'When they were last emailed (UTC).'],
                     'can_remind' => self::bool() + ['description' => 'False for a day after an email.'],
                 ], ['id', 'address', 'sent_at', 'can_remind'])],
-                'email' => self::object([
+                'emails' => ['type' => 'array', 'items' => self::object([
                     'language' => self::str(),
                     'subject' => self::str(),
                     'body' => self::str(),
                     'button' => self::str(),
-                ], ['language', 'subject', 'body', 'button']) + ['nullable' => true, 'description' => 'The email that is sent; the caller\'s own words go under the body.'],
-            ], ['days', 'default_days', 'due_at', 'people', 'invited', 'email'])),
+                ], ['language', 'subject', 'body', 'button']), 'description' => 'The email word for word, once for each language somebody here reads. The caller\'s own words are not in it: they are on the page it opens.'],
+            ], ['days', 'default_days', 'due_at', 'people', 'invited', 'emails'])),
             // WHIT-1862: the caller's own notes beside the answers.
             'ReviewNotesResponse' => self::dataEnvelope(self::object([
                 'notes' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'By the question\'s key.'],
@@ -12440,7 +12441,12 @@ final class CoreApiSchemas
                 'people' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Display names by profile id, for the people on these routes.'],
                 // WHIT-1712.
                 'my_opinions' => ['type' => 'array', 'items' => SchemaBuilder::ref('MyRouteOpinion'), 'description' => 'What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people.'],
+                'opinion_ended' => ['type' => 'string', 'enum' => ['cancelled', 'moved_on'], 'nullable' => true, 'description' => 'How the caller\'s last request for an opinion ended without an answer, on the easy review pages.'],
             ], ['subject', 'routes', 'people', 'my_opinions'])),
+            'RouteOpinionEndedResponse' => self::object([
+                'error' => self::str(),
+                'opinion_ended' => ['type' => 'string', 'enum' => ['cancelled', 'moved_on']],
+            ], ['error', 'opinion_ended']),
             // WHIT-1712: opinions a coordinator asks for.
             'MyRouteOpinion' => self::object([
                 'id' => self::int(),
@@ -21502,6 +21508,7 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('The subject and its routes', 'RoutesBySubjectResponse'),
                         404 => self::errorResponse('Not found, or not visible to the caller'),
+                        410 => self::jsonResponse('Asked for an opinion here, and no longer: it was taken back, or the application went on', 'RouteOpinionEndedResponse'),
                         422 => self::errorResponse('The subject type and id are required'),
                     ] + self::authErrors(),
                 ],

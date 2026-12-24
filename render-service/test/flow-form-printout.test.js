@@ -295,6 +295,18 @@ describe('decision, approvals and office details (FP.5, FP.6)', () => {
     expect(body(doc([{ type: 'approvals', style: 'cards', rows }]))).toContain('ff-sigcard');
   });
 
+  test('an approval reads name, then stage, whatever language each is in', () => {
+    const line = (direction, name, role) => {
+      const html = body(doc([{ type: 'approvals', rows: [{ status: 'approved', word: 'OK', name, role }] }], { direction }));
+      return /.*<span>(<bdi>.*?)<\/span><span class="ff-when">/.exec(html)[1].replace(/<bdi>(<bdi>)?/g, '[').replace(/(<\/bdi>)?<\/bdi>/g, ']');
+    };
+    expect(line('rtl', 'Mona Saleh', 'Final decision')).toBe('[Mona Saleh]، [Final decision]');
+    expect(line('rtl', 'منى صالح', 'Final decision')).toBe('[منى صالح]، [Final decision]');
+    expect(line('rtl', 'Mona Saleh', 'القرار النهائي')).toBe('[Mona Saleh]، [القرار النهائي]');
+    expect(line('ltr', 'منى صالح', 'Final decision')).toBe('[منى صالح], [Final decision]');
+    expect(line('ltr', 'Mona Saleh', 'القرار النهائي')).toBe('[Mona Saleh], [القرار النهائي]');
+  });
+
   test('the office strip holds one to four fields', () => {
     expect(valid({ type: 'officeStrip', title: 'For office use', items: [{ label: 'Received', value: '2 Nov 2026' }] })).toBeNull();
     expect(valid({ type: 'officeStrip', items: Array(5).fill({ label: 'a', value: 'b' }) })).toMatch(/1-4/);
