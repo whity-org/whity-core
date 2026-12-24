@@ -17,7 +17,7 @@ const WORDS = {
   ar: { send: 'أرسل إلى أوس حداد', confirm: 'إرسال', ask: 'طلب رأي', sent: 'أُرسل إلى أوس حداد، القرار النهائي', back: 'استرجاع', done: 'أرسلته', change: 'تعديل ما أرسلته', save: 'حفظ التعديل', askBack: 'اطلب من أوس حداد إعادته' },
 } as const;
 
-type Scene = 'mine' | 'too-late' | 'theirs' | 'invited';
+type Scene = 'mine' | 'stale' | 'too-late' | 'theirs' | 'invited';
 
 async function showRoute(page: Page, language: 'en' | 'ar', scene: Scene = 'mine'): Promise<void> {
   const L = (en: string, ar: string) => (language === 'ar' ? ar : en);
@@ -27,6 +27,7 @@ async function showRoute(page: Page, language: 'en' | 'ar', scene: Scene = 'mine
   const first = L('First review', 'المراجعة الأولى');
   const title = L('Training request', 'طلب تدريب');
   let sent = scene === 'too-late';
+  let stale = false;
   let note = '';
   let changedAt: string | null = null;
   let askedAt: string | null = null;
@@ -66,7 +67,7 @@ async function showRoute(page: Page, language: 'en' | 'ar', scene: Scene = 'mine
                 ? { can: false, event_id: 2, sent_at: ago(200), reason: 'acted', by: name, at: ago(20) }
                 : { can: true, event_id: 2, sent_at: ago(0), reason: null, by: null, at: null },
             sent: sent && scene !== 'too-late' ? { step_id: 11, note, values: {}, changed_at: changedAt, can_change: true } : null,
-            changed: scene === 'theirs' ? { by: sender, at: ago(30) } : null,
+            changed: scene === 'theirs' || stale ? { by: sender, at: ago(30), note: { before: L('The dates are open.', 'المواعيد غير محددة.'), after: L('The dates are agreed.', 'اتفقنا على المواعيد.') }, values: [] } : null,
             return_asked: scene === 'theirs' ? { by: sender, at: ago(10), mine: false } : askedAt === null ? null : { by: sender, at: askedAt, mine: true },
             can_ask_return: scene === 'too-late' && askedAt === null,
           },
@@ -75,8 +76,13 @@ async function showRoute(page: Page, language: 'en' | 'ar', scene: Scene = 'mine
     }
     if (path.endsWith('/opinions')) return route.fulfill({ json: { data: opinions } });
     if (path.endsWith('/actions')) {
-      const body = route.request().postDataJSON() as { action: string; note?: string };
+      const body = route.request().postDataJSON() as { action: string; note?: string; seen?: number };
       const action = body.action;
+      // Changed while the page was open: refused once, and right after looking.
+      if (scene === 'stale' && body.seen === 1) {
+        stale = true;
+        return route.fulfill({ status: 409, json: { error: 'This was changed at 24 Dec 2026, 10:00 (UTC). Look at it first.', changed_at: ago(30) } });
+      }
       if (action === 'return_asked') askedAt = ago(0);
       else sent = action !== 'taken_back';
       if (action === 'changed') changedAt = ago(0);
@@ -99,7 +105,7 @@ async function showRoute(page: Page, language: 'en' | 'ar', scene: Scene = 'mine
             },
           },
           routes: [{
-            id: 5, document_id: null, title, created_by: 901, created_at: ago(300), default_quorum: 'all', edges: [], values: [], can_send_back: true, finalisation: null,
+            id: 5, document_id: null, title, created_by: 901, created_at: ago(300), default_quorum: 'all', edges: [], values: [], state: stale ? 2 : 1, can_send_back: true, finalisation: null,
             steps: [step(11, 1, first, { opinion_role_id: 8, opinion_days: 7, first_act_closes: true }), step(12, 2, final, { decision: true })],
             recipients: sent ? [item(1, { open: false, closed_by_event_id: 2 }), item(2, { step_id: 12, profile_id: 902, parent_recipient_id: 1, created_by_event_id: 2 })] : [item(1, {})],
             changes: { seen_version: null, current_version: 1, changes: [] }, trail,
@@ -174,6 +180,24 @@ test.describe('Passing a form on', () => {
     await expect(dialog).toBeHidden();
     await expect(main(page).locator('[data-slot="route-where"]')).toContainText('You changed it at');
     await expect(main(page)).toContainText('Changed what they sent');
+  });
+
+  test('a page left open shows what changed before anything is decided, and keeps the note', async ({ page }) => {
+    await showRoute(page, 'en', 'stale');
+    await open(page);
+    const note = main(page).getByRole('textbox').first();
+    await note.fill('Ready to go.');
+    await button(page, WORDS.en.send).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(main(page).locator('[data-slot="route-act-refusal"]')).toContainText('Look at it first.');
+    const news = main(page).locator('[data-slot="route-news"]');
+    await expect(news.locator('del')).toHaveText('The dates are open.');
+    await expect(news.locator('ins')).toHaveText('The dates are agreed.');
+    await expect(note).toHaveValue('Ready to go.');
+
+    await button(page, WORDS.en.send).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(main(page).locator('[data-slot="route-where"]')).toContainText(WORDS.en.sent);
   });
 
   test('once somebody has worked on it, the sender asks for it back, once', async ({ page }) => {
@@ -252,6 +276,16 @@ test.describe('Pictures of passing a form on', { tag: '@pictures' }, () => {
         await part.scrollIntoViewIfNeeded();
         await shot(`7-${scene}`);
       }
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await showRoute(page, language, 'stale');
+      await open(page);
+      await main(page).getByRole('textbox').first().fill(language === 'ar' ? 'جاهز للإرسال.' : 'Ready to go.');
+      await send.click();
+      await dialog.getByRole('button', { name: words.confirm, exact: true }).click();
+      const news = main(page).locator('[data-slot="route-news"]');
+      await expect(news).toBeVisible();
+      await news.scrollIntoViewIfNeeded();
+      await shot('8-stale');
     });
   });
 });

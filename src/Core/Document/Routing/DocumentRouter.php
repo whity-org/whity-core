@@ -594,6 +594,8 @@ final class DocumentRouter
      * @param array<string, string> $values WHIT-1016: what the step asks the
      *        person letting it through to fill in ({@see RouteStepInputs}). Only an
      *        approval, an acknowledgement or a forward carries values.
+     * @param int|null $seen WHIT-1856: the route's `state` when the person read it.
+     *        {@see RouteSeen}.
      *
      * @return array{event: array<string, mixed>, resolved: int, delivered: int, decided: ?string}
      *
@@ -612,6 +614,7 @@ final class DocumentRouter
         ?string $resumeFrom = null,
         bool $toAuthor = false,
         array $values = [],
+        ?int $seen = null,
     ): array {
         $routeId = (int) $route['id'];
         [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
@@ -662,7 +665,7 @@ final class DocumentRouter
                 : $this->askReturn($tenantId, $actorId, $route, $note);
         }
         if ($action === RouteAction::SENT_BACK) {
-            return $this->sendBack($tenantId, $actorId, $route, $note, $resumeFrom ?? RouteResume::SENDER);
+            return $this->sendBack($tenantId, $actorId, $route, $note, $resumeFrom ?? RouteResume::SENDER, $seen);
         }
         if ($action === RouteAction::RESUBMITTED) {
             return $this->resubmit($tenantId, $actorId, $route, $note);
@@ -759,6 +762,8 @@ final class DocumentRouter
                 'This was sent back to you for changes. Resubmit it when it is ready.'
             );
         }
+
+        (new RouteSeen($this->db))->assertCurrent($tenantId, $routeId, $actorId, (int) $recipient['created_by_event_id'], $seen);
 
         $step = $this->steps->findById((int) $recipient['step_id'], $tenantId);
         if ($step === null) {
@@ -1152,11 +1157,12 @@ final class DocumentRouter
         \Closure $writeSignature,
         int $expectedVersion,
         string $expectedContentHash,
+        ?int $seen = null,
     ): array {
         $this->signatureWriter = $writeSignature;
         $this->expectedSignVersion = ['version' => $expectedVersion, 'content_hash' => $expectedContentHash];
         try {
-            return $this->act($tenantId, $actorId, $route, RouteAction::SIGNED, null);
+            return $this->act($tenantId, $actorId, $route, RouteAction::SIGNED, null, seen: $seen);
         } finally {
             $this->signatureWriter = null;
             $this->expectedSignVersion = null;
@@ -1186,15 +1192,22 @@ final class DocumentRouter
         \Closure $writeStamp,
         int $expectedVersion,
         string $expectedContentHash,
+        ?int $seen = null,
     ): array {
         $this->signatureWriter = $writeStamp;
         $this->expectedSignVersion = ['version' => $expectedVersion, 'content_hash' => $expectedContentHash];
         try {
-            return $this->act($tenantId, $actorId, $route, RouteAction::STAMPED, null);
+            return $this->act($tenantId, $actorId, $route, RouteAction::STAMPED, null, seen: $seen);
         } finally {
             $this->signatureWriter = null;
             $this->expectedSignVersion = null;
         }
+    }
+
+    /** What somebody reading this route now has seen (WHIT-1856). {@see RouteSeen}. */
+    public function state(int $tenantId, int $routeId): int
+    {
+        return (new RouteSeen($this->db))->state($tenantId, $routeId);
     }
 
     /**
@@ -1222,7 +1235,7 @@ final class DocumentRouter
      *
      * @throws RoutingRejectedException
      */
-    public function sendBack(int $tenantId, int $actorId, array $route, ?string $note, string $resumeFrom): array
+    public function sendBack(int $tenantId, int $actorId, array $route, ?string $note, string $resumeFrom, ?int $seen = null): array
     {
         $routeId = (int) $route['id'];
         [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
@@ -1280,6 +1293,13 @@ final class DocumentRouter
             // WHIT-1712: an opinion being asked for or sent right now lands before this, or not at all.
             $this->opinions->lockRoute($tenantId, $routeId);
             $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
+            // Read above without the route held: somebody may have decided or taken it back since.
+            if (($this->recipients->findOpenForProfile($tenantId, $routeId, $actorId)['id'] ?? null) !== $recipient['id']) {
+                throw RoutingRejectedException::because(
+                    'This moved on while you had it open, so it was not sent back. Look at it again.'
+                );
+            }
+            (new RouteSeen($this->db))->assertCurrent($tenantId, $routeId, $actorId, (int) $recipient['created_by_event_id'], $seen);
 
             $eventId = $this->events->append($tenantId, $documentId, [
                 'route_id' => $routeId,

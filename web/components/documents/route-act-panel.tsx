@@ -135,6 +135,7 @@ import { RouteStepValues } from './route-step-values';
 import {
   RouteNews,
   RouteWhereLine,
+  useChangedSince,
   SendConfirm,
   sendHint,
   sendLabel,
@@ -248,6 +249,7 @@ export function RouteActPanel({
   const [justStamped, setJustStamped] = useState(false);
   /** WHIT-1856: who gets it, where it is, and taking it back. Asked again when the route's people change. */
   const where = useRouteWhere(route.id, recipients);
+  const changedSince = useChangedSince();
   const sentToast = useSentToast();
   const [confirming, setConfirming] = useState(false);
 
@@ -531,9 +533,12 @@ export function RouteActPanel({
         ...(stepInputs.length > 0 && carriesValues(action, verdict)
           ? { values: Object.fromEntries(stepInputs.map((input) => [input.key, values[input.key] ?? ''])) }
           : {}),
+        // WHIT-1856: the decision is about what this page showed.
+        ...(route.state === undefined || action === 'noted' ? {} : { seen: route.state }),
       };
 
       let ok: boolean;
+      let status: number;
       let body: unknown;
       if (actionsUrl === undefined) {
         const result = await api.POST('/api/v1/documents/{id}/routes/{routeId}/actions', {
@@ -541,6 +546,7 @@ export function RouteActPanel({
           body: payload as never,
         });
         ok = result.response.ok;
+        status = result.response.status;
         body = (ok ? result.data : result.error) ?? null;
       } else {
         // A plugin hands this panel its own action route as a prop.
@@ -550,9 +556,18 @@ export function RouteActPanel({
           body: JSON.stringify(payload),
         });
         ok = response.ok;
+        status = response.status;
         body = await response.json().catch(() => null);
       }
 
+      const changed = changedSince(status, body);
+      if (changed !== null) {
+        // What was typed stays. The page reads it again and marks what changed.
+        setRefusal(changed);
+        addToast(changed, 'error', 8000);
+        onActed();
+        return;
+      }
       if (!ok) {
         // The server's own sentence, verbatim. Never re-keyed: the engine's
         // refusals are written for the person who hit them and name the thing to
@@ -625,7 +640,7 @@ export function RouteActPanel({
   if (myStep?.kind === 'sign') {
     return (
       <>
-        <RouteNews where={where.data} />
+        <RouteNews where={where.data} steps={route.steps} />
         <SignPanel documentId={documentId} route={route} onActed={onActed} onSigned={() => setJustSigned(true)} />
       </>
     );
@@ -635,7 +650,7 @@ export function RouteActPanel({
   if (myStep?.kind === 'stamp') {
     return (
       <>
-        <RouteNews where={where.data} />
+        <RouteNews where={where.data} steps={route.steps} />
         <StampPanel documentId={documentId} route={route} onActed={onActed} onStamped={() => setJustStamped(true)} />
       </>
     );
@@ -707,7 +722,7 @@ export function RouteActPanel({
       {myOpenItem === null && where.data !== null && (
         <RouteWhereLine routeId={route.id} where={where.data} steps={route.steps} onChanged={onActed} />
       )}
-      {myOpenItem !== null && <RouteNews where={where.data} />}
+      {myOpenItem !== null && <RouteNews where={where.data} steps={route.steps} />}
 
       {/*
         THE ANSWER GOES FIRST.

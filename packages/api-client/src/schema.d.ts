@@ -32563,6 +32563,8 @@ export interface components {
             edges: components["schemas"]["DocumentRouteEdge"][];
             /** @enum {string} */
             default_quorum: "all" | "any" | "majority" | "first";
+            /** @description The newest entry of its history when it was read. An act sends it back as `seen`. */
+            state?: number;
             values?: components["schemas"]["RouteStepValue"][];
         };
         DocumentRouteActionRequest: {
@@ -32589,6 +32591,8 @@ export interface components {
             values?: {
                 [key: string]: string;
             };
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
         };
         DocumentRouteActionResponse: {
             data: components["schemas"]["DocumentTrailEvent"];
@@ -44147,6 +44151,10 @@ export interface components {
             /** @description The complete new permission set, replacing the current one: `[]` revokes everything, omitting the key leaves grants unchanged. */
             permissions?: (number | string)[];
         };
+        RouteChangedSinceResponse: {
+            error: string;
+            changed_at: string;
+        };
         RouteFinalisation: {
             step_id: number;
             /**
@@ -44227,6 +44235,8 @@ export interface components {
             text: string;
         };
         RouteOpinionAskRequest: {
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
             reviewers: number[];
             /** @description Days to answer in. The step's own number when absent. */
             days?: number;
@@ -44456,6 +44466,17 @@ export interface components {
                 changed: {
                     by: string | null;
                     at: string;
+                    /** @description Null when the note is as it was sent. */
+                    note: {
+                        before: string | null;
+                        after: string | null;
+                    } | null;
+                    /** @description The values that differ. A person is given by name. */
+                    values: {
+                        key: string;
+                        before: string;
+                        after: string;
+                    }[];
                 } | null;
                 /** @description Who asked the people who have it now to return it. */
                 return_asked: {
@@ -45371,6 +45392,8 @@ export interface components {
             }[];
         };
         SignRequest: {
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
             /** @description The `subject.content_hash` the signer was shown. Refused (409) when the content changed since. */
             content_hash: string;
             /** @description The signer ticked the consent line. Must be true. */
@@ -45842,6 +45865,8 @@ export interface components {
             };
         };
         StampRequest: {
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
             content_hash: string;
             consent: boolean;
             /** @description The stamp consent version from the stamping context. */
@@ -102247,6 +102272,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It changed after the caller read it (`seen`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
                 };
             };
             /** @description No open item on this route, a forward from the last step, a return from the first, an empty note, or an unknown action */
@@ -161556,6 +161590,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description It changed after the caller read it (`seen`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
             /** @description The act is not available to the caller on this route */
             422: {
                 headers: {
@@ -161939,6 +161982,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It changed after the caller read it (`seen`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
                 };
             };
             /** @description Somebody who cannot be asked, or the step is no longer theirs */

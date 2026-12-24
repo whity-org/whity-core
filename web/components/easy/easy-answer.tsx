@@ -17,6 +17,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
 import { proposalChanges, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
+import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { readDecided, routingHref, type DocumentRoute, type RouteVerdictName } from '@/components/documents/routing-wire';
 import {
   EasyBack,
@@ -270,6 +271,7 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
   const [busy, setBusy] = useState<RouteVerdictName | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const changedSince = useChangedSince();
 
   const route = useFetch<DocumentRoute | null>(async () => {
     const { data, response } = await api.GET('/api/v1/documents/{id}/routes', { params: { path: { id: decision.document_id } } });
@@ -290,7 +292,7 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
     if (elsewhere) router.replace(ordinary);
   }, [elsewhere, ordinary, router]);
   // Never a question whose amount comes in after it.
-  if (!plain || (paper.loading && paper.data === null)) return <EasyLoading />;
+  if (!plain || route.data === null || (paper.loading && paper.data === null)) return <EasyLoading />;
 
   const decide = async (verdict: RouteVerdictName) => {
     setBusy(verdict);
@@ -299,8 +301,15 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
     try {
       const { data, error, response } = await api.POST('/api/v1/documents/{id}/routes/{routeId}/actions', {
         params: { path: { id: decision.document_id, routeId: decision.route_id } },
-        body: { action: 'acknowledged', verdict, ...(verdict === 'rejected' && note.trim() !== '' ? { note: note.trim() } : {}) } as never,
+        body: { action: 'acknowledged', verdict, ...(route.data?.state === undefined ? {} : { seen: route.data.state }), ...(verdict === 'rejected' && note.trim() !== '' ? { note: note.trim() } : {}) } as never,
       });
+      const changed = changedSince(response.status, error);
+      if (changed !== null) {
+        // The question shows what changed; a note already written stays.
+        setProblem(changed);
+        await route.refetchSilent();
+        return;
+      }
       if (!response.ok) {
         setProblem((error as { error?: string } | undefined)?.error ?? failed);
         return;
@@ -322,6 +331,7 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
   if (step.no) {
     return (
       <EasyPage key="no" title={t('easy.answer.rejectAsk', 'Say no to “{title}”?', { title: row.title })}>
+        <RouteNewsFor route={route.data} />
         {final}
         <EasyText
           label={t('easy.answer.why', 'Why not?')}
@@ -361,6 +371,7 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
         />
         <EasyLink href={`/admin/document-library/${decision.document_id}`} label={t('easy.answer.wholeDocument', 'See the whole document')} />
       </EasyCard>
+      <RouteNewsFor route={route.data} />
       {final}
       {problem && <EasyProblem>{problem}</EasyProblem>}
       <EasyButtons>

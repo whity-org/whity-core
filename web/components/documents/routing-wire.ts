@@ -300,6 +300,8 @@ export interface DocumentRoute {
   default_quorum: RouteQuorumName;
   /** WHIT-1016: what people entered at the steps that ask for values. */
   values?: RouteStepValue[];
+  /** WHIT-1856: what the reader is looking at. An act sends it back as `seen`. Absent from an older server. */
+  state?: number;
 }
 
 export interface RoutesResponse {

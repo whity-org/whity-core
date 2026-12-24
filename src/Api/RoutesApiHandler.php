@@ -153,6 +153,8 @@ final class RoutesApiHandler
         $routes = [];
         foreach ($this->routes->listForSubject($type, $subjectId, $tenantId) as $route) {
             $routeId = (int) $route['id'];
+            // First: what is read after it can only be newer.
+            $state = $this->router->state($tenantId, $routeId);
             $trail = $this->events->listForRoute($routeId, $tenantId);
             $items = $this->recipients->listForRoute($routeId, $tenantId);
             foreach ($trail as $event) {
@@ -183,6 +185,8 @@ final class RoutesApiHandler
                 $this->events->rejectionCountsByStep($routeId, $tenantId),
                 $this->recipients->cohortCountsByStep($routeId, $tenantId),
             ) + [
+                // WHIT-1856: an act on it sends this back as `seen`.
+                'state' => $state,
                 // WHIT-1857: this person's first page for it is the easy one.
                 'guided' => $this->guided?->appliesTo($tenantId, $route, $steps, $edges) ?? false,
                 'trail' => array_map(RoutingPresenter::event(...), $trail),
@@ -276,9 +280,10 @@ final class RoutesApiHandler
                 $parsed['resume_from'],
                 $parsed['to_author'],
                 $parsed['values'],
+                $parsed['seen'],
             );
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return RoutingPresenter::refused($e);
         }
 
         return Response::json([

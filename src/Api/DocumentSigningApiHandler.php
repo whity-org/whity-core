@@ -118,6 +118,7 @@ final class DocumentSigningApiHandler
                 $route,
                 [
                     'content_hash' => $body['content_hash'] ?? null,
+                    'seen' => $body['seen'] ?? null,
                     'consent' => $body['consent'] ?? null,
                     'consent_version' => $body['consent_version'] ?? null,
                     'appearance' => $body['appearance'] ?? null,
@@ -131,7 +132,7 @@ final class DocumentSigningApiHandler
         } catch (SigningRefusedException $e) {
             return self::refusal($e);
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return RoutingPresenter::refused($e);
         }
 
         return Response::json([
@@ -184,6 +185,7 @@ final class DocumentSigningApiHandler
                 $route,
                 [
                     'content_hash' => $body['content_hash'] ?? null,
+                    'seen' => $body['seen'] ?? null,
                     'consent' => $body['consent'] ?? null,
                     'consent_version' => $body['consent_version'] ?? null,
                     'second_factor' => $body['second_factor'] ?? null,
@@ -194,7 +196,7 @@ final class DocumentSigningApiHandler
         } catch (SigningRefusedException $e) {
             return self::refusal($e);
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return RoutingPresenter::refused($e);
         }
 
         return Response::json([

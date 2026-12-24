@@ -235,9 +235,66 @@ final class RouteWhereabouts
             ? null
             : $this->newestAfter($tenantId, $routeId, RouteAction::CHANGED, (int) $last['id']);
 
-        return $change === null ? null : [
+        return $last === null || $change === null ? null : [
             'by' => $this->name($tenantId, (int) $change['actor_profile_id'], $change['display_name']),
             'at' => (string) $change['occurred_at'],
+        ] + $this->whatChanged($tenantId, $routeId, (int) $last['id'], $change['note']);
+    }
+
+    /**
+     * What differs between how it was sent and how it stands: the note, and the
+     * values by key. A person is given by name.
+     *
+     * @return array{note: array{before: ?string, after: ?string}|null, values: list<array{key: string, before: string, after: string}>}
+     */
+    private function whatChanged(int $tenantId, int $routeId, int $forwardId, mixed $note): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT e.note, s.inputs FROM document_route_events e
+               LEFT JOIN document_route_steps s ON s.id = e.step_id AND s.tenant_id = e.tenant_id
+              WHERE e.tenant_id = :tenant_id AND e.id = :id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $forwardId]);
+        $sent = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        $people = [];
+        foreach (RouteStepInputs::decode(is_array($sent) ? ($sent['inputs'] ?? []) : []) as $input) {
+            $people[$input['key']] = $input['type'] === RouteStepInputs::TYPE_PERSON;
+        }
+        $shown = fn (string $key, string $value): string => ($people[$key] ?? false) && ctype_digit($value)
+            ? ((new RouteRecipientRepository($this->db))->memberName($tenantId, (int) $value) ?: $value)
+            : $value;
+
+        $rows = $this->db->prepare(
+            "SELECT v.value_key, v.value, v.event_id FROM route_step_values v
+               JOIN document_route_events e ON e.id = v.event_id AND e.tenant_id = v.tenant_id
+              WHERE v.tenant_id = :tenant_id AND v.route_id = :route_id
+                AND (v.event_id = :forward_id OR (v.event_id > :forward_id AND e.action = 'changed'))
+              ORDER BY v.id ASC"
+        );
+        $rows->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':forward_id' => $forwardId]);
+        $before = [];
+        $after = [];
+        foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ((int) $row['event_id'] === $forwardId) {
+                $before[(string) $row['value_key']] = (string) $row['value'];
+            } else {
+                $after[(string) $row['value_key']] = (string) $row['value'];
+            }
+        }
+        $values = [];
+        foreach ($after as $key => $value) {
+            $was = $before[$key] ?? '';
+            if ($was !== $value) {
+                $values[] = ['key' => (string) $key, 'before' => $shown((string) $key, $was), 'after' => $shown((string) $key, $value)];
+            }
+        }
+        $text = static fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? $value : null;
+        $was = $text(is_array($sent) ? $sent['note'] : null);
+
+        return [
+            'note' => $was === $text($note) ? null : ['before' => $was, 'after' => $text($note)],
+            'values' => $values,
         ];
     }
 

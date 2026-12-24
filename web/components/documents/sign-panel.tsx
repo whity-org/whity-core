@@ -24,6 +24,7 @@ import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { useChangedSince } from './route-where';
 import type { DocumentRoute } from './routing-wire';
 import {
   SignatureDrawing,
@@ -83,6 +84,9 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
   const [codeHint, setCodeHint] = useState<string | null>(null);
   const [busy, setBusy] = useState<'sign' | 'code' | 'decline' | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const changedSince = useChangedSince();
+  // WHIT-1856: what the person is looking at.
+  const seen = route.state === undefined ? {} : { seen: route.state };
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
   const [returnOutcome, setReturnOutcome] = useState<string | null>(null);
@@ -168,6 +172,7 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
         params: { path: { id: documentId, routeId: route.id } },
         body: {
           content_hash: context.subject.content_hash,
+          ...seen,
           consent,
           consent_version: context.consent_version,
           ...(useSaved ? { use_saved_signature: true } : { appearance: drawing }),
@@ -179,9 +184,11 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
         } as never,
       });
       if (!response.ok) {
-        const message = errorOf(error, t('signing.error', 'The signature could not be recorded.'));
+        const changed = changedSince(response.status, error);
+        const message = changed ?? errorOf(error, t('signing.error', 'The signature could not be recorded.'));
         setRefusal(message);
         addToast(message, 'error');
+        if (changed !== null) onActed();
         if (response.status === 409) void load();
         return;
       }
@@ -201,10 +208,12 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
     try {
       const { error, response } = await api.POST('/api/v1/documents/{id}/routes/{routeId}/actions', {
         params: { path: { id: documentId, routeId: route.id } },
-        body: { action: 'declined', note: reason.trim() } as never,
+        body: { action: 'declined', note: reason.trim(), ...seen } as never,
       });
       if (!response.ok) {
-        setRefusal(errorOf(error, t('signing.decline.error', 'Your decline could not be recorded.')));
+        const changed = changedSince(response.status, error);
+        setRefusal(changed ?? errorOf(error, t('signing.decline.error', 'Your decline could not be recorded.')));
+        if (changed !== null) onActed();
         return;
       }
       addToast(t('signing.decline.done', 'You declined to sign. Your reason is in the trail.'), 'info');

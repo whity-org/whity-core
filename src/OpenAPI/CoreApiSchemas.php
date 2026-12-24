@@ -7795,6 +7795,7 @@ final class CoreApiSchemas
                 // without this a client could not tell an approver whether their
                 // single approval carries the gate or is one of four hundred.
                 'default_quorum' => ['type' => 'string', 'enum' => ['all', 'any', 'majority', 'first']],
+                'state' => self::int() + ['description' => 'The newest entry of its history when it was read. An act sends it back as `seen`.'],
                 // WHIT-1016: what people entered at the steps that ask for
                 // values, each key's latest. On the route lists; absent on the
                 // response that issues a route, where nothing is entered yet.
@@ -8023,6 +8024,7 @@ final class CoreApiSchemas
                 'to_author' => self::bool() + ['description' => 'With `noted`: the note is meant for the author. Notes are internal by default.'],
                 // WHIT-1016.
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The values the step asks for, by key. Only with an approval, `acknowledged` or `forwarded`; required ones must be filled in.'],
+                'seen' => self::int(true) + ['description' => 'The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared.'],
             ], ['action']),
             'DocumentRouteActionResponse' => self::object([
                 'data' => SchemaBuilder::ref('DocumentTrailEvent'),
@@ -8140,6 +8142,7 @@ final class CoreApiSchemas
             ], ['route_id', 'can_stamp', 'is_holder', 'consent_version', 'second_factor']),
             'StampingContextResponse' => self::dataEnvelope(SchemaBuilder::ref('StampingContext')),
             'StampRequest' => self::object([
+                'seen' => self::int(true) + ['description' => 'The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared.'],
                 'content_hash' => self::str(),
                 'consent' => self::bool(),
                 'consent_version' => self::str() + ['description' => 'The stamp consent version from the stamping context.'],
@@ -8188,6 +8191,7 @@ final class CoreApiSchemas
             'SigningContextResponse' => self::dataEnvelope(SchemaBuilder::ref('SigningContext')),
             'SigningCodeResponse' => self::dataEnvelope(self::object(['email_hint' => self::str(true)], [])),
             'SignRequest' => self::object([
+                'seen' => self::int(true) + ['description' => 'The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared.'],
                 'content_hash' => self::str() + ['description' => 'The `subject.content_hash` the signer was shown. Refused (409) when the content changed since.'],
                 'consent' => self::bool() + ['description' => 'The signer ticked the consent line. Must be true.'],
                 'consent_version' => self::str() + ['description' => 'The version of the consent wording shown, from the signing context.'],
@@ -12363,7 +12367,12 @@ final class CoreApiSchemas
                     'changed_at' => self::str(true),
                     'can_change' => self::bool() + ['description' => 'Whether `changed` is open to them now. False after they took it back, when this fills in what they send again.'],
                 ], ['step_id', 'note', 'values', 'changed_at', 'can_change']) + ['nullable' => true, 'description' => 'The caller’s own part of what they passed on, as it stands.'],
-                'changed' => self::object(['by' => self::str(true), 'at' => self::str()], ['by', 'at'])
+                'changed' => self::object([
+                    'by' => self::str(true),
+                    'at' => self::str(),
+                    'note' => self::object(['before' => self::str(true), 'after' => self::str(true)], ['before', 'after']) + ['nullable' => true, 'description' => 'Null when the note is as it was sent.'],
+                    'values' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'before' => self::str(), 'after' => self::str()], ['key', 'before', 'after']), 'description' => 'The values that differ. A person is given by name.'],
+                ], ['by', 'at', 'note', 'values'])
                     + ['nullable' => true, 'description' => 'When the sender last changed what the people who have it now were sent.'],
                 'return_asked' => self::object(['by' => self::str(true), 'at' => self::str(), 'mine' => self::bool()], ['by', 'at', 'mine'])
                     + ['nullable' => true, 'description' => 'Who asked the people who have it now to return it.'],
@@ -12383,7 +12392,9 @@ final class CoreApiSchemas
                     'invited_people' => ['type' => 'array', 'items' => self::str(), 'description' => 'Their addresses, for a caller who may read invitations.'],
                 ], ['reason', 'role', 'invited', 'invited_people']) + ['nullable' => true, 'description' => 'Why nobody can be asked, when the caller would ask.'],
             ], ['can_ask', 'default_days', 'reviewers', 'opinions', 'undecided', 'note', 'nobody'])),
+            'RouteChangedSinceResponse' => self::object(['error' => self::str(), 'changed_at' => self::str()], ['error', 'changed_at']),
             'RouteOpinionAskRequest' => self::object([
+                'seen' => self::int(true) + ['description' => 'The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared.'],
                 'reviewers' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 20],
                 'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'description' => "Days to answer in. The step's own number when absent."],
                 'message' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true],
@@ -20554,6 +20565,7 @@ final class CoreApiSchemas
                             'DocumentRouteActionResponse'
                         ),
                         404 => self::errorResponse('Document or route not found, or not visible to the caller'),
+                        409 => self::jsonResponse('It changed after the caller read it (`seen`)', 'RouteChangedSinceResponse'),
                         422 => self::errorResponse(
                             'No open item on this route, a forward from the last step, a return from the '
                             . 'first, an empty note, or an unknown action'
@@ -21330,6 +21342,7 @@ final class CoreApiSchemas
                     'responses' => [
                         201 => self::jsonResponse('The appended trail event', 'DocumentRouteActionResponse'),
                         404 => self::errorResponse('Route not found, or not visible to the caller'),
+                        409 => self::jsonResponse('It changed after the caller read it (`seen`)', 'RouteChangedSinceResponse'),
                         422 => self::errorResponse('The act is not available to the caller on this route'),
                     ] + self::authErrors(),
                 ],
@@ -21365,6 +21378,7 @@ final class CoreApiSchemas
                     'responses' => [
                         201 => self::jsonResponse('What was asked and answered', 'RouteOpinionsResponse'),
                         404 => self::errorResponse('Not found, or not for the caller'),
+                        409 => self::jsonResponse('It changed after the caller read it (`seen`)', 'RouteChangedSinceResponse'),
                         422 => self::errorResponse('Somebody who cannot be asked, or the step is no longer theirs'),
                     ] + self::authErrors(),
                 ],
