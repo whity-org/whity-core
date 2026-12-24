@@ -41,6 +41,7 @@ export {
   type RelativeAgeLabels,
 } from './useDateDisplay'
 export {
+  dateLocaleFor,
   isDateFieldName,
   monthNames,
   parseWireDate,
