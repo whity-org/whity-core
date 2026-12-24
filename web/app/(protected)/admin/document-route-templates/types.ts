@@ -110,8 +110,17 @@ export interface RouteTemplateGraphWire extends RouteTemplateSummary {
    * through this design. Nobody can send those back for changes.
    */
   anonymous_public_forms?: Array<{ id: number; name: string }>;
+  /** WHIT-1859: whether its people get the easy review pages first; absent means off. */
+  guided_review?: boolean;
+  /** Why this design can't use them; empty when it can. */
+  guided_problems?: GuidedProblem[];
   /** WHIT-921: whether a stage may make the final document here (a render service is configured). */
   can_finalise?: boolean;
+}
+
+export interface GuidedProblem {
+  code: string;
+  position: number | null;
 }
 
 /** WHIT-1712: what the server gives a stage that says nothing. */

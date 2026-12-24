@@ -1,0 +1,268 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Core\Document\RouteTemplate;
+
+use PHPUnit\Framework\TestCase;
+use Tests\Support\CoordinatorFlow as Flow;
+use Whity\Api\GuidedReviewsApiHandler;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
+use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
+use Whity\Core\Document\RouteTemplate\GuidedReviewList;
+use Whity\Core\Document\Routing\RouteAction;
+use Whity\Core\Document\Routing\RouteEdgeRepository;
+use Whity\Core\Document\Routing\RoutingNotifications;
+use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\Identity\ProfileEmailRepository;
+use Whity\Core\Mail\BrandedEmailSender;
+use Whity\Core\Mail\EmailGate;
+use Whity\Core\Mail\EmailLayout;
+use Whity\Core\Mail\Mailer;
+use Whity\Core\Notification\NotificationPreferenceRepository;
+use Whity\Core\Privacy\PrivatePeople;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\McpCallerScope;
+
+/**
+ * WHIT-1859: what is read before an application is passed on is what is sent.
+ * On SQLite, and on PostgreSQL when PHPUNIT_PG_DSN is set.
+ */
+final class GuidedReviewEmailRealEngineTest extends TestCase
+{
+    private const SUMMARY = "Checked the consent form.\nI suggest approving.";
+
+    private Flow $flow;
+    private int $template;
+    private GuidedReviewEmail $email;
+    /** @var list<array{to: string, subject: string, body: string}> */
+    private array $sent = [];
+
+    protected function setUp(): void
+    {
+        $this->flow = new Flow();
+        TenantContext::setTenantId(Flow::TENANT);
+        $this->template = $this->flow->template([], 'Guided');
+        $this->flow->formId = $this->flow->form($this->template, 'guided_form');
+        $this->flow->fields->create(Flow::TENANT, $this->flow->formId, 'project_title', 'text', ['en' => 'Title'], null, false, [], [], null, null, null);
+        $this->turn(true);
+        foreach ([Flow::HEAD => 'head', Flow::APPLICANT => 'applicant', Flow::REVIEWER => 'reviewer', Flow::COORDINATOR_TWO => 'second'] as $profile => $name) {
+            $this->flow->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
+                VALUES ({$profile}, '{$name}@example.test', TRUE, TRUE, CURRENT_TIMESTAMP)");
+        }
+        $mailer = new class (function (array $mail): void {
+            $this->sent[] = $mail;
+        }) implements Mailer {
+            /** @param \Closure(array{to: string, subject: string, body: string}): void $sink */
+            public function __construct(private readonly \Closure $sink)
+            {
+            }
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                ($this->sink)(['to' => $toEmail, 'subject' => $subject, 'body' => $textBody]);
+            }
+        };
+        $sender = new BrandedEmailSender($mailer, new EmailLayout(), $this->flow->settings);
+        $sender->useGate(new EmailGate($this->flow->settings, $this->flow->pdo));
+        $this->email = new GuidedReviewEmail(
+            $this->flow->pdo,
+            new GuidedReview($this->flow->templates),
+            $this->flow->routes,
+            $this->flow->steps,
+            new RouteEdgeRepository($this->flow->pdo),
+            $this->flow->fields,
+            new ProfileEmailRepository($this->flow->pdo),
+            $sender,
+            'https://app.example.test',
+        );
+        $this->email->subscribe($this->flow->hooks);
+        $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app,email');
+        (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings, $this->flow->pdo, reviewsEmailed: $this->email))->subscribe($this->flow->hooks);
+    }
+
+    protected function tearDown(): void
+    {
+        TenantContext::reset();
+    }
+
+    public function testWhatIsReadBeforeSendingIsWhatIsSent(): void
+    {
+        [$submission, $route] = $this->sendForm();
+        $read = $this->read($route, Flow::COORDINATOR);
+
+        self::assertSame([['profile_id' => Flow::HEAD, 'name' => 'Head Lina', 'emailed' => true]], $read['people']);
+        self::assertSame(1, $read['total']);
+        self::assertTrue($read['decides']);
+        self::assertNull($read['problem']);
+        self::assertSame('An application waits for your decision: Orbit study', $read['email']['subject']);
+        self::assertSame([], $this->sent, 'Reading it sends nothing.');
+
+        $this->passOn($route);
+
+        self::assertCount(1, $this->sent);
+        $mail = $this->sent[0];
+        self::assertSame('head@example.test', $mail['to']);
+        self::assertSame($read['email']['subject'], $mail['subject']);
+        self::assertStringContainsString($read['email']['heading'], $mail['body']);
+        self::assertStringContainsString($read['email']['before'] . $read['email']['title'] . $read['email']['after'], $mail['body']);
+        self::assertSame('Coordinator Rana sent you this application: ', $read['email']['before']);
+        self::assertSame(', from Applicant Huda.', $read['email']['after']);
+        self::assertStringContainsString("> Checked the consent form.\n> I suggest approving.", $mail['body']);
+        self::assertStringContainsString("https://app.example.test/admin/routes/form_submission/{$submission}", $mail['body']);
+        // One email, not two; in the app as before. The applicant hears nothing.
+        self::assertSame(['in_app'], $this->channelsTo(Flow::HEAD));
+        self::assertNotContains('applicant@example.test', array_column($this->sent, 'to'));
+    }
+
+    public function testItIsWrittenInTheWorkspacesLanguage(): void
+    {
+        $this->flow->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        [, $route] = $this->sendForm();
+        $read = $this->read($route, Flow::COORDINATOR);
+        $this->passOn($route);
+
+        self::assertSame('ar', $read['email']['language']);
+        self::assertSame('طلب ينتظر قرارك، Orbit study', $read['email']['subject']);
+        self::assertSame($read['email']['subject'], $this->sent[0]['subject']);
+    }
+
+    public function testWhileThePagesAreOffNothingChanges(): void
+    {
+        $this->turn(false);
+        [, $route] = $this->sendForm();
+
+        self::assertSame(404, $this->answer($route, Flow::COORDINATOR));
+        $this->passOn($route);
+        self::assertSame([], $this->sent);
+        self::assertSame(['in_app', 'email'], $this->channelsTo(Flow::HEAD));
+    }
+
+    public function testOnlyWhoeverHoldsItCanReadIt(): void
+    {
+        [, $route] = $this->sendForm();
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
+        foreach ([Flow::APPLICANT, Flow::REVIEWER, Flow::HEAD, Flow::MEMBER, Flow::STRANGER] as $other) {
+            self::assertSame(404, $this->answer($route, $other));
+        }
+        self::assertSame(200, $this->answer($route, Flow::COORDINATOR_TWO));
+
+        TenantContext::reset();
+        TenantContext::setTenantId(Flow::OTHER);
+        self::assertSame(404, $this->answer($route, Flow::COORDINATOR));
+        self::assertSame(404, $this->answer($route, Flow::STRANGER));
+        TenantContext::reset();
+        TenantContext::setTenantId(Flow::TENANT);
+
+        // The other coordinator was first: there is nothing left to pass on, and one email.
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR_TWO, $route, RouteAction::FORWARDED, self::SUMMARY);
+        self::assertSame(404, $this->answer($route, Flow::COORDINATOR));
+        try {
+            $this->passOn($route);
+            self::fail('It was passed on twice.');
+        } catch (RoutingRejectedException) {
+        }
+        self::assertCount(1, $this->sent);
+        // The head decides; there is nothing to pass on.
+        self::assertSame(404, $this->answer($route, Flow::HEAD));
+    }
+
+    public function testNobodyIsEmailedWhoHasItOff(): void
+    {
+        (new NotificationPreferenceRepository($this->flow->pdo))->set(Flow::TENANT, Flow::HEAD, GuidedReviewEmail::TYPE, 'email', false);
+        [, $route] = $this->sendForm();
+
+        self::assertFalse($this->read($route, Flow::COORDINATOR)['people'][0]['emailed']);
+        $this->passOn($route);
+        self::assertSame([], $this->sent);
+        self::assertSame(['in_app'], $this->channelsTo(Flow::HEAD));
+    }
+
+    public function testAConnectedAiAppReadsNoPrivatePersonsName(): void
+    {
+        $this->flow->pdo->exec("UPDATE roles SET private_set_by = 'test' WHERE id = " . Flow::ROLE_MEMBER);
+        [, $route] = $this->sendForm();
+
+        $asked = McpCallerScope::runAs((object) ['profile_id' => Flow::COORDINATOR], fn (): array => $this->read($route, Flow::COORDINATOR));
+        self::assertSame(', from ' . PrivatePeople::NAME . '.', $asked['email']['after']);
+        self::assertSame(', from Applicant Huda.', $this->read($route, Flow::COORDINATOR)['email']['after']);
+    }
+
+    public function testAStageWithNobodyInItIsSaidBeforeSending(): void
+    {
+        $this->flow->pdo->exec('DELETE FROM memberships WHERE tenant_id = 1 AND profile_id = ' . Flow::HEAD);
+        [, $route] = $this->sendForm();
+        $read = $this->read($route, Flow::COORDINATOR);
+
+        self::assertSame(0, $read['total']);
+        self::assertSame([], $read['people']);
+    }
+
+    public function testAReturnAndASendBackAreNotThisEmail(): void
+    {
+        [, $route] = $this->sendForm();
+        $this->passOn($route);
+        $this->sent = [];
+        $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::RETURNED, 'Ask about the budget.');
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::SENT_BACK, 'Change the budget.');
+
+        self::assertSame([], $this->sent);
+    }
+
+    /** @return array{0: int, 1: array<string, mixed>} */
+    private function sendForm(): array
+    {
+        [$submission] = $this->flow->send();
+        $this->flow->pdo->exec("UPDATE form_submissions SET data = '{\"project_title\":\"Orbit study\"}' WHERE tenant_id = 1 AND id = {$submission}");
+
+        return [$submission, $this->flow->routeOf($submission)];
+    }
+
+    /** @param array<string, mixed> $route */
+    private function passOn(array $route): void
+    {
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, self::SUMMARY);
+    }
+
+    /**
+     * @param array<string, mixed> $route
+     * @return array<string, mixed>
+     */
+    private function read(array $route, int $by): array
+    {
+        return Flow::body($this->api()->passOn(Flow::request('GET', '/x', $by), ['routeId' => (string) $route['id']]))['data'];
+    }
+
+    /** @param array<string, mixed> $route */
+    private function answer(array $route, int $by): int
+    {
+        return $this->api()->passOn(Flow::request('GET', '/x', $by), ['routeId' => (string) $route['id']])->getStatusCode();
+    }
+
+    private function api(): GuidedReviewsApiHandler
+    {
+        $f = $this->flow;
+
+        return new GuidedReviewsApiHandler(
+            new GuidedReviewList($f->pdo, $f->steps, new RouteEdgeRepository($f->pdo), $f->recipients, $f->fields),
+            $this->email,
+            $f->router,
+        );
+    }
+
+    private function turn(bool $on): void
+    {
+        $this->flow->templates->update($this->template, Flow::TENANT, 'Guided', null, $on);
+    }
+
+    /** @return list<string> */
+    private function channelsTo(int $profileId): array
+    {
+        $statement = $this->flow->pdo->query("SELECT d.channel FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
+            WHERE n.recipient_profile_id = {$profileId} ORDER BY d.id");
+        assert($statement !== false);
+
+        return array_values(array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)));
+    }
+}

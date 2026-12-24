@@ -144,6 +144,8 @@ final class RoutingNotifications
          * names the form only.
          */
         private readonly ?SubmissionNames $submissions = null,
+        /** WHIT-1859: when set, it emails what is passed on along the easy review pages, with the summary. */
+        private readonly ?\Whity\Core\Document\RouteTemplate\GuidedReviewEmail $reviewsEmailed = null,
     ) {
     }
 
@@ -236,6 +238,7 @@ final class RoutingNotifications
             && ($payload['action'] ?? null) === RouteAction::SENT_BACK
             && ($payload['subject_type'] ?? null) === FormSubmissionRouteSubject::TYPE
             && FormSentBackEmail::isOnFor($this->signRequestsEmailed, $tenantId, (int) ($payload['subject_id'] ?? 0));
+        $emailedByTheForm = $emailedByTheForm || ($this->reviewsEmailed?->sends($payload) ?? false);
 
         foreach ($recipients as $recipient) {
             if (!is_array($recipient) || !isset($recipient['profile_id'])) {

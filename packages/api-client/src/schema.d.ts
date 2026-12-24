@@ -21337,6 +21337,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/pass-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who gets an application when the caller passes it on, and the email they get
+         * @description For whoever holds a stage of a route on the easy review pages that is passed on; everybody else gets a 404. The email is the one that is sent, without the summary, which is quoted in it as typed.
+         */
+        get: operations["get_api_v1_routes_routeid_pass_on"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/where": {
         parameters: {
             query?: never;
@@ -35381,6 +35401,30 @@ export interface components {
         };
         GuidedReviewListResponse: {
             data: components["schemas"]["GuidedReviewItem"][];
+        };
+        GuidedReviewPassOnResponse: {
+            data: {
+                people: {
+                    profile_id: number;
+                    name: string;
+                    /** @description False when the workspace or this person has emails off; they still find it in the app. */
+                    emailed: boolean;
+                }[];
+                total: number;
+                /** @description Whether they decide, rather than read it and pass it on. */
+                decides: boolean;
+                /** @description Why it can't be passed on now. */
+                problem: string | null;
+                email: {
+                    language: string;
+                    subject: string;
+                    heading: string;
+                    before: string;
+                    title: string;
+                    after: string;
+                    button: string;
+                } | null;
+            };
         };
         HealthResponse: {
             /** @enum {string} */
@@ -162118,6 +162162,73 @@ export interface operations {
             };
             /** @description Somebody who cannot be asked, or the step is no longer theirs */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_pass_on: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who gets it, and what they are told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewPassOnResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or nothing here to pass on */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -12253,6 +12253,26 @@ final class CoreApiSchemas
             // WHIT-920: a subject and its routes, for a reviewer.
             // WHIT-1858: what waits on the easy review pages.
             'GuidedReviewListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('GuidedReviewItem')]),
+            // WHIT-1859: what is read before an application is passed on.
+            'GuidedReviewPassOnResponse' => self::dataEnvelope(self::object([
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'name' => self::str(),
+                    'emailed' => self::bool() + ['description' => 'False when the workspace or this person has emails off; they still find it in the app.'],
+                ], ['profile_id', 'name', 'emailed'])],
+                'total' => self::int(),
+                'decides' => self::bool() + ['description' => 'Whether they decide, rather than read it and pass it on.'],
+                'problem' => self::str(true) + ['description' => 'Why it can\'t be passed on now.'],
+                'email' => self::object([
+                    'language' => self::str(),
+                    'subject' => self::str(),
+                    'heading' => self::str(),
+                    'before' => self::str(),
+                    'title' => self::str(),
+                    'after' => self::str(),
+                    'button' => self::str(),
+                ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
+            ], ['people', 'total', 'decides', 'problem', 'email'])),
             'GuidedReviewItem' => self::object([
                 'route_id' => self::int(),
                 'subject_type' => self::str(),
@@ -21346,6 +21366,22 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('The subject and its routes', 'RoutesBySubjectResponse'),
                         404 => self::errorResponse('Not found, or not visible to the caller'),
                         422 => self::errorResponse('The subject type and id are required'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/pass-on',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Who gets an application when the caller passes it on, and the email they get',
+                    'description' => 'For whoever holds a stage of a route on the easy review pages that is passed on; everybody '
+                        . 'else gets a 404. The email is the one that is sent, without the summary, which is quoted in it as typed.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Who gets it, and what they are told', 'GuidedReviewPassOnResponse'),
+                        404 => self::errorResponse('Not found, or nothing here to pass on'),
                     ] + self::authErrors(),
                 ],
             ],
