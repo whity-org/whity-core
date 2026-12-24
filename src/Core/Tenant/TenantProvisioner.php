@@ -10,11 +10,13 @@ use RuntimeException;
 use Whity\Core\Document\DocumentSourceRepository;
 use Whity\Core\Document\DocumentSourceStarterSeeder;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Signup\DefaultCustomerRole;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * How a tenant comes into existence, and what it is given when it does (#1012).
@@ -120,6 +122,9 @@ final class TenantProvisioner
                 // The sample amounts follow the workspace's currency (CU.4).
                 static fn (int $tenantId): string => (new SettingsService(new GlobalSettingsRepository($db), new TenantSettingsRepository($db)))
                     ->effective($tenantId)[SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? 'USD',
+                // The Arabic samples' month names follow its country (WHIT-1837).
+                static fn (int $tenantId): ArabicMonths => (new WorkspaceCountry(new SettingsService(new GlobalSettingsRepository($db), new TenantSettingsRepository($db))))
+                    ->arabicMonths($tenantId),
             ),
             // WHIT-1534: customers get a role out of the box, so inviting one
             // to their account works on a new workspace.

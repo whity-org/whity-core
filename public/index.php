@@ -4323,7 +4323,7 @@ $documentVisibilityPolicy = new \Whity\Core\Document\DocumentVisibilityPolicy(
 // visibility as the document library. Plugins register their own record types
 // and chart sources on $documentEmbedRegistry.
 $documentEmbedRegistry = new \Whity\Core\Document\Embed\DocumentEmbedRegistry();
-$documentEmbedLabels = new \Whity\Core\Document\Embed\EmbedLabels($serverLabels);
+$documentEmbedLabels = new \Whity\Core\Document\Embed\EmbedLabels($serverLabels, new \Whity\Core\i18n\WorkspaceCountry($settingsService));
 $documentEmbedRegistry->addRecordProvider(new \Whity\Core\Document\Embed\IssuedDocumentRecordProvider($documentRepository, $documentVisibilityPolicy, $documentEmbedLabels));
 $documentEmbedRegistry->addChartSource(new \Whity\Core\Document\Embed\IssuedDocumentsByMonthChartSource($documentRepository, $documentVisibilityPolicy, null, $documentEmbedLabels));
 \Whity\register_service(\Whity\Core\Document\Embed\DocumentEmbedRegistry::class, $documentEmbedRegistry);
@@ -4339,7 +4339,7 @@ $router->register('GET', '/api/document-embeds/charts/{key:[a-z0-9._-]+}',      
 // document_source_versions; rendering fills the published version for one
 // record, for the person asking, and prints it through Whity Render.
 $documentFieldRegistry = new \Whity\Core\Document\Fields\DocumentFieldRegistry();
-$documentFieldLabels = new \Whity\Core\Document\Fields\FieldLabels($serverLabels);
+$documentFieldLabels = new \Whity\Core\Document\Fields\FieldLabels($serverLabels, new \Whity\Core\i18n\WorkspaceCountry($settingsService));
 $documentFieldRegistry->add(new \Whity\Core\Document\Fields\IssuedDocumentFieldProvider($documentRepository, $documentVisibilityPolicy, $documentFieldLabels));
 $documentFieldRegistry->add(new \Whity\Core\Document\Fields\CompanyFieldProvider($settingsService, $documentFieldLabels));
 $documentFieldRegistry->add(new \Whity\Core\Document\Fields\TodayFieldProvider($documentFieldLabels));
@@ -7640,7 +7640,7 @@ $proposalDocuments = new \Whity\Core\Proposals\Print\ProposalDocuments(
     static fn (string $key): string => $documentArtifactStore->get($key),
 );
 $proposalDelivery = new \Whity\Core\Proposals\ProposalDelivery($proposals, $frontendUrls->base(), $proposalDocuments, new \Whity\Core\Sales\TradingEmails($brandedEmailSender, $settingsService), $proposalActingAs);
-$proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $inventoryDb, hash('sha256', 'whity.proposal.ip|' . $jwtSecret), $instanceSealKeys, $proposalDocuments, $storageDriver);
+$proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $inventoryDb, hash('sha256', 'whity.proposal.ip|' . $jwtSecret), $instanceSealKeys, $proposalDocuments, $storageDriver, country: new \Whity\Core\i18n\WorkspaceCountry($settingsService));
 \Whity\register_service(\Whity\Sdk\Proposals\Proposals::class, new \Whity\Core\Proposals\Host\HostProposals( // @phpstan-ignore-line
     $proposals,
     $inventoryDb,

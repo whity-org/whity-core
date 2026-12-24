@@ -223,7 +223,7 @@ final class AfterAcceptanceRealEngineTest extends TestCase
     {
         foreach ([10000 => ['Payment: in full when a phase is accepted.', null], 0 => ['Payment: in full when a phase is delivered.', ':delivery']] as $share => [$says, $ref]) {
             $p = $this->accepted(['order'], ['deposit_bp' => $share]);
-            self::assertContains($says, array_column(ProposalFacts::terms($p), 'en'));
+            self::assertContains($says, array_column(ProposalFacts::terms($p, \Whity\Sdk\I18n\ArabicMonths::forCountry(null)), 'en'));
             $this->quotes->convert(1, $p['contracts'][0]['quote_id'], 'invoice', self::AMRO);
             $made = $this->ofQuote($p['contracts'][0]['quote_id']);
             self::assertSame([$p['contracts'][0]['totals']['net_minor']], array_column($made, 'subtotal_minor'));

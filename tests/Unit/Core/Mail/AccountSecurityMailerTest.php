@@ -120,6 +120,19 @@ final class AccountSecurityMailerTest extends TestCase
         self::assertStringContainsString('dir="rtl"', (string) $html);
     }
 
+    public function testTheArabicMonthIsTheOneTheWorkspacesCountryUses(): void
+    {
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        $at = new \DateTimeImmutable('2026-12-06 18:02:00', new \DateTimeZone('UTC'));
+
+        $this->subject->twoStepTurnedOff($this->profileId, 0, $at);
+        $this->settings->setGlobal(SettingsRegistry::TIMEZONE, 'Asia/Baghdad');
+        $this->subject->twoStepTurnedOff($this->profileId, 0, $at);
+
+        self::assertStringContainsString('6 ديسمبر 2026، 18:02 UTC', $this->mailer->sent[0][2]);
+        self::assertStringContainsString('6 كانون الأول 2026، 18:02 UTC', $this->mailer->sent[1][2]);
+    }
+
     public function testAResetByAdministratorsAlwaysTellsThePersonWhatToDo(): void
     {
         $this->settings->setGlobal(SettingsRegistry::MAIL_EVENT_PASSWORD_RESET, 'false');

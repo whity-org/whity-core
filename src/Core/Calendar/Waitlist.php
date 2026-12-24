@@ -458,7 +458,7 @@ final class Waitlist
             $phone = (string) $entry['customer']['phone'];
             if ($phone !== '' && $this->texts !== null) {
                 $arabic = $entry['language'] === 'ar';
-                $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic);
+                $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic, $this->booking->settingsFor($tenantId)->arabicMonths());
                 $names = is_array($entry['service_name']) ? $entry['service_name'] : [];
                 $service = (string) ($names[$arabic ? 'ar' : 'en'] ?? $names['en'] ?? reset($names) ?: '');
                 $text = $arabic

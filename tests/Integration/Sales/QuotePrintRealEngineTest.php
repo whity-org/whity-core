@@ -93,7 +93,7 @@ final class QuotePrintRealEngineTest extends TestCase
         self::assertSame('87654321', $v['quote.customer_tax_number']);
         self::assertSame('orders@example.com', $v['quote.customer_email']);
         self::assertSame('21 December 2026', $v['quote.valid_until']);
-        self::assertSame('21 كانون الأول 2026', $v['quote.valid_until_ar']);
+        self::assertSame('21 ديسمبر 2026', $v['quote.valid_until_ar']);
         self::assertSame('Half on order, half on delivery.', $v['quote.terms']);
         self::assertSame('Amro Saleh', $v['quote.prepared_by']);
         self::assertNull($v['quote.link'], 'a copy made outside sending has no link');

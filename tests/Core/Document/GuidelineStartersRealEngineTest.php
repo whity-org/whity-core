@@ -214,6 +214,23 @@ final class GuidelineStartersRealEngineTest extends TestCase
         self::assertStringContainsString('JOD 203.000', (string) $stmt->fetchColumn());
     }
 
+    /** WHIT-1837: the samples show the month names the workspace's papers will. */
+    public function testAWorkspaceIsSeededWithTheMonthNamesOfItsCountry(): void
+    {
+        $this->pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('timezone', 'Asia/Amman')");
+        TenantProvisioner::coreSteps($this->pdo)[0]->provisionTenant(1, 'Example Bakery');
+
+        $samples = '';
+        foreach ($this->pdo->query("SELECT own_fields FROM document_sources WHERE tenant_id = 1 AND lang = 'ar'")->fetchAll(\PDO::FETCH_COLUMN) as $fields) {
+            foreach (json_decode((string) $fields, true) as $field) {
+                $samples .= ($field['sample'] ?? '') . "\n";
+            }
+        }
+        self::assertStringContainsString('طلبكم لشهر تشرين الثاني', $samples);
+        self::assertStringNotContainsString('نوفمبر', $samples);
+        self::assertContains('طلبكم لشهر نوفمبر', array_merge(...array_map(fn (array $s): array => array_values($this->samples($s)), array_values($this->seeder->starters()))), 'with no country known');
+    }
+
     /**
      * @param array{own_fields: list<array<string, string>>} $starter
      * @return array<string, string> key => sample

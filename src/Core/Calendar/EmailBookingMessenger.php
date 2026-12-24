@@ -14,6 +14,7 @@ use Whity\Core\Mail\MailAttachment;
 use Whity\Core\Money\Currency;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * Booking emails to the customer (ADR 0017 section 5; design 3.4 `EmailBookings`,
@@ -36,7 +37,6 @@ use Whity\Core\Settings\SettingsService;
  */
 final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDelivery, WaitlistMessenger, IntakeMessenger
 {
-    private const AR_MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
     private const AR_DAYS = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
 
     /** @var (\Closure(): DateTimeImmutable)|null */
@@ -142,7 +142,7 @@ final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDe
             $t = $arabic ? self::AR : self::EN;
             $zoneName = BranchZones::valid($intake['time_zone']);
             $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : $calendar->zone;
-            $when = self::when((Interval::fromApi($intake['starts_at']) ?? new DateTimeImmutable())->setTimezone($zone), $arabic);
+            $when = self::when((Interval::fromApi($intake['starts_at']) ?? new DateTimeImmutable())->setTimezone($zone), $arabic, $calendar->arabicMonths());
             $workspace = $this->sender->branding($tenantId)->siteName;
             ['address' => $address, 'replyTo' => $replyTo] = $this->sender->workspaceContact($tenantId, $arabic ? 'ar' : 'en');
             $footer = implode(' · ', array_filter([$workspace, $address, $replyTo !== null ? $t['foot.reply'] : null], static fn (?string $v): bool => $v !== null && $v !== ''));
@@ -193,7 +193,7 @@ final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDe
             $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : $calendar->zone;
             $start = Interval::fromApi($offer['starts_at']) ?? new DateTimeImmutable();
             $until = Interval::fromApi($offer['expires_at']) ?? $start;
-            $when = self::when($start->setTimezone($zone), $arabic);
+            $when = self::when($start->setTimezone($zone), $arabic, $calendar->arabicMonths());
             $serviceName = self::label($offer['service'], $arabic);
             $workspace = $this->sender->branding($tenantId)->siteName;
             ['address' => $address, 'replyTo' => $replyTo] = $this->sender->workspaceContact($tenantId, $arabic ? 'ar' : 'en');
@@ -208,7 +208,7 @@ final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDe
                 paragraphs: [
                     trim($offer['name']) !== '' ? sprintf($t['offer.hello'], trim($offer['name'])) : $t['offer.lead'],
                     $t['offer.first'],
-                    sprintf($t['offer.until'], self::when($until->setTimezone($zone), $arabic)),
+                    sprintf($t['offer.until'], self::when($until->setTimezone($zone), $arabic, $calendar->arabicMonths())),
                 ],
                 ctaLabel: $t['offer.cta'],
                 ctaUrl: $offer['offer_url'],
@@ -286,9 +286,9 @@ final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDe
         $place = $room !== '' ? $room : $workspace;
         $name = is_string($customer['name'] ?? null) ? trim($customer['name']) : '';
         $start = Interval::fromApi($booking['starts_at'] ?? null) ?? new DateTimeImmutable();
-        $when = self::when($start->setTimezone($zone), $arabic);
+        $when = self::when($start->setTimezone($zone), $arabic, $calendar->arabicMonths());
         $previous = Interval::fromApi($booking['previous_starts_at'] ?? null);
-        $was = $previous !== null ? self::when($previous->setTimezone($zone), $arabic) : null;
+        $was = $previous !== null ? self::when($previous->setTimezone($zone), $arabic, $calendar->arabicMonths()) : null;
         $price = is_int($booking['price_minor'] ?? null) && is_string($booking['currency'] ?? null)
             ? self::money($booking['price_minor'], $booking['currency'])
             : null;
@@ -561,8 +561,8 @@ final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDe
         return '';
     }
 
-    /** "Mon 16 Nov, 10:00", or the Arabic with Levantine months and Western digits. */
-    public static function when(DateTimeImmutable $local, bool $arabic): string
+    /** "Mon 16 Nov, 10:00", or the Arabic with the workspace's month names (WHIT-1837) and Western digits. */
+    public static function when(DateTimeImmutable $local, bool $arabic, ArabicMonths $months): string
     {
         // 3.4 `booking-*`: the short form, with the year only when it isn't this one.
         $year = $local->format('Y') !== (new DateTimeImmutable('now', $local->getTimezone()))->format('Y');
@@ -570,7 +570,7 @@ final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDe
             return $local->format($year ? 'D j M Y, H:i' : 'D j M, H:i');
         }
         $day = self::AR_DAYS[(int) $local->format('N') - 1];
-        $month = self::AR_MONTHS[(int) $local->format('n') - 1];
+        $month = $months->name((int) $local->format('n'));
 
         return $day . ' ' . $local->format('j') . ' ' . $month . ($year ? ' ' . $local->format('Y') : '') . '، ' . $local->format('H:i');
     }

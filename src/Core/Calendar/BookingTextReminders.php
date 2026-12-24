@@ -148,9 +148,10 @@ final class BookingTextReminders
         $arabic = str_starts_with((string) ($effective[SettingsRegistry::LOCALE] ?? 'en'), 'ar');
         // WHIT-1440 (AP.16): in the zone of the person's branch.
         $zoneName = BranchZones::valid($booking['time_zone'] ?? null);
-        $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : CalendarSettings::fromSettings($effective)->zone;
+        $calendar = CalendarSettings::fromSettings($effective);
+        $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : $calendar->zone;
         $start = Interval::fromApi(is_string($booking['starts_at'] ?? null) ? $booking['starts_at'] : null) ?? new DateTimeImmutable();
-        $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic);
+        $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic, $calendar->arabicMonths());
         $service = is_array($booking['service']['name'] ?? null) ? $booking['service']['name'] : [];
         $serviceName = (string) ($service[$arabic ? 'ar' : 'en'] ?? $service['en'] ?? reset($service) ?: '');
         $with = trim((string) ($booking['staff_name'] ?? ''));

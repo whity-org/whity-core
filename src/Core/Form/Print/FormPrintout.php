@@ -70,6 +70,7 @@ final class FormPrintout
      *   marks?: list<array{src: string, alt?: string}>,
      *   names?: callable(string, int): ?string,
      *   timezone?: ?string,
+     *   arabicMonths?: ?\Whity\Sdk\I18n\ArabicMonths,
      *   certificate?: ?array<string, mixed>,
      *   certificateStyle?: array<string, mixed>,
      * } $in `certificate`: the route's certificate options; when given and the
@@ -81,7 +82,7 @@ final class FormPrintout
      */
     public function build(array $in): array
     {
-        $this->t = new FormPrintLabels($in['lang'], $in['timezone'] ?? null);
+        $this->t = new FormPrintLabels($in['lang'], $in['timezone'] ?? null, $in['arabicMonths'] ?? null);
         $this->attachments = 0;
         $this->style = $in['style'];
         $this->names = $in['names'] ?? static fn (string $type, int $id): ?string => null;

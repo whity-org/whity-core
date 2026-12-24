@@ -19,6 +19,7 @@ use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Mail\MailAttachment;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Store\SharedStoreInterface;
@@ -337,7 +338,7 @@ final class FormDecisionEmail
             $zone = new \DateTimeZone('UTC');
         }
 
-        return EmailBookingMessenger::when(new \DateTimeImmutable('now', $zone), $ar);
+        return EmailBookingMessenger::when(new \DateTimeImmutable('now', $zone), $ar, (new WorkspaceCountry($this->settings))->arabicMonths($tenantId));
     }
 
     /** @param \Closure(): mixed $work */

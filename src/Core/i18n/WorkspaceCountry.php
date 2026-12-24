@@ -49,6 +49,16 @@ final class WorkspaceCountry
     }
 
     /**
+     * The month names from effective settings that were already read.
+     *
+     * @param array<string, mixed> $effective
+     */
+    public static function monthsOf(array $effective): ArabicMonths
+    {
+        return ArabicMonths::forCountry(self::of($effective));
+    }
+
+    /**
      * The country in a workspace's effective settings.
      *
      * @param array<string, mixed> $effective
