@@ -88,10 +88,35 @@ const SHORT_DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short',
  */
 function shortStyleLocale(locale: DateLocale): string {
   const base = locale === undefined || locale.startsWith('en') ? 'en-GB' : locale.split('-u-')[0]
-  // Arabic with no region reads the Egyptian month names (أكتوبر); the design
-  // uses the Levantine ones (تشرين الأول, docs/design/08-arabic.md), which are
-  // Jordan's. A region the reader chose themselves is kept.
-  return `${base === 'ar' ? 'ar-JO' : base}-u-nu-latn`
+  // Arabic with no region is the names of an unknown country (WHIT-1837).
+  return `${base === 'ar' ? ARABIC_LOCALES.gregorian : base}-u-nu-latn`
+}
+
+/** The two sets of Arabic month names: كانون الأول, or ديسمبر (WHIT-1837). */
+export type ArabicMonths = 'levant' | 'gregorian'
+
+/** The server's value, read safely: anything else is an unknown country's. */
+export function readArabicMonths(value: unknown): ArabicMonths {
+  return value === 'levant' ? 'levant' : 'gregorian'
+}
+
+/** A locale whose names each set is. Not a claim about where the reader is. */
+const ARABIC_LOCALES: Record<ArabicMonths, string> = { levant: 'ar-JO', gregorian: 'ar-EG' }
+
+/**
+ * The locale to write dates in, for a reader's language and the month names of
+ * the workspace's country. Every Arabic takes the workspace's names, whatever
+ * region the reader's own language code carries: a workspace shows one set.
+ */
+export function dateLocaleFor(locale: DateLocale, months: ArabicMonths): string {
+  return shortStyleLocale(locale !== undefined && /^ar\b/i.test(locale) ? ARABIC_LOCALES[months] : locale)
+}
+
+/** The twelve month names, January first, in a locale from {@see dateLocaleFor}. */
+export function monthNames(locale: string): string[] {
+  return Array.from({ length: 12 }, (_, month) =>
+    new Date(Date.UTC(2026, month, 15)).toLocaleDateString(shortStyleLocale(locale), { month: 'long', timeZone: 'UTC' })
+  )
 }
 
 /**
@@ -166,7 +191,7 @@ export function formatDateTime(value: string | null | undefined, locale: DateLoc
 
 /**
  * The parts of a date a calendar heads its columns and pages with, under
- * {@see formatDate}'s rules (Western digits, Levantine Arabic months):
+ * {@see formatDate}'s rules (Western digits, the workspace's Arabic months):
  *  - `weekday`: "Sat" / "السبت", for a column;
  *  - `weekdayLong`: "Saturday" / "السبت", inside a sentence;
  *  - `weekdayDay`: "Sat 14" / "السبت 14", for a column on a wider screen;

@@ -169395,6 +169395,19 @@
                                                     "type": "string",
                                                     "nullable": true,
                                                     "description": "The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown."
+                                                },
+                                                "country": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "description": "The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown."
+                                                },
+                                                "arabicMonths": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "levant",
+                                                        "gregorian"
+                                                    ],
+                                                    "description": "Which Arabic month names the workspace uses, by its country: levant (\u0643\u0627\u0646\u0648\u0646 \u0627\u0644\u0623\u0648\u0644) or gregorian (\u062f\u064a\u0633\u0645\u0628\u0631)."
                                                 }
                                             },
                                             "required": [
@@ -237614,6 +237627,14 @@
                                 "type": "boolean",
                                 "description": "Whether the page shows \"Built on Whity\"."
                             },
+                            "arabic_months": {
+                                "type": "string",
+                                "enum": [
+                                    "levant",
+                                    "gregorian"
+                                ],
+                                "description": "Which Arabic month names the workspace uses, by its country: levant (\u0643\u0627\u0646\u0648\u0646 \u0627\u0644\u0623\u0648\u0644) or gregorian (\u062f\u064a\u0633\u0645\u0628\u0631)."
+                            },
                             "guided_mode": {
                                 "type": "boolean",
                                 "description": "Whether the guided way to fill it is offered (beta, WHIT-1688)."
@@ -239766,6 +239787,19 @@
                     "built_on_whity": {
                         "type": "boolean",
                         "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
+                    },
+                    "country": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown."
+                    },
+                    "arabic_months": {
+                        "type": "string",
+                        "enum": [
+                            "levant",
+                            "gregorian"
+                        ],
+                        "description": "Which Arabic month names the workspace uses, by its country: levant (\u0643\u0627\u0646\u0648\u0646 \u0627\u0644\u0623\u0648\u0644) or gregorian (\u062f\u064a\u0633\u0645\u0628\u0631)."
                     },
                     "skin": {
                         "type": "object",
@@ -244905,6 +244939,13 @@
                     },
                     "default": {
                         "type": "string"
+                    },
+                    "levantMonthZones": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "On the time zone only: the zones whose Arabic month names are the levant ones, \u0643\u0627\u0646\u0648\u0646 \u0627\u0644\u062b\u0627\u0646\u064a to \u0643\u0627\u0646\u0648\u0646 \u0627\u0644\u0623\u0648\u0644."
                     }
                 },
                 "required": [

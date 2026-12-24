@@ -66,6 +66,7 @@ export default defineWebExtension({
 | --- | --- |
 | `user` | `{ id, email, displayName, workspaceId }`, or null while signing in |
 | `language`, `direction` | The reading language (`en`, `ar`) and `ltr` or `rtl` |
+| `dateLocale` | The locale to write dates in: `new Intl.DateTimeFormat(host.dateLocale, …)`. The reading language with the workspace's Arabic month names, Western digits, and the day first in English (SDK 1.262) |
 | `can(permission)` | Whether the person holds it. The server checks every request anyway |
 | `request(path, init)` | `fetch` on the app's origin with the person's session; never throws on a status |
 | `toast(message, tone)` | A toast: `success`, `error`, `warning` or `info` |

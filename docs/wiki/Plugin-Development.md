@@ -1100,8 +1100,10 @@ public function designer(Request $request): Response
   never with the person's cookies; the route's `requiredPermission` is checked
   against the person as usual. A core route or another plugin's route answers
   401, so ask core for data on the server side, before you render.
-- `whity.ready()` gives `{ locale, dir, theme, apiBase }` so the page can match
-  the app's language, direction and light or dark theme.
+- `whity.ready()` gives `{ locale, dateLocale, dir, theme, apiBase }` so the page
+  can match the app's language, direction and light or dark theme. Write dates
+  with `new Intl.DateTimeFormat(ctx.dateLocale, …)` (SDK 1.262) and they read like
+  the app's, Arabic month names included.
 - `whity.resize()`, `whity.navigate('/admin/x/…')` (app pages only) and
   `whity.toast(message, 'success' | 'error' | 'warning' | 'info')`.
 - Keep the frame on your own pages. The app answers whatever page the frame
@@ -1892,6 +1894,20 @@ Read [Signing in from a plugin's own app](Plugin-Sign-In-Exchange.md) first. It 
 ## Step 12d-2 — Keep a field in Arabic and English (SDK 1.93)
 
 Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` screen shows the reader's language in lists and both languages in forms. See [Translatable fields for plugins](Plugin-Localized-Text.md) and `plugins/Glossary`.
+
+---
+
+## Step 12d-3 — Print a date in Arabic (SDK 1.262)
+
+Arabic has two sets of month names, and which one people read depends on their country. Don't write either into your plugin:
+
+```php
+$months = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates()->arabicMonths();
+$months->date($day);   // "6 ديسمبر 2026", or "6 كانون الأول 2026" in Jordan, Palestine, Syria, Lebanon and Iraq
+$months->name(12);
+```
+
+The date is read in its own zone, so convert it to the workspace's first. In a screen use `dateLocale`, from `useWhityHost()` or `whity.ready()`.
 
 ---
 

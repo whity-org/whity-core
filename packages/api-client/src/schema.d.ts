@@ -42799,6 +42799,11 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /**
+                 * @description Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).
+                 * @enum {string}
+                 */
+                arabic_months?: "levant" | "gregorian";
                 /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
                 guided_mode?: boolean;
                 /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
@@ -43437,6 +43442,13 @@ export interface components {
             } | null;
             /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
             built_on_whity?: boolean;
+            /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */
+            country?: string | null;
+            /**
+             * @description Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).
+             * @enum {string}
+             */
+            arabic_months?: "levant" | "gregorian";
             /** @description A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen. */
             skin?: {
                 [key: string]: unknown;
@@ -45007,6 +45019,8 @@ export interface components {
             key: string;
             type: string;
             default: string;
+            /** @description On the time zone only: the zones whose Arabic month names are the levant ones, كانون الثاني to كانون الأول. */
+            levantMonthZones?: string[];
         };
         SettingsResponse: {
             data: {
@@ -175968,6 +175982,13 @@ export interface operations {
                             hideDates: boolean;
                             /** @description The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown. */
                             timeZone?: string | null;
+                            /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */
+                            country?: string | null;
+                            /**
+                             * @description Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).
+                             * @enum {string}
+                             */
+                            arabicMonths?: "levant" | "gregorian";
                         };
                     };
                 };

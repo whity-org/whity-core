@@ -22,6 +22,7 @@ import { useToast } from '@/lib/toast-context';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
 import { EMBED_SANDBOX } from '@/components/plugin/embed-screen';
 import { Button } from '@whity/ui/button';
+import { useDateLocale } from '@whity/features/datetime';
 import { useLanguageCode, useLanguageDirection, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import type { Block } from '@/lib/plugin-features';
@@ -40,6 +41,7 @@ export function ScreenBlocks({ handle, screenId, apiPaths, blocks }: { handle: s
 export function ScreenEmbed({ handle, screen, onClose }: { handle: string; screen: CustomerScreen; onClose: () => void }) {
   const t = useTranslation('customer');
   const language = useLanguageCode();
+  const dateLocale = useDateLocale();
   const dir = useLanguageDirection();
   const router = useRouter();
   const branding = useBranding();
@@ -53,10 +55,10 @@ export function ScreenEmbed({ handle, screen, onClose }: { handle: string; scree
   const path = screen.embed?.path ?? null;
   const fullScreen = screen.embed?.fullScreen === true;
 
-  const live = useRef({ language, dir, router, addToast, branding });
+  const live = useRef({ language, dateLocale, dir, router, addToast, branding });
   useEffect(() => {
-    live.current = { language, dir, router, addToast, branding };
-  }, [language, dir, router, addToast, branding]);
+    live.current = { language, dateLocale, dir, router, addToast, branding };
+  }, [language, dateLocale, dir, router, addToast, branding]);
 
   useEffect(() => {
     if (!ready || path === null) return undefined;
@@ -86,6 +88,7 @@ export function ScreenEmbed({ handle, screen, onClose }: { handle: string; scree
       send: (url, init) => fetch(url, { ...init, credentials: 'omit' }),
       context: () => ({
         locale: live.current.language ?? 'en',
+        dateLocale: live.current.dateLocale,
         dir: live.current.dir,
         theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
         audience: 'customer',

@@ -7423,6 +7423,7 @@
         "settings.meta.storage.s3.region.label": "S3 region",
         "settings.meta.support_email.help": "Shown to users who need help. Leave blank to hide it.",
         "settings.meta.support_email.label": "Support email",
+        "settings.meta.timezone.arabicMonths": "Arabic month names follow this: {names}",
         "settings.meta.timezone.help": "Applied for tenants that have not chosen their own timezone.",
         "settings.meta.timezone.label": "Default timezone",
         "settings.meta.ui.hide_dates.help": "Stop showing dates and times anywhere in the interface. Everything is still recorded — timestamps stay in the database, in the audit trail and in the API, and turning this off brings them all back. The public document-verification page is not affected; it has its own setting.",

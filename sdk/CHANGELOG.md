@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.262
+
+ARABIC MONTHS BY COUNTRY (WHIT-1837): in Iraq, Jordan, Lebanon, Palestine and Syria December is كانون الأول; elsewhere, and where the country isn't known, it is ديسمبر. Core now follows the workspace's country, and a plugin can print the same names. In PHP, `$ctx->dates()->arabicMonths()->date($day)` writes a day, `name(12)` one month, and `$ctx->dates()->country()` answers the country or null. It needs no declaration. `Whity\Sdk\I18n\ArabicMonths` holds the names and the rule. In a screen, `new Intl.DateTimeFormat(host.dateLocale, …)` with `useWhityHost()`, or `ctx.dateLocale` from `whity.ready()` in an embedded page. There is no new setting: the country is the one in the main language when that is Arabic with a country (`ar-JO`), else the time zone's.
+
+Additive: one class, one interface, one method on the scope, one key for screens. A plugin that prints its own month names keeps them; replace them with these so a reader sees one set. On an older host `dateLocale` is absent: fall back to `language`.
+
 ## 1.261
 
 WHAT AN APPROVED CALL ANSWERS THE APP (WHIT-1844): once a person approves what an AI app asked for, `get_proposal` tells the app that it is done, which operation it was, and a reference: the proposal's number, and the record's when the answer has a whole number under `id`, at the top or in `data`. The answer itself stays with the person. An operation whose answer holds nothing about people can say so with `'resultAfterApproval' => 'full'`, on a tool in `getMcpTools()` or under `mcp` in a route's schema, and the app then reads all of it. `full` is the only value: a tool with another one is refused, and a route's is ignored.

@@ -50,6 +50,7 @@ import { startJob } from '@/lib/look-jobs';
 import { useOptionalThemeMode } from '@/lib/theme-mode-context';
 import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
+import { useDateLocale } from '@whity/features/datetime';
 import { useLanguageCode } from '@whity/features/i18n';
 import { useAfterSignIn } from '@/lib/after-sign-in';
 import { useAuth } from '@/lib/auth-context';
@@ -341,6 +342,7 @@ function ExtensionHost({ feature, assets, plugin, children }: { feature: PluginF
   const { has } = useCapabilitiesContext();
   const { dir } = useDirection();
   const language = useLanguageCode() ?? 'en';
+  const dateLocale = useDateLocale();
   const { addToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -398,6 +400,7 @@ function ExtensionHost({ feature, assets, plugin, children }: { feature: PluginF
               workspaceId: user.tenant_id,
             },
       language,
+      dateLocale,
       direction: dir,
       can: has,
       request: apiFetch,
@@ -412,7 +415,7 @@ function ExtensionHost({ feature, assets, plugin, children }: { feature: PluginF
       asset,
       job,
     }),
-    [job, skin, easy, theme, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
+    [job, skin, easy, theme, user, language, dateLocale, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;

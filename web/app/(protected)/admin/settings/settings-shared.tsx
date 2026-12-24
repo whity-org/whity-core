@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { EasyModeStartControl } from './easy-mode-start-control';
 import { FieldSelect } from '@/components/field-select';
 import { Switch } from '@whity/ui/switch';
+import { dateLocaleFor, monthNames } from '@whity/features/datetime';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 
 // Granular RBAC for the Website Settings console (mirrors the backend catalogue):
@@ -1086,6 +1087,27 @@ interface SelectFieldProps {
   onChange: (value: string) => void;
 }
 
+/**
+ * WHIT-1837: beside the time zone, which Arabic month names it brings, so a
+ * workspace on the wrong zone sees it and can put it right. The server lists
+ * the zones; a main language with a country (`ar-JO`) decides instead, and then
+ * there is nothing to say here.
+ */
+function ArabicMonthsNote({ id, zone, levantZones, mainLanguage = '' }: { id: string; zone: string; levantZones: string[] | undefined; mainLanguage?: string }) {
+  const t = useTranslation('admin');
+  if (levantZones === undefined || /^ar-[A-Z]{2}$/.test(mainLanguage)) return null;
+  const months = monthNames(dateLocaleFor('ar', levantZones.includes(zone) ? 'levant' : 'gregorian'));
+
+  return (
+    <p id={id} className="text-xs text-muted-foreground" data-testid={id}>
+      {t('settings.meta.timezone.arabicMonths', 'Arabic month names follow this: {names}', {
+        // Kept together in an English sentence.
+        names: `\u2067${months.slice(0, 2).join('، ')} … ${months[11]}\u2069`,
+      })}
+    </p>
+  );
+}
+
 /** Choice of IANA timezone identifiers. */
 function TimezoneSelect({ id, value, disabled, invalid, describedBy, onChange }: SelectFieldProps) {
   return (
@@ -1214,6 +1236,10 @@ interface SettingsFieldProps {
   status?: 'overridden' | 'inherited';
   /** How an enum option reads, for a screen that translates its own choices. */
   optionLabel?: (option: string) => string;
+  /** On the time zone: the registry's `levantMonthZones` (WHIT-1837). */
+  levantZones?: string[];
+  /** The main language showing on the same form. */
+  mainLanguage?: string;
 }
 
 /**
@@ -1230,6 +1256,8 @@ export function SettingsField({
   disabled,
   onChange,
   status,
+  levantZones,
+  mainLanguage,
 }: SettingsFieldProps) {
   const t = useTranslation('admin');
   const id = `${idPrefix}-${settingKey}`;
@@ -1252,7 +1280,16 @@ export function SettingsField({
       </div>
 
       {settingKey === 'timezone' ? (
-        <TimezoneSelect id={id} value={value} disabled={disabled} onChange={onChange} />
+        <>
+          <TimezoneSelect
+            id={id}
+            value={value}
+            disabled={disabled}
+            describedBy={levantZones ? `${id}-months` : undefined}
+            onChange={onChange}
+          />
+          <ArabicMonthsNote id={`${id}-months`} zone={value} levantZones={levantZones} mainLanguage={mainLanguage} />
+        </>
       ) : settingKey === 'locale' ? (
         <LocaleSelect id={id} value={value} disabled={disabled} onChange={onChange} />
       ) : (
@@ -1278,6 +1315,8 @@ interface RegistrySettingControlProps {
   status?: 'overridden' | 'inherited';
   /** How an enum option reads, for a screen that translates its own choices. */
   optionLabel?: (option: string) => string;
+  /** The main language showing on the same form, for the line under the time zone. */
+  mainLanguage?: string;
   onChange: (value: string) => void;
 }
 
@@ -1296,6 +1335,7 @@ export function RegistrySettingControl({
   error,
   status,
   optionLabel = enumOptionLabel,
+  mainLanguage,
   onChange,
 }: RegistrySettingControlProps) {
   const t = useTranslation('admin');
@@ -1398,14 +1438,17 @@ export function RegistrySettingControl({
       </div>
       {helpNode}
       {key === 'timezone' ? (
-        <TimezoneSelect
-          id={id}
-          value={value}
-          disabled={disabled}
-          invalid={Boolean(error)}
-          describedBy={describedBy}
-          onChange={onChange}
-        />
+        <>
+          <TimezoneSelect
+            id={id}
+            value={value}
+            disabled={disabled}
+            invalid={Boolean(error)}
+            describedBy={[describedBy, entry.levantMonthZones && `${id}-months`].filter(Boolean).join(' ') || undefined}
+            onChange={onChange}
+          />
+          <ArabicMonthsNote id={`${id}-months`} zone={value} levantZones={entry.levantMonthZones} mainLanguage={mainLanguage} />
+        </>
       ) : key === 'locale' ? (
         <LocaleSelect
           id={id}

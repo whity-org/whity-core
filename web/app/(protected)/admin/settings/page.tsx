@@ -367,6 +367,8 @@ function TenantSettingsSection({
                 disabled={!canWrite}
                 onChange={(value) => setField(key, value)}
                 status={overridden.has(key) ? 'overridden' : 'inherited'}
+                levantZones={key === 'timezone' ? data?.registry.find((entry) => entry.key === key)?.levantMonthZones : undefined}
+                mainLanguage={valueOf('locale')}
               />
             ))}
             {/*
@@ -535,6 +537,7 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
   }, [error, addToast]);
 
   const valueOf = (entry: RegistryEntry): string => draft[entry.key] ?? global?.[entry.key] ?? entry.default;
+  const mainLanguage = draft.locale ?? global?.locale;
 
   const setField = (key: string, value: string) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -629,6 +632,7 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
                 idPrefix="platform"
                 value={valueOf(entry)}
                 error={fieldErrors[entry.key]}
+                mainLanguage={mainLanguage}
                 onChange={(value) => setField(entry.key, value)}
               />
             ))}
