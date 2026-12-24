@@ -53,6 +53,7 @@ export function Choose({ view, route, page, nameOf, returned, where, opinions, l
   const who = next === null || next.total === 0 ? (next?.stage ?? null) : names(next.people, next.total);
   const applicant = nameOf(view.subject.author_profile_id);
   const waiting = opinions?.opinions.filter((one) => one.status === 'waiting') ?? [];
+  const late = waiting.filter((one) => one.late);
   const undecided = opinions?.undecided ?? 0;
   // Nobody sends it back for somebody who is away.
   const canSendBack = route.my_item?.on_behalf_of == null && (route.can_send_back ?? view.subject.can_send_back) === true && step?.allow_send_back !== false;
@@ -75,11 +76,15 @@ export function Choose({ view, route, page, nameOf, returned, where, opinions, l
         </div>
       )}
       {waiting.length > 0 && (
-        <EasyNote icon="clock">
-          {t('easyReview.stillAsked', 'No answer yet from {names}. If you send the application on now, no answer is needed any more.', {
-            names: names(waiting.map((one) => one.reviewer), waiting.length),
-          })}
-        </EasyNote>
+        <div className="grid">
+          <EasyNote icon="clock">
+            {t('easyReview.stillAsked', 'No answer yet from {names}. If you send the application on now, no answer is needed any more.', {
+              names: names(waiting.map((one) => one.reviewer), waiting.length),
+            })}
+            {late.length > 0 && <> {t('easyReview.stillAsked.late', 'The day has passed for {names}.', { names: names(late.map((one) => one.reviewer), late.length) })}</>}
+          </EasyNote>
+          <EasyLink href={page('ask')} label={t('easyReview.stillAsked.takeBack', 'Take a request back')} />
+        </div>
       )}
       <WhatTheyThink opinions={opinions} again={undecided === 0 ? page('opinions.1') : null} />
       <EasyChoices

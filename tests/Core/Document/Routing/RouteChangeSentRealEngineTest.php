@@ -8,6 +8,8 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\CoordinatorFlow as Flow;
 use Tests\Support\TwoConnections;
+use Whity\Core\Document\Opinion\OpinionNotifier;
+use Whity\Core\Document\Opinion\OpinionsInboxSource;
 use Whity\Core\Document\Routing\DocumentRoutingInboxSource;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteStepValueRepository;
@@ -347,6 +349,29 @@ final class RouteChangeSentRealEngineTest extends TestCase
         $this->waits($b, $change);
         $a->commit();
         $this->refused($change, 'Head Lina');
+    }
+
+    /** WHIT-1869: the form's own Arabic name, in the Inbox and in what the notices say. */
+    public function testAnArabicReaderGetsTheFormsArabicName(): void
+    {
+        [$submission, $route] = $this->flow->send();
+        $this->flow->pdo->prepare('UPDATE forms SET name = :name')->execute([':name' => '{"en":"Grant request","ar":"طلب منحة"}']);
+        $names = new SubmissionNames($this->flow->pdo);
+        self::assertSame([$submission => ['ar' => 'طلب منحة', 'en' => 'Grant request']], $names->forms(Flow::TENANT, [$submission, 0]));
+        self::assertSame([], $names->forms(Flow::OTHER, [$submission]));
+        self::assertSame('A title of its own', SubmissionNames::inArabic('A title of its own', ['en' => 'Grant request', 'ar' => 'طلب منحة']));
+
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
+        $opinions = (new OpinionsInboxSource($this->flow->opinionRows, $names))->list(Flow::TENANT, Flow::REVIEWER, true, 10, 0);
+        self::assertSame(['Grant request', 'طلب منحة'], [$opinions[0]->title, $opinions[0]->meta['names']['ar'] ?? null]);
+        $asked = array_values(array_filter($this->told(OpinionNotifier::REQUESTED), static fn (array $n): bool => $n['to'] === Flow::REVIEWER))[0];
+        self::assertSame('مطلوب رأيك: طلب منحة: Orbit study', $asked['data']['subjectAr']);
+
+        $this->forward($route, null, self::FIRST);
+        $told = array_values(array_filter($this->told(RoutingNotifications::TYPE_AWAITING), static fn (array $n): bool => $n['to'] === Flow::HEAD))[0];
+        self::assertSame(['Grant request from Applicant Huda is waiting for you', 'بانتظارك: طلب منحة من Applicant Huda'], [$told['subject'], $told['data']['subjectAr']]);
+        $inbox = (new DocumentRoutingInboxSource($this->flow->recipients, $this->flow->settings, $names))->list(Flow::TENANT, Flow::HEAD, true, 10, 0);
+        self::assertSame(['Grant request', 'طلب منحة'], [$inbox[0]->title, $inbox[0]->meta['names']['ar'] ?? null]);
     }
 
     public function testANoticeSaysWhichApplicationItIs(): void

@@ -316,6 +316,15 @@ describe('passing it on', () => {
     expect(screen.getByRole('link', { name: /Send it back to the applicant.*Told: Huda Saleh/ })).toBeInTheDocument();
     expect(screen.getByText('1 opinion still needs you.')).toBeInTheDocument();
     expect(screen.getByText(/No answer yet from Reviewer 1\./)).toBeInTheDocument();
+    expect(screen.queryByText(/The day has passed/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Take a request back' })).toHaveAttribute('href', `${BASE}?at=ask`);
+  });
+
+  it('says whose answer is late', async () => {
+    answers['/opinions'] = () => json({ data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [], opinions: [{ id: 1, status: 'waiting', late: true, reviewer: { profile_id: 30, name: 'Reviewer 1' } }] } });
+    open('choose');
+    render(element());
+    expect(await screen.findByText(/The day has passed for Reviewer 1\./)).toBeInTheDocument();
   });
 
   it('offers only what the stage allows, and a decider nothing here', async () => {
@@ -417,6 +426,8 @@ describe('passing it on', () => {
     expect(heading()).toHaveTextContent('Sam Coordinator already sent this back to the applicant');
     shown.rerender(named({ action: 'acknowledged', verdict: 'rejected' }));
     expect(heading()).toHaveTextContent('Sam Coordinator already decided this');
+    shown.rerender(named({ action: 'taken_back' }));
+    expect(heading()).toHaveTextContent('Sam Coordinator took this back');
     // Their own act is not somebody else's.
     shown.rerender(named({ actor_profile_id: ME }));
     expect(heading()).toHaveTextContent('This is not waiting for you');

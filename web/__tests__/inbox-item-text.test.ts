@@ -37,6 +37,13 @@ describe('useInboxItemText', () => {
     expect(say({ title: 'English', subtitle: 'English', meta: { text, ...meta } })).toEqual({ title, subtitle });
   });
 
+  it('says a form’s name in the reader’s language', () => {
+    const names = { en: 'Grant request', ar: 'طلب منحة' };
+    expect(say({ title: 'Grant request', subtitle: null, meta: { names } }).title).toBe('طلب منحة');
+    expect(say({ title: 'Grant request', subtitle: null, meta: { text: 'opinion_requested', names } }).title).toBe('طلب منحة');
+    expect(say({ title: 'Grant request', subtitle: null, meta: { name: 'Something else' } }).title).toBe('Grant request');
+  });
+
   it('says the first rate without a rate before it', () => {
     language = 'en';
     const meta = { text: 'new_rate', catalog_name: 'Apps', rate: 'JOD 33.500', current_rate: null };

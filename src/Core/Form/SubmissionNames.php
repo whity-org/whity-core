@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Form;
 
 use PDO;
+use Whity\Core\i18n\LocalizedText;
 
 /**
  * What tells one submission of a form from the next (WHIT-1856): the title its
@@ -20,6 +21,44 @@ final class SubmissionNames
 {
     public function __construct(private readonly PDO $db)
     {
+    }
+
+    /**
+     * The forms' names by language, for lists and notices that would otherwise
+     * say them in one language (WHIT-1869).
+     *
+     * @param list<int> $submissionIds
+     * @return array<int, array<string, string>> by submission
+     */
+    public function forms(int $tenantId, array $submissionIds): array
+    {
+        $ids = array_values(array_unique(array_filter($submissionIds, static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT s.id, f.name FROM form_submissions s
+               JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
+              WHERE s.tenant_id = ? AND s.id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
+        );
+        $stmt->execute([$tenantId, ...$ids]);
+        $names = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $names[(int) $row['id']] = LocalizedText::decode($row['name'], languages: LocalizedText::BILINGUAL);
+        }
+
+        return $names;
+    }
+
+    /**
+     * A route's title in Arabic when it is only the form's name, else the title
+     * itself: a title somebody chose stays as they wrote it.
+     *
+     * @param array<string, string> $names the form's, by language
+     */
+    public static function inArabic(string $title, array $names): string
+    {
+        return in_array($title, $names, true) ? ($names['ar'] ?? $title) : $title;
     }
 
     /** @return array{title: ?string, applicant: ?string} */

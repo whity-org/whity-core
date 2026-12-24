@@ -54,7 +54,7 @@ export interface GuidedForm {
 }
 
 export interface GuidedView {
-  subject: { id: number; title: string | null; version?: number | null; author_profile_id?: number | null; can_send_back?: boolean; form?: GuidedForm | null };
+  subject: { id: number; title: string | null; names?: Record<string, string>; version?: number | null; author_profile_id?: number | null; can_send_back?: boolean; form?: GuidedForm | null };
   routes: GuidedRoute[];
   people: Record<string, string>;
   my_opinions?: MyOpinion[];

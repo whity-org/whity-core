@@ -46,7 +46,7 @@ final class OpinionNotifier
     }
 
     /**
-     * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about
+     * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about
      */
     public function notify(string $type, int $tenantId, int $profileId, array $about): void
     {
@@ -86,7 +86,7 @@ final class OpinionNotifier
      * The email about a request, for whoever is about to send it (WHIT-1863).
      * What they wrote goes under the body.
      *
-     * @param array{title: string, due_at: string, reviewer: string, requested_by: string} $about
+     * @param array{title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string} $about
      * @return array{language: string, subject: string, body: string, button: string}|null null when this workspace emails none
      */
     public function requestEmail(int $tenantId, array $about): ?array
@@ -122,7 +122,7 @@ final class OpinionNotifier
         return $address !== '' ? $address : null;
     }
 
-    /** @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about */
+    /** @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about */
     private function email(string $type, int $tenantId, int $profileId, string $path, array $about): void
     {
         $address = $this->address($type, $tenantId, $profileId);
@@ -151,12 +151,12 @@ final class OpinionNotifier
     }
 
     /**
-     * @param array{title: string, due_at: string, reviewer: string, requested_by: string, ...} $about
+     * @param array{title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, ...} $about
      * @return array{0: string, 1: string} The subject and the body.
      */
     private function words(string $type, string $language, int $tenantId, array $about): array
     {
-        $title = trim($about['title']);
+        $title = trim($language === 'ar' ? ($about['title_ar'] ?? $about['title']) : $about['title']);
         $due = $this->date($tenantId, $about['due_at'], $language);
         if ($language === 'ar') {
             $title = $title !== '' ? $title : 'طلب';

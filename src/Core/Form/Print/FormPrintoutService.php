@@ -6,6 +6,7 @@ namespace Whity\Core\Form\Print;
 
 use PDO;
 use Whity\Core\Document\Print\SourceDocumentPrinter;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 use Whity\Core\Document\Routing\RouteApprovals;
 use Whity\Core\Document\Routing\RouteLeftOut;
 use Whity\Core\Document\Routing\RouteRepository;
@@ -97,7 +98,11 @@ final class FormPrintoutService
         }
         $fields = (new FormFieldRepository($this->db))->listForForm($tenantId, (int) $form['id']);
         $answers = $options['answers'] ?? (is_array($submission['data']) ? $submission['data'] : []);
-        $lang = $options['lang'] ?? $this->language($tenantId, $submission['submitted_by_profile_id'] ?? null);
+        $lang = $options['lang'] ?? $this->language(
+            $tenantId,
+            $submission['submitted_by_profile_id'] ?? null,
+            ($options['certificate'] ?? false) === true ? ($options['routeId'] ?? null) : null,
+        );
 
         $resolved = $this->print->theme($tenantId, null, null);
         $tokens = $resolved['tokens'];
@@ -417,8 +422,12 @@ final class FormPrintoutService
         return is_string($name) && $name !== '' ? $name : null;
     }
 
-    /** The submitter's language when it is Arabic, else English. */
-    private function language(int $tenantId, mixed $profileId): string
+    /**
+     * The submitter's language when it is Arabic, else English. A certificate
+     * signed by hand is the workspace's own paper, so there somebody who never
+     * chose a language gets the workspace's (WHIT-1869).
+     */
+    private function language(int $tenantId, mixed $profileId, ?int $routeId = null): string
     {
         if (!is_int($profileId) && !(is_string($profileId) && ctype_digit($profileId))) {
             return 'en';
@@ -429,6 +438,10 @@ final class FormPrintoutService
             $code = $stmt->fetchColumn();
         } catch (\PDOException) {
             return 'en';
+        }
+
+        if ((!is_string($code) || $code === '') && $routeId !== null && (new RouteCertificateRepository($this->db))->find($tenantId, $routeId) !== null) {
+            $code = (string) ($this->settings?->effective($tenantId)[SettingsRegistry::LOCALE] ?? 'en');
         }
 
         return is_string($code) && str_starts_with($code, 'ar') ? 'ar' : 'en';

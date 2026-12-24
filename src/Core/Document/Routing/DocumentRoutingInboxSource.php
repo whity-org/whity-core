@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Routing;
 
+use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\Form\SubmissionNames;
 use Whity\Core\Identity\PersonName;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Core\Inbox\InboxSourceInterface;
@@ -68,6 +70,8 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         // WHIT-920: whether the person who sent a form may see who reviewed it
         // (`forms.show_reviewer_names`). Without it they never do.
         private readonly ?SettingsService $settings = null,
+        /** WHIT-1869: the form's name in the reader's language. */
+        private readonly ?SubmissionNames $submissions = null,
     ) {
     }
 
@@ -123,6 +127,9 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
             : $this->recipients->whereabouts()->changedAt($tenantId, array_values(array_unique(array_map(static fn (array $row): int => (int) $row['route_id'], $waiting))));
         $takeable = $routeIds === [] ? [] : $this->recipients->whereabouts()->takeable($tenantId, $profileId, $routeIds);
 
+        $isForm = static fn (array $row): bool => ($row['subject_type'] ?? null) === FormSubmissionRouteSubject::TYPE;
+        $forms = $this->submissions?->forms($tenantId, array_map(static fn (array $row): int => (int) $row['subject_id'], array_values(array_filter($rows, $isForm)))) ?? [];
+
         $for = [];
         $items = [];
         foreach ($rows as $row) {
@@ -138,6 +145,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
                 'sent_on' => $dealt && $row['closed_by_action'] === RouteAction::FORWARDED && $row['closed_by_profile'] === $profileId,
                 'can_take_back' => $dealt && ($takeable[$routeId] ?? null) === (int) $row['closed_by_event_id'],
                 'changed_at' => $row['closed_by_event_id'] === null ? ($changed[$routeId] ?? null) : null,
+                'names' => $isForm($row) ? ($forms[(int) $row['subject_id']] ?? []) : [],
             ]);
         }
 
@@ -179,7 +187,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
      * @param array<string, mixed> $row A row from {@see RouteRecipientRepository::listForProfile()}.
      * @param array{profile_id: int, name: string}|null $for Merge map A2: the
      *        person who is away, when the reader decides this item for them.
-     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string} $after
+     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string, names: array<string, string>} $after
      */
     private static function toItem(array $row, bool $showReviewers, ?array $for, array $after): InboxItem
     {
@@ -229,7 +237,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
             // submission) has no resource to scope a grant to.
             resourceType: $row['document_id'] !== null ? ResourceTypeRegistry::TYPE_DOCUMENT : null,
             resourceId: $row['document_id'] !== null ? (string) $row['document_id'] : null,
-            meta: [
+            meta: (in_array((string) $row['document_title'], $after['names'], true) ? ['names' => $after['names']] : []) + [
                 // Enough for a client to offer the right actions without a
                 // second request: which route to act on, and whether the item is
                 // still open. `meta` deliberately, not named fields — these are

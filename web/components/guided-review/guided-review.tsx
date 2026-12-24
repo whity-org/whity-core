@@ -66,7 +66,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const sections = readingSections(form);
 
   const nameOf = (id: number | null | undefined) => (id == null ? '' : view.people[String(id)] || t('record.person.former', 'A former member'));
-  const formName = view.subject.title ?? t('subject.untitled', 'Request');
+  const formName = localizedText(view.subject.names ?? null, arabic ? 'ar' : 'en', 'en', '') || (view.subject.title ?? t('subject.untitled', 'Request'));
   const applicant = view.subject.author_profile_id != null ? nameOf(view.subject.author_profile_id) : '';
   const page = (to: string) => `${pathname}?at=${to}`;
 
@@ -398,7 +398,9 @@ function WhereItIs({ route, page, nameOf, viewerId, unsent, where, onChanged }: 
           ? t('easyReview.first.sentOn', '{name} already sent this on', { name })
           : first.action === 'sent_back'
             ? t('easyReview.first.sentBack', '{name} already sent this back to the applicant', { name })
-            : t('easyReview.first.other', '{name} was first, so this is not waiting for you', { name });
+            : first.action === 'taken_back'
+              ? t('easyReview.first.takenBack', '{name} took this back', { name })
+              : t('easyReview.first.other', '{name} was first, so this is not waiting for you', { name });
   return (
     <EasyPage wide title={title}>
       {route.certificate?.approved === true && <p>{t('easyReview.notice.waits', 'Approved. The applicant is told when the signed certificate is ready.')}</p>}
