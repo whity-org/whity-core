@@ -151,9 +151,7 @@ export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state:
           </Button>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {data.opinions.some((opinion) => opinion.status === 'waiting')
-              ? t('opinions.nobodyLeft', 'Everybody who can be asked has been asked.')
-              : t('opinions.nobody', 'There is nobody to ask: no one else has the role this stage asks.')}
+            {whyNobody(t, data.nobody)}
           </p>
         ))}
 
@@ -168,6 +166,25 @@ export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state:
       )}
     </section>
   );
+}
+
+/** Why nobody can be asked, and what to do about it (WHIT-1856). */
+function whyNobody(t: Translate, nobody: RouteOpinions['nobody'] | undefined): string {
+  const role = nobody?.role ?? t('opinions.nobody.thisRole', 'the role this stage asks');
+  switch (nobody?.reason) {
+    case 'all_asked':
+      return t('opinions.nobodyLeft', 'Everybody who can be asked has been asked.');
+    case 'left_out':
+      return t('opinions.nobody.leftOut', 'There is nobody to ask. Only you, the person who applied, or people named in the form have the role “{role}”. Ask an administrator to give it to somebody else, or decide on your own.', { role });
+    case 'invited': {
+      const invited = t('opinions.nobody.invited', 'There is nobody to ask yet. People invited to the role “{role}” who haven’t accepted: {count}. They can be asked once they accept, or decide on your own.', { role, count: nobody.invited });
+      return nobody.invited_people.length === 0
+        ? invited
+        : `${invited} ${t('opinions.nobody.who', 'Invited: {people}.', { people: nobody.invited_people.slice(0, 5).join(', ') + (nobody.invited_people.length > 5 ? '…' : '') })}`;
+    }
+    default:
+      return t('opinions.nobody', 'There is nobody to ask: no one has the role “{role}” yet. Ask an administrator to give it to somebody, or decide on your own.', { role });
+  }
 }
 
 function StatusBadge({ opinion, t }: { opinion: RouteOpinion; t: Translate }) {

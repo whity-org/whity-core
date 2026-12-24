@@ -28,6 +28,8 @@ final class PrivatePeopleListsTest extends TestCase
     private const KEPT_AS_IT_IS = [
         'Core/Accounting/Expenses.php',
         'Core/Form/FormSubmissionRouteSubject.php',
+        // Who applied, in the notice to whoever the application waits for, who opens it and reads the name there.
+        'Core/Form/SubmissionNames.php',
         'Core/Messaging/MessagingService.php',
         'Core/Plugin/Tenant/TenantRecordRepository.php',
         'Core/Taskaat/TaskPeople.php',

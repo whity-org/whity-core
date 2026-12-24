@@ -17,7 +17,9 @@ use Whity\Core\Privacy\PrivatePeople;
  *
  * TAKING BACK is open to one person, for one act: whoever made the newest move
  * on the route by passing it on, while nobody it reached has acted. A note is no
- * move. Asking for an opinion is one: people were asked to work on it.
+ * move, and neither is a change to what was sent or asking for it back. Asking for
+ * an opinion is one: people were asked to work on it. CHANGING what was sent is
+ * open to the same person for exactly as long.
  *
  * Stateless — worker-safe.
  *
@@ -155,7 +157,7 @@ final class RouteWhereabouts
                LEFT JOIN profiles p ON p.id = e.actor_profile_id
                 AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id)
               WHERE e.tenant_id = :tenant_id AND e.route_id = :route_id AND e.id > :event_id
-                AND (e.action <> 'noted' OR e.withdrawal = TRUE)
+                AND (e.action NOT IN ('noted', 'changed', 'return_asked') OR e.withdrawal = TRUE)
               ORDER BY e.id ASC LIMIT 1"
         );
         $after->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $answer['event_id']]);
@@ -175,6 +177,146 @@ final class RouteWhereabouts
         $why = $this->whyNot($tenantId, $routeId, $answer['event_id'], $answer['sent_at']);
 
         return ['can' => $why === null] + $answer + ($why ?? ['reason' => null, 'by' => null, 'at' => null]);
+    }
+
+    /**
+     * What this person sent last, as it stands (WHIT-1856): the note and the
+     * values, with any change they made since. Given while they may still change
+     * it, and after they took it back, so they never type it again.
+     *
+     * @return array{step_id: int, note: ?string, values: array<string, string>, changed_at: ?string, can_change: bool}|null
+     */
+    public function sent(int $tenantId, int $profileId, int $routeId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, step_id, note FROM document_route_events
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND action = :forwarded AND actor_profile_id = :profile_id
+              ORDER BY id DESC LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':forwarded' => RouteAction::FORWARDED, ':profile_id' => $profileId]);
+        $sent = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        $last = $this->lastMoves($tenantId, [$routeId])[$routeId] ?? null;
+        if (!is_array($sent) || $sent['step_id'] === null || $last === null) {
+            return null;
+        }
+        $can = $this->takeBack($tenantId, $profileId, $routeId)['can'] ?? false;
+        $tookBack = $last['action'] === RouteAction::TAKEN_BACK && (int) $last['actor_profile_id'] === $profileId;
+        if (!$can && !$tookBack) {
+            return null;
+        }
+        $change = $this->newestAfter($tenantId, $routeId, RouteAction::CHANGED, (int) $sent['id']);
+        $values = [];
+        foreach ((new RouteStepValueRepository($this->db))->currentForRoute($tenantId, $routeId) as $key => $value) {
+            if ($value['step_id'] === (int) $sent['step_id'] && $value['event_id'] >= (int) $sent['id']) {
+                $values[$key] = $value['value'];
+            }
+        }
+        $note = $change === null ? $sent['note'] : $change['note'];
+
+        return [
+            'step_id' => (int) $sent['step_id'],
+            'note' => $note === null || trim((string) $note) === '' ? null : (string) $note,
+            'values' => $values,
+            'changed_at' => $change === null ? null : (string) $change['occurred_at'],
+            'can_change' => $can,
+        ];
+    }
+
+    /**
+     * When the sender last changed what the people here now were sent, and who.
+     *
+     * @return array{by: ?string, at: string}|null
+     */
+    public function changed(int $tenantId, int $routeId): ?array
+    {
+        $last = $this->lastMoves($tenantId, [$routeId])[$routeId] ?? null;
+        $change = $last === null || $last['action'] !== RouteAction::FORWARDED
+            ? null
+            : $this->newestAfter($tenantId, $routeId, RouteAction::CHANGED, (int) $last['id']);
+
+        return $change === null ? null : [
+            'by' => $this->name($tenantId, (int) $change['actor_profile_id'], $change['display_name']),
+            'at' => (string) $change['occurred_at'],
+        ];
+    }
+
+    /**
+     * When each of these routes was changed since it reached the people who have
+     * it: route id => time (UTC).
+     *
+     * @param list<int> $routeIds
+     * @return array<int, string>
+     */
+    public function changedAt(int $tenantId, array $routeIds): array
+    {
+        $forwards = array_filter(
+            $this->lastMoves($tenantId, $routeIds),
+            static fn (array $event): bool => $event['action'] === RouteAction::FORWARDED,
+        );
+        if ($forwards === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($forwards), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT id, route_id, occurred_at FROM document_route_events
+              WHERE tenant_id = ? AND route_id IN ({$marks}) AND action = 'changed'
+              ORDER BY id ASC"
+        );
+        $stmt->execute([$tenantId, ...array_keys($forwards)]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ((int) $row['id'] > (int) $forwards[(int) $row['route_id']]['id']) {
+                $out[(int) $row['route_id']] = (string) $row['occurred_at'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Somebody who sent it on asked the people who have it now to return it.
+     *
+     * @return array{profile_id: int, by: ?string, at: string}|null
+     */
+    public function returnAsked(int $tenantId, int $routeId, ?int $askedBy = null): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT MAX(created_by_event_id) FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND closed_by_event_id IS NULL'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $since = $stmt->fetchColumn();
+        $stmt->closeCursor();
+        if ($since === false || $since === null) {
+            return null;
+        }
+        $asked = $this->newestAfter($tenantId, $routeId, RouteAction::RETURN_ASKED, (int) $since, $askedBy);
+
+        return $asked === null ? null : [
+            'profile_id' => (int) $asked['actor_profile_id'],
+            'by' => $this->name($tenantId, (int) $asked['actor_profile_id'], $asked['display_name']),
+            'at' => (string) $asked['occurred_at'],
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function newestAfter(int $tenantId, int $routeId, string $action, int $eventId, ?int $actorId = null): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT e.id, e.actor_profile_id, e.occurred_at, e.note, p.display_name FROM document_route_events e
+               LEFT JOIN profiles p ON p.id = e.actor_profile_id
+                AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id)
+              WHERE e.tenant_id = :tenant_id AND e.route_id = :route_id AND e.action = :action AND e.id > :event_id'
+            . ($actorId !== null ? ' AND e.actor_profile_id = :actor' : '')
+            . ' ORDER BY e.id DESC LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':action' => $action, ':event_id' => $eventId]
+            + ($actorId !== null ? [':actor' => $actorId] : []));
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return is_array($row) ? $row : null;
     }
 
     /**
@@ -309,7 +451,7 @@ final class RouteWhereabouts
                FROM document_route_events e
               WHERE e.tenant_id = ? AND e.id IN (
                     SELECT MAX(l.id) FROM document_route_events l
-                     WHERE l.tenant_id = ? AND l.route_id IN ({$marks}) AND (l.action <> 'noted' OR l.withdrawal = TRUE)
+                     WHERE l.tenant_id = ? AND l.route_id IN ({$marks}) AND (l.action NOT IN ('noted', 'changed', 'return_asked') OR l.withdrawal = TRUE)
                      GROUP BY l.route_id)"
         );
         $stmt->execute([$tenantId, $tenantId, ...$routeIds]);

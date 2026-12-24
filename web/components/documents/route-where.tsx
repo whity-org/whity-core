@@ -1,22 +1,25 @@
 'use client';
 
 /**
- * Where something goes, where it is now, and taking it back (WHIT-1856).
+ * Where something goes, where it is now, and changing it or taking it back
+ * (WHIT-1856).
  *
- * The server works out all three from the same rules it sends by, at
+ * The server works out all of it from the same rules it sends by, at
  * `GET /api/v1/routes/{routeId}/where`: who gets it next, who has it now, and
- * whether the reader may still take back what they sent. Nothing here guesses.
+ * what the reader may still do about what they sent. Nothing here guesses.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
+import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
-import type { RouteNow } from './routing-wire';
+import { RouteStepValues } from './route-step-values';
+import type { DocumentRoute, RouteNow } from './routing-wire';
 
 export type RouteWhere = components['schemas']['RouteWhereResponse']['data'];
 export type RouteNext = NonNullable<RouteWhere['next']>;
@@ -25,6 +28,9 @@ type Translate = ReturnType<typeof useTranslation>;
 
 /** Long enough to read the name and press the button. */
 const SENT_TOAST_MS = 10_000;
+
+/** The server's ceiling on a note, from `DocumentRoutingApiHandler`. */
+const MAX_NOTE = 4000;
 
 /** Names in the confirmation before it says how many more there are. */
 const NAMES_SHOWN = 6;
@@ -128,63 +134,271 @@ export function useTakeBack(): (routeId: number) => Promise<boolean> {
   );
 }
 
-/** Where it is, for somebody it is not waiting on, with taking it back while that is possible. */
-export function RouteWhereLine({ routeId, where, onTakenBack }: { routeId: number; where: RouteWhere; onTakenBack: () => void }) {
+/** What the sender did since it came, for whoever has it now. */
+export function RouteNews({ where }: { where: RouteWhere | null }) {
+  const t = useTranslation('documents');
+  const { dateTime } = useDateDisplay();
+  const changed = where?.changed ?? null;
+  const asked = where?.return_asked ?? null;
+  if (changed === null && (asked === null || asked.mine)) return null;
+  const somebody = t('where.somebody', 'Somebody');
+
+  return (
+    <div className="space-y-3 rounded-control border border-border p-3 text-sm" role="status" data-slot="route-news">
+      {changed !== null && (
+        <p>
+          <span className="block font-medium">{t('where.changedAt', 'Changed at {when}', { when: dateTime(changed.at) ?? '' })}</span>
+          {t('where.changed.detail', '{name} changed what they sent you. What they wrote is below, under What happened.', { name: changed.by || somebody })}
+        </p>
+      )}
+      {asked !== null && !asked.mine && (
+        <p>
+          <span className="block font-medium">{t('where.asksReturn', '{name} asks you to return it', { name: asked.by || somebody })}</span>
+          {t('where.asksReturn.detail', 'Return it if something has to change. If not, go on with it.')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Where it is, for somebody it is not waiting on, with what the sender can still do about it. */
+export function RouteWhereLine({
+  routeId,
+  where,
+  steps,
+  onChanged,
+}: {
+  routeId: number;
+  where: RouteWhere;
+  steps: DocumentRoute['steps'];
+  onChanged: () => void;
+}) {
   const t = useTranslation('documents');
   const arabic = useFormattingLocale() === 'ar';
   const { dateTime } = useDateDisplay();
+  const { addToast } = useToast();
   const whereText = useWhereText();
   const takeBack = useTakeBack();
-  const [busy, setBusy] = useState(false);
+  const actOnSent = useActOnSent();
+  const [busy, setBusy] = useState<'back' | 'ask' | null>(null);
+  const [changing, setChanging] = useState(false);
   const { now, take_back: mine } = where;
+  // An older server sends none of what follows.
+  const sent = where.sent ?? null;
   if (now === null) return null;
 
   const can = mine !== null && mine.can;
   // They sent it to a stage nobody is at: say so, or it looks finished.
   const nobody = can && now.state !== 'waiting';
-  const sentAt = mine === null ? null : dateTime(mine.sent_at);
+  const at = (when: string | null | undefined) => (when == null ? null : dateTime(when));
+  const sentAt = at(mine?.sent_at);
+  const changedAt = can ? at(sent?.changed_at) : null;
+  const askedAt = where.return_asked?.mine === true ? at(where.return_asked.at) : null;
+  const holders = whoText(t, arabic, now.people, now.more, null) || now.stage || t('where.nextStage', 'the next stage');
   const title = nobody
     ? t('where.nobody', 'Nobody has it')
     : can
       ? t('where.sentTo', 'Sent to {who}', { who: whoText(t, arabic, now.people, now.more, now.stage) })
       : whereText(now);
-  const detail = nobody
-    ? t('where.nobody.detail', 'The stage you sent it to has no one in it. Take it back, or ask an administrator to add somebody and then send it again.')
+  const details = nobody
+    ? [t('where.nobody.detail', 'The stage you sent it to has no one in it. Take it back, or ask an administrator to add somebody and then send it again.')]
     : can
-      ? [sentAt === null ? null : t('where.sentAt', 'With them since {when}.', { when: sentAt }), t('where.canTakeBack', 'You can take it back until somebody there works on it.')]
-          .filter(Boolean)
-          .join(' ')
+      ? [
+          sentAt === null ? null : t('where.sentAt', 'With them since {when}.', { when: sentAt }),
+          changedAt === null ? null : t('where.youChanged', 'You changed it at {when}.', { when: changedAt }),
+          t('where.canChange', 'You can change what you sent, or take it back, until somebody there works on it.'),
+        ]
       : mine !== null && mine.reason === 'acted'
-        ? t('where.acted', '{name} has worked on it since you sent it, so you can’t take it back. If it has to change, ask them to return it to you.', {
-            name: mine.by || t('where.somebody', 'Somebody'),
-          })
-        : null;
+        ? [
+            t('where.acted', '{name} has worked on it since you sent it, so you can’t change it or take it back.', {
+              name: mine.by || t('where.somebody', 'Somebody'),
+            }),
+            askedAt !== null
+              ? t('where.youAsked', 'You asked for it back at {when}. They decide whether to return it.', { when: askedAt })
+              : where.can_ask_return
+                ? t('where.canAsk', 'If something has to change, ask for it back.')
+                : now.state === 'finished'
+                  ? t('where.tooLate', 'It is finished, so nobody can return it to you.')
+                  : null,
+          ]
+        : [];
+  const detail = details.filter(Boolean).join(' ');
 
   async function run() {
-    setBusy(true);
+    setBusy('back');
     const back = await takeBack(routeId);
-    setBusy(false);
+    setBusy(null);
     // Also when it was refused: somebody has worked on it, and the page shows who.
-    if (back || can) onTakenBack();
+    if (back || can) onChanged();
+  }
+
+  async function ask() {
+    setBusy('ask');
+    const refused = await actOnSent(routeId, { action: 'return_asked' });
+    setBusy(null);
+    if (refused === null) addToast(t('where.ask.done', 'Asked. They were told.'), 'success');
+    else addToast(refused, 'error', 8000);
+    // Also when it was refused: it may have moved on, and the page shows where.
+    onChanged();
   }
 
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border p-3"
-      role="status"
       data-slot="route-where"
       data-state={nobody ? 'nobody' : now.state}
     >
-      <div className="min-w-0 flex-1 basis-60 space-y-1">
+      <div className="min-w-0 flex-1 basis-60 space-y-1" role="status">
         <p className="text-sm font-medium">{title}</p>
-        {detail !== null && <p className="text-xs text-muted-foreground">{detail}</p>}
+        {detail !== '' && <p className="text-xs text-muted-foreground">{detail}</p>}
       </div>
-      {can && (
-        <Button variant="outline" className="max-sm:h-12 max-sm:w-full" loading={busy} disabled={busy} onClick={() => void run()}>
-          {t('where.takeBack', 'Take it back')}
-        </Button>
+      {(can || where.can_ask_return === true) && (
+        <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
+          {can && sent !== null && sent.can_change && !nobody && (
+            <Button variant="outline" className="max-sm:h-12" disabled={busy !== null} onClick={() => setChanging(true)}>
+              {t('where.change', 'Change what you sent')}
+            </Button>
+          )}
+          {can && (
+            <Button variant="outline" className="max-sm:h-12" loading={busy === 'back'} disabled={busy !== null} onClick={() => void run()}>
+              {t('where.takeBack', 'Take it back')}
+            </Button>
+          )}
+          {where.can_ask_return === true && (
+            <Button
+              variant="outline"
+              className="h-auto min-h-10 whitespace-normal max-sm:min-h-12"
+              loading={busy === 'ask'}
+              disabled={busy !== null}
+              onClick={() => void ask()}
+            >
+              {t('where.ask', 'Ask {name} to return it', { name: holders })}
+            </Button>
+          )}
+        </div>
+      )}
+      {changing && sent !== null && (
+        <ChangeSent
+          routeId={routeId}
+          sent={sent}
+          inputs={steps.find((step) => step.id === sent.step_id)?.inputs ?? []}
+          who={holders}
+          onClose={() => setChanging(false)}
+          onChanged={onChanged}
+        />
       )}
     </div>
+  );
+}
+
+/** Changes or asks about what the reader sent. Null when it went through, or why it did not. */
+function useActOnSent(): (
+  routeId: number,
+  body: { action: 'changed' | 'return_asked'; note?: string; values?: Record<string, string> }
+) => Promise<string | null> {
+  const t = useTranslation('documents');
+  return useCallback(
+    async (routeId, body) => {
+      const failed = t('where.change.failed', 'That could not be saved. Try again.');
+      try {
+        const { response, error } = await api.POST('/api/v1/routes/{routeId}/actions', { params: { path: { routeId } }, body });
+        if (response.ok) return null;
+        // The server's own sentence says who has worked on it since, or what is missing.
+        const said = (error as { error?: unknown } | null | undefined)?.error;
+        return typeof said === 'string' && said !== '' ? said : failed;
+      } catch {
+        return failed;
+      }
+    },
+    [t]
+  );
+}
+
+/** The sender's own part of what they sent: their note, and the values their stage asked for. */
+function ChangeSent({
+  routeId,
+  sent,
+  inputs,
+  who,
+  onClose,
+  onChanged,
+}: {
+  routeId: number;
+  sent: NonNullable<RouteWhere['sent']>;
+  inputs: NonNullable<DocumentRoute['steps'][number]['inputs']>;
+  who: string;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const t = useTranslation('documents');
+  const { addToast } = useToast();
+  const actOnSent = useActOnSent();
+  const [note, setNote] = useState(sent.note ?? '');
+  const [values, setValues] = useState<Record<string, string>>(sent.values);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const same = note.trim() === (sent.note ?? '').trim() && inputs.every((input) => (values[input.key] ?? '') === (sent.values[input.key] ?? ''));
+
+  async function save() {
+    setBusy(true);
+    setRefusal(null);
+    const refused = await actOnSent(routeId, {
+      action: 'changed',
+      ...(note.trim() === '' ? {} : { note: note.trim() }),
+      ...(inputs.length === 0 ? {} : { values: Object.fromEntries(inputs.map((input) => [input.key, values[input.key] ?? ''])) }),
+    });
+    setBusy(false);
+    if (refused !== null) {
+      setRefusal(refused);
+      return;
+    }
+    addToast(t('where.change.done', 'Changed. They see it now.'), 'success');
+    onClose();
+    onChanged();
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-slot="route-change-sent">
+        <DialogHeader>
+          <DialogTitle>{t('where.change', 'Change what you sent')}</DialogTitle>
+          <DialogDescription>
+            {t('where.change.body', 'Only what you wrote. The answers of the person who applied stay as they are. {who} sees that you changed it, and what you wrote before stays in the record.', { who })}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          {inputs.length > 0 && (
+            <div className="space-y-3">
+              <RouteStepValues
+                inputs={inputs}
+                idPrefix={`route-change-${routeId}`}
+                values={values}
+                onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
+              />
+            </div>
+          )}
+          <div className="space-y-1">
+            <label htmlFor={`route-change-note-${routeId}`} className="text-sm font-medium">
+              {t('where.change.note', 'Your note')}
+            </label>
+            <Textarea id={`route-change-note-${routeId}`} dir="auto" rows={4} maxLength={MAX_NOTE} value={note} onChange={(event) => setNote(event.target.value)} />
+          </div>
+          {refusal !== null && (
+            <p className="text-sm text-error-text" role="alert">
+              {refusal}
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t('subject.cancel', 'Cancel')}
+          </Button>
+          <Button loading={busy} disabled={busy || same} onClick={() => void save()}>
+            {t('where.change.save', 'Save the change')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -338,7 +552,7 @@ export function SendConfirm({
             </div>
           )}
           {next !== null && next.asks !== null && next.problem === null && !empty && (
-            <p className="text-muted-foreground">{t('where.canTakeBack', 'You can take it back until somebody there works on it.')}</p>
+            <p className="text-muted-foreground">{t('where.canChange', 'You can change what you sent, or take it back, until somebody there works on it.')}</p>
           )}
         </div>
         <DialogFooter>

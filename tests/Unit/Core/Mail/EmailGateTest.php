@@ -148,6 +148,29 @@ final class EmailGateTest extends TestCase
         self::assertStringContainsString('الطلب مكتمل.', (string) $mailer->sent[0][3]);
     }
 
+    /** WHIT-1856: a notice that says it in Arabic too is emailed in Arabic to an Arabic workspace, unless the workspace wrote its own. */
+    public function testANoticeWithArabicWordsIsEmailedInTheWorkspacesLanguage(): void
+    {
+        $mailer = new CapturingMailer();
+        $transport = new NotificationEmailTransport(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings), new ProfileEmailRepository($this->pdo));
+        $send = fn (array $data): bool => $transport->send(new NotificationMessage(
+            channel: 'email',
+            recipient: (string) $this->profileId,
+            tenantId: self::TENANT,
+            type: 'document.routing.awaiting',
+            subject: 'Leave request is waiting for you',
+            body: 'It is in your inbox.',
+            data: $data + ['subjectAr' => 'بانتظارك: طلب إجازة', 'bodyAr' => 'تجده في الوارد لديك.'],
+        ))->success;
+
+        self::assertTrue($send(['_own_words' => true]));
+        (new TenantSettingsRepository($this->pdo))->set(self::TENANT, SettingsRegistry::LOCALE, 'ar');
+        self::assertTrue($send(['_own_words' => true]));
+        self::assertTrue($send([]));
+        self::assertSame(['Leave request is waiting for you', 'بانتظارك: طلب إجازة', 'Leave request is waiting for you'], array_column($mailer->sent, 1));
+        self::assertStringContainsString('تجده في الوارد لديك.', $mailer->sent[1][2]);
+    }
+
     public function testTheDispatcherQueuesNoEmailWhenTheWorkspaceTurnedItOff(): void
     {
         $repo = new NotificationRepository($this->pdo);
