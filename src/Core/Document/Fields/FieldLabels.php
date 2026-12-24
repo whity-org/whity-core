@@ -103,4 +103,12 @@ final class FieldLabels
 
         return $date->format('j') . ' ' . $this->get('fields.month.' . strtolower($month), $month) . ' ' . $date->format('Y');
     }
+
+    /** The same in a paper's own language, whoever reads or prints it (WHIT-1854). */
+    public function dateIn(string $paper, \DateTimeInterface $date, int $tenantId): string
+    {
+        return $paper === 'ar'
+            ? ($this->country ?? new WorkspaceCountry(null))->arabicMonths($tenantId)->date($date)
+            : $date->format('j F Y');
+    }
 }

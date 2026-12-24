@@ -7,6 +7,7 @@ namespace Whity\Core\Document\Print;
 use Whity\Core\Document\DocumentSourceFileStore;
 use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\Fields\TodayFieldProvider;
 use Whity\Core\Document\Theme\DocumentThemeRepository;
 use Whity\Core\Document\Theme\DocumentThemeResolver;
 use Whity\Core\Document\Theme\FormPrintStyle;
@@ -125,11 +126,13 @@ final class SourceDocumentPrinter
 
         $letterhead = ($page['letterhead'] ?? true) === false ? null : $this->printedLetterhead($tenantId, $tokens);
         $reference = $recordLabel !== null && $recordLabel !== '' ? $recordLabel : null;
+        // WHIT-1854: in the paper's language, not that of whoever prints it.
+        $date = TodayFieldProvider::onPaper($values, $doc['lang']);
         $payload = $printer->payload(
             ['title' => $doc['title'], 'lang' => $doc['lang'], 'page' => $page, 'blocks' => $doc['blocks']],
             $letterhead,
             $reference,
-            $values['today'] ?? null,
+            $date,
             $tokens,
         );
         // A document that prints without the letterhead has none of the frame
@@ -140,7 +143,7 @@ final class SourceDocumentPrinter
 
         return $this->framed($tenantId, $payload, $tokens, $doc['lang'], $sourceId === null ? null : 'template:' . $sourceId, [
             'reference' => $reference,
-            'date' => $values['today'] ?? null,
+            'date' => $date,
             'lines' => $letterhead['lines'],
         ]);
     }
