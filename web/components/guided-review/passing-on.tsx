@@ -9,10 +9,9 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import type { components } from '@whity/api-client';
-import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
-import { useTakeBack, type RouteWhere } from '@/components/documents/route-where';
+import { useChangedSince, useTakeBack, type RouteWhere } from '@/components/documents/route-where';
 import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText, WHOLE_PAGE } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
@@ -194,6 +193,7 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
   const names = useNames();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const changedSince = useChangedSince();
   const preview = useFetch<PassOn>(async () => {
     const { data, response } = await api.GET('/api/v1/routes/{routeId}/pass-on', { params: { path: { routeId: route.id } } });
     if (!response.ok || !data?.data) throw new Error('pass-on');
@@ -214,7 +214,8 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/actions', {
         params: { path: { routeId: route.id } },
-        body: { action: 'forwarded', note: text },
+        // What it was read as: if its sender changed it since, it is shown first.
+        body: { action: 'forwarded', note: text, ...(route.state === undefined ? {} : { seen: route.state }) },
       });
       if (response.ok) {
         onSent({ who, decides });
@@ -222,7 +223,7 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
       }
       // The server's own sentence says what is in the way.
       const said = (error as { error?: unknown } | null | undefined)?.error;
-      setProblem(typeof said === 'string' && said !== '' ? said : failed);
+      setProblem(changedSince(response.status, error) ?? (typeof said === 'string' && said !== '' ? said : failed));
       onRefused();
     } catch {
       setProblem(failed);
@@ -334,14 +335,12 @@ export function SentOn({ route, sent, onTakenBack }: { route: GuidedRoute; sent:
 /** The first page for whoever got it with a summary. */
 export function Summary({ written, page, nameOf, next }: Pick<Shared, 'page' | 'nameOf'> & { written: TrailEvent; next: { label: string; href: string } }) {
   const t = useTranslation('documents');
-  const { dateTime } = useDateDisplay();
   const name = nameOf(written.actor_profile_id);
   return (
     <EasyPage wide title={t('easyReview.summary.title', '{name} sent you this application', { name })}>
       <EasyCard>
         <h2 className="font-semibold">{t('easyReview.summary.by', 'Summary by {name}', { name })}</h2>
         <p dir="auto" className="break-words whitespace-pre-line">{written.note}</p>
-        {written.action === 'changed' && <p className="text-sm">{t('where.changedAt', 'Changed at {when}', { when: dateTime(written.occurred_at) ?? '' })}</p>}
       </EasyCard>
       <EasyButtons>
         <EasyButton main label={t('easyReview.summary.read', 'Read the application')} href={page('read.1')} />

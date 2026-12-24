@@ -303,6 +303,27 @@ describe('passing it on', () => {
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith(`${BASE}?at=choose`));
   });
 
+  it('shows what was changed after it was read, keeps the summary, and can then be sent', async () => {
+    answers['/actions'] = () => json({ error: 'x', changed_at: '2026-12-20 09:00:00' }, 409);
+    const user = userEvent.setup();
+    const onChanged = jest.fn();
+    const page = (state: number) => element(onChanged, route({ state }));
+    open('final');
+    const shown = render(page(4));
+    await user.type(screen.getByLabelText('Your summary'), 'Checked it.');
+    open('check');
+    shown.rerender(page(4));
+    await user.click(await screen.findByRole('button', { name: 'Send to Lina Head' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^This was changed at .+ Look at it first\.$/);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+
+    answers['/actions'] = () => json({ data: {} });
+    shown.rerender(page(5));
+    await user.click(screen.getByRole('button', { name: 'Send to Lina Head' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sent to Lina Head' })).toBeInTheDocument();
+    expect(acted().map(([, init]) => JSON.parse(String((init as RequestInit).body)))).toEqual([4, 5].map((seen) => ({ action: 'forwarded', note: 'Checked it.', seen })));
+  });
+
   it('says why when somebody else was first, and reads it again', async () => {
     answers['/actions'] = () => json({ error: 'Somebody else has passed it on.' }, 409);
     const onChanged = jest.fn();

@@ -13,7 +13,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText, type ContentLanguage } from '@whity/ui/localized-text';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
-import { RouteWhereLine, useRouteWhere, useWhereText } from '@/components/documents/route-where';
+import { RouteNews, RouteWhereLine, useRouteWhere, useWhereText } from '@/components/documents/route-where';
 import { useRouteOpinions } from '@/components/documents/route-opinions';
 import { ReviewAnswer } from '@/components/forms/form-fill';
 import type { Answer } from '@/components/forms/form-fields';
@@ -59,7 +59,6 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const read = /^read\.(\d+)$/.exec(at);
   const written = came?.action === 'forwarded' ? lastWritten(route, came) : null;
   const summed = mine !== null && written !== null && (written.note ?? '').trim() !== '';
-  const asked = mine === null ? null : (where.data?.return_asked ?? null);
   const first = mine === null ? 'where' : changed ? 'changed' : summed ? 'summary' : 'read';
   const decides = route.steps.find((step) => step.id === mine?.step_id)?.decision === true;
   // What a decider does is still on the ordinary page.
@@ -153,12 +152,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
       {mine?.on_behalf_of != null && (
         <EasyNote icon="user">{t('easyReview.standIn', '{name} is away, so this waits for you.', { name: mine.on_behalf_of })}</EasyNote>
       )}
-      {asked !== null && !asked.mine && (
-        <EasyNote icon="undo">
-          <span className="font-semibold">{t('where.asksReturn', '{name} asks you to return it', { name: asked.by || t('where.somebody', 'Somebody') })}</span>{' '}
-          {t('where.asksReturn.detail', 'Return it if something has to change. If not, go on with it.')}
-        </EasyNote>
-      )}
+      {mine !== null && (open !== 'read' || read === null || read[1] === '1') && <RouteNews where={where.data} steps={route.steps} />}
       {body}
       <nav aria-label={t('easyReview.more', 'More')} className="flex flex-wrap gap-x-8 border-t border-border pt-2 text-base">
         <EasyLink href={REVIEWS_PATH} label={t('easyReview.toList', 'Back to the list')} />
