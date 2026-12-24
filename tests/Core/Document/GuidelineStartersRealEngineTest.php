@@ -221,7 +221,9 @@ final class GuidelineStartersRealEngineTest extends TestCase
         TenantProvisioner::coreSteps($this->pdo)[0]->provisionTenant(1, 'Example Bakery');
 
         $samples = '';
-        foreach ($this->pdo->query("SELECT own_fields FROM document_sources WHERE tenant_id = 1 AND lang = 'ar'")->fetchAll(\PDO::FETCH_COLUMN) as $fields) {
+        $stmt = $this->pdo->query("SELECT own_fields FROM document_sources WHERE tenant_id = 1 AND lang = 'ar'");
+        self::assertNotFalse($stmt);
+        foreach ($stmt->fetchAll(\PDO::FETCH_COLUMN) as $fields) {
             foreach (json_decode((string) $fields, true) as $field) {
                 $samples .= ($field['sample'] ?? '') . "\n";
             }
