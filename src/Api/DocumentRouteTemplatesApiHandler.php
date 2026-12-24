@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Document\Routing\RouteQuorum;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Document\RouteTemplate\RouteTemplatePresenter;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
@@ -239,7 +240,27 @@ final class DocumentRouteTemplatesApiHandler
             return Response::error('A route template named "' . $name . '" already exists in this tenant.', 409);
         }
 
-        $this->templates->update((int) $template['id'], $tenantId, $name, $description);
+        // WHIT-1857. Turning it on needs a shape the easy pages can show. Turning
+        // it off never does.
+        $guided = null;
+        if (array_key_exists('guided_review', $body)) {
+            $guided = $body['guided_review'];
+            if (!is_bool($guided)) {
+                return Response::error("'guided_review' must be true or false", 422);
+            }
+            if ($guided) {
+                $id = (int) $template['id'];
+                $problem = GuidedReview::problems(
+                    $this->templates->stepsFor($id, $tenantId),
+                    $this->templates->edgesFor($id, $tenantId),
+                )[0] ?? null;
+                if ($problem !== null) {
+                    return Response::error(GuidedReview::message($problem['code']), 422);
+                }
+            }
+        }
+
+        $this->templates->update((int) $template['id'], $tenantId, $name, $description, $guided);
 
         $updated = $this->templates->findById((int) $template['id'], $tenantId);
         if ($updated === null) {

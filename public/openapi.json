@@ -242510,6 +242510,10 @@
                     "usage_count": {
                         "type": "integer"
                     },
+                    "guided_review": {
+                        "type": "boolean",
+                        "description": "Whether people on routes started from it get the easy review pages first. Off until somebody turns it on."
+                    },
                     "created_by": {
                         "type": "integer",
                         "nullable": true
@@ -242621,6 +242625,43 @@
                             "description": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "guided_review": {
+                                "type": "boolean"
+                            },
+                            "guided_problems": {
+                                "type": "array",
+                                "description": "Why this design can't use the easy review pages; empty when it can.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "no_stages",
+                                                "no_review",
+                                                "no_decision",
+                                                "after_decision",
+                                                "several_deciders",
+                                                "all_must_act",
+                                                "branches",
+                                                "tells_only",
+                                                "signs",
+                                                "asks_values",
+                                                "plugin_rule"
+                                            ]
+                                        },
+                                        "position": {
+                                            "type": "integer",
+                                            "nullable": true,
+                                            "description": "The stage it is about, or null for the whole design."
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "position"
+                                    ]
+                                }
                             },
                             "step_count": {
                                 "type": "integer"
@@ -242813,6 +242854,10 @@
                     "description": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "guided_review": {
+                        "type": "boolean",
+                        "description": "Turning it on is refused (422) for a design the easy review pages can't show, with the reason."
                     }
                 }
             },
@@ -242854,7 +242899,7 @@
                                         "type": "object",
                                         "nullable": true,
                                         "additionalProperties": true,
-                                        "description": "On a form submission: its questions, its answers and its files."
+                                        "description": "On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, and the questions that were not asked (`hidden`)."
                                     }
                                 },
                                 "required": [
@@ -242876,6 +242921,10 @@
                                         {
                                             "type": "object",
                                             "properties": {
+                                                "guided": {
+                                                    "type": "boolean",
+                                                    "description": "Whether this route is read on the easy review pages first."
+                                                },
                                                 "trail": {
                                                     "type": "array",
                                                     "items": {

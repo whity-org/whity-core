@@ -50,6 +50,8 @@ final class RouteTemplatePresenter
             'id' => $template['id'],
             'name' => $template['name'],
             'description' => $template['description'],
+            // WHIT-1857: people on its routes get the easy review pages first.
+            'guided_review' => $template['guided_review'] ?? false,
             'step_count' => $template['step_count'] ?? 0,
             // S5: how many routes were started from this design, finished or not.
             'usage_count' => $template['usage_count'] ?? 0,
@@ -80,6 +82,8 @@ final class RouteTemplatePresenter
             'max_steps' => $maxSteps,
             'steps' => array_map(self::step(...), $steps),
             'edges' => $edges,
+            // WHIT-1857: why it can't use the easy review pages; empty when it can.
+            'guided_problems' => GuidedReview::problems($steps, $edges),
         ];
     }
 

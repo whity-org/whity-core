@@ -10,6 +10,7 @@ use Whity\Core\Db\DbBool;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Opinion\RouteOpinions;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteAction;
@@ -82,6 +83,8 @@ final class RoutesApiHandler
         private readonly ?RouteFinaliseService $finaliser = null,
         // WHIT-1712: people asked for an opinion read the submission, and only that.
         private readonly ?RouteOpinions $opinions = null,
+        // WHIT-1857: whether a route is read on the easy review pages.
+        private readonly ?GuidedReview $guided = null,
     ) {
     }
 
@@ -163,14 +166,18 @@ final class RoutesApiHandler
                 }
             }
 
+            $steps = $this->steps->listForRoute($routeId, $tenantId);
+            $edges = $this->edges->listForRoute($routeId, $tenantId);
             $routes[] = RoutingPresenter::route(
                 $route,
-                $this->steps->listForRoute($routeId, $tenantId),
-                $this->edges->listForRoute($routeId, $tenantId),
+                $steps,
+                $edges,
                 $defaultQuorum,
                 $this->events->rejectionCountsByStep($routeId, $tenantId),
                 $this->recipients->cohortCountsByStep($routeId, $tenantId),
             ) + [
+                // WHIT-1857: this person's first page for it is the easy one.
+                'guided' => $this->guided?->appliesTo($tenantId, $route, $steps, $edges) ?? false,
                 'trail' => array_map(RoutingPresenter::event(...), $trail),
                 'recipients' => array_map(RoutingPresenter::recipient(...), $items),
                 // WHIT-1016: what people entered at the steps that ask for values.
