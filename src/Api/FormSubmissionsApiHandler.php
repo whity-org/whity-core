@@ -265,6 +265,10 @@ final class FormSubmissionsApiHandler
                 }
             }
 
+            $progress = $this->progress?->forSubmission($tenantId, $submission, $profileId);
+            // WHIT-1867: how their own easy page shows it, section by section.
+            $reading = ($progress['easy'] ?? false) ? $this->contentForReviewer($tenantId, (int) $submission['id']) : null;
+
             return Response::json([
                 'data' => ['data' => (object) $data] + $submission + [
                     'fields' => $fields,
@@ -272,7 +276,13 @@ final class FormSubmissionsApiHandler
                     'form_version_now' => $form === null ? null : (int) $form['version'],
                     // WHIT-920: the stages and outcomes, the notes written for
                     // them, and whether they can edit and resubmit it now.
-                    'progress' => $this->progress?->forSubmission($tenantId, $submission, $profileId),
+                    'progress' => $progress,
+                    'reading' => $reading === null ? null : [
+                        'headline' => $reading['headline'],
+                        'sections' => $reading['sections'],
+                        'hidden' => $reading['hidden'],
+                        'references' => (object) $reading['references'],
+                    ],
                 ],
             ]);
         } catch (\Exception $e) {
@@ -659,15 +669,19 @@ final class FormSubmissionsApiHandler
 
             $profileId = $forcedProfileId ?? self::intQuery($query, 'submitted_by');
 
-            return Response::json([
-                'data' => $this->submissions->shown($tenantId, $this->submissions->listForTenant(
-                    $tenantId,
-                    $formId,
-                    $profileId,
-                    self::intQuery($query, 'limit') ?? 50,
-                    self::intQuery($query, 'offset') ?? 0,
-                )),
-            ]);
+            $rows = $this->submissions->shown($tenantId, $this->submissions->listForTenant(
+                $tenantId,
+                $formId,
+                $profileId,
+                self::intQuery($query, 'limit') ?? 50,
+                self::intQuery($query, 'offset') ?? 0,
+            ));
+            if ($forcedProfileId !== null && $this->progress !== null) {
+                $easy = $this->progress->easyOnes($tenantId, array_map(static fn (array $row): int => (int) $row['id'], $rows));
+                $rows = array_map(static fn (array $row): array => $row + ['easy' => isset($easy[(int) $row['id']])], $rows);
+            }
+
+            return Response::json(['data' => $rows]);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] list failed: ' . $e->getMessage());
 

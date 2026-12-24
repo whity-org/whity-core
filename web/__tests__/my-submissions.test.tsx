@@ -195,3 +195,15 @@ describe('My submissions', () => {
     expect(screen.getByText('EXP-0219')).toBeTruthy();
   });
 });
+
+it('opens the easy page for one that has it, and says when it is too late to withdraw', async () => {
+  const user = userEvent.setup();
+  const { navigate, notify } = setUp([row({ easy: true, state: 'in progress' })], [], 409, { error: 'x', details: { reason: 'too_late' } });
+  await user.click(await screen.findByRole('button', { name: 'More actions for Supplier request' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Open' }));
+  expect(navigate).toHaveBeenCalledWith('/admin/x/my-form-submissions?id=5');
+  await user.click(screen.getByRole('button', { name: 'More actions for Supplier request' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Withdraw' }));
+  await user.click(await screen.findByRole('button', { name: 'Withdraw submission' }));
+  await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^This is nearly finished/), 'info'));
+});

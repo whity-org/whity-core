@@ -210211,6 +210211,10 @@
                     "current_step": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "easy": {
+                        "type": "boolean",
+                        "description": "In the caller's own list only: whether it opens on their easy page."
                     }
                 },
                 "required": [
@@ -210324,6 +210328,40 @@
                                     "progress": {
                                         "$ref": "#/components/schemas/FormSubmissionProgress",
                                         "nullable": true
+                                    },
+                                    "reading": {
+                                        "type": "object",
+                                        "properties": {
+                                            "headline": {
+                                                "type": "string",
+                                                "nullable": true
+                                            },
+                                            "sections": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "additionalProperties": true
+                                                }
+                                            },
+                                            "hidden": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "references": {
+                                                "type": "object",
+                                                "additionalProperties": true
+                                            }
+                                        },
+                                        "required": [
+                                            "headline",
+                                            "sections",
+                                            "hidden",
+                                            "references"
+                                        ],
+                                        "nullable": true,
+                                        "description": "On the caller's own submission, when `progress.easy`: how the form is read."
                                     }
                                 }
                             }
@@ -210484,6 +210522,27 @@
                             "to_applicant"
                         ],
                         "nullable": true
+                    },
+                    "easy": {
+                        "type": "boolean",
+                        "description": "Read on the applicant's easy page; nobody is named there."
+                    },
+                    "certificate": {
+                        "type": "object",
+                        "properties": {
+                            "told_at": {
+                                "type": "string"
+                            },
+                            "place": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "told_at",
+                            "place"
+                        ],
+                        "nullable": true,
+                        "description": "A certificate signed by hand, once it is ready to be collected."
                     }
                 },
                 "required": [
@@ -210492,7 +210551,9 @@
                     "notes",
                     "can_resubmit",
                     "resume_from",
-                    "shows_reviewers"
+                    "shows_reviewers",
+                    "easy",
+                    "certificate"
                 ]
             },
             "FormSubmissionResubmitRequest": {

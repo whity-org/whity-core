@@ -290,6 +290,37 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   });
 }
 
+/** WHIT-1867: the same application, as the person who sent it reads it. */
+export async function showMine(page: Page, language: 'en' | 'ar', kind: 'reading' | 'change' | 'refused' | 'certificate'): Promise<void> {
+  const l = L(language);
+  const text = (field_key: string, en: string, ar: string, field_type = 'text') => ({ field_key, field_type, label: { en, ar }, options: [], multi_valued: false, is_required: true, help_text: null, position: 1, visible_when: null });
+  const [first, second, third] = ({ reading: ['done', 'current', 'waiting'], change: ['sent_back', 'waiting', 'waiting'], refused: ['done', 'not_approved', 'waiting'], certificate: ['done', 'done', 'done'] } as const)[kind];
+  const stage = (position: number, label: string, status: string, more = {}) => ({ position, label, status, outcome: null, ...more });
+  const note = kind === 'change' ? { kind: 'sent_back', note: `${l('When does it start and end?', 'متى يبدأ ومتى ينتهي؟')}\n${l('Please start after the exams.', 'يرجى البدء بعد الامتحانات.')}` } : kind === 'refused' ? { kind: 'not_approved', note: REASON[language] } : null;
+  const title = l('Evenings and concentration in first-year students', 'الأمسيات والتركيز عند طلبة السنة الأولى');
+  await page.route((url) => url.pathname === '/api/v1/me/form-submissions/14', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          id: 14, tenant_id: 1, form_id: 7, form_version: 1, form_version_now: 1, form_key: 'research', form_name: { en: 'Research application', ar: 'طلب بحث' }, submitted_by_profile_id: 901, document_id: null, reference: 'R-0014', submitted_at: ago(3 * DAY),
+          state: kind === 'refused' ? 'not approved' : kind === 'certificate' ? 'completed' : kind === 'change' ? 'sent back' : 'in progress',
+          data: { project_title: title, dates: l('From 1 February to 30 May 2027.', 'من 1 شباط إلى 30 أيار 2027.'), consent: true },
+          fields: [text('project_title', 'Title of the project', 'عنوان المشروع'), text('dates', 'When does it start and end?', 'متى يبدأ ومتى ينتهي؟'), text('consent', 'Consent form', 'نموذج الموافقة', 'file')],
+          files: [{ id: 1, field_key: 'consent', filename: l('Consent form.pdf', 'نموذج الموافقة.pdf'), content_type: 'application/pdf', byte_size: 48_000 }],
+          reading: { headline: title, hidden: [], references: {}, sections: [{ key: 'project', title: { en: 'About the project', ar: 'عن المشروع' }, description: null, field_keys: ['project_title', 'dates'] }, { key: 'files', title: { en: 'Files', ar: 'الملفات' }, description: null, field_keys: ['consent'] }] },
+          progress: {
+            state: kind === 'refused' ? 'not approved' : kind === 'certificate' ? 'completed' : kind === 'change' ? 'sent back' : 'in progress',
+            stages: [stage(1, l('Coordinator', 'التنسيق'), first), stage(2, l('Final decision', 'القرار النهائي'), second), stage(3, l('Certificate', 'الشهادة'), third, { kind: 'finalise' })],
+            notes: note === null ? [] : [{ ...note, stage: null, at: ago(DAY) }],
+            can_resubmit: kind === 'change', resume_from: null, shows_reviewers: false, final_document: null, easy: true,
+            certificate: kind === 'certificate' ? { told_at: ago(DAY), place: PLACE[language] } : null,
+          },
+        },
+      },
+    }),
+  );
+}
+
 /** One route template in the editor. What was sent to change it is in the list it returns. */
 export async function showRoute(page: Page, language: 'en' | 'ar', problems: { code: string; position: number | null }[] = []): Promise<unknown[]> {
   const l = L(language);

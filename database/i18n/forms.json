@@ -568,6 +568,7 @@
         "mine.withdraw.done": "{name} was withdrawn.",
         "mine.withdraw.failed": "Your submission could not be withdrawn. Try again.",
         "mine.withdraw.title": "Withdraw {name}?",
+        "mine.withdraw.tooLate": "This is nearly finished, so it can't be withdrawn any more. You will hear from us soon.",
         "moveRoute.body": "Open responses start again at the new route's first stage. What happened before stays in each one's record, and nobody is emailed.",
         "moveRoute.done": "Moved: {count}.",
         "moveRoute.doneSome": "Moved: {count}. The others changed in the meantime and stayed.",

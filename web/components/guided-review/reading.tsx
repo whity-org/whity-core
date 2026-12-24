@@ -24,7 +24,7 @@ export interface Shared {
 
 /** One of the form's own pages: each question with its answer. */
 export function Section({
-  routeId,
+  files: address,
   form,
   content,
   page,
@@ -37,7 +37,8 @@ export function Section({
   hint,
   last,
 }: Pick<Shared, 'form' | 'content' | 'page'> & {
-  routeId: number;
+  /** Where its files are read from. */
+  files: string;
   notes: ReviewNotes;
   /** Who reads the notes, said once. */
   hint: string;
@@ -73,7 +74,7 @@ export function Section({
                   {files.length > 0 ? (
                     <span className="grid gap-3 pt-1 font-normal whitespace-normal">
                       {files.map((file) => (
-                        <FileAnswer key={file.id} address={`/api/v1/routes/${routeId}/files/${file.id}`} file={file} />
+                        <FileAnswer key={file.id} address={`${address}/${file.id}`} file={file} />
                       ))}
                     </span>
                   ) : (

@@ -274,7 +274,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
     body = (
       <Section
         key={n}
-        routeId={route.id}
+        files={`/api/v1/routes/${route.id}/files`}
         form={form}
         content={content}
         page={page}

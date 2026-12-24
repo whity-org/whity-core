@@ -27,7 +27,7 @@ function mayWithdraw(row: SubmissionRow): boolean {
 }
 
 /** What a person has sent, where each one is, and what they started and did not send. */
-export function MySubmissionsScreen({ env }: { env: FormsScreenEnv }) {
+export function MySubmissionsScreen({ env, open = null }: { env: FormsScreenEnv; open?: number | null }) {
   const t = useTranslation("forms")
   const { currentLanguage } = useCurrentLanguage()
   const { dateTime } = useDateDisplay()
@@ -37,7 +37,7 @@ export function MySubmissionsScreen({ env }: { env: FormsScreenEnv }) {
   const [drafts, setDrafts] = useState<FormDraftRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
-  const [openId, setOpenId] = useState<number | null>(null)
+  const [openId, setOpenId] = useState<number | null>(open)
   const [withdrawing, setWithdrawing] = useState<SubmissionRow | null>(null)
   const [discarding, setDiscarding] = useState<FormDraftRow | null>(null)
 
@@ -75,6 +75,8 @@ export function MySubmissionsScreen({ env }: { env: FormsScreenEnv }) {
     if (!result.ok) {
       if (result.reason === "already_decided") {
         env.notify(t("mine.withdraw.decided", "Somebody has already acted on this, so it can't be withdrawn."), "error")
+      } else if (result.reason === "too_late") {
+        env.notify(t("mine.withdraw.tooLate", "This is nearly finished, so it can't be withdrawn any more. You will hear from us soon."), "info")
       } else if (result.reason === "already_withdrawn") {
         env.notify(t("mine.withdraw.already", "This was already withdrawn."), "info")
       } else {
@@ -99,6 +101,7 @@ export function MySubmissionsScreen({ env }: { env: FormsScreenEnv }) {
 
   const openRow = (row: Row) => {
     if (row.kind === "draft") env.navigate(`/forms/${row.draft.form_id}`)
+    else if (row.submission.easy === true) env.navigate(`/admin/x/my-form-submissions?id=${row.submission.id}`)
     else setOpenId(row.submission.id)
   }
 

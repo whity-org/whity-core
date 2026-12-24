@@ -12188,6 +12188,7 @@ final class CoreApiSchemas
                 // on a rejection).
                 'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
+                'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
             ], ['id', 'tenant_id', 'form_id', 'form_version', 'data', 'submitted_at']),
             'FormSubmissionListResponse' => self::listEnvelope('FormSubmission'),
             'FormSubmissionDetailResponse' => self::dataEnvelope([
@@ -12205,6 +12206,12 @@ final class CoreApiSchemas
                         'form_version_now' => self::int(true),
                         // WHIT-920: on the caller's own submission only.
                         'progress' => SchemaBuilder::ref('FormSubmissionProgress') + ['nullable' => true],
+                        'reading' => self::object([
+                            'headline' => self::str(true),
+                            'sections' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                            'hidden' => ['type' => 'array', 'items' => self::str()],
+                            'references' => ['type' => 'object', 'additionalProperties' => true],
+                        ], ['headline', 'sections', 'hidden', 'references']) + ['nullable' => true, 'description' => 'On the caller\'s own submission, when `progress.easy`: how the form is read.'],
                     ], []),
                 ],
             ]),
@@ -12242,7 +12249,10 @@ final class CoreApiSchemas
                     'can_open' => self::bool(),
                     'to_applicant' => self::bool() + ['description' => 'Whether the form gives its final document to the person who sent it. False: do not tell them it will appear.'],
                 ], ['status', 'can_open', 'to_applicant']) + ['nullable' => true],
-            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers']),
+                'easy' => self::bool() + ['description' => 'Read on the applicant\'s easy page; nobody is named there.'],
+                'certificate' => self::object(['told_at' => self::str(), 'place' => self::str()], ['told_at', 'place'])
+                    + ['nullable' => true, 'description' => 'A certificate signed by hand, once it is ready to be collected.'],
+            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],
