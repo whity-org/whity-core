@@ -70,6 +70,68 @@ final class FormSubmissionRepository
     }
 
     /**
+     * The people and units a submission's answers name, as whoever is reading
+     * may see them (WHIT-1858): an answer that names somebody is kept as an id,
+     * and no screen shows an id.
+     *
+     * @param list<array<string, mixed>> $fields
+     * @return array{profile_ref: list<array{value: string, label: string}>, ou_ref: list<array{value: string, label: string}>}
+     */
+    public function answerNames(int $tenantId, array $fields, mixed $data): array
+    {
+        $ids = [FieldType::PROFILE_REF => [], FieldType::OU_REF => []];
+        $take = static function (mixed $type, mixed $value) use (&$ids): void {
+            foreach (is_array($value) ? $value : [$value] as $one) {
+                if (is_string($type) && isset($ids[$type]) && (is_int($one) || (is_string($one) && ctype_digit($one)))) {
+                    $ids[$type][(int) $one] = true;
+                }
+            }
+        };
+        foreach (is_array($data) ? $fields : [] as $field) {
+            $answer = $data[(string) ($field['field_key'] ?? '')] ?? null;
+            $take($field['field_type'] ?? null, $answer);
+            if (($field['field_type'] ?? null) === FieldType::REPEATING && is_array($answer)) {
+                foreach (FieldType::columnsOf($field) as $column) {
+                    $take($column['type'], array_column(array_filter($answer, is_array(...)), $column['key']));
+                }
+            }
+        }
+
+        $people = $this->namesById(
+            'SELECT p.id, p.display_name FROM profiles p
+              WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = ?) AND p.id IN ',
+            $tenantId,
+            array_keys($ids[FieldType::PROFILE_REF]),
+        );
+        $units = $this->namesById('SELECT id, name FROM organizational_units WHERE tenant_id = ? AND id IN ', $tenantId, array_keys($ids[FieldType::OU_REF]));
+        $options = static fn (array $names): array => array_map(
+            static fn (int $id, string $name): array => ['value' => (string) $id, 'label' => $name],
+            array_keys($names),
+            array_values($names),
+        );
+
+        return [
+            FieldType::PROFILE_REF => $options($people === [] ? [] : \Whity\Core\Privacy\PrivatePeople::names($this->db, $people, $tenantId)),
+            FieldType::OU_REF => $options($units),
+        ];
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    private function namesById(string $sql, int $tenantId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare($sql . '(' . implode(', ', array_fill(0, count($ids), '?')) . ')');
+        $stmt->execute([$tenantId, ...$ids]);
+
+        return array_filter(array_map(trim(...), array_map(strval(...), $stmt->fetchAll(PDO::FETCH_KEY_PAIR))), static fn (string $name): bool => $name !== '');
+    }
+
+    /**
      * Submissions as whoever is reading may see them (WHIT-1735). A printout
      * and the approved document read the rows as they are.
      *

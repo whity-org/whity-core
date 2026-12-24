@@ -278,6 +278,7 @@ DELETE /api/me/push-subscriptions/{id:\d+}
 GET /api/me/quiet-hours
 PUT /api/me/quiet-hours
 GET /api/me/recent-documents
+GET /api/me/reviews
 DELETE /api/me/sessions
 GET /api/me/sessions
 DELETE /api/me/sessions/{id}

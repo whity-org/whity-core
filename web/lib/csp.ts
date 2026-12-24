@@ -42,7 +42,8 @@ export function buildCsp(nonce: string, isDevelopment: boolean): string {
     ['img-src', ["'self'", 'blob:', 'data:', 'https:']],
     ['font-src', ["'self'", 'data:']],
     ['connect-src', ["'self'", 'https:', 'wss:', ...(isDevelopment ? ['ws:'] : [])]],
-    ['frame-src', ["'self'", BOT_CHECK_ORIGIN]],
+    // blob: a PDF somebody attached, read on the page from the copy it fetched (WHIT-1858).
+    ['frame-src', ["'self'", 'blob:', BOT_CHECK_ORIGIN]],
     ['child-src', ["'self'", BOT_CHECK_ORIGIN]],
     ['worker-src', ["'self'", 'blob:']],
     ['object-src', ["'none'"]],

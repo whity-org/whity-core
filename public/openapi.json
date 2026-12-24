@@ -110262,6 +110262,78 @@
                 }
             }
         },
+        "/api/v1/me/reviews": {
+            "get": {
+                "operationId": "get_api_v1_me_reviews",
+                "summary": "The applications waiting for the caller on the easy review pages, with what is next for each",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Only forms on a route template that has easy review turned on, and only what the caller holds, or holds for somebody away. Ordered by what is next, then the one sent first.",
+                "responses": {
+                    "200": {
+                        "description": "What waits for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GuidedReviewListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/setup-steps": {
             "get": {
                 "operationId": "get_api_v1_me_setup_steps",
@@ -211985,6 +212057,122 @@
                     "data"
                 ]
             },
+            "GuidedReviewItem": {
+                "type": "object",
+                "properties": {
+                    "route_id": {
+                        "type": "integer"
+                    },
+                    "subject_type": {
+                        "type": "string"
+                    },
+                    "subject_id": {
+                        "type": "integer"
+                    },
+                    "headline": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it is about, when the form asks for a title."
+                    },
+                    "form": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The form's name, by language."
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "applicant": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sent_at": {
+                        "type": "string"
+                    },
+                    "since": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "returned",
+                            "opinions",
+                            "changed",
+                            "decide",
+                            "new",
+                            "asked"
+                        ]
+                    },
+                    "from": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Whose act brought it to the caller."
+                    },
+                    "opinions": {
+                        "type": "object",
+                        "properties": {
+                            "undecided": {
+                                "type": "integer"
+                            },
+                            "waiting": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "undecided",
+                            "waiting"
+                        ]
+                    },
+                    "on_behalf_of": {
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "route_id",
+                    "subject_type",
+                    "subject_id",
+                    "headline",
+                    "form",
+                    "reference",
+                    "applicant",
+                    "sent_at",
+                    "since",
+                    "state",
+                    "from",
+                    "opinions",
+                    "on_behalf_of"
+                ]
+            },
+            "GuidedReviewListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GuidedReviewItem"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "HealthResponse": {
                 "type": "object",
                 "properties": {
@@ -243315,11 +243503,16 @@
                                     "can_send_back": {
                                         "type": "boolean"
                                     },
+                                    "author_profile_id": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "description": "Who sent it, while they belong to the workspace. The name is in `people`."
+                                    },
                                     "form": {
                                         "type": "object",
                                         "nullable": true,
                                         "additionalProperties": true,
-                                        "description": "On a form submission: its questions (`fields`), its answers (`data`), its files, its `sections` in order, and the questions that were not asked (`hidden`)."
+                                        "description": "On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`)."
                                     }
                                 },
                                 "required": [
@@ -243344,6 +243537,25 @@
                                                 "guided": {
                                                     "type": "boolean",
                                                     "description": "Whether this route is read on the easy review pages first."
+                                                },
+                                                "my_item": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "step_id": {
+                                                            "type": "integer"
+                                                        },
+                                                        "on_behalf_of": {
+                                                            "type": "string",
+                                                            "nullable": true,
+                                                            "description": "The person who is away, when the caller decides for them."
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "step_id",
+                                                        "on_behalf_of"
+                                                    ],
+                                                    "nullable": true,
+                                                    "description": "On an easy review route: what is open there for the caller, or null."
                                                 },
                                                 "trail": {
                                                     "type": "array",

@@ -5673,6 +5673,15 @@ $router->register('GET',  '/api/routes',                                        
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
 // WHIT-1856: who gets it next, who has it now, and whether the caller can take it back.
 $router->register('GET',  '/api/routes/{routeId:\d+}/where',                    [$routesHandler, 'where'],     null);
+// WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
+$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
+    $db->getPdo(),
+    $routeStepRepository,
+    $routeEdgeRepository,
+    $routeRecipientRepository,
+    $formFieldRepository,
+));
+$router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 // WHIT-1712: session-gated the same way: holding the step lets a person ask,
 // being asked lets a person answer, and everybody else gets a 404.
 $routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions, $roleChecker);

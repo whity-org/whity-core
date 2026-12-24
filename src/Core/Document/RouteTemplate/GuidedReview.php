@@ -147,13 +147,25 @@ final class GuidedReview
             return false;
         }
 
+        return self::problems($steps, self::edgesByPosition($steps, $edges)) === [];
+    }
+
+    /**
+     * A route's edges as {@see problems()} reads them: a route has them by step id.
+     *
+     * @param list<array<string, mixed>> $steps
+     * @param list<array<string, mixed>> $edges
+     * @return list<array{from: int, to: int, verdict: string}>
+     */
+    public static function edgesByPosition(array $steps, array $edges): array
+    {
         $positions = array_column($steps, 'position', 'id');
 
-        return self::problems($steps, array_map(static fn (array $edge): array => [
+        return array_map(static fn (array $edge): array => [
             'from' => (int) ($positions[$edge['from_step_id']] ?? 0),
             'to' => (int) ($positions[$edge['to_step_id']] ?? 0),
             'verdict' => (string) $edge['verdict'],
-        ], $edges)) === [];
+        ], $edges);
     }
 
     /**

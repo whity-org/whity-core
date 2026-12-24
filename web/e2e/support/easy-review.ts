@@ -1,0 +1,138 @@
+import type { Page } from '@playwright/test';
+
+/**
+ * One application on the easy review pages (WHIT-1858), and the list it is in.
+ * The app is real; what waits is made up here, so nothing depends on what other
+ * specs left in the database, and no template has to be turned on.
+ */
+export type Case = 'new' | 'changed' | 'returned' | 'decide';
+
+export const L = (language: 'en' | 'ar') => (en: string, ar: string) => (language === 'ar' ? ar : en);
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().slice(0, 19).replace('T', ' ');
+const DAY = 24 * 60;
+
+export async function showApplication(page: Page, language: 'en' | 'ar', kind: Case): Promise<void> {
+  const l = L(language);
+  const me = ((await (await page.request.get('/api/v1/me')).json()) as { user: { id: number } }).user.id;
+  const [author, head] = [901, 902];
+  const names = { author: l('Sara Haddad', 'سارة حداد'), me: l('Ibrahim Mansour', 'إبراهيم منصور'), head: l('Awss Haddad', 'أوس حداد') };
+  const title = l('Evenings and concentration in first-year students', 'الأمسيات والتركيز عند طلبة السنة الأولى');
+  const formName = l('Research application', 'طلب بحث');
+  const text = (key: string, en: string, ar: string, field_type = 'text') => ({
+    field_key: key, field_type, label: { en, ar }, options: [], multi_valued: false, is_required: true, help_text: null, position: 1, section_key: null, validation: null,
+  });
+  const invite = { was: l('Their lecturer reads out an invitation at the end of a class.', 'يقرأ المحاضر الدعوة في نهاية المحاضرة.'), now: l('A notice in the library. Whoever wants to take part writes to us.', 'إعلان في المكتبة، ومن يرغب يكتب إلينا.') };
+  const form = {
+    headline: title,
+    fields: [
+      text('project_title', 'Title of the project', 'عنوان المشروع'),
+      text('about', 'What is the project about?', 'ما موضوع المشروع؟', 'textarea'),
+      text('dates', 'When does it start and end?', 'متى يبدأ ومتى ينتهي؟'),
+      text('who', 'Who takes part?', 'من يشارك؟'),
+      text('invite', 'How do you invite them?', 'كيف تدعونهم؟', 'textarea'),
+      text('consent', 'The consent form', 'نموذج الموافقة', 'file'),
+      text('photo', 'A picture of the room', 'صورة الغرفة', 'file'),
+    ],
+    sections: [
+      { key: 'project', field_keys: ['project_title', 'about', 'dates'], title: { en: 'About the project', ar: 'عن المشروع' }, description: null },
+      { key: 'people', field_keys: ['who', 'invite'], title: { en: 'The people taking part', ar: 'المشاركون' }, description: null },
+      { key: 'files', field_keys: ['consent', 'photo'], title: { en: 'Files', ar: 'الملفات' }, description: null },
+    ],
+    hidden: [],
+    references: { profile_ref: [], ou_ref: [] },
+    files: [
+      { id: 1, field_key: 'consent', filename: l('Consent form.pdf', 'نموذج الموافقة.pdf'), content_type: 'application/pdf', byte_size: 48_000 },
+      { id: 2, field_key: 'photo', filename: l('Room.png', 'الغرفة.png'), content_type: 'image/png', byte_size: 900 },
+    ],
+    data: {
+      project_title: title,
+      about: l('We want to learn how first-year students spend their evenings and how well they concentrate the next morning.', 'نريد أن نعرف كيف يقضي طلبة السنة الأولى أمسياتهم، وكيف يكون تركيزهم في صباح اليوم التالي.'),
+      dates: l('From 1 February to 30 May 2027.', 'من 1 شباط إلى 30 أيار 2027.'),
+      who: l('120 students, 18 years old or more.', '120 طالبًا وطالبة، أعمارهم 18 سنة فأكثر.'),
+      invite: kind === 'changed' ? invite.now : invite.was,
+      consent: '1',
+      photo: '2',
+    },
+  };
+
+  const step = (id: number, position: number, label: string, more = {}) => ({
+    id, position, rule_kind: 'role', rule_config: { role_id: 3 }, label, decision: false, kind: 'review', decision_quorum: null, satisfied_by: 'act', rejection_count: 0, inputs: [], opinion_role_id: null, first_act_closes: true, ...more,
+  });
+  const review = l('Coordinator', 'التنسيق');
+  const final = l('Final decision', 'القرار النهائي');
+  const event = (id: number, over: Record<string, unknown>) => ({ id, step_id: 11, action: 'issued', actor_profile_id: author, note: null, verdict: null, to_author: false, occurred_at: ago(3 * DAY), ...over });
+  const item = (id: number, over: Record<string, unknown>) => ({
+    id, document_id: null, route_id: 5, step_id: 11, profile_id: me, role: 'step', ou_id: null, parent_recipient_id: null, created_by_event_id: 1, closed_by_event_id: null, open: true, closed_by_delivery: false, created_at: ago(3 * DAY), ...over,
+  });
+  const passed = event(2, { action: 'forwarded', actor_profile_id: me, occurred_at: ago(DAY) });
+  const closed = item(1, { open: false, closed_by_event_id: 2 });
+  const [trail, recipients] = {
+    new: [[event(1, {})], [item(1, {})]],
+    returned: [
+      [event(1, {}), passed, event(3, { step_id: 12, action: 'returned', actor_profile_id: head, note: l('Please ask how the team will keep the list of names safe, then send it to me again.', 'يرجى سؤال الفريق كيف سيحفظ قائمة الأسماء، ثم إعادة الطلب إليّ.') })],
+      [closed, item(3, { created_by_event_id: 3 })],
+    ],
+    changed: [
+      [event(1, {}), event(2, { action: 'sent_back', actor_profile_id: me, note: l('Please find another way to invite people.', 'يرجى اختيار طريقة أخرى للدعوة.') }), event(3, { action: 'resubmitted' })],
+      [closed, item(3, { created_by_event_id: 3 })],
+    ],
+    decide: [[event(1, {}), event(2, { action: 'forwarded', actor_profile_id: head })], [item(1, { profile_id: head, open: false, closed_by_event_id: 2 }), item(2, { step_id: 12, created_by_event_id: 2 })]],
+  }[kind];
+  const decides = kind === 'decide';
+
+  const row = (id: number, headline: string, applicant: string, more: Record<string, unknown> = {}) => ({
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, reference: null, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), state: 'new', from: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, ...more,
+  });
+
+  await page.route((url) => /^\/api\/v1\/(me\/reviews|routes(\/5\/.*)?)$/.test(url.pathname), (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/me/reviews')) {
+      return route.fulfill({
+        json: {
+          data: [
+            row(14, title, names.author, kind === 'new' ? {} : { state: kind, from: names.head }),
+            row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 } }),
+            row(16, l('Reading aloud and memory', 'القراءة بصوت مسموع والذاكرة'), l('Dina Karam', 'دينا كرم'), { state: 'changed' }),
+            row(17, l('Music while studying', 'الموسيقى أثناء الدراسة'), l('Ziad Hatem', 'زياد حاتم')),
+            row(18, l('Light in classrooms', 'الإضاءة في القاعات'), l('Faris Amin', 'فارس أمين')),
+            row(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), { state: 'asked', opinions: { undecided: 0, waiting: 2 } }),
+          ],
+        },
+      });
+    }
+    if (path.endsWith('/where')) {
+      return route.fulfill({
+        json: {
+          data: {
+            next: decides ? null : { stage: final, position: 2, asks: 'decide', people: [{ profile_id: head, name: names.head }], total: 1, told: 0, leaves_out: [], final_document: false, problem: null },
+            return_to: null,
+            now: { state: 'waiting', stage: decides ? final : review, position: decides ? 2 : 1, people: [names.me], more: 0, since: ago(DAY), outcome: null },
+            take_back: null,
+          },
+        },
+      });
+    }
+    if (path.endsWith('/opinions')) return route.fulfill({ json: { data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [{ profile_id: 903, name: l('Ahmad Khalil', 'أحمد خليل') }], opinions: [] } } });
+    if (/\/files\/\d+$/.test(path)) return route.fulfill({ contentType: 'image/png', body: Buffer.from(PIXELS, 'base64') });
+    return route.fulfill({
+      json: {
+        data: {
+          subject: { type: 'form_submission', id: 14, title: formName, document_id: null, version: 1, can_send_back: true, author_profile_id: author, form },
+          routes: [{
+            id: 5, document_id: null, title: formName, created_by: author, created_at: ago(3 * DAY), default_quorum: 'all', edges: [], values: [], can_send_back: true, finalisation: null, superseded_by_route_id: null,
+            guided: true, my_item: { step_id: decides ? 12 : 11, on_behalf_of: null },
+            steps: [step(11, 1, review, { opinion_role_id: 8, opinion_days: 7 }), step(12, 2, final, { decision: true, kind: 'decide' }), step(13, 3, l('Certificate', 'الشهادة'), { kind: 'finalise' })],
+            recipients,
+            changes: { seen_version: kind === 'changed' ? 1 : null, current_version: 2, changes: kind === 'changed' ? [{ key: 'invite', before: invite.was, after: invite.now }] : [] },
+            trail,
+          }],
+          people: { [String(me)]: names.me, [author]: names.author, [head]: names.head },
+          my_opinions: [],
+        },
+      },
+    });
+  });
+}
+
+/** Two by two pixels, which a browser draws as a picture. */
+const PIXELS = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4//8/AwMDAAv+Af8xqR3rAAAAAElFTkSuQmCC';

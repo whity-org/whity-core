@@ -22,6 +22,7 @@ import { firstOf, sharePlaces, timeOf, useEasyPlugins, type PluginNext } from '@
 import { useDayLeft, useEasyDay } from '@/lib/easy-today';
 import { EASY_ANSWER_PATH, useEasyWaiting } from '@/lib/easy-waiting';
 import { firstWords, useCounted } from '@/lib/easy-words';
+import { REVIEWS_PATH, useGuidedReviews, useReviewsTitle } from '@/lib/guided-reviews';
 
 const HOUR = 60 * 60 * 1000;
 const MOST_ACTIONS = 4;
@@ -49,6 +50,8 @@ export function EasyHome({ greeting }: { greeting: string }) {
   const formsHref = hrefOf('member-forms') ?? hrefOf('forms-catalog');
 
   const waiting = useEasyWaiting(1);
+  const reviews = useGuidedReviews(waiting.total > 0).data ?? [];
+  const reviewsTitle = useReviewsTitle();
   const messages = useEasyMessages(chatHref !== undefined);
   const today = useEasyDay(calendarHref !== undefined);
   const plugins = useEasyPlugins();
@@ -121,6 +124,10 @@ export function EasyHome({ greeting }: { greeting: string }) {
 
   // Each one only where the person's own menu has its page, or they hold its permission.
   const actions: EasyChoice[] = [];
+  // WHIT-1858: only while something waits on the easy review pages, which an administrator turns on.
+  if (reviews.length > 0) {
+    actions.push({ key: 'reviews', icon: 'form', title: t('easy.action.reviews', 'Read applications'), line: reviewsTitle(reviews.length), count: reviews.length, href: REVIEWS_PATH });
+  }
   if (chatHref) {
     actions.push({ key: 'messages', icon: 'comment', title: t('easy.action.messages', 'Reply to messages'), line: messages.line ?? undefined, count: unread.length, href: chatHref });
   }

@@ -28,6 +28,7 @@ import { InboxNotices } from '@/components/inbox/inbox-notices';
 import { TypeFilter } from '@/components/inbox/type-filter';
 import { useInboxList } from '@/components/inbox/use-inbox-list';
 import { useInboxSearch } from '@/components/inbox/use-inbox-search';
+import { ReviewsLine } from '@/components/guided-review/reviews-line';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
@@ -124,6 +125,8 @@ function Inbox() {
     <div>
       {/* Not the shared header: the first item matters more than the room around the name. */}
       <h1 className="font-heading text-xl leading-7 font-semibold text-heading sm:mb-6 sm:text-3xl">{t('inbox.title', 'Inbox')}</h1>
+      {/* WHIT-1858: where they wait on the easy review pages, which most workspaces have off. */}
+      {tab === 'todo' && <ReviewsLine wanted={list.rows.some(({ item }) => item?.resource_type === 'form_submission')} />}
       <Tabs
         value={tab}
         onValueChange={(next) => show({ tab: next as InboxTab, source: null })}

@@ -689,8 +689,10 @@ body:has([data-whity-focus]) [data-shell-content] {
 /* Easy mode (WHIT-1800, docs/design/53-easy-mode.md section 3): while the easy
    frame is on the page its text is 18px with small print at 16, and buttons and
    fields are 48px. On :root, so dialogs and menus follow. It stands after Larger
-   text above and is never smaller than it. */
-:root:has([data-easy-frame]) {
+   text above and is never smaller than it. The easy review pages (WHIT-1858)
+   bring the same sizes with them, for people who aren't in easy mode. */
+:root:has([data-easy-frame]),
+[data-easy-sizes] {
   --text-2xs: 1rem;
   --text-xs: 1rem;
   --text-sm: 1.125rem;
@@ -701,7 +703,7 @@ body:has([data-whity-focus]) [data-shell-content] {
   --text-3xl: 2.375rem;
   --text-4xl: 2.75rem;
 }
-:root:has([data-easy-frame]) [data-slot="button"]:is([data-size="default"], [data-size="lg"], [data-size="icon"], [data-size="icon-lg"]):not([data-variant="link"]),
+:is(:root:has([data-easy-frame]), [data-easy-sizes]) [data-slot="button"]:is([data-size="default"], [data-size="lg"], [data-size="icon"], [data-size="icon-lg"]):not([data-variant="link"]),
 :root:has([data-easy-frame]) :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"]) {
   min-block-size: 3rem;
 }
