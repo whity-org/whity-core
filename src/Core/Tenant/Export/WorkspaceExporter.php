@@ -51,6 +51,7 @@ final class WorkspaceExporter
         'document_routes' => ['created_by'],
         'documents' => ['created_by', 'withdrawn_by'],
         'invitations' => ['invited_by'],
+        'route_certificates' => ['told_by'],
         'route_opinions' => ['requested_by', 'closed_by'],
         'route_step_values' => ['entered_by'],
         'route_subject_versions' => ['created_by'],
