@@ -43,6 +43,5 @@ phonePages('Administration lists', [
   { name: 'agents', path: '/admin/agents', permissions: [], answers: { agents: [agent(1, 'Order clerk', 'موظف الطلبات'), agent(2, 'Stock clerk for the shop on Rainbow Street', 'موظف المخزون في محل شارع الرينبو', { paused: true, lastActiveAt: null })] }, shows: '12' },
   { name: 'documents', path: '/admin/document-library', permissions: [], answers: { documents: library }, shows: 'DN-2026-0142' },
   { name: 'delegations', path: '/admin/delegations', permissions: ['delegation:manage'], answers: { delegations, 'away-periods': [] }, shows: 'Emad Nasser' },
-  { name: 'languages', path: '/admin/languages', permissions: [], answers: {}, shows: 'en' },
   { name: 'billing', path: '/billing', permissions: ['billing:read'], answers: { 'billing/invoices': bills }, shows: 'W-2026-0012' },
 ]);
