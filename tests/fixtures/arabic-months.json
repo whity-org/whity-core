@@ -1,0 +1,30 @@
+{
+  "about": "Which Arabic month names each country reads (WHIT-1837). The server's tests and the web's read this one table.",
+  "names": {
+    "levant": ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"],
+    "gregorian": ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+  },
+  "countries": {
+    "IQ": "levant", "JO": "levant", "LB": "levant", "PS": "levant", "SY": "levant",
+    "AE": "gregorian", "BH": "gregorian", "DZ": "gregorian", "EG": "gregorian", "KW": "gregorian", "LY": "gregorian",
+    "MA": "gregorian", "MR": "gregorian", "OM": "gregorian", "QA": "gregorian", "SA": "gregorian", "SD": "gregorian",
+    "TN": "gregorian", "YE": "gregorian", "DE": "gregorian", "US": "gregorian"
+  },
+  "workspaces": [
+    { "locale": "ar", "timezone": "Asia/Amman", "country": "JO", "months": "levant" },
+    { "locale": "en", "timezone": "Asia/Hebron", "country": "PS", "months": "levant" },
+    { "locale": "en", "timezone": "Asia/Gaza", "country": "PS", "months": "levant" },
+    { "locale": "en", "timezone": "Asia/Damascus", "country": "SY", "months": "levant" },
+    { "locale": "en", "timezone": "Asia/Beirut", "country": "LB", "months": "levant" },
+    { "locale": "en", "timezone": "Asia/Baghdad", "country": "IQ", "months": "levant" },
+    { "locale": "ar", "timezone": "Africa/Cairo", "country": "EG", "months": "gregorian" },
+    { "locale": "ar", "timezone": "Asia/Riyadh", "country": "SA", "months": "gregorian" },
+    { "locale": "ar-JO", "timezone": "UTC", "country": "JO", "months": "levant" },
+    { "locale": "ar-EG", "timezone": "Asia/Amman", "country": "EG", "months": "gregorian" },
+    { "locale": "en-GB", "timezone": "Asia/Amman", "country": "JO", "months": "levant" },
+    { "locale": "en-US", "timezone": "UTC", "country": null, "months": "gregorian" },
+    { "locale": "ar", "timezone": "UTC", "country": null, "months": "gregorian" },
+    { "locale": "", "timezone": "", "country": null, "months": "gregorian" },
+    { "locale": "ar", "timezone": "Not/AZone", "country": null, "months": "gregorian" }
+  ]
+}

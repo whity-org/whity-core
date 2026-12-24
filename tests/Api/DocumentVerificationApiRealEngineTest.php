@@ -130,7 +130,7 @@ final class DocumentVerificationApiRealEngineTest extends TestCase
 
         $data = self::data($this->verify($token, $branded));
         self::assertTrue($data['verified']);
-        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity'], array_keys($data['brand']));
+        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity', 'country', 'arabic_months'], array_keys($data['brand']));
         self::assertSame('#7a1f3d', $data['brand']['main_color']);
         self::assertTrue($data['brand']['built_on_whity'], 'shown unless the plan removes it');
 

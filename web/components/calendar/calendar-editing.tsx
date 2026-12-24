@@ -35,7 +35,7 @@ import {
   AlertDialogTitle,
 } from '@whity/ui/alert-dialog';
 import { useTranslation } from '@whity/features/i18n';
-import { toZonedIso, zonedInstant } from '@whity/features/datetime';
+import { monthNames, toZonedIso, useDateLocale, zonedInstant } from '@whity/features/datetime';
 import { FieldSelect } from '@/components/field-select';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
@@ -69,7 +69,8 @@ function firstName(name: string | null | undefined): string {
 function useWhen() {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
-  const months = useMonthNames();
+  const locale = useDateLocale();
+  const months = useMemo(() => monthNames(locale), [locale]);
   // Without a minute: the day alone, "Thursday 19 November".
   return (date: CalendarDate, minute?: number) => {
     const parts = { weekday: words.weekday(isoWeekday(date)), day: date.day, month: months[date.month - 1] };
@@ -77,15 +78,6 @@ function useWhen() {
       ? t('edit.day', '{weekday} {day} {month}', parts)
       : t('edit.when', '{weekday} {day} {month}, {time}', { ...parts, time: minuteToTime(minute) });
   };
-}
-
-function useMonthNames(): string[] {
-  const t = useTranslation('calendar');
-  return [
-    t('month.jan', 'January'), t('month.feb', 'February'), t('month.mar', 'March'), t('month.apr', 'April'),
-    t('month.may', 'May'), t('month.jun', 'June'), t('month.jul', 'July'), t('month.aug', 'August'),
-    t('month.sep', 'September'), t('month.oct', 'October'), t('month.nov', 'November'), t('month.dec', 'December'),
-  ];
 }
 
 // ---------------------------------------------------------------------------

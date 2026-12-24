@@ -32,7 +32,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { DateDisplayProvider } from '@whity/features/datetime';
+import { ArabicMonthsProvider, DateDisplayProvider } from '@whity/features/datetime';
 
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
@@ -98,8 +98,10 @@ export function UiPreferencesProvider({
   }, [userId, tenantId]);
 
   return (
-    <DateDisplayProvider hidden={preferences.hideDates} timeZone={preferences.timeZone}>
-      {children}
-    </DateDisplayProvider>
+    <ArabicMonthsProvider months={preferences.arabicMonths}>
+      <DateDisplayProvider hidden={preferences.hideDates} timeZone={preferences.timeZone}>
+        {children}
+      </DateDisplayProvider>
+    </ArabicMonthsProvider>
   );
 }

@@ -31,6 +31,7 @@ use Whity\Sdk\Documents\PluginDocumentStore;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpClient;
 use Whity\Sdk\Http\Outbound\StreamHttpClient;
+use Whity\Sdk\I18n\WorkspaceDates;
 use Whity\Sdk\Jobs\JobQueue;
 use Whity\Sdk\Jobs\PluginJobQueue;
 use Whity\Sdk\Live\LiveUpdates;
@@ -152,6 +153,12 @@ final class HostPluginScope implements PluginScope
         }
 
         return $service;
+    }
+
+    /** The workspace's country and Arabic month names (SDK 1.262, WHIT-1837); needs no declaration. */
+    public function dates(): WorkspaceDates
+    {
+        return $this->pinned(WorkspaceDates::class, fn (): WorkspaceDates => $this->factory(WorkspaceDates::class));
     }
 
     /** Core's inventory for this plugin; its stock is bound to this plugin (SDK 1.127, WHIT-1232). */

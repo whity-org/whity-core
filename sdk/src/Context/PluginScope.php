@@ -13,6 +13,7 @@ use Whity\Sdk\Delegation\WorkspaceAway;
 use Whity\Sdk\Documents\PluginDocumentStore;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpClient;
+use Whity\Sdk\I18n\WorkspaceDates;
 use Whity\Sdk\Jobs\JobQueue;
 use Whity\Sdk\Live\LiveUpdates;
 use Whity\Sdk\Log\ErrorReporter;
@@ -152,4 +153,10 @@ interface PluginScope
      * document, a chart or an image this plugin draws itself (SDK 1.238).
      */
     public function skin(): \Whity\Sdk\Skin\WorkspaceSkin;
+
+    /**
+     * The workspace's country and the Arabic month names it uses, for a date
+     * this plugin prints itself (SDK 1.262, WHIT-1837). Needs no declaration.
+     */
+    public function dates(): WorkspaceDates;
 }

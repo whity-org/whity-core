@@ -199,6 +199,20 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         self::assertSame('Asia/Amman', $this->getAll()['timeZone']);
     }
 
+    /** WHIT-1837: the month names follow each tenant's country, and an unknown one is ديسمبر. */
+    public function testTheArabicMonthNamesFollowTheTenantsCountry(): void
+    {
+        $this->settings->setTenant(self::TENANT_A, 'timezone', 'Asia/Amman');
+
+        $a = $this->getAll(['Host' => 'tenant-a.example.test']);
+        self::assertSame(['JO', 'levant'], [$a['country'], $a['arabicMonths']]);
+        $b = $this->getAll(['Host' => 'tenant-b.example.test']);
+        self::assertSame([null, 'gregorian'], [$b['country'], $b['arabicMonths']], 'still on UTC');
+
+        $this->settings->setTenant(self::TENANT_B, 'locale', 'ar-SY');
+        self::assertSame('levant', $this->getAll(['Host' => 'tenant-b.example.test'])['arabicMonths']);
+    }
+
     /** Each tenant gets its own zone, not another's. */
     public function testEachTenantGetsItsOwnTimeZone(): void
     {
@@ -311,8 +325,8 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         self::assertIsArray($decoded);
         self::assertIsArray($decoded['data']);
 
-        // The zone has its own tests below; the hide-dates ones compare the flag alone.
-        unset($decoded['data']['timeZone']);
+        // The zone and the month names have their own tests; the hide-dates ones compare the flag alone.
+        unset($decoded['data']['timeZone'], $decoded['data']['country'], $decoded['data']['arabicMonths']);
 
         return $decoded['data'];
     }
@@ -360,7 +374,7 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         $decoded = json_decode($response->getBody(), true);
         self::assertIsArray($decoded);
         self::assertIsArray($decoded['data']);
-        unset($decoded['data']['timeZone']);
+        unset($decoded['data']['timeZone'], $decoded['data']['country'], $decoded['data']['arabicMonths']);
 
         return $decoded['data'];
     }

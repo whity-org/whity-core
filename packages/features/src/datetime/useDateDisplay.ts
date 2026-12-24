@@ -48,7 +48,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import type { DataTableColumn } from '@whity/ui/data-table'
 
-import { useFormattingLocale } from '../i18n/useFormattingLocale'
+import { useDateLocale } from './arabic-months'
 import { useDateDisplayPreferences } from './date-display-context'
 import {
   formatCalendarLabel,
@@ -126,7 +126,7 @@ const EM_DASH = '—'
 export function useDateDisplay(options: DateDisplayOptions = {}): DateDisplay {
   const preferences = useDateDisplayPreferences()
   const hidden = preferences.hidden
-  const locale = useFormattingLocale()
+  const locale = useDateLocale()
   const timeZone = options.timeZone ?? preferences.timeZone
 
   const date = useCallback(

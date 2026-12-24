@@ -4971,6 +4971,8 @@ final class CoreApiSchemas
                                                     'The IANA time zone of the workspace (`timezone`), which every '
                                                     . 'time on a screen is shown in; null when unknown.',
                                             ],
+                                            'country' => ['type' => 'string', 'nullable' => true, 'description' => 'The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown.'],
+                                            'arabicMonths' => ['type' => 'string', 'enum' => ['levant', 'gregorian'], 'description' => 'Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).'],
                                         ],
                                         'required' => ['hideDates'],
                                     ],
@@ -11883,6 +11885,7 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                'arabic_months' => ['type' => 'string', 'enum' => ['levant', 'gregorian'], 'description' => 'Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).'],
                 'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
                 'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
                 'suggestions' => self::pageSuggestions(),
@@ -12833,6 +12836,8 @@ final class CoreApiSchemas
                     'required' => ['light', 'dark'],
                 ],
                 'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
+                'country' => ['type' => 'string', 'nullable' => true, 'description' => 'The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown.'],
+                'arabic_months' => ['type' => 'string', 'enum' => ['levant', 'gregorian'], 'description' => 'Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).'],
                 'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
             ], ['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme']),
             'PublicBookingRequest' => self::object([
@@ -14778,6 +14783,7 @@ final class CoreApiSchemas
                 'key' => self::str(),
                 'type' => self::str(),
                 'default' => self::str(),
+                'levantMonthZones' => ['type' => 'array', 'items' => self::str(), 'description' => 'On the time zone only: the zones whose Arabic month names are the levant ones, كانون الثاني to كانون الأول.'],
             ], ['key', 'type', 'default']),
             // GET /api/settings — effective values, registry shape, overridden
             // keys, and (WC-224) whether the caller's tenant has a per-tenant

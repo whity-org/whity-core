@@ -7,7 +7,7 @@
  * small fixed vocabulary, protocol `whity.frame/1`:
  *
  *   frame → app                         app → frame
- *   { type: 'ready' }                   { type: 'init', locale, dir, theme, apiBase }
+ *   { type: 'ready' }                   { type: 'init', locale, dateLocale, dir, theme, apiBase }
  *   { type: 'request', id, method,      { type: 'response', id, ok, status, body }
  *     path, body? }
  *   { type: 'resize', height }          (nothing)
@@ -61,6 +61,8 @@ export interface FrameBridgeOptions {
   send: (url: string, init: RequestInit) => Promise<Response>;
   context: () => {
     locale: string;
+    /** SDK 1.262: the locale to write dates in, with the workspace's Arabic month names. */
+    dateLocale: string;
     dir: 'ltr' | 'rtl';
     theme: 'light' | 'dark';
     /** SDK 1.174: `customer` inside a workspace's customer area. */

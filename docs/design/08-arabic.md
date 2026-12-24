@@ -17,7 +17,7 @@ Whity has **no Arabic name, logo, tagline or brand copy**. The product ships a f
 
 ## Dates and calendars
 
-- Levantine month names in Arabic: كانون الثاني، شباط، آذار، نيسان، أيار، حزيران، تموز، آب، أيلول، تشرين الأول، تشرين الثاني، كانون الأول. Dates read "27 تشرين الأول 2026".
+- Arabic month names follow the workspace's country (WHIT-1837). In Iraq, Jordan, Lebanon, Palestine and Syria: كانون الثاني، شباط، آذار، نيسان، أيار، حزيران، تموز، آب، أيلول، تشرين الأول، تشرين الثاني، كانون الأول. Everywhere else, and where the country isn't known: يناير، فبراير، مارس، أبريل، مايو، يونيو، يوليو، أغسطس، سبتمبر، أكتوبر، نوفمبر، ديسمبر. The country is the one in an Arabic main language (`ar-JO`), else the time zone's. Dates read "27 أكتوبر 2026" or "27 تشرين الأول 2026". The pictures in this design system show the first set.
 - Calendars start on Saturday and grey Friday and Saturday as the weekend; working days run Sunday to Thursday. Both can be changed per tenant.
 
 ## Documents
