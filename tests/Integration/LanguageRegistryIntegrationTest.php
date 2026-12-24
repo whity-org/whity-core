@@ -512,22 +512,35 @@ class LanguageRegistryIntegrationTest extends TestCase
             ]);
         }
 
-        // Boot the registry.
-        $start = microtime(true);
-        $this->registry->boot();
-        $bootTime = microtime(true) - $start;
-
-        // Boot should be fast (< 500ms even with 1000 translations).
-        $this->assertLessThan(0.5, $bootTime, "Boot took {$bootTime}s, expected < 0.5s");
-
-        // Perform 1000+ lookups.
-        $start = microtime(true);
-        for ($i = 0; $i < 1000; $i++) {
-            $this->registry->translate('en', 'common', 'key_' . $i, 0);
-        }
-        $lookupTime = microtime(true) - $start;
+        // Boot should be fast (< 500ms even with 1000 translations). boot() clears its cache, so
+        // every round loads everything from the database again.
+        $bootTime = $this->fastestOfFive(fn () => $this->registry->boot());
+        $this->assertLessThan(0.5, $bootTime, "The fastest of 5 boots took {$bootTime}s, expected < 0.5s");
 
         // Lookups should be very fast (< 10ms for 1000 lookups).
-        $this->assertLessThan(0.01, $lookupTime, "1000 lookups took {$lookupTime}s, expected < 0.01s");
+        $lookupTime = $this->fastestOfFive(function (): void {
+            for ($i = 0; $i < 1000; $i++) {
+                $this->registry->translate('en', 'common', 'key_' . $i, 0);
+            }
+        });
+        $this->assertLessThan(0.01, $lookupTime, "The fastest of 5 x 1000 lookups took {$lookupTime}s, expected < 0.01s");
+        $this->assertSame('Value 999', $this->registry->translate('en', 'common', 'key_999', 0));
+    }
+
+    /**
+     * Seconds the fastest of five rounds took. A busy test machine slows some rounds; slower code
+     * slows all of them, so the fastest one still shows it.
+     */
+    private function fastestOfFive(callable $work): float
+    {
+        $fastest = INF;
+
+        for ($round = 0; $round < 5; $round++) {
+            $start = hrtime(true);
+            $work();
+            $fastest = min($fastest, (hrtime(true) - $start) / 1e9);
+        }
+
+        return $fastest;
     }
 }
