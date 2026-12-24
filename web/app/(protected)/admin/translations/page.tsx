@@ -414,7 +414,7 @@ export default function TranslationsPage() {
                     <td className="p-3 text-sm text-muted-foreground max-sm:p-0 max-sm:break-words">{row.source_text ?? '—'}</td>
                   )}
                   <td className="p-3 max-sm:p-0">
-                    <span className="text-xs text-muted-foreground sm:hidden">{t('translations.column.systemDefault', '{product}’s wording')}</span>
+                    <span className="block text-xs text-muted-foreground sm:hidden">{t('translations.column.systemDefault', '{product}’s wording')}</span>
                     <EditableTranslationCell
                       value={row.system_default?.translation ?? null}
                       editable={isSystemTenant}
