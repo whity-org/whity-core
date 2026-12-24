@@ -1000,8 +1000,9 @@ export function DataTable<TData>({
             `aria-busy` is the standard signal for it and is additive, so no
             existing selector changes. Prefer waiting on a terminal state
             (a row, or the empty state's own text) over waiting on the table. */}
-        <Table aria-label={ariaLabel} aria-busy="true">
-          <TableHeader>
+        {/* On a phone the bars stand as the cards do: a name with a line under it. */}
+        <Table aria-label={ariaLabel} aria-busy="true" className={cn(stack && "max-sm:block")}>
+          <TableHeader className={cn(stack && "max-sm:hidden")}>
             <TableRow>
               {columns.map((column, index) => (
                 <TableHead key={column.id ?? column.accessorKey ?? index}>
@@ -1011,11 +1012,11 @@ export function DataTable<TData>({
               {rowActions && <TableHead>{rowActionsLabel}</TableHead>}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className={cn(stack && "max-sm:block")}>
             {Array.from({ length: 5 }).map((_, rowIndex) => (
-              <TableRow key={rowIndex}>
+              <TableRow key={rowIndex} className={cn(stack && "max-sm:block max-sm:h-auto max-sm:py-2")}>
                 {Array.from({ length: visibleCount }).map((__, colIndex) => (
-                  <TableCell key={colIndex}>
+                  <TableCell key={colIndex} className={cn(stack && (colIndex < 2 ? "max-sm:block max-sm:h-auto max-sm:py-2" : "max-sm:hidden"))}>
                     <Skeleton className="h-4 w-3/4" />
                   </TableCell>
                 ))}
