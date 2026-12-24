@@ -90,3 +90,39 @@ test('auto-logs in when approval is not required (approval_required=false)', asy
   );
   expect(screen.queryByTestId('registration-pending-approval')).not.toBeInTheDocument();
 });
+
+// WHIT-1860: "Make it real" in the website's demo.
+describe('arriving from the demo', () => {
+  const arrive = (name: string) => {
+    const setup = Buffer.from(JSON.stringify({ v: 1, kind: 'bakery', name })).toString('base64url');
+    window.history.replaceState(null, '', `/register#setup=${setup}`);
+    render(<RegisterPage />);
+  };
+
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  test('fills in the company name and says the setup is waiting', async () => {
+    arrive('Example Bakery');
+    await waitFor(() => expect(screen.getByPlaceholderText('Acme Inc')).toHaveValue('Example Bakery'));
+    expect(screen.getByTestId('registration-demo')).toHaveTextContent('Your setup for Example Bakery is waiting.');
+    expect(window.location.hash).toBe('');
+  });
+
+  test('shows a name with markup as the text it is', async () => {
+    arrive('<img src=x onerror=alert(1)> {name}');
+    const note = await screen.findByTestId('registration-demo');
+    expect(note).toHaveTextContent('<img src=x onerror=alert(1)> {name}');
+    expect(note.querySelector('img')).toBeNull();
+  });
+
+  test('a link that cannot be read changes nothing', async () => {
+    window.history.replaceState(null, '', '/register#setup=oops');
+    render(<RegisterPage />);
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(screen.getByPlaceholderText('Acme Inc')).toHaveValue('');
+    expect(screen.queryByTestId('registration-demo')).not.toBeInTheDocument();
+  });
+});
