@@ -70,9 +70,9 @@ final class QuoteFieldProvider extends InventoryPrintFields
         'customer_phone' => ['fields.quote.customerPhone', "Customer's phone", '+96265550101'],
         'customer_email' => ['fields.quote.customerEmail', "Customer's email", 'orders@example.com'],
         'issued_on' => ['fields.quote.issuedOn', 'Quote date', '22 November 2026'],
-        'issued_on_ar' => ['fields.quote.issuedOnAr', 'Quote date (Arabic)', '22 تشرين الثاني 2026'],
+        'issued_on_ar' => ['fields.quote.issuedOnAr', 'Quote date (Arabic)', '2026-11-22'],
         'valid_until' => ['fields.quote.validUntil', 'Valid until', '22 December 2026'],
-        'valid_until_ar' => ['fields.quote.validUntilAr', 'Valid until (Arabic)', '22 كانون الأول 2026'],
+        'valid_until_ar' => ['fields.quote.validUntilAr', 'Valid until (Arabic)', '2026-12-22'],
         'currency' => ['fields.quote.currency', 'Currency', 'USD'],
         'subtotal' => ['fields.quote.subtotal', 'Subtotal', '$260.00'],
         'tax' => ['fields.quote.tax', 'Sales tax', '$41.60'],
@@ -129,8 +129,8 @@ final class QuoteFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.quote.group', 'Quote'), 'items' => $this->items('quote', self::HEAD)],
-            ['group' => $this->labels->get('fields.quote.lines', 'Quote lines'), 'items' => $this->items('quote', self::LINES)],
+            ['group' => $this->labels->get('fields.quote.group', 'Quote'), 'items' => $this->items('quote', self::HEAD, $tenantId)],
+            ['group' => $this->labels->get('fields.quote.lines', 'Quote lines'), 'items' => $this->items('quote', self::LINES, $tenantId)],
         ];
     }
 
@@ -156,6 +156,7 @@ final class QuoteFieldProvider extends InventoryPrintFields
         $total = (int) $q['total_minor'];
         $issued = $q['issue_date'] ?? $q['created_at'];
         $number = self::text($q['number']);
+        $months = $this->arabicMonths($tenantId);
         $values = [
             'quote.number' => $number,
             'quote.revision' => (string) (int) $q['revision'],
@@ -165,9 +166,9 @@ final class QuoteFieldProvider extends InventoryPrintFields
             'quote.customer_phone' => self::text($q['phone']) ?? self::text($q['mobile']),
             'quote.customer_email' => self::text($q['email']),
             'quote.issued_on' => self::date($issued),
-            'quote.issued_on_ar' => self::date($issued, 'ar'),
+            'quote.issued_on_ar' => self::date($issued, $months),
             'quote.valid_until' => self::date($q['valid_until']),
-            'quote.valid_until_ar' => self::date($q['valid_until'], 'ar'),
+            'quote.valid_until_ar' => self::date($q['valid_until'], $months),
             'quote.currency' => $currency,
             'quote.subtotal' => self::money((int) $q['subtotal_minor'], $currency),
             'quote.tax' => self::money((int) $q['tax_minor'], $currency),

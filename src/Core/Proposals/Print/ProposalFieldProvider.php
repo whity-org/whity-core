@@ -93,9 +93,9 @@ final class ProposalFieldProvider extends InventoryPrintFields
         'customer' => ['fields.proposal.customer', 'Customer', 'Example Bakery'],
         'contact' => ['fields.proposal.contact', 'Contact person', 'Ibrahim Mansour'],
         'issued_on' => ['fields.proposal.issuedOn', 'Proposal date', '3 December 2026'],
-        'issued_on_ar' => ['fields.proposal.issuedOnAr', 'Proposal date (Arabic)', '3 كانون الأول 2026'],
+        'issued_on_ar' => ['fields.proposal.issuedOnAr', 'Proposal date (Arabic)', '2026-12-03'],
         'valid_until' => ['fields.proposal.validUntil', 'Valid until', '13 December 2026'],
-        'valid_until_ar' => ['fields.proposal.validUntilAr', 'Valid until (Arabic)', '13 كانون الأول 2026'],
+        'valid_until_ar' => ['fields.proposal.validUntilAr', 'Valid until (Arabic)', '2026-12-13'],
         'currency' => ['fields.proposal.currency', 'Currency', 'JOD'],
         'net' => ['fields.proposal.net', 'Price before tax', 'JOD 1,375.000'],
         'tax' => ['fields.proposal.tax', 'Sales tax', 'JOD 220.000'],
@@ -186,8 +186,8 @@ final class ProposalFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.proposal.group', 'Proposal'), 'items' => $this->items('proposal', self::HEAD)],
-            ['group' => $this->labels->get('fields.proposal.lists', 'Proposal tables'), 'items' => $this->items('proposal', self::LISTS)],
+            ['group' => $this->labels->get('fields.proposal.group', 'Proposal'), 'items' => $this->items('proposal', self::HEAD, $tenantId)],
+            ['group' => $this->labels->get('fields.proposal.lists', 'Proposal tables'), 'items' => $this->items('proposal', self::LISTS, $tenantId)],
         ];
     }
 
@@ -206,15 +206,16 @@ final class ProposalFieldProvider extends InventoryPrintFields
         $total = (int) $p['totals']['total_minor'];
         $issued = $p['sent_at'] ?? $p['created_at'];
         $customer = $p['company_name'] ?? $p['contact_name'];
+        $months = $this->arabicMonths($tenantId);
         $values = [
             'proposal.number' => $p['number'],
             'proposal.title' => self::text($p['title']),
             'proposal.customer' => self::text($customer),
             'proposal.contact' => $customer === $p['contact_name'] ? null : self::text($p['contact_name']),
             'proposal.issued_on' => self::date($issued),
-            'proposal.issued_on_ar' => self::date($issued, 'ar'),
+            'proposal.issued_on_ar' => self::date($issued, $months),
             'proposal.valid_until' => self::date($p['valid_until']),
-            'proposal.valid_until_ar' => self::date($p['valid_until'], 'ar'),
+            'proposal.valid_until_ar' => self::date($p['valid_until'], $months),
             'proposal.currency' => $currency,
             'proposal.net' => self::money((int) $p['totals']['net_minor'], $currency),
             'proposal.tax' => self::money((int) $p['totals']['tax_minor'], $currency),
@@ -297,7 +298,7 @@ final class ProposalFieldProvider extends InventoryPrintFields
         }
         $totals = array_map(static fn (array $t): array => ['label' => $t['en'], 'label_ar' => $t['ar'], 'amount' => self::money($t['minor'], $currency)], ProposalFacts::totals($p['totals'], (int) $p['tax_bp']));
         $terms = [];
-        foreach (ProposalFacts::terms($p) as $i => $term) {
+        foreach (ProposalFacts::terms($p, $months) as $i => $term) {
             $terms[] = ['no' => (string) ($i + 1), 'text' => self::inline($term['en'], 'en'), 'text_ar' => self::inline($term['ar'], 'ar')];
         }
         foreach (['rows' => $options, 'totals' => $totals, 'phases' => $phases, 'costs' => $costs, 'terms' => $terms, 'scope' => $scope] as $list => $rows) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { monthNames, useDateLocale } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { printVars } from './section-headings';
 import type { CompanyLines } from './api';
@@ -30,6 +31,8 @@ export function QuotePreview({
   ar: boolean;
 }) {
   const t = useTranslation('documents');
+  // The month as the quote itself would print it (WHIT-1837).
+  const november = monthNames(useDateLocale())[10] ?? '';
   const initials = workspaceName
     .split(/\s+/)
     .filter(Boolean)
@@ -72,7 +75,7 @@ export function QuotePreview({
           {t('themes.quote.title', 'Quote')}
         </span>
         <span>
-          <span dir="ltr">Q-0233</span> · {t('themes.quote.date', '13 November 2026')}
+          <span dir="ltr">Q-0233</span> · {`13 ${november} 2026`}
         </span>
         <span className={heading}>{t('themes.quote.propose', 'What we propose')}</span>
         <Lines />

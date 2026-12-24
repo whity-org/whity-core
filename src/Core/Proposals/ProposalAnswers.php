@@ -6,6 +6,7 @@ namespace Whity\Core\Proposals;
 
 use Whity\Core\Document\Signing\InstanceSealKeys;
 use Whity\Core\Document\Signing\SignatureAppearance;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Proposals\Print\ProposalDocuments;
 use Whity\Core\Proposals\Print\ProposalFacts;
@@ -43,6 +44,8 @@ final class ProposalAnswers
         private readonly ?ProposalDocuments $documents = null,
         private readonly ?StorageDriverInterface $storage = null,
         private readonly ?\Closure $now = null,
+        /** Whose month names the Arabic terms use (WHIT-1837). */
+        private readonly ?WorkspaceCountry $country = null,
     ) {
     }
 
@@ -87,7 +90,7 @@ final class ProposalAnswers
                 'moves' => array_map(static fn (array $m): array => ['month' => $m['month'], 'items' => $m['items']], $c['moves']),
             ], $p['running_costs']),
             'cost_plan' => $p['cost_plan'],
-            'terms' => ProposalFacts::terms($p), 'has_pdf' => $p['document_id'] !== null && $this->documents?->kept($tenantId, $p['document_id']) !== null,
+            'terms' => ProposalFacts::terms($p, ($this->country ?? new WorkspaceCountry(null))->arabicMonths($tenantId)), 'has_pdf' => $p['document_id'] !== null && $this->documents?->kept($tenantId, $p['document_id']) !== null,
         ];
     }
 

@@ -6,6 +6,7 @@ namespace Whity\Core\Document;
 
 use Whity\Core\Money\AmountInWords;
 use Whity\Core\Money\Currency;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * The 13 document templates of the guideline (docs/design/16-documents.md,
@@ -69,12 +70,16 @@ final class GuidelineStarters
 
     private readonly string $currency;
 
+    private readonly ArabicMonths $arabicMonths;
+
     /**
      * @param \Closure(): string $id the next block id
      * @param string $currency the workspace's currency (CU.4); USD by default
+     * @param ?ArabicMonths $arabicMonths the month names its country uses; يناير by default
      */
-    public function __construct(private readonly \Closure $id, string $currency = 'USD')
+    public function __construct(private readonly \Closure $id, string $currency = 'USD', ?ArabicMonths $arabicMonths = null)
     {
+        $this->arabicMonths = $arabicMonths ?? ArabicMonths::forCountry(null);
         $code = strtoupper(trim($currency));
         $this->currency = preg_match('/^[A-Z]{3}$/', $code) === 1 ? $code : 'USD';
     }
@@ -375,7 +380,7 @@ final class GuidelineStarters
     {
         $employee = $this->f('employee', 'Employee', 'الموظف', 'Omar Saleh', 'عمر صالح');
         $job = $this->f('job_title', 'Job title', 'الوظيفة', 'Accountant, full time', 'محاسب، دوام كامل');
-        $joined = $this->f('joined', 'Joined', 'تاريخ التعيين', '1 March 2023', '1 آذار 2023');
+        $joined = $this->f('joined', 'Joined', 'تاريخ التعيين', '1 March 2023');
         $salary = $this->f('salary', 'Monthly salary', 'الراتب الشهري', $this->m('1000.00'));
         [$salaryEn, $salaryAr] = $this->words('1000.00');
         $words = $this->f('salary_in_words', 'Salary in words', 'الراتب كتابةً', lcfirst($salaryEn), $salaryAr);
@@ -451,7 +456,7 @@ final class GuidelineStarters
                 [['Prepared by', 'أعدَّه'], $this->f('prepared_by', 'Prepared by', 'أعدَّه', 'Omar Saleh', 'عمر صالح')],
             ]),
             $this->heading(['Summary', 'الملخص']),
-            $this->para($this->f('summary', 'Summary', 'الملخص', 'Sales rose in October, led by catering. Overdue invoices need attention.', 'ارتفعت المبيعات في تشرين الأول بقيادة الضيافة. وتحتاج الفواتير المتأخرة إلى متابعة.')),
+            $this->para($this->f('summary', 'Summary', 'الملخص', 'Sales rose in October, led by catering. Overdue invoices need attention.', 'ارتفعت المبيعات في October بقيادة الضيافة. وتحتاج الفواتير المتأخرة إلى متابعة.')),
             $this->heading(['Key numbers', 'الأرقام الرئيسية']),
             $this->table(
                 [['Sales', 'المبيعات'], ['Orders', 'الطلبات'], ['Average order', 'متوسط الطلب'], ['Overdue', 'المتأخر']],
@@ -472,7 +477,7 @@ final class GuidelineStarters
 
         return [$this->t('Letter', 'خطاب'), [
             $this->para($recipient, ['type' => 'break'], $this->f('recipient_address', 'Recipient address', 'عنوان المستلِم', 'Rainbow Street 21, Amman', 'شارع الرينبو 21، عمّان')),
-            $this->para($this->f('subject', 'Subject', 'الموضوع', 'Your order for November', 'طلبكم لشهر تشرين الثاني', true)),
+            $this->para($this->f('subject', 'Subject', 'الموضوع', 'Your order for November', 'طلبكم لشهر November', true)),
             $this->para($this->txt($this->t('Dear ', 'السادة ')), $recipient, $this->txt($this->t(',', '،'))),
             $this->para($this->txt($this->t('Thank you for your order. This letter confirms what we agreed and when we will deliver.', 'شكرًا لطلبكم. يؤكد هذا الخطاب ما اتفقنا عليه وموعد التسليم.'))),
             $this->para($this->txt($this->t('Please reply to this letter if anything needs to change before then.', 'يرجى الرد على هذا الخطاب إذا لزم تغيير أي شيء قبل ذلك الموعد.'))),
@@ -705,7 +710,7 @@ final class GuidelineStarters
     private function f(string $key, string $en, string $ar, string $sample, ?string $sampleAr = null, bool $bold = false): array
     {
         $label = $this->t($en, $ar);
-        $this->own[$key] = ['key' => $key, 'label' => $label, 'sample' => $this->lang === 'ar' ? self::arabicSample($sampleAr ?? $sample) : $sample];
+        $this->own[$key] = ['key' => $key, 'label' => $label, 'sample' => $this->lang === 'ar' ? $this->arabicSample($sampleAr ?? $sample) : $sample];
 
         return ['type' => 'field', 'path' => 'template.' . $key, 'label' => $label] + ($bold ? ['marks' => [['type' => 'bold']]] : []);
     }
@@ -735,28 +740,22 @@ final class GuidelineStarters
         'Omar Saleh' => 'عمر صالح',
     ];
 
-    /** Month names as they are written in Jordan. */
-    private const ARABIC_MONTHS = [
-        'January' => 'كانون الثاني', 'February' => 'شباط', 'March' => 'آذار', 'April' => 'نيسان',
-        'May' => 'أيار', 'June' => 'حزيران', 'July' => 'تموز', 'August' => 'آب',
-        'September' => 'أيلول', 'October' => 'تشرين الأول', 'November' => 'تشرين الثاني', 'December' => 'كانون الأول',
-        'Jan' => 'كانون الثاني', 'Feb' => 'شباط', 'Mar' => 'آذار', 'Apr' => 'نيسان', 'Jun' => 'حزيران', 'Jul' => 'تموز',
-        'Aug' => 'آب', 'Sep' => 'أيلول', 'Oct' => 'تشرين الأول', 'Nov' => 'تشرين الثاني', 'Dec' => 'كانون الأول',
-    ];
+    /** The English month names an Arabic sample has translated: the first three letters say which. */
+    private const MONTHS = ['Jan' => 1, 'Feb' => 2, 'Mar' => 3, 'Apr' => 4, 'May' => 5, 'Jun' => 6, 'Jul' => 7, 'Aug' => 8, 'Sep' => 9, 'Oct' => 10, 'Nov' => 11, 'Dec' => 12];
 
     /**
      * An Arabic starter's sample in Arabic (WHIT-995): example names and month
-     * names are translated, while numbers, codes and amounts stay Western
+     * names (as the workspace's country writes them, WHIT-1837) are translated, while numbers, codes and amounts stay Western
      * digits, left to right. A sample with its own Arabic text keeps it, with
      * any English month in it translated.
      */
-    public static function arabicSample(string $sample): string
+    private function arabicSample(string $sample): string
     {
         $sample = self::ARABIC_NAMES[$sample] ?? $sample;
 
         return (string) preg_replace_callback(
-            '/\b(' . implode('|', array_keys(self::ARABIC_MONTHS)) . ')\b/u',
-            static fn (array $m): string => self::ARABIC_MONTHS[$m[1]],
+            '/\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/u',
+            fn (array $m): string => $this->arabicMonths->name(self::MONTHS[substr($m[0], 0, 3)]),
             $sample,
         );
     }

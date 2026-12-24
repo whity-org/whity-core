@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\Fields;
 
 use Whity\Core\i18n\ServerLabels;
+use Whity\Core\i18n\WorkspaceCountry;
 
 /**
  * The wording core's merge fields send to the editor, in the reader's language
@@ -71,8 +72,10 @@ final class FieldLabels
 
     private const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-    public function __construct(private readonly ?ServerLabels $labels = null)
-    {
+    public function __construct(
+        private readonly ?ServerLabels $labels = null,
+        private readonly ?WorkspaceCountry $country = null,
+    ) {
     }
 
     /** The reader's language code, English when nobody can say. */
@@ -88,10 +91,14 @@ final class FieldLabels
 
     /**
      * "29 October 2026": the day and year stay Western digits (stage 5), the
-     * month is in the reader's language.
+     * month is in the reader's language. In Arabic it is the name the
+     * workspace's country uses (WHIT-1837), not the translation's.
      */
-    public function date(\DateTimeInterface $date): string
+    public function date(\DateTimeInterface $date, int $tenantId): string
     {
+        if (str_starts_with($this->language(), 'ar')) {
+            return ($this->country ?? new WorkspaceCountry(null))->arabicMonths($tenantId)->date($date);
+        }
         $month = self::MONTHS[(int) $date->format('n') - 1];
 
         return $date->format('j') . ' ' . $this->get('fields.month.' . strtolower($month), $month) . ' ' . $date->format('Y');

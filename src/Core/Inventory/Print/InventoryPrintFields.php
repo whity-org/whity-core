@@ -9,8 +9,10 @@ use Whity\Core\Document\Fields\DocumentFieldProvider;
 use Whity\Core\Document\Fields\FieldLabels;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Money\Currency;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Sdk\I18n\ArabicMonths;
 use Whity\Sdk\Inventory\Quantity;
 
 /**
@@ -107,15 +109,12 @@ abstract class InventoryPrintFields implements DocumentFieldProvider
 
     private const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-    /** Month names as they are written in Jordan, as the guideline's starters write them. */
-    private const MONTHS_AR = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
-
     /**
-     * "27 November 2026" or "27 تشرين الثاني 2026": in the language of the
-     * template that prints it (`…_ar` paths), not of the person printing, with
-     * the day and year in Western digits.
+     * "27 November 2026", or in Arabic with the month names given: in the
+     * language of the template that prints it (`…_ar` paths), not of the person
+     * printing, with the day and year in Western digits.
      */
-    public static function date(mixed $value, string $lang = 'en'): ?string
+    public static function date(mixed $value, ?ArabicMonths $arabic = null): ?string
     {
         if (!is_string($value) || $value === '') {
             return null;
@@ -125,9 +124,16 @@ abstract class InventoryPrintFields implements DocumentFieldProvider
         } catch (\Exception) {
             return null;
         }
-        $month = (int) $date->format('n') - 1;
 
-        return $date->format('j') . ' ' . ($lang === 'ar' ? self::MONTHS_AR[$month] : self::MONTHS[$month]) . ' ' . $date->format('Y');
+        return $arabic !== null
+            ? $arabic->date($date)
+            : $date->format('j') . ' ' . self::MONTHS[(int) $date->format('n') - 1] . ' ' . $date->format('Y');
+    }
+
+    /** The Arabic month names of the workspace's country (WHIT-1837), for the `…_ar` paths. */
+    protected function arabicMonths(int $tenantId): ArabicMonths
+    {
+        return (new WorkspaceCountry($this->settings))->arabicMonths($tenantId);
     }
 
     protected function personName(mixed $profileId): ?string
@@ -158,15 +164,21 @@ abstract class InventoryPrintFields implements DocumentFieldProvider
     }
 
     /**
-     * Picker items from [path suffix => [label key, English, sample]].
+     * Picker items from [path suffix => [label key, English, sample]]. An
+     * `…_ar` sample written as a day ("2026-12-06") shows as the workspace
+     * will print it.
      *
      * @param array<string, array{0: string, 1: string, 2: string}> $fields
      * @return list<array{path: string, label: string, sample: string}>
      */
-    protected function items(string $prefix, array $fields): array
+    protected function items(string $prefix, array $fields, int $tenantId): array
     {
+        $months = $this->arabicMonths($tenantId);
         $items = [];
         foreach ($fields as $path => [$key, $english, $sample]) {
+            if (str_ends_with($path, '_ar') && preg_match('/^\d{4}-\d{2}-\d{2}$/', $sample) === 1) {
+                $sample = (string) self::date($sample, $months);
+            }
             $items[] = ['path' => $prefix . '.' . $path, 'label' => $this->labels->get($key, $english), 'sample' => $sample];
         }
 

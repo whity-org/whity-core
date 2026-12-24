@@ -15,6 +15,7 @@ use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Notification\NotificationDispatcher;
 use Whity\Core\Notification\QuietHours;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -307,7 +308,7 @@ final class FormDraftReminders
             return null;
         }
 
-        return EmailBookingMessenger::when($local, $arabic);
+        return EmailBookingMessenger::when($local, $arabic, (new WorkspaceCountry($this->settings))->arabicMonths($tenantId));
     }
 
     private function isDaytime(int $tenantId, \DateTimeImmutable $now): bool

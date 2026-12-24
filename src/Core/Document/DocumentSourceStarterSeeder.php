@@ -6,6 +6,7 @@ namespace Whity\Core\Document;
 
 use Psr\Log\LoggerInterface;
 use Whity\Core\Tenant\TenantProvisioningStep;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * The editor's starters (editor M4b): ready templates and label sheets a
@@ -31,11 +32,14 @@ final class DocumentSourceStarterSeeder implements TenantProvisioningStep
     /**
      * @param (\Closure(int): string)|null $currencyOf the workspace's currency (CU.4),
      *        which the starters' sample amounts are written in; USD when not given
+     * @param (\Closure(int): ArabicMonths)|null $monthsOf the month names of the
+     *        workspace's country, for the Arabic samples (WHIT-1837); يناير when not given
      */
     public function __construct(
         private readonly DocumentSourceRepository $sources,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?\Closure $currencyOf = null,
+        private readonly ?\Closure $monthsOf = null,
     ) {
     }
 
@@ -63,7 +67,7 @@ final class DocumentSourceStarterSeeder implements TenantProvisioningStep
         $added = 0;
         try {
             $existing = $this->sources->starterKeys($tenantId);
-            foreach ($this->starters($this->currencyFor($tenantId)) as $key => $starter) {
+            foreach ($this->starters($this->currencyFor($tenantId), $this->monthsFor($tenantId)) as $key => $starter) {
                 if (isset($existing[$key]) || ($only !== null && !in_array($key, $only, true))) {
                     continue;
                 }
@@ -100,7 +104,7 @@ final class DocumentSourceStarterSeeder implements TenantProvisioningStep
      */
     public function refreshUntouched(int $tenantId, array $keys): int
     {
-        $starters = $this->starters($this->currencyFor($tenantId));
+        $starters = $this->starters($this->currencyFor($tenantId), $this->monthsFor($tenantId));
         $refreshed = 0;
         foreach ($keys as $key) {
             if (isset($starters[$key]) && $this->sources->replaceUntouchedStarter($tenantId, $key, $starters[$key] + ['lang' => 'en'])) {
@@ -116,18 +120,23 @@ final class DocumentSourceStarterSeeder implements TenantProvisioningStep
         return $this->currencyOf !== null ? ($this->currencyOf)($tenantId) : 'USD';
     }
 
+    private function monthsFor(int $tenantId): ?ArabicMonths
+    {
+        return $this->monthsOf !== null ? ($this->monthsOf)($tenantId) : null;
+    }
+
     /**
      * The starters by key. Example data follows the design system's (Example Bakery and friends).
      *
      * @return array<string, array{kind: string, title: string, lang?: string, page: array<string, mixed>,
      *                             own_fields: list<array<string, string>>, blocks: list<array<string, mixed>>}>
      */
-    public function starters(string $currency = 'USD'): array
+    public function starters(string $currency = 'USD', ?ArabicMonths $arabicMonths = null): array
     {
         $this->ids = 0;
         $a4 = ['size' => 'A4', 'marginMm' => 16, 'letterhead' => true];
 
-        return (new GuidelineStarters($this->id(...), $currency))->all() + [
+        return (new GuidelineStarters($this->id(...), $currency, $arabicMonths))->all() + [
             'editor.exam' => [
                 'kind' => 'template',
                 'title' => 'Exam sheet',

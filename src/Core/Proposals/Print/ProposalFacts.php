@@ -6,6 +6,7 @@ namespace Whity\Core\Proposals\Print;
 
 use Whity\Core\Inventory\Print\InventoryPrintFields;
 use Whity\Core\Money\Currency;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * What a customer reads in a proposal, on its page and on paper, in English
@@ -27,13 +28,14 @@ final class ProposalFacts
      * workspace's own.
      *
      * @param array<string, mixed> $p
+     * @param ArabicMonths $months the month names of the workspace's country (WHIT-1837)
      * @return list<array{en: string, ar: string}>
      */
-    public static function terms(array $p): array
+    public static function terms(array $p, ArabicMonths $months): array
     {
         $terms = [[
             'en' => 'This proposal can be accepted until ' . InventoryPrintFields::date($p['valid_until']) . '.',
-            'ar' => 'يمكن قبول هذا العرض حتى ' . InventoryPrintFields::date($p['valid_until'], 'ar') . '.',
+            'ar' => 'يمكن قبول هذا العرض حتى ' . InventoryPrintFields::date($p['valid_until'], $months) . '.',
         ]];
         if ((int) $p['tax_bp'] > 0) {
             $percent = self::percent((int) $p['tax_bp']);
@@ -214,6 +216,10 @@ final class ProposalFacts
      * What the customer agrees to in a phase, the same text for the same
      * phase every time: hashed into the evidence kept when it is accepted.
      *
+     * The month names here never follow the workspace: evidence kept before
+     * WHIT-1837 was hashed with these, and a time zone changed later must not
+     * make an accepted proposal look altered.
+     *
      * @param array<string, mixed> $p
      */
     public static function contentHash(array $p, int $phaseId): string
@@ -237,7 +243,7 @@ final class ProposalFacts
         ksort($totals);
 
         return hash('sha256', (string) json_encode([
-            'number' => $p['number'], 'phase' => $phaseId, 'currency' => $p['currency'], 'totals' => $totals, 'items' => $items, 'terms' => self::terms($p),
+            'number' => $p['number'], 'phase' => $phaseId, 'currency' => $p['currency'], 'totals' => $totals, 'items' => $items, 'terms' => self::terms($p, ArabicMonths::named(ArabicMonths::LEVANT)),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 }

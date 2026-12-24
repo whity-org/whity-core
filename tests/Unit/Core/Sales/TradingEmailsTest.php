@@ -67,7 +67,11 @@ final class TradingEmailsTest extends TestCase
         self::assertSame('عرض السعر QUO-0318 من Example Bakery', $subject);
         self::assertStringContainsString('راجع واقبل', $text);
         self::assertStringContainsString("\u{2066}\$139.20\u{2069}", $text);
-        self::assertStringContainsString('21 كانون الأول 2026', $text);
+        self::assertStringContainsString('21 ديسمبر 2026', $text, 'no country is known');
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::TIMEZONE, 'Asia/Amman');
+        self::assertTrue($this->emails->quote(self::TENANT, 'cafe@example.test', $this->quote(), 'https://app.example.test/quote/abc'));
+        self::assertStringContainsString('21 كانون الأول 2026', $this->mailer->sent[1][2]);
     }
 
     public function testAProposalSaysWhatItIsItsTotalAndThatPhasesAreAcceptedOneByOne(): void

@@ -309,7 +309,7 @@
         "builder.settings.name.hint": "الاسم الذي يستخدمه فريقك في القوائم وصندوق الوارد.",
         "builder.settings.reference": "الرقم المرجعي",
         "builder.settings.reference.hint": "اختياري. استخدم {SEQ} مرة واحدة للرقم المتسلسل، و{YYYY} أو {YY} أو {MM} للتاريخ. اتركه فارغاً بلا رقم مرجعي.",
-        "builder.settings.reference.more": "وأيضاً: {AY:9} للعام الجامعي الذي يبدأ في أيلول، و{ANSWER:question} لإجابة، و{ANSWER:question|yes=A|no=B} لتحويل الإجابة إلى نص، و{STEP:key} لقيمة أُدخلت أثناء المراجعة.",
+        "builder.settings.reference.more": "وأيضاً: {AY:9} للعام الجامعي الذي يبدأ في {month}، و{ANSWER:question} لإجابة، و{ANSWER:question|yes=A|no=B} لتحويل الإجابة إلى نص، و{STEP:key} لقيمة أُدخلت أثناء المراجعة.",
         "builder.settings.referenceAssign": "متى يُعطى الرقم المرجعي",
         "builder.settings.referenceAssign.approval": "عند الموافقة عليه",
         "builder.settings.referenceAssign.approvalHint": "يُعطى عندما ينتهي مسار المراجعة بالموافقة، قبل إعداد المستند النهائي. لا يحصل الطلب غير الموافق عليه على رقم.",

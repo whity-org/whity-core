@@ -110,6 +110,8 @@ final class InvoicePapersRealEngineTest extends TestCase
         $this->settings->setTenant(1, SettingsRegistry::COMPANY_NAME, 'Example Bakery');
         $this->settings->setTenant(1, SettingsRegistry::COMPANY_NAME_AR, 'مخبز المثال');
         $this->settings->setTenant(1, SettingsRegistry::COMPANY_TAX_ID, '12345678');
+        // WHIT-1837: its country says which Arabic month names it prints.
+        $this->settings->setTenant(1, SettingsRegistry::TIMEZONE, 'Asia/Amman');
         $this->settings->setTenant(1, SettingsRegistry::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS, '30');
 
         $db = new AccountingDb($this->pdo);
@@ -187,6 +189,9 @@ final class InvoicePapersRealEngineTest extends TestCase
         self::assertSame('6 December 2026', $v['invoice.issued_on']);
         self::assertSame('6 كانون الأول 2026', $v['invoice.issued_on_ar']);
         self::assertSame('5 January 2027', $v['invoice.due_date']);
+        self::assertSame('5 كانون الثاني 2027', $v['invoice.due_date_ar']);
+        $this->settings->setTenant(1, SettingsRegistry::TIMEZONE, 'Africa/Cairo');
+        self::assertSame('6 ديسمبر 2026', $this->values()['invoice.issued_on_ar'], 'the names its country uses');
         self::assertSame('On credit', $v['invoice.payment_type']);
         self::assertSame('ذمم', $v['invoice.payment_type_ar']);
         self::assertSame('Example Bakery', $v['invoice.seller']);
@@ -275,6 +280,8 @@ final class InvoicePapersRealEngineTest extends TestCase
     public function testEachStarterOnlyNamesFieldsTheInvoiceFills(): void
     {
         $paths = [];
+        $samples = array_column((new InvoiceFieldProvider($this->pdo, $this->settings))->groups(1)[0]['items'], 'sample', 'path');
+        self::assertSame('6 كانون الأول 2026', $samples['invoice.issued_on_ar'], 'the example reads as the paper will');
         foreach ((new InvoiceFieldProvider($this->pdo))->groups(1) as $group) {
             foreach ($group['items'] as $item) {
                 $paths[$item['path']] = true;

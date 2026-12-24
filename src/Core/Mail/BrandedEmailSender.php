@@ -7,8 +7,10 @@ namespace Whity\Core\Mail;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Core\Branding\BrandingService;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * Sends one email as a workspace (EM.1): in its brand, in its language, through
@@ -104,6 +106,12 @@ final class BrandedEmailSender
         }
 
         return str_starts_with(strtolower(trim($locale)), 'ar') ? 'ar' : 'en';
+    }
+
+    /** The Arabic month names the workspace's emails use, by its country (WHIT-1837). */
+    public function arabicMonths(int $tenantId): ArabicMonths
+    {
+        return (new WorkspaceCountry($this->settings))->arabicMonths($tenantId);
     }
 
     /**
