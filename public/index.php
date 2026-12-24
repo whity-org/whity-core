@@ -5716,6 +5716,7 @@ $reviewNotes = new \Whity\Core\Document\RouteTemplate\ReviewNotes(
     $routeRecipientRepository,
 );
 $reviewNotes->subscribe($hookManager);
+$routeOpinions->whenAnswered($reviewNotes->markUsed(...));
 $reviewNotesHandler = new \Whity\Api\ReviewNotesApiHandler($reviewNotes);
 $router->register('GET',  '/api/routes/{routeId:\d+}/notes',                    [$reviewNotesHandler, 'mine'], null);
 $router->register('PUT',  '/api/routes/{routeId:\d+}/notes',                    [$reviewNotesHandler, 'write'], null);

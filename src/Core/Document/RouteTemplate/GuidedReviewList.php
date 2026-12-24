@@ -34,10 +34,12 @@ final class GuidedReviewList
     public const CHANGED = 'changed';
     public const DECIDE = 'decide';
     public const FRESH = 'new';
+    /** They were asked for their opinion themselves (WHIT-1864). */
+    public const GIVE_OPINION = 'give_opinion';
     /** People were asked for an opinion, and nobody has answered. */
     public const ASKED = 'asked';
 
-    private const ORDER = [self::RETURNED, self::OPINIONS, self::CHANGED, self::DECIDE, self::FRESH, self::ASKED];
+    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::OPINIONS, self::CHANGED, self::DECIDE, self::FRESH, self::ASKED];
 
     /** Nobody reads through more than this; the ordinary inbox has them all. */
     private const MOST = 200;
@@ -55,7 +57,8 @@ final class GuidedReviewList
     public function forPerson(int $tenantId, int $profileId): array
     {
         $rows = $this->held($tenantId, [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)]);
-        if ($rows === []) {
+        $requests = $this->requests($tenantId, $profileId);
+        if ($rows === [] && $requests === []) {
             return [];
         }
         // Their own item first, when they also hold the same one for somebody away.
@@ -66,6 +69,11 @@ final class GuidedReviewList
         }
         $byRoute = array_filter($byRoute, fn (array $row): bool => $this->fits($tenantId, (int) $row['route_id']));
         $opinions = $this->opinions($tenantId, $byRoute);
+        foreach ($requests as $row) {
+            if (!isset($byRoute[(int) $row['route_id']]) && $this->fits($tenantId, (int) $row['route_id'])) {
+                $byRoute[(int) $row['route_id']] = $row;
+            }
+        }
         $names = $this->names($tenantId, $byRoute);
 
         $fields = [];
@@ -85,8 +93,9 @@ final class GuidedReviewList
                 'applicant' => $row['submitted_by_profile_id'] !== null ? ($names[(int) $row['submitted_by_profile_id']] ?? null) : null,
                 'sent_at' => (string) $row['submitted_at'],
                 'since' => (string) $row['created_at'],
-                'state' => self::state($row, $asked),
+                'state' => isset($row['due_at']) ? self::GIVE_OPINION : self::state($row, $asked),
                 'from' => $row['actor_profile_id'] !== null ? ($names[(int) $row['actor_profile_id']] ?? null) : null,
+                'due_at' => isset($row['due_at']) ? substr((string) $row['due_at'], 0, 19) : null,
                 'opinions' => ['undecided' => $asked['undecided'], 'waiting' => $asked['waiting']],
                 'on_behalf_of' => $holder !== $profileId ? ['profile_id' => $holder, 'name' => $this->recipients->memberName($tenantId, $holder)] : null,
             ];
@@ -153,6 +162,31 @@ final class GuidedReviewList
     }
 
     /**
+     * Open requests for this person's own opinion, on routes with the easy
+     * pages. Like the page itself, they don't say who applied.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function requests(int $tenantId, int $profileId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT o.route_id, o.step_id, o.reviewer_profile_id AS profile_id, o.requested_at AS created_at, o.requested_by AS actor_profile_id, o.due_at,
+                    dr.subject_id, fs.data, NULL AS submitted_by_profile_id, fs.submitted_at, fs.reference, f.id AS form_id, f.name AS form_name
+               FROM route_opinions o
+               JOIN document_routes dr ON dr.id = o.route_id AND dr.tenant_id = o.tenant_id
+               JOIN document_route_templates t ON t.id = dr.template_id AND t.tenant_id = o.tenant_id AND t.guided_review = TRUE
+               JOIN form_submissions fs ON fs.id = dr.subject_id AND fs.tenant_id = o.tenant_id
+               JOIN forms f ON f.id = fs.form_id AND f.tenant_id = o.tenant_id
+              WHERE o.tenant_id = ? AND o.reviewer_profile_id = ? AND o.closed_at IS NULL
+                AND dr.subject_type = ? AND dr.superseded_by_route_id IS NULL AND fs.withdrawn_at IS NULL
+              ORDER BY o.due_at ASC, o.id ASC LIMIT ' . self::MOST
+        );
+        $stmt->execute([$tenantId, $profileId, FormSubmissionRouteSubject::TYPE]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * This round's opinions at the stage each is at: answered and not yet kept,
      * edited or removed, and still waited for.
      *
@@ -168,14 +202,17 @@ final class GuidedReviewList
         $stmt = $this->db->prepare(
             "SELECT o.route_id, o.step_id, MAX(o.answered_at) AS last_answer,
                     SUM(CASE WHEN o.closed_at IS NULL THEN 1 ELSE 0 END) AS waiting,
-                    SUM(CASE WHEN o.answered_at IS NOT NULL AND o.used_event_id IS NULL AND NOT EXISTS (
-                        SELECT 1 FROM route_opinion_notes n WHERE n.opinion_id = o.id AND n.tenant_id = o.tenant_id AND n.kind <> ?
+                    SUM(CASE WHEN o.answered_at IS NOT NULL AND o.used_event_id IS NULL AND EXISTS (
+                        SELECT 1 FROM route_opinion_notes n
+                         WHERE n.opinion_id = o.id AND n.tenant_id = o.tenant_id AND n.kind = ? AND NOT EXISTS (
+                            SELECT 1 FROM route_opinion_notes d
+                             WHERE d.opinion_id = o.id AND d.tenant_id = o.tenant_id AND d.kind <> ? AND (d.part IS NULL OR d.part = n.part))
                     ) THEN 1 ELSE 0 END) AS undecided
                FROM route_opinions o
               WHERE o.tenant_id = ? AND o.route_id IN ({$marks})
               GROUP BY o.route_id, o.step_id"
         );
-        $stmt->execute([RouteOpinionRepository::NOTE_ORIGINAL, $tenantId, ...array_keys($rows)]);
+        $stmt->execute([RouteOpinionRepository::NOTE_ORIGINAL, RouteOpinionRepository::NOTE_ORIGINAL, $tenantId, ...array_keys($rows)]);
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $routeId = (int) $row['route_id'];

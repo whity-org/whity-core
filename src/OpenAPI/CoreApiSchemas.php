@@ -12316,11 +12316,12 @@ final class CoreApiSchemas
                 'applicant' => self::str(true),
                 'sent_at' => self::str(),
                 'since' => self::str(),
-                'state' => ['type' => 'string', 'enum' => ['returned', 'opinions', 'changed', 'decide', 'new', 'asked']],
+                'state' => ['type' => 'string', 'enum' => ['give_opinion', 'returned', 'opinions', 'changed', 'decide', 'new', 'asked']],
                 'from' => self::str(true) + ['description' => 'Whose act brought it to the caller.'],
+                'due_at' => self::str(true) + ['description' => 'When their opinion is due, with `give_opinion` (UTC).'],
                 'opinions' => self::object(['undecided' => self::int(), 'waiting' => self::int()], ['undecided', 'waiting']),
                 'on_behalf_of' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']) + ['nullable' => true],
-            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'opinions', 'on_behalf_of']),
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of']),
             'RoutesBySubjectResponse' => self::dataEnvelope(self::object([
                 'subject' => self::object([
                     'type' => self::str(),
@@ -12378,7 +12379,14 @@ final class CoreApiSchemas
                 'late' => self::bool(),
                 'answered_at' => self::str(true),
                 'text' => self::str(true),
-            ], ['id', 'route_id', 'status', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'answered_at', 'text']),
+                'overall' => ['type' => 'string', 'enum' => ['good', 'changes', 'against'], 'nullable' => true],
+                'parts' => ['type' => 'array', 'items' => self::object([
+                    'part' => self::str(true) + ['description' => 'The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it.'],
+                    'title' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'nullable' => true, 'description' => 'The section\'s title when it was written, by language.'],
+                    'text' => self::str(),
+                ], ['part', 'title', 'text'])],
+                'guided' => self::bool() + ['description' => 'Whether they answer on the easy review pages first.'],
+            ], ['id', 'route_id', 'status', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'answered_at', 'text', 'overall', 'parts', 'guided']),
             'RouteOpinionPerson' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
             'RouteOpinion' => self::object([
                 'id' => self::int(),
@@ -12396,13 +12404,25 @@ final class CoreApiSchemas
                 'can_decide' => self::bool(),
                 'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed'], 'nullable' => true],
                 'text' => self::str(true) + ['description' => 'The note as it stands; null when removed or not answered.'],
+                'original' => self::str(true) + ['description' => 'All the reviewer wrote, as they wrote it.'],
+                'overall' => ['type' => 'string', 'enum' => ['good', 'changes', 'against'], 'nullable' => true, 'description' => 'What they think of the whole application, when they were asked that.'],
+                'parts' => ['type' => 'array', 'description' => 'What they wrote about each section, and how each note stands.', 'items' => self::object([
+                    'part' => self::str(true) + ['description' => 'The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it.'],
+                    'title' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'nullable' => true, 'description' => 'The section\'s title when it was written, by language.'],
+                    'original' => self::str(),
+                    'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed'], 'nullable' => true],
+                    'text' => self::str(true),
+                ], ['part', 'title', 'original', 'decision', 'text'])],
+                'state' => self::int() + ['description' => 'Send it back as `seen` with a choice about this opinion.'],
                 'history' => ['type' => 'array', 'description' => 'The original first, then every choice made about it. Entries are only ever added.', 'items' => self::object([
                     'kind' => ['type' => 'string', 'enum' => ['original', 'kept', 'edited', 'removed']],
                     'text' => self::str(true),
+                    'part' => self::str(true) + ['description' => 'The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it.'],
+                    'title' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'nullable' => true, 'description' => 'The section\'s title when it was written, by language.'],
                     'by' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
                     'at' => self::str(),
-                ], ['kind', 'text', 'by', 'at'])],
-            ], ['id', 'reviewer', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'status', 'answered_at', 'subject_version', 'used', 'can_cancel', 'can_decide', 'decision', 'text', 'history']),
+                ], ['kind', 'text', 'part', 'title', 'by', 'at'])],
+            ], ['id', 'reviewer', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'status', 'answered_at', 'subject_version', 'used', 'can_cancel', 'can_decide', 'decision', 'text', 'original', 'overall', 'parts', 'state', 'history']),
             // WHIT-1856: where a route is, for the people it reached.
             'RouteNow' => self::object([
                 'state' => ['type' => 'string', 'enum' => ['waiting', 'with_author', 'finished', 'withdrawn'], 'description' => '`with_author`: back with the person who sent it, for changes.'],
@@ -12474,10 +12494,20 @@ final class CoreApiSchemas
                 'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'description' => "Days to answer in. The step's own number when absent."],
                 'message' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true],
             ], ['reviewers']),
-            'RouteOpinionAnswerRequest' => self::object(['text' => ['type' => 'string', 'maxLength' => 4000]], ['text']),
+            'RouteOpinionAnswerRequest' => self::object([
+                'text' => ['type' => 'string', 'maxLength' => 4000, 'description' => 'The opinion as one text. Not used with `overall`.'],
+                'overall' => ['type' => 'string', 'enum' => ['good', 'changes', 'against'], 'description' => 'What they think of the whole application. Anything but `good` needs at least one of `parts`.'],
+                'parts' => ['type' => 'array', 'items' => self::object([
+                    'part' => self::str() + ['description' => 'A section\'s key, or empty for the application as a whole.'],
+                    'text' => ['type' => 'string', 'maxLength' => 4000],
+                ], ['part', 'text'])],
+                'seen_version' => self::int(true) + ['description' => 'The version of the application they read. If it changed since, the answer is 409 with `changed_at`.'],
+            ], []),
             'RouteOpinionNoteRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed']],
                 'text' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true, 'description' => 'The new wording, with `edited`.'],
+                'part' => self::str(true) + ['description' => 'One of the opinion\'s `parts`; without it the choice is about all of it.'],
+                'seen' => self::int(true) + ['description' => 'The opinion\'s `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`.'],
             ], ['decision']),
             'RouteOpinionDoneResponse' => self::dataEnvelope(self::object(['ok' => self::bool()], ['ok'])),
             // WHIT-921: what a route's finalise step did.
@@ -21585,6 +21615,7 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Recorded', 'RouteOpinionDoneResponse'),
                         404 => self::errorResponse('Not found, or not for the caller'),
+                        409 => self::jsonResponse('Somebody chose something else since', 'RouteChangedSinceResponse'),
                         422 => self::errorResponse('Nothing answered yet, used already, or the step is no longer theirs'),
                     ] + self::authErrors(),
                 ],
@@ -21602,6 +21633,7 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Sent', 'RouteOpinionDoneResponse'),
                         404 => self::errorResponse('Not a request the caller was sent'),
+                        409 => self::jsonResponse('The application changed since it was read', 'RouteChangedSinceResponse'),
                         422 => self::errorResponse('No text, or it is no longer waiting for an opinion'),
                     ] + self::authErrors(),
                 ],
