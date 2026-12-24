@@ -95,16 +95,17 @@ final class GuidedAskingRealEngineTest extends TestCase
             ['profile_id' => Flow::REVIEWER, 'name' => 'Reviewer Omar', 'asked' => false, 'reading' => 1, 'emailed' => true],
         ], $page['people']);
         self::assertSame([3, 7, '2026-12-24 09:00:00'], [$page['days'], $page['default_days'], $page['due_at']]);
-        self::assertSame([], $this->sent, 'Reading it asks nobody.');
+        self::assertCount(0, $this->mails(), 'Reading it asks nobody.');
 
         $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER_TWO], 3, 'Is the budget right?');
-        self::assertSame(['dana@example.test'], array_column($this->sent, 'to'));
-        self::assertSame($page['email']['subject'], $this->sent[0]['subject']);
+        self::assertSame(['dana@example.test'], array_column($this->mails(), 'to'));
+        [$mail] = $this->mails();
+        self::assertSame($page['email']['subject'], $mail['subject']);
         foreach ([$page['email']['body'], $page['email']['button'], 'Is the budget right?'] as $words) {
-            self::assertStringContainsString($words, $this->sent[0]['body']);
+            self::assertStringContainsString($words, $mail['body']);
         }
         // The reviewer isn't told who applied.
-        self::assertStringNotContainsString('Applicant Huda', $this->sent[0]['body']);
+        self::assertStringNotContainsString('Applicant Huda', $mail['body']);
         self::assertTrue($this->page($route, Flow::COORDINATOR)['people'][0]['asked']);
     }
 
@@ -210,6 +211,12 @@ final class GuidedAskingRealEngineTest extends TestCase
         $this->waits($theirs, static fn () => $other->claimReminder(Flow::TENANT, $id));
         $this->flow->pdo->commit();
         self::assertFalse($other->claimReminder(Flow::TENANT, $id));
+    }
+
+    /** @return list<array{to: string, subject: string, body: string}> */
+    private function mails(): array
+    {
+        return $this->sent;
     }
 
     private function sender(): BrandedEmailSender
