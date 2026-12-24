@@ -133,6 +133,7 @@ final class RouteOpinionsRealEngineTest extends TestCase
             $data = Flow::body($response)['data'];
             self::assertSame([], $data['routes']);
             self::assertSame([], $data['people']);
+            self::assertSame(['en' => 'Grant request'], $data['subject']['names']);
             self::assertCount(1, $data['my_opinions']);
             self::assertSame('Coordinator Rana', $data['my_opinions'][0]['requested_by']);
             foreach (['Secret trail note', 'Second reviewer words', 'Reviewer Dana'] as $hidden) {

@@ -132,11 +132,14 @@ final class RoutesApiHandler
         // their own opinion: no trail, no other reviewer, nobody's name but the
         // person who asked, even when they may read every response.
         if ($this->opinions?->isOnlyReviewer($tenantId, $type, $subjectId, $callerId) === true) {
+            $asked = $this->subjects->get($type);
+
             return Response::json(['data' => [
                 'subject' => [
                     'type' => $type,
                     'id' => $subjectId,
-                    'title' => $this->subjects->get($type)?->title($tenantId, $subjectId),
+                    'title' => $asked?->title($tenantId, $subjectId),
+                    ...($asked instanceof FormSubmissionRouteSubject ? ['names' => (object) $asked->names($tenantId, $subjectId)] : []),
                     'document_id' => null,
                     'version' => $this->versions->latest($tenantId, $type, $subjectId)['version'] ?? null,
                     'content_hash' => null,

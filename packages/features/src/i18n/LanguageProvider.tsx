@@ -53,6 +53,9 @@ import {
 import {
   getCachedTranslations,
   setCachedTranslations,
+  cachedWithin,
+  sameTexts,
+  FRESH_MS,
   clearLanguageCache,
   getRememberedLanguage,
   setRememberedLanguage,
@@ -269,6 +272,20 @@ export function LanguageProvider({
 
       // localStorage first (24h TTL), network second.
       const cached = getCachedTranslations(language, domain)
+      // The copy kept here may be from before an update, whose new sentences
+      // would then show in English until the day was over (WHIT-1870). Show it
+      // at once, and ask for a newer one behind it.
+      if (cached && !cachedWithin(language, domain, FRESH_MS)) {
+        void fetchTranslations(language, domain).then((fetched) => {
+          if (Object.keys(fetched).length === 0) {
+            return
+          }
+          setCachedTranslations(language, domain, fetched)
+          if (languageRef.current === language && !sameTexts(cached, fetched)) {
+            setTranslations((prev) => ({ ...prev, [domain]: fetched }))
+          }
+        })
+      }
       const bundle = cached
         ? Promise.resolve(cached)
         : fetchTranslations(language, domain).then((fetched) => {

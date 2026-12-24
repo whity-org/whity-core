@@ -160,6 +160,31 @@ describe('core labels in Arabic (WHIT-1205)', () => {
     expect(screen.getByTestId('plugin-text')).toHaveTextContent('لا شيء بعد');
   });
 
+  it('shows the kept copy at once, and what an update added a moment later (WHIT-1870)', async () => {
+    mockLanguageApi('ar');
+    const keep = (minutes: number) =>
+      localStorage.setItem('i18n_translations_ar_common', JSON.stringify({ version: 1, timestamp: Date.now() - minutes * 60_000, data: { 'nav.home': 'الرئيسية' } }));
+    keep(1);
+    const page = (
+      <LanguageProvider>
+        <CalmEmpty onRetry={() => {}} />
+      </LanguageProvider>
+    );
+    const first = render(page);
+    await act(async () => {});
+    await releaseBundles();
+    expect(requested('common')).toBe(false);
+    expect(screen.getByRole('button')).not.toHaveTextContent('حاول مجددًا');
+    first.unmount();
+
+    keep(60);
+    render(page);
+    await waitFor(() => expect(requested('common')).toBe(true));
+    await releaseBundles();
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('حاول مجددًا'));
+    expect(localStorage.getItem('i18n_translations_ar_common')).toContain('dashboard.tryAgain');
+  });
+
   it('drops a bundle that arrives for the language the person just left', async () => {
     mockLanguageApi('en');
     function Labels() {
