@@ -765,8 +765,8 @@ final class InvitationsApiRealEngineTest extends TestCase
         );
         $this->existingProfileId = (int) $pdo->lastInsertId();
         $pdo->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+             VALUES (?, ?, true, true, \'link\', NOW())'
         )->execute([$this->existingProfileId, 'bob@elsewhere.example']);
         $pdo->exec(
             'INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ('

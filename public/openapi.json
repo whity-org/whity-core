@@ -157171,6 +157171,10 @@
                                     "language_code": {
                                         "type": "string",
                                         "nullable": true
+                                    },
+                                    "only_if_unset": {
+                                        "type": "boolean",
+                                        "description": "Save it only when the account has no language yet; the answer is the one the account has."
                                     }
                                 },
                                 "required": [

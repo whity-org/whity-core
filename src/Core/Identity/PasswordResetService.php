@@ -93,6 +93,7 @@ final class PasswordResetService
      *
      * @param int $profileId The profiles.id the reset is for.
      * @param int $ttlSeconds Lifetime; defaults to {@see DEFAULT_TTL_SECONDS}.
+     * @param string|null $email The address the link is mailed to: using it shows the person holds that one.
      * @return string The raw token to embed in the reset link.
      *
      * @throws LocalPasswordRefusedException When the profile is IdP-backed.
@@ -100,7 +101,7 @@ final class PasswordResetService
      *         endpoint must answer exactly as it does for an unknown address,
      *         an administrator can be told plainly.
      */
-    public function issue(int $profileId, int $ttlSeconds = self::DEFAULT_TTL_SECONDS): string
+    public function issue(int $profileId, int $ttlSeconds = self::DEFAULT_TTL_SECONDS, ?string $email = null): string
     {
         if ((new AuthMethod($this->db))->refusesLocalPassword($profileId)) {
             throw LocalPasswordRefusedException::forIdpBackedProfile($profileId);
@@ -122,10 +123,11 @@ final class PasswordResetService
             )->execute([':pid' => $profileId]);
 
             $this->db->prepare(
-                "INSERT INTO password_resets (profile_id, token_hash, status, expires_at, created_at, updated_at)
-                 VALUES (:pid, :hash, '" . self::STATUS_PENDING . "', :expires_at, NOW(), NOW())"
+                "INSERT INTO password_resets (profile_id, email, token_hash, status, expires_at, created_at, updated_at)
+                 VALUES (:pid, :email, :hash, '" . self::STATUS_PENDING . "', :expires_at, NOW(), NOW())"
             )->execute([
                 ':pid'        => $profileId,
+                ':email'      => $email,
                 ':hash'       => $tokenHash,
                 ':expires_at' => $expiresAt,
             ]);
@@ -259,6 +261,7 @@ final class PasswordResetService
                 // Written through AuthMethod, the single writer of
                 // profiles.password_hash (#917), which refuses an IdP-backed
                 // profile a second time in the same statement that writes.
+                $this->addressShown($profileId, $requestId);
                 (new AuthMethod($this->db))->setPasswordHash($profileId, $newHash);
             }
 
@@ -276,6 +279,18 @@ final class PasswordResetService
                 $this->db->rollBack();
             }
             throw $e;
+        }
+    }
+
+    /** The person used a link that was mailed to this address, so they hold it. */
+    private function addressShown(int $profileId, int $requestId): void
+    {
+        // Password_resets is a sanctioned GLOBAL table (no tenant_id); one request by its id
+        $stmt = $this->db->prepare('SELECT email FROM password_resets WHERE id = ? AND profile_id = ?');
+        $stmt->execute([$requestId, $profileId]);
+        $email = $stmt->fetchColumn();
+        if (is_string($email) && $email !== '') {
+            (new ProfileProvisioner($this->db))->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_LINK);
         }
     }
 
@@ -518,11 +533,6 @@ final class PasswordResetService
                 return null;
             }
 
-            (new AuthMethod($this->db))->setPasswordHash(
-                $profileId,
-                (string) $row['staged_password_hash']
-            );
-
             // The status guard makes this idempotent-safe under a concurrent
             // second approve for the same row (e.g. via a different tenant).
             $stmt2 = $this->db->prepare(
@@ -541,6 +551,9 @@ final class PasswordResetService
                 }
                 return null;
             }
+
+            $this->addressShown($profileId, $requestId);
+            (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $row['staged_password_hash']);
 
             if ($ownTx) {
                 $this->db->commit();

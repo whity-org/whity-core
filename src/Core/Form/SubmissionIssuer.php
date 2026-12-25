@@ -331,6 +331,7 @@ final class SubmissionIssuer
      * to spend an upload belonging to THIS tenant, on THIS form, made by THIS
      * caller, and not yet spent — and a null is every one of those failing. One
      * refusal sentence for all of them, about the file rather than the system.
+     * A file named by two questions of one submission is claimed once.
      *
      * @param list<array<string, mixed>> $fields
      * @param array<string, mixed>       $values The NORMALIZED answers.
@@ -376,6 +377,9 @@ final class SubmissionIssuer
                         $key,
                     );
                 }
+                // One file may answer two questions of the same submission. The claim above
+                // proved it is theirs; a second one would find it spent and refuse.
+                $kept[$reference] = true;
             }
         }
     }

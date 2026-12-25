@@ -167154,6 +167154,8 @@ export interface operations {
             content: {
                 "application/json": {
                     language_code: string | null;
+                    /** @description Save it only when the account has no language yet; the answer is the one the account has. */
+                    only_if_unset?: boolean;
                 };
             };
         };

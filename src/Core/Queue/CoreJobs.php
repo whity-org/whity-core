@@ -73,6 +73,13 @@ final class CoreJobs
             ));
             $coreSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             $transports ??= CoreTransports::make($logger, $coreSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo));
+            // WHIT-1910: tells a person by email that their sign-in started afresh.
+            $registry->register(Jobs\AccountFreshStartEmailJob::NAME, new Jobs\AccountFreshStartEmailJob(new \Whity\Core\Mail\AccountSecurityMailer(
+                $coreSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                $pdo,
+                \Whity\Core\Http\FrontendUrls::fromEnv()->base() . '/settings',
+            )), false);
             // WHIT-1074: web push to the devices a person turned on, and the
             // one digest push for a burst the rate limit held back.
             if (!$transports->has(\Whity\Core\Notification\Push\PushTransport::CHANNEL)) {
