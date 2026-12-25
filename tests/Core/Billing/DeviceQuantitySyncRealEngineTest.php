@@ -439,14 +439,15 @@ final class DeviceQuantitySyncRealEngineTest extends TestCase
         $this->portal->failResizeWith = BillingPortalException::rateLimited('slow down');
         self::assertTrue($this->sweeper()->run($this->now())['rate_limited']);
         $this->portal->failResizeWith = null;
-        $this->portal->asked = [];
+        $before = count($this->portal->asked);
 
         for ($i = 0; $i < $sweeps; $i++) {
             $this->sweeper()->run($this->now());
         }
 
-        self::assertSame('tenant-1', $this->portal->asked[0], 'The one the rate limit stopped at comes first.');
-        self::assertCount($workspaces, array_unique($this->portal->asked));
+        $asked = array_slice($this->portal->asked, $before);
+        self::assertSame('tenant-1', $asked[0] ?? null, 'The one the rate limit stopped at comes first.');
+        self::assertCount($workspaces, array_unique($asked));
     }
 
     // ── Fixtures ────────────────────────────────────────────────────────────
