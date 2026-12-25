@@ -9,7 +9,7 @@ namespace Whity\Core\Ai;
  * prompt on stdin, stdout kept up to 2 MB, stderr thrown away (it may echo the
  * program's own settings), killed when its time is up.
  *
- * It starts in an empty folder and sees only the variables such a program
+ * It starts in a new empty folder, removed afterwards, and sees only the variables such a program
  * needs (WHIT-2081): the server's own settings are not its business.
  */
 final class ProcLocalProcess implements LocalProcess
@@ -22,10 +22,39 @@ final class ProcLocalProcess implements LocalProcess
 
     public function run(array $command, string $stdin, int $timeoutSeconds): array
     {
-        $folder = sys_get_temp_dir() . '/whity-local-runner';
-        if (!is_dir($folder) && !@mkdir($folder, 0700) && !is_dir($folder)) {
+        // A name nobody can guess, and mkdir refuses one that exists: another
+        // program can't have left settings in it.
+        $folder = sys_get_temp_dir() . '/whity-local-runner-' . bin2hex(random_bytes(16));
+        if (!@mkdir($folder, 0700)) {
             throw new AiHttpFailure('The local runner could not start.');
         }
+        try {
+            return self::runIn($folder, $command, $stdin, $timeoutSeconds);
+        } finally {
+            self::remove($folder);
+        }
+    }
+
+    private static function remove(string $folder): void
+    {
+        foreach (@scandir($folder) ?: [] as $name) {
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+            $path = $folder . '/' . $name;
+            // A link is removed, never followed.
+            is_dir($path) && !is_link($path) ? self::remove($path) : @unlink($path);
+        }
+        @rmdir($folder);
+    }
+
+    /**
+     * @param list<string> $command
+     *
+     * @return array{exit: int, stdout: string}
+     */
+    private static function runIn(string $folder, array $command, string $stdin, int $timeoutSeconds): array
+    {
         $pipes = [];
         $process = proc_open(
             $command,
