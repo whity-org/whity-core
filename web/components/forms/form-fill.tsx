@@ -225,6 +225,8 @@ export function FormFill({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Where in a question to land: the empty cell of a table row, by question.
   const errorTargets = useRef<Record<string, string>>({});
+  // Where focus goes once the step it is on is drawn: a question, or the step's heading.
+  const [landing, setLanding] = useState<{ on: string | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Set when Continue or Send was blocked, so the summary lists what is missing.
@@ -288,6 +290,23 @@ export function FormFill({
   useLayoutEffect(() => {
     if (!guided) onAtStart?.(current === 0);
   }, [guided, current, onAtStart]);
+
+  // After the draw, never beside it: a slow draw left the question out of the page when focus
+  // looked for it, and somebody on a keyboard was left nowhere (WHIT-2001).
+  useEffect(() => {
+    if (landing === null) return;
+    const { on } = landing;
+    requestAnimationFrame(() => {
+      if (on !== null) {
+        focusQuestion(on, errorTargets.current[on]);
+
+        return;
+      }
+      top.current?.scrollIntoView?.({ block: 'start' });
+      // The new step's heading takes focus, so a screen reader starts at its title.
+      heading.current?.focus({ preventScroll: true });
+    });
+  }, [landing]);
 
   const placeKey = steps[stepped ? current : 0]?.section.key ?? null;
   const placeReview = onReview || (guided && guidedReview);
@@ -357,17 +376,8 @@ export function FormFill({
     onStepChange?.(index);
     setFormError(null);
     setMarkedNotApplicable([]);
-    if (focusKey !== undefined) {
-      requestAnimationFrame(() => focusQuestion(focusKey, errorTargets.current[focusKey]));
-
-      return;
-    }
-    setBlocked(false);
-    requestAnimationFrame(() => {
-      top.current?.scrollIntoView?.({ block: 'start' });
-      // The new step's heading takes focus, so a screen reader starts at its title.
-      heading.current?.focus({ preventScroll: true });
-    });
+    setLanding({ on: focusKey ?? null });
+    if (focusKey === undefined) setBlocked(false);
   }
 
   /** Blocked on this step: the summary appears and the first missing question takes focus. */
