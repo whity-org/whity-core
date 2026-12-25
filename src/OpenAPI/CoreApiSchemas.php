@@ -6409,6 +6409,7 @@ final class CoreApiSchemas
             'MeEmailResponse' => self::dataEnvelope(SchemaBuilder::ref('MeEmail')),
             'MeEmailAddRequest' => self::object([
                 'email' => self::str(),
+                'current_password' => self::str() + ['description' => 'The current password, when the account has one.'],
             ], ['email']),
 
             // Tenant email-domain policy admin surface (WC-9b87 / WC-628738f5).
@@ -16926,7 +16927,7 @@ final class CoreApiSchemas
                     'request' => 'MeEmailAddRequest',
                     'responses' => [
                         201 => self::jsonResponse('The newly added address', 'MeEmailResponse'),
-                        401 => self::errorResponse('Authentication required'),
+                        401 => self::errorResponse('Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`)'),
                         409 => self::errorResponse('This email address is already registered'),
                         422 => self::errorResponse('Invalid address, or the maximum number of addresses was reached'),
                     ],
