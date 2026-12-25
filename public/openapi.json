@@ -90329,7 +90329,7 @@
                         }
                     },
                     "409": {
-                        "description": "Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
+                        "description": "Already an active member (`already_member`), already invited with `only_new` (`already_invited`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90627,6 +90627,16 @@
                     },
                     "422": {
                         "description": "No list, or more than 50 addresses",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many lists checked",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -113033,6 +113043,16 @@
                     },
                     "422": {
                         "description": "No list, or more than 50 addresses",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many lists checked",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -218145,7 +218165,7 @@
                                                 "invited",
                                                 "member"
                                             ],
-                                            "description": "`invited`: an invitation is waiting, and a new one replaces it. `member`: here already."
+                                            "description": "`invited`: an invitation is waiting. `member`: here already."
                                         }
                                     },
                                     "required": [
@@ -218208,6 +218228,10 @@
                     "ou_id": {
                         "type": "integer",
                         "description": "Organizational unit to place the person in on acceptance (see GET /api/ous)."
+                    },
+                    "only_new": {
+                        "type": "boolean",
+                        "description": "True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists."
                     },
                     "replaces": {
                         "type": "integer",

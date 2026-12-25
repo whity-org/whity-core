@@ -300,7 +300,7 @@ function CorrectAddressForm({
   );
 }
 
-export type InviteSend = (body: { email: string; role: string; name?: string }) => Promise<{
+export type InviteSend = (body: { email: string; role: string; name?: string; only_new?: boolean }) => Promise<{
   data?: { data: SentInvitation };
   error?: unknown;
   response: Response;

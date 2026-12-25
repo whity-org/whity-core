@@ -52,8 +52,19 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
   };
 }
 
-/** Billing, for whoever may open it, and only for the workspace on screen. */
-export function OpenBilling() {
+/** Where more places come from: Billing opens the workspace on screen, so for another one it is said in words. */
+export function MorePlaces({ elsewhere }: { elsewhere: boolean }) {
+  const t = useTranslation("admin");
+  return elsewhere ? (
+    <p>{t("invitations.places.elsewhere", "Open that workspace to add places.")}</p>
+  ) : (
+    <div>
+      <OpenBilling />
+    </div>
+  );
+}
+
+function OpenBilling() {
   const t = useTranslation("admin");
   const { hasPermission } = useCapabilities();
   if (!hasPermission(BILLING_VIEW)) return null;
@@ -70,7 +81,7 @@ export function InviteRefused({ refusal, elsewhere = false }: { refusal: InviteR
     <Alert variant="destructive">
       <AlertDescription>
         {refusal.text}
-        {refusal.full && !elsewhere && <div><OpenBilling /></div>}
+        {refusal.full && <MorePlaces elsewhere={elsewhere} />}
       </AlertDescription>
     </Alert>
   );
@@ -85,7 +96,7 @@ export function PlacesUsed({ places, elsewhere }: { places: InvitePlaces; elsewh
         used: places.used,
         limit: places.limit,
       })}
-      {places.used >= places.limit && !elsewhere && <div><OpenBilling /></div>}
+      {places.used >= places.limit && <MorePlaces elsewhere={elsewhere} />}
     </div>
   );
 }

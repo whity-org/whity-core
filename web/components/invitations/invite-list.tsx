@@ -17,7 +17,7 @@ import { Textarea } from "@whity/ui/textarea";
 import { DialogFooter } from "@/components/ui/dialog";
 import { INVITE_LIST_MAX, parseInviteList } from "@/lib/invite-list";
 import type { InviteSend, RoleOption } from "./invite-dialogs";
-import { InviteRefused, OpenBilling, useInviteRefusal, type InviteRefusal } from "./invite-refusals";
+import { InviteRefused, MorePlaces, useInviteRefusal, type InviteRefusal } from "./invite-refusals";
 
 type Checked = components["schemas"]["InvitationCheckResponse"]["data"];
 
@@ -26,7 +26,7 @@ export type InviteCheck = (emails: string[]) => Promise<{ data?: { data: Checked
 
 type State =
   | "ready" // will be sent
-  | "invited" // waiting already: a new one replaces it
+  | "invited" // waiting already: nothing is sent
   | "member" // here already: nothing is sent
   | "full" // the plan has no place left for them
   | "sending"
@@ -44,7 +44,8 @@ interface Line {
   why?: string;
 }
 
-const TO_SEND: State[] = ["ready", "invited"];
+const TO_SEND: State[] = ["ready"];
+const codeOf = (error: unknown): string | undefined => (error as { details?: { code?: string } } | undefined)?.details?.code;
 const TO_TRY_AGAIN: State[] = ["refused", "later", "full"];
 
 export function InviteList({
@@ -79,6 +80,7 @@ export function InviteList({
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState(false);
   const stop = useRef(false);
+  const sending = useRef(false);
 
   const list = parseInviteList(text);
   const say = (words: string) => setProblem({ text: words, full: false });
@@ -129,6 +131,9 @@ export function InviteList({
   };
 
   const sendAll = async (which: State[]) => {
+    // Two presses before the button is drawn as busy are still one.
+    if (sending.current) return;
+    sending.current = true;
     const rows = [...(lines ?? [])];
     const put = (index: number, change: Partial<Line>) => {
       rows[index] = { ...rows[index], ...change };
@@ -141,21 +146,23 @@ export function InviteList({
     let full = false;
     let sentAny = false;
     for (const index of queue) {
-      // A waiting invitation holds its place already, so only new people stop at a full plan.
-      if (stop.current || (full && rows[index].state !== "invited")) {
+      if (stop.current || full) {
         put(index, stop.current ? { state: "later" } : { state: "full" });
         continue;
       }
       put(index, { state: "sending", why: undefined });
       try {
         const { email, name } = rows[index];
-        const { data, error, response } = await send({ email, role, ...(name !== "" ? { name } : {}) });
+        const { data, error, response } = await send({ email, role, only_new: true, ...(name !== "" ? { name } : {}) });
         if (error !== undefined || data === undefined) {
           const refusal = refusalOf(error, response);
           if (response?.status === 429) {
             stop.current = true;
             setProblem(refusal);
             put(index, { state: "later" });
+          } else if (codeOf(error) === "already_invited" || codeOf(error) === "already_member") {
+            // Somebody was quicker, or the answer to an earlier try was lost.
+            put(index, { state: codeOf(error) === "already_invited" ? "invited" : "member" });
           } else if (refusal.full) {
             full = true;
             put(index, { state: "full" });
@@ -171,6 +178,7 @@ export function InviteList({
         put(index, { state: "refused", why: refusalOf(undefined).text });
       }
     }
+    sending.current = false;
     setBusy(false);
     onBusy(false);
     setFinished(true);
@@ -182,7 +190,7 @@ export function InviteList({
       case "ready":
         return t("invitations.list.ready", "Ready");
       case "invited":
-        return t("invitations.list.invited", "Invited already: a new invitation replaces it");
+        return t("invitations.list.invited", "Invited already: nothing is sent");
       case "member":
         return t("invitations.list.member", "Here already: nothing is sent");
       case "full":
@@ -291,7 +299,7 @@ export function InviteList({
         </p>
       )}
       <InviteRefused refusal={problem} elsewhere={elsewhere} />
-      {count(["full"]) > 0 && !elsewhere && <OpenBilling />}
+      {count(["full"]) > 0 && <MorePlaces elsewhere={elsewhere} />}
       <p role="status" className="sr-only">
         {finished && !busy ? t("invitations.list.finished", "{sent} sent, {left} not sent", { sent: count(["sent", "link", "mail"]), left: again }) : ""}
       </p>

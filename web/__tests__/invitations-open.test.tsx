@@ -6,6 +6,7 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { InviteModal } from '@/components/invitations/invite-dialogs';
 import { InvitationsPanel } from '@/app/(protected)/admin/users/invitations-panel';
 
 const addToast = jest.fn();
@@ -105,4 +106,12 @@ test('going past the plan is said after sending', async () => {
   render(<InvitationsPanel />);
   await choose('sara@example.test', 'Resend');
   await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('includes 5 places'), 'warning', 8000));
+});
+
+test('for another workspace it says where to go, because Billing opens the one on screen', async () => {
+  render(
+    <InviteModal isOpen onOpenChange={jest.fn()} onSuccess={jest.fn()} roleOptions={[]} send={jest.fn()} workspaceName="Two" places={{ limit: 5, used: 5 }} />,
+  );
+  expect(await screen.findByText('Open that workspace to add places.')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Open Billing' })).toBeNull();
 });

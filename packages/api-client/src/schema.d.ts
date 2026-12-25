@@ -37041,7 +37041,7 @@ export interface components {
                 people: {
                     email: string;
                     /**
-                     * @description `invited`: an invitation is waiting, and a new one replaces it. `member`: here already.
+                     * @description `invited`: an invitation is waiting. `member`: here already.
                      * @enum {string}
                      */
                     state: "new" | "invited" | "member";
@@ -37065,6 +37065,8 @@ export interface components {
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
+            /** @description True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists. */
+            only_new?: boolean;
             /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
             replaces?: number;
         };
@@ -115949,7 +115951,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
+            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116202,6 +116204,15 @@ export interface operations {
             };
             /** @description No list, or more than 50 addresses */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -134038,6 +134049,15 @@ export interface operations {
             };
             /** @description No list, or more than 50 addresses */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

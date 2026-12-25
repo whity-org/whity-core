@@ -338,6 +338,10 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame(['sara@gmial.example' => 'revoked', 'sara@gmail.example' => 'pending'], $status);
         self::assertStringContainsString('Sara', (string) $this->pdo->query("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn());
 
+        $oldLink = $this->preview($this->tokenFromMail(0));
+        self::assertSame([404, 'invitation_withdrawn'], [$oldLink->getStatusCode(), $this->decode($oldLink)['details']['code'] ?? null]);
+        self::assertStringNotContainsString('gmail', $oldLink->getBody(), 'the right address is nobody else\'s to see');
+
         $gone = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'x@example.test', 'replaces' => $wrong['id']]);
         self::assertSame([409, 'invitation_gone'], [$gone->getStatusCode(), $this->decode($gone)['details']['code'] ?? null]);
     }
@@ -379,6 +383,33 @@ final class InvitationsApiRealEngineTest extends TestCase
         );
         self::assertSame([9, true], [$data['places']['limit'], $data['places']['blocks']]);
         self::assertCount($sent, $this->mailer->sent);
+    }
+
+    public function testAListEmailsNobodyTwice(): void
+    {
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@example.test', 'role' => 'user', 'only_new' => true]);
+        $sent = count($this->mailer->sent);
+        foreach (['sara@example.test', ' SARA@Example.test '] as $again) {
+            $answer = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $again, 'role' => 'user', 'only_new' => true]);
+            self::assertSame([409, 'already_invited'], [$answer->getStatusCode(), $this->decode($answer)['details']['code'] ?? null]);
+            self::assertSame('invited', $this->decode($this->check(self::TENANT_A, self::ADMIN_A, [$again]))['data']['people'][0]['state']);
+        }
+        self::assertCount($sent, $this->mailer->sent);
+        self::assertNotSame(404, $this->preview($this->tokenFromMail($sent - 1))->getStatusCode(), 'the first link still works');
+    }
+
+    public function testCheckingListsHasALimitAndKeepsNoAddress(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            self::assertSame(200, $this->check(self::TENANT_A, self::ADMIN_A, ['secret-person@example.test'])->getStatusCode());
+        }
+        self::assertSame(429, $this->check(self::TENANT_A, self::ADMIN_A, ['secret-person@example.test'])->getStatusCode());
+        $kept = json_encode([
+            $this->pdo->query('SELECT * FROM shared_store')->fetchAll(PDO::FETCH_ASSOC),
+            $this->pdo->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC),
+            $this->pdo->query('SELECT * FROM invitations')->fetchAll(PDO::FETCH_ASSOC),
+        ]);
+        self::assertStringNotContainsString('secret-person', (string) $kept);
     }
 
     public function testAListIsAtMostFiftyAddresses(): void

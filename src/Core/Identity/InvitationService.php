@@ -694,6 +694,24 @@ final class InvitationService
         return $profileId !== null && $this->membershipStatuses($profileId, $tenantId)['active'];
     }
 
+    /** Whether an invitation to this address is waiting in this workspace and still works. */
+    public function isInvited(int $tenantId, string $email): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM invitations
+              WHERE tenant_id = :tenant_id AND LOWER(email) = :email AND status = :pending AND expires_at > :now
+              LIMIT 1'
+        );
+        $stmt->execute([
+            ':tenant_id' => $tenantId,
+            ':email' => strtolower(trim($email)),
+            ':pending' => self::STATUS_PENDING,
+            ':now' => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * A staff invitation still open here (expired ones too), for sending it
      * again or correcting its address; null for any other.

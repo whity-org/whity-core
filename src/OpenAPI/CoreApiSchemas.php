@@ -15433,6 +15433,7 @@ final class CoreApiSchemas
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
+                'only_new' => self::bool() + ['description' => 'True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists.'],
                 'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept.'],
             ], ['email']),
             // One invitation as an administrator sees it. Deliberately carries
@@ -15491,7 +15492,7 @@ final class CoreApiSchemas
             'InvitationCheckResponse' => self::dataEnvelope(self::object([
                 'people' => ['type' => 'array', 'items' => self::object([
                     'email' => self::str(),
-                    'state' => ['type' => 'string', 'enum' => ['new', 'invited', 'member'], 'description' => '`invited`: an invitation is waiting, and a new one replaces it. `member`: here already.'],
+                    'state' => ['type' => 'string', 'enum' => ['new', 'invited', 'member'], 'description' => '`invited`: an invitation is waiting. `member`: here already.'],
                 ], ['email', 'state'])],
                 'places' => self::object(['limit' => self::int(), 'used' => self::int(), 'blocks' => self::bool()], ['limit', 'used', 'blocks']) + ['nullable' => true, 'description' => 'The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited.'],
             ], ['people', 'places'])),
@@ -16597,6 +16598,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('A line for each address, in the order sent', 'InvitationCheckResponse'),
                     422 => self::errorResponse('No list, or more than 50 addresses'),
+                    429 => self::errorResponse('Too many lists checked'),
                 ] + $notYours + $paused + self::authErrors(),
             ]),
         ];
@@ -19022,7 +19024,7 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
+                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),
@@ -19034,6 +19036,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('A line for each address, in the order sent', 'InvitationCheckResponse'),
                     422 => self::errorResponse('No list, or more than 50 addresses'),
+                    429 => self::errorResponse('Too many lists checked'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/invitations/{id:\d+}/resend', 'users:write', [

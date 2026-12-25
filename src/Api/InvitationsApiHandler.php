@@ -135,6 +135,9 @@ final class InvitationsApiHandler
      * Also POST /api/v1/me/workspaces/{workspaceId}/invitations (WHIT-1365):
      * the same rules and limits, in the workspace the path names.
      *
+     * `only_new` refuses an address with an invitation waiting here, instead of
+     * replacing it: a list never emails anybody twice (WHIT-2019).
+     *
      * `replaces` names an open staff invitation sent to a wrong address: it is
      * taken back and its role, unit and name go to the new one (WHIT-2018).
      *
@@ -155,7 +158,8 @@ final class InvitationsApiHandler
 
     /**
      * POST /api/v1/invitations/check — what is known in this workspace about
-     * each address of a list, before anything is sent (WHIT-2019). An address
+     * each address of a list, before anything is sent (WHIT-2019). The addresses
+     * are neither stored nor logged, and sending asks everything again. An address
      * with an account elsewhere is `new`, like one nobody has: see
      * {@see self::list()}. Also /api/v1/me/workspaces/{workspaceId}/invitations/check.
      *
@@ -171,20 +175,20 @@ final class InvitationsApiHandler
         if (!is_array($emails) || $emails === [] || count($emails) > self::LIST_MAX || array_filter($emails, 'is_string') !== $emails) {
             return Response::error('Send between 1 and ' . self::LIST_MAX . ' email addresses', 422, ['field' => 'emails']);
         }
+        $rule = RateLimits::invitationChecksPerPerson();
+        $key = 'invite:check:actor:' . $ctx['userId'];
+        if ($rule->blocked($this->store, $key) !== null) {
+            return RateLimited::response($this->store->ttl($key));
+        }
+        $rule->record($this->store, $key);
 
         try {
-            $waiting = [];
-            foreach ($this->service->listForTenant($ctx['tenantId']) as $row) {
-                if ($row['status'] === InvitationService::STATUS_PENDING) {
-                    $waiting[strtolower($row['email'])] = true;
-                }
-            }
             $people = [];
             foreach ($emails as $email) {
                 $email = strtolower(trim($email));
                 $people[] = ['email' => $email, 'state' => match (true) {
                     $this->service->isActiveMember($ctx['tenantId'], $email) => 'member',
-                    isset($waiting[$email]) => 'invited',
+                    $this->service->isInvited($ctx['tenantId'], $email) => 'invited',
                     default => 'new',
                 }];
             }
@@ -222,6 +226,7 @@ final class InvitationsApiHandler
             return [Response::error('A valid email address is required', 422, ['field' => 'email']), null];
         }
 
+        $onlyNew = ($body['only_new'] ?? false) === true;
         $replaces = $body['replaces'] ?? null;
         $old = null;
         if ($replaces !== null) {
@@ -292,6 +297,13 @@ final class InvitationsApiHandler
                 }
 
                 return [$this->gone(), null];
+            }
+            if ($onlyNew && $this->service->isInvited($ctx['tenantId'], $email)) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                return [Response::error('That address already has an invitation waiting', 409, ['code' => 'already_invited']), null];
             }
             $seat = $this->seats?->decide($ctx['tenantId'], null, $email);
             if ($seat !== null && !$seat->allowed) {

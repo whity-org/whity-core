@@ -136,6 +136,12 @@ final class RateLimits
         return RateLimitRule::keyed('invitations.person', 50, self::HOUR);
     }
 
+    /** Lists of addresses one person has checked before inviting; each holds at most 50. */
+    public static function invitationChecksPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('invitations.check', 30, self::HOUR);
+    }
+
     /** Team invitations sent by one person in a workspace, per hour. */
     public static function teamInvitationsPerInviterHour(): RateLimitRule
     {

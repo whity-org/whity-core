@@ -60,7 +60,7 @@ test('a list pasted into the one-person field opens as a list', async () => {
   expect(await screen.findByLabelText('Email addresses')).toHaveValue('a@example.test\nb@example.test');
 });
 
-test('nothing is sent before each person has a line; members are never sent to', async () => {
+test('nothing is sent before each person has a line; whoever is here or invited already gets nothing', async () => {
   server({ 'here@example.test': 'member', 'waits@example.test': 'invited' });
   const { user } = await open('Sara <sara@example.test>\nhere@example.test\nwaits@example.test\nnobody');
   await user.click(screen.getByRole('button', { name: 'Check the list' }));
@@ -70,25 +70,22 @@ test('nothing is sent before each person has a line; members are never sent to',
   expect(screen.getByText(/left out: nobody/)).toBeInTheDocument();
   expect(sentTo()).toEqual([]);
 
-  await user.click(screen.getByRole('button', { name: 'Send the invitations (2)' }));
+  await user.click(screen.getByRole('button', { name: 'Send the invitations (1)' }));
   expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument();
-  expect(sentTo()).toEqual([
-    { email: 'sara@example.test', role: 'user', name: 'Sara' },
-    { email: 'waits@example.test', role: 'user' },
-  ]);
+  expect(sentTo()).toEqual([{ email: 'sara@example.test', role: 'user', name: 'Sara', only_new: true }]);
   expect(within(line('sara@example.test')).getByText('Sent')).toBeInTheDocument();
   expect(mockGet).toHaveBeenCalledTimes(2);
 });
 
-test('a full plan is seen before sending, and those who hold a place still go', async () => {
-  server({ 'waits@example.test': 'invited' }, () => yes(), { limit: 5, used: 4, blocks: true });
-  const { user } = await open('a@example.test\nb@example.test\nwaits@example.test');
+test('a full plan is seen before sending, and only those with a place go', async () => {
+  server({}, () => yes(), { limit: 5, used: 4, blocks: true });
+  const { user } = await open('a@example.test\nb@example.test');
   await user.click(screen.getByRole('button', { name: 'Check the list' }));
   await screen.findByText('Ready');
   expect(within(line('b@example.test')).getByText('No place left on the plan')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Send the invitations (2)' }));
+  await user.click(screen.getByRole('button', { name: 'Send the invitations (1)' }));
   await screen.findByRole('button', { name: 'Done' });
-  expect(sentTo().map((body) => body.email)).toEqual(['a@example.test', 'waits@example.test']);
+  expect(sentTo().map((body) => body.email)).toEqual(['a@example.test']);
 });
 
 test('too many just now stops there, and only the rest is tried again', async () => {
@@ -112,7 +109,18 @@ test('one refusal does not stop the others, and is said in our words; without em
   await user.click(screen.getByRole('button', { name: 'Check the list' }));
   await user.click(await screen.findByRole('button', { name: 'Send the invitations (2)' }));
   expect(await screen.findByText('https://app.test/x?token=1')).toBeInTheDocument();
-  expect(within(line('a@example.test')).getByText('This person is already in the workspace.')).toBeInTheDocument();
+  expect(within(line('a@example.test')).getByText(/Here already/)).toBeInTheDocument();
+});
+
+test('two presses send one email, and somebody invited in the meantime is said to be', async () => {
+  server({}, (email) => (email === 'b@example.test' ? no(409, { code: 'already_invited' }) : yes()));
+  const { user } = await open('a@example.test\nb@example.test');
+  await user.click(screen.getByRole('button', { name: 'Check the list' }));
+  await user.dblClick(await screen.findByRole('button', { name: 'Send the invitations (2)' }));
+  await screen.findByRole('button', { name: 'Done' });
+  expect(sentTo().map((body) => body.email)).toEqual(['a@example.test', 'b@example.test']);
+  expect(within(line('b@example.test')).getByText(/Invited already/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Try the rest again/ })).toBeNull();
 });
 
 test('more than fifty is refused before anything is asked', async () => {
