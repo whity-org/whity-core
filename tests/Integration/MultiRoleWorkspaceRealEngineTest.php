@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\LiveSession;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\AuthHandler;
 use Whity\Auth\JwtParser;
@@ -237,13 +238,13 @@ final class MultiRoleWorkspaceRealEngineTest extends TestCase
 
     private function authenticateAs(int $profileId, int $tenantId, string $email): void
     {
-        $_COOKIE['access_token'] = $this->jwtParser->create([
+        $_COOKIE['access_token'] = LiveSession::forAccess($this->pdo, $this->jwtParser, $this->jwtParser->create([
             'profile_id'       => $profileId,
             'active_tenant_id' => $tenantId,
             'email'            => $email,
             'role'             => '',
             'token_epoch'      => 0,
-        ], 900, 'access');
+        ], 900, 'access'));
     }
 
     private function roleChecker(): RoleChecker
