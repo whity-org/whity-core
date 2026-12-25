@@ -45,6 +45,7 @@ jobs:
         run: |
           docker compose up -d app queue
           sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
+          docker compose exec -T postgres psql -U whity -d whity_core -c "DELETE FROM shared_store WHERE store_key LIKE '%register%'"
           node walk.mjs
       - run: test ! -f BAD
       - if: always()
