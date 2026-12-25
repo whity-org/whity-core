@@ -58,6 +58,7 @@ final class PublicBookingRealEngineTest extends TestCase
     private BookingService $service;
     private SettingsService $settings;
     private CalendarFeed $feed;
+    private bool $mayReadCalendar = true;
     private QueueService $queue;
     /** @var list<array{to: string, subject: string, text: string}> */
     private array $sent = [];
@@ -115,7 +116,7 @@ final class PublicBookingRealEngineTest extends TestCase
         $messenger = new EmailBookingMessenger(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), $this->settings, $tenants, 'https://app.example.com/booking');
         $messenger->setClock(fn (): DateTimeImmutable => new DateTimeImmutable($this->now, new DateTimeZone('UTC')));
         $this->service->setMessenger($messenger);
-        $this->feed = new CalendarFeed($this->pdo, $calendar, $bookings);
+        $this->feed = new CalendarFeed($this->pdo, $calendar, $bookings, fn (int $profile, string $permission): bool => $this->mayReadCalendar);
 
         $this->cake = $services->insert(1, [
             'name' => ['en' => 'Cake tasting', 'ar' => 'تذوق الكعك'], 'description' => [],
@@ -346,6 +347,27 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertSame("'none'", self::data($policy)['data']['frame_ancestors']);
     }
 
+    public function testOneNetworksAddressesAndUnknownOnesEachShareOneAllowance(): void
+    {
+        $try = fn (?string $ip): int => $this->handler->book(
+            $ip === null
+                ? new Request('POST', '/x', ['Host' => 'app.example.com'], (string) json_encode($this->bookingBody(['website' => 'x'])))
+                : self::request('POST', '/x', $this->bookingBody(['website' => 'x']), $ip),
+            ['workspace' => 'example-bakery'],
+        )->getStatusCode();
+
+        for ($i = 1; $i <= 10; $i++) {
+            self::assertSame(422, $try('2001:db8:1:1::' . $i));
+        }
+        self::assertSame(429, $try('2001:db8:1:1:ffff::11'), 'the same network');
+        self::assertSame(422, $try('2001:db8:1:2::1'), 'another network');
+
+        for ($i = 1; $i <= 10; $i++) {
+            self::assertSame(422, $try(null));
+        }
+        self::assertSame(429, $try(null), 'no address known');
+    }
+
     public function testTheSameBookingSentTwiceIsBookedOnce(): void
     {
         $page = ['workspace' => 'example-bakery'];
@@ -515,6 +537,15 @@ final class PublicBookingRealEngineTest extends TestCase
     {
         $this->handler->book(self::request('POST', '/x', $this->bookingBody()), ['workspace' => 'example-bakery']);
         $token = $this->feed->issue(1, 11);
+        self::assertSame(200, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode());
+
+        $this->mayReadCalendar = false;
+        self::assertSame(404, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode(), 'the calendar right was taken away');
+        $this->mayReadCalendar = true;
+
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = 11");
+        self::assertSame(404, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode(), 'the account is switched off');
+        $this->pdo->exec("UPDATE profiles SET status = 'active' WHERE id = 11");
         self::assertSame(200, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode());
 
         $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE tenant_id = 1 AND profile_id = 11");
@@ -746,6 +777,35 @@ final class PublicBookingRealEngineTest extends TestCase
         $headers = array_change_key_case($response->getHeaders());
         self::assertSame('private, no-store', $headers['cache-control'] ?? null, 'the details of a person are never kept by a cache');
         self::assertSame('Cookie, Authorization', $headers['vary'] ?? null);
+    }
+
+    public function testASuggestedTimeIsTakenOnlyWhenItIsTheOneShown(): void
+    {
+        $this->settings->setTenant(1, 'calendar.instant_booking', 'false');
+        $id = (int) $this->service->book(1, [
+            'service_id' => $this->cake,
+            'profile_id' => 11,
+            'starts_at' => new DateTimeImmutable('2026-11-16T07:00:00Z'),
+            'customer_profile_id' => null,
+            'customer_name' => 'Lina Haddad',
+            'customer_email' => 'lina@example.com',
+            'customer_phone' => '',
+            'customer_note' => '',
+            'source' => BookingRepository::SOURCE_PUBLIC,
+            'created_by_profile_id' => null,
+            'enforce_hours' => true,
+            'public' => true,
+        ])['id'];
+        $token = (string) $this->service->suggest(1, $id, new DateTimeImmutable('2026-11-16T08:00:00Z'), null)['manage_token'];
+        $accept = fn (array $body): Response => $this->handler->acceptSuggestion(self::request('POST', '/api/v1/public/bookings/' . $token . '/accept', $body), ['token' => $token]);
+
+        $other = $accept(['starts_at' => '2026-11-16T10:00:00+03:00']);
+        self::assertSame(409, $other->getStatusCode(), $other->getBody());
+        self::assertStringContainsString('The time changed. Look at it again.', $other->getBody());
+        self::assertSame(422, $accept(['starts_at' => 'eleven'])->getStatusCode());
+
+        $taken = $accept(['starts_at' => '2026-11-16T11:00:00+03:00']);
+        self::assertSame(200, $taken->getStatusCode(), $taken->getBody());
     }
 
     public function testASignedOutVisitorGetsNothingToFill(): void

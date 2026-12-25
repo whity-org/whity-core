@@ -6,6 +6,7 @@ namespace Whity\Mcp\Tools;
 
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Sdk\Mcp\McpToolContext;
@@ -214,8 +215,20 @@ final class ProposalDiffRegistry implements HostWiredService
         if ($length <= self::MAX_TEXT) {
             return $text;
         }
-        $kept = self::MAX_TEXT - 20;
+        $short = LocalizedText::shorten($text, self::MAX_TEXT - 40);
+        $cut   = json_decode($short, true);
+        if (is_array($cut)) {
+            // One text in several languages: each says how much of it is missing.
+            foreach (LocalizedText::decode($text) as $language => $whole) {
+                $left = mb_strlen($whole) - mb_strlen((string) ($cut[$language] ?? ''));
+                if ($left > 0) {
+                    $cut[$language] = ($cut[$language] ?? '') . "… (+{$left})";
+                }
+            }
 
-        return mb_substr($text, 0, $kept) . '… (+' . ($length - $kept) . ')';
+            return LocalizedText::encode($cut);
+        }
+
+        return $short . '… (+' . ($length - mb_strlen($short)) . ')';
     }
 }

@@ -15,6 +15,9 @@ use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Crm\Deals;
+use Whity\Core\Crm\DealViewer;
+use Whity\Core\Crm\Pipelines;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
@@ -85,7 +88,11 @@ final class SalesOrdersApiHandlerRealEngineTest extends TestCase
         $database->setMaxLifetimeSeconds(86400);
         $database->setPingIntervalSeconds(86400);
         $database->forceConnect();
-        $this->handler = new SalesOrdersApiHandler($orders, new RoleChecker($database, new PermissionRegistry()));
+        $this->handler = new SalesOrdersApiHandler(
+            $orders,
+            new RoleChecker($database, new PermissionRegistry()),
+            static fn (int $t, ?int $p): DealViewer => DealViewer::person((int) $p, true, false),
+        );
         TenantContext::setTenantId(1);
     }
 
@@ -105,6 +112,26 @@ final class SalesOrdersApiHandlerRealEngineTest extends TestCase
         [$again, $second] = $this->send('create', 11, $body);
         self::assertSame(200, $again);
         self::assertSame($first['data']['id'], $second['data']['id']);
+    }
+
+    public function testAnOrderGoesOnADealThePersonSees(): void
+    {
+        $db = new InventoryDb($this->pdo);
+        $deals = new Deals($db, new Pipelines($db), new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
+        $deal = $deals->create(1, DealViewer::everyone(), 11, ['title' => 'Wedding catering', 'contact_id' => 41])['deal']['id'];
+        $lines = ['contact_id' => 41, 'lines' => [['description' => 'Catering', 'price_minor' => 15000]]];
+
+        [$status, $out] = $this->send('create', 12, $lines + ['deal_id' => $deal]);
+        self::assertSame([422, 'deal_id'], [$status, $out['details']['field'] ?? null], 'the deal is Amro\'s');
+        $own = $this->send('create', 12, $lines)[1]['data']['id'];
+        self::assertSame(422, $this->send('update', 12, ['deal_id' => $deal], ['id' => (string) $own])[0]);
+
+        [$status, $order] = $this->send('create', 11, $lines + ['deal_id' => $deal]);
+        self::assertSame([201, 'Wedding catering'], [$status, $order['data']['deal_title']]);
+        $id = ['id' => (string) $order['data']['id']];
+        self::assertNull($this->send('show', 12, [], $id)[1]['data']['deal_title']);
+        [$status, $changed] = $this->send('update', 12, ['customer_ref' => 'PO-7', 'deal_id' => $deal], $id);
+        self::assertSame([200, $deal, null], [$status, $changed['data']['deal_id'], $changed['data']['deal_title']], 'the deal it was on stays');
     }
 
     public function testAMistakeNamesTheField(): void

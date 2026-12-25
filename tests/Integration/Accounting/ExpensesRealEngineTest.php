@@ -118,6 +118,7 @@ final class ExpensesRealEngineTest extends TestCase
         $contact = $found->fetch(PDO::FETCH_ASSOC);
         self::assertIsArray($contact);
         self::assertSame(self::EMAD, (int) $contact['profile_id']);
+        self::assertSame([], (new \Whity\Core\CustomerArea\CustomerRecords($this->pdo))->bills(1, self::EMAD), 'being paid back opens no customer papers');
 
         $paid = $this->expenses->reimburse(1, $claim['id'], self::EMAD, ['method' => 'cliq']);
         self::assertSame('out', $paid['direction']);

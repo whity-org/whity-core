@@ -54,6 +54,17 @@ final class SetupLinks
     }
 
     /**
+     * One as this person sees it: without the title of a deal they don't.
+     *
+     * @param array<string, mixed> $setup
+     * @return array<string, mixed>
+     */
+    public function seenBy(int $tenantId, array $setup, DealViewer $viewer): array
+    {
+        return $this->proposals->seenBy($tenantId, $setup, $viewer);
+    }
+
+    /**
      * Those the customer hasn't answered, newest first. One whose link has
      * expired is still here, for a new link.
      *

@@ -3,7 +3,8 @@
 [العربية](Whity-CLI-ar.md)
 
 You copy a few commands, answer two questions, and Whity runs on your own server. Somebody else
-looks after your computers? Send them this page.
+looks after your computers? Send them this page. It takes about 10 minutes, most of it waiting for
+downloads.
 
 ## Install
 
@@ -12,16 +13,20 @@ and [Node.js](https://nodejs.org/en/download), open Docker Desktop, and go to st
 
 **For your team** you need two things first:
 
-- **A server:** a rented computer that is always on. Choose Ubuntu 24.04, with nothing else on it.
+- **A server:** a rented computer that is always on. Choose Ubuntu 24.04 and 4 GB
+  of memory, with nothing else on it. With less than 2 GB Whity is slow. If your hosting company
+  has a firewall, let ports 80 and 443 through.
 - **A web address** for Whity, such as `office.example.com`. Where you bought the name, add an
-  "A record" for it with your server's number (its IP address).
+  "A record" for it with your server's number (its IP address). It can take an hour or more before
+  the address works everywhere.
 
 Then:
 
 1. **Open a terminal.** It is the app called Terminal on a Mac and PowerShell on Windows. Paste one
-   command at a time and press Enter.
+   command at a time, press Enter, and wait until it is finished.
 2. **Connect to the server**, with its own number in place of this one. Your hosting company gave
-   you the password; nothing shows while you type it.
+   you the password; nothing shows while you type it. The first time it asks whether you want to
+   continue connecting: type `yes`.
 
    ```bash
    ssh root@203.0.113.10
@@ -42,27 +47,46 @@ Then:
    whity install
    ```
 
-   It asks for the web address and your email. On your own computer, leave the web address empty.
+   It asks for the web address and your email. On your own computer, leave the web address empty and
+   press Enter. Then it downloads and starts Whity, which takes two minutes or more. It is done when
+   it says "Whity is ready."
+
+   - On Windows, if PowerShell says that running scripts is disabled, type `npm.cmd` and `whity.cmd`
+     instead of `npm` and `whity`.
+   - On a Mac, if it says `EACCES`, put `sudo` in front of the first command. It asks for your Mac's
+     password.
 5. **Open the address it prints** and sign in with your email. The password is in the file `.env` in
-   the new `whity` folder, after `INITIAL_SYSTEM_ADMIN_PASSWORD=`. To see it on the server:
+   the new `whity` folder, after `INITIAL_SYSTEM_ADMIN_PASSWORD=`. To see it on a server or a Mac:
 
    ```bash
    grep INITIAL_SYSTEM_ADMIN_PASSWORD whity/.env
    ```
 
-   Change it once you are in.
+   On Windows:
+
+   ```powershell
+   Select-String INITIAL_SYSTEM_ADMIN_PASSWORD whity\.env
+   ```
+
+   Change it once you are in: your name, then **My settings**, then **Password and two-step**.
+
+You can close the terminal now; Whity keeps running. On your own computer, stop it with
+`docker compose stop` in the `whity` folder and start it again with `docker compose up -d`.
 
 If something is missing, the installer says what to do and changes nothing. Fix it and run
 `whity install` again; it carries on where it stopped.
 
 ### After you sign in
 
-1. The first sign-in opens a short setup: the site's name, who may sign up, single sign-on, email
-   and storage. You can keep the defaults and change them later in **Settings**.
+1. The first sign-in opens a short setup in seven steps: the site's name, who may sign up, single
+   sign-on (signing in with an account people already have, such as Google), email, and where files
+   are kept. You can keep every default and change it later in **Settings**.
 2. **Email is off until you set it up.** Without it, invitations, password resets and notices aren't
-   sent. Enter your SMTP server in the setup or in Settings.
+   sent. In the setup or in Settings, enter the SMTP details: the address, name and password your
+   email company gives for sending mail. See [Email setup](Email-SMTP-Setup.md).
 3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
-   workspaces" and choose "Save sign-up settings". Then open the workspace switcher and choose "Create workspace". You become its owner.
+   workspaces" and choose "Save sign-up settings". Then open the
+   workspace switcher (the name at the top of the menu) and choose "Create workspace". You become its owner.
    From then on sign-in asks which one to open: your workspace is for daily work, System is for
    running Whity itself.
    Turn the setting off again if other people shouldn't make workspaces.
@@ -70,6 +94,8 @@ If something is missing, the installer says what to do and changes nothing. Fix 
    [Backups of a `whity install`](Backups-and-Restore.md#backups-of-a-whity-install).
 
 ## How the install works
+
+The rest of this page is for whoever looks after the server.
 
 `whity` comes from the npm package `@whity/cli` and runs on Linux, macOS and Windows (PowerShell 5.1
 and newer). It needs Node 20 or newer and Docker with Compose v2; a server also needs ports 80 and
@@ -89,7 +115,7 @@ Whity Core installer  ·  free and open source (AGPL-3.0)
 ? Web address for Whity › office.examplebakery.jo
 ? Your email (first owner) › amro@examplebakery.jo
 
-✓ Downloaded Whity Core 0.2.29
+✓ Downloaded Whity Core 0.2.42
 ✓ Started the database and the app
 ✓ Got a certificate for office.examplebakery.jo
 ✓ Made your owner account
@@ -102,7 +128,7 @@ Whity is ready.
 
 Before it changes anything it checks Docker, the ports and that the domain resolves; if one is
 missing it says what to do and "Nothing was changed". It installs the latest release into
-`./whity` (name one with `whity install v0.2.29`; the oldest it supports is v0.2.21), writes the
+`./whity` (name one with `whity install v0.2.42`; the oldest it supports is v0.2.21), writes the
 files below with generated secrets, starts the database, runs migrations and seed, starts
 everything and checks it. [Caddy](https://caddyserver.com) sits in front and gets the certificate
 from Let's Encrypt; the step only shows ✓ once the address answers over HTTPS. If Let's Encrypt

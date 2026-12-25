@@ -6,6 +6,7 @@ namespace Whity\Core\Catalogue;
 
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Storage\PictureMetadata;
 use Whity\Core\Storage\StoredFiles;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
@@ -68,7 +69,7 @@ final class ListingMedia
             throw new CatalogueRejectedException('Photos can\'t be kept here right now.', 503);
         }
         try {
-            $stored = StoredFiles::store($this->storage, $tenantId, self::STORAGE_SEGMENT, (string) $listingId, $bytes, $type[0], $type[1]);
+            $stored = StoredFiles::store($this->storage, $tenantId, self::STORAGE_SEGMENT, (string) $listingId, PictureMetadata::strip($bytes), $type[0], $type[1]);
         } catch (StorageException) {
             throw new CatalogueRejectedException('The photo could not be kept. Try again.', 503);
         }

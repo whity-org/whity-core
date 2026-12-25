@@ -10,6 +10,7 @@
  */
 
 import { useTranslation } from '@whity/features/i18n';
+import { otherTexts } from './proposal-changes';
 import { impactPlanOf, opensAlone, type AgentProposal } from './proposals';
 
 /**
@@ -35,6 +36,8 @@ export interface RowChange {
 
 /** A value in plain sight, or null when a row can't show all of it. */
 function shown(value: unknown): string | null {
+  // Written by language, a row could show only one of them: it is opened.
+  if (otherTexts({ after: value }) !== undefined) return null;
   const text = Array.isArray(value) && value.every((one) => typeof one === 'string') ? value.join(', ') : value;
   return (typeof text === 'string' || typeof text === 'number') && String(text).length <= LONGEST ? String(text) : null;
 }

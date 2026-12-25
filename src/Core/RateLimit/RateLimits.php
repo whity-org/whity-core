@@ -252,10 +252,22 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** A customer getting new codes for their loyalty cards in one workspace (WHIT-1988): rarely needed twice. */
+    public static function loyaltyNewCodePerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('loyalty_new_code.person', 3, self::DAY);
+    }
+
     /** Private chats in one's own customer area, per person (WHIT-1745): an open chat asks four times a minute. */
     public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
     {
         return RateLimitRule::keyed('customer_area.private_chats', 1800, self::HOUR);
+    }
+
+    /** Apps saying a message was shown or tapped, per client address (WHIT-1605). An office's phones share one. */
+    public static function appMessageCountsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('app_messages.address', 300, self::HOUR);
     }
 
     /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
@@ -327,6 +339,12 @@ final class RateLimits
     public static function publicBookingPerWorkspaceDay(): RateLimitRule
     {
         return RateLimitRule::keyed('public_booking.workspace_day', 200, self::DAY);
+    }
+
+    /** People joining one workspace's waitlist on its page a day; counted only when somebody joined. */
+    public static function publicWaitlistPerWorkspaceDay(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_waitlist.workspace_day', 200, self::DAY);
     }
 
     /** Starting a website chat, per address. */

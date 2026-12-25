@@ -121,7 +121,7 @@ final class RegisterApiHandler
             // that succeeds makes a workspace, an account and an email (CE-8).
             $ip = ClientIp::fromRequest($request);
             if ($this->store !== null && $ip !== null
-                && ($limited = RateLimits::registerPerAddress()->take($this->store, 'register:ip:' . $ip)) !== null
+                && ($limited = RateLimits::registerPerAddress()->take($this->store, 'register:ip:' . ClientIp::countingKey($ip))) !== null
             ) {
                 return $limited;
             }
@@ -281,7 +281,7 @@ final class RegisterApiHandler
                 );
 
                 // The language the sign-up page was in (WHIT-1890).
-                (new StartLanguage($this->db))->set($profileId, $body['language'] ?? null);
+                $startsIn = (new StartLanguage($this->db))->set($profileId, $body['language'] ?? null) ? $body['language'] : null;
 
                 // 3. Primary email. When verification is enforced the address
                 // starts UNVERIFIED (the provider drives the confirm round-trip);
@@ -376,6 +376,17 @@ final class RegisterApiHandler
             // problem with it must not cost somebody their new account. A closed
             // payment gate is a plan row already, so it stays closed.
             DefaultPlanAssigner::forDatabase($this->db)->assign($tenantId);
+
+            // The workspace speaks it too, as one made any other way does: its
+            // chat, its papers and its emails start in the owner's language
+            // (WHIT-1973). Best effort: it is in the settings either way.
+            if (is_string($startsIn)) {
+                try {
+                    $this->settings->setTenant($tenantId, SettingsRegistry::LOCALE, $startsIn);
+                } catch (\Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[register] could not set the language of tenant ' . $tenantId, $e);
+                }
+            }
 
             // Hand off to the verification provider AFTER commit (never inside the
             // transaction), and only when enforced. A delivery failure must not

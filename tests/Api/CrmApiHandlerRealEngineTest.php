@@ -9,10 +9,13 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\CrmApiHandler;
 use Whity\Core\Crm\Activities;
+use Whity\Core\Crm\CrmRejectedException;
 use Whity\Core\Crm\Deals;
+use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Leads;
 use Whity\Core\Crm\PipelineReports;
 use Whity\Core\Crm\Pipelines;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -21,6 +24,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
 use Whity\OpenAPI\CrmApiSchemas;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * The sales pipeline's routes (WHIT-1451, design section 42 §10.1, CR.16-CR.17):
@@ -165,6 +169,35 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         self::assertSame(422, $this->call('updateSettings', 'PATCH', '/api/crm/settings', ['own_deals_only' => 'yes'])['status']);
     }
 
+    public function testAContactsTimelineAndARepeatedReferenceKeepToOwnDeals(): void
+    {
+        $this->actor = 11;
+        $deal = $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Amro\'s', 'contact_id' => 41, 'external_ref' => 'deal-1'])['body']['data'];
+        $lead = $this->call('createLead', 'POST', '/api/crm/leads', ['name' => 'Emad Nasser', 'external_ref' => 'lead-1'])['body']['data'];
+        self::assertSame(201, $this->call('createActivity', 'POST', '/api/crm/activities', ['kind' => 'note', 'body' => 'Price talk', 'deal_id' => $deal['id']])['status']);
+        self::assertSame(201, $this->call('createActivity', 'POST', '/api/crm/activities', ['kind' => 'note', 'body' => 'Opens at 7', 'contact_id' => 41])['status']);
+        $this->call('updateSettings', 'PATCH', '/api/crm/settings', ['own_deals_only' => true]);
+        $timeline = fn (): array => $this->call('contactTimeline', 'GET', '/api/crm/contacts/41/timeline', null, ['id' => '41'])['body']['data']['items'];
+        $notes = static fn (array $items): array => array_values(array_filter(array_map(static fn (array $i): ?string => $i['activity']['body'] ?? null, $items)));
+
+        $this->actor = 13;
+        $mine = $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Ahmad\'s', 'contact_id' => 41])['body']['data'];
+        $this->call('createActivity', 'POST', '/api/crm/activities', ['kind' => 'note', 'body' => 'My own', 'deal_id' => $mine['id']]);
+        $seen = $timeline();
+        self::assertEqualsCanonicalizing(['Opens at 7', 'My own'], $notes($seen), 'the note on a colleague\'s deal stays with that deal');
+        self::assertStringNotContainsString('Amro\'s', (string) json_encode($seen, JSON_UNESCAPED_SLASHES));
+
+        foreach (['createDeal' => ['deals', ['title' => 'Again', 'external_ref' => 'deal-1'], $deal['id']], 'createLead' => ['leads', ['name' => 'Again', 'external_ref' => 'lead-1'], $lead['id']]] as $method => [$path, $body, $id]) {
+            $again = $this->call($method, 'POST', '/api/crm/' . $path, $body);
+            self::assertSame(200, $again['status']);
+            self::assertSame(['data' => ['id' => $id], 'repeated' => true], $again['body'], 'made before by someone else: only its id');
+        }
+
+        $this->actor = 11;
+        self::assertSame('Amro\'s', $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Again', 'external_ref' => 'deal-1'])['body']['data']['title']);
+        self::assertContains('Price talk', $notes($timeline()));
+    }
+
     public function testALeadFromTheFormToAContact(): void
     {
         $created = $this->call('createLead', 'POST', '/api/crm/leads', ['name' => 'Emad Nasser', 'email' => 'emad@example.com', 'source' => 'form', 'external_ref' => 'form-1']);
@@ -187,6 +220,37 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         self::assertSame('converted', $converted['body']['data']['lead']['status']);
         self::assertSame(1, $this->call('leadsList', 'GET', '/api/crm/leads?status=converted')['body']['total']);
         self::assertSame(409, $this->call('disqualifyLead', 'POST', '/api/crm/leads/' . $lead['id'] . '/disqualify', ['reason' => 'Late'], $id)['status']);
+    }
+
+    public function testALeadConvertsOnceWhenTwoPeopleDoItTogether(): void
+    {
+        $db = new InventoryDb($this->pdo);
+        $deals = new Deals($db, new Pipelines($db), new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
+        $hooks = new HookManager();
+        $leads = new Leads($db, $deals, static fn (int $t): string => 'USD', $hooks);
+        $id = $leads->capture(1, DealViewer::everyone(), 11, ['name' => 'Emad Nasser'])['lead']['id'];
+        $first = null;
+        // The other person's conversion lands between this one's check and its save.
+        $hooks->listen(Events::CRM_LEAD_CONVERTING, static function (array $data) use ($leads, $id, &$first): array {
+            if ($first === null) {
+                $first = [];
+                $first = $leads->convert(1, DealViewer::everyone(), $id, [], 13);
+            }
+
+            return $data;
+        });
+
+        try {
+            $leads->convert(1, DealViewer::everyone(), $id, [], 11);
+            self::fail('the lead was converted twice');
+        } catch (CrmRejectedException $e) {
+            self::assertSame([409, 'closed'], [$e->status, $e->extra['code'] ?? null]);
+        }
+        $made = $this->pdo->query('SELECT id FROM crm_deals');
+        self::assertNotFalse($made);
+        self::assertNotNull($first);
+        self::assertSame([$first['deal_id']], array_map(intval(...), $made->fetchAll(PDO::FETCH_COLUMN)));
+        self::assertSame($first['deal_id'], $leads->get(1, DealViewer::everyone(), $id)['deal_id']);
     }
 
     public function testReportsShowYourOwnFiguresWithoutDealsReports(): void

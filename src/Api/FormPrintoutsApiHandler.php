@@ -167,6 +167,9 @@ final class FormPrintoutsApiHandler
         return $this->isOnlyReviewer !== null && ($this->isOnlyReviewer)($request, $tenantId, $submissionId);
     }
 
+    /** How many responses the preview looks through for one the caller may see. */
+    private const LOOKED_AT = 200;
+
     /** The newest response the caller may see printed. */
     private function latestSubmission(Request $request, int $tenantId, ?string $formKey = null): ?int
     {
@@ -176,16 +179,19 @@ final class FormPrintoutsApiHandler
             . ' ORDER BY id DESC LIMIT 1'
         );
         $before = PHP_INT_MAX;
-        do {
+        for ($i = 0; $i < self::LOOKED_AT; $i++) {
             $stmt->execute([':tenant_id' => $tenantId, ':before' => $before] + ($formKey === null ? [] : [':form_tenant' => $tenantId, ':form_key' => $formKey]));
             $id = $stmt->fetchColumn();
             if ($id === false) {
                 return null;
             }
             $before = (int) $id;
-        } while ($this->onlyReviews($request, $tenantId, $before));
+            if (!$this->onlyReviews($request, $tenantId, $before)) {
+                return $before;
+            }
+        }
 
-        return $before;
+        return null;
     }
 
     private function refund(int $tenantId, bool $metered): void

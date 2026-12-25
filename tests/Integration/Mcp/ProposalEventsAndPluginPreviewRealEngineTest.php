@@ -180,13 +180,26 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
         self::assertEquals(['label' => '…', 'after' => '(+2)'], $diff[2], 'and it says how many');
         self::assertEquals(['label' => 'Count', 'before' => '12', 'after' => '7'], $diff[0], 'only label, before and after, as text');
         self::assertLessThanOrEqual(ProposalDiffRegistry::MAX_TEXT, mb_strlen((string) $diff[1]['after']));
-        self::assertStringEndsWith('x… (+420)', (string) $diff[1]['after'], 'a cut text says how much is missing');
+        self::assertStringEndsWith('x… (+440)', (string) $diff[1]['after'], 'a cut text says how much is missing');
 
         $context = $this->previewContexts[0] ?? null;
         self::assertNotNull($context);
         self::assertSame(self::TENANT, $context->tenantId);
         self::assertSame(self::RANA, $context->profileId);
         self::assertSame(McpToolContext::ACTOR_AGENT, $context->actorKind);
+    }
+
+    /** WHIT-2015: a text in two languages stays one, and each language says what is missing from it. */
+    public function testACutTextInTwoLanguagesSaysSoInEach(): void
+    {
+        $rows = ProposalDiffRegistry::rows([['label' => 'Text', 'after' => (string) json_encode(['ar' => str_repeat('س', 600), 'en' => 'Short'], JSON_UNESCAPED_UNICODE)]]);
+
+        $after = json_decode($rows[0]['after'] ?? '', true);
+        self::assertIsArray($after);
+        self::assertSame('Short', $after['en']);
+        self::assertSame(1, preg_match('/^(س+)… \(\+(\d+)\)$/u', $after['ar'], $cut));
+        self::assertSame(600, mb_strlen($cut[1]) + (int) $cut[2], 'nothing is lost without being counted');
+        self::assertLessThanOrEqual(ProposalDiffRegistry::MAX_TEXT, mb_strlen($rows[0]['after'] ?? ''));
     }
 
     public function testWhatAPreviewWritesNeverSurvives(): void

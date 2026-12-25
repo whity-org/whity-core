@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Tenant\Export;
 
 use PDO;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\CoreVersion;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Report\Feed\FeedColumn;
@@ -178,7 +179,11 @@ final class WorkspaceExporter
             $rows = in_array('id', $columns, true)
                 ? $this->byId($tenantId, $columns, $where)
                 : $this->byPosition($tenantId, $columns, $where);
-            $this->records($package, "data/{$table}.jsonl", $table === 'tenant_settings' ? $this->plainSettings($rows) : $rows, $table);
+            $this->records($package, "data/{$table}.jsonl", match ($table) {
+                'tenant_settings' => $this->plainSettings($rows),
+                'audit_log'       => self::coveredEntries($rows),
+                default           => $rows,
+            }, $table);
         });
     }
 
@@ -218,6 +223,24 @@ final class WorkspaceExporter
             if (count($rows) < self::PAGE) {
                 return;
             }
+        }
+    }
+
+    /**
+     * An older entry may hold a secret an AI app sent (WHIT-2052). The log is
+     * sealed, so it is covered here.
+     *
+     * @param iterable<array<string, mixed>> $rows
+     * @return \Generator<array<string, mixed>>
+     */
+    private static function coveredEntries(iterable $rows): \Generator
+    {
+        foreach ($rows as $row) {
+            $metadata = is_string($row['metadata'] ?? null) ? json_decode($row['metadata'], true) : null;
+            if (is_array($metadata) && ($shown = SecretFields::cover($metadata)) !== $metadata) {
+                $row['metadata'] = (string) json_encode($shown, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+            yield $row;
         }
     }
 

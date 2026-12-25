@@ -31,6 +31,7 @@ use Whity\Core\RBAC\CorePermissions;
 final class AccountingWorkspace
 {
     public const ACCOUNTANT_ROLE = 'Accountant';
+    public const ACCOUNTANT_DESCRIPTION = "For your accountant: sees the books and reports, posts entries and closes months. Can't change the accounting settings.";
 
     /** What the Accountant role holds when it is made. Later phases add their slugs by capability. */
     public const ACCOUNTANT_PERMISSIONS = [
@@ -262,7 +263,7 @@ final class AccountingWorkspace
                 'INSERT INTO roles (name, description, tenant_id, created_at) VALUES (:name, :description, :tenant_id, CURRENT_TIMESTAMP)',
                 [
                     ':name' => self::ACCOUNTANT_ROLE,
-                    ':description' => "For your accountant: sees the books and reports, posts entries and closes months. Can't change the accounting settings.",
+                    ':description' => self::ACCOUNTANT_DESCRIPTION,
                     ':tenant_id' => $tenantId,
                 ]
             );

@@ -9,8 +9,10 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AppMessagesApiHandler;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Store\ArraySharedStore;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\Middleware\EnforceTenantIsolation;
 
@@ -115,6 +117,24 @@ final class AppMessagesApiHandlerTest extends TestCase
         $data = json_decode($this->check('')->getBody(), true)['data'];
         $this->assertSame(['Now'], array_map(static fn (array $m): string => $m['title']['en'], $data));
         $this->assertSame('2026-12-12T06:00:00Z', $data[0]['starts_at']);
+    }
+
+    public function testOneAddressCountsOnlySoManyTimesAnHour(): void
+    {
+        $id = (int) json_decode($this->save(self::BAKERY, ['title' => ['en' => 'Closed on Friday']])->getBody(), true)['data']['id'];
+        $handler = new AppMessagesApiHandler($this->pdo, fn (Request $r): ?int => $this->asked, null, fn (): int => $this->now, new ArraySharedStore());
+        $tap = static fn (string $address): int => $handler->tapped(
+            new Request('POST', '/api/app-messages/' . $id . '/tapped', [ClientIp::HEADER => $address]),
+            ['id' => (string) $id],
+        )->getStatusCode();
+        $limit = 300;
+
+        for ($i = 0; $i < $limit; $i++) {
+            $this->assertSame(204, $tap('192.0.2.1'));
+        }
+        $this->assertSame(429, $tap('192.0.2.1'));
+        $this->assertSame($limit, $this->manage(self::BAKERY)[0]['tapped_count'], 'the refused one was not counted');
+        $this->assertSame(204, $tap('192.0.2.2'), 'another address still counts');
     }
 
     public function testCountsAreAnonymousTotalsOfLiveMessages(): void
