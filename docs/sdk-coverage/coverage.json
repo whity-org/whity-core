@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.276.0",
+    "sdk_version": "1.282.0",
     "core_version": "0.2.41",
     "updated": "2026-12-25",
     "ratings": {
@@ -1223,6 +1223,10 @@
                 {
                     "what": "BillingEmails host service: Whity's own email about a workspace's plan, in the instance's brand to its billing:pay members; only for a plugin that declares PluginBillingEmailsInterface and the operator granted, capped per workspace a day",
                     "since": "1.102"
+                },
+                {
+                    "what": "A plugin hears that an email it sent came back: TrackedEmails sends with the plugin's own reference, and PluginReturnedEmailsInterface, called on that plugin only with the workspace, the reference, a reason code and the time",
+                    "since": "1.282"
                 }
             ],
             "missing": [

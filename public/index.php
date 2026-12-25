@@ -2007,7 +2007,17 @@ $emailNotifications = new \Whity\Core\Mail\EmailNotifications(
 );
 $emailNotifications->subscribe($hookManager);
 // SDK 1.99 (WHIT-978): plugins send as the workspace through the same sender.
-\Whity\register_service(\Whity\Sdk\Mail\WorkspaceEmails::class, new \Whity\Core\Mail\SdkWorkspaceEmails($brandedEmailSender)); // @phpstan-ignore-line
+$workspaceEmails = new \Whity\Core\Mail\SdkWorkspaceEmails($brandedEmailSender);
+\Whity\register_service(\Whity\Sdk\Mail\WorkspaceEmails::class, $workspaceEmails); // @phpstan-ignore-line
+// SDK 1.282 (WHIT-2073): the plugin that sent an email hears that it came back.
+$trackedEmails = new \Whity\Core\Mail\TrackedEmails(
+    $workspaceEmails,
+    $jwtSecret,
+    \Whity\Core\Messaging\CoreMessaging::messageIdHost((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+    static fn (int $tenantId): array => $pluginLoader->getPluginsOnForWorkspace($tenantId),
+    $logger,
+);
+\Whity\register_service(\Whity\Sdk\Mail\TrackedEmails::class, $trackedEmails); // @phpstan-ignore-line
 // SDK 1.102 (WHIT-985): Whity's own billing emails to a workspace's payers, only from a plugin
 // the operator granted (plugins.billing_email_senders), a few a day per workspace at most.
 \Whity\register_service(\Whity\Sdk\Mail\BillingEmails::class, new \Whity\Core\Mail\SdkBillingEmails( // @phpstan-ignore-line
@@ -8589,6 +8599,7 @@ $messagingService = \Whity\Core\Messaging\CoreMessaging::build(
     (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
     $brandedEmailSender,
     $usageLedger,
+    $trackedEmails,
 );
 \Whity\register_service(\Whity\Core\Messaging\MessagingService::class, $messagingService);
 // WHIT-967 (SDK 1.99): a plugin messages a workspace's customer through Messages.

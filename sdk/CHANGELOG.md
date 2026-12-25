@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.282
+
+AN EMAIL THAT CAME BACK (WHIT-2073): `\Whity\app(TrackedEmails::class)->send($this, $tenantId, $to, $subject, $email, 'invoice-42')` sends as `WorkspaceEmails::send()` does, and when the other mail server returns the email, the host calls `emailReturned(Mail\ReturnedEmail $email)` on your plugin and on no other. It says the workspace, your reference, a reason code (`no_address`, `mailbox_full`, `mailbox_closed`, `too_large`, `not_delivered`) and the time; never the address or the text. Implement `Contribute\PluginReturnedEmailsInterface` and require `^1.282`. The report has to reach the workspace's inbound email address, so silence is not proof that an email arrived; it can come twice, and whoever got the email can forge one, so never delete or close anything because of it.
+
+Additive: one host service, one optional interface and one value object. `WorkspaceEmails` is unchanged; on an older host the new service is null, so send through that one.
+
 ## 1.276
 
 NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.
