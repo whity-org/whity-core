@@ -42,7 +42,7 @@ final class Service
     public const CALENDAR = 'calendar';
 
     /** Reading the documents a person may see, {@see PluginScope::documentFiles()} (SDK 1.285). */
-    public const DOCUMENT_FILES = 'document_files';
+    public const DOCUMENT_FILES = 'documentFiles';
 
     private function __construct()
     {

@@ -964,7 +964,7 @@ Names assume the answers recommended in Q1 and Q5: one table for every written d
 | `saved_blocks` (evolves `document_blocks`) | M7 | `name`, `description`, `mode` (synced · copy), `sharing`, `owner_profile_id`, `blocks` JSONB, `per_document_keys` JSONB, `version` |
 | `saved_block_versions` | M7 | `saved_block_id`, `version`, `blocks` JSONB. Lets a published template keep printing the version it was published with. |
 | `saved_block_uses` | M7 | `saved_block_id`, `source_id`, `version`. Backs `usedIn`, the "used in 12 documents" label and the 409 on delete, replacing `BlockReferenceScanner`'s scan. |
-| `document_files` | M3 | `source_id` null, `storage_key`, `name`, `mime`, `size`, `checksum_sha256`, `uploaded_by_profile_id`. Stored through `TenantRoutingStorageDriver`, served through the owning document's visibility check. |
+| `documentFiles` | M3 | `source_id` null, `storage_key`, `name`, `mime`, `size`, `checksum_sha256`, `uploaded_by_profile_id`. Stored through `TenantRoutingStorageDriver`, served through the owning document's visibility check. |
 | `agent_principals` | M6 (item 11) | `name` (by role, 5.6b), `created_by_profile_id`, `status`. A token's principal can then be an agent acting for a person. |
 | `agent_permission_modes` | M6 (item 11) | `agent_principal_id`, `granted_by_profile_id`, `permission`, `mode` (off · ask · allow). Effective rights = person's ∩ the agent's allowed and ask permissions. Changes audited. |
 | `agent_proposals` | M6 (item 10) | `agent_principal_id`, `on_behalf_of_profile_id`, `tool`, `arguments` JSONB, `diff` JSONB, `scope` JSONB, `undo_window_seconds`, `status` (waiting · approved · declined · expired · undone), decision columns |

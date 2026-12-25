@@ -8,7 +8,7 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 
 ## 1.285
 
-READ A PERSON'S DOCUMENTS (WHIT-2083): `$ctx->documentFiles()` gives a plugin that keeps copies somewhere else the issued documents one person may see, and their current PDF. `list()`, `find()` and `pdf()` name the person and follow the same permission and the same rules as the Documents page, asked again at every call; what they may not see is null, like what isn't there. Read only. Declare `document_files` in `getServices()`.
+READ A PERSON'S DOCUMENTS (WHIT-2083): `$ctx->documentFiles()` gives a plugin that keeps copies somewhere else the issued documents one person may see, and their current PDF. `list()`, `find()` and `pdf()` name the person and follow the same permission and the same rules as the Documents page, asked again at every call; what they may not see is null, like what isn't there. Read only. Declare `documentFiles` in `getServices()`.
 
 Additive: one method on `Context\PluginScope`, which only the host implements, and new classes. Require `^1.285`.
 
