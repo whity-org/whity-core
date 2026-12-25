@@ -10,6 +10,7 @@ use Whity\Auth\JwtParser;
 use Whity\Core\Identity\FederatedProviderContext;
 use Whity\Core\Identity\IdentityProviderRepository;
 use Whity\Core\Identity\StartLanguage;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -211,7 +212,7 @@ final class SsoWorkspaceSetupHandler
         try {
             $this->startLanguage?->set($profileId, $locale);
         } catch (\Throwable $e) {
-            error_log('[sso-workspace] could not set the language of profile ' . $profileId . ': ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[sso-workspace] could not set the language of profile ' . $profileId, $e);
         }
 
         CookieManager::clearWorkspaceSetupToken();
