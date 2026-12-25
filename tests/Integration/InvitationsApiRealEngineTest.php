@@ -545,18 +545,31 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertNull($row()['emailed_at']);
     }
 
-    /** WHIT-2025: nothing is noted for an invitation taken back, one that ended, or a token nobody made. */
+    /** WHIT-2025: a used, withdrawn, expired, unknown or empty token gets the answer of a real one, and nothing is written. */
     public function testOnlyAWaitingInvitationNotesThatItWasOpened(): void
     {
-        $id = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']))['data']['id'];
-        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'late@example.test']);
-        $this->revoke(self::TENANT_A, self::ADMIN_A, $id);
-        $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'late@example.test'");
-
-        foreach ([$this->tokenFromMail(0), $this->tokenFromMail(1), bin2hex(random_bytes(32)), ''] as $token) {
-            self::assertSame(204, $this->opened($token)->getStatusCode(), 'The answer never says whether a token is real.');
+        $ids = [];
+        foreach (['used', 'withdrawn', 'expired', 'waiting'] as $who) {
+            $ids[] = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => $who . '@example.test']))['data']['id'];
         }
-        self::assertSame('0', $this->scalar('SELECT COUNT(*) FROM invitations WHERE opened_at IS NOT NULL'));
+        self::assertSame(200, $this->accept($this->tokenFromMail(0), 'a-long-enough-password')->getStatusCode());
+        self::assertSame(200, $this->revoke(self::TENANT_A, self::ADMIN_A, $ids[1])->getStatusCode());
+        $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'expired@example.test'");
+        $rows = fn (): array => ($this->pdo->query("SELECT * FROM invitations ORDER BY id") ?: throw new \RuntimeException())->fetchAll(PDO::FETCH_ASSOC);
+        $before = $rows();
+
+        $answers = [];
+        foreach ([$this->tokenFromMail(0), $this->tokenFromMail(1), $this->tokenFromMail(2), bin2hex(random_bytes(32)), ''] as $token) {
+            $answer = $this->opened($token);
+            $answers[] = [$answer->getStatusCode(), $answer->getHeaders(), $answer->getBody()];
+        }
+        self::assertSame($before, $rows());
+
+        $real = $this->opened($this->tokenFromMail(3));
+        self::assertNotSame($before, $rows());
+        foreach ($answers as $answer) {
+            self::assertSame([204, $real->getHeaders(), $real->getBody()], $answer);
+        }
     }
 
     private function opened(string $token): Response
