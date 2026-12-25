@@ -33,6 +33,8 @@ test.describe('two-step sign-in, set up before the first sign-in', () => {
   test('on an Arabic phone: the long key, the code app, the number keys, and in @pictures', async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(90_000);
     const context = await browser.newContext({ baseURL: baseURL!, storageState: { cookies: [], origins: [] }, locale: 'ar-JO', ...PHONE });
+    // The sign-in page speaks the language this browser last used, not the phone's.
+    await context.addInitScript(() => localStorage.setItem('i18n_language', 'ar'));
     const page = await context.newPage();
     await page.goto('/login');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
