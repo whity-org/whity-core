@@ -7951,11 +7951,22 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
                 return $result;
             } catch (Throwable $e) {
+                if (self::needsWorkspace($e)) {
+                    return Response::error(
+                        $request->getLanguage() === 'ar' ? 'افتح هذا في مساحة عمل.' : 'Open this in a workspace.',
+                        409,
+                        ['reason' => 'workspace_needed']
+                    )->withHeaders(['X-Whity-Workspace-Needed' => '1']);
+                }
+                // The kernel puts this 500 on the operator's error list; this is its cause.
+                if (!$publicToken) {
+                    \Whity\Core\Log\ScrubbedErrorLog::remember($e);
+                }
                 // A PUBLIC route's failures do not count toward quarantine: an
                 // anonymous caller must not be able to switch a plugin off by
                 // sending it input it throws on (WHIT-671).
-                $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken);
-                return Response::error('Internal plugin error', 500);
+                $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken, listed: true);
+                return $this->pluginFault($request);
             }
         };
     }
@@ -7977,14 +7988,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * back and answers 409), while every other Throwable stays isolated as
      * before. The lifecycle error counter is deliberately NOT ticked for a veto:
      * it is a deliberate, correct signal from a HEALTHY plugin, not a fault, and
-     * counting it would trip the 3-strikes breaker and disable a plugin for
+     * counting it would show the operator a faulty plugin for
      * doing its job.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
      * @param string|null $refuse The event's name when it is one of
-     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It doesn't count
-     *        towards the three strikes, because what the plugin is given there
+     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It isn't counted
+     *        as the plugin's error, because what the plugin is given there
      *        comes from another workspace.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
@@ -8032,7 +8043,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * if it takes the array by reference. A veto does not cross this boundary:
      * a listener that asked not to affect the operation cannot stop it. That is
      * a mistake in the plugin rather than a fault at run time, so it is logged
-     * and does not count towards the three strikes that disable a plugin.
+     * and does not count as the plugin's error.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
@@ -8114,15 +8125,86 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
     }
 
+    /** @var (\Closure(): bool)|null Whether a failed page reaches the operator's error list. */
+    private ?\Closure $faultsAreCollected = null;
+
+    /** @param \Closure(): bool $collected Asked only when a plugin page fails. */
+    public function setFaultsAreCollected(\Closure $collected): void
+    {
+        $this->faultsAreCollected = $collected;
+    }
+
+    /** What the person sees when a plugin page breaks (WHIT-1999). "We've been told" only where it's true. */
+    private function pluginFault(\Whity\Sdk\Http\Request $request): Response
+    {
+        $told = $this->faultsAreCollected !== null && ($this->faultsAreCollected)();
+        $words = $request->getLanguage() === 'ar'
+            ? ['في هذه الصفحة مشكلة.', 'وصلنا إشعار بها.', 'حاول مجددًا بعد قليل.']
+            : ['This page has a problem.', "We've been told.", 'Try again in a moment.'];
+        if (!$told) {
+            unset($words[1]);
+        }
+
+        return Response::error(implode(' ', $words), 500, ['reason' => \Whity\Core\Observability\ErrorReference::PLUGIN_FAULT]);
+    }
+
+    /** How many different faults this process remembers having reported. */
+    private const REPORTED_FAULTS = 100;
+
+    /** @var array<string, int> When each fault was last put on the error list. */
+    private array $reportedFaults = [];
+
+    /** @var list<array{error: Throwable, workspace: int|null}> */
+    private array $faultsToReport = [];
+
+    /**
+     * What broke outside a route's own answer (a hook, the brand, the menu) since
+     * the last call, for the operator's error list (WHIT-1994). Taken when the
+     * request is over, so nothing is written inside the host's transaction.
+     *
+     * @return list<array{error: Throwable, workspace: int|null}>
+     */
+    public function takeFaults(): array
+    {
+        [$faults, $this->faultsToReport] = [$this->faultsToReport, []];
+
+        return $faults;
+    }
+
+    /** Such code can run at every request, so the same fault is kept once an hour. */
+    private function keepForErrorList(string $fault, Throwable $e): void
+    {
+        if (($this->reportedFaults[$fault] ?? 0) > time() - 3600) {
+            return;
+        }
+        unset($this->reportedFaults[$fault]);
+        $this->reportedFaults = array_slice($this->reportedFaults, 1 - self::REPORTED_FAULTS, null, true) + [$fault => time()];
+        // A process that never takes them (a command) keeps only the last few.
+        $this->faultsToReport = [...array_slice($this->faultsToReport, -9), ['error' => $e, 'workspace' => TenantContext::getTenantId()]];
+    }
+
+    /**
+     * Did the plugin fail only because this call has no workspace? The System
+     * workspace (0) is for running Whity and holds no plugin's records, so it is
+     * the wrong place to be, not a fault of the plugin (WHIT-1994).
+     */
+    private static function needsWorkspace(Throwable $e): bool
+    {
+        return (TenantContext::getTenantId() ?? 0) <= 0
+            && ($e instanceof \Whity\Core\Plugin\NeedsWorkspace
+                || ($e instanceof \Whity\Sdk\SdkException && property_exists($e, 'reason') && $e->reason === 'no_workspace'));
+    }
+
     /**
      * Log and record a Throwable raised by a plugin invocation.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param Throwable $e The throwable raised by the plugin.
      * @param string $boundary Human-readable description of the boundary that caught it.
+     * @param bool $listed Whether the error list gets it another way, as a route's 500 does.
      * @return void
      */
-    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false): void
+    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false, bool $listed = false): void
     {
         $lifecycle = $this->lifecycles[$pluginKey] ?? null;
         // A sign-in exchange (WHIT-1810): the message and the trace's arguments
@@ -8132,8 +8214,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
             return;
         }
-        if ($countsTowardQuarantine) {
+        if ($countsTowardQuarantine && !self::needsWorkspace($e)) {
             $lifecycle?->recordError($e);
+        }
+        if (!$listed && !self::needsWorkspace($e)) {
+            $this->keepForErrorList($pluginKey . '|' . $boundary . '|' . $e->getFile() . ':' . $e->getLine(), $e);
         }
 
         $context = [

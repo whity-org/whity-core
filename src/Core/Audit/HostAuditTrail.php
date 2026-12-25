@@ -126,7 +126,7 @@ final class HostAuditTrail implements AuditTrail
     {
         $tenantId = ($this->tenant)();
         if ($tenantId === null || $tenantId === 0) {
-            throw new \RuntimeException('The audit trail needs a workspace, and none is in scope.');
+            throw new \Whity\Core\Plugin\NoWorkspaceInScope('The audit trail needs a workspace, and none is in scope.');
         }
 
         return $tenantId;

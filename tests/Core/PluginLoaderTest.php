@@ -2324,12 +2324,10 @@ PHP;
         $loaderA = new PluginLoader($this->tempDir, $this->router);
         $loaderA->load();
 
-        // Trip the lifecycle into Failed via consecutive recorded errors.
+        // A plugin that failed while loading.
         $lifecycle = $loaderA->getLifecycle($key);
         $this->assertNotNull($lifecycle);
-        for ($i = 0; $i < \Whity\Core\PluginLifecycle::MAX_CONSECUTIVE_ERRORS; $i++) {
-            $lifecycle->recordError(new \RuntimeException('boom'));
-        }
+        $lifecycle->quarantine('boom');
         $this->assertSame(\Whity\Core\PluginState::Failed, $lifecycle->getState());
 
         // No disk signal was written for the auto-fail.

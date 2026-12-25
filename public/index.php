@@ -1879,6 +1879,8 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::live(
     }
 );
 
+$pluginLoader->setFaultsAreCollected($errorTracker->isCollecting(...));
+
 // A 5xx a handler answered itself goes on the same list, so the reference the
 // person was shown can be looked up (WHIT-1761).
 $kernel->recordServerErrors(
@@ -10778,6 +10780,20 @@ if ($isWorker) {
                 // stay live. Scope the cache to the request instead; it still
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
+                // WHIT-1994: what broke in a plugin's hooks, brand or menu.
+                // The rollback loses nothing a request wants to keep: the answer is
+                // sent, AfterResponse and the end-of-request hooks above have run,
+                // and resetSessionState() below rolls back whatever is still open.
+                foreach ($pluginLoader->takeFaults() as $fault) {
+                    try {
+                        if ($db->getPdo()->inTransaction()) {
+                            $db->getPdo()->rollBack();
+                        }
+                        $errorTracker->captureException($fault['error'], \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $fault['workspace']));
+                    } catch (\Throwable) {
+                        // Telemetry must never break the next request. The log has it too.
+                    }
+                }
                 // Nothing deferred by a request that failed may leak into the next.
                 \Whity\Core\Http\AfterResponse::reset();
                 // WHIT-760: the workspace-plugin reads are per request too.
