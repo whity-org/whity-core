@@ -21352,7 +21352,8 @@ final class CoreApiSchemas
                     'request' => 'AssistantTaskRequest',
                     'responses' => [
                         201 => self::jsonResponse('Where it stands', 'AssistantTaskResponse'),
-                        409 => self::errorResponse('The assistant is not on in this workspace, or is paused'),
+                        403 => self::errorResponse('The caller may not do this kind of work themselves'),
+                        409 => self::errorResponse('The assistant is not on in this workspace, is paused, or the caller stopped using it'),
                         422 => self::errorResponse('An unknown kind'),
                     ] + self::authErrors(),
                 ],
