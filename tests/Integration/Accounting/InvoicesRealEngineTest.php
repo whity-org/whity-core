@@ -13,16 +13,20 @@ use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\InvoiceApprovals;
 use Whity\Core\Accounting\InvoiceCounter;
 use Whity\Core\Accounting\InvoiceQuoteConversion;
+use Whity\Core\Accounting\InvoiceRoutes;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Accounting\EInvoiceResult;
 use Whity\Sdk\Accounting\Invoice;
@@ -345,6 +349,29 @@ final class InvoicesRealEngineTest extends TestCase
         $approved = $this->invoices->get(1, $draft['id']);
         self::assertSame('issued', $approved['status']);
         self::assertSame('INV-2026-0001', $approved['number']);
+    }
+
+    public function testAnInvoiceIsNotIssuedWhenItsChosenRouteNoLongerExists(): void
+    {
+        $chosen = '0';
+        $this->invoices->useApprovals(new InvoiceRoutes(
+            (new \ReflectionClass(DocumentRouter::class))->newInstanceWithoutConstructor(),
+            new RouteTemplateRepository($this->pdo),
+            static function (int $tenantId) use (&$chosen): array {
+                return [SettingsRegistry::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => $chosen];
+            },
+        ));
+        self::assertSame('issued', $this->invoices->issue(1, $this->draft()['id'], self::AMRO)['status'], 'no route chosen');
+
+        $chosen = '987654';
+        $draft = $this->draft();
+        try {
+            $this->invoices->issue(1, $draft['id'], self::AMRO);
+            self::fail('the chosen route is gone');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('draft', $this->invoices->get(1, $draft['id'])['status']);
     }
 
     public function testEInvoicingReportsAfterIssuingAndAFailureLeavesItPending(): void

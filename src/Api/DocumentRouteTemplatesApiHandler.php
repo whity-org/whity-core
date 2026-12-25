@@ -369,10 +369,11 @@ final class DocumentRouteTemplatesApiHandler
     /**
      * DELETE /api/document-route-templates/{id} — discard a design.
      *
-     * Nothing is checked first. Routes already issued from this template carry
-     * their own step rows, written when the document was issued, and no running
-     * circulation reads back through a template — so deleting a design cannot
-     * change the history of anything that followed it.
+     * Routes already issued from this template carry their own step rows,
+     * written when the document was issued, and no running circulation reads
+     * back through a template — so deleting a design cannot change the history
+     * of anything that followed it. A design the workspace's settings choose
+     * for approvals is refused (409): what it approves would have no route.
      *
      * @param array<string, string> $params
      */
@@ -385,6 +386,12 @@ final class DocumentRouteTemplatesApiHandler
         [$tenantId, , $template] = $resolved;
 
         $id = (int) $template['id'];
+        $effective = $this->settings->effective($tenantId);
+        foreach (SettingsRegistry::APPROVAL_ROUTE_KEYS as $key) {
+            if ((int) ($effective[$key] ?? 0) === $id) {
+                return Response::error('This route is chosen for approvals in the settings. Choose another one there first, then delete it.', 409);
+            }
+        }
         $this->templates->delete($id, $tenantId);
 
         return Response::json(['data' => ['id' => $id, 'deleted' => true]]);
