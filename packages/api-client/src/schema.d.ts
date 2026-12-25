@@ -38108,6 +38108,8 @@ export interface components {
         };
         MeEmailAddRequest: {
             email: string;
+            /** @description The current password, when the account has one. */
+            current_password?: string;
         };
         MeEmailListResponse: {
             data: components["schemas"]["MeEmail"][];
@@ -123732,7 +123734,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Authentication required */
+            /** @description Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`) */
             401: {
                 headers: {
                     [name: string]: unknown;

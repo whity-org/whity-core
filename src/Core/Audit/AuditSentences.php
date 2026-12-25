@@ -111,6 +111,7 @@ final class AuditSentences
      *   audit.sentence.auth_password_reset_submitted_for_approval = A password reset is waiting for approval
      *   audit.sentence.auth_refresh_failure = {actor} could not stay signed in
      *   audit.sentence.auth_refresh_token_reuse_detected = A used sign-in token was tried again for {actor}, so the session was ended
+     *   audit.sentence.auth_refresh_answer_lost = {actor}'s phone missed a sign-in renewal and was given a new one
      *   audit.sentence.auth_session_revoked = {actor} ended a session
      *   audit.sentence.auth_session_revoked_others = {actor} ended their other sessions
      *   audit.sentence.auth_two_factor_policy_enrollment_required = {actor} must set up two-step sign-in
@@ -383,6 +384,7 @@ final class AuditSentences
         'auth.password_reset.submitted_for_approval' => 'A password reset is waiting for approval',
         'auth.refresh.failure' => '{actor} could not stay signed in',
         'auth.refresh_token_reuse_detected' => 'A used sign-in token was tried again for {actor}, so the session was ended',
+        'auth.refresh_answer_lost' => "{actor}'s phone missed a sign-in renewal and was given a new one",
         'auth.session.revoked' => '{actor} ended a session',
         'auth.session.revoked_others' => '{actor} ended their other sessions',
         'auth.two_factor_policy.enrollment_required' => '{actor} must set up two-step sign-in',
