@@ -97,6 +97,8 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $router->register('DELETE', '/api/users/{id:\d+}', static fn (): Response => $ran('delete a person'), null, null, 'users:delete');
         $router->register('DELETE', '/api/data-types/{type}/{id}', [$dataTypes, 'delete']);
         $router->register('POST', '/api/data-types/{type}/bulk', [$dataTypes, 'bulk']);
+        $router->register('GET', '/api/entity-tags', static fn (): Response => $ran('read tags'), null, null, 'tags:read');
+        $router->register('POST', '/api/entity-tags', static fn (): Response => $ran('tag'), null, null, 'tags:manage');
 
         $this->deriver   = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), $router, static fn (string $m): null => null);
         $proposals       = new AgentProposalRepository($this->pdo);
@@ -193,6 +195,12 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $one  = $this->propose($delete['name'], $delete['arguments']);
         $many = $this->propose('post_api_data_types_type_bulk', ['type' => 'acme:record', 'action' => 'delete', 'ids' => ['5']]);
         self::assertSame(['waiting', 'waiting'], [$one['status'], $many['status']]);
+        $tag  = $this->propose('post_api_entity_tags', ['entity_type' => 'acme:record', 'entity_id' => '5', 'tag_id' => 1]);
+        self::assertSame('waiting', $tag['status']);
+        self::assertSame([], $this->ran);
+        ($this->toolsCall)(['name' => 'get_api_entity_tags', 'arguments' => ['entity_type' => 'acme:record', 'entity_id' => '5']], 'bearer');
+        ($this->toolsCall)(['name' => 'post_api_entity_tags', 'arguments' => ['entity_type' => 'contact', 'entity_id' => '5', 'tag_id' => 1]], 'bearer');
+        self::assertSame(['read tags', 'tag'], $this->ran, 'reading never waits, nor does a record of nobody that asked');
     }
 
     public function testTheGrantScreenOffersThePermissionTheRouteChecks(): void

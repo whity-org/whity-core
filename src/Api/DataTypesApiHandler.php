@@ -634,15 +634,20 @@ final class DataTypesApiHandler
     }
 
     /**
-     * The plugin whose records a call to one of these routes is about; null for any other route or type.
+     * The plugin whose records a call is about: one of these routes, or the
+     * tags on a record. Null for any other route or type.
      *
      * @param array<string, mixed> $arguments
      */
     public function pluginForCall(string $path, array $arguments): ?string
     {
-        $type = $arguments['type'] ?? null;
+        $type = match (true) {
+            str_starts_with($path, '/api/data-types/{type}') => $arguments['type'] ?? null,
+            str_starts_with($path, '/api/entity-tags')       => $arguments['entity_type'] ?? null,
+            default                                          => null,
+        };
 
-        return str_starts_with($path, '/api/data-types/{type}') && is_string($type) ? $this->registry->get($type)?->source() : null;
+        return is_string($type) ? $this->registry->get($type)?->source() : null;
     }
 
     /** Whether the request's MCP credential, if any, reaches the type's permission for $action. */
