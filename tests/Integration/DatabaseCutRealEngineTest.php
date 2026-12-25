@@ -8,6 +8,7 @@ use PDO;
 use PDOException;
 use PHPUnit\Framework\TestCase;
 use Whity\Database\Database;
+use Whity\Database\ConnectionException;
 
 /** What happens to a statement when Postgres cuts the connection (WHIT-2088). */
 final class DatabaseCutRealEngineTest extends TestCase
@@ -65,8 +66,31 @@ final class DatabaseCutRealEngineTest extends TestCase
         self::assertFails(fn () => $this->db->exec('INSERT INTO database_cut_test (a) VALUES (2)'), 'nor what follows');
         self::assertSame(0, $this->rows());
 
-        // A worker that has no request to end gets its connection back by the health check.
+        // Whoever caught that may go on for longer than the health check waits.
         $this->db->setPingIntervalSeconds(0);
+        self::assertFails(fn () => $this->db->exec('INSERT INTO database_cut_test (a) VALUES (3)'), 'alone, on a new connection');
+        self::assertFails(fn () => $this->db->getPdo(), 'nor by the handle');
+        self::assertFails(fn () => $this->db->forceConnect());
+        self::assertSame(0, $this->rows());
+
+        // The request or job is over.
+        $this->db->resetSessionState();
+        $this->db->exec('INSERT INTO database_cut_test (a) VALUES (4)');
+        self::assertSame(1, $this->rows());
+    }
+
+    /** The caller works on the handle itself, and it finds the cut. */
+    public function testNorWhenTheHandleFoundTheCut(): void
+    {
+        $pdo = $this->db->getPdo();
+        $pdo->beginTransaction();
+        $this->cut();
+        self::assertFails(fn () => $pdo->exec('INSERT INTO database_cut_test (a) VALUES (1)'));
+        $this->db->setPingIntervalSeconds(0);
+        self::assertFails(fn () => $this->db->exec('INSERT INTO database_cut_test (a) VALUES (2)'));
+        self::assertSame(0, $this->rows());
+
+        $this->db->disconnect();
         $this->db->exec('INSERT INTO database_cut_test (a) VALUES (3)');
         self::assertSame(1, $this->rows());
     }
@@ -106,7 +130,7 @@ final class DatabaseCutRealEngineTest extends TestCase
     {
         try {
             $send();
-        } catch (PDOException) {
+        } catch (PDOException|ConnectionException) {
             return;
         }
         self::fail('It must throw. ' . $message);

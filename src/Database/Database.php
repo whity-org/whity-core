@@ -27,7 +27,9 @@ use Throwable;
  *  - Reconnect after a cut: if the server closed the connection during a
  *    statement, the connection is rebuilt. A read outside a transaction is then
  *    sent once more. A write never is: nobody knows whether it was saved, so the
- *    failure reaches the caller. Nor is anything inside a transaction.
+ *    failure reaches the caller. Nor is anything inside a transaction: once one
+ *    is lost, every statement throws until {@see resetSessionState()} or
+ *    {@see disconnect()}, so nothing of it is saved on its own.
  *  - Max connection lifetime ({@see $maxLifetimeSeconds}): connections are
  *    recycled after a configurable age to bound the impact of server-side
  *    resource creep and to interplay cleanly with FrankenPHP's MAX_REQUESTS
@@ -95,6 +97,13 @@ class Database
 
     /** Lazily-created connection; null until first use or after disconnect/recycle. */
     private ?PDO $pdo = null;
+
+    /**
+     * The connection went in the middle of a transaction. Whoever caught that may
+     * go on as if the transaction were still there, so nothing is run until the
+     * request or job is over.
+     */
+    private bool $transactionLost = false;
 
     /** Unix timestamp (float) when the current connection was opened. */
     private float $connectedAt = 0.0;
@@ -302,6 +311,7 @@ class Database
      */
     public function forceConnect(): void
     {
+        $this->refuseAfterLostTransaction();
         if (!$this->pdo instanceof PDO) {
             $this->openConnection();
         }
@@ -328,6 +338,7 @@ class Database
         $this->pdo = null;
         $this->connectedAt = 0.0;
         $this->lastPingAt = 0.0;
+        $this->transactionLost = false;
     }
 
     /**
@@ -341,10 +352,12 @@ class Database
      *     next request on this worker starts clean and nothing request-specific
      *     leaks across the shared connection.
      *
-     * This is a no-op when no connection is open (it never forces a connect).
+     * It never forces a connect. A transaction that was lost with its connection
+     * is over now, too: statements run again.
      */
     public function resetSessionState(): void
     {
+        $this->transactionLost = false;
         if (!$this->pdo instanceof PDO) {
             return;
         }
@@ -361,7 +374,7 @@ class Database
         } catch (PDOException $e) {
             // If the connection died, drop it so the next use reconnects cleanly
             // rather than carrying a poisoned handle into the next request.
-            if ($this->isRecoverable($e)) {
+            if ($this->isRecoverable($e) || $this->isKnownDead($this->pdo)) {
                 $this->disconnect();
                 return;
             }
@@ -386,15 +399,17 @@ class Database
 
         /** @var PDO $pdo */
         $pdo = $this->pdo;
-        // Asked before: on Postgres a dead connection always says that it is in one,
-        // and so counts as one when it was dead already.
+        // Asked before: on Postgres a dead connection always says that it is in one.
         $inTransaction = $this->safelyInTransaction($pdo);
 
         try {
             return $operation($pdo);
         } catch (PDOException $e) {
-            // Inside a transaction what came before is gone, so nothing goes on alone.
-            if ($inTransaction || !$this->isRecoverable($e)) {
+            if (!$this->isRecoverable($e)) {
+                throw $e;
+            }
+            if ($inTransaction) {
+                $this->loseTransaction();
                 throw $e;
             }
 
@@ -417,16 +432,24 @@ class Database
      * Inside a transaction it is left as it is: a new connection would lose what
      * came before, without a word.
      *
-     * @throws ConnectionException If a connection cannot be established.
+     * @throws ConnectionException If a connection cannot be established, or a transaction was lost.
      */
     private function ensureHealthyConnection(): void
     {
+        $this->refuseAfterLostTransaction();
         if (!$this->pdo instanceof PDO) {
             $this->openConnection();
             return;
         }
 
-        if ($this->safelyInTransaction($this->pdo) && !$this->isKnownDead($this->pdo)) {
+        if ($this->safelyInTransaction($this->pdo)) {
+            if ($this->isKnownDead($this->pdo)) {
+                // A statement on the handle itself found it dead ({@see getPdo()}).
+                // Whether it was in a transaction can't be told any more: then it was.
+                $this->loseTransaction();
+                $this->refuseAfterLostTransaction();
+            }
+
             return;
         }
 
@@ -441,6 +464,21 @@ class Database
             error_log('[Database] Health-check ping failed, reconnecting');
             $this->disconnect();
             $this->openConnection();
+        }
+    }
+
+    private function loseTransaction(): void
+    {
+        error_log('[Database] Connection lost inside a transaction: nothing more runs until the request or job ends');
+        $this->disconnect();
+        $this->transactionLost = true;
+    }
+
+    /** @throws ConnectionException When a transaction was lost and nobody has ended it. */
+    private function refuseAfterLostTransaction(): void
+    {
+        if ($this->transactionLost) {
+            throw new ConnectionException('The database connection was lost inside a transaction. Nothing of it was saved.');
         }
     }
 
