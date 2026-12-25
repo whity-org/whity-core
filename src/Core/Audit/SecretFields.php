@@ -15,8 +15,11 @@ final class SecretFields
 
     private const MOST_NAMES = 100;
 
-    private const NAMES = '/password|passwd|passphrase|passcode|secret(?!ar)|token|(?:^|_)hash(?:es)?(?:_|$)|hash$'
-        . '|(?:^|_)(?:credentials?|pwd|otp|totp|pin|cvv|cvc|bearer|api_?key|(?:private|access|signing|encryption)_key)$|_pass$/';
+    /** A secret shorter than this is taken out only where it stands as a word. */
+    private const SHORT = 4;
+
+    private const NAMES = '/password|passwd|passphrase|passcode|credential(?!s_revoked)|secret(?!ar)|token|(?:^|_)hash(?:es)?(?:_|$)|hash$'
+        . '|(?:^|_)(?:authori[sz]ation|cookies?|connection_string|dsn|pwd|otp|totp|pin|cvv|cvc|bearer|api_?key|(?:private|access|signing|encryption)_key)$|_pass$/';
 
     /** A code only when it lets somebody in or is worth money: never a currency, country or reason code. */
     private const CODES = '/(?:^|_)(?:backup|recovery|verification|verify|confirmation|auth|authori[sz]ation|login|sign_?in|sms|otp|totp|mfa|2fa|two_factor|factor'
@@ -80,17 +83,53 @@ final class SecretFields
 
     /**
      * What a person sent back after editing what they were shown: a value still
-     * as it was shown is the one that was asked for, so a covered one is never
-     * saved as dots.
+     * as it was shown is the one that was asked for. Null when the dots can't be
+     * told for certain: in a list that was changed around them, moved to another
+     * field, or typed. Then nothing may run: one secret would stand for another,
+     * or dots would be saved as one.
      *
      * @param array<array-key, mixed> $edited
      * @param array<array-key, mixed> $asked
      * @param list<string>            $marked
-     * @return array<array-key, mixed>
+     * @return array<array-key, mixed>|null
      */
-    public static function restore(array $edited, array $asked, array $marked = []): array
+    public static function restore(array $edited, array $asked, array $marked = []): ?array
     {
-        return self::restoreFrom($edited, $asked, self::cover($asked, $marked));
+        $sure = true;
+        $whole = self::restoreFrom($edited, $asked, self::cover($asked, $marked), $sure);
+
+        return $sure ? $whole : null;
+    }
+
+    /**
+     * An operation's answer without the secrets it was given, for what is kept
+     * and shown: an error may repeat the password it refused.
+     *
+     * @param array<array-key, mixed> $given the arguments
+     * @param list<string>            $marked
+     */
+    public static function without(mixed $answer, array $given, array $marked = []): mixed
+    {
+        $long = $short = [];
+        foreach (self::secretsIn($given, $marked) as $secret) {
+            if (mb_strlen($secret) < self::SHORT) {
+                $short[] = '/(?<![\p{L}\p{N}])' . preg_quote($secret, '/') . '(?![\p{L}\p{N}])/u';
+                continue;
+            }
+            foreach ([
+                $secret,
+                substr((string) json_encode($secret), 1, -1),
+                substr((string) json_encode($secret, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1),
+                rawurlencode($secret),
+                htmlspecialchars($secret, ENT_QUOTES),
+            ] as $written) {
+                if ($written !== '') {
+                    $long[$written] = self::COVERED;
+                }
+            }
+        }
+
+        return $long === [] && $short === [] ? $answer : self::replaceIn($answer, $long, $short);
     }
 
     /**
@@ -143,20 +182,113 @@ final class SecretFields
      * @param array<array-key, mixed> $shown
      * @return array<array-key, mixed>
      */
-    private static function restoreFrom(array $edited, array $asked, array $shown): array
+    private static function restoreFrom(array $edited, array $asked, array $shown, bool &$sure): array
     {
+        // A place in a list names nothing: an entry with dots is taken only when
+        // the list is as long as it was and the entry is as it was shown there.
+        $list = $edited !== [] && (array_is_list($edited) || array_is_list($shown));
         foreach ($edited as $key => $value) {
-            if (!array_key_exists($key, $asked)) {
+            if (array_key_exists($key, $shown) && self::same($value, $shown[$key])
+                && (!$list || count($edited) === count($shown) || !self::hasDots($value))) {
+                $edited[$key] = self::same($shown[$key], $asked[$key]) ? $value : $asked[$key];
+            } elseif (!self::hasDots($value)) {
                 continue;
-            }
-            if ($value === $shown[$key]) {
-                $edited[$key] = $asked[$key];
-            } elseif (is_array($value) && is_array($asked[$key]) && is_array($shown[$key])) {
-                $edited[$key] = self::restoreFrom($value, $asked[$key], $shown[$key]);
+            } elseif (!$list && array_key_exists($key, $shown) && is_array($value) && is_array($asked[$key]) && is_array($shown[$key])) {
+                $edited[$key] = self::restoreFrom($value, $asked[$key], $shown[$key], $sure);
+            } else {
+                $sure = false;
             }
         }
 
         return $edited;
+    }
+
+    /** The same value, whatever order its fields came back in. */
+    private static function same(mixed $one, mixed $other): bool
+    {
+        return $one === $other || (is_array($one) && is_array($other) && json_encode(self::sorted($one)) === json_encode(self::sorted($other)));
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
+     */
+    private static function sorted(array $values): array
+    {
+        if (!array_is_list($values)) {
+            ksort($values);
+        }
+
+        return array_map(static fn (mixed $one): mixed => is_array($one) ? self::sorted($one) : $one, $values);
+    }
+
+    /** Whether the cover stands anywhere in it, also in JSON kept as text. */
+    private static function hasDots(mixed $value): bool
+    {
+        if (is_array($value)) {
+            foreach ($value as $one) {
+                if (self::hasDots($one)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        if (!is_string($value)) {
+            return false;
+        }
+
+        return str_contains($value, self::COVERED) || (($inside = self::jsonIn($value)) !== null && self::hasDots($inside));
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @param list<string>            $marked
+     * @return list<string>
+     */
+    private static function secretsIn(array $values, array $marked, bool $all = false): array
+    {
+        $found = [];
+        foreach ($values as $key => $value) {
+            $secret = $all || (is_string($key) && (self::isSecret($key) || in_array($key, $marked, true)));
+            $inside = is_array($value) ? $value : (is_string($value) ? self::jsonIn($value) : null);
+            if ($inside !== null) {
+                $found = [...$found, ...self::secretsIn($inside, $marked, $secret)];
+            }
+            if ($secret && (is_string($value) || is_int($value) || is_float($value)) && trim((string) $value) !== '') {
+                $found[] = (string) $value;
+            }
+        }
+
+        return array_values(array_unique($found));
+    }
+
+    /**
+     * @param array<string, string> $long
+     * @param list<string>          $short
+     */
+    private static function replaceIn(mixed $answer, array $long, array $short): mixed
+    {
+        if (is_array($answer)) {
+            return array_map(static fn (mixed $one): mixed => self::replaceIn($one, $long, $short), $answer);
+        }
+        if (!is_string($answer)) {
+            return $answer;
+        }
+        $clean = $long === [] ? $answer : strtr($answer, $long);
+
+        return $short === [] ? $clean : (preg_replace($short, self::COVERED, $clean) ?? self::COVERED);
+    }
+
+    /** @return array<array-key, mixed>|null the JSON kept in a text */
+    private static function jsonIn(string $text): ?array
+    {
+        if (!in_array(ltrim($text)[0] ?? '', ['{', '['], true)) {
+            return null;
+        }
+        $inside = json_decode($text, true);
+
+        return is_array($inside) ? $inside : null;
     }
 
     /**
@@ -216,11 +348,8 @@ final class SecretFields
         if (is_array($value)) {
             return self::cover($value, $marked);
         }
-        if (!is_string($value) || !in_array(ltrim($value)[0] ?? '', ['{', '['], true)) {
-            return $value;
-        }
-        $inside = json_decode($value, true);
-        if (!is_array($inside)) {
+        $inside = is_string($value) ? self::jsonIn($value) : null;
+        if ($inside === null) {
             return $value;
         }
         $shown = self::cover($inside, $marked);

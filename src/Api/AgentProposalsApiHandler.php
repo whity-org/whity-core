@@ -330,6 +330,9 @@ final class AgentProposalsApiHandler
         // WHIT-2052: the person was shown a secret covered; left so, it is the one that was asked for.
         if ($arguments !== null) {
             $arguments = SecretFields::restore($arguments, $proposal['arguments'], $proposal['secret_fields'] ?? []);
+            if ($arguments === null) {
+                return Response::error('Nothing ran. We can\'t tell which hidden value the dots stand for. Undo your change to that list or field, or type the hidden value again.', 422, ['reason' => 'hidden_value_moved']);
+            }
         }
 
         // Atomic: only the caller that moves it from waiting runs it.
@@ -359,6 +362,9 @@ final class AgentProposalsApiHandler
                 $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
             }
         }
+        // The operation's own words may repeat a secret it was given.
+        $given  = ['asked' => $proposal['arguments'], 'ran' => $arguments ?? []];
+        $result = SecretFields::without($result, $given, $proposal['secret_fields'] ?? []);
         $this->proposals->recordResult($id, $tenantId, $result);
         $this->audit?->record('agent.proposal.approved', [
             'tenant_id'   => $tenantId,
@@ -432,7 +438,7 @@ final class AgentProposalsApiHandler
             }
             $failures = $status === ProposalList::DONE ? 0 : $failures + 1;
             $list['items'][$i]['status']  = $status;
-            $list['items'][$i]['message'] = ProposalList::message($result);
+            $list['items'][$i]['message'] = ProposalList::message(SecretFields::without($result, (array) $item['arguments'], $proposal['secret_fields'] ?? []));
             // The message is cut to a length, so the record's number is taken from the whole answer.
             $list['items'][$i]['record']  = $status === ProposalList::DONE ? ApprovedResult::recordOf($result) : null;
             unset($list['items'][$i]['startedAt']);
