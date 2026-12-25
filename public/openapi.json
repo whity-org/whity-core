@@ -195624,6 +195624,10 @@
                         },
                         "description": "Only on a single contact."
                     },
+                    "link_waits": {
+                        "type": "boolean",
+                        "description": "The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it."
+                    },
                     "kind": {
                         "type": "string",
                         "enum": [
@@ -196145,7 +196149,11 @@
                     "profile_id": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Link to a person in the workspace; null unlinks."
+                        "description": "Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all."
+                    },
+                    "link_confirmed": {
+                        "type": "boolean",
+                        "description": "True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills."
                     },
                     "kind": {
                         "type": "string",

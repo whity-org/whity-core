@@ -87,7 +87,7 @@ final class CustomerRecords
         [$in, $bind] = self::inList('e', $emails);
         $stmt = $this->db->prepare(
             "SELECT id FROM contacts
-              WHERE tenant_id = :tid AND profile_id IS NULL AND archived_at IS NULL AND LOWER(email) IN ($in)"
+              WHERE tenant_id = :tid AND profile_id IS NULL AND archived_at IS NULL AND link_waits_since IS NULL AND LOWER(email) IN ($in)"
         );
         $stmt->execute([':tid' => $tenantId] + $bind);
         $ids = array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));

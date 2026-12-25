@@ -114,7 +114,7 @@ final class WorkspaceExportColumns
         'connections' => 'id profile_id provider plugin name status auth_kind scopes account_id account_label last_error attention_since last_sync_at disconnected_at '
             . 'created_at updated_at',
         'contacts' => 'id is_customer is_supplier name contact_person email mobile phone tax_number payment_terms address notes profile_id created_by_profile_id '
-            . 'archived_at created_at updated_at kind company_id job_title website owner_profile_id',
+            . 'archived_at created_at updated_at kind company_id job_title website owner_profile_id link_waits_since',
         'convening_bodies' => 'id body_key name ou_id description is_active created_at updated_at',
         'convening_body_members' => 'id body_id profile_id member_role joined_at left_at',
         'conversation_contacts' => 'id channel address_key conversation_id contact_id created_at updated_at',

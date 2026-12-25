@@ -402,6 +402,40 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(409, $this->call('leave', 'example-bakery', [], 'POST', [])['status']);
     }
 
+    /** A new address on a contact with bills opens them only once somebody who may read them says so. */
+    public function testAChangedAddressWaitsForAColleagueWhenThereAreBills(): void
+    {
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch) VALUES (71, 'Lina', 'x', false, 0, 0)");
+        $this->pdo->exec("INSERT INTO memberships (tenant_id, profile_id, role_id, status, kind) SELECT 1, 71, role_id, 'active', 'customer' FROM memberships WHERE profile_id = 31 AND tenant_id = 1 LIMIT 1");
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES (71, 'second@example.test', true, true, 'link')");
+        $contacts = new \Whity\Core\Contacts\ContactService(new \Whity\Core\Contacts\ContactRepository($this->pdo), new \Whity\Core\Contacts\ContactTags($this->pdo));
+        $bills = function (): array {
+            $this->as(71);
+            $this->call('area', 'example-bakery');
+
+            return $this->call('bills', 'example-bakery')['body']['data']['bills'] ?? [];
+        };
+
+        $changed = $contacts->update(1, 61, ['email' => 'second@example.test'], static fn (string $p): bool => $p === 'contacts:write', 11);
+        self::assertNull($changed['profile_id']);
+        self::assertTrue($changed['link_waits']);
+        self::assertSame([], $bills());
+        foreach ([['profile_id' => 71], ['link_confirmed' => true]] as $try) {
+            try {
+                $contacts->update(1, 61, $try, static fn (string $p): bool => $p === 'contacts:write', 11);
+                self::fail('confirmed without the rights');
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame([], $bills());
+            }
+        }
+        self::assertFalse($contacts->update(1, 61, ['link_confirmed' => true], static fn (string $p): bool => true, 51)['link_waits']);
+        self::assertNotSame([], $bills());
+
+        // A contact without any keeps the short way: its address is enough.
+        $new = $contacts->create(1, ['name' => 'Lina', 'email' => 'first@example.test'], 11)['id'];
+        self::assertFalse($contacts->update(1, $new, ['email' => 'second@example.test'], null, 11)['link_waits']);
+    }
+
     /** Whoever keeps the contacts doesn't get a customer's bills by it: a colleague makes the link, and it is written down. */
     public function testStaffDoNotBecomeACustomerByEditingTheContact(): void
     {
@@ -440,8 +474,14 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(200, $quote());
         $contacts->update(1, 61, ['profile_id' => null], null, 11);
 
-        // A colleague may say that this customer works here too.
-        $contacts->update(1, 61, ['profile_id' => 11], null, 51);
+        // A colleague may say that this customer works here too, when they may read it all themselves.
+        try {
+            $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== 'invoices:read', 51);
+            self::fail('linked by somebody who may not read the bills');
+        } catch (\Whity\Core\Contacts\ContactRejectedException $e) {
+            self::assertSame('profile_id', $e->extra['field']);
+        }
+        $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 51);
         self::assertSame(200, $quote());
         $contacts->update(1, 61, ['profile_id' => 11, 'name' => 'Amro Saleh'], null, 11);
         self::assertSame(

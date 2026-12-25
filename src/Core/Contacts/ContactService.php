@@ -55,6 +55,9 @@ final class ContactService
         if (!$fields['is_customer'] && !$fields['is_supplier']) {
             throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
         }
+        if (($fields['profile_id'] ?? null) !== null && $fields['profile_id'] === $actor && !ContactLinks::mayReadAll($hasPermission)) {
+            throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
+        }
         if (($fields['profile_id'] ?? null) === null) {
             $fields['profile_id'] = $this->contacts->memberProfileByEmail($tenantId, (string) ($fields['email'] ?? ''));
         }
@@ -68,6 +71,15 @@ final class ContactService
             return $id;
         });
         $this->events?->created($tenantId, $id, $actor);
+        if ($fields['profile_id'] !== null) {
+            $this->audit?->record('contact.linked', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor,
+                'target_type' => 'contact',
+                'target_id' => $id,
+                'metadata' => ['profile_id' => $fields['profile_id'], 'previous_profile_id' => null],
+            ]);
+        }
 
         return $this->show($tenantId, $id);
     }
@@ -85,24 +97,29 @@ final class ContactService
             throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name']);
         }
         $was = $row['profile_id'] === null ? null : (int) $row['profile_id'];
-        // Linked by its address, and the address is now somebody else's: the
-        // person it was no longer sees this customer's papers.
-        if ($was !== null && !array_key_exists('profile_id', $fields) && isset($fields['email'])
-            && $this->contacts->profileHasEmail($was, (string) $row['email'])
-            && !$this->contacts->profileHasEmail($was, $fields['email'])) {
-            $fields['profile_id'] = null;
+        $mayReadAll = ContactLinks::mayReadAll($hasPermission);
+        $asked = array_key_exists('profile_id', $fields) ? $fields['profile_id'] : $was;
+        if ($asked !== $was && $asked !== null && !$mayReadAll) {
+            if ($asked === $actor) {
+                throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
+            }
+            if ($this->contacts->hasPapers($tenantId, $id)) {
+                throw new ContactRejectedException('This contact already has quotes, orders or bills. Ask a colleague who may see them all to link it.', 422, ['field' => 'profile_id']);
+            }
         }
-        $linked = array_key_exists('profile_id', $fields) ? $fields['profile_id'] : $was;
-        if ($linked !== $was && $linked !== null && $linked === $actor && !ContactLinks::mayLinkSelf($hasPermission)) {
-            throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
+        if (($input['link_confirmed'] ?? false) === true) {
+            if (!$mayReadAll) {
+                throw new ContactRejectedException('This contact already has quotes, orders or bills. Ask a colleague who may see them all to confirm the address.', 422, ['field' => 'link_confirmed']);
+            }
+            $fields['link_confirmed'] = true;
         }
         $customer = DbBool::of($fields['is_customer'] ?? $row['is_customer']);
         $supplier = DbBool::of($fields['is_supplier'] ?? $row['is_supplier']);
         if (!$customer && !$supplier) {
             throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
         }
-        $this->contacts->transaction(function () use ($tenantId, $id, $fields, $input, $hasPermission): int {
-            $this->contacts->update($tenantId, $id, $fields);
+        $this->contacts->transaction(function () use ($tenantId, $id, $fields, $input, $hasPermission, $mayReadAll): int {
+            $this->contacts->update($tenantId, $id, $fields, $mayReadAll);
             if (isset($input['tags'])) {
                 $this->tags->replace($tenantId, $id, self::tagNames($input['tags']));
             }
@@ -113,6 +130,13 @@ final class ContactService
             return $id;
         });
         $this->events?->updated($tenantId, $id, $actor);
+        $linked = $this->contacts->find($tenantId, $id)['profile_id'] ?? null;
+        $linked = $linked === null ? null : (int) $linked;
+        if (isset($fields['link_confirmed']) && $row['link_waits_since'] !== null) {
+            $this->audit?->record('contact.address_confirmed', [
+                'tenant_id' => $tenantId, 'actor_user_id' => $actor, 'target_type' => 'contact', 'target_id' => $id,
+            ]);
+        }
         if ($linked !== $was) {
             $this->audit?->record($linked === null ? 'contact.unlinked' : 'contact.linked', [
                 'tenant_id' => $tenantId,
@@ -325,6 +349,7 @@ final class ContactService
         $api['kind'] = (string) ($row['kind'] ?? 'person');
         $api['company_id'] = ($row['company_id'] ?? null) === null ? null : (int) $row['company_id'];
         $api['owner_profile_id'] = ($row['owner_profile_id'] ?? null) === null ? null : (int) $row['owner_profile_id'];
+        $api['link_waits'] = ($row['link_waits_since'] ?? null) !== null;
         $api['tags'] = $tags;
         $api['archived'] = $row['archived_at'] !== null;
         $api['created_at'] = (string) $row['created_at'];

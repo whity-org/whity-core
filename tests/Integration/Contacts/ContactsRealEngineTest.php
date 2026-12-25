@@ -152,6 +152,14 @@ final class ContactsRealEngineTest extends TestCase
 
     public function testANewContactIsLinkedToThePersonWithThatEmail(): void
     {
+        self::assertNull($this->contacts->create(1, ['name' => 'Ibrahim Mansour', 'email' => 'Ibrahim@example.com'], 11)['profile_id'], 'staff are linked only on purpose');
+        try {
+            $this->contacts->create(1, ['name' => 'Mine', 'profile_id' => 11], 11);
+            self::fail('linked to themselves');
+        } catch (ContactRejectedException $e) {
+            self::assertSame('profile_id', $e->extra['field']);
+        }
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 31");
         $linked = $this->contacts->create(1, ['name' => 'Ibrahim Mansour', 'email' => 'Ibrahim@example.com'], 11);
         self::assertSame(31, $linked['profile_id']);
         self::assertSame('p31', $linked['profile']['display_name']);
@@ -170,6 +178,7 @@ final class ContactsRealEngineTest extends TestCase
 
     public function testAContactGivenAnotherPersonsAddressIsNoLongerTheFirstPersons(): void
     {
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 31");
         $id = $this->contacts->create(1, ['name' => 'Ibrahim Mansour', 'email' => 'ibrahim@example.com'], 11)['id'];
 
         self::assertSame(31, $this->contacts->update(1, $id, ['name' => 'Ibrahim M.', 'email' => 'IBRAHIM@example.com'])['profile_id']);
