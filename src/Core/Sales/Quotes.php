@@ -11,6 +11,7 @@ use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Platform\InWorkspace;
 use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\SettingsRegistry;
@@ -501,9 +502,14 @@ final class Quotes
         );
         $n = 0;
         foreach ($rows as $r) {
-            // In the quote's own workspace, so its event is announced there.
-            if (InWorkspace::run((int) $r['tenant_id'], fn (): bool => $this->markExpired((int) $r['tenant_id'], (int) $r['id']))) {
-                $n++;
+            try {
+                // In the quote's own workspace, so its event is announced there.
+                if (InWorkspace::run((int) $r['tenant_id'], fn (): bool => $this->markExpired((int) $r['tenant_id'], (int) $r['id']))) {
+                    $n++;
+                }
+            } catch (\Throwable $e) {
+                // One listener's failure doesn't keep the other quotes from expiring.
+                ScrubbedErrorLog::failure('[sales] expiring quote ' . (int) $r['id'] . ' failed', $e);
             }
         }
 

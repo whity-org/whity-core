@@ -196,6 +196,16 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame([1], $where, 'announced in the workspace whose quote it is');
         self::assertSame('expired', $this->quotes->get(1, $id)['status']);
         self::assertSame(0, $this->quotes->expireDue(), 'only once');
+
+        $this->today = new \DateTimeImmutable('2026-11-22');
+        $refused = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $next = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $this->today = new \DateTimeImmutable('2027-02-22');
+        $this->hooks->listen(Events::SALES_QUOTE_EXPIRED, static function (array $data) use ($refused): array {
+            return ($data['quote_id'] ?? null) === $refused ? throw new HookVetoException('Not this one') : $data;
+        });
+        $this->quotes->expireDue();
+        self::assertSame('expired', $this->quotes->get(1, $next)['status'], 'a listener that refuses one quote does not stop the rest');
         self::assertContains(Events::SALES_QUOTE_EXPIRED, $this->events);
 
         $this->expectException(SalesRejectedException::class);
