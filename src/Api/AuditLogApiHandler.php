@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditPresenter;
 use Whity\Core\Audit\AuditSentences;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\i18n\ServerLabels;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
@@ -845,7 +846,8 @@ final class AuditLogApiHandler
         if (isset($row['metadata']) && is_string($row['metadata']) && $row['metadata'] !== '') {
             $decoded = json_decode($row['metadata'], true);
             if (is_array($decoded)) {
-                $metadata = $decoded;
+                // WHIT-2052: an older entry may hold one. The log is sealed, so it is covered when shown.
+                $metadata = SecretFields::cover($decoded);
             }
         }
 
