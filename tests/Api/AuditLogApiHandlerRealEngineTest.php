@@ -556,10 +556,10 @@ final class AuditLogApiHandlerRealEngineTest extends TestCase
     {
         $entries = json_decode($handler->list($this->authedRequest('/api/audit-logs', 11))->getBody(), true)['data'];
 
-        return array_map(
+        return array_values(array_map(
             static fn (array $entry): string => str_replace((string) $entry['actor']['name'], 'Someone', (string) $entry['sentence']),
             array_reverse($entries),
-        );
+        ));
     }
 
     /** A customer with a loyalty account; the account's id. */
