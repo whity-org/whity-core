@@ -557,7 +557,7 @@ export default function RegisterPage() {
         {/* Prompt and link text are SEPARATE keys because they are
             separate elements — the same shape the sign-in screen uses for
             its `login.register.prompt` / `login.register.link` footer. */}
-        <p className="text-sm text-center text-muted-foreground">
+        <p className="pt-2 text-sm text-center text-muted-foreground">
           {t('register.signIn.prompt', 'Already have an account?')}{' '}
           <Link href="/login" className="font-medium text-link hover:underline">
             {t('register.signIn.link', 'Sign in')}
