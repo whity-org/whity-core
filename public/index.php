@@ -5521,6 +5521,7 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     ),
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
+    new \Whity\Core\Form\UsualAnswerTime($db->getPdo(), $settingsService),
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
 // WHIT-1714: forms already sent, moved to another route: shown first, then moved.

@@ -34158,6 +34158,7 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             sent_back_email?: boolean;
+            usual_answer_days?: number | null;
             draft_reminders?: boolean;
             approved_email?: {
                 ar?: string;
@@ -34734,6 +34735,8 @@ export interface components {
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
+            /** @description In the office's list only: whether it has waited for the office longer than the form says is usual. */
+            late?: boolean;
         };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
@@ -34820,6 +34823,10 @@ export interface components {
                 told_at: string;
                 place: string;
             } | null;
+            /** @description How many working days the office says an answer usually takes; null when it has not said. */
+            usual_answer_days: number | null;
+            /** @description Whether the office has had it for longer than that. Time it waited for the sender is not counted. */
+            longer_than_usual: boolean;
         };
         FormSubmissionResubmitRequest: {
             /** @description The changed answers, keyed by field key. A file question left unanswered keeps the file already attached. */
@@ -34940,6 +34947,8 @@ export interface components {
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing. */
+            usual_answer_days?: number | null;
             /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
             sent_back_email?: boolean;
             /** @description Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default. */
@@ -38389,6 +38398,8 @@ export interface components {
                 en?: string;
             } | null;
             status: string;
+            /** @description How many working days an answer usually takes; null when the office has not said. */
+            usual_answer_days?: number | null;
         };
         MemberFormListResponse: {
             data: components["schemas"]["MemberForm"][];
@@ -43180,6 +43191,8 @@ export interface components {
                 fields: components["schemas"]["PublicFormField"][];
                 sections: components["schemas"]["FormSection"][];
                 accepts_submissions: boolean;
+                /** @description How many working days an answer usually takes; null when the office has not said. */
+                usual_answer_days?: number | null;
                 opens_at?: string | null;
                 closes_at?: string | null;
                 sign_in_required?: boolean;
@@ -104624,6 +104637,8 @@ export interface operations {
                 form_id?: number;
                 /** @description Restrict to one submitter. */
                 submitted_by?: number;
+                /** @description 1 for only those that have waited for the office longer than their form says is usual. */
+                late?: number;
                 /** @description Page size (default 50, max 200). */
                 limit?: number;
                 /** @description Rows to skip. */
