@@ -27,6 +27,7 @@ on:
       - .github/workflows/upgrade-rehearsal.yml
       - scripts/ci-upgrade-rehearsal.sh
       - scripts/ci-upgrade-rehearsal-pages.mjs
+      - scripts/ci-upgrade-rehearsal-things.mjs
       - scripts/ci-upgrade-rehearsal-use.mjs
 
 permissions:

@@ -4,7 +4,9 @@
 # production compose file: the last release with sample data, then the new code,
 # then back again.
 #
-#   1. The last release, with sample data. Every page is opened in a browser.
+#   1. The last release, with sample data. Every page is opened in a browser. A
+#      form is answered with a file, and an invoice issued; after every step
+#      below somebody signs in and they must read the same.
 #   2. The new images: stop, back up, migrate, start (the order of `whity
 #      update`). Nobody has to sign in again, and no table lost a row.
 #   3. Back to the last release's images on the new schema, as
@@ -124,6 +126,10 @@ walk() { # <name> <sign-in|keep> <all|main>
   echo "::endgroup::"
 }
 
+things() { # <make|check> [when]: a form, its answer, a file and an invoice
+  PASSWORD="$password" OUT="$OUT" PLAYWRIGHT="$PLAYWRIGHT" node "$repo/scripts/ci-upgrade-rehearsal-things.mjs" "$@" | tee -a "$OUT/things.txt"
+}
+
 logs() {
   local code=$?
   if [ "$code" -ne 0 ]; then compose ps -a || true; compose logs --tail 80 --no-color || true; fi
@@ -145,6 +151,7 @@ cli scale:seed --tenants=20 --users-per-tenant=200 | tail -n 8
 cli i18n:sync --all | tail -n 1
 start
 walk before sign-in all
+things make
 stop_writers
 counts "$OUT/rows-before.txt"
 schema "$OUT/schema-before.txt"
@@ -167,12 +174,14 @@ grep -Eq '"pending_migration_count": *0[,}]' "$OUT/build.json" || { echo "::erro
 cli render:check
 walk after keep all
 walk after-sign-in sign-in main
+things check after-sign-in
 
 echo "== 3. $FROM_TAG on the new schema"
 stop_writers
 use "$FROM_TAG" compose.old.yml
 start
 walk back-old-code sign-in all
+things check back-old-code
 
 echo "== 4. Every new migration rolled back"
 stop_writers
@@ -191,6 +200,7 @@ fi
 use "$FROM_TAG" compose.old.yml
 start
 walk rolled-back sign-in all
+things check rolled-back
 
 echo "== 5. The backup, restored"
 stop_writers
@@ -208,6 +218,7 @@ counts "$OUT/rows-restored.txt"
 diff "$OUT/rows-before.txt" "$OUT/rows-restored.txt" || { echo "::error::The restored backup has other rows."; exit 1; }
 start
 walk restored sign-in main
+things check restored
 
 echo "== 6. Updated again and used, then back"
 stop_writers
@@ -264,12 +275,14 @@ join "$OUT/rows-used.txt" "$OUT/rows-after-refusal.txt" | awk '$3 < $2 {print $1
 if grep -qE '^(document_|form_|route_opinions)' "$OUT/lost-by-trying.txt"; then echo "::error::Trying to go back lost people's work."; exit 1; fi
 start
 walk after-refusal sign-in all
+things check after-refusal
 
 echo "The old images on a used new schema"
 stop_writers
 use "$FROM_TAG" compose.old.yml
 start
 walk used-old-code sign-in all
+things check used-old-code
 
 echo "And the backup, the way back"
 stop_writers
@@ -279,6 +292,7 @@ counts "$OUT/rows-restored-again.txt"
 diff "$OUT/rows-at-backup.txt" "$OUT/rows-restored-again.txt" || { echo "::error::The restored backup has other rows."; exit 1; }
 start
 walk restored-again sign-in main
+things check restored-again
 
 echo "== Times"
 cat "$OUT/times.txt"
