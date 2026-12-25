@@ -69,48 +69,6 @@ final class AuditLogger implements AuditLoggerInterface
      */
     private const SYSTEM_TENANT_ID = 0;
 
-    /**
-     * Metadata keys that must NEVER be persisted (case-insensitive). Any key
-     * containing one of these substrings is dropped by {@see self::sanitizeMetadata()}
-     * so password hashes, TOTP secrets/codes and backup codes can never leak into
-     * the audit trail.
-     *
-     * @var list<string>
-     */
-    private const FORBIDDEN_METADATA_KEYS = [
-        'password',
-        'secret',
-        'token',
-        'code',
-        'hash',
-        'backup_code',
-        'two_factor_secret',
-        'passphrase',
-        'api_key',
-        'apikey',
-        'private_key',
-    ];
-
-    /**
-     * Whether a value under this name may be a secret, so it is never kept
-     * (WHIT-2052). `credentials` counts as a whole word only: a number such as
-     * `credentials_revoked` says nothing secret.
-     */
-    public static function isSecretName(string $name): bool
-    {
-        $name = strtolower($name);
-        if ($name === 'credential' || $name === 'credentials') {
-            return true;
-        }
-        foreach (self::FORBIDDEN_METADATA_KEYS as $needle) {
-            if (str_contains($name, $needle)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private PDO $db;
 
     /**
@@ -550,7 +508,7 @@ final class AuditLogger implements AuditLoggerInterface
     /**
      * Strip secret/PII keys from a metadata array before it is stored.
      *
-     * Any key whose (lower-cased) name contains a forbidden substring is dropped,
+     * Any key {@see SecretFields::isSecret()} names is dropped,
      * and the filter recurses into nested arrays so a buried secret is removed
      * too. Non-scalar, non-array values are dropped to keep metadata serializable
      * and small.
@@ -563,8 +521,9 @@ final class AuditLogger implements AuditLoggerInterface
         $clean = [];
 
         foreach ($metadata as $key => $value) {
-            // PHP may surface a numeric-string key as an int.
-            if (self::isSecretName((string) $key)) {
+            // PHP may surface a numeric-string key as an int. A bare `code` may be the
+            // one somebody signs in with; a card shows it, the log never keeps it.
+            if ((SecretFields::isSecret((string) $key) && !is_bool($value)) || strtolower((string) $key) === 'code') {
                 continue;
             }
 

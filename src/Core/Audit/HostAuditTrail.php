@@ -99,7 +99,7 @@ final class HostAuditTrail implements AuditTrail
             substr((string) $row['action'], strlen($this->prefix())),
             $targetType,
             $row['target_id'] === null ? null : (int) $row['target_id'],
-            is_array($metadata) ? $metadata : [],
+            is_array($metadata) ? SecretFields::cover($metadata) : [],
             $row['actor_kind'] === null ? null : (string) $row['actor_kind'],
             $row['actor_user_id'] === null ? null : (int) $row['actor_user_id'],
             $row['on_behalf_of_profile_id'] === null ? null : (int) $row['on_behalf_of_profile_id'],

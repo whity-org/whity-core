@@ -423,12 +423,12 @@ Fixed-window semantics: the TTL is set once on the first call in the window and 
   "target_type":   "tool",
   "metadata": {
     "tool": "post_api_users",
-    "args": { "email": "alice@example.com" }
+    "fields": ["email"]
   }
 }
 ```
 
-Arguments are redacted before storage: any key whose name contains `password`, `secret`, `token`, `code`, `hash`, `backup_code`, or `two_factor_secret` is stripped. This matches the redaction logic in `AuditLogger` (defense-in-depth).
+The log keeps which fields were sent, and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). Entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
 
 ### Argument errors
 

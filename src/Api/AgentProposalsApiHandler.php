@@ -12,6 +12,7 @@ use Whity\Core\Agent\ProposalList;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Plugin\Tenant\ManifestImpact;
 use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
@@ -324,6 +325,11 @@ final class AgentProposalsApiHandler
                 return Response::error('This connection was disconnected or has expired, so nothing can run. Decline it, or connect again and ask again.', 409);
             }
             $scope = $live['scope'];
+        }
+
+        // WHIT-2052: the person was shown a secret covered; left so, it is the one that was asked for.
+        if ($arguments !== null) {
+            $arguments = SecretFields::restore($arguments, $proposal['arguments'], $proposal['secret_fields'] ?? []);
         }
 
         // Atomic: only the caller that moves it from waiting runs it.
@@ -702,8 +708,8 @@ final class AgentProposalsApiHandler
             // Example Bakery"; null when core can't say. No words, so the same
             // in both languages.
             'subject'           => $subject,
-            'arguments'         => $proposal['arguments'] === [] ? new \stdClass() : $proposal['arguments'],
-            'diff'              => $proposal['diff'],
+            'arguments'         => SecretFields::cover($proposal['arguments'], $proposal['secret_fields'] ?? []) ?: new \stdClass(),
+            'diff'              => SecretFields::coverRows($proposal['diff'], $proposal['secret_fields'] ?? []),
             // WHIT-1641: it could not be shown, so it can be declined or tried again, not approved.
             'previewFailed'     => ($proposal['preview_failed'] ?? false) === true,
             'permissions'       => $proposal['permissions'],

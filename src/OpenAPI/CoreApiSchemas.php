@@ -3872,8 +3872,6 @@ final class CoreApiSchemas
             self::permissionRoute('PUT', '/api/notification-settings/{channel}/credentials', 'notification_settings:manage', [
                 'summary' => 'Set or clear a channel\'s provider credentials (write-only, encrypted at rest)',
                 'tags' => ['notifications'],
-                // WHIT-2052: never a tool, its input is a secret.
-                'mcp' => ['expose' => false],
                 'request' => 'NotificationCredentialsRequest',
                 'responses' => [
                     204 => ['description' => 'Credentials stored or cleared'],

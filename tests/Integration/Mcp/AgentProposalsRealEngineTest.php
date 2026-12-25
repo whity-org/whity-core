@@ -16,6 +16,7 @@ use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentRepository;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
 use Whity\Core\Request;
 use Whity\Core\Router;
@@ -73,7 +74,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         }, null, null, 'forms:manage');
         $deriver = new ToolDeriver([[
             'method' => 'POST', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage',
-            'schema' => ['summary' => 'Create a form', 'tags' => ['forms'], 'request' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string']], 'required' => ['name']]],
+            'schema' => ['summary' => 'Create a form', 'tags' => ['forms'], 'request' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'door' => ['type' => 'string', 'writeOnly' => true]], 'required' => ['name']]],
         ]], [], $router, static fn (string $m): null => null);
 
         $roles = $this->createMock(RoleChecker::class);
@@ -83,7 +84,7 @@ final class AgentProposalsRealEngineTest extends TestCase
             new McpPrincipal(self::RANA, self::RANA, self::TENANT, AgentScopeGrant::AGENT_KIND, ['tools:call'], 'jti-billing-assistant'),
         );
 
-        $this->proposals = new AgentProposalRepository($this->pdo);
+        $this->proposals = new AgentProposalRepository($this->pdo, secretFields: static fn (string $tool): array => SecretFields::markedIn($deriver->toolFor($tool)['inputSchema'] ?? []));
         $this->toolsCall = new ToolsCallHandler($deriver, $router, $roles, $tokens, proposals: $this->proposals);
         $this->inbox     = new AgentProposalsApiHandler($this->proposals, $this->toolsCall);
     }
@@ -227,6 +228,36 @@ final class AgentProposalsRealEngineTest extends TestCase
         $this->inbox->approve($this->as(self::RANA, '{"arguments":{"name":"Leave request"}}'), ['id' => (string) $id]);
 
         self::assertSame([['name' => 'Leave request']], $this->created);
+    }
+
+    /** WHIT-2052: the person sees that login details are sent, never what they are; the call still gets them. */
+    public function testLoginDetailsAreCoveredOnTheCardAndArriveWhenApproved(): void
+    {
+        $channels = [
+            'email'    => ['smtp_password' => 'made-up-1'],
+            'sms'      => ['credentials' => ['auth_token' => 'made-up-2']],
+            'whatsapp' => ['access_token' => 'made-up-3'],
+            'telegram' => ['config' => ['botToken' => 'made-up-4']],
+            'push'     => ['config' => '{"private_key":"made-up-5"}'],
+            'webhook'  => ['signing_secret' => 'made-up-6'],
+            'plugin'   => ['door' => 'made-up-7'],
+        ];
+        foreach ($channels as $channel => $secret) {
+            $arguments = ['name' => $channel] + $secret;
+            $id        = $this->ask($arguments);
+
+            $listed = json_decode($this->inbox->list($this->as(self::RANA))->getBody(), true)['data'][0];
+            self::assertStringNotContainsString('made-up', (string) json_encode($listed), $channel);
+            self::assertStringContainsString('•••', (string) json_encode($listed, JSON_UNESCAPED_UNICODE), $channel);
+            self::assertSame($channel, $listed['arguments']['name']);
+
+            // Edited on the card: the covered part comes back as it was shown.
+            $edited   = ['name' => $channel . ' two'] + $listed['arguments'];
+            $approved = $this->inbox->approve($this->as(self::RANA, (string) json_encode(['arguments' => $edited])), ['id' => (string) $id]);
+            self::assertSame(200, $approved->getStatusCode(), $approved->getBody());
+            self::assertStringNotContainsString('made-up', $approved->getBody(), $channel);
+            self::assertEquals(['name' => $channel . ' two'] + $secret, end($this->created), $channel);
+        }
     }
 
     public function testDecliningRunsNothing(): void

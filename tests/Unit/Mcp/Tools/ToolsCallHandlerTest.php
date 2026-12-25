@@ -609,7 +609,7 @@ final class ToolsCallHandlerTest extends TestCase
         ($handler)(['name' => 'get_api_things', 'arguments' => []], self::BEARER);
     }
 
-    public function testAuditLog_stripsForbiddenKeys_fromArgsSummary(): void
+    public function testAuditLog_keepsWhichFieldsWereSent_neverTheirValues(): void
     {
         $recorded = [];
         /** @var MockObject&AuditLoggerInterface $audit */
@@ -628,13 +628,14 @@ final class ToolsCallHandlerTest extends TestCase
             auditLogger: $audit,
         );
 
-        ($handler)(['name' => 'post_api_things', 'arguments' => ['name' => 'Widget', 'password' => 'secret123', 'credentials' => 'made-up', 'config' => ['api_key' => 'made-up', 'host' => 'mail.example.test']]], self::BEARER);
+        ($handler)(['name' => 'post_api_things', 'arguments' => ['id' => 5, 'name' => 'made-up', 'password' => 'made-up', 'credentials' => 'made-up', 'made-up@example.test' => 1, 'config' => ['api_key' => 'made-up', 'host' => 'mail.example.test']]], self::BEARER);
 
         self::assertCount(1, $recorded);
         self::assertStringNotContainsString('made-up', (string) json_encode($recorded));
-        $args = $recorded[0]['opts']['metadata']['args'] ?? [];
-        self::assertArrayNotHasKey('password', $args);
-        self::assertArrayHasKey('name', $args);
+        $kept = $recorded[0]['opts']['metadata'];
+        self::assertSame('post_api_things', $kept['tool']);
+        self::assertSame(5, $kept['record']);
+        self::assertSame(['id', 'name', 'password', 'credentials', 'other', 'config'], $kept['fields']);
     }
 
     public function testAuditContext_setsActorUserId_afterTokenValidation(): void
