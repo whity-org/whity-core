@@ -735,11 +735,7 @@ final class DocumentRouter
             if ($decidedBy !== null) {
                 // `first answer decides` (and any quorum met before you): your
                 // item closed when someone else's answer settled the step.
-                throw RoutingRejectedException::because(
-                    $decidedBy === ''
-                        ? 'This was already decided, so nothing more is needed from you.'
-                        : "This was already decided by {$decidedBy}, so nothing more is needed from you."
-                );
+                throw RoutingRejectedException::alreadyDecided($decidedBy);
             }
             if ($this->recipients->wasTakenBackFrom($tenantId, $routeId, $actorId)) {
                 throw RoutingRejectedException::because(

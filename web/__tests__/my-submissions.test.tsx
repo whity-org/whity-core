@@ -219,7 +219,10 @@ describe('where it is (WHIT-1873)', () => {
   };
 
   it('says who has it, since when and what comes next', async () => {
-    await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    const where = await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    // Above the answers, so a long form doesn't hide it.
+    const answers = screen.getByRole('dialog').querySelector('dl');
+    expect(where.compareDocumentPosition(answers!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const now = screen.getByTestId('progress-now');
     expect(now).toHaveTextContent(/With Committee since .*14/);
     expect(now).toHaveTextContent('Next: Head');

@@ -584,6 +584,10 @@ final class InvitationsApiHandler
             return ['delivery' => InvitationMailer::FAILED];
         }
 
+        if ($delivery === InvitationMailer::OFF) {
+            $this->service->markLinkShown($tenantId, $token);
+        }
+
         return $delivery === InvitationMailer::OFF
             ? ['delivery' => $delivery, 'link' => $this->mailer->buildLink($token)]
             : ['delivery' => $delivery];

@@ -97,6 +97,46 @@ final class ChatDiscussRealEngineTest extends TestCase
         self::assertLessThanOrEqual(2, $listed[0]['unread'], 'unread counted the history the newcomer cannot see');
     }
 
+    public function testThePrivateHistoryStaysPrivateHoweverSomeoneComesIn(): void
+    {
+        $amro = ChatViewer::person(self::AMRO);
+        $id = $this->chat->directWithPerson(self::A, $amro, self::AHMAD);
+        $old = (int) $this->chat->post(self::A, $amro, $id, 'Only between the two of us')['id'];
+        $this->chat->addPerson(self::A, $amro, $id, self::AWSS);
+        $quote = (int) $this->chat->post(self::A, $amro, $id, 'Welcome, Awss', replyTo: $old)['id'];
+
+        // Awss links the chat to a board, leaves, and comes back through "Discuss".
+        $awss = ChatViewer::person(self::AWSS);
+        $link = ['type' => 'board', 'id' => 'b-9', 'label' => 'Orders'];
+        $this->chat->update(self::A, $awss, $id, null, true, $link);
+        $this->chat->removeMember(self::A, $awss, $id, (int) $this->chat->show(self::A, $awss, $id)['my_member_id']);
+        self::assertSame($id, $this->chat->discuss(self::A, $awss, $link)['id']);
+
+        $seen = array_map(static fn (array $m): string => (string) ($m['body'] ?? ''), $this->chat->messages(self::A, $awss, $id, null, null, 100));
+        self::assertNotContains('Only between the two of us', $seen);
+        self::assertContains('Welcome, Awss', $seen);
+
+        // Nor does answering a message hand over the one it quotes.
+        self::assertNull($this->chat->react(self::A, $awss, $quote, "\u{1F44D}")['reply_to']);
+    }
+
+    public function testAnAssistantReadsNoFurtherBackThanThePersonItWorksFor(): void
+    {
+        $amro = ChatViewer::person(self::AMRO);
+        $id = $this->chat->directWithPerson(self::A, $amro, self::AHMAD);
+        $this->chat->post(self::A, $amro, $id, 'Only between the two of us');
+        $this->chat->addPerson(self::A, $amro, $id, self::AWSS);
+        $this->chat->post(self::A, $amro, $id, 'Welcome, Awss');
+
+        $this->pdo->exec("INSERT INTO agents (id, tenant_id, slug, name) VALUES (70, 1, 'helper', 'Helper')");
+        $this->pdo->exec('INSERT INTO agent_assignments (id, tenant_id, agent_id, profile_id) VALUES (71, 1, 70, ' . self::AWSS . ')');
+        $this->chat->addAgent(self::A, ChatViewer::person(self::AWSS), $id, 70, self::AWSS, 'all', []);
+
+        $seen = array_map(static fn (array $m): string => (string) ($m['body'] ?? ''), $this->chat->messages(self::A, ChatViewer::agent(70, self::AWSS, 'Helper'), $id, null, null, 100));
+        self::assertNotContains('Only between the two of us', $seen);
+        self::assertContains('Welcome, Awss', $seen);
+    }
+
     public function testAnotherWorkspaceGetsItsOwnChat(): void
     {
         $link = ['type' => 'board', 'id' => 'b-1', 'label' => 'Orders'];

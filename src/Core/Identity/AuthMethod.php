@@ -295,6 +295,32 @@ final class AuthMethod
     }
 
     /**
+     * Forget the password and the second step, and end every token (WHIT-1910).
+     * Only for {@see AccountFreshStart}, after it has removed the linked
+     * sign-ins: the account is 'idp' when one is left, else 'local' with no
+     * password, which a reset link or an emailed code opens.
+     *
+     * @param bool $keepSecondStep it is certainly the person's own
+     * @param bool $keepMethod     the linked sign-ins that are left are the person's own, and
+     *                             so is their right to a password beside them
+     */
+    public function forgetOwnCredentials(int $profileId, bool $keepSecondStep = false, bool $keepMethod = false): void
+    {
+        $linked = $keepMethod ? 'auth_method' : "'" . self::IDP . "'";
+        $secondStep = $keepSecondStep ? '' : 'two_factor_enabled = FALSE, two_factor_secret = NULL, two_factor_backup_codes_version = 0,';
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $this->db->prepare(
+            "UPDATE profiles
+                SET password_hash = '',
+                    auth_method = CASE WHEN EXISTS (SELECT 1 FROM external_identities x WHERE x.profile_id = profiles.id) THEN {$linked} ELSE :local END,
+                    {$secondStep}
+                    token_epoch = token_epoch + 1,
+                    updated_at = NOW()
+              WHERE id = :id AND auth_method <> :service"
+        )->execute([':local' => self::LOCAL, ':id' => $profileId, ':service' => self::SERVICE]);
+    }
+
+    /**
      * Record that an external identity now exists for this profile.
      *
      * Called by {@see ExternalIdentityRepository::link()} inside the caller's

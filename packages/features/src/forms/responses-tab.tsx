@@ -204,11 +204,16 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
         <DialogHeader>
           <DialogTitle>{detail?.reference ?? t("responses.one.title", "Response")}</DialogTitle>
           <DialogDescription>
-            {detail === null
-              ? ""
-              : `${detail.submitted_by_name ?? t("responses.visitor", "A visitor")} · ${dateTime(detail.submitted_at) ?? ""} · ${routingLabel(detail)}`}
+            {detail !== null && (
+              <>
+                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · {dateTime(detail.submitted_at) ?? ""} ·{" "}
+                <bdi>{routingLabel(detail)}</bdi>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
+        {/* Before the answers: it is what they came back to see, and a long form hides it below. */}
+        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
         {error !== null ? (
           <AreaError message={error} retryLabel={t("builder.retry", "Try again")} onRetry={() => void load()} />
         ) : detail === null ? (
@@ -233,7 +238,6 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
             </dl>
           </ContentDirection>
         )}
-        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             {t("builder.close", "Close")}
@@ -298,7 +302,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
   const next = here === undefined ? undefined : progress.stages.find((stage) => stage.status === "waiting" && stage.position > here.position)
 
   return (
-    <section className="space-y-3 border-t border-border pt-4" aria-label={t("progress.title", "Where it is")}>
+    <section className="space-y-3 border-b border-border pb-4" aria-label={t("progress.title", "Where it is")}>
       <h3 className="text-sm font-medium">{t("progress.title", "Where it is")}</h3>
       {here !== undefined && (
         <div className="space-y-1 rounded-control bg-muted px-3 py-2 text-sm" data-testid="progress-now">
