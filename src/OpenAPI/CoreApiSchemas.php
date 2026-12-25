@@ -4009,6 +4009,7 @@ final class CoreApiSchemas
             ]),
             // WHIT-2033: jobs that were cut off. The operator only, and never an agent or an API key.
             self::permissionRoute('GET', '/api/platform/stopped-jobs', 'settings:manage', [
+                'mcp' => ['expose' => false],
                 'summary' => 'Background jobs that were cut off and stay stopped, one line for each workspace and kind of job (system tenant only)',
                 'tags' => ['platform-ops'],
                 'responses' => [
@@ -4016,6 +4017,7 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:\d+}/run', 'settings:manage', [
+                'mcp' => ['expose' => false],
                 'summary' => 'Run a line of stopped jobs again (system tenant only)',
                 'tags' => ['platform-ops'],
                 'responses' => [
@@ -4024,6 +4026,7 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:\d+}/leave', 'settings:manage', [
+                'mcp' => ['expose' => false],
                 'summary' => 'Leave a line of stopped jobs: they never run (system tenant only)',
                 'tags' => ['platform-ops'],
                 'responses' => [
@@ -18179,6 +18182,17 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The cancelled message', 'MessagingMessageResponse'),
                     409 => self::errorResponse('The message has already been sent or does not exist'),
                 ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/messages/{id:\d+}/send-again', 'messages:reply', [
+                'mcp' => ['expose' => false],
+                'summary' => 'Send a message that failed once more, as a new message',
+                'description' => 'For a person: when sending was cut off, the first one may have arrived. Two people who ask at once send one.',
+                'tags' => ['messages'],
+                'responses' => [
+                    201 => self::jsonResponse('The new message', 'MessagingMessageResponse'),
+                    403 => self::errorResponse('The caller may not write to customers, or is not a person'),
+                    409 => self::errorResponse('The message was already sent again, or it did not fail'),
+                ] + $refused + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/messages/channels', 'messages:read', [
                 'summary' => 'The channels messages can use, and whether each is on here',

@@ -180,6 +180,30 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($row === null) {
             return self::NOT_YET;
         }
+        $id = (int) $row['id'];
+        if (!$this->finalisations->hold($id)) {
+            // Another process is still at it, even if its PDF takes very long.
+            return self::BUSY;
+        }
+        try {
+            // Read again: the one that held it a moment ago may have finished it.
+            $row = $this->finalisations->findForRoute($tenantId, $routeId);
+
+            return $row === null ? self::NOT_YET : $this->finaliseHeld($tenantId, $routeId, $row, $scheduleRetry);
+        } finally {
+            try {
+                $this->finalisations->letGo($id);
+            } catch (Throwable $e) {
+                // The connection is gone, and the lock with it; or a caller's transaction
+                // failed, and the lock ends with this request.
+                error_log('[RouteFinaliser] letting go of route ' . $routeId . ' failed: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $row the step, held by this process */
+    private function finaliseHeld(int $tenantId, int $routeId, array $row, bool $scheduleRetry): string
+    {
         if ($row['status'] !== RouteFinalisationRepository::WAITING) {
             if ($row['tell_owed'] === true && !$this->tellAgain($tenantId, $row)) {
                 return self::BUSY;

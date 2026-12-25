@@ -36,6 +36,9 @@ final class MessagingService implements HostWiredService
     public const MAX_DELIVERY_ATTEMPTS = 3;
     /** `status_detail` of a message whose sending was cut off: it may have arrived (WHIT-2033). */
     public const CUT_OFF = 'cut_off';
+
+    /** `status_detail` of a failed message somebody sent again, as a new message. */
+    public const SENT_AGAIN = 'sent_again';
     private const PAGE = 200;
 
     /**
@@ -328,6 +331,44 @@ final class MessagingService implements HostWiredService
     public function applyStatus(int $tenantId, string $channelKey, DeliveryStatusUpdate $update): int
     {
         return $this->messages->applyStatus($tenantId, $update->externalId, $update->status, $update->detail);
+    }
+
+    /**
+     * Send a message that failed, or that nobody knows the end of, once more as
+     * a new message. Two people who press it at once make one: the row is held
+     * while it is done, and the second finds it already sent again.
+     *
+     * @return array<string, mixed>|null the new message; null when there is nothing to send again
+     */
+    public function sendAgain(int $tenantId, int $messageId, int $authorProfileId): ?array
+    {
+        $new = $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $authorProfileId): ?array {
+            $old = $this->messages->find($tenantId, $messageId);
+            if (
+                $old === null || $old['kind'] !== MessageRepository::KIND_OUTBOUND
+                || $old['status'] !== 'failed' || $old['status_detail'] === self::SENT_AGAIN
+            ) {
+                return null;
+            }
+            $meta = is_string($old['chat_meta'] ?? null) ? json_decode((string) $old['chat_meta'], true) : null;
+            $new = $this->reply(
+                $tenantId,
+                (int) $old['conversation_id'],
+                $authorProfileId,
+                (string) $old['body_text'],
+                meta: is_array($meta) ? $meta : [],
+                sendBy: is_string($old['channel'] ?? null) && $old['channel'] !== '' ? $old['channel'] : null,
+            );
+            $this->messages->markSentAgain($tenantId, $messageId);
+
+            return $new;
+        });
+        if ($new !== null) {
+            // Told again now that it is kept: browsers that looked earlier saw the old state.
+            $this->noticeChange($tenantId, (int) $new['conversation_id']);
+        }
+
+        return $new;
     }
 
     /** Stop a message that has not left yet (an agent's held reply). */

@@ -272,12 +272,11 @@ export function CustomerChat({
   };
 
   const retry = async (message: Message): Promise<void> => {
-    const { response, error } = await api.POST('/api/v1/messages/conversations/{id}/replies', {
-      params: { path: { id } },
-      // Again on the channel it was meant for.
-      body: { body: message.body, ...(message.channel ? { channel: message.channel } : {}) },
-    });
-    if (!response.ok) {
+    const { response, error } = await api.POST('/api/v1/messages/{id}/send-again', { params: { path: { id: message.id } } });
+    if (response.status === 409) {
+      // Somebody else pressed it first: one message, and this page shows it now.
+      addToast(t('messages.alreadyAgain', 'It was already sent again.'), 'info');
+    } else if (!response.ok) {
       addToast(await errorText(rebuilt(response, error), t('messages.error.send', 'Your message was not sent. Please try again.')), 'error');
       return;
     }
@@ -768,12 +767,14 @@ function CustomerMessageItem({
         {failed && !inbound && !note && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-error-text">
             <Icon name="error" size={14} />
-            {message.status_detail === 'cut_off'
+            {message.status_detail === 'sent_again'
+              ? t('messages.state.sentAgain', 'Sent again as a new message')
+              : message.status_detail === 'cut_off'
               ? t('messages.state.cutOff', 'We couldn’t confirm that this was sent. It may have arrived. Send it again?')
               : message.status_detail
               ? t('messages.state.failedWhy', 'Not sent: {reason}', { reason: message.status_detail })
               : t('messages.state.failed', 'Not sent')}
-            {onRetry && (
+            {onRetry && message.status_detail !== 'sent_again' && (
               <Button type="button" variant="outline" size="sm" onClick={onRetry}>
                 {message.status_detail === 'cut_off' ? t('messages.sendAgain', 'Send again') : t('messages.retry', 'Try again')}
               </Button>

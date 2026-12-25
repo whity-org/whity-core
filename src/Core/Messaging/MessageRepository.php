@@ -280,6 +280,14 @@ final class MessageRepository
         )->execute([':detail' => mb_substr($detail, 0, 500), ':tid' => $tenantId, ':id' => $id]);
     }
 
+    /** Somebody sent a failed message again, as a new one: this one isn't offered any more. */
+    public function markSentAgain(int $tenantId, int $id): void
+    {
+        $this->db->prepare(
+            "UPDATE messages SET status_detail = :detail WHERE tenant_id = :tid AND id = :id AND status = 'failed'"
+        )->execute([':detail' => MessagingService::SENT_AGAIN, ':tid' => $tenantId, ':id' => $id]);
+    }
+
     /** Cancel a message still waiting to be sent. False when it has gone or was never queued. */
     public function cancel(int $tenantId, int $id): bool
     {

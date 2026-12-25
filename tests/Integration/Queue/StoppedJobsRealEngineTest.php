@@ -165,6 +165,12 @@ final class StoppedJobsRealEngineTest extends TestCase
 
     public function testOnlyTheOperatorInPerson(): void
     {
+        // Not offered to an AI app at all, and refused below if one asks anyway.
+        $offered = array_column(array_filter(
+            \Whity\OpenAPI\CoreApiSchemas::routes(),
+            static fn (array $r): bool => str_starts_with($r['path'], '/api/platform/stopped-jobs') && ($r['schema']['mcp']['expose'] ?? true) !== false,
+        ), 'path');
+        self::assertSame([], $offered);
         $id = $this->cutOff(1, self::EMAIL, 'a');
         self::assertSame(403, $this->as('list', null, profile: 5)->getStatusCode(), 'without the permission');
         foreach (['mcp', 'api_key'] as $program) {

@@ -96,6 +96,8 @@ use Whity\Storage\LocalStorageDriver;
  */
 final class RouteFinaliseRealEngineTest extends TestCase
 {
+    use \Tests\Support\TwoConnections;
+
     private const TENANT = 1;
     private const APPLICANT = 10;
     private const CLERK = 11;
@@ -1551,6 +1553,63 @@ final class RouteFinaliseRealEngineTest extends TestCase
 
         self::assertSame(['outcome' => 'looked'], $job->handle(['route_id' => $routeId, 'watch' => true]), 'and then nothing is left to do');
         self::assertCount($place === Events::DOCUMENT_FINALISED ? 2 : 1, $this->firedOf(Events::DOCUMENT_FINALISED));
+    }
+
+    /**
+     * WHIT-2033: a PDF that takes longer than the few minutes after which the
+     * queue looks. The first try is alive, so nothing else begins.
+     */
+    public function testTheLookAfterWaitsForASlowPdf(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Two connections need PostgreSQL.');
+        }
+        $formId = $this->form($this->clerkThenFinalise(null), $this->letter);
+        $route = $this->routeOf((int) $this->send($formId, ['supplier' => 'Example Mill'])['id']);
+        $routeId = (int) $route['id'];
+        $job = new FinaliseRouteJob(fn (): RouteFinaliser => $this->finaliser);
+        $elsewhere = new RouteFinalisationRepository($this->secondConnection($this->pdo));
+
+        // A real try holds the step while its PDF is made, and lets go after it.
+        $id = 0;
+        $free = null;
+        $this->render->onFlow = function () use ($elsewhere, $routeId, &$id, &$free): void {
+            $id = (int) ($this->finalisations->findForRoute(self::TENANT, $routeId)['id'] ?? 0);
+            $free = $elsewhere->hold($id);
+            throw new \RuntimeException('Gone.');
+        };
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertFalse($free, 'held while the PDF is made');
+        self::assertTrue($elsewhere->hold($id), 'and free after it');
+
+        // Now the other process is the first try, begun long ago and still busy.
+        $this->render->onFlow = null;
+        $calls = count($this->render->flowCalls);
+        $this->pdo->exec("UPDATE route_finalisations SET attempt_started_at = '2026-12-25 20:00:00'");
+        $before = $this->finalisations->findForRoute(self::TENANT, $routeId);
+        self::assertTrue($this->finaliser->wasCutOff(self::TENANT, $routeId), 'it looks cut off');
+        self::assertSame(RouteFinaliser::BUSY, $this->finaliser->finalise(self::TENANT, $routeId, false));
+        try {
+            $job->handle(['route_id' => $routeId, 'watch' => true]);
+            self::fail('the first is still at it');
+        } catch (\RuntimeException) {
+        }
+        self::assertCount($calls, $this->render->flowCalls);
+        self::assertSame($before, $this->finalisations->findForRoute(self::TENANT, $routeId), 'nothing is taken from it');
+
+        // It is gone: the database lets go, and the queue makes the document.
+        unset($elsewhere);
+        gc_collect_cycles();
+        $outcome = null;
+        for ($i = 0; $i < 50 && $outcome === null; $i++) {
+            try {
+                $outcome = $job->handle(['route_id' => $routeId, 'watch' => true]);
+            } catch (\RuntimeException) {
+                usleep(100_000);
+            }
+        }
+        self::assertSame(['outcome' => RouteFinaliser::DONE], $outcome);
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM document_artifacts'));
     }
 
     /** @return array<string, array{string}> */

@@ -33,6 +33,10 @@ final class RouteFinalisationRepository
     /** How long one attempt may hold the row before another may try (seconds). */
     public const CLAIM_SECONDS = 300;
 
+    /** Advisory lock of an attempt that is still alive ('WHRF'), and the size of its second part. */
+    private const HOLD = 0x57485246;
+    private const HOLD_IDS = 2147483647;
+
     private const COLUMNS = 'id, tenant_id, route_id, step_id, subject_type, subject_id, template_id,
                              subject_version, content_hash, status, reason, document_id, artifact_id,
                              attempts, attempt_started_at, reached_at, finalised_at, tell_owed, number_owed';
@@ -146,6 +150,31 @@ final class RouteFinalisationRepository
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? self::normalize($row) : null;
+    }
+
+    /**
+     * Hold a step while this process works on it, however slow the PDF is
+     * (WHIT-2033). {@see self::CLAIM_SECONDS} alone would let a second attempt
+     * start beside a slow first one. The lock lives in this process's database
+     * session, so the database lets go of it when the process is gone. False
+     * when another process is still on it.
+     */
+    public function hold(int $id): bool
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return true;
+        }
+        $stmt = $this->db->prepare('SELECT CASE WHEN pg_try_advisory_lock(:ns, :id) THEN 1 ELSE 0 END');
+        $stmt->execute([':ns' => self::HOLD, ':id' => $id % self::HOLD_IDS]);
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    public function letGo(int $id): void
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->db->prepare('SELECT pg_advisory_unlock(:ns, :id)')->execute([':ns' => self::HOLD, ':id' => $id % self::HOLD_IDS]);
+        }
     }
 
     /**
