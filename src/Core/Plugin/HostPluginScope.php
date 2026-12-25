@@ -18,6 +18,8 @@ use Whity\Sdk\Delegation\Away;
 use Whity\Sdk\Delegation\WorkspaceAway;
 use Whity\Core\Accounting\Host\HostAccountingScope;
 use Whity\Core\Calendar\PersonCalendars;
+use Whity\Core\Document\PersonDocuments;
+use Whity\Sdk\Documents\DocumentFiles;
 use Whity\Core\Inventory\Host\HostInventoryScope;
 use Whity\Sdk\Context\AccountingScope;
 use Whity\Sdk\Context\InventoryScope;
@@ -252,6 +254,13 @@ final class HostPluginScope implements PluginScope
     {
         $this->allow(Service::BOOKINGS);
         return $this->pinned(WorkspaceBookings::class, fn (): WorkspaceBookings => new HostWorkspaceBookings($this->factory(Bookings::class), $this->workspaceId(...)));
+    }
+
+    /** The issued documents one person may see here, read only (SDK 1.285). */
+    public function documentFiles(): DocumentFiles
+    {
+        $this->allow(Service::DOCUMENT_FILES);
+        return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), $this->workspaceId(...)));
     }
 
     /** One person's calendar in this workspace, for a sync plugin (SDK 1.284). */

@@ -11,6 +11,7 @@ use Whity\Sdk\Calendar\WorkspaceTimeOff;
 use Whity\Sdk\Contacts\WorkspaceContacts;
 use Whity\Sdk\Database\WorkspaceTables;
 use Whity\Sdk\Delegation\WorkspaceAway;
+use Whity\Sdk\Documents\DocumentFiles;
 use Whity\Sdk\Documents\PluginDocumentStore;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpClient;
@@ -147,6 +148,12 @@ interface PluginScope
      * events on it, and change or cancel the person's own events.
      */
     public function calendar(): WorkspaceCalendar;
+
+    /**
+     * The issued documents one person may see here, and their PDFs, read only
+     * (SDK 1.285).
+     */
+    public function documentFiles(): DocumentFiles;
 
     /**
      * Tell open screens in this workspace that this plugin's data changed

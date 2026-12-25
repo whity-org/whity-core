@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.285
+
+READ A PERSON'S DOCUMENTS (WHIT-2083): `$ctx->documentFiles()` gives a plugin that keeps copies somewhere else the issued documents one person may see, and their current PDF. `list()`, `find()` and `pdf()` name the person and follow the same permission and the same rules as the Documents page, asked again at every call; what they may not see is null, like what isn't there. Read only. Declare `document_files` in `getServices()`.
+
+Additive: one method on `Context\PluginScope`, which only the host implements, and new classes. Require `^1.285`.
+
 ## 1.284
 
 ONE PERSON'S CALENDAR FOR A SYNC PLUGIN (WHIT-2075): `$ctx->calendar()` gives a plugin that keeps a person's calendar in step with an outside one what it was missing. `has()` says whether somebody has a calendar here. `between()` and `find()` read what is on it (events, meetings, time off, bookings) as `Calendar\CalendarItem`, with a `version` that changes only when the item does. `keepOutside()` keeps an outside event with its whole-day flag, notes and place, and tells whether anything changed; `removeOutside()` and `outsideRefs()` clean up. `changeOwn()` and `cancelOwn()` change the person's own event after they changed it outside, by the rules of the web route and only if it is still as you read it. Refusals throw `Calendar\CalendarRefused`. Outside events are kept apart per plugin and are never read back, so an event can't travel in a circle. Declare `calendar` in `getServices()`.

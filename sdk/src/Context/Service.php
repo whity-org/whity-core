@@ -41,6 +41,9 @@ final class Service
     /** One person's calendar, {@see PluginScope::calendar()} (SDK 1.284). */
     public const CALENDAR = 'calendar';
 
+    /** Reading the documents a person may see, {@see PluginScope::documentFiles()} (SDK 1.285). */
+    public const DOCUMENT_FILES = 'document_files';
+
     private function __construct()
     {
     }
@@ -53,6 +56,7 @@ final class Service
             self::AUDIT, self::HTTP, self::THEMES, self::INVENTORY, self::ACCOUNTING, self::DATABASE,
             self::CONTACTS, self::TIME_OFF, self::AWAY, self::BOOKINGS, self::LIVE_UPDATES, self::SKIN,
             self::CALENDAR,
+            self::DOCUMENT_FILES,
         ];
     }
 }

@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Sdk\Documents;
+
+/**
+ * The issued documents one person may see in this workspace, and their PDFs
+ * (SDK 1.285), for a plugin that keeps copies somewhere else. Get it from
+ * `$ctx->documentFiles()`; declare `document_files` in `getServices()`.
+ *
+ * Every call names the person, and answers what that person would get on the
+ * Documents page: the same permission and the same rules on who sees which
+ * document, asked again at every call. A document they may not see is null,
+ * exactly like one that does not exist. Reading only: nothing here changes,
+ * withdraws or prints a document.
+ *
+ * Name the person who asked, never somebody who may see more. A background job
+ * names the person it works for, so it stops when they lose access.
+ */
+interface DocumentFiles
+{
+    /**
+     * Their documents, newest first; empty when they may not read documents.
+     *
+     * @param string $search part of the title; empty for all
+     * @param int $limit 1 to 100
+     * @return list<ReadableDocument>
+     */
+    public function list(int $profileId, string $search = '', int $limit = 50): array;
+
+    /** One document, or null when there is none this person may see. */
+    public function find(int $profileId, int $documentId): ?ReadableDocument;
+
+    /**
+     * The current PDF's bytes, or null when this person may not see the
+     * document or it has no PDF yet. `document.rendered` says when there is one.
+     *
+     * @throws \RuntimeException when the file can't be read just now; try later
+     */
+    public function pdf(int $profileId, int $documentId): ?string;
+}
