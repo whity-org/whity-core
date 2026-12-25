@@ -37025,6 +37025,15 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /**
+             * @description The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.
+             * @enum {string|null}
+             */
+            email_result?: "sent" | "off" | "failed" | null;
+            /** @description When the mail server took it (UTC). */
+            emailed_at?: string | null;
+            /** @description When the page behind the current link was first opened (UTC). A program that checks links in emails can open it too. */
+            opened_at?: string | null;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];

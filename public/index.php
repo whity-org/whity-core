@@ -2266,6 +2266,7 @@ $invitationMailer = new \Whity\Core\Identity\InvitationMailer(
     $brandedEmailSender,
     $invitationUrlBase,
     $db->getPdo(),
+    $settingsService,
 );
 $invitationsHandler = new \Whity\Api\InvitationsApiHandler(
     $db->getPdo(),

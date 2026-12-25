@@ -15453,6 +15453,9 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
+                'email_result' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'off', 'failed', null], 'description' => 'The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.'],
+                'emailed_at' => self::str(true) + ['description' => 'When the mail server took it (UTC).'],
+                'opened_at' => self::str(true) + ['description' => 'When the page behind the current link was first opened (UTC). A program that checks links in emails can open it too.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::listEnvelope('InvitationItem'),
             // Create and resend: the row, and what became of its email.

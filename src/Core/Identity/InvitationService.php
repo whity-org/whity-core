@@ -8,6 +8,7 @@ use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Print\WorkspaceName;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Platform\InWorkspace;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
@@ -124,6 +125,9 @@ final class InvitationService
      */
     private const INVITEE_NAME = 'invitee_name';
 
+    /** In a staff invitation's annotations: what the inviter will ask of them ({@see InvitationNote}, WHIT-2025). */
+    private const NOTE = 'note';
+
     /**
      * In a staff invitation's annotations: the inviter confirmed it's them for
      * a role that opens visit records (WHIT-1780).
@@ -183,8 +187,11 @@ final class InvitationService
         int $ttlDays = self::DEFAULT_TTL_DAYS,
         bool $confirmed = false,
         ?string $inviteeName = null,
+        ?string $note = null,
     ): array {
-        $notes = ($confirmed ? [self::CONFIRMED => true] : []) + ($inviteeName !== null ? [self::INVITEE_NAME => $inviteeName] : []);
+        $notes = ($confirmed ? [self::CONFIRMED => true] : [])
+            + ($inviteeName !== null ? [self::INVITEE_NAME => $inviteeName] : [])
+            + ($note !== null ? [self::NOTE => $note] : []);
         $rawToken = PublicToken::make(self::TOKEN_BYTES);
         $expiresAt = gmdate('Y-m-d H:i:s', time() + $this->clampTtlDays($ttlDays) * 86400);
 
@@ -653,7 +660,8 @@ final class InvitationService
             $rawToken = PublicToken::make(self::TOKEN_BYTES);
             $update = $this->db->prepare(
                 'UPDATE invitations
-                    SET token_hash = :hash, expires_at = :expires_at, link_shown = FALSE, updated_at = NOW()
+                    SET token_hash = :hash, expires_at = :expires_at, link_shown = FALSE,
+                        email_result = NULL, emailed_at = NULL, opened_at = NULL, updated_at = NOW()
                   WHERE id = :id AND tenant_id = :tenant_id AND status = :status'
             );
             $update->execute([
@@ -719,13 +727,14 @@ final class InvitationService
      * reported as `expired` here rather than in every caller.
      *
      * @return list<array{id: int, email: string, role_id: int, role_name: string, ou_id: int|null,
-     *                    status: string, expires_at: string, created_at: string, invited_by: int|null, kind: string}>
+     *                    status: string, expires_at: string, created_at: string, invited_by: int|null, kind: string,
+     *                    email_result: string|null, emailed_at: string|null, opened_at: string|null}>
      */
     public function listForTenant(int $tenantId): array
     {
         $stmt = $this->db->prepare(
             'SELECT i.id, i.email, i.role_id, i.ou_id, i.status, i.expires_at, i.created_at, i.invited_by,
-                    i.kind, r.name AS role_name
+                    i.kind, i.email_result, i.emailed_at, i.opened_at, r.name AS role_name
                FROM invitations i
                LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
               WHERE i.tenant_id = :tenant_id AND i.status <> :not_sent'
@@ -756,10 +765,73 @@ final class InvitationService
                 'invited_by' => $row['invited_by'] !== null ? (int) $row['invited_by'] : null,
                 // `customer` when a customer invited a colleague (#1872).
                 'kind' => (string) ($row['kind'] ?? self::KIND_MEMBER),
+                // What became of the email with the current link; null when nobody knows (WHIT-2025).
+                'email_result' => $row['email_result'] !== null ? (string) $row['email_result'] : null,
+                'emailed_at' => $row['emailed_at'] !== null ? (string) $row['emailed_at'] : null,
+                'opened_at' => $row['opened_at'] !== null ? (string) $row['opened_at'] : null,
             ];
         }
 
         return $items;
+    }
+
+    /**
+     * The page behind the link was opened, for the inviter's list; the first time
+     * counts. It says the link was opened, never by whom: a program that checks
+     * links in emails can do it too. Not being able to note it never stops the page.
+     */
+    private function markOpened(int $invitationId, int $tenantId): void
+    {
+        try {
+            $this->db->prepare('UPDATE invitations SET opened_at = NOW() WHERE id = :id AND tenant_id = :tenant_id AND opened_at IS NULL')
+                ->execute([':id' => $invitationId, ':tenant_id' => $tenantId]);
+        } catch (\PDOException $e) {
+            ScrubbedErrorLog::failure('[invitations] opening not noted', $e);
+        }
+    }
+
+    /**
+     * What the invitation email says beside its link: who invites, as what, for
+     * what and until when. Null when the link no longer works.
+     *
+     * @return array{inviter: string|null, role: string|null, note: string|null, expires_at: string}|null
+     */
+    public static function forEmail(PDO $db, int $tenantId, string $rawToken): ?array
+    {
+        $stmt = $db->prepare(
+            'SELECT i.kind, i.annotations, i.expires_at, p.display_name AS inviter, r.name AS role
+               FROM invitations i
+               LEFT JOIN profiles p ON p.id = i.invited_by
+               LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
+              WHERE i.tenant_id = :tenant_id AND i.token_hash = :hash AND i.status = :pending
+              LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':hash' => PublicToken::hash($rawToken), ':pending' => self::STATUS_PENDING]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $staff = ($row['kind'] ?? self::KIND_MEMBER) === self::KIND_MEMBER;
+        $notes = json_decode((string) ($row['annotations'] ?? ''), true);
+
+        return [
+            'inviter' => ($inviter = ChosenName::clean($row['inviter'])) !== null ? InvitationNote::unlinked($inviter) : null,
+            // A customer's colleague gets no role to speak of (#1872).
+            'role' => $staff && ($role = ChosenName::clean($row['role'])) !== null ? InvitationNote::unlinked($role) : null,
+            'note' => $staff && is_array($notes) ? InvitationNote::clean($notes[self::NOTE] ?? null) : null,
+            'expires_at' => (string) $row['expires_at'],
+        ];
+    }
+
+    /**
+     * What became of the email with this link: sent (the mail server took it),
+     * failed, or off (this server sends none).
+     */
+    public static function markEmail(PDO $db, int $tenantId, string $rawToken, string $result): void
+    {
+        $db->prepare('UPDATE invitations SET email_result = :result, emailed_at = ' . ($result === InvitationMailer::SENT ? 'NOW()' : 'NULL') . '
+                       WHERE tenant_id = :tenant_id AND token_hash = :hash')
+            ->execute([':result' => $result, ':tenant_id' => $tenantId, ':hash' => PublicToken::hash($rawToken)]);
     }
 
     /**
@@ -812,6 +884,7 @@ final class InvitationService
         ) {
             return null;
         }
+        $this->markOpened((int) $row['id'], (int) $row['tenant_id']);
 
         $profileId = $this->profileIdForEmail((string) $row['email']);
         $needsPassword = $this->needsPassword($row, $profileId);
