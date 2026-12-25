@@ -812,7 +812,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $this->submit($formId, ['title' => 'Kept', 'paper' => $submitted]);
         $abandoned = $this->upload($formId, self::PAPER . 'second');
         $job = new \Whity\Core\Form\FormUploadsSweepJob(
-            fn (): FormUploadSweeper => FormUploadSweeper::forInstallation($this->pdo, [], $this->storageRoot)
+            fn (): FormUploadSweeper => FormUploadSweeper::forInstallation($this->pdo, ['ENCRYPTION_KEY' => bin2hex(random_bytes(32))], $this->storageRoot)
         );
 
         $this->backdateUploads(86400 - 600);
