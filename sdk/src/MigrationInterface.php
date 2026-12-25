@@ -17,7 +17,10 @@ namespace Whity\Sdk;
  * Rules the host enforces (and plugin authors must respect):
  * - Statements should be idempotent (`IF NOT EXISTS` / `IF EXISTS`) so re-runs
  *   are safe; the host additionally records applied migrations per plugin.
- * - {@see down()} must cleanly revert everything {@see up()} created.
+ * - {@see down()} must cleanly revert everything {@see up()} created. It runs
+ *   on a rollback, and once more when an uninstalled plugin's data is removed
+ *   for good. It may throw to keep records on a rollback, but not when
+ *   {@see \Whity\Sdk\Context\PluginScope::removingData()} is true (SDK 1.287).
  * - Do NOT manage transactions inside {@see up()} / {@see down()} — the host
  *   wraps each migration (and its tracking record) in its own transaction; a
  *   migration that calls beginTransaction/commit/rollBack fails the run and

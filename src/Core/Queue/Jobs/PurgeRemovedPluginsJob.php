@@ -8,6 +8,7 @@ use PDO;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Plugin\PluginDataRemoval;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRollback;
@@ -65,7 +66,11 @@ final class PurgeRemovedPluginsJob implements JobInterface
             try {
                 $plugin = $loader->getPluginInstance($key);
                 if ($plugin !== null) {
-                    (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin);
+                    // The one place that tells a plugin its data goes for good (WHIT-2087).
+                    PluginDataRemoval::during(
+                        $plugin->getName(),
+                        fn (): array => (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin),
+                    );
                 }
                 (new PluginMigrationRollback($this->pdo))->rollback($name);
                 $result = $loader->uninstallPlugin($key, $this->pdo);

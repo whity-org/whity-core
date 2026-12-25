@@ -42,6 +42,7 @@ $ctx->away()->at($profileId, $nowUtc);                              // 1.161: De
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
+$ctx->removingData();                         // 1.287: in down(), true only when an uninstalled plugin's data goes for good
 ```
 
 - **Declare what you use (1.151).** With `Contribute\PluginCapabilitiesInterface` the context gives only the services you list (`Context\Service`) and `database()` reaches only your listed tables; anything else throws `Context\ServiceNotDeclared` or `Database\TableRefused`. `log()`, `errors()` and `dates()` need no declaration.

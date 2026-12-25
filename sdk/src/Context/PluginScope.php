@@ -160,4 +160,14 @@ interface PluginScope
      * today's date (SDK 1.273, WHIT-1951). Needs no declaration.
      */
     public function dates(): WorkspaceDates;
+
+    /**
+     * Whether this plugin's data is being removed for good: it was uninstalled
+     * and the days the host keeps the data are over (SDK 1.287, WHIT-2087).
+     *
+     * For a migration's `down()` that refuses to lose records. True only while
+     * the host's own clean-up runs `down()` for this plugin; false on a
+     * rollback and everywhere else. Needs no declaration.
+     */
+    public function removingData(): bool;
 }
