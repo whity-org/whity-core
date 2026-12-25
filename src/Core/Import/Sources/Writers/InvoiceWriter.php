@@ -52,6 +52,10 @@ final class InvoiceWriter implements SourceWriter
             return ['action' => 'skip', 'name' => $name, 'reason' => 'Not an invoice (' . $cells['move_type'] . ')'];
         }
         $kind = $type !== '' && (str_contains($type, 'bill') || str_contains($type, 'vendor') || str_contains($type, 'purchase')) ? 'purchase' : 'sale';
+        // A bill needs what entering one by hand needs (`bills:write`).
+        if ($kind === 'purchase' && ($options['bills'] ?? false) !== true) {
+            return ['action' => 'skip', 'name' => $name, 'reason' => 'You can’t enter supplier bills'];
+        }
         $status = mb_strtolower($cells['status'] ?? '');
         if ($status !== '' && (str_contains($status, 'cancel') || str_contains($status, 'draft') || $status === 'paid' || str_contains($status, 'reversed'))) {
             return ['action' => 'skip', 'name' => $name, 'reason' => 'It is ' . $status . ' there; only open invoices come in'];

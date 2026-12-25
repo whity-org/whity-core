@@ -131,6 +131,20 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         self::assertSame('nosniff', self::header($read, 'X-Content-Type-Options'));
     }
 
+    public function testACopyOfAFileIsCheckedBeforeEachUse(): void
+    {
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note', 'title' => 'Mine']));
+        $fileId = (int) $this->data($this->upload(self::WRITER, $id, self::PNG, 'a.png', 'image/png'))['id'];
+        $read = $this->fileContent(self::WRITER, $id, $fileId);
+        self::assertSame('private, no-cache', self::header($read, 'Cache-Control'));
+
+        $copy = ['If-None-Match' => (string) self::header($read, 'ETag')];
+        $params = ['id' => (string) $id, 'fileId' => (string) $fileId];
+        $again = $this->handler->fileContent($this->request('GET', '/x', self::WRITER, '', self::TENANT, $copy), $params);
+        self::assertSame([304, ''], [$again->getStatusCode(), $again->getBody()]);
+        self::assertSame(404, $this->handler->fileContent($this->request('GET', '/x', self::VIEWER, '', self::TENANT, $copy), $params)->getStatusCode());
+    }
+
     public function testAFileIsReadableExactlyWhenItsDocumentIs(): void
     {
         $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note', 'title' => 'Mine']));

@@ -514,7 +514,7 @@ final class RoutesApiHandler
             return Response::error('There is no final document yet', 404);
         }
 
-        return $this->finalFile->forRoute($tenantId, (int) $route['id'], (string) $route['title']);
+        return $this->finalFile->forRoute($tenantId, (int) $route['id'], (string) $route['title'], $request);
     }
 
     /**
