@@ -198,6 +198,16 @@ final class CoreJobs
                 ),
                 false
             );
+            // WHIT-1874: one email a day of what waits for each person, where the
+            // workspace turned it on. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME, new \Whity\Core\Document\Routing\Jobs\WaitingEmailJob(
+                $pdo,
+                $calendarSettings,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                $summarySender,
+                \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+            ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(
