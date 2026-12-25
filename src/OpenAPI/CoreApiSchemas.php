@@ -3378,7 +3378,7 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Say why a screen is missing, when its paid plugin is off here because it is not paid for',
-                    'description' => 'data is null for every other id, whether it exists or not.',
+                    'description' => 'data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.',
                     'tags' => ['frontend'],
                     'parameters' => [
                         ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
@@ -14285,7 +14285,7 @@ final class CoreApiSchemas
                     'properties' => [
                         'plugin' => self::str() + ['description' => 'The plugin\'s name, in the caller\'s language'],
                         'message' => self::str() + ['description' => 'The sentence to show, in the caller\'s language'],
-                        'mayTurnOn' => self::bool() + ['description' => 'The caller may pay for it in Settings › Plugins'],
+                        'mayTurnOn' => self::bool() + ['description' => 'The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it'],
                     ],
                     'required' => ['plugin', 'message', 'mayTurnOn'],
                 ],

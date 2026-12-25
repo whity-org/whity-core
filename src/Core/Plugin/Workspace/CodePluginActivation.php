@@ -325,7 +325,8 @@ final class CodePluginActivation
      * Is it off here only because it is not paid for (WHIT-1960)? The operator
      * offers it to workspaces, it is a paid plugin, and nothing covers it. A
      * plugin the operator keeps for the system workspace, or that was
-     * withdrawn, is not: a workspace isn't told about those.
+     * withdrawn or that this installation has no licence for, is not: a
+     * workspace isn't told about those.
      */
     public function isOffUnpaid(string $pluginName, int $tenantId): bool
     {
@@ -334,6 +335,7 @@ final class CodePluginActivation
         return $state['state'] === self::STATE_OFF
             && $state['reason'] === null
             && $this->accessOf($pluginName) === self::CHOOSE
+            && $this->installLicenceOf($pluginName) !== 'unlicensed'
             && !$this->mayTurnOn($pluginName, $tenantId);
     }
 

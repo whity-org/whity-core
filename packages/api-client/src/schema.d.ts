@@ -11091,7 +11091,7 @@ export interface paths {
         };
         /**
          * Say why a screen is missing, when its paid plugin is off here because it is not paid for
-         * @description data is null for every other id, whether it exists or not.
+         * @description data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.
          */
         get: operations["get_api_v1_frontend_features_id_unpaid"];
         put?: never;
@@ -47887,7 +47887,7 @@ export interface components {
                 plugin: string;
                 /** @description The sentence to show, in the caller's language */
                 message: string;
-                /** @description The caller may pay for it in Settings › Plugins */
+                /** @description The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it */
                 mayTurnOn: boolean;
             } | null;
         };

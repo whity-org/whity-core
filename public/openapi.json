@@ -78943,7 +78943,7 @@
                 "tags": [
                     "frontend"
                 ],
-                "description": "data is null for every other id, whether it exists or not.",
+                "description": "data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.",
                 "parameters": [
                     {
                         "name": "id",
@@ -255326,7 +255326,7 @@
                             },
                             "mayTurnOn": {
                                 "type": "boolean",
-                                "description": "The caller may pay for it in Settings \u203a Plugins"
+                                "description": "The caller can open Settings \u203a Plugins and turn it on there, by a free trial or by buying it"
                             }
                         },
                         "required": [

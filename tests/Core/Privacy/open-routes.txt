@@ -562,6 +562,7 @@ GET /api/chat/search
 DELETE /api/chat/status
 PUT /api/chat/status
 GET /api/chat/threads
+GET /api/frontend/features/{id}/unpaid
 GET /api/me/agents
 POST /api/me/agents/{id:\d+}/assignment
 GET /api/me/agents/{id:\d+}/assignment/grant
@@ -574,5 +575,3 @@ GET /api/workspace/owners
 [plain]
 # The live-updates line: plugin topics by permission, no chat for private people.
 GET /api/chat/live
-# A paid plugin's own name and that it is off in the workspace, for one screen's id (WHIT-1960).
-GET /api/frontend/features/{id}/unpaid

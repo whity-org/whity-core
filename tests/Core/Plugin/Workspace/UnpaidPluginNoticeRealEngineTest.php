@@ -42,6 +42,10 @@ final class UnpaidPluginNoticeRealEngineTest extends TestCase
     private const BAKERY = 1;
     private const OWNER = 10;
     private const HELPER = 11;
+    private const PAYER = 12;
+    private const CUSTOMER = 13;
+    private const LEARNER = 14;
+    private const STRANGER = 15;
 
     private static string $dir;
 
@@ -53,6 +57,7 @@ final class UnpaidPluginNoticeRealEngineTest extends TestCase
     private ToolsListHandler $list;
     private McpPrincipal $caller;
     private bool $paid = false;
+    private ?string $taken = null;
 
     public static function setUpBeforeClass(): void
     {
@@ -112,6 +117,13 @@ PHP);
         TenantContext::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name) VALUES (1, 'example-bakery')");
+        $this->pdo->exec("INSERT INTO roles (id, tenant_id, name, private_set_by) VALUES (900, 1, 'Unpaid staff', NULL), (901, 1, 'Unpaid learner', 'operator')");
+        foreach ([self::OWNER, self::HELPER, self::PAYER, self::CUSTOMER, self::LEARNER, self::STRANGER] as $id) {
+            $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch) VALUES ({$id}, 'Person {$id}', 'x', FALSE, 0, 0)");
+        }
+        foreach ([[self::OWNER, 900, 'member'], [self::HELPER, 900, 'member'], [self::PAYER, 900, 'member'], [self::CUSTOMER, 900, 'customer'], [self::LEARNER, 901, 'member']] as [$id, $role, $kind]) {
+            $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind) VALUES ({$id}, 1, {$role}, 'active', '{$kind}')");
+        }
         TenantContext::setTenantId(self::BAKERY);
 
         $router = new Router();
@@ -125,9 +137,13 @@ PHP);
 
         $roles = $this->createStub(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturnCallback(
-            static fn (int $profile, string $permission): bool => $permission !== CorePermissions::BILLING_PAY || $profile === self::OWNER,
+            fn (int $profile, string $permission): bool => match ($permission) {
+                CorePermissions::BILLING_PAY => in_array($profile, [self::OWNER, self::PAYER], true),
+                CorePermissions::PLUGINS_READ, CorePermissions::PLUGINS_ENABLE => $profile !== self::HELPER && $permission !== $this->taken,
+                default => true,
+            },
         );
-        $this->notice = new UnpaidPluginNotice($this->loader, $this->activation, $roles);
+        $this->notice = new UnpaidPluginNotice($this->loader, $this->activation, $roles, $this->pdo);
 
         $tokens = $this->createStub(TokenValidator::class);
         $tokens->method('validateBearerForMcp')->willReturnCallback(fn (): McpPrincipal => $this->caller);
@@ -148,20 +164,56 @@ PHP);
         TenantContext::reset();
     }
 
-    public function testWhoMayPayIsToldWhereAndOthersWhomToAsk(): void
+    public function testWhileATrialIsLeftItSaysItCanBeTriedFree(): void
     {
         $this->assertSame(
-            ['plugin' => 'Stock counts', 'message' => 'Stock counts is a paid plugin, and it is off in this workspace because it is not paid for. You can turn it on in Settings › Plugins.', 'mayTurnOn' => true],
-            $this->notice->forFeature('wsstock-count', self::BAKERY, self::OWNER, 'en'),
+            ['plugin' => 'Stock counts', 'message' => 'Stock counts is a paid plugin, and it is off in this workspace. You can try it free in Settings › Plugins.', 'mayTurnOn' => true],
+            $this->told(self::OWNER, 'en'),
         );
         $helper = $this->told(self::HELPER, 'en');
         $this->assertFalse($helper['mayTurnOn']);
-        $this->assertStringContainsString('Ask someone who manages billing', $helper['message']);
+        $this->assertStringContainsString('It can be tried free: ask an admin', $helper['message']);
 
         $arabic = $this->told(self::HELPER, 'ar');
         $this->assertSame('جرد المخزون', $arabic['plugin']);
-        $this->assertStringContainsString('اطلب ممن يدير الفوترة', $arabic['message']);
+        $this->assertStringContainsString('يمكن تجربتها مجاناً: اطلب من أحد مسؤولي', $arabic['message']);
         $this->assertDoesNotMatchRegularExpression('/[A-Za-z]/', $arabic['message']);
+    }
+
+    public function testOnceTheTrialIsUsedItSaysWhoCanBuyIt(): void
+    {
+        $this->useUpTheTrial();
+        $this->assertStringEndsWith('You can buy it in Settings › Plugins.', $this->told(self::OWNER, 'en')['message']);
+        $this->assertStringEndsWith('يمكنك شراؤها من الإعدادات › الإضافات.', $this->told(self::OWNER, 'ar')['message']);
+        $helper = $this->told(self::HELPER, 'en');
+        $this->assertFalse($helper['mayTurnOn']);
+        $this->assertStringEndsWith('Ask an admin of this workspace to buy it in Settings › Plugins.', $helper['message']);
+    }
+
+    /** Paying is not enough: the page must open for them, and turning a plugin on must be theirs to do. */
+    public function testWhoeverCannotOpenThePageOrTurnItOnIsNotSentThere(): void
+    {
+        foreach ([false, true] as $trialUsed) {
+            if ($trialUsed) {
+                $this->useUpTheTrial();
+            }
+            foreach ([CorePermissions::PLUGINS_READ, CorePermissions::PLUGINS_ENABLE] as $permission) {
+                $this->taken = $permission;
+                $this->assertFalse($this->told(self::PAYER, 'en')['mayTurnOn'], $permission);
+            }
+            $this->taken = null;
+            $this->assertTrue($this->told(self::PAYER, 'en')['mayTurnOn']);
+        }
+    }
+
+    /** What the workspace pays for is not for its customers, its learners or somebody from elsewhere. */
+    public function testWhoeverDoesNotWorkHereReadsTheOldText(): void
+    {
+        foreach ([self::CUSTOMER, self::LEARNER, self::STRANGER] as $profile) {
+            $this->assertNull($this->notice->forFeature('wsstock-count', self::BAKERY, $profile, 'en'));
+            $this->caller = $this->principal($profile);
+            $this->assertUnknown('ws_stock_total');
+        }
     }
 
     /** Both kinds of tool: one made from a route, and one the plugin wrote. */
@@ -221,6 +273,14 @@ PHP);
         $data = json_decode($handler->show($request, ['id' => 'wsstock-count'])->getBody(), true);
         $this->assertSame('جرد المخزون', $data['data']['plugin'] ?? null);
         $this->assertSame(['data' => null], json_decode($handler->show($request, ['id' => 'nothing'])->getBody(), true));
+    }
+
+    private function useUpTheTrial(): void
+    {
+        $this->assertTrue($this->activation->startTrial(self::BAKERY, 'WsStock'));
+        $this->pdo->exec("UPDATE tenant_code_plugins SET trial_ends_at = '2020-01-01 00:00:00'");
+        $this->activation->setEnabled(self::BAKERY, 'WsStock', false);
+        $this->activation->resetRequest();
     }
 
     /** @return array{plugin: string, message: string, mayTurnOn: bool} */

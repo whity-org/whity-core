@@ -20,7 +20,7 @@ jest.mock('@/lib/api/client', () => ({ api: { GET: (...args: unknown[]) => mockG
 
 import PluginFeaturePage from '@/app/(protected)/admin/x/[featureId]/page';
 
-const message = 'Stock counts is a paid plugin, and it is off in this workspace because it is not paid for.';
+const message = 'Stock counts is a paid plugin, and it is off in this workspace. You can try it free in Settings › Plugins.';
 
 describe('a link to a paid plugin that is off', () => {
   it('shows the server’s sentence and the way to turn it on to whoever may pay', async () => {
