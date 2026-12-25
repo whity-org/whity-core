@@ -164,7 +164,8 @@ final class EmailVerificationHandler
         ]);
 
         // Whoever confirms in the browser they are signed in with stays signed in there.
-        if ($result['started_fresh'] && $session !== null && ($session['profile_id'] ?? null) === $result['profile_id']) {
+        $here = $session !== null && ($session['profile_id'] ?? null) === $result['profile_id'];
+        if ($result['started_fresh'] && $here) {
             $this->auth?->keepBrowserSession($request, $session);
         }
 
@@ -181,7 +182,12 @@ final class EmailVerificationHandler
         }
 
         return Response::json([
-            'data' => ['verified' => true, 'email' => $result['email']],
+            'data' => [
+                'verified' => true,
+                'email' => $result['email'],
+                // Opened somewhere else: the page says why the sign-in there has ended.
+                'sign_in_again' => $result['started_fresh'] && !$here,
+            ],
         ], 200);
     }
 }

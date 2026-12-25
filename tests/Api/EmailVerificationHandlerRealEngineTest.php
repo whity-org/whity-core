@@ -133,7 +133,9 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
                 $_COOKIE['access_token'] = $access;
             }
             try {
-                self::assertSame(200, $handler->confirm(new Request('POST', '/api/email/verify', [], (string) json_encode(['token' => $token])))->getStatusCode());
+                $answer = $handler->confirm(new Request('POST', '/api/email/verify', [], (string) json_encode(['token' => $token])));
+                self::assertSame(200, $answer->getStatusCode());
+                self::assertSame($where !== 'here', json_decode($answer->getBody(), true)['data']['sign_in_again'], $where);
             } finally {
                 unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
             }
