@@ -7351,7 +7351,7 @@ $learningHandler = new \Whity\Api\LearningApiHandler(
     $auditLogger,
     $learningEvents,
 );
-// SDK 1.274: a plugin's $ctx->learning(), pinned to its workspace by the scope.
+// SDK 1.280: a plugin's $ctx->learning(), pinned to its workspace by the scope.
 \Whity\register_service(\Whity\Core\Plugin\HostWorkspaceLearning::class, new \Whity\Core\Plugin\HostWorkspaceLearning( // @phpstan-ignore-line
     $db->getPdo(),
     new \Whity\Core\Learning\Results($db->getPdo(), $jwtSecret),

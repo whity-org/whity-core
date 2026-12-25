@@ -6,7 +6,7 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.274
+## 1.280
 
 LEARNING (WHIT-1662): `$ctx->learning()` gives a plugin core's learning in its workspace, after it declares `Service::LEARNING`. It lists courses and their questions, adds a question or a new draft of one by `uid` (marked as written by a plugin, waiting for a person to approve and publish it, so a published question never changes silently), enrols a contact and ends an enrolment, and reads a course's totals by topic and skill. It never gives one learner's results, and gives no totals for a group of fewer than five learners. Refusals throw `Learning\LearningRefused` with a status and a field. Three events: `learn.item.published`, `learn.session.submitted` (never who, never how well) and `learn.enrolment.created`.
 

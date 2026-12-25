@@ -17,7 +17,11 @@ final class LearnerData
     /** How long a removal waits in the sync feed for the learner's devices. */
     public const REMOVALS_KEPT_DAYS = 90;
 
-    public function __construct(private readonly PDO $db)
+    /**
+     * @param \Closure(): void|null $afterPick tests only: runs after the keeping job picked
+     *                                       the enrolments to clear, before it clears them
+     */
+    public function __construct(private readonly PDO $db, private readonly ?\Closure $afterPick = null)
     {
     }
 
@@ -61,10 +65,17 @@ final class LearnerData
         foreach ($contactIds as $contactId) {
             $c = $this->inTransaction(function () use ($tenantId, $contactId, $at): array {
                 $courses = $this->coursesOf($tenantId, $contactId);
-                $unlink = $this->db->prepare('UPDATE learn_responses SET contact_id = NULL, session_id = NULL WHERE tenant_id = :t AND contact_id = :p');
-                $unlink->execute([':t' => $tenantId, ':p' => $contactId]);
+                // Unlinked, and with new ids: the person's phone knows the old ones.
+                $ids = $this->db->prepare('SELECT id FROM learn_responses WHERE tenant_id = :t AND contact_id = :p');
+                $ids->execute([':t' => $tenantId, ':p' => $contactId]);
+                $unlink = $this->db->prepare('UPDATE learn_responses SET contact_id = NULL, session_id = NULL, client_uuid = :u WHERE tenant_id = :t AND id = :i');
+                $unlinked = 0;
+                foreach ($ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                    $unlink->execute([':u' => self::newUuid(), ':t' => $tenantId, ':i' => (int) $id]);
+                    $unlinked += $unlink->rowCount();
+                }
                 $out = [
-                    'responses_unlinked' => $unlink->rowCount(),
+                    'responses_unlinked' => $unlinked,
                     'sessions' => $this->delete('learn_sessions', $tenantId, $contactId),
                     'states' => $this->delete('learn_item_state', $tenantId, $contactId),
                     'notes' => $this->delete('learn_notes', $tenantId, $contactId),
@@ -184,15 +195,32 @@ final class LearnerData
     public function keep(int $tenantId, int $months, \DateTimeImmutable $now, bool $count = false): array
     {
         $cut = Clock::at($now->modify('-' . max(3, min(60, $months)) . ' months'));
-        $this->endUnused($tenantId, $cut, $count);
+        // A dry run counts what tonight would end too, so its numbers are tonight's.
+        $wouldEnd = $this->endUnused($tenantId, $cut, $count);
         $ended = "SELECT e.contact_id, e.course_id FROM learn_enrolments e
                    WHERE e.tenant_id = :t AND e.status = 'ended' AND e.ended_at IS NOT NULL AND e.ended_at < :cut";
         $pairs = $this->db->prepare($ended);
         $pairs->execute([':t' => $tenantId, ':cut' => $cut]);
+        $picked = [...$pairs->fetchAll(PDO::FETCH_ASSOC), ...$wouldEnd];
         $counts = ['responses' => 0, 'sessions' => 0, 'states' => 0, 'notes' => 0, 'removals' => 0];
-        foreach ($pairs->fetchAll(PDO::FETCH_ASSOC) as $pair) {
-            $c = $this->inTransaction(function () use ($tenantId, $pair, $count): array {
+        if ($this->afterPick !== null) {
+            ($this->afterPick)();
+        }
+        foreach ($picked as $pair) {
+            $c = $this->inTransaction(function () use ($tenantId, $pair, $count, $cut, $now): array {
                 $q = [':t' => $tenantId, ':p' => (int) $pair['contact_id'], ':c' => (int) $pair['course_id']];
+                if (!$count) {
+                    // Still ended, and long enough ago? Someone enrolled again since the
+                    // pick keeps everything. The row stays locked until this commits.
+                    $still = $this->db->prepare(
+                        "SELECT id FROM learn_enrolments WHERE tenant_id = :t AND contact_id = :p AND course_id = :c
+                            AND status = 'ended' AND ended_at IS NOT NULL AND ended_at < :cut FOR UPDATE"
+                    );
+                    $still->execute($q + [':cut' => $cut]);
+                    if ($still->fetchColumn() === false) {
+                        return [];
+                    }
+                }
                 $items = 'SELECT id FROM learn_items WHERE tenant_id = :t AND course_id = :c';
                 $parts = [
                     'responses' => ['learn_responses', 'tenant_id = :t AND contact_id = :p AND course_id = :c'],
@@ -205,6 +233,11 @@ final class LearnerData
                     $stmt = $this->db->prepare(($count ? "SELECT COUNT(*) FROM {$table}" : "DELETE FROM {$table}") . " WHERE {$where}");
                     $stmt->execute($q);
                     $out[$name] = $count ? (int) $stmt->fetchColumn() : $stmt->rowCount();
+                }
+
+                if (!$count && array_sum($out) > 0) {
+                    // The learner's devices drop their copy of this course too.
+                    $this->removals($tenantId, (int) $pair['contact_id'], [(int) $pair['course_id']], 'expired', $now);
                 }
 
                 return $out;
@@ -253,34 +286,58 @@ final class LearnerData
         return array_map(static fn (array $r): array => ['course_id' => (int) $r['course_id'], 'reason' => (string) $r['reason'], 'at' => (string) $r['created_at']], $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    /** @return list<int> */
     /**
      * An enrolment nobody ended, with no test or answer for the keeping time,
      * ends by itself, dated its last use; the rule for ended enrolments then
      * applies (design 57, section 5). Counting changes nothing.
      */
-    private function endUnused(int $tenantId, string $cut, bool $count): void
+    /**
+     * @return list<array{contact_id: int, course_id: int}> in a dry run, the
+     *         enrolments it would end (and changes nothing); otherwise none
+     */
+    private function endUnused(int $tenantId, string $cut, bool $count): array
     {
-        if ($count) {
-            return;
-        }
+        $items = 'SELECT i.id FROM learn_items i WHERE i.tenant_id = e.tenant_id AND i.course_id = e.course_id';
         $stmt = $this->db->prepare(
-            "SELECT e.id, e.started_at,
+            "SELECT e.id, e.contact_id, e.course_id, e.started_at,
                     (SELECT MAX(r.answered_at) FROM learn_responses r WHERE r.tenant_id = e.tenant_id AND r.course_id = e.course_id AND r.contact_id = e.contact_id) AS last_answer,
-                    (SELECT MAX(s.updated_at) FROM learn_sessions s WHERE s.tenant_id = e.tenant_id AND s.course_id = e.course_id AND s.contact_id = e.contact_id) AS last_test
+                    (SELECT MAX(s.updated_at) FROM learn_sessions s WHERE s.tenant_id = e.tenant_id AND s.course_id = e.course_id AND s.contact_id = e.contact_id) AS last_test,
+                    (SELECT MAX(n.updated_at) FROM learn_notes n WHERE n.tenant_id = e.tenant_id AND n.contact_id = e.contact_id AND n.item_id IN ({$items})) AS last_note,
+                    (SELECT MAX(st.updated_at) FROM learn_item_state st WHERE st.tenant_id = e.tenant_id AND st.contact_id = e.contact_id AND st.item_id IN ({$items})) AS last_flag
                FROM learn_enrolments e
               WHERE e.tenant_id = :t AND e.status = 'active' AND e.started_at < :cut"
         );
         $stmt->execute([':t' => $tenantId, ':cut' => $cut]);
         $end = $this->db->prepare("UPDATE learn_enrolments SET status = 'ended', ended_at = :at, updated_at = :now WHERE tenant_id = :t AND id = :i AND status = 'active'");
+        $would = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $e) {
-            $last = max((string) $e['started_at'], (string) ($e['last_answer'] ?? ''), (string) ($e['last_test'] ?? ''));
-            if ($last < $cut) {
+            // Notes and flags are use too: someone still reading isn't gone.
+            $last = max((string) $e['started_at'], (string) ($e['last_answer'] ?? ''), (string) ($e['last_test'] ?? ''), (string) ($e['last_note'] ?? ''), (string) ($e['last_flag'] ?? ''));
+            if ($last >= $cut) {
+                continue;
+            }
+            if ($count) {
+                $would[] = ['contact_id' => (int) $e['contact_id'], 'course_id' => (int) $e['course_id']];
+            } else {
                 $end->execute([':at' => $last, ':now' => Clock::at(), ':t' => $tenantId, ':i' => (int) $e['id']]);
             }
         }
+
+        return $would;
     }
 
+    /** A random version 4 UUID. */
+    private static function newUuid(): string
+    {
+        $b = random_bytes(16);
+        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+        $h = bin2hex($b);
+
+        return substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20);
+    }
+
+    /** @return list<int> */
     private function coursesOf(int $tenantId, int $contactId): array
     {
         $stmt = $this->db->prepare(

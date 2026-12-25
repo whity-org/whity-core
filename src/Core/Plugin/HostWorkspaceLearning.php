@@ -15,7 +15,7 @@ use Whity\Sdk\Learning\LearningRefused;
 use Whity\Sdk\Learning\WorkspaceLearning;
 
 /**
- * {@see WorkspaceLearning} pinned to the workspace the call runs in (SDK 1.274).
+ * {@see WorkspaceLearning} pinned to the workspace the call runs in (SDK 1.280).
  *
  * Declaring the service is not enough. Each kind of call needs a core
  * permission an operator approved for one of the plugin's roles in this

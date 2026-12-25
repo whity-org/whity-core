@@ -728,7 +728,7 @@ final class Events
     public const CONTACTS_CONTACT_UPDATED = 'contacts.contact.updated';
     public const CONTACTS_CONTACT_UPDATED_ASYNC = 'contacts.contact.updated.async';
     /**
-     * A question's approved version was published to learners (SDK 1.274,
+     * A question's approved version was published to learners (SDK 1.280,
      * WHIT-1662). Payload: `tenant_id`, `course_id`, `item_id`, `version_id`,
      * `acting_profile_id`.
      */

@@ -29,7 +29,10 @@ final class LearningApiSchemas
         $refused = [409 => self::error('Not possible now: the message says why'), 422 => self::error('A value that doesn\'t look right: `field` says which')];
         $notFound = [404 => self::error('No such record in this workspace')];
         $any = self::json('Done', ['type' => 'object']);
-        $refuse = ['agentPolicy' => 'refuse'];
+        // Read by the tool surface ({@see \Whity\Mcp\Tools\ToolSurface::routeOptions()}): person-only
+        // routes refuse agents; enrolling and ending one waits for a person's yes.
+        $refuse = ['mcp' => ['agentPolicy' => 'refuse']];
+        $propose = ['mcp' => ['agentPolicy' => 'propose']];
         $course = ['type' => 'object', 'properties' => ['handle' => self::STR + ['pattern' => '^[a-z0-9][a-z0-9-]{0,63}$'], 'title' => $text, 'summary' => $text, 'languages' => ['type' => 'array', 'items' => self::STR], 'status' => ['type' => 'string', 'enum' => ['draft', 'published', 'archived']]]];
         $group = ['type' => 'object', 'properties' => ['group' => self::STR + ['description' => 'A group within the course, such as a class or a year. Leave out for none.']]];
 
@@ -49,8 +52,8 @@ final class LearningApiSchemas
             self::route('POST', '/api/learn/items/{id:\d+}/approve', P::LEARN_ITEMS_APPROVE, $refuse + ['summary' => 'Approve a question\'s draft', 'description' => 'A person only. Send the `version_id` you read: a newer draft that came in since is a 409. The writer can\'t approve their own unless the workspace allows it.', 'request' => ['type' => 'object', 'required' => ['version_id'], 'properties' => ['version_id' => self::INT]], 'responses' => [200 => $any] + $notFound + $refused]),
             self::route('POST', '/api/learn/items/{id:\d+}/publish', P::LEARN_ITEMS_APPROVE, $refuse + ['summary' => 'Publish an approved question to learners', 'description' => 'A person only.', 'responses' => [200 => $any] + $notFound + $refused]),
             self::route('POST', '/api/learn/items/{id:\d+}/retire', P::LEARN_ITEMS_APPROVE, ['summary' => 'Take a question away from learners', 'description' => 'Answers already given stay.', 'responses' => [200 => $any] + $notFound + $refused]),
-            self::route('PUT', '/api/learn/courses/{id:\d+}/enrolments/{contact:\d+}', P::LEARN_ENROLMENTS_MANAGE, ['summary' => 'Enrol a contact in a course', 'request' => $group, 'responses' => [200 => $any] + $notFound + $refused]),
-            self::route('DELETE', '/api/learn/courses/{id:\d+}/enrolments/{contact:\d+}', P::LEARN_ENROLMENTS_MANAGE, ['summary' => 'End a contact\'s enrolment', 'description' => 'Their answers are kept for the workspace\'s keeping time, then deleted.', 'responses' => [204 => ['description' => 'Ended']] + $notFound]),
+            self::route('PUT', '/api/learn/courses/{id:\d+}/enrolments/{contact:\d+}', P::LEARN_ENROLMENTS_MANAGE, $propose + ['summary' => 'Enrol a contact in a course', 'request' => $group, 'responses' => [200 => $any] + $notFound + $refused]),
+            self::route('DELETE', '/api/learn/courses/{id:\d+}/enrolments/{contact:\d+}', P::LEARN_ENROLMENTS_MANAGE, $propose + ['summary' => 'End a contact\'s enrolment', 'description' => 'Their answers are kept for the workspace\'s keeping time, then deleted.', 'responses' => [204 => ['description' => 'Ended']] + $notFound]),
             self::route('PUT', '/api/learn/courses/{id:\d+}/teachers/{profile:\d+}', P::LEARN_ENROLMENTS_MANAGE, $refuse + ['summary' => 'Make a team member a teacher of a course', 'description' => 'A person only: a teacher reads learners\' results. With a group, they teach only that group.', 'request' => $group, 'responses' => [200 => $any] + $notFound + $refused]),
             self::route('DELETE', '/api/learn/courses/{id:\d+}/teachers/{profile:\d+}', P::LEARN_ENROLMENTS_MANAGE, $refuse + ['summary' => 'Stop someone teaching a course', 'description' => 'A person only.', 'responses' => [204 => ['description' => 'Removed']] + $notFound]),
             self::route('GET', '/api/learn/courses/{id:\d+}/results', P::LEARN_RESULTS_READ, ['summary' => 'Results of a course, by learner, topic and skill', 'description' => 'A teacher sees the groups they teach; `learn_results:read_all` sees everyone. An assistant or plugin sees a code for each learner, not a name, unless the workspace turns names on, and nothing for a group under five learners.', 'responses' => [200 => $any] + $notFound]),

@@ -27,7 +27,7 @@ final class CreateLearnSyncRemovals
                 contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
                 profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
                 course_id BIGINT NOT NULL REFERENCES learn_courses(id) ON DELETE CASCADE,
-                reason VARCHAR(10) NOT NULL CHECK (reason IN ('forgotten', 'deleted')),
+                reason VARCHAR(10) NOT NULL CHECK (reason IN ('forgotten', 'deleted', 'expired')),
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
             SQL);

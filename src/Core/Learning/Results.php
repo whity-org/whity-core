@@ -14,7 +14,8 @@ use PDO;
  *    instead (`L-` and eight letters, the same for a learner in one course,
  *    another in the next, from a keyed hash) unless the workspace turns
  *    names on. Codes in one answer never repeat: a rare clash gets a longer
- *    code.
+ *    code. Their rows have no contact id and no group, and come in the
+ *    order of the codes.
  *  - For AI apps and plugins, nothing is shown unless every group in what
  *    they asked for (learners with no group count as one group) has at least
  *    five learners. So two answers they may get never differ by a group
@@ -84,6 +85,7 @@ final class Results
         foreach ($tally('', 'r.contact_id') as $r) {
             $rows[(int) $r['id']] = ['total' => $r['total'], 'correct' => $r['correct']];
         }
+        $hidden = $byMachine && !$namesForMachines;
         $codes = $this->codes($tenantId, $courseId, array_map(static fn (array $person): int => (int) $person['contact_id'], $people));
         $overall = ['total' => array_sum(array_column($rows, 'total')), 'correct' => array_sum(array_column($rows, 'correct'))];
 
@@ -93,9 +95,15 @@ final class Results
             'overall' => $overall,
             'by_facet_value' => $tally('JOIN learn_item_facet_values f ON f.tenant_id = r.tenant_id AND f.item_id = r.item_id', 'f.facet_value_id', true),
             'by_skill' => $tally('JOIN learn_item_skills s ON s.tenant_id = r.tenant_id AND s.item_id = r.item_id', 's.skill_id', true),
-            'rows' => array_map(fn (array $person): array => [
-                'learner' => $byMachine && !$namesForMachines ? $codes[(int) $person['contact_id']] : (string) $person['name'],
-                'contact_id' => $byMachine && !$namesForMachines ? null : (int) $person['contact_id'],
+            'rows' => $hidden ? self::byCode(array_map(fn (array $person): array => [
+                // No contact id, no group, and in the order of the codes: neither
+                // a list of customers nor moving one learner to another group
+                // tells which code is whose.
+                'learner' => $codes[(int) $person['contact_id']],
+                'contact_id' => null,
+            ] + ($rows[(int) $person['contact_id']] ?? $empty), $people)) : array_map(fn (array $person): array => [
+                'learner' => (string) $person['name'],
+                'contact_id' => (int) $person['contact_id'],
                 'group' => $person['group_ref'] === null ? null : (string) $person['group_ref'],
             ] + ($rows[(int) $person['contact_id']] ?? $empty), $people),
         ];
@@ -124,6 +132,18 @@ final class Results
         }
 
         return $codes;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function byCode(array $rows): array
+    {
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) $a['learner'], (string) $b['learner']));
+
+        return $rows;
     }
 
     /** The same learner in the same course gets the same code; nobody can turn it back. */

@@ -2,7 +2,7 @@
 
 **Status: reviewed 25 December 2026 (WHIT-1661); building on its own branch.** The review's eight changes are in. Migrations 497 to 501 and the routes are read again before they merge. The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
 
-Working numbers for L1: migrations 495 to 502, SDK 1.274; the final numbers come when it is ready to merge.
+Working numbers for L1: migrations 495 to 502 (renumbered at the end), SDK 1.280.
 
 ## 1. In short
 
@@ -67,6 +67,7 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 | **Other learners** | — | nothing, not even a rank | — | — |
 
 - **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3KQ9MA` (eight letters, so codes in a large course don't clash; a rare clash in one answer gets a longer code): the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log. Totals for a group of fewer than 5 learners are not given to AI apps or plugins at all, by code or otherwise: nothing is shown unless every group in the answer has at least 5, and a topic or skill answered by fewer than 5 learners is left out.
+- **Codes stay codes.** Rows for AI apps and plugins without names carry no contact id and no group, and come in the order of the codes, so neither a customer list nor moving one learner to another group shows which code is whose. Enrolling or ending an enrolment by an AI app waits for a person's yes. **Known limit:** a machine allowed to enrol could still enrol one person alone in a new course and read that course's totals; the five-learner rule hides them, but a course that grows from four to five learners by one known enrolment tells it that learner's results. Only people should be given `learn_enrolments:manage` together with results.
 - **Only a person changes these.** The setting for names and the keeping time (section 5) are changed by a signed-in person in Settings, never by an AI app, agent, API key or service account. The routes refuse those callers. The same for adding or removing a teacher, since a teacher reads learners' results, and for approving, publishing and forgetting.
 - **Notes are private.** No staff screen, route, export of the workspace, data feed or AI tool reads them. Search doesn't find them.
 - **Results are not marks.** Practice results never feed outcomes or marks elsewhere in Whity.
@@ -84,6 +85,10 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 - **It runs whether learning is on or off**, for the workspace and for the installation: data that has passed its time is deleted on time either way.
 - Administrators can set the 24 months to anything from 3 to 60. Before somebody saves a shorter time, the page says how many learners' answers it would delete a week later.
 - Copies stay in backups until the backups run out.
+- **What ends an enrolment by itself.** An enrolment nobody ends, with no answer, test, note or flag for the keeping time, ends on its own, dated its last use, and is then cleared like any other. A dry run of the nightly job counts these too.
+- **The job checks again before deleting.** Each enrolment is checked once more, locked, inside the deletion's own transaction: someone enrolled again in the meantime keeps everything.
+- **Devices are told.** What the nightly job clears is written to the sync feed with the reason `expired`, as forgetting writes `forgotten`, so the learner's phone drops its copy.
+- **Answers left after a deleted account** get new random ids, so the person's phone no longer knows them, and go after the keeping time.
 
 ## 6. Export and deletion
 
@@ -166,7 +171,7 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 ## 10. Sync and the SDK
 
 - Question states, notes and tests are sync resources for the learner's own devices, filtered to the learner. Answers are not sent back down.
-- SDK 1.274, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
+- SDK 1.280, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
 
 ## 11. Tests
 
@@ -198,7 +203,7 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 | 5 | — | staff routes, import, review flow |
 | 6 | — | learner routes, sync, results |
 | 7 | — | nightly keeping job, forgetting, exports |
-| 8 | — | SDK 1.274 and events |
+| 8 | — | SDK 1.280 and events |
 
 ## 13. Questions
 

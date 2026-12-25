@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Learning;
 
 /**
- * Core refused a learning call (SDK 1.274): `status` is 404 for something
+ * Core refused a learning call (SDK 1.280): `status` is 404 for something
  * not in this workspace, 409 for a step that isn't possible now, 422 for a
  * value that doesn't look right (`field` says which). The message is safe to
  * show a person.

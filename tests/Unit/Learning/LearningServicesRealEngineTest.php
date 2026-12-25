@@ -325,6 +325,49 @@ final class LearningServicesRealEngineTest extends TestCase
         self::assertSame([], $this->data->removalsSince(2, [], '1970-01-01 00:00:00', 31), 'another workspace');
     }
 
+    public function testSomeoneEnrolledAgainWhileTheJobRunsKeepsTheirAnswers(): void
+    {
+        $long = new \DateTimeImmutable('2024-01-10 09:00:00');
+        $this->practice->answer(1, 1, self::AHMAD, self::uuid(361), null, $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $long);
+        $this->enrolments->end(1, 1, self::AHMAD);
+        $this->pdo->exec("UPDATE learn_enrolments SET ended_at = '2024-02-01 00:00:00' WHERE contact_id = 61");
+        // Between the job picking the ended enrolment and deleting, Ahmad comes back.
+        $data = new LearnerData($this->pdo, fn () => $this->enrolments->enrol(1, 1, self::AHMAD));
+        $data->keep(1, 12, new \DateTimeImmutable('2026-12-25 03:00:00'));
+        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn(), 'his answers stay');
+    }
+
+    public function testTheKeepingTimeTellsTheDevicesAndCountsNotesAsUse(): void
+    {
+        $long = new \DateTimeImmutable('2024-01-10 09:00:00');
+        $this->practice->answer(1, 1, self::AHMAD, self::uuid(371), null, $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $long);
+        $this->pdo->exec("UPDATE learn_enrolments SET started_at = '2024-01-01 00:00:00' WHERE contact_id = 61");
+        $this->enrolments->enrol(1, 1, self::IBRAHIM);
+        $this->practice->answer(1, 1, self::IBRAHIM, self::uuid(372), null, $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $long);
+        $this->pdo->exec("UPDATE learn_enrolments SET started_at = '2024-01-01 00:00:00' WHERE contact_id = 62");
+        $this->practice->setNote(1, 1, self::IBRAHIM, $this->q1, 0, 'still reading this');
+        $this->pdo->exec("UPDATE learn_notes SET updated_at = '2026-12-01 00:00:00'");
+        $now = new \DateTimeImmutable('2026-12-25 03:00:00');
+
+        $dry = $this->data->keep(1, 12, $now, true);
+        self::assertSame(1, $dry['responses'], "a dry run counts what would end tonight: Ahmad's one answer");
+        $done = $this->data->keep(1, 12, $now);
+        self::assertSame(1, $done['responses']);
+        self::assertSame('active', $this->pdo->query('SELECT status FROM learn_enrolments WHERE contact_id = 62')->fetchColumn(), 'a note this month is use');
+        self::assertSame('expired', $this->data->removalsSince(1, [self::AHMAD], '1970-01-01 00:00:00')[0]['reason'] ?? null, 'his phone is told');
+    }
+
+    public function testAnswersOfADeletedAccountGetNewIds(): void
+    {
+        $this->practice->answer(1, 1, self::AHMAD, self::uuid(381), null, $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, new \DateTimeImmutable());
+        $this->data->accountDeleted(1, [self::AHMAD]);
+        $left = $this->pdo->query('SELECT client_uuid, contact_id FROM learn_responses')->fetchAll(\PDO::FETCH_ASSOC);
+        self::assertCount(1, $left);
+        self::assertNull($left[0]['contact_id']);
+        self::assertNotSame(self::uuid(381), $left[0]['client_uuid'], 'the phone still knows the old id');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $left[0]['client_uuid']);
+    }
+
     public function testADraftVersionCannotBeAnswered(): void
     {
         $draft = $this->items->saveDraft(1, 1, 'q1', 'mcq_single', self::heartRate('Next'), self::AMRO);

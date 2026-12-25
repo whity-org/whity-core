@@ -343,4 +343,23 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         self::assertSame(200, $this->call('getSettings', '', self::AWSS)->getStatusCode(), 'to turn it on');
         self::assertSame(200, $this->call('forget', '', self::AWSS, ['contact' => '101'])->getStatusCode(), 'forgetting works while off');
     }
+
+    public function testMachineRowsComeInCodeOrderWithoutGroups(): void
+    {
+        $course = $this->course();
+        $enrol = new Enrolments($this->pdo);
+        for ($i = 1; $i <= 12; $i++) {
+            $enrol->enrol(1, $course, 100 + $i, $i <= 6 ? 'a' : 'b');
+        }
+        $rows = self::data($this->call('results', '', self::AWSS, ['id' => (string) $course], [], true))['rows'];
+        $codes = array_column($rows, 'learner');
+        $sorted = $codes;
+        sort($sorted, SORT_STRING);
+        self::assertSame($sorted, $codes, 'not in the order of contact ids');
+        foreach ($rows as $row) {
+            self::assertArrayNotHasKey('group', $row, 'a group move would show which code is whose');
+        }
+        $this->tenantSettings->set(1, SettingsRegistry::LEARNING_AI_NAMES, 'true');
+        self::assertSame('a', self::data($this->call('results', '', self::AWSS, ['id' => (string) $course], [], true))['rows'][0]['group'], 'with names on, groups show');
+    }
 }

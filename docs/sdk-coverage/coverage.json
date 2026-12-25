@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.274.0",
+    "sdk_version": "1.280.0",
     "core_version": "0.2.41",
     "updated": "2026-12-25",
     "ratings": {
@@ -1137,7 +1137,7 @@
             "has": [
                 {
                     "what": "$ctx->learning() (Learning\\WorkspaceLearning): list courses and questions, add a draft of a question by uid that a person approves and publishes, enrol and end an enrolment, a course's totals by topic and skill with none under five learners; each kind of call needs a learn_* permission an operator approved for the plugin; events learn.item.published, learn.session.submitted and learn.enrolment.created",
-                    "since": "1.274"
+                    "since": "1.280"
                 }
             ],
             "missing": [

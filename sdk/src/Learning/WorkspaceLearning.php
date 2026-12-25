@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Learning;
 
 /**
- * Core's learning in the workspace the call runs in (SDK 1.274, WHIT-1662,
+ * Core's learning in the workspace the call runs in (SDK 1.280, WHIT-1662,
  * design 57). From `$ctx->learning()`, after declaring
  * {@see \Whity\Sdk\Context\Service::LEARNING}.
  *
