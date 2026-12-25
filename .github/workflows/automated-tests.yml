@@ -816,6 +816,7 @@ jobs:
     name: No change notes deleted that the pull request did not add
     if: github.event_name == 'pull_request' && github.base_ref == 'develop'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code with full history
