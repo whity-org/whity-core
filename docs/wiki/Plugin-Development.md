@@ -220,6 +220,11 @@ final class HelloWorldPlugin implements PluginInterface
         ]);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
     public function onUserCreating(array $data, array $context): array
     {
         if (isset($data['email']) && is_string($data['email'])) {
@@ -1044,6 +1049,7 @@ cross-worker propagation model and the operator restart contract, see
 rm -r plugins/HelloWorld
 mv ../HelloWorld-finished plugins/HelloWorld
 git checkout tests/Plugins/HelloWorldPluginTest.php
+rm cookies.txt operator.txt
 docker compose restart frankenphp
 ```
 
