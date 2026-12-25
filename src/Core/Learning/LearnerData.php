@@ -212,9 +212,11 @@ final class LearnerData
                 if (!$count) {
                     // Still ended, and long enough ago? Someone enrolled again since the
                     // pick keeps everything. The row stays locked until this commits.
+                    // The lock is PostgreSQL's; SQLite (local tests) holds the whole database in a write.
+                    $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
                     $still = $this->db->prepare(
                         "SELECT id FROM learn_enrolments WHERE tenant_id = :t AND contact_id = :p AND course_id = :c
-                            AND status = 'ended' AND ended_at IS NOT NULL AND ended_at < :cut FOR UPDATE"
+                            AND status = 'ended' AND ended_at IS NOT NULL AND ended_at < :cut{$lock}"
                     );
                     $still->execute($q + [':cut' => $cut]);
                     if ($still->fetchColumn() === false) {
@@ -303,7 +305,7 @@ final class LearnerData
                     (SELECT MAX(r.answered_at) FROM learn_responses r WHERE r.tenant_id = e.tenant_id AND r.course_id = e.course_id AND r.contact_id = e.contact_id) AS last_answer,
                     (SELECT MAX(s.updated_at) FROM learn_sessions s WHERE s.tenant_id = e.tenant_id AND s.course_id = e.course_id AND s.contact_id = e.contact_id) AS last_test,
                     (SELECT MAX(n.updated_at) FROM learn_notes n WHERE n.tenant_id = e.tenant_id AND n.contact_id = e.contact_id AND n.item_id IN ({$items})) AS last_note,
-                    (SELECT MAX(st.updated_at) FROM learn_item_state st WHERE st.tenant_id = e.tenant_id AND st.contact_id = e.contact_id AND st.item_id IN ({$items})) AS last_flag
+                    (SELECT MAX(st.updated_at) FROM learn_item_state st WHERE st.tenant_id = e.tenant_id AND st.contact_id = e.contact_id AND st.item_id IN ({$items}) AND (st.flagged OR st.struck <> '[]')) AS last_flag
                FROM learn_enrolments e
               WHERE e.tenant_id = :t AND e.status = 'active' AND e.started_at < :cut"
         );
@@ -311,7 +313,8 @@ final class LearnerData
         $end = $this->db->prepare("UPDATE learn_enrolments SET status = 'ended', ended_at = :at, updated_at = :now WHERE tenant_id = :t AND id = :i AND status = 'active'");
         $would = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $e) {
-            // Notes and flags are use too: someone still reading isn't gone.
+            // Notes and flags are use too: someone still reading isn't gone. (A
+            // question's state row alone isn't: answering touches it with today's date.)
             $last = max((string) $e['started_at'], (string) ($e['last_answer'] ?? ''), (string) ($e['last_test'] ?? ''), (string) ($e['last_note'] ?? ''), (string) ($e['last_flag'] ?? ''));
             if ($last >= $cut) {
                 continue;
