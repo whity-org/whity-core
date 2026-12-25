@@ -162,6 +162,32 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         self::assertSame($kept, is_string($language) ? $language : null);
     }
 
+    /** WHIT-1890: a stranger who knows the address can't set that account's language. */
+    public function testSigningUpAgainWithTheSameAddressChangesNothingOnTheAccount(): void
+    {
+        $body = [
+            'email' => 'reader@example.test',
+            'password' => 'Sufficiently-Long-Passw0rd!',
+            'tenant_name' => 'Example Bakery',
+            'display_name' => 'Reader',
+        ];
+        self::assertSame(201, $this->register($body)->getStatusCode());
+        $profiles = $this->pdo->prepare('SELECT * FROM profiles ORDER BY id');
+        $profiles->execute();
+        $before = $profiles->fetchAll(PDO::FETCH_ASSOC);
+
+        $again = $this->register([
+            'password' => 'Another-Long-Passw0rd!',
+            'tenant_name' => 'Example Salon',
+            'display_name' => 'Somebody Else',
+            'language' => 'ar',
+        ] + $body);
+
+        self::assertSame(409, $again->getStatusCode());
+        $profiles->execute();
+        self::assertSame($before, $profiles->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     /** @return array<string, array{mixed, ?string}> */
     public static function signUpLanguages(): array
     {
