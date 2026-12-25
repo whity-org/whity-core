@@ -26182,13 +26182,14 @@ final class CoreApiSchemas
             'requiredPermission' => null,
             'schema' => [
                 'summary' => 'Count that an app ' . $what . ' an in-app message (public, anonymous)',
-                'description' => 'Adds one to the message total. No person, device or address is kept. Only a message showing now counts.',
+                'description' => 'Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.',
                 'tags' => ['app-messages'],
                 'mcp' => ['expose' => false],
                 'parameters' => $id,
                 'responses' => [
                     204 => ['description' => 'Counted'],
                     404 => self::errorResponse('No such message is showing now'),
+                    429 => self::errorResponse('Too many from this address; try again later'),
                 ],
             ],
         ];
