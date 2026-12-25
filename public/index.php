@@ -3321,7 +3321,7 @@ $translationsHandler = new \Whity\Api\TranslationsApiHandler(
     new \Whity\Core\Tenant\StaticTenantContextAdapter(),
     $roleChecker,
     $languageRegistry,
-    static fn (?int $tenantId): array => $pluginLoader->getPluginRoleNames($tenantId)
+    static fn (?int $tenantId): array => \Whity\Core\RBAC\CoreRoleNames::ALL + $pluginLoader->getPluginRoleNames($tenantId)
 );
 // Registered BEFORE the two-segment public bundle route so a literal path can
 // never be read as a {language_code} — the segment counts differ, but the
