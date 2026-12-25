@@ -8463,6 +8463,7 @@ $appMessagesHandler = new \Whity\Api\AppMessagesApiHandler(
         return (new \Whity\Core\Branding\DisplayTenantResolver($hostResolver, $jwtParser))->resolve($request);
     },
     $auditLogger,
+    store: new DatabaseSharedStore($db->getPdo()),
 );
 $router->register('GET',    '/api/app-messages',                   [$appMessagesHandler, 'check'],      null, null, null, ['mcp' => ['expose' => false]]);
 $router->register('POST',   '/api/app-messages/{id:\d+}/shown',    [$appMessagesHandler, 'shown'],      null, null, null, ['mcp' => ['expose' => false]]);
