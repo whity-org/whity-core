@@ -10758,6 +10758,9 @@ if ($isWorker) {
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
                 // WHIT-1994: what broke in a plugin's hooks, brand or menu.
+                // The rollback loses nothing a request wants to keep: the answer is
+                // sent, AfterResponse and the end-of-request hooks above have run,
+                // and resetSessionState() below rolls back whatever is still open.
                 foreach ($pluginLoader->takeFaults() as $fault) {
                     try {
                         if ($db->getPdo()->inTransaction()) {
