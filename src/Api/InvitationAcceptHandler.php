@@ -132,7 +132,7 @@ final class InvitationAcceptHandler
     public function opened(Request $request): Response
     {
         $ip = ClientIp::fromRequest($request);
-        $throttled = $ip === null ? null : RateLimits::invitationAcceptPerAddress()->take($this->store, 'invite:opened:ip:' . ClientIp::countingKey($ip));
+        $throttled = $ip === null ? null : RateLimits::invitationOpenedPerAddress()->take($this->store, 'invite:opened:ip:' . ClientIp::countingKey($ip));
         if ($throttled instanceof Response) {
             return $throttled;
         }
