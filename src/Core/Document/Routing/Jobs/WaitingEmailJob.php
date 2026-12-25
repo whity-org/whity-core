@@ -12,6 +12,7 @@ use Whity\Core\Calendar\CalendarSettings;
 use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
+use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Identity\ProfileEmailRepository;
@@ -32,7 +33,8 @@ use Whity\Sdk\JobInterface;
  * from 9:00 to 18:00 where the workspace is, never on its weekend, and at most once a
  * day to a person, outside their quiet hours. Only what came before today counts:
  * whatever arrives has its own notice. What waits for somebody else's opinion, not yet
- * late, does not count either. While somebody is away, the person who decides for them
+ * late, does not count either. A certificate still to be signed by hand waits for whoever
+ * approved it (WHIT-2103). While somebody is away, the person who decides for them
  * is told instead.
  *
  * Counts only: no names, titles or answers leave the app. It follows the same switch as
@@ -116,7 +118,7 @@ final class WaitingEmailJob implements JobInterface
     /**
      * What waits since before today, by the person who should hear of it, oldest first.
      *
-     * @return array<int, non-empty-array<int, array{since: DateTimeImmutable, type: string, id: int}>> profile id => route id => item
+     * @return array<int, non-empty-array<int, array{since: DateTimeImmutable, type: string, id: int, certificate: bool}>> profile id => route id => item
      */
     private function waiting(int $tenantId, DateTimeImmutable $local): array
     {
@@ -145,21 +147,62 @@ final class WaitingEmailJob implements JobInterface
             ':now' => $local->setTimezone($utc)->format('Y-m-d H:i:s'),
         ]);
 
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $certificates = $this->certificates($tenantId, $local);
+        if ($certificates !== []) {
+            $rows = [...$rows, ...$certificates];
+            usort($rows, static fn (array $a, array $b): int => strcmp((string) $a['created_at'], (string) $b['created_at']));
+        }
+
         $away = new AwayService($this->db);
         $day = $local->format('Y-m-d');
         $tells = [];
         $people = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($rows as $row) {
             $holder = (int) $row['profile_id'];
             $tells[$holder] ??= $this->decider($away, $tenantId, $holder, $day);
             $people[$tells[$holder]][(int) $row['route_id']] ??= [
                 'since' => new DateTimeImmutable(substr((string) $row['created_at'], 0, 19), $utc),
                 'type' => (string) $row['subject_type'],
                 'id' => (int) $row['subject_id'],
+                'certificate' => isset($row['certificate']),
             ];
         }
 
         return $people;
+    }
+
+    /**
+     * Approved before today, and nobody has said the certificate is signed: it waits for
+     * whoever approved it, and the applicant hears nothing until then (WHIT-1866).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function certificates(int $tenantId, DateTimeImmutable $local): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT e.actor_profile_id AS profile_id, c.route_id, e.occurred_at AS created_at, dr.subject_type, dr.subject_id, 1 AS certificate
+               FROM route_certificates c
+               JOIN document_routes dr ON dr.id = c.route_id AND dr.tenant_id = c.tenant_id
+               JOIN document_route_events e ON e.route_id = c.route_id AND e.tenant_id = c.tenant_id
+                AND e.id = (SELECT MAX(v.id) FROM document_route_events v WHERE v.route_id = c.route_id AND v.tenant_id = c.tenant_id AND v.verdict IS NOT NULL)
+               JOIN form_submissions fs ON fs.id = dr.subject_id AND fs.tenant_id = c.tenant_id
+              WHERE c.tenant_id = :tenant_id AND c.told_at IS NULL AND e.verdict = :approved AND e.occurred_at < :today
+                AND dr.subject_type = :submission AND dr.superseded_by_route_id IS NULL AND fs.withdrawn_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM document_route_recipients r
+                                 WHERE r.route_id = c.route_id AND r.tenant_id = c.tenant_id AND r.closed_by_event_id IS NULL)
+                AND EXISTS (SELECT 1 FROM memberships m
+                             WHERE m.tenant_id = c.tenant_id AND m.profile_id = e.actor_profile_id AND m.status = 'active')
+              ORDER BY e.occurred_at, c.route_id"
+        );
+        $stmt->execute([
+            ':tenant_id' => $tenantId,
+            ':approved' => RouteVerdict::APPROVED,
+            ':submission' => FormSubmissionRouteSubject::TYPE,
+            ':today' => $local->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+        ]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** The holder, or who decides for them while they are away. */
@@ -171,7 +214,7 @@ final class WaitingEmailJob implements JobInterface
     }
 
     /**
-     * @param non-empty-array<int, array{since: DateTimeImmutable, type: string, id: int}> $routes oldest first
+     * @param non-empty-array<int, array{since: DateTimeImmutable, type: string, id: int, certificate: bool}> $routes oldest first
      * @return array{subject: string, content: EmailContent}
      */
     private function words(string $language, array $routes, DateTimeImmutable $local): array
@@ -195,8 +238,16 @@ final class WaitingEmailJob implements JobInterface
             $subject = $what . ($count === 1 ? ' waits for you' : ' wait for you');
             $line = $count === 1 ? "It came to you {$since} ago." : "The oldest has waited {$since}.";
         }
+        if ($count === 1 && $oldest['certificate']) {
+            $subject = $ar ? 'شهادة بانتظار توقيعك' : 'A certificate waits for your signature';
+            $line = $ar
+                ? "تمت الموافقة منذ {$since}. اطبع الشهادة ووقّعها، ثم أخبر مقدّم الطلب من أين يستلمها."
+                : "It was approved {$since} ago. Print it and sign it, then tell the applicant where to collect it.";
+        }
         // One opens itself; more open the list.
-        $path = $count === 1 ? '/admin/routes/' . rawurlencode($oldest['type']) . '/' . $oldest['id'] : '/admin/inbox';
+        $path = $count === 1
+            ? '/admin/routes/' . rawurlencode($oldest['type']) . '/' . $oldest['id'] . ($oldest['certificate'] ? '?at=paper' : '')
+            : '/admin/inbox';
 
         return ['subject' => $subject, 'content' => new EmailContent(
             heading: $subject,
@@ -242,7 +293,8 @@ final class WaitingEmailJob implements JobInterface
     private function tenants(): array
     {
         // @tenant-guard-ignore: lists the workspaces the daily email visits; every later query is scoped to one
-        $stmt = $this->db->query('SELECT DISTINCT tenant_id FROM document_route_recipients WHERE closed_by_event_id IS NULL ORDER BY tenant_id');
+        $stmt = $this->db->query('SELECT tenant_id FROM document_route_recipients WHERE closed_by_event_id IS NULL
+            UNION SELECT tenant_id FROM route_certificates WHERE told_at IS NULL ORDER BY tenant_id');
 
         return $stmt === false ? [] : array_map(intval(...), array_values($stmt->fetchAll(PDO::FETCH_COLUMN)));
     }

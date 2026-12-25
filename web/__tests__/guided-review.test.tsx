@@ -736,11 +736,14 @@ describe('the list', () => {
   });
 
   it('is offered over the Inbox only while something waits there', async () => {
-    answers['/me/reviews'] = () => json({ data: [review(1)] });
-    const { unmount } = render(<ReviewsLine wanted={false} />);
-    await waitFor(() => expect(mockFetch).not.toHaveBeenCalled());
+    answers['/me/reviews'] = () => json({ data: [] });
+    const { container, unmount } = render(<ReviewsLine />);
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
     unmount();
-    render(<ReviewsLine wanted />);
+    // The Inbox itself lists no certificates: this line is all that says one waits.
+    answers['/me/reviews'] = () => json({ data: [review(1, { state: 'certificate' })] });
+    render(<ReviewsLine />);
     expect(await screen.findByRole('link', { name: 'Read them one by one' })).toHaveAttribute('href', '/admin/reviews');
   });
 });

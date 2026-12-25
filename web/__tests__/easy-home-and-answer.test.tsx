@@ -28,6 +28,7 @@ jest.mock('@/lib/capabilities-context', () => ({ useCapabilitiesContext: () => (
 
 let mockWaiting: { data: unknown[]; counts: { total: number }; unavailable: string[] };
 let mockRoutes: unknown[];
+let mockReviews: unknown[] = [];
 let mockDocument: () => { ok: boolean; facts?: unknown };
 const mockPost = jest.fn();
 let mockInbox: unknown[] = [];
@@ -38,6 +39,7 @@ jest.mock('@/lib/api/client', () => ({
     GET: async (path: string) => {
       if (path === '/api/v1/documents/{id}') return { response: { ok: mockDocument().ok }, data: { data: { key_facts: mockDocument().facts } } };
       if (path === '/api/v1/me/easy-mode') return { response: { ok: true }, data: { data: mockEasy } };
+      if (path === '/api/v1/me/reviews') return { response: { ok: true }, data: { data: mockReviews } };
       return { response: { ok: true }, data: path === '/api/v1/me/waiting' ? mockWaiting : { data: mockRoutes } };
     },
     POST: (...args: unknown[]) => mockPost(...args),
@@ -69,6 +71,7 @@ beforeEach(() => {
   mockMenu = {};
   mockCan = [];
   mockInbox = [];
+  mockReviews = [];
   mockEasy = { actions: [], next: [] };
   mockWaiting = waits();
   mockRoutes = [{ id: 5, steps: [{ id: 6, decision: true, kind: 'decide', inputs: [] }] }];
@@ -110,6 +113,18 @@ describe('Home', () => {
     render(<EasyAnswer />);
     // Home: one next and "1 more thing is waiting".
     expect(await screen.findByRole('heading', { name: '2 things are waiting for you' })).toBeInTheDocument();
+  });
+
+  it('leads to a certificate still to be signed, which the Inbox does not list', async () => {
+    mockReviews = [{
+      route_id: 5, subject_type: 'form_submission', subject_id: 14, headline: 'Orbit study', form: {}, reference: null, applicant: 'Huda Saleh',
+      sent_at: '2026-12-20 08:00:00', since: '2026-12-21 08:00:00', state: 'certificate', from: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null,
+    }];
+    render(<EasyHome greeting="Hello" />);
+    expect(await screen.findByRole('heading', { name: 'Orbit study' })).toBeInTheDocument();
+    expect(screen.getByText('Approved. Print the certificate and sign it')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the certificate' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=paper');
+    expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
   });
 
   it('says so when nothing waits, with no filled button', async () => {

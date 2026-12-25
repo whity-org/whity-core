@@ -235,6 +235,27 @@ final class GuidedDecisionRealEngineTest extends TestCase
         $this->approve($route);
         self::assertSame(404, $this->certificate($route, Flow::MEMBER)->getStatusCode());
         self::assertSame(200, $this->certificate($route, Flow::HEAD)->getStatusCode());
+        self::assertSame([], $this->list(Flow::MEMBER));
+        self::assertSame('certificate', $this->list(Flow::HEAD)[0]['state']);
+    }
+
+    /** WHIT-2103: the person who decided is away before they signed it; whoever covers for them finds it. */
+    public function testAStandInFindsTheCertificateOnTheirListAndFinishesIt(): void
+    {
+        [, $route] = $this->passedOn();
+        $this->approve($route);
+        self::assertSame([], $this->list(Flow::MEMBER));
+
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::HEAD, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        [$waiting] = $this->list(Flow::MEMBER);
+        self::assertSame(['certificate', Flow::HEAD], [$waiting['state'], $waiting['on_behalf_of']['profile_id'] ?? null]);
+        self::assertNull($this->list(Flow::HEAD)[0]['on_behalf_of']);
+        self::assertSame([], $this->list(Flow::COORDINATOR));
+
+        self::assertSame(200, $this->ready($route, Flow::MEMBER, self::PLACE)->getStatusCode());
+        self::assertSame([[], []], [$this->list(Flow::MEMBER), $this->list(Flow::HEAD)]);
     }
 
     public function testARefusalGoesAtOnceWithItsReason(): void

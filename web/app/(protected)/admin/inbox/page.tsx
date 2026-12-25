@@ -126,7 +126,7 @@ function Inbox() {
       {/* Not the shared header: the first item matters more than the room around the name. */}
       <h1 className="font-heading text-xl leading-7 font-semibold text-heading sm:mb-6 sm:text-3xl">{t('inbox.title', 'Inbox')}</h1>
       {/* WHIT-1858: where they wait on the easy review pages, which most workspaces have off. */}
-      {tab === 'todo' && <ReviewsLine wanted={list.rows.some(({ item }) => item?.resource_type === 'form_submission')} />}
+      {tab === 'todo' && <ReviewsLine />}
       <Tabs
         value={tab}
         onValueChange={(next) => show({ tab: next as InboxTab, source: null })}

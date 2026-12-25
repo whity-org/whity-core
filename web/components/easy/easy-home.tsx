@@ -22,7 +22,7 @@ import { firstOf, sharePlaces, timeOf, useEasyPlugins, type PluginNext } from '@
 import { useDayLeft, useEasyDay } from '@/lib/easy-today';
 import { EASY_ANSWER_PATH, useEasyWaiting } from '@/lib/easy-waiting';
 import { firstWords, useCounted } from '@/lib/easy-words';
-import { REVIEWS_PATH, useGuidedReviews, useReviewsTitle } from '@/lib/guided-reviews';
+import { REVIEWS_PATH, reviewHref, useGuidedReviews, useReviewsTitle, useReviewWords } from '@/lib/guided-reviews';
 
 const HOUR = 60 * 60 * 1000;
 const MOST_ACTIONS = 4;
@@ -50,7 +50,10 @@ export function EasyHome({ greeting }: { greeting: string }) {
   const formsHref = hrefOf('member-forms') ?? hrefOf('forms-catalog');
 
   const waiting = useEasyWaiting(1);
-  const reviews = useGuidedReviews(waiting.total > 0).data ?? [];
+  // Asked even when nothing else waits: a certificate to sign is on this list only (WHIT-2103).
+  const applications = useGuidedReviews();
+  const reviews = applications.data ?? [];
+  const reviewWords = useReviewWords();
   const reviewsTitle = useReviewsTitle();
   const messages = useEasyMessages(chatHref !== undefined);
   const today = useEasyDay(calendarHref !== undefined);
@@ -94,6 +97,11 @@ export function EasyHome({ greeting }: { greeting: string }) {
         href: row.href,
       };
     }
+    const certificate = reviews.find((item) => item.state === 'certificate');
+    if (certificate) {
+      const words = reviewWords(certificate);
+      return { title: words.title, line: words.line, button: words.button, href: reviewHref(certificate) };
+    }
     const theirSoon = before('soon', calendarHref ? soon?.starts_at : null);
     if (theirSoon) return theirs(theirSoon);
     if (soon && calendarHref) {
@@ -120,7 +128,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
   // What the list behind the link has, besides the one shown here.
   const more = Math.max(0, waiting.total - (waitsElsewhere ? 0 : 1));
   // Nothing says "nothing is waiting" before every list has been read.
-  const reading = waiting.loading || plugins.loading || (waiting.rows.length === 0 && (messages.loading || (today.loading && today.data === null)));
+  const reading = waiting.loading || plugins.loading || (waiting.rows.length === 0 && ((applications.loading && applications.data === null) || messages.loading || (today.loading && today.data === null)));
 
   // Each one only where the person's own menu has its page, or they hold its permission.
   const actions: EasyChoice[] = [];
