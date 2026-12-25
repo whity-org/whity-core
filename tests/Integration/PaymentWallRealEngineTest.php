@@ -7,12 +7,14 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\JwtParser;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Subscription\SubscriptionRepository;
 use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\Middleware\EnforceTenantIsolation;
 use Whity\Http\Middleware\PaymentWall;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
@@ -120,6 +122,30 @@ final class PaymentWallRealEngineTest extends TestCase
         }
     }
 
+    /**
+     * In the order the app runs them: the workspace check, then the wall. A
+     * provider's message names no workspace, so the wall lets it through.
+     */
+    public function testAProvidersMessagesArriveWhileEverythingElseIsBlocked(): void
+    {
+        $this->lapse(SubscriptionService::MODE_BLOCK_ALL);
+        $jwt = new JwtParser('a-test-secret-of-at-least-32-chars');
+        $workspace = new EnforceTenantIsolation($jwt);
+        $wall = new PaymentWall($this->subscriptions, enabled: true, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES, billingUrl: self::BILLING_URL);
+        $status = function (string $path, array $headers = []) use ($workspace, $wall): int {
+            TenantContext::reset();
+
+            return $workspace->handle(new Request('POST', $path, $headers), fn (Request $r): Response => $wall->handle($r, $this->next))->getStatusCode();
+        };
+
+        self::assertSame(200, $status('/api/v1/webhooks/payments/example'));
+        self::assertSame(200, $status('/api/v1/payments/webhook/example'));
+
+        $signedIn = ['Authorization' => 'Bearer ' . $jwt->create(['profile_id' => 5, 'active_tenant_id' => self::TENANT])];
+        self::assertSame(402, $status('/api/v1/payments/intents', $signedIn));
+        self::assertSame(200, $status('/api/v1/payments/intents/7/refunds', $signedIn));
+    }
+
     /** Money already due can still arrive or go back; a new payment waits for the plan. */
     public function testALockedWorkspaceFinishesItsPaymentsButStartsNone(): void
     {
@@ -138,6 +164,8 @@ final class PaymentWallRealEngineTest extends TestCase
             ['GET', '/api/v1/payments/intents/7'],
             ['POST', '/api/v1/payments/intents/7/capture'],
             ['POST', '/api/v1/payments/intents/7/check'],
+            ['POST', '/api/v1/payments/intents/7/void'],
+            ['POST', '/api/v1/payments/intents/7/dealt-with'],
             ['POST', '/api/v1/payments/intents/7/refunds'],
             ['POST', '/api/v1/payments/intents/7/refunds/3/settle'],
         ] as [$method, $path]) {

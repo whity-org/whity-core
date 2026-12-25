@@ -51,7 +51,7 @@ final class PaymentWall
      *
      *  - `/api/v1/subscription`, `/api/v1/billing` — where paying happens. Wall
      *    these and the payment that would lift the wall can never be made.
-     *  - `/api/v1/payments/webhook` — where a provider tells us they were paid.
+     *  - `/api/v1/payments/webhook/` — where a provider tells us they were paid.
      *    Wall it and a tenant who HAS paid stays locked, having paid.
      *  - `/api/v1/payments/intents/` — payments the tenant's own customers have
      *    already started: capture, check, cancel, refund. Not a deadlock, but it
@@ -82,7 +82,7 @@ final class PaymentWall
     public const DEADLOCK_EXEMPT_PREFIXES = [
         '/api/v1/subscription',
         '/api/v1/billing',
-        '/api/v1/payments/webhook',
+        '/api/v1/payments/webhook/',
         '/api/v1/payments/intents/',
         '/api/v1/me/capabilities',
         '/api/v1/auth/switch-tenant',
