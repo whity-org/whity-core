@@ -95770,7 +95770,8 @@
                                 "type": "object",
                                 "properties": {
                                     "enabled": {
-                                        "type": "boolean"
+                                        "type": "boolean",
+                                        "description": "Turn it on to prepare courses. Students see a course only once you publish it."
                                     },
                                     "keep_months": {
                                         "type": "integer",

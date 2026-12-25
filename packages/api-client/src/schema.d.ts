@@ -120195,6 +120195,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Turn it on to prepare courses. Students see a course only once you publish it. */
                     enabled?: boolean;
                     keep_months?: number;
                     ai_names?: boolean;

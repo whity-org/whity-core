@@ -175,6 +175,18 @@ final class CustomerLearningRealEngineTest extends TestCase
         self::assertSame(404, $this->call('PUT', 'items/' . $this->item . '/note', [self::IBRAHIM], ['body' => 'x'], ['If-Match' => '"0"'])->getStatusCode());
     }
 
+    public function testStudentsSeeACourseOnlyOnceItIsPublished(): void
+    {
+        // The settings text promises this: staff prepare a course after turning learning on, in peace.
+        $this->pdo->exec("UPDATE learn_courses SET status = 'draft' WHERE id = 1");
+        self::assertSame([], self::data($this->call('GET', 'courses', [self::AHMAD])), 'an enrolment in a draft course shows nothing');
+        foreach (['courses/1/content', 'courses/1/state', 'courses/1/results'] as $rest) {
+            self::assertSame(404, $this->call('GET', $rest, [self::AHMAD])->getStatusCode(), $rest);
+        }
+        $this->pdo->exec("UPDATE learn_courses SET status = 'published' WHERE id = 1");
+        self::assertCount(1, self::data($this->call('GET', 'courses', [self::AHMAD])));
+    }
+
     public function testAnotherWorkspacesAddressReachesNothing(): void
     {
         $this->tenantSettings->set(2, SettingsRegistry::LEARNING_ENABLED, 'true');
