@@ -98,7 +98,7 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
         ];
     }
 
-    public function valuePermission(): ?string
+    public function valuePermission(): string
     {
         return CorePermissions::PURCHASES_READ;
     }

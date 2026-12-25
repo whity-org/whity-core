@@ -22,8 +22,8 @@ const isFigure = (kind: RecordedKind) => kind === 'money' || kind === 'number';
 
 export function RecordedValue({ kind, value }: { kind: RecordedKind; value: string }) {
   const dates = useDateDisplay();
-  if (kind === 'date') return <>{dates.date(value) ?? value}</>;
-  if (kind === 'time') return <>{dates.dateTime(value) ?? value}</>;
+  if (kind === 'date') return <>{dates.date(value) ?? '—'}</>;
+  if (kind === 'time') return <>{dates.dateTime(value) ?? '—'}</>;
   return isFigure(kind) ? <bdi dir="ltr">{value}</bdi> : <bdi>{value}</bdi>;
 }
 

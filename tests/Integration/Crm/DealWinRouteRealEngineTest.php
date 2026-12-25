@@ -88,7 +88,7 @@ final class DealWinRouteRealEngineTest extends TestCase
         self::assertSame(550000, $this->subject->snapshot(1, $deal)['value_minor'] ?? null);
         // WHIT-2039: the person who approves the win reads its value.
         $sheet = new RouteContentSheet();
-        $this->subject->describe(1, $this->subject->snapshot(1, $deal) ?? [], $sheet);
+        $this->subject->describe(1, $this->subject->snapshot(1, $deal), $sheet);
         $read = array_column($sheet->present()['rows'] ?? [], 'value', 'label');
         self::assertSame(['Wedding catering', '$5,500.00'], [$read['Deal'] ?? null, $read['Value'] ?? null]);
         self::assertSame(['owner_profile_id'], self::leftOutOf($this->subject, 1, $deal));

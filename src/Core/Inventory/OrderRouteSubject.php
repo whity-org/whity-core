@@ -69,7 +69,7 @@ final class OrderRouteSubject implements RouteSubjectProviderInterface, RouteSub
         ];
     }
 
-    public function valuePermission(): ?string
+    public function valuePermission(): string
     {
         return CorePermissions::PURCHASES_READ;
     }
