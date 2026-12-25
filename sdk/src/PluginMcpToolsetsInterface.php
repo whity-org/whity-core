@@ -39,7 +39,8 @@ namespace Whity\Sdk;
  * - `guided` (bool, optional): the same as `listMode: 'guided'`.
  * - `writesNeedApproval` (bool, optional): a write an AI app asks for in this
  *   toolset is not run; it waits as a proposal in the person's Approvals until
- *   they accept it. Reads run as usual.
+ *   they accept it. Reads run as usual. The plugin's record types follow: core's
+ *   own tools that trash, restore, retire, delete, bulk-change or tag them wait too.
  * - `toolListLimit` (int, optional, 10 to 500): the most operations this
  *   toolset's split lists as their own tools; the rest are found with
  *   `search_operations`. Reads are listed before writes.
