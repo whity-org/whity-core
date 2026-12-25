@@ -258,4 +258,4 @@ domain.
 
 ## Authentication
 
-The CLI tool uses a system-generated JWT token for authentication against the API handlers. It automatically assumes the `admin` role and operates on the system tenant (ID: 1) by default.
+The CLI tool uses a system-generated JWT token for authentication against the API handlers. It automatically assumes the `admin` role and operates on the system tenant (ID: 0) by default.

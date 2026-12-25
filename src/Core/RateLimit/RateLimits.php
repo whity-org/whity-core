@@ -224,6 +224,16 @@ final class RateLimits
         return RateLimitRule::keyed('public_booking.info', 120, self::HOUR);
     }
 
+    /**
+     * Asking which sites may show a booking page, per address. Its own count,
+     * so opening booking pages never uses it up. High, because the web app asks
+     * for its visitors, as itself when it can't tell their addresses.
+     */
+    public static function publicBookingEmbedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_booking.embed', 6000, self::HOUR);
+    }
+
     /** Reading free times on a booking page, per address. */
     public static function publicBookingSlotsPerAddress(): RateLimitRule
     {

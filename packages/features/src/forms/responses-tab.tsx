@@ -204,9 +204,12 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
         <DialogHeader>
           <DialogTitle>{detail?.reference ?? t("responses.one.title", "Response")}</DialogTitle>
           <DialogDescription>
-            {detail === null
-              ? ""
-              : `${detail.submitted_by_name ?? t("responses.visitor", "A visitor")} · ${dateTime(detail.submitted_at) ?? ""} · ${routingLabel(detail)}`}
+            {detail !== null && (
+              <>
+                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · {dateTime(detail.submitted_at) ?? ""} ·{" "}
+                <bdi>{routingLabel(detail)}</bdi>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         {error !== null ? (
@@ -259,8 +262,14 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
  */
 function SubmissionProgressView({ progress, submissionId }: { progress: SubmissionProgress; submissionId: number }) {
   const t = useTranslation("forms")
-  const { dateTime } = useDateDisplay()
+  const { date, dateTime } = useDateDisplay()
   if (progress.stages.length === 0) return null
+
+  const nameOf = (stage: SubmissionProgress["stages"][number]): string =>
+    stage.label ??
+    (stage.kind === "finalise"
+      ? t("progress.final.stage", "Final document")
+      : t("progress.stage", "Stage {number}", { number: stage.position }))
 
   const statusWord = (stage: SubmissionProgress["stages"][number]): string => {
     // WHIT-921: nobody reviews the final document stage; it is made.
@@ -283,21 +292,38 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
     }
   }
 
+  // Null also where the workspace hides dates.
+  const since = (stage: SubmissionProgress["stages"][number]): string | null => (stage.since ? date(stage.since) : null)
+
+  // WHIT-1873: who has it, since when, and what comes after, before the list of stages.
+  const readBy = progress.state === "in progress" ? progress.stages.filter((stage) => stage.status === "current" && stage.kind !== "finalise") : []
+  const here = readBy[0]
+  const next = here === undefined ? undefined : progress.stages.find((stage) => stage.status === "waiting" && stage.position > here.position)
+
   return (
     <section className="space-y-3 border-t border-border pt-4" aria-label={t("progress.title", "Where it is")}>
       <h3 className="text-sm font-medium">{t("progress.title", "Where it is")}</h3>
+      {here !== undefined && (
+        <div className="space-y-1 rounded-control bg-muted px-3 py-2 text-sm" data-testid="progress-now">
+          <p className="font-medium">
+            {since(here) !== null
+              ? t("progress.now.since", "With {stage} since {date}", { stage: nameOf(here), date: since(here) ?? "" })
+              : t("progress.now", "With {stage}", { stage: nameOf(here) })}
+          </p>
+          {next !== undefined && <p>{t("progress.next", "Next: {stage}", { stage: nameOf(next) })}</p>}
+          <p>{t("progress.nothingNeeded", "Nothing is needed from you now. We tell you when there is news.")}</p>
+        </div>
+      )}
       <ol className="space-y-2">
         {progress.stages.map((stage) => (
           <li key={stage.position} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
             <span>
-              {stage.label ??
-                (stage.kind === "finalise"
-                  ? t("progress.final.stage", "Final document")
-                  : t("progress.stage", "Stage {number}", { number: stage.position }))}
+              {nameOf(stage)}
             </span>
             <span className="text-muted-foreground">
               {statusWord(stage)}
               {stage.reviewers && stage.reviewers.length > 0 ? ` · ${stage.reviewers.join(", ")}` : ""}
+              {since(stage) !== null ? ` · ${since(stage)}` : ""}
             </span>
           </li>
         ))}

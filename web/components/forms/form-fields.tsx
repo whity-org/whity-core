@@ -251,7 +251,7 @@ export type KnownFiles = Partial<Record<string, { filename: string | null; byte_
  * load-bearing, and it is worth having only because a file picker that offers
  * the whole disk makes people choose a file that is then rejected.
  */
-const ACCEPTED_FILE_TYPES =
+export const ACCEPTED_FILE_TYPES =
   'application/pdf,image/png,image/jpeg,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /** Mirrors the server's ceiling, for a form that sets no limit of its own. */

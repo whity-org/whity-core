@@ -346,6 +346,51 @@ final class ConnectorsRealEngineTest extends TestCase
         self::assertSame('disconnected', $this->statusOf($id));
     }
 
+    public function testSigningInToAnotherAccountLeavesTheConnectionAsItWas(): void
+    {
+        $id = $this->connected();
+        $this->crm->accountId = 'portal-8';
+
+        $refused = $this->as(self::OWNER, 'signIn', ['values' => ['api_key' => FakeCrm::KEY . ' ']], ['id' => (string) $id]);
+        self::assertSame(409, $refused->getStatusCode(), $refused->getBody());
+
+        $started = $this->oauthConnection();
+        $this->oauthCrm->accountId = 'portal-9';
+        $again = $this->service->startOAuth(1, self::OWNER, 'fake-crm-oauth', $started, null);
+        $this->http->on('POST', FakeCrm::TOKEN_URL, ['access_token' => 'access-9', 'refresh_token' => 'other-refresh', 'expires_in' => 3600]);
+        self::assertSame(409, $this->as(self::OWNER, 'finishOAuth', ['state' => self::stateOf($again['url']), 'code' => 'code-2'])->getStatusCode());
+        self::assertSame(['access_token' => 'access-1', 'refresh_token' => 'refresh-1'], $this->store->secret(1, $started), 'the sign-in it had is kept');
+    }
+
+    public function testOnlyThePersonWhoStartedASignInFinishesIt(): void
+    {
+        $this->role(103, [CorePermissions::CONNECTIONS_MANAGE]);
+        $this->pdo->exec('UPDATE memberships SET role_id = 103 WHERE profile_id = 12 AND tenant_id = 1');
+        $started = $this->service->startOAuth(1, self::OWNER, 'fake-crm-oauth', null, null);
+        $finish = ['state' => self::stateOf($started['url']), 'code' => 'code-1'];
+        $this->http->on('POST', FakeCrm::TOKEN_URL, ['access_token' => 'access-1', 'refresh_token' => 'refresh-1', 'expires_in' => 3600]);
+
+        self::assertSame(410, $this->as(self::SALES, 'finishOAuth', $finish)->getStatusCode());
+        self::assertSame([], $this->store->secret(1, (int) $started['connection']['id']));
+        $this->ok(200, $this->as(self::OWNER, 'finishOAuth', $finish));
+    }
+
+    private function oauthConnection(): int
+    {
+        $started = $this->service->startOAuth(1, self::OWNER, 'fake-crm-oauth', null, null);
+        $this->http->on('POST', FakeCrm::TOKEN_URL, ['access_token' => 'access-1', 'refresh_token' => 'refresh-1', 'expires_in' => 3600]);
+        $this->ok(200, $this->as(self::OWNER, 'finishOAuth', ['state' => self::stateOf($started['url']), 'code' => 'code-1']));
+
+        return (int) $started['connection']['id'];
+    }
+
+    private static function stateOf(string $url): string
+    {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        return is_string($query['state'] ?? null) ? $query['state'] : '';
+    }
+
     public function testWhoMayDoWhat(): void
     {
         $id = $this->connected();

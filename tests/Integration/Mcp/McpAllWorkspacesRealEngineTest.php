@@ -331,6 +331,33 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         self::assertSame(8, $this->recorded[2][1]['tenant_id']);
     }
 
+    /** Requests sent together: the ones after a change of workspace do not run in the one before it. */
+    public function testChoosingAnotherWorkspaceStopsTheRestOfTheSameBatch(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+        $token  = $this->token();
+        $choose = static fn (int $id): array => ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => $id]];
+        $this->rpc('tools/call', $choose(7), $token);
+
+        $out = $this->batch([
+            ['tools/call', ['name' => 'get_customers']],
+            ['tools/call', $choose(8)],
+            ['tools/call', ['name' => 'get_customers']],
+            ['resources/read', ['uri' => 'whity://customers']],
+        ], $token);
+
+        self::assertSame(1, $this->innerCalls, 'only the call before the change ran');
+        self::assertSame(7, $this->innerTenant);
+        self::assertStringContainsString('Now working in', $out[1]['result']['content'][0]['text']);
+        self::assertStringContainsString('workspace changed', $out[2]['error']['message'] ?? '');
+        self::assertStringContainsString('workspace changed', $out[3]['error']['message'] ?? '');
+
+        self::assertArrayHasKey('result', $this->rpc('tools/call', ['name' => 'get_customers'], $token));
+        self::assertSame(8, $this->innerTenant, 'the next request works in the new one');
+    }
+
     private function audit(): AuditLoggerInterface
     {
         $log = function (string $action, array $options): void {
@@ -360,6 +387,31 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
      * @return array<string, mixed>
      */
     private function rpc(string $method, array $params, string $token): array
+    {
+        return $this->send(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], '2025-06-18', $token);
+    }
+
+    /**
+     * Several requests in one body, as a 2025-03-26 client may send them.
+     *
+     * @param list<array{0: string, 1: array<string, mixed>}> $calls
+     * @return list<array<string, mixed>>
+     */
+    private function batch(array $calls, string $token): array
+    {
+        $body = [];
+        foreach ($calls as $i => [$method, $params]) {
+            $body[] = ['jsonrpc' => '2.0', 'id' => $i, 'method' => $method, 'params' => $params];
+        }
+
+        return array_values($this->send($body, '2025-03-26', $token));
+    }
+
+    /**
+     * @param array<mixed> $body
+     * @return array<mixed>
+     */
+    private function send(array $body, string $version, string $token): array
     {
         $validator = new TokenValidator(new JwtParser(str_repeat('i', 40)), $this->pdo);
         $validator->acceptOAuthAccessTokens($this->verifier());
@@ -395,9 +447,9 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         ], $validator, tenantMcpEnabled: fn (int $tenantId): bool => $this->mcpOn[$tenantId] ?? true);
 
         $out = json_decode($dispatcher->handle(
-            (string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params]),
+            (string) json_encode($body),
             $token,
-            ['mcp-protocol-version' => '2025-06-18'],
+            ['mcp-protocol-version' => $version],
         ), true);
         self::assertIsArray($out);
         return $out;

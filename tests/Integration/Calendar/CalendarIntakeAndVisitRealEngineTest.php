@@ -219,6 +219,26 @@ final class CalendarIntakeAndVisitRealEngineTest extends TestCase
         self::assertSame(200, $granted->visit(self::agent(13), ['id' => (string) $booking])->getStatusCode());
     }
 
+    public function testAVisitWithARecordKeepsItsPersonAndAFinishedOneStaysPut(): void
+    {
+        $booking = $this->book(11);
+        $later = new DateTimeImmutable('2026-11-19T08:00:00Z');
+        // Nothing written yet: a colleague may take it over, and give it back.
+        self::assertSame(12, $this->service->move(1, $booking, $later, 12, false)['profile_id']);
+        self::assertSame(11, $this->service->move(1, $booking, $later, 11, false)['profile_id']);
+
+        $this->service->visits()->write(1, $booking, 'Sensitive notes', 11);
+        $handler = $this->handler([]);
+        $taken = $handler->moveBooking(self::staff(['starts_at' => '2026-11-19T09:00:00Z', 'profile_id' => 12, 'notify' => false, 'book_anyway' => true], 12), ['id' => (string) $booking]);
+        self::assertSame(422, $taken->getStatusCode());
+        self::assertSame(403, $handler->visit(self::staff([], 12), ['id' => (string) $booking])->getStatusCode());
+        self::assertSame(11, $this->service->move(1, $booking, new DateTimeImmutable('2026-11-19T09:00:00Z'), null, false)['profile_id'], 'its time may still change');
+
+        $this->pdo->exec("UPDATE calendar_bookings SET finished_at = '2026-11-19 09:30:00' WHERE id = {$booking}");
+        $this->expectException(CalendarRejectedException::class);
+        $this->service->move(1, $booking, new DateTimeImmutable('2026-11-20T09:00:00Z'), null, false);
+    }
+
     public function testNeverOnACustomerOrPublicPath(): void
     {
         $booking = $this->book(11);
