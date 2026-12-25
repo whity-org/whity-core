@@ -60,15 +60,17 @@ final class ConnectedAppsRealEngineTest extends TestCase
                 return $payload;
             });
         }
-        $this->apps = new ConnectedApps($this->pdo, $hooks, new class ($this->logged) implements AuditLoggerInterface {
-            /** @param list<array{string, array<string, mixed>}> $logged */
-            public function __construct(private array &$logged)
+        $log = function (string $action, array $options): void {
+            $this->logged[] = [$action, $options];
+        };
+        $this->apps = new ConnectedApps($this->pdo, $hooks, new class ($log) implements AuditLoggerInterface {
+            public function __construct(private readonly \Closure $log)
             {
             }
 
             public function record(string $action, array $options = []): void
             {
-                $this->logged[] = [$action, $options];
+                ($this->log)($action, $options);
             }
         });
     }
