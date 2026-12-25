@@ -12,6 +12,7 @@ use Whity\Core\Mail\OutgoingEmail;
 use Whity\Core\Mail\ThreadedMailer;
 use Whity\Core\Messaging\MessagingSettings;
 use Whity\Sdk\Messaging\ChannelCapabilities;
+use Whity\Sdk\Messaging\DeliveryStatusUpdate;
 use Whity\Sdk\Messaging\MessageChannel;
 use Whity\Sdk\Messaging\OutboundMessage;
 use Whity\Sdk\Messaging\SendOutcome;
@@ -27,7 +28,8 @@ use Whity\Sdk\Messaging\SendOutcome;
  * IN: the workspace's forwarder posts the raw message to
  * `/api/public/messages/inbound/email/{workspace}`, signed with
  * `X-Whity-Signature: sha256=<hex hmac of the body>` under the workspace's
- * inbound secret. Unsigned or wrongly signed requests read as nothing.
+ * inbound secret. Unsigned or wrongly signed requests read as nothing. A
+ * delivery report about a message of ours marks that message failed.
  */
 final class EmailChannel implements MessageChannel
 {
@@ -196,6 +198,14 @@ final class EmailChannel implements MessageChannel
             $raw = is_array($decoded) && is_string($decoded['raw'] ?? null) ? $decoded['raw'] : '';
         }
 
+        // An email of ours that came back is news about that message, not a new
+        // one from "Mail Delivery System". A report about any other email stays
+        // a message, so nobody loses it.
+        $returned = InboundEmailParser::returned($raw);
+        if ($returned !== null && $this->isOurs($returned->messageId)) {
+            return $returned->final ? [new DeliveryStatusUpdate($returned->messageId, DeliveryStatusUpdate::FAILED, $returned->reason())] : [];
+        }
+
         $message = InboundEmailParser::parse($raw);
 
         return $message === null ? [] : [$message];
@@ -214,6 +224,12 @@ final class EmailChannel implements MessageChannel
     public static function signatureMatches(string $rawBody, string $given, string $secret): bool
     {
         return $given !== '' && hash_equals(self::sign($rawBody, $secret), trim($given));
+    }
+
+    /** Whether this Message-ID has the form {@see send()} gives, on this host. */
+    private function isOurs(string $messageId): bool
+    {
+        return preg_match('/^<m\.\d+\.[0-9a-f]{12}@' . preg_quote($this->messageIdHost, '/') . '>$/i', $messageId) === 1;
     }
 
     private static function validId(?string $id): ?string

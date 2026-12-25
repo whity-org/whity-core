@@ -218,6 +218,93 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame(0, $this->rows('messages', self::B));
     }
 
+    /** A delivery report as mail servers write it (RFC 3464). */
+    private static function report(string $about, string $action = 'failed', string $status = '5.1.1', string $lineEnd = "\r\n"): string
+    {
+        return implode($lineEnd, [
+            'Return-Path: <>',
+            'From: Mail Delivery System <MAILER-DAEMON@mx.example.test>',
+            'To: no-reply@whity.test',
+            'Subject: Undelivered Mail Returned to Sender',
+            'Message-ID: <report-' . bin2hex(random_bytes(4)) . '@mx.example.test>',
+            'Content-Type: multipart/report; report-type=delivery-status;',
+            "\tboundary=\"R1\"",
+            '',
+            '--R1',
+            'Content-Type: text/plain; charset=us-ascii',
+            '',
+            'I could not deliver your message.',
+            '--R1',
+            'Content-Type: message/delivery-status',
+            '',
+            'Reporting-MTA: dns; mx.example.test',
+            '',
+            'Final-Recipient: rfc822; walkin@example.test',
+            'Action: ' . $action,
+            'Status: ' . $status,
+            'Diagnostic-Code: smtp; 550 5.1.1 <walkin@example.test> <script>x</script>',
+            '',
+            '--R1',
+            'Content-Type: message/rfc822',
+            '',
+            'From: Example Bakery <no-reply@whity.test>',
+            'To: walkin@example.test',
+            'Subject: Quote',
+            'Message-ID: ' . $about,
+            '',
+            'Hello',
+            '--R1--',
+            '',
+        ]);
+    }
+
+    public function testAnEmailThatComesBackMarksItsMessageAndStartsNoConversation(): void
+    {
+        $this->settings->save(self::A, false, null, 'hello@bakery.example');
+        $secret = $this->settings->rotateInboundSecret(self::A);
+        $secretB = $this->settings->rotateInboundSecret(self::B);
+        $sent = $this->messaging->send(self::A, Recipient::address('walkin@example.test', 'Walk In'), 'Hello', new SendOptions(subject: 'Quote'));
+        $this->messaging->deliver(self::A, (int) $sent['id']);
+        $ourId = (string) $this->mail[0]->messageId;
+        $handler = new InboundMessagesApiHandler($this->messaging, new TenantHostRepository($this->pdo), new DatabaseSharedStore($this->pdo));
+        $post = function (string $raw, string $key, string $slug = 'bakery') use ($handler): void {
+            $answer = $handler->receive(
+                new Request('POST', '/api/public/messages/inbound/email/' . $slug, ['X-Whity-Signature' => EmailChannel::sign($raw, $key)], $raw),
+                ['channel' => 'email', 'workspace' => $slug]
+            );
+            self::assertSame(202, $answer->getStatusCode());
+        };
+        $now = fn (): array => array_intersect_key((array) $this->messaging->messages()->find(self::A, (int) $sent['id']), ['status' => 1, 'status_detail' => 1]);
+
+        $post(self::report($ourId), 'not the secret');
+        self::assertSame('sent', $now()['status'], 'an unsigned report changes nothing');
+        $post(self::report($ourId), $secretB, 'florist');
+        self::assertSame('sent', $now()['status'], 'another workspace cannot mark it');
+        $post(self::report($ourId, 'delayed', '4.4.1'), $secret);
+        self::assertSame('sent', $now()['status'], 'the server is still trying');
+
+        $post(self::report($ourId), $secret);
+        self::assertSame(['status' => 'failed', 'status_detail' => 'The email came back: this address does not exist.'], $now());
+        $post(self::report($ourId, 'failed', '5.2.2'), $secret);
+        self::assertStringContainsString('does not exist', (string) $now()['status_detail'], 'the first report counts');
+        self::assertSame(1, $this->rows('messages'), 'no message from Mail Delivery System');
+        self::assertSame(1, $this->rows('conversations'));
+        self::assertSame(0, $this->rows('conversations', self::B));
+    }
+
+    public function testAReportAboutAnotherEmailStaysAMessageSomebodyCanRead(): void
+    {
+        $this->settings->save(self::A, false, null, 'hello@bakery.example');
+        $secret = $this->settings->rotateInboundSecret(self::A);
+        $raw = self::report('<newsletter-1@elsewhere.example>');
+        (new InboundMessagesApiHandler($this->messaging, new TenantHostRepository($this->pdo), new DatabaseSharedStore($this->pdo)))->receive(
+            new Request('POST', '/api/public/messages/inbound/email/bakery', ['X-Whity-Signature' => EmailChannel::sign($raw, $secret)], $raw),
+            ['channel' => 'email', 'workspace' => 'bakery']
+        );
+        self::assertSame(1, $this->rows('messages'));
+        self::assertSame(1, $this->rows('conversations'));
+    }
+
     public function testAnAgentsReplyIsHeldAndCanBeCancelled(): void
     {
         $c = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
