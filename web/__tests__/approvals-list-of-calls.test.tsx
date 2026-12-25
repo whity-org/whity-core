@@ -129,15 +129,14 @@ describe('what each one will do (WHIT-2008)', () => {
     expect(within(item).getByRole('checkbox')).toBeChecked();
   });
 
-  it('does the same for one request, with its secrets covered', async () => {
+  it('does the same for one request, as the server sends it: a secret covered, a currency code not', async () => {
     const diff = [{ label: 'Due date', before: '1 May', after: '1 June' }];
-    proposals = [list({ items: null, summary: 'Change an invoice', diff, arguments: { id: 7, due_date: '2027-06-01', copy_to: 'second@example.com', api_token: 'abc' } })];
+    proposals = [list({ items: null, summary: 'Change an invoice', diff, arguments: { id: 7, due_date: '2027-06-01', api_token: '•••', currency_code: 'JOD' } })];
     render(<ApprovalsPage />);
 
     await userEvent.click(await screen.findByRole('button', { name: /^Everything it sends \(4\)/ }));
-    expect(screen.getByText('second@example.com')).toBeInTheDocument();
     expect(screen.getByText('•••')).toBeInTheDocument();
-    expect(screen.queryByText('abc')).not.toBeInTheDocument();
+    expect(screen.getByText('JOD')).toBeInTheDocument();
   });
 });
 

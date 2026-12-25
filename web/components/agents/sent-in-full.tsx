@@ -12,7 +12,7 @@ import { Icon } from '@whity/ui/icon';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateWords } from './date-words';
 import { OtherLanguages } from './other-languages';
-import { covered, proposalChanges } from './proposal-changes';
+import { proposalChanges } from './proposal-changes';
 import { impactPlanOf, type AgentProposal } from './proposals';
 
 export function SentInFull({ call, name }: { call: Pick<AgentProposal, 'tool' | 'diff' | 'arguments'>; /** Which one, for a screen reader, where there are several. */ name?: string }) {
@@ -20,7 +20,7 @@ export function SentInFull({ call, name }: { call: Pick<AgentProposal, 'tool' | 
   const language = useFormattingLocale();
   const dates = useDateWords();
   if (!Array.isArray(call.diff) || impactPlanOf(call) !== null) return null;
-  const sent = proposalChanges({ tool: call.tool, diff: null, arguments: covered(call.arguments) } as typeof call, language, dates);
+  const sent = proposalChanges({ tool: call.tool, diff: null, arguments: call.arguments } as typeof call, language, dates);
   if (sent.length === 0) return null;
   const title = t('agents.sent.title', 'Everything it sends ({n})', { n: sent.length });
 

@@ -121,15 +121,6 @@ export function otherTexts(change: { before?: unknown; after: unknown }, languag
   };
 }
 
-/** The server's own rule for a list (`ProposalList::HIDDEN`): the name stays, the value is covered. */
-const HIDDEN = /password|secret|token|code|hash/i;
-
-export function covered(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(covered);
-  if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, HIDDEN.test(key) ? '•••' : covered(one)]));
-}
-
 /** A row of the card, with what its other languages say. */
 export interface ReadableChange extends ActionProposalChange {
   before?: string;
