@@ -105,6 +105,23 @@ final class ChatRepository
         return $id === false ? null : (int) $id;
     }
 
+    /**
+     * The conversation a plugin opened on its record, if any. A person's own
+     * group chat about the same record is theirs and has a maker; this has none.
+     */
+    public function findOpenedOnRecord(int $tenantId, string $linkId): ?int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT conversation_id FROM chats
+              WHERE tenant_id = :tid AND type = 'group' AND link_type = 'record' AND link_id = :lid AND created_by_profile_id IS NULL
+              ORDER BY conversation_id ASC LIMIT 1"
+        );
+        $stmt->execute([':tid' => $tenantId, ':lid' => $linkId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
+    }
+
     public function rename(int $tenantId, int $id, string $title): void
     {
         $this->db->prepare('UPDATE conversations SET subject = :title, updated_at = NOW() WHERE tenant_id = :tid AND id = :id')
