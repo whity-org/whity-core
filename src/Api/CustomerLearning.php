@@ -325,8 +325,8 @@ final class CustomerLearning
         }
 
         return [
-            'facets' => array_map(static fn (array $f): array => ['id' => (int) $f['id'], 'key' => (string) $f['key'], 'name' => json_decode((string) $f['name'], true, 8, JSON_THROW_ON_ERROR), 'values' => $byFacet[(int) $f['id']] ?? []], $facets->fetchAll(PDO::FETCH_ASSOC)),
-            'skills' => array_map(static fn (array $s): array => ['id' => (int) $s['id'], 'key' => (string) $s['key'], 'title' => json_decode((string) $s['title'], true, 8, JSON_THROW_ON_ERROR)], $skills->fetchAll(PDO::FETCH_ASSOC)),
+            'facets' => array_values(array_map(static fn (array $f): array => ['id' => (int) $f['id'], 'key' => (string) $f['key'], 'name' => json_decode((string) $f['name'], true, 8, JSON_THROW_ON_ERROR), 'values' => $byFacet[(int) $f['id']] ?? []], $facets->fetchAll(PDO::FETCH_ASSOC))),
+            'skills' => array_values(array_map(static fn (array $s): array => ['id' => (int) $s['id'], 'key' => (string) $s['key'], 'title' => json_decode((string) $s['title'], true, 8, JSON_THROW_ON_ERROR)], $skills->fetchAll(PDO::FETCH_ASSOC))),
             'links' => $itemLinks,
         ];
     }

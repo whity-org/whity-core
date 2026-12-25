@@ -93293,7 +93293,8 @@
                                 "properties": {
                                     "handle": {
                                         "type": "string",
-                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                                        "description": "A short name for the course in addresses: lower-case letters, digits and dashes."
                                     },
                                     "title": {
                                         "type": "object",
@@ -93313,10 +93314,12 @@
                                         "type": "array",
                                         "items": {
                                             "type": "string"
-                                        }
+                                        },
+                                        "description": "The languages the course is written in, such as [\"en\", \"ar\"]."
                                     },
                                     "status": {
                                         "type": "string",
+                                        "description": "Learners see a course only once it is published.",
                                         "enum": [
                                             "draft",
                                             "published",
@@ -93542,7 +93545,8 @@
                                 "properties": {
                                     "handle": {
                                         "type": "string",
-                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                                        "description": "A short name for the course in addresses: lower-case letters, digits and dashes."
                                     },
                                     "title": {
                                         "type": "object",
@@ -93562,10 +93566,12 @@
                                         "type": "array",
                                         "items": {
                                             "type": "string"
-                                        }
+                                        },
+                                        "description": "The languages the course is written in, such as [\"en\", \"ar\"]."
                                     },
                                     "status": {
                                         "type": "string",
+                                        "description": "Learners see a course only once it is published.",
                                         "enum": [
                                             "draft",
                                             "published",
@@ -93947,6 +93953,7 @@
                                     },
                                     "values": {
                                         "type": "array",
+                                        "description": "The topics in this group, each with a key and a name.",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -94234,10 +94241,12 @@
                                 ],
                                 "properties": {
                                     "uid": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "description": "Your own stable id for the question: the same uid adds a new draft of the same question."
                                     },
                                     "type": {
                                         "type": "string",
+                                        "description": "The kind of question.",
                                         "enum": [
                                             "mcq_single",
                                             "mcq_multi",
@@ -94938,7 +94947,8 @@
                                 ],
                                 "properties": {
                                     "version_id": {
-                                        "type": "integer"
+                                        "type": "integer",
+                                        "description": "The draft version you read; a newer one is a conflict."
                                     }
                                 }
                             }
@@ -95178,10 +95188,12 @@
                                         "type": "array",
                                         "items": {
                                             "type": "string"
-                                        }
+                                        },
+                                        "description": "The keys of the skills this question practises."
                                     },
                                     "facets": {
                                         "type": "object",
+                                        "description": "For each topic group key, the keys of its topics this question is about.",
                                         "additionalProperties": {
                                             "type": "array",
                                             "items": {
@@ -95796,13 +95808,16 @@
                                     "keep_months": {
                                         "type": "integer",
                                         "minimum": 3,
-                                        "maximum": 60
+                                        "maximum": 60,
+                                        "description": "How many months learners' answers are kept after their enrolment ends."
                                     },
                                     "ai_names": {
-                                        "type": "boolean"
+                                        "type": "boolean",
+                                        "description": "Whether AI apps and plugins see learners' names in results, instead of codes."
                                     },
                                     "self_approve": {
-                                        "type": "boolean"
+                                        "type": "boolean",
+                                        "description": "Whether a writer may approve their own questions."
                                     }
                                 }
                             }

@@ -29,6 +29,15 @@ final class LearningKeepCommandRealEngineTest extends TestCase
         self::assertSame(0, $job->execute([]));
         $said = (string) ob_get_clean();
         self::assertStringContainsString('Deleted 1 answers', $said);
-        self::assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn());
+        self::assertSame(0, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_responses'));
+    }
+
+    /** One value from the test database. */
+    private static function one(\PDO $pdo, string $sql): mixed
+    {
+        $stmt = $pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Learning;
 
 use PDO;
+use Whity\Core\Db\DbBool;
 
 /**
  * What happens to a learner's data (design 57, sections 5 and 6): forgetting
@@ -132,7 +133,7 @@ final class LearnerData
         $this->mergeRows('learn_item_state', $tenantId, $from, $into, function (array $a, array $b): ?array {
             return strcmp((string) $a['updated_at'], (string) $b['updated_at']) >= 0 ? null : $b;
         });
-        $this->mergeRows('learn_notes', $tenantId, $from, $into, function (array $kept, array $moved): ?array {
+        $this->mergeRows('learn_notes', $tenantId, $from, $into, function (array $kept, array $moved): array {
             [$newer, $older] = strcmp((string) $kept['updated_at'], (string) $moved['updated_at']) >= 0 ? [$kept, $moved] : [$moved, $kept];
 
             return ['body' => $newer['body'] . "\n\n" . $older['body'], 'updated_at' => $newer['updated_at']];
@@ -147,7 +148,7 @@ final class LearnerData
      *
      * @param list<int> $contactIds
      *
-     * @return array<string, list<array<string, mixed>>>
+     * @return array<string, array<int, array<string, mixed>>>
      */
     public function export(int $tenantId, array $contactIds): array
     {
@@ -156,7 +157,7 @@ final class LearnerData
         }
         $p = [':t' => $tenantId];
         $in = [];
-        foreach (array_values($contactIds) as $i => $c) {
+        foreach ($contactIds as $i => $c) {
             $in[] = ':c' . $i;
             $p[':c' . $i] = $c;
         }
@@ -173,9 +174,9 @@ final class LearnerData
                 $rows("SELECT c.handle, c.title, e.group_ref, e.status, e.started_at, e.ended_at FROM learn_enrolments e JOIN learn_courses c ON c.tenant_id = e.tenant_id AND c.id = e.course_id WHERE e.tenant_id = :t AND e.{$mine} ORDER BY e.id")),
             'tests' => array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'course' => (string) $r['handle'], 'mode' => (string) $r['mode'], 'state' => (string) $r['state'], 'time_used_s' => (int) $r['time_used_s'], 'started_at' => $r['created_at'], 'submitted_at' => $r['submitted_at']],
                 $rows("SELECT s.id, c.handle, s.mode, s.state, s.time_used_s, s.created_at, s.submitted_at FROM learn_sessions s JOIN learn_courses c ON c.tenant_id = s.tenant_id AND c.id = s.course_id WHERE s.tenant_id = :t AND s.{$mine} ORDER BY s.id")),
-            'answers' => array_map(static fn (array $r): array => ['question' => (string) $r['uid'], 'test_id' => $r['session_id'] === null ? null : (int) $r['session_id'], 'answer' => $json($r['answer']), 'correct' => (bool) $r['correct'], 'seconds' => $r['seconds'] === null ? null : (int) $r['seconds'], 'answered_at' => $r['answered_at']],
+            'answers' => array_map(static fn (array $r): array => ['question' => (string) $r['uid'], 'test_id' => $r['session_id'] === null ? null : (int) $r['session_id'], 'answer' => $json($r['answer']), 'correct' => DbBool::of($r['correct']), 'seconds' => $r['seconds'] === null ? null : (int) $r['seconds'], 'answered_at' => $r['answered_at']],
                 $rows("SELECT i.uid, r.session_id, r.answer, r.correct, r.seconds, r.answered_at FROM learn_responses r JOIN learn_items i ON i.tenant_id = r.tenant_id AND i.id = r.item_id WHERE r.tenant_id = :t AND r.{$mine} ORDER BY r.id")),
-            'question_states' => array_map(static fn (array $r): array => ['question' => (string) $r['uid'], 'seen' => (int) $r['seen'], 'flagged' => (bool) $r['flagged'], 'crossed_out' => $json($r['struck'])],
+            'question_states' => array_map(static fn (array $r): array => ['question' => (string) $r['uid'], 'seen' => (int) $r['seen'], 'flagged' => DbBool::of($r['flagged']), 'crossed_out' => $json($r['struck'])],
                 $rows("SELECT i.uid, s.seen, s.flagged, s.struck FROM learn_item_state s JOIN learn_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id WHERE s.tenant_id = :t AND s.{$mine} ORDER BY s.id")),
             'notes' => array_map(static fn (array $r): array => ['question' => (string) $r['uid'], 'note' => (string) $r['body'], 'updated_at' => $r['updated_at']],
                 $rows("SELECT i.uid, n.body, n.updated_at FROM learn_notes n JOIN learn_items i ON i.tenant_id = n.tenant_id AND i.id = n.item_id WHERE n.tenant_id = :t AND n.{$mine} ORDER BY n.id")),
@@ -285,7 +286,7 @@ final class LearnerData
         $stmt = $this->db->prepare('SELECT course_id, reason, created_at FROM learn_sync_removals WHERE tenant_id = ? AND (' . implode(' OR ', $who) . ') AND created_at > ? ORDER BY created_at, id');
         $stmt->execute([...$args, $since]);
 
-        return array_map(static fn (array $r): array => ['course_id' => (int) $r['course_id'], 'reason' => (string) $r['reason'], 'at' => (string) $r['created_at']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_map(static fn (array $r): array => ['course_id' => (int) $r['course_id'], 'reason' => (string) $r['reason'], 'at' => (string) $r['created_at']], $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /**

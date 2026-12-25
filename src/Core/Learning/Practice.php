@@ -42,7 +42,7 @@ final class Practice
      * `client_uuid`. Every question it names must be a published one of
      * this course; the filters are the phone's own and kept small.
      *
-     * @param list<int>            $versionIds
+     * @param array<mixed>         $versionIds as sent: checked here
      * @param array<string, mixed> $filters
      *
      * @return array<string, mixed> the stored test
@@ -56,6 +56,8 @@ final class Practice
         if ($versionIds === [] || count($versionIds) > self::MAX_QUESTIONS || array_filter($versionIds, static fn (mixed $v): bool => !is_int($v) || $v < 1) !== []) {
             throw LearningRefused::field('item_version_ids', 'A test has 1 to ' . self::MAX_QUESTIONS . ' questions');
         }
+        /** @var list<int> $versionIds checked just above */
+        $versionIds = array_values($versionIds);
         $filtersJson = json_encode($filters, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (strlen($filtersJson) > self::MAX_FILTERS_BYTES || !self::shallow($filters, self::MAX_FILTERS_DEPTH)) {
             throw LearningRefused::field('filters', 'Filters are at most ' . self::MAX_FILTERS_BYTES . ' bytes and ' . self::MAX_FILTERS_DEPTH . ' levels deep');
@@ -234,7 +236,7 @@ final class Practice
         return [
             'session' => $this->sessionOut($s),
             'items' => $this->items->held($tenantId, (int) $s['course_id'], self::heldIds($s), $answered),
-            'answers' => array_map(fn (array $r): array => $this->responseOut($r, true), $rows),
+            'answers' => array_values(array_map(fn (array $r): array => $this->responseOut($r, true), $rows)),
         ];
     }
 
@@ -243,7 +245,7 @@ final class Practice
      * (0 for a question with no state yet). Two devices at once: one wins,
      * the other gets a conflict with what is stored.
      *
-     * @param list<string>|null $struck
+     * @param array<mixed>|null $struck as sent: checked here
      *
      * @return array<string, mixed>
      */
@@ -352,9 +354,9 @@ final class Practice
         $open = $q("SELECT * FROM learn_sessions WHERE tenant_id = :t AND course_id = :c AND contact_id = :p AND state <> 'submitted' ORDER BY id");
 
         return [
-            'states' => array_map(fn (array $r): array => $this->stateOut($r, (int) $r['item_id']), $states),
-            'notes' => array_map(static fn (array $r): array => ['item_id' => (int) $r['item_id'], 'body' => (string) $r['body'], 'version' => (int) $r['version']], $notes),
-            'open_sessions' => array_map(fn (array $r): array => $this->sessionOut($r), $open),
+            'states' => array_values(array_map(fn (array $r): array => $this->stateOut($r, (int) $r['item_id']), $states)),
+            'notes' => array_values(array_map(static fn (array $r): array => ['item_id' => (int) $r['item_id'], 'body' => (string) $r['body'], 'version' => (int) $r['version']], $notes)),
+            'open_sessions' => array_values(array_map(fn (array $r): array => $this->sessionOut($r), $open)),
         ];
     }
 

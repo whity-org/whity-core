@@ -246,7 +246,7 @@ final class AccountEventsHandler
      */
     private function forgetLearning(int $profileId): void
     {
-        // @tenant-guard-ignore: the person's OWN contacts across every workspace; each workspace is then handled on its own.
+        // The person's own contacts across every workspace; each workspace is then handled on its own.
         $stmt = $this->db->prepare('SELECT tenant_id, id FROM contacts WHERE profile_id = ? AND tenant_id <> 0 ORDER BY tenant_id, id');
         $stmt->execute([$profileId]);
         $byTenant = [];

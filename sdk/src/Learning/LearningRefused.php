@@ -10,7 +10,7 @@ namespace Whity\Sdk\Learning;
  * value that doesn't look right (`field` says which). The message is safe to
  * show a person.
  */
-final class LearningRefused extends \RuntimeException
+final class LearningRefused extends \RuntimeException implements \Whity\Sdk\SdkException
 {
     public function __construct(string $message, public readonly int $status = 422, public readonly ?string $field = null)
     {

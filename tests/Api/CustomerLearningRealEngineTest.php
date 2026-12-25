@@ -83,6 +83,7 @@ final class CustomerLearningRealEngineTest extends TestCase
     }
 
     /**
+     * @param list<int>             $who
      * @param array<string, mixed>  $body
      * @param array<string, string> $headers
      */

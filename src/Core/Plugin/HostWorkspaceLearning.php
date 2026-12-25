@@ -29,9 +29,9 @@ final class HostWorkspaceLearning implements WorkspaceLearning
 {
     use PinnedWorkspace;
 
+    /** Named in PinnedWorkspace's refusal. */
     private const SERVICE = 'Learning';
 
-    /** @param \Closure(): ?int $workspace */
     /** @var \Closure(string, int): bool whether the plugin holds an approved permission in a workspace */
     private readonly \Closure $may;
 

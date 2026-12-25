@@ -118361,6 +118361,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description A short name for the course in addresses: lower-case letters, digits and dashes. */
                     handle: string;
                     /** @description One text per language, such as {"en": "…", "ar": "…"}. */
                     title: {
@@ -118370,8 +118371,12 @@ export interface operations {
                     summary?: {
                         [key: string]: string;
                     };
+                    /** @description The languages the course is written in, such as ["en", "ar"]. */
                     languages?: string[];
-                    /** @enum {string} */
+                    /**
+                     * @description Learners see a course only once it is published.
+                     * @enum {string}
+                     */
                     status?: "draft" | "published" | "archived";
                 };
             };
@@ -118539,6 +118544,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description A short name for the course in addresses: lower-case letters, digits and dashes. */
                     handle?: string;
                     /** @description One text per language, such as {"en": "…", "ar": "…"}. */
                     title?: {
@@ -118548,8 +118554,12 @@ export interface operations {
                     summary?: {
                         [key: string]: string;
                     };
+                    /** @description The languages the course is written in, such as ["en", "ar"]. */
                     languages?: string[];
-                    /** @enum {string} */
+                    /**
+                     * @description Learners see a course only once it is published.
+                     * @enum {string}
+                     */
                     status?: "draft" | "published" | "archived";
                 };
             };
@@ -118823,6 +118833,7 @@ export interface operations {
                     name: {
                         [key: string]: string;
                     };
+                    /** @description The topics in this group, each with a key and a name. */
                     values?: {
                         key: string;
                         /** @description One text per language, such as {"en": "…", "ar": "…"}. */
@@ -119021,8 +119032,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Your own stable id for the question: the same uid adds a new draft of the same question. */
                     uid: string;
-                    /** @enum {string} */
+                    /**
+                     * @description The kind of question.
+                     * @enum {string}
+                     */
                     type: "mcq_single" | "mcq_multi" | "true_false" | "numeric";
                     /** @description stem, options (id, text, reason), answer_key, explanation, key_point, refs, difficulty, est_seconds. */
                     draft: Record<string, never>;
@@ -119540,6 +119555,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The draft version you read; a newer one is a conflict. */
                     version_id: number;
                 };
             };
@@ -119725,7 +119741,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The keys of the skills this question practises. */
                     skills?: string[];
+                    /** @description For each topic group key, the keys of its topics this question is about. */
                     facets?: {
                         [key: string]: string[];
                     };
@@ -120215,8 +120233,11 @@ export interface operations {
                 "application/json": {
                     /** @description Turn it on to prepare courses. Students see a course only once you publish it. */
                     enabled?: boolean;
+                    /** @description How many months learners' answers are kept after their enrolment ends. */
                     keep_months?: number;
+                    /** @description Whether AI apps and plugins see learners' names in results, instead of codes. */
                     ai_names?: boolean;
+                    /** @description Whether a writer may approve their own questions. */
                     self_approve?: boolean;
                 };
             };

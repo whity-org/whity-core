@@ -22,7 +22,7 @@ final class Courses
         $stmt = $this->db->prepare('SELECT * FROM learn_courses WHERE tenant_id = :t ORDER BY id');
         $stmt->execute([':t' => $tenantId]);
 
-        return array_map(self::out(...), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_map(self::out(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /** @return array<string, mixed> */
@@ -98,7 +98,7 @@ final class Courses
      * Adds or renames a topic group (facet) and its values, by key.
      *
      * @param array<string, mixed>       $name
-     * @param list<array<string, mixed>> $values key and name each
+     * @param array<mixed> $values key and name each, as sent
      */
     public function saveFacet(int $tenantId, int $courseId, string $key, array $name, array $values): int
     {

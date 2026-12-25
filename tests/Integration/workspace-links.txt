@@ -236,6 +236,34 @@ kpi_targets.kpi_id -> kpis CASCADE
 kpi_values.kpi_id -> kpis CASCADE
 kpi_values.replaces_id -> kpi_values SET NULL
 kpis.ou_id -> organizational_units SET NULL
+learn_enrolments.contact_id -> contacts CASCADE
+learn_enrolments.course_id -> learn_courses CASCADE
+learn_facet_values.facet_id -> learn_facets CASCADE
+learn_facets.course_id -> learn_courses CASCADE
+learn_item_facet_values.facet_value_id -> learn_facet_values CASCADE
+learn_item_facet_values.item_id -> learn_items CASCADE
+learn_item_skills.item_id -> learn_items CASCADE
+learn_item_skills.skill_id -> learn_skills CASCADE
+learn_item_state.contact_id -> contacts CASCADE
+learn_item_state.item_id -> learn_items CASCADE
+learn_item_versions.item_id -> learn_items CASCADE
+learn_item_versions.stimulus_id -> learn_stimuli SET NULL
+learn_items.course_id -> learn_courses CASCADE
+learn_items.current_version_id -> learn_item_versions SET NULL (PostgreSQL)
+learn_notes.contact_id -> contacts CASCADE
+learn_notes.item_id -> learn_items CASCADE
+learn_responses.contact_id -> contacts CASCADE
+learn_responses.course_id -> learn_courses CASCADE
+learn_responses.item_id -> learn_items CASCADE
+learn_responses.item_version_id -> learn_item_versions CASCADE
+learn_responses.session_id -> learn_sessions SET NULL
+learn_sessions.contact_id -> contacts CASCADE
+learn_sessions.course_id -> learn_courses CASCADE
+learn_skills.course_id -> learn_courses CASCADE
+learn_stimuli.course_id -> learn_courses CASCADE
+learn_sync_removals.contact_id -> contacts SET NULL
+learn_sync_removals.course_id -> learn_courses CASCADE
+learn_teachers.course_id -> learn_courses CASCADE
 loy_accounts.program_id -> loy_programs CASCADE
 loy_entries.account_id -> loy_accounts CASCADE
 loy_entries.ou_id -> organizational_units SET NULL

@@ -147,6 +147,8 @@ final class SettingsRegistryTest extends TestCase
              'calendar.instant_booking',
              'calendar.multi_service_booking',
              'calendar.walkins_enabled',
+             // WHIT-1662: learning (design 57).
+             'learning.enabled', 'learning.keep_months', 'learning.ai_names', 'learning.self_approve',
              'calendar.no_show_grace_minutes',
              'calendar.auto_no_show',
              'calendar.late_cancel_hours',
@@ -598,7 +600,8 @@ final class SettingsRegistryTest extends TestCase
         // 211 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 214 since WHIT-1804: the three splash.show_* switches.
         // 215 since WHIT-1874: documents.waiting_email.
-        self::assertCount(215, $describe);
+        // 219 since WHIT-1662: the four learning.* settings.
+        self::assertCount(219, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

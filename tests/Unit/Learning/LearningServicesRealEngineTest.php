@@ -157,7 +157,7 @@ final class LearningServicesRealEngineTest extends TestCase
         self::assertTrue($first['stored']);
         self::assertFalse($again['stored']);
         self::assertTrue($first['response']['correct'], 'the server marks, not the phone');
-        self::assertSame('1', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn());
+        self::assertSame('1', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses'));
         try {
             $this->practice->answer(1, 1, self::AHMAD, self::uuid(1), null, $this->q1, $this->v1, ['choices' => ['a']], null, 3, true, $at);
             self::fail('The same id took another answer');
@@ -262,7 +262,7 @@ final class LearningServicesRealEngineTest extends TestCase
         $this->practice->review(1, self::AHMAD, $s['id']);
         $late = $this->practice->answer(1, 1, self::AHMAD, self::uuid(335), $s['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $now);
         self::assertTrue($late['response']['late'], 'after the review was opened');
-        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM learn_responses WHERE late')->fetchColumn());
+        self::assertSame(1, (int) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses WHERE late'));
     }
 
     public function testRetiredQuestionsStayRetiredAndApprovalIsForTheVersionRead(): void
@@ -316,8 +316,8 @@ final class LearningServicesRealEngineTest extends TestCase
 
         $counts = $this->data->keep(1, 12, new \DateTimeImmutable('2026-12-25 03:00:00'));
         self::assertSame(2, $counts['responses'], "Ahmad's, after his enrolment ended by itself, and the unlinked one");
-        self::assertSame('ended', $this->pdo->query('SELECT status FROM learn_enrolments WHERE contact_id = 61')->fetchColumn());
-        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn());
+        self::assertSame('ended', self::one($this->pdo, 'SELECT status FROM learn_enrolments WHERE contact_id = 61'));
+        self::assertSame(0, (int) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses'));
     }
 
     public function testARemovalNoteOutlivesTheDeletedContact(): void
@@ -339,7 +339,7 @@ final class LearningServicesRealEngineTest extends TestCase
         // Between the job picking the ended enrolment and deleting, Ahmad comes back.
         $data = new LearnerData($this->pdo, fn () => $this->enrolments->enrol(1, 1, self::AHMAD));
         $data->keep(1, 12, new \DateTimeImmutable('2026-12-25 03:00:00'));
-        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn(), 'his answers stay');
+        self::assertSame(1, (int) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses'), 'his answers stay');
     }
 
     public function testTheKeepingTimeTellsTheDevicesAndCountsNotesAsUse(): void
@@ -358,7 +358,7 @@ final class LearningServicesRealEngineTest extends TestCase
         self::assertSame(1, $dry['responses'], "a dry run counts what would end tonight: Ahmad's one answer");
         $done = $this->data->keep(1, 12, $now);
         self::assertSame(1, $done['responses']);
-        self::assertSame('active', $this->pdo->query('SELECT status FROM learn_enrolments WHERE contact_id = 62')->fetchColumn(), 'a note this month is use');
+        self::assertSame('active', self::one($this->pdo, 'SELECT status FROM learn_enrolments WHERE contact_id = 62'), 'a note this month is use');
         self::assertSame('expired', $this->data->removalsSince(1, [self::AHMAD], '1970-01-01 00:00:00')[0]['reason'] ?? null, 'his phone is told');
     }
 
@@ -366,7 +366,7 @@ final class LearningServicesRealEngineTest extends TestCase
     {
         $this->practice->answer(1, 1, self::AHMAD, self::uuid(381), null, $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, new \DateTimeImmutable());
         $this->data->accountDeleted(1, [self::AHMAD]);
-        $left = $this->pdo->query('SELECT client_uuid, contact_id FROM learn_responses')->fetchAll(\PDO::FETCH_ASSOC);
+        $left = self::rows($this->pdo, 'SELECT client_uuid, contact_id FROM learn_responses');
         self::assertCount(1, $left);
         self::assertNull($left[0]['contact_id']);
         self::assertNotSame(self::uuid(381), $left[0]['client_uuid'], 'the phone still knows the old id');
@@ -409,7 +409,7 @@ final class LearningServicesRealEngineTest extends TestCase
         self::assertSame(['courses' => 1, 'responses' => 1, 'sessions' => 1, 'states' => 1, 'notes' => 1], $counts);
         self::assertSame([['course_id' => 1, 'reason' => 'forgotten', 'at' => '2026-12-25 09:00:00']], $this->data->removalsSince(1, [self::AHMAD], '2026-12-24 00:00:00'));
         self::assertCount(1, $this->practice->state(1, 1, self::IBRAHIM)['notes'], "Ibrahim's are untouched");
-        self::assertSame('1', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn());
+        self::assertSame('1', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses'));
         $this->expectException(LearningRefused::class);
         $this->enrolments->learnerIn(1, 1, [self::AHMAD]);
     }
@@ -421,10 +421,10 @@ final class LearningServicesRealEngineTest extends TestCase
         $counts = $this->data->accountDeleted(1, [self::AHMAD]);
         self::assertSame(1, $counts['responses_unlinked']);
         self::assertSame(1, $counts['notes']);
-        $row = $this->pdo->query('SELECT contact_id, correct FROM learn_responses')->fetch(PDO::FETCH_ASSOC);
+        $row = self::rows($this->pdo, 'SELECT contact_id, correct FROM learn_responses')[0] ?? [];
         self::assertNull($row['contact_id']);
         self::assertSame('0', (string) (int) $row['correct'], "the question's totals still count it");
-        self::assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_notes')->fetchColumn());
+        self::assertSame('0', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_notes'));
     }
 
     public function testTwoContactsMergedKeepTheNewerStateAndBothNotes(): void
@@ -442,8 +442,8 @@ final class LearningServicesRealEngineTest extends TestCase
         $state = $this->practice->state(1, 1, self::AHMAD);
         self::assertSame("newer note\n\nolder note", $state['notes'][0]['body']);
         self::assertTrue($state['states'][0]['flagged'], "Ahmad's state was newer, so it stays");
-        self::assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_item_state WHERE contact_id = 62')->fetchColumn());
-        self::assertSame('1', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_enrolments WHERE course_id = 1')->fetchColumn());
+        self::assertSame('0', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_item_state WHERE contact_id = 62'));
+        self::assertSame('1', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_enrolments WHERE course_id = 1'));
     }
 
     public function testTheKeepingTimeDeletesOnlyWhatPassedIt(): void
@@ -456,10 +456,28 @@ final class LearningServicesRealEngineTest extends TestCase
         $now = new \DateTimeImmutable('2026-12-25');
 
         self::assertSame(1, $this->data->keep(1, 24, $now, true)['responses'], 'counted a week before');
-        self::assertSame('2', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_responses')->fetchColumn());
+        self::assertSame('2', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses'));
         self::assertSame(1, $this->data->keep(1, 24, $now)['responses']);
-        self::assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_responses WHERE contact_id = 61')->fetchColumn());
-        self::assertSame('1', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_responses WHERE contact_id = 62')->fetchColumn(), 'still enrolled');
+        self::assertSame('0', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses WHERE contact_id = 61'));
+        self::assertSame('1', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses WHERE contact_id = 62'), 'still enrolled');
         self::assertSame(0, $this->data->keep(1, 60, $now)['responses']);
+    }
+
+    /** One value from the test database. */
+    private static function one(\PDO $pdo, string $sql): mixed
+    {
+        $stmt = $pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function rows(\PDO $pdo, string $sql): array
+    {
+        $stmt = $pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return array_values($stmt->fetchAll(\PDO::FETCH_ASSOC));
     }
 }

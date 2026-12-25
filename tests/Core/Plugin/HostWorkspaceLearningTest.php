@@ -26,7 +26,7 @@ final class HostWorkspaceLearningTest extends TestCase
         (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set(1, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
         (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set(2, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
         $registered = new HostWorkspaceLearning($pdo, new Results($pdo, 'test-secret'), static fn (): ?int => null);
-        $learning = $registered->pinnedTo(static fn (): ?int => 1, static fn (string $permission, int $t): bool => true);
+        $learning = $registered->pinnedTo(static fn (): int => 1, static fn (string $permission, int $t): bool => true);
 
         self::assertSame([1], array_column($learning->courses(), 'id'));
         $saved = $learning->saveDraft(1, 'q1', 'true_false', [
@@ -86,7 +86,7 @@ final class HostWorkspaceLearningTest extends TestCase
     public function testWithLearningOffAPluginGetsNothing(): void
     {
         [, $registered] = self::workspace();
-        $learning = $registered->pinnedTo(static fn (): ?int => 1, static fn (string $permission, int $t): bool => true);
+        $learning = $registered->pinnedTo(static fn (): int => 1, static fn (string $permission, int $t): bool => true);
         self::allRefused([
             'courses' => static fn () => $learning->courses(),
             'items' => static fn () => $learning->items(1),
@@ -100,7 +100,7 @@ final class HostWorkspaceLearningTest extends TestCase
         [$pdo, $registered] = self::workspace();
         (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set(1, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
         $asked = [];
-        $none = $registered->pinnedTo(static fn (): ?int => 1, static function (string $permission, int $t) use (&$asked): bool {
+        $none = $registered->pinnedTo(static fn (): int => 1, static function (string $permission, int $t) use (&$asked): bool {
             $asked[] = $permission;
 
             return false;
@@ -114,10 +114,19 @@ final class HostWorkspaceLearningTest extends TestCase
             'totals' => static fn () => $none->totals(1),
         ], 403);
         self::assertSame(['learn_courses:read', 'learn_items:read', 'learn_items:write', 'learn_enrolments:manage', 'learn_enrolments:manage', 'learn_results:read_all'], $asked);
-        self::assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM learn_enrolments')->fetchColumn());
+        self::assertSame(0, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_enrolments'));
 
-        $reader = $registered->pinnedTo(static fn (): ?int => 1, static fn (string $permission, int $t): bool => $permission === 'learn_courses:read' && $t === 1);
+        $reader = $registered->pinnedTo(static fn (): int => 1, static fn (string $permission, int $t): bool => $permission === 'learn_courses:read' && $t === 1);
         self::assertSame([1], array_column($reader->courses(), 'id'));
         self::allRefused(['enrol' => static fn () => $reader->enrol(1, 61)], 403);
+    }
+
+    /** One value from the test database. */
+    private static function one(\PDO $pdo, string $sql): mixed
+    {
+        $stmt = $pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
     }
 }

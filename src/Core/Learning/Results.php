@@ -39,21 +39,22 @@ final class Results
      */
     public function forCourse(int $tenantId, int $courseId, ?array $groups, bool $byMachine, bool $namesForMachines): array
     {
-        $where = 'e.tenant_id = :t AND e.course_id = :c';
+        // The workspace is written into each query below, so a reader sees it.
+        $where = 'e.course_id = :c';
         $p = [':t' => $tenantId, ':c' => $courseId];
         if ($groups !== null) {
             if ($groups === []) {
                 $where .= ' AND 1 = 0';
             } else {
                 $marks = [];
-                foreach (array_values($groups) as $i => $g) {
+                foreach ($groups as $i => $g) {
                     $marks[] = ':g' . $i;
                     $p[':g' . $i] = $g;
                 }
                 $where .= ' AND e.group_ref IN (' . implode(', ', $marks) . ')';
             }
         }
-        $learners = $this->db->prepare("SELECT e.contact_id, e.group_ref, c.name FROM learn_enrolments e JOIN contacts c ON c.tenant_id = e.tenant_id AND c.id = e.contact_id WHERE {$where} ORDER BY e.contact_id");
+        $learners = $this->db->prepare("SELECT e.contact_id, e.group_ref, c.name FROM learn_enrolments e JOIN contacts c ON c.tenant_id = e.tenant_id AND c.id = e.contact_id WHERE e.tenant_id = :t AND {$where} ORDER BY e.contact_id");
         $learners->execute($p);
         $people = $learners->fetchAll(PDO::FETCH_ASSOC);
         $empty = ['total' => 0, 'correct' => 0];
@@ -65,7 +66,7 @@ final class Results
         if ($byMachine && ($people === [] || min($sizes) < self::SMALLEST_GROUP)) {
             return ['learners' => count($people), 'shown' => false, 'overall' => $empty, 'by_facet_value' => [], 'by_skill' => [], 'rows' => []];
         }
-        $in = "SELECT e.contact_id FROM learn_enrolments e WHERE {$where}";
+        $in = "SELECT e.contact_id FROM learn_enrolments e WHERE e.tenant_id = :t AND {$where}";
         $tally = function (string $join, string $key, bool $smallOut = false) use ($in, $p, $byMachine): array {
             $stmt = $this->db->prepare(
                 "SELECT {$key} AS k, COUNT(*) AS total, SUM(CASE WHEN r.correct THEN 1 ELSE 0 END) AS correct, COUNT(DISTINCT r.contact_id) AS learners
@@ -79,14 +80,14 @@ final class Results
                 $rows = array_values(array_filter($rows, static fn (array $r): bool => (int) $r['learners'] >= self::SMALLEST_GROUP));
             }
 
-            return array_map(static fn (array $r): array => ['id' => (int) $r['k'], 'total' => (int) $r['total'], 'correct' => (int) $r['correct']], $rows);
+            return array_values(array_map(static fn (array $r): array => ['id' => (int) $r['k'], 'total' => (int) $r['total'], 'correct' => (int) $r['correct']], $rows));
         };
         $rows = [];
         foreach ($tally('', 'r.contact_id') as $r) {
             $rows[(int) $r['id']] = ['total' => $r['total'], 'correct' => $r['correct']];
         }
         $hidden = $byMachine && !$namesForMachines;
-        $codes = $this->codes($tenantId, $courseId, array_map(static fn (array $person): int => (int) $person['contact_id'], $people));
+        $codes = $this->codes($tenantId, $courseId, array_values(array_map(static fn (array $person): int => (int) $person['contact_id'], $people)));
         $overall = ['total' => array_sum(array_column($rows, 'total')), 'correct' => array_sum(array_column($rows, 'correct'))];
 
         return [
@@ -95,17 +96,17 @@ final class Results
             'overall' => $overall,
             'by_facet_value' => $tally('JOIN learn_item_facet_values f ON f.tenant_id = r.tenant_id AND f.item_id = r.item_id', 'f.facet_value_id', true),
             'by_skill' => $tally('JOIN learn_item_skills s ON s.tenant_id = r.tenant_id AND s.item_id = r.item_id', 's.skill_id', true),
-            'rows' => $hidden ? self::byCode(array_map(fn (array $person): array => [
+            'rows' => $hidden ? self::byCode(array_values(array_map(fn (array $person): array => [
                 // No contact id, no group, and in the order of the codes: neither
                 // a list of customers nor moving one learner to another group
                 // tells which code is whose.
                 'learner' => $codes[(int) $person['contact_id']],
                 'contact_id' => null,
-            ] + ($rows[(int) $person['contact_id']] ?? $empty), $people)) : array_map(fn (array $person): array => [
+            ] + ($rows[(int) $person['contact_id']] ?? $empty), $people))) : array_values(array_map(fn (array $person): array => [
                 'learner' => (string) $person['name'],
                 'contact_id' => (int) $person['contact_id'],
                 'group' => $person['group_ref'] === null ? null : (string) $person['group_ref'],
-            ] + ($rows[(int) $person['contact_id']] ?? $empty), $people),
+            ] + ($rows[(int) $person['contact_id']] ?? $empty), $people)),
         ];
     }
 

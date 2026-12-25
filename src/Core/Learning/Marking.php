@@ -39,7 +39,11 @@ final class Marking
         };
     }
 
-    /** Whether an answer has the shape its type needs, before it is stored. */
+    /**
+     * Whether an answer has the shape its type needs, before it is stored.
+     *
+     * @param array<mixed> $answer
+     */
     public static function isWellFormed(string $type, array $answer): bool
     {
         return match ($type) {
@@ -64,7 +68,11 @@ final class Marking
         return $type === 'numeric' ? ['value' => $answer['value']] : ['choices' => self::choices($answer) ?? []];
     }
 
-    /** @return list<string>|null */
+    /**
+     * @param array<mixed> $answer
+     *
+     * @return list<string>|null
+     */
     private static function choices(array $answer): ?array
     {
         return self::set($answer['choices'] ?? null);

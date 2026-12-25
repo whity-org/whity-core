@@ -119,7 +119,7 @@ final class LearningApiHandlerRealEngineTest extends TestCase
 
     private function waiting(int $item): int
     {
-        return (int) $this->pdo->query('SELECT MAX(id) FROM learn_item_versions WHERE item_id = ' . $item)->fetchColumn();
+        return (int) self::one($this->pdo, 'SELECT MAX(id) FROM learn_item_versions WHERE item_id = ' . $item);
     }
 
     private function course(): int
@@ -164,7 +164,7 @@ final class LearningApiHandlerRealEngineTest extends TestCase
             'stem' => ['en' => 'The heart has four chambers.'], 'answer_key' => ['correct' => ['true']],
             'options' => [['id' => 'true', 'text' => ['en' => 'True'], 'reason' => ['en' => 'Two atria and two ventricles']], ['id' => 'false', 'text' => ['en' => 'False'], 'reason' => ['en' => 'It has four']]],
         ]]);
-        $q2 = (int) $this->pdo->query("SELECT id FROM learn_items WHERE uid = 'q2'")->fetchColumn();
+        $q2 = (int) self::one($this->pdo, "SELECT id FROM learn_items WHERE uid = 'q2'");
         $this->call('submitItem', '', self::AMRO, ['id' => (string) $q2]);
         self::assertSame(200, $this->call('approveItem', '', self::AMRO, ['id' => (string) $q2], ['version_id' => $this->waiting($q2)])->getStatusCode(), 'allowed by the workspace');
     }
@@ -173,6 +173,7 @@ final class LearningApiHandlerRealEngineTest extends TestCase
     {
         $course = $this->course();
         $item = $this->item($course, true);
+        /** @var list<array<string, mixed>> $list */
         $list = self::data($this->call('items', "/api/learn/courses/{$course}/items", self::AMRO, ['id' => (string) $course]));
         self::assertSame('ai', $list[0]['latest']['origin']);
         self::assertSame('draft', $list[0]['status']);
@@ -240,7 +241,11 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         self::assertTrue($now['enabled']);
     }
 
-    /** A published question of `$course`, linked to a skill. */
+    /**
+     * A published question of `$course`, linked to a skill.
+     *
+     * @return array<string, mixed>
+     */
     private function published(int $course, string $uid, string $skill): array
     {
         $items = new Items($this->pdo);
@@ -361,5 +366,14 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         }
         $this->tenantSettings->set(1, SettingsRegistry::LEARNING_AI_NAMES, 'true');
         self::assertSame('a', self::data($this->call('results', '', self::AWSS, ['id' => (string) $course], [], true))['rows'][0]['group'], 'with names on, groups show');
+    }
+
+    /** One value from the test database. */
+    private static function one(\PDO $pdo, string $sql): mixed
+    {
+        $stmt = $pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
     }
 }

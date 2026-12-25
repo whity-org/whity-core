@@ -73,7 +73,6 @@ final class CustomerExport
         ];
     }
 
-    /** @return array<string, mixed> what they wrote in private chats (WHIT-1747), or nothing where they wrote none */
     /**
      * Learning (design 57, section 6): their courses, tests, answers, states
      * and notes, under `learning` when they have any.
@@ -87,6 +86,7 @@ final class CustomerExport
         return $mine === [] ? [] : ['learning' => $mine];
     }
 
+    /** @return array<string, mixed> what they wrote in private chats (WHIT-1747), or nothing where they wrote none */
     private function privateMessages(int $tenantId, int $profileId): array
     {
         $words = $this->ownWords?->of($tenantId, $profileId) ?? [];

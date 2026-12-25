@@ -63,10 +63,20 @@ final class CreateLearnItems
         $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_learn_items_uid ON learn_items(tenant_id, course_id, uid)");
         $db->exec("CREATE INDEX IF NOT EXISTS learn_items_course_status_idx ON learn_items(tenant_id, course_id, status)");
         $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_learn_item_versions_no ON learn_item_versions(tenant_id, item_id, version_no)");
+        // The published version is one of the question's own: the key can only
+        // come once both tables exist. SQLite (local tests) can't add it later.
+        if ($db->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $db->exec('ALTER TABLE learn_items DROP CONSTRAINT IF EXISTS fk_learn_items_current_version');
+            // migration-lint: allow not-idempotent (the same constraint is dropped just above)
+            $db->exec('ALTER TABLE learn_items ADD CONSTRAINT fk_learn_items_current_version FOREIGN KEY (current_version_id) REFERENCES learn_item_versions(id) ON DELETE SET NULL');
+        }
     }
 
     public static function down(Database $db): void
     {
+        if ($db->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $db->exec('ALTER TABLE IF EXISTS learn_items DROP CONSTRAINT IF EXISTS fk_learn_items_current_version');
+        }
         $db->exec("DROP TABLE IF EXISTS learn_item_versions");
         $db->exec("DROP TABLE IF EXISTS learn_items");
     }

@@ -149,6 +149,10 @@ GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bookings/{id:\d+}/slots
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/coupons
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/home
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/join
+GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}
+PATCH /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}
+POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}
+PUT /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet

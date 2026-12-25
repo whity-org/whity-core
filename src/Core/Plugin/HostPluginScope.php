@@ -237,10 +237,8 @@ final class HostPluginScope implements PluginScope
         $this->allow(Service::LEARNING);
         return $this->pinned(\Whity\Sdk\Learning\WorkspaceLearning::class, function (): \Whity\Sdk\Learning\WorkspaceLearning {
             $built = $this->factory(HostWorkspaceLearning::class);
-            assert($built instanceof HostWorkspaceLearning);
 
             $grants = $this->factory(PluginCoreGrants::class);
-            assert($grants instanceof PluginCoreGrants);
             $plugin = $this->plugin;
 
             // Only what an operator approved for this plugin's roles, in that workspace.

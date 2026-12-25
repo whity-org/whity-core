@@ -8987,9 +8987,11 @@ $router->register('PATCH', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/
 $router->register('DELETE', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
 $router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats', [$customerAreaHandler, 'privateChat'], null);
 // WHIT-1662: the learner's side of learning (design 57, section 9).
-foreach (['GET', 'POST', 'PATCH', 'PUT'] as $learnMethod) {
-    $router->register($learnMethod, '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
-}
+// Learning for customers (design 57): one handler reads the rest of the path.
+$router->register('GET',    '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
+$router->register('POST',   '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
+$router->register('PATCH',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
+$router->register('PUT',    '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
     static fn (int $profileId, int $tenantId): bool => $roleChecker->isCustomerOnly($profileId, $tenantId),

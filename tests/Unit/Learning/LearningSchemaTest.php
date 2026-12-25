@@ -39,7 +39,7 @@ final class LearningSchemaTest extends TestCase
 
     public function testTwoWorkspacesMayUseTheSameCourseHandle(): void
     {
-        self::assertSame('2', (string) $this->pdo->query('SELECT COUNT(*) FROM learn_courses')->fetchColumn());
+        self::assertSame('2', (string) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_courses'));
         $this->expectException(\PDOException::class);
         $this->pdo->exec("INSERT INTO learn_courses (tenant_id, handle, title) VALUES (1, 'bp-basics', '{}')");
     }
@@ -74,7 +74,16 @@ final class LearningSchemaTest extends TestCase
         $this->pdo->exec("INSERT INTO learn_notes (tenant_id, contact_id, item_id, body) VALUES (1, 11, 1, 'mine')");
         $this->pdo->exec('DELETE FROM contacts WHERE tenant_id = 1 AND id = 11');
         foreach (['learn_enrolments', 'learn_item_state', 'learn_notes'] as $table) {
-            self::assertSame('0', (string) $this->pdo->query("SELECT COUNT(*) FROM {$table}")->fetchColumn(), $table);
+            self::assertSame('0', (string) self::one($this->pdo, "SELECT COUNT(*) FROM {$table}"), $table);
         }
+    }
+
+    /** One value from the test database. */
+    private static function one(\PDO $pdo, string $sql): mixed
+    {
+        $stmt = $pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
     }
 }

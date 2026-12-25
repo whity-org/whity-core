@@ -187,7 +187,7 @@ final class Items
         $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
         $stmt->execute();
 
-        return array_map(static fn (array $r): array => [
+        return array_values(array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
             'uid' => (string) $r['uid'],
             'type' => (string) $r['type_key'],
@@ -202,7 +202,7 @@ final class Items
                 'written_by' => $r['created_by_profile_id'] === null ? null : (int) $r['created_by_profile_id'],
                 'approved_by' => $r['approved_by_profile_id'] === null ? null : (int) $r['approved_by_profile_id'],
             ],
-        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /** @return array<string, mixed>|null */
@@ -233,7 +233,7 @@ final class Items
         );
         $stmt->execute([':t' => $tenantId, ':c' => $courseId]);
 
-        return array_map(static fn (array $row): array => self::forLearner($row, $withKeys), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_map(static fn (array $row): array => self::forLearner($row, $withKeys), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /** How many questions {@see self::forStaff()} has for these filters. */
@@ -304,7 +304,7 @@ final class Items
         $stmt->execute($p);
         $keys = array_flip($keysFor);
 
-        return array_map(static fn (array $row): array => self::forLearner($row, isset($keys[(int) $row['version_id']])), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_map(static fn (array $row): array => self::forLearner($row, isset($keys[(int) $row['version_id']])), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /**
