@@ -157567,7 +157567,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/SettingsValueMapResponse"
+                                    "$ref": "#/components/schemas/GlobalSettingsUpdateResponse"
                                 }
                             }
                         }
@@ -212097,6 +212097,21 @@
                             "global",
                             "registry"
                         ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "GlobalSettingsUpdateResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/SettingsValueMap"
+                    },
+                    "mail_password_cleared": {
+                        "type": "boolean",
+                        "description": "True when the mail server moved: its stored password is gone and has to be entered again."
                     }
                 },
                 "required": [

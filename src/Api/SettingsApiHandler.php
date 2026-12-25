@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Mail\MailerFactory;
 use Whity\Core\Navigation\HiddenNavIds;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
@@ -510,6 +511,9 @@ final class SettingsApiHandler
      *
      * Body: `{ "settings": { "<key>": <value|null>, ... } }`. A null value
      * clears the global default (falls back to the registry default).
+     *
+     * `mail_password_cleared: true` in the answer: the mail server moved, so its
+     * password has to be entered again.
      */
     public function patchGlobal(Request $request): Response
     {
@@ -534,13 +538,15 @@ final class SettingsApiHandler
 
         $before = $this->switchStates();
         $globalsBefore = $this->settings->getGlobal();
+        $hadMailPassword = $this->hasMailPassword();
+        $view = fn (): array => array_intersect_key(
+            $this->settings->getGlobal(),
+            array_flip($this->settings->catalog()->textKeys())
+        );
         $response = $this->applyWrites(
             $request,
             fn (string $key, ?string $value): null => $this->writeGlobal($key, $value),
-            fn (): array => array_intersect_key(
-                $this->settings->getGlobal(),
-                array_flip($this->settings->catalog()->textKeys())
-            )
+            $view
         );
         if ($response->getStatusCode() === 200) {
             $this->auditChanges(0, $globalsBefore, $this->settings->getGlobal());
@@ -553,9 +559,17 @@ final class SettingsApiHandler
                     ]);
                 }
             }
+            if ($hadMailPassword && !$this->hasMailPassword()) {
+                return Response::json(['data' => $view(), 'mail_password_cleared' => true], 200);
+            }
         }
 
         return $response;
+    }
+
+    private function hasMailPassword(): bool
+    {
+        return ($this->settings->storedGlobals()[MailerFactory::SMTP_PASSWORD_SETTING_KEY] ?? '') !== '';
     }
 
     /** @return array<string, bool> Each audited switch, on or off right now. */
