@@ -29,7 +29,10 @@ final class DraftVersions
         '/api/sales/quotes/{id}/send'         => 'quote',
     ];
 
-    /** What a draft says; the quote's email is where it goes. */
+    /**
+     * What a draft says; the quote's email is where it goes. An invoice goes to
+     * the `to` of the call itself, which the card shows and nothing changes.
+     */
     private const HEAD = [
         'kind', 'supplier_number', 'contact_id', 'contact_email', 'supply_date', 'due_date', 'valid_until', 'currency',
         'prices_include_tax', 'subtotal_minor', 'discount_minor', 'tax_minor', 'total_minor', 'notes', 'terms', 'receipt_stored_file_id',

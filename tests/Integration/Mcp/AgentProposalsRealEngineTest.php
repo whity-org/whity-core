@@ -34,6 +34,7 @@ use Whity\Core\Sales\QuoteConversions;
 use Whity\Core\Sales\Quotes;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
+use Whity\Http\JsonBody;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\ToolDeriver;
@@ -401,6 +402,20 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame(['quote'], $this->handedOver, 'asked again as it is now, it goes out');
     }
 
+    /** WHIT-2055: the address is in the call that was approved; the customer's own may change meanwhile. */
+    public function testAnInvoiceGoesToTheAddressThatWasApproved(): void
+    {
+        $this->useDrafts();
+        $this->pdo->exec("UPDATE contacts SET email = 'orders@example.test' WHERE id = 41");
+        $invoice = $this->invoiceDraft();
+        $asked   = $this->askFor('/api/accounting/invoices/{id:\d+}/send', $invoice, ['to' => 'orders@example.test']);
+        self::assertSame('orders@example.test', $this->stored($asked, self::TENANT)['arguments']['to'] ?? null);
+
+        $this->pdo->exec("UPDATE contacts SET email = 'someone@example.test' WHERE id = 41");
+        $this->inbox->approve($this->as(self::RANA), ['id' => (string) $asked]);
+        self::assertSame(["send {$invoice} to orders@example.test"], $this->handedOver);
+    }
+
     /** WHIT-2055 */
     public function testInAListOnlyTheChangedDraftIsLeft(): void
     {
@@ -580,20 +595,20 @@ final class AgentProposalsRealEngineTest extends TestCase
         $router       = new Router('');
         $declarations = [];
         $routes       = [
-            '/api/accounting/invoices/{id:\d+}/issue' => function (int $id): void {
+            '/api/accounting/invoices/{id:\d+}/issue' => function (int $id, mixed $to): void {
                 $this->invoices->issue(self::TENANT, $id, self::RANA);
                 $this->handedOver[] = "issue {$id}";
             },
-            '/api/accounting/invoices/{id:\d+}/send'  => function (int $id): void {
-                $this->handedOver[] = "send {$id}";
+            '/api/accounting/invoices/{id:\d+}/send'  => function (int $id, mixed $to): void {
+                $this->handedOver[] = "send {$id}" . (is_string($to) ? " to {$to}" : '');
             },
-            '/api/sales/quotes/{id:\d+}/send'         => function (int $id): void {
+            '/api/sales/quotes/{id:\d+}/send'         => function (int $id, mixed $to): void {
                 $this->handedOver[] = 'quote';
             },
         ];
         foreach ($routes as $path => $run) {
             $router->registerUnversioned('POST', $path, static function (Request $request, array $params) use ($run): Response {
-                $run((int) $params['id']);
+                $run((int) $params['id'], JsonBody::parsed($request)['to'] ?? null);
 
                 return Response::json(['ok' => true]);
             }, null, null, 'invoices:write');
@@ -623,9 +638,10 @@ final class AgentProposalsRealEngineTest extends TestCase
         return $tool;
     }
 
-    private function askFor(string $path, int $id): int
+    /** @param array<string, mixed> $more */
+    private function askFor(string $path, int $id, array $more = []): int
     {
-        $result = ($this->toolsCall)(['name' => $this->toolFor($path), 'arguments' => ['id' => $id]], 'bearer');
+        $result = ($this->toolsCall)(['name' => $this->toolFor($path), 'arguments' => ['id' => $id] + $more], 'bearer');
 
         return (int) json_decode($result['content'][0]['text'], true)['proposal']['id'];
     }
