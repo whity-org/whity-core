@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\EmailVerificationService;
 use Whity\Core\Identity\ProfileEmailRepository;
@@ -94,18 +95,22 @@ final class EmailVerificationHandler
 
         $row = $this->emails->findByEmail($email);
         if ($row !== null && $row['verified'] === false) {
-            try {
-                $this->provider->sendVerification((int) $row['profile_id'], $email);
-                $this->audit->record('email.verification.requested', [
-                    'tenant_id'   => self::SYSTEM_TENANT_ID,
-                    'target_type' => 'profile_email',
-                    'target_id'   => (int) $row['id'],
-                    'ip_address'  => $ip,
-                ]);
-            } catch (\Throwable $e) {
-                // Delivery/issuance failure must not change the response shape.
-                error_log('[email-verify] request dispatch failed: ' . $e->getMessage());
-            }
+            // Sent once the answer has gone out, so that how long it took says
+            // nothing about the address.
+            AfterResponse::defer(function () use ($row, $email, $ip): void {
+                try {
+                    $this->provider->sendVerification((int) $row['profile_id'], $email);
+                    $this->audit->record('email.verification.requested', [
+                        'tenant_id'   => self::SYSTEM_TENANT_ID,
+                        'target_type' => 'profile_email',
+                        'target_id'   => (int) $row['id'],
+                        'ip_address'  => $ip,
+                    ]);
+                } catch (\Throwable $e) {
+                    // Delivery/issuance failure must not change the response shape.
+                    error_log('[email-verify] request dispatch failed: ' . $e->getMessage());
+                }
+            });
         }
 
         return Response::json([
