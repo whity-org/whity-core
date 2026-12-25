@@ -204,9 +204,12 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
         <DialogHeader>
           <DialogTitle>{detail?.reference ?? t("responses.one.title", "Response")}</DialogTitle>
           <DialogDescription>
-            {detail === null
-              ? ""
-              : `${detail.submitted_by_name ?? t("responses.visitor", "A visitor")} · ${dateTime(detail.submitted_at) ?? ""} · ${routingLabel(detail)}`}
+            {detail !== null && (
+              <>
+                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · {dateTime(detail.submitted_at) ?? ""} ·{" "}
+                <bdi>{routingLabel(detail)}</bdi>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         {error !== null ? (
