@@ -15,6 +15,7 @@ import { GuidedTestResultsCard } from "./guided-test-results"
 import { MoveRouteDialog } from "./move-route-dialog"
 import { ResponsesSummaryCards } from "./responses-summary"
 import { UnfinishedCard } from "./unfinished-forms"
+import { useUsualAnswer } from "./usual-answer"
 import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
 import { ContentDirection } from "@whity/ui/content-direction"
@@ -79,6 +80,8 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   const routingLabel = useRoutingLabel()
   const api = useMemo(() => createFormsApi(env.transport), [env.transport])
   const [rows, setRows] = useState<SubmissionRow[] | null>(null)
+  const [late, setLate] = useState<SubmissionRow[]>([])
+  const [onlyLate, setOnlyLate] = useState(false)
   const [failure, setFailure] = useState<{ denied: boolean; message: string } | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
@@ -88,6 +91,12 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
     setFailure(null)
     // The summary is a bonus: a server without it leaves the table as it was.
     void api.getSummary(formId, "").then((result) => setSummary(result.ok ? result.data : null))
+    // The late ones are the oldest, so the newest 200 may not have them.
+    void api.listLateSubmissions(formId, "").then((result) => {
+      const found = result.ok ? result.data : []
+      setLate(found)
+      if (found.length === 0) setOnlyLate(false)
+    })
     const result = await api.listSubmissions(formId, t("responses.error", "The responses could not be loaded."))
     if (result.ok) setRows(result.data)
     else setFailure({ denied: result.status === 403, message: result.message })
@@ -140,16 +149,29 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
       <UnfinishedCard env={env} formId={formId} />
       <GuidedTestResultsCard env={env} formId={formId} />
       {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
+      {late.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-muted px-3 py-2 text-sm">
+          <p>{t("responses.late", "Taking longer than usual: {count}", { count: late.length })}</p>
+          <Button variant="outline" size="sm" onClick={() => setOnlyLate(!onlyLate)}>
+            {onlyLate ? t("responses.late.all", "Show all responses") : t("responses.late.only", "Show only these")}
+          </Button>
+        </div>
+      )}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}
-        data={rows}
+        data={onlyLate ? late : rows}
         getRowId={(row) => String(row.id)}
         onRowClick={(row) => setOpenId(row.id)}
         columns={[
           { id: "person", header: t("responses.col.person", "From"), cell: (row) => row.submitted_by_name ?? t("responses.visitor", "A visitor") },
           { id: "reference", phone: "second", header: headers[0], cell: (row) => <span className="font-mono">{row.reference ?? `#${row.id}`}</span> },
           { id: "submitted", phone: "second-end", header: headers[1], cell: (row) => dateTime(row.submitted_at) ?? "" },
-          { id: "routing", phone: "top-end", header: headers[2], cell: (row) => <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge> },
+          { id: "routing", phone: "top-end", header: headers[2], cell: (row) => (
+              <span className="flex flex-wrap gap-1">
+                <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge>
+                {row.late === true && <Badge variant="warning">{t("responses.late.one", "Longer than usual")}</Badge>}
+              </span>
+            ) },
         ]}
       />
       {moving && (
@@ -261,7 +283,9 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
 function SubmissionProgressView({ progress, submissionId }: { progress: SubmissionProgress; submissionId: number }) {
   const t = useTranslation("forms")
   const { date, dateTime } = useDateDisplay()
+  const usual = useUsualAnswer()
   if (progress.stages.length === 0) return null
+  const expect = progress.longer_than_usual === true ? t("usual.longer", "This is taking longer than usual.") : usual(progress.usual_answer_days)
 
   const nameOf = (stage: SubmissionProgress["stages"][number]): string =>
     stage.label ??
@@ -309,13 +333,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
               : t("progress.now", "With {stage}", { stage: nameOf(here) })}
           </p>
           {next !== undefined && <p>{t("progress.next", "Next: {stage}", { stage: nameOf(next) })}</p>}
-          {progress.usual_answer_days != null && (
-            <p>
-              {progress.usual_answer_days === 1
-                ? t("progress.usual.one", "An answer usually takes 1 working day from when you send it.")
-                : t("progress.usual", "An answer usually takes {count} working days from when you send it.", { count: progress.usual_answer_days })}
-            </p>
-          )}
+          {expect !== null && <p>{expect}</p>}
           <p>{t("progress.nothingNeeded", "Nothing is needed from you now. We tell you when there is news.")}</p>
         </div>
       )}

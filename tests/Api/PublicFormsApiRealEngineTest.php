@@ -519,7 +519,9 @@ final class PublicFormsApiRealEngineTest extends TestCase
             [
                 // `title` and `banner` (WHIT-944) are written for this very reader.
                 'slug', 'name', 'description', 'description_i18n', 'submit_label', 'title', 'banner', 'fields', 'sections',
-                'accepts_submissions', 'opens_at', 'closes_at',
+                'accepts_submissions',
+                // WHIT-1970: what the office says to everyone who sends it.
+                'usual_answer_days', 'opens_at', 'closes_at',
                 // WHIT-920: whether the visitor must sign in, and only then the
                 // form's id, so the page can send them to the signed-in form.
                 'sign_in_required', 'form_id',

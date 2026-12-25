@@ -338,7 +338,7 @@
         "builder.settings.usual": "مدة الرد",
         "builder.settings.usual.body": "يراها من أرسل النموذج أثناء الانتظار، ليعرف متى يتوقع الرد.",
         "builder.settings.usual.days": "المدة المعتادة بأيام العمل",
-        "builder.settings.usual.hint": "حتى 250. اتركها فارغة إن لم ترد ذكر مدة.",
+        "builder.settings.usual.hint": "حتى 60. لا تُحسب عطلة نهاية الأسبوع ولا أيام الإغلاق. اتركها فارغة إن لم ترد ذكر مدة.",
         "builder.status.closed": "مغلق",
         "builder.status.draft": "مسودة",
         "builder.status.open": "مفتوح",
@@ -653,8 +653,6 @@
         "progress.sentBack": "أُعيد إليك لإجراء تعديلات",
         "progress.stage": "المرحلة {number}",
         "progress.title": "أين وصل",
-        "progress.usual": "المدة المعتادة للرد بأيام العمل: {count}، من يوم الإرسال.",
-        "progress.usual.one": "المدة المعتادة للرد يوم عمل واحد من يوم الإرسال.",
         "progress.waiting": "لم يصل إليها بعد",
         "refusal.aboveMax": "يجب ألا يتجاوز {label} القيمة {max}.",
         "refusal.badFormat": "{label} ليس بالصيغة المطلوبة.",
@@ -697,6 +695,10 @@
         "responses.error": "تعذّر تحميل الردود.",
         "responses.error.one": "تعذّر تحميل هذا الرد.",
         "responses.export": "تصدير الردود",
+        "responses.late": "تستغرق وقتًا أطول من المعتاد: {count}",
+        "responses.late.all": "اعرض كل الردود",
+        "responses.late.one": "أطول من المعتاد",
+        "responses.late.only": "اعرض هذه فقط",
         "responses.loading": "جارٍ تحميل الردود",
         "responses.no": "لا",
         "responses.noAnswer": "لا توجد إجابة",
@@ -756,6 +758,11 @@
         "unfinished.reminders.how": "بالبريد وداخل التطبيق، بعد يومين من آخر حفظ ومرة أخرى بعد 7 أيام، ثم لا تذكير بعدها. يفتح التذكير النموذج عند الخطوة التي توقفوا عندها، ويمكن إيقافه بضغطة واحدة، ولا يصل أحداً بعد إرسال النموذج أو إغلاقه.",
         "unfinished.reminders.switch": "تذكيرهم بإكماله",
         "unfinished.review": "المراجعة، قبل الإرسال",
-        "unfinished.title": "بدؤوا ولم يرسلوا: {count}"
+        "unfinished.title": "بدؤوا ولم يرسلوا: {count}",
+        "usual.few": "يستغرق الرد عادةً {count} أيام عمل.",
+        "usual.longer": "يستغرق هذا وقتًا أطول من المعتاد.",
+        "usual.many": "يستغرق الرد عادةً {count} يوم عمل.",
+        "usual.one": "يستغرق الرد عادةً يوم عمل واحدًا.",
+        "usual.two": "يستغرق الرد عادةً يومي عمل."
     }
 }

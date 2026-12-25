@@ -63,6 +63,7 @@ final class SubmissionProgress
         private readonly SettingsService $settings,
         // WHIT-921: what the route's finalise step did, if it has one.
         private readonly ?RouteFinalisationRepository $finalisations = null,
+        private readonly ?UsualAnswerTime $usual = null,
     ) {
     }
 
@@ -72,7 +73,7 @@ final class SubmissionProgress
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
      *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null,
-     *               easy: bool, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int}
+     *               easy: bool, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -93,6 +94,7 @@ final class SubmissionProgress
                 'easy' => false,
                 'certificate' => null,
                 'usual_answer_days' => null,
+                'longer_than_usual' => false,
             ];
         }
 
@@ -322,6 +324,9 @@ final class SubmissionProgress
                 : null,
             // WHIT-1970: what the office says an answer usually takes, in working days.
             'usual_answer_days' => $this->usualAnswerDays($tenantId, (int) $submission['form_id']),
+            // Once it is, saying what is usual would be false to the person still waiting.
+            'longer_than_usual' => $state === 'in progress'
+                && ($this->usual ?? new UsualAnswerTime($this->db, $this->settings))->longer($tenantId, [(int) $submission['id']]) !== [],
         ];
     }
 

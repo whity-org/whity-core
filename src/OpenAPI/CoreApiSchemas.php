@@ -2438,6 +2438,7 @@ final class CoreApiSchemas
                 'parameters' => [
                     self::queryParam('form_id', 'integer', 'Restrict to one form.'),
                     self::queryParam('submitted_by', 'integer', 'Restrict to one submitter.'),
+                    self::queryParam('late', 'integer', '1 for only those that have waited for the office longer than their form says is usual.'),
                     self::queryParam('limit', 'integer', 'Page size (default 50, max 200).'),
                     self::queryParam('offset', 'integer', 'Rows to skip.'),
                 ],
@@ -11753,7 +11754,7 @@ final class CoreApiSchemas
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
-                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes, 1 to 250. The person who sent the form sees it while they wait. Null says nothing.'],
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
                 'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
                 'remind_started' => self::bool() + ['description' => 'With `draft_reminders` true: also remind, once, the people who already have an unfinished form.'],
@@ -11897,6 +11898,7 @@ final class CoreApiSchemas
                 'fields' => ['type' => 'array', 'items' => SchemaBuilder::ref('PublicFormField')],
                 'sections' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSection')],
                 'accepts_submissions' => self::bool(),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes; null when the office has not said.'],
                 'opens_at' => self::str(true),
                 'closes_at' => self::str(true),
                 // WHIT-920: sign in first, then fill it in at /forms/{form_id}.
@@ -12140,6 +12142,7 @@ final class CoreApiSchemas
                 'banner' => SchemaBuilder::ref('FormBanner') + ['nullable' => true],
                 'submit_label' => self::localizedText() + ['nullable' => true],
                 'status' => self::str(),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes; null when the office has not said.'],
             ], ['id', 'name', 'status']),
             'MemberFormListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('MemberForm')]),
             'MemberFormRenderResponse' => self::dataEnvelope(self::object([
@@ -12191,6 +12194,7 @@ final class CoreApiSchemas
                 'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
+                'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],
             ], ['id', 'tenant_id', 'form_id', 'form_version', 'data', 'submitted_at']),
             'FormSubmissionListResponse' => self::listEnvelope('FormSubmission'),
             'FormSubmissionDetailResponse' => self::dataEnvelope([
@@ -12256,7 +12260,8 @@ final class CoreApiSchemas
                 'certificate' => self::object(['told_at' => self::str(), 'place' => self::str()], ['told_at', 'place'])
                     + ['nullable' => true, 'description' => 'A certificate signed by hand, once it is ready to be collected.'],
                 'usual_answer_days' => self::int(true) + ['description' => 'How many working days the office says an answer usually takes; null when it has not said.'],
-            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate', 'usual_answer_days']),
+                'longer_than_usual' => self::bool() + ['description' => 'Whether the office has had it for longer than that. Time it waited for the sender is not counted.'],
+            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate', 'usual_answer_days', 'longer_than_usual']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],

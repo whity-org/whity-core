@@ -17,6 +17,7 @@ use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Form\SubmissionHeadline;
 use Whity\Core\Form\SubmissionIssuer;
 use Whity\Core\Form\SubmissionProgress;
+use Whity\Core\Form\UsualAnswerTime;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -74,6 +75,8 @@ final class FormSubmissionsApiHandler
         // WHIT-921: the final document a submission's route made.
         private readonly ?\Whity\Core\Document\Routing\RouteFinalisationRepository $finalisations = null,
         private readonly ?\Whity\Core\Document\Routing\RouteFinalDocumentFile $finalFile = null,
+        // WHIT-1970: which have waited for the office longer than is usual.
+        private readonly ?UsualAnswerTime $usual = null,
     ) {
     }
 
@@ -669,13 +672,26 @@ final class FormSubmissionsApiHandler
 
             $profileId = $forcedProfileId ?? self::intQuery($query, 'submitted_by');
 
+            // The late ones are the oldest, so a page of the newest would not have them.
+            $late = $forcedProfileId === null && $this->usual !== null && ($query['late'] ?? '') === '1'
+                ? $this->usual->late($tenantId, $formId)
+                : null;
             $rows = $this->submissions->shown($tenantId, $this->submissions->listForTenant(
                 $tenantId,
                 $formId,
                 $profileId,
                 self::intQuery($query, 'limit') ?? 50,
                 self::intQuery($query, 'offset') ?? 0,
+                $late,
             ));
+            if ($forcedProfileId === null && $this->usual !== null) {
+                $waiting = array_values(array_filter($rows, static fn (array $row): bool => ($row['state'] ?? null) === 'in progress'));
+                $longer = $this->usual->longer($tenantId, array_map(static fn (array $row): int => (int) $row['id'], $waiting));
+                $rows = array_map(static fn (array $row): array => $row + ['late' => isset($longer[(int) $row['id']])], $rows);
+                if ($late !== null) {
+                    $rows = array_values(array_filter($rows, static fn (array $row): bool => $row['late']));
+                }
+            }
             if ($forcedProfileId !== null && $this->progress !== null) {
                 $easy = $this->progress->easyOnes($tenantId, array_map(static fn (array $row): int => (int) $row['id'], $rows));
                 $rows = array_map(static fn (array $row): array => $row + ['easy' => isset($easy[(int) $row['id']])], $rows);

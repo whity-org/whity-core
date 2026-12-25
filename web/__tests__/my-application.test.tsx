@@ -44,7 +44,7 @@ it('says that nothing is needed while it is read', async () => {
 
 it('says how long an answer usually takes when the office said so (WHIT-1970)', async () => {
   const { unmount } = show({ stages: [stage(1, 'Coordinator', 'current')], usual_answer_days: 1 });
-  expect(await screen.findByText('An answer usually takes 1 working day from when you send it.')).toBeInTheDocument();
+  expect(await screen.findByText('An answer usually takes 1 working day.')).toBeInTheDocument();
   unmount();
   show({ stages: [stage(1, 'Coordinator', 'current')], usual_answer_days: null });
   await screen.findByText(/Nothing is needed from you now/);

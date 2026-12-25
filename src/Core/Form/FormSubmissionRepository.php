@@ -288,6 +288,7 @@ final class FormSubmissionRepository
      * sides — a form row is only ever joined to a submission of the same tenant,
      * which is a statement the query makes rather than one it assumes.
      *
+     * @param list<int>|null $onlyIds Only these; null for all.
      * @return list<array<string, mixed>>
      */
     public function listForTenant(
@@ -296,7 +297,11 @@ final class FormSubmissionRepository
         ?int $submittedByProfileId = null,
         int $limit = 50,
         int $offset = 0,
+        ?array $onlyIds = null,
     ): array {
+        if ($onlyIds === []) {
+            return [];
+        }
         $sql = 'SELECT ' . self::COLUMNS . ', f.form_key, f.name AS form_name' . self::ROUTE_STATE . '
                   FROM form_submissions s
                   JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
@@ -311,6 +316,10 @@ final class FormSubmissionRepository
         if ($submittedByProfileId !== null) {
             $sql .= ' AND s.submitted_by_profile_id = :submitted_by';
             $params[':submitted_by'] = $submittedByProfileId;
+        }
+
+        if ($onlyIds !== null) {
+            $sql .= ' AND s.id IN (' . implode(', ', array_map(intval(...), $onlyIds)) . ')';
         }
 
         // `s.id DESC` beside the timestamp so two submissions in the same clock

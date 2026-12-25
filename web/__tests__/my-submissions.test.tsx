@@ -232,7 +232,12 @@ describe('where it is (WHIT-1873)', () => {
   it('says how long an answer usually takes, only when the office said so (WHIT-1970)', async () => {
     const at = { stages: [stage(1, 'Committee', 'current', '2026-12-14 08:00:00')] };
     await openIt({ ...at, usual_answer_days: 10 });
-    expect(screen.getByTestId('progress-now')).toHaveTextContent('An answer usually takes 10 working days from when you send it.');
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('An answer usually takes 10 working days.');
+    cleanup();
+    // Past it, the usual time would be a false sentence.
+    await openIt({ ...at, usual_answer_days: 10, longer_than_usual: true });
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('This is taking longer than usual.');
+    expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually takes');
     cleanup();
     await openIt({ ...at, usual_answer_days: null });
     expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually');

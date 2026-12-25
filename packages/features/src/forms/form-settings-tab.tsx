@@ -435,7 +435,7 @@ export function FormSettingsTab({
               type="number"
               inputMode="numeric"
               min={1}
-              max={250}
+              max={60}
               step={1}
               className="w-32"
               value={settings.usual_answer_days}
@@ -444,7 +444,7 @@ export function FormSettingsTab({
               aria-describedby="form-usual-answer-hint"
             />
             <p id="form-usual-answer-hint" className="text-xs text-muted-foreground">
-              {t("builder.settings.usual.hint", "Up to 250. Leave it empty to say nothing.")}
+              {t("builder.settings.usual.hint", "Up to 60. Weekends and days you are closed are not counted. Leave it empty to say nothing.")}
             </p>
           </CardContent>
         </Card>

@@ -235,6 +235,8 @@ export interface SubmissionRow {
   current_step?: string | null
   /** In the person's own list: it opens on the easy page (WHIT-1867). */
   easy?: boolean
+  /** In the office's list: it has waited longer than is usual (WHIT-1970). */
+  late?: boolean
   form_key?: string
   form_name?: LocalizedMap | null
 }
@@ -305,6 +307,8 @@ export interface SubmissionProgress {
   }>
   /** WHIT-1970: how many working days the office says an answer usually takes. */
   usual_answer_days?: number | null
+  /** The office has had it for longer than that. */
+  longer_than_usual?: boolean
   can_resubmit: boolean
   resume_from: "sender" | "start" | null
   shows_reviewers: boolean
