@@ -217,6 +217,8 @@ final class AccountFreshStartRealEngineTest extends TestCase
                 return $stmt;
             }
         };
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+                          VALUES (901, 'First administrator', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), (902, 'Second administrator', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
         $recovery = new TwoFactorRecoveryService($this->pdo, $resets, new BackupCodesService($db));
         $asked = $recovery->forceResetForTenant($this->person, self::HOME, 901, 'password');
         self::assertIsArray($asked);
