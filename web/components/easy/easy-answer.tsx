@@ -14,9 +14,10 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
-import { proposalChanges, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
+import { proposalChanges } from '@/components/agents/proposal-changes';
+import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { readDecided, routingHref, type DocumentRoute, type RouteVerdictName } from '@/components/documents/routing-wire';
 import {
@@ -174,11 +175,12 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
   const t = useTranslation('common');
   const step = useStep();
   const words = usePreviewFailedWords();
+  const language = useFormattingLocale();
   const [busy, setBusy] = useState<'approve' | 'decline' | 'preview' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const who = row.who ?? t('easy.agent', 'An agent');
   // Only a change the server previewed has words a person can read; the raw arguments don't.
-  const changes = Array.isArray(proposal.diff) ? proposalChanges(proposal).slice(0, 6) : [];
+  const changes = Array.isArray(proposal.diff) ? proposalChanges(proposal, language).slice(0, 6) : [];
 
   const again = async () => {
     setBusy('preview');
