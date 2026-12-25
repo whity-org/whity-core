@@ -361,6 +361,47 @@ final class QuotesRealEngineTest extends TestCase
         self::assertNull($this->quotes->byToken($sent['token']));
     }
 
+    public function testANewLinkOrCancellingEndsTheLinksOfEarlierVersionsToo(): void
+    {
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+        $second = $this->quotes->send(1, $this->quotes->revise(1, $first['quote']['id'], self::AMRO)['id'], self::AMRO);
+        $other = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+
+        $fresh = $this->quotes->newLink(1, $second['quote']['id']);
+        self::assertNull($this->quotes->byToken($first['token']), 'the first version\'s link');
+        self::assertNull($this->quotes->byToken($second['token']));
+        self::assertSame(['tenant_id' => 1, 'quote_id' => $second['quote']['id'], 'replaced' => false], $this->quotes->byToken($fresh));
+
+        $third = $this->quotes->send(1, $this->quotes->revise(1, $second['quote']['id'], self::AMRO)['id'], self::AMRO);
+        self::assertSame($third['quote']['id'], $this->quotes->byToken($fresh)['quote_id'] ?? null, 'the link in use still follows');
+        $this->quotes->cancel(1, $third['quote']['id'], self::AMRO);
+        self::assertNull($this->quotes->byToken($fresh));
+        self::assertNull($this->quotes->byToken($third['token']));
+        self::assertNotNull($this->quotes->byToken($other['token']), 'another quote keeps its link');
+    }
+
+    public function testDroppingARevisionNobodyHasSeenKeepsTheLinks(): void
+    {
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+        $second = $this->quotes->send(1, $this->quotes->revise(1, $first['quote']['id'], self::AMRO)['id'], self::AMRO);
+        $this->quotes->cancel(1, $this->quotes->revise(1, $second['quote']['id'], self::AMRO)['id'], self::AMRO);
+
+        self::assertSame($second['quote']['id'], $this->quotes->byToken($second['token'])['quote_id'] ?? null);
+        self::assertSame($second['quote']['id'], $this->quotes->byToken($first['token'])['quote_id'] ?? null, 'not the dropped one');
+    }
+
+    public function testAnOldLinkFollowsOnlyToAVersionForTheSameCustomer(): void
+    {
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES (44, 1, 'Northwind', true, false)");
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+        $revision = $this->quotes->revise(1, $first['quote']['id'], self::AMRO)['id'];
+        $this->quotes->update(1, $revision, ['contact_id' => 44]);
+        $second = $this->quotes->send(1, $revision, self::AMRO);
+
+        self::assertNull($this->quotes->byToken($first['token']));
+        self::assertSame($revision, $this->quotes->byToken($second['token'])['quote_id'] ?? null);
+    }
+
     public function testAnotherWorkspaceSeesNothing(): void
     {
         $id = $this->draft()['id'];
