@@ -19,7 +19,8 @@ use Whity\Sdk\JobInterface;
  * Ends the 30-day keep on uninstalled plugins (S.7, WHIT-870).
  *
  * For each removal whose time is up: run the plugin's migrations' down(), then
- * remove its files and forget it. A plugin whose down() fails is left as it is,
+ * remove its files and forget it. A plugin whose down() fails, or whose code
+ * can't be loaded while its migrations are still recorded, is left as it is,
  * with the reason on its row, and is tried again on the next run: half-deleted
  * data with no code left to finish the job is the worst place to stop.
  */
@@ -63,6 +64,8 @@ final class PurgeRemovedPluginsJob implements JobInterface
             $name = (string) $removal['plugin_name'];
             $key = (string) $removal['plugin_key'];
 
+            $rollback = new PluginMigrationRollback($this->pdo);
+
             try {
                 $plugin = $loader->getPluginInstance($key);
                 if ($plugin !== null) {
@@ -71,8 +74,11 @@ final class PurgeRemovedPluginsJob implements JobInterface
                         $plugin->getName(),
                         fn (): array => (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin),
                     );
+                } elseif ($rollback->listMigrationsForPlugin($name) !== []) {
+                    // Forgetting it now would leave its data behind with nobody told.
+                    throw new \RuntimeException('The plugin could not be loaded, so its down() did not run.');
                 }
-                (new PluginMigrationRollback($this->pdo))->rollback($name);
+                $rollback->rollback($name);
                 $result = $loader->uninstallPlugin($key, $this->pdo);
                 if ($result['errors'] !== []) {
                     throw new \RuntimeException(implode('; ', $result['errors']));

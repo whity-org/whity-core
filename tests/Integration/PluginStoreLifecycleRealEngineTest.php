@@ -259,11 +259,37 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->purge();
         $this->records->markRemoved($this->plugin, (string) $row['plugin_key'], '1.0.0', true, null);
 
-        $this->loader = new PluginLoader($this->pluginDir, new Router(''));
-        $this->loader->load();
+        self::assertSame([], $this->appliedSteps());
+        $this->freshLoader();
 
         self::assertSame([$this->plugin], $this->purge()['purged']);
         self::assertSame([], $this->records->removals());
+    }
+
+    /** WHIT-2087: without the plugin's code its data can't go, so nothing is forgotten. */
+    public function testACleanUpOfAPluginThatCannotBeLoadedFailsAndIsTriedAgain(): void
+    {
+        $this->installKeepingRecords();
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $steps = $this->appliedSteps();
+        $entry = $this->pluginDir . '/' . $this->plugin . '/' . $this->plugin . 'Plugin.php';
+        rename($entry, $entry . '.away');
+        $this->freshLoader();
+
+        self::assertSame(['purged' => [], 'failed' => [$this->plugin]], $this->purge());
+        self::assertSame($steps, $this->appliedSteps());
+        self::assertCount(2, $steps);
+        self::assertSame(1, $this->tableRows());
+        self::assertFileExists($entry . '.away');
+        self::assertTrue($this->data($this->plugins->removed(new Request('GET', '/x')))[0]['purge_failed'], 'the operator is told');
+        self::assertSame(0, $this->purgesLogged());
+
+        rename($entry . '.away', $entry);
+        $this->freshLoader();
+
+        self::assertSame(['purged' => [$this->plugin], 'failed' => []], $this->purge());
+        self::assertFalse($this->tableExists());
+        self::assertSame(1, $this->purgesLogged());
     }
 
     /** WHIT-2087: the sign is one plugin's, and only the clean-up gives it. */
@@ -514,8 +540,24 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     /** @return array{purged: list<string>, failed: list<string>} */
     private function purge(): array
     {
-        return (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader))
+        return (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, new AuditLogger($this->pdo)))
             ->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+    }
+
+    /** What a worker started later sees on disk. */
+    private function freshLoader(): void
+    {
+        $this->loader = new PluginLoader($this->pluginDir, new Router(''));
+        $this->loader->load();
+        $this->plugins = new PluginsApiHandler($this->pluginDir, $this->loader, $this->pdo);
+    }
+
+    private function purgesLogged(): int
+    {
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM audit_log WHERE action = 'plugin.purged'");
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
     }
 
     private function instance(): PluginInterface
