@@ -2,7 +2,7 @@
 
 **Status: reviewed 25 December 2026 (WHIT-1661); building on its own branch.** The review's eight changes are in. Migrations 497 to 501 and the routes are read again before they merge. The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
 
-Reserved for L1: migrations 494 to 501, SDK 1.272.
+Working numbers for L1: migrations 495 to 502 (renumbered at the end), SDK 1.280.
 
 ## 1. In short
 
@@ -66,8 +66,9 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 | **A plugin** | through the SDK, its workspace only | totals only, and none for a group of fewer than 5 learners | no | never |
 | **Other learners** | — | nothing, not even a rank | — | — |
 
-- **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3K`: the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log. Totals for a group of fewer than 5 learners are not given to AI apps or plugins at all, by code or otherwise.
-- **Only a person changes these.** The setting for names and the keeping time (section 5) are changed by a signed-in person in Settings, never by an AI app, agent, API key or service account. The routes refuse those callers.
+- **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3KQ9MA` (eight letters, so codes in a large course don't clash; a rare clash in one answer gets a longer code): the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log. Totals for a group of fewer than 5 learners are not given to AI apps or plugins at all, by code or otherwise: nothing is shown unless every group in the answer has at least 5, and a topic or skill answered by fewer than 5 learners is left out.
+- **Codes stay codes.** Rows for AI apps and plugins without names carry no contact id and no group, and come in the order of the codes, so neither a customer list nor moving one learner to another group shows which code is whose. Enrolling or ending an enrolment by an AI app waits for a person's yes. **Known limit:** a machine allowed to enrol could still enrol one person alone in a new course and read that course's totals; the five-learner rule hides them, but a course that grows from four to five learners by one known enrolment tells it that learner's results. Only people should be given `learn_enrolments:manage` together with results.
+- **Only a person changes these.** The setting for names and the keeping time (section 5) are changed by a signed-in person in Settings, never by an AI app, agent, API key or service account. The routes refuse those callers. The same for adding or removing a teacher, since a teacher reads learners' results, and for approving, publishing and forgetting.
 - **Notes are private.** No staff screen, route, export of the workspace, data feed or AI tool reads them. Search doesn't find them.
 - **Results are not marks.** Practice results never feed outcomes or marks elsewhere in Whity.
 - **The audit log** records turning learning on or off, enrolments, publishing and retiring questions, changing who sees names, and every deletion of a learner's data. Never an answer or a note.
@@ -84,6 +85,10 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 - **It runs whether learning is on or off**, for the workspace and for the installation: data that has passed its time is deleted on time either way.
 - Administrators can set the 24 months to anything from 3 to 60. Before somebody saves a shorter time, the page says how many learners' answers it would delete a week later.
 - Copies stay in backups until the backups run out.
+- **What ends an enrolment by itself.** An enrolment nobody ends, with no answer, test, note or flag for the keeping time, ends on its own, dated its last use, and is then cleared like any other. A dry run of the nightly job counts these too.
+- **The job checks again before deleting.** Each enrolment is checked once more, locked, inside the deletion's own transaction: someone enrolled again in the meantime keeps everything.
+- **Devices are told.** What the nightly job clears is written to the sync feed with the reason `expired`, as forgetting writes `forgotten`, so the learner's phone drops its copy.
+- **Answers left after a deleted account** get new random ids, so the person's phone no longer knows them, and go after the keeping time.
 
 ## 6. Export and deletion
 
@@ -99,9 +104,9 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 
 ## 7. On and off
 
-- **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. The nightly keeping job still runs (section 5), so nothing is kept longer than its time.
+- **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. This holds for staff too: a course can't be prepared before learning is turned on, so nothing about learners can be gathered in a workspace that never chose it. The switch's text says: “Turn it on to prepare courses. Students see a course only once you publish it.” (a test checks the second sentence). Three things still work while off: reading and changing these settings (to turn it on), forgetting a learner, and the nightly keeping job (section 5), so nothing is kept longer than its time.
 - **Turned on** by an administrator in Settings. Customers practise through the customer area's own rule, as every core customer route does (a customer member, the area on); there is no customer permission. Turning it on adds the Teacher role (`learn_courses:manage`, `learn_items:write`, `learn_results:read`), which nobody has until it is given.
-- **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up.
+- **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up. A learner enrolled in a published course gets the 404 with the reason `learning_off`, so their phone keeps the answers it is holding (sync rule 3); anybody else gets the plain 404, so nothing tells an outsider that learning exists.
 - The operator can turn the engine off for the whole installation (`learning.allowed`, System settings).
 
 ## 8. Keeping workspaces apart
@@ -119,8 +124,9 @@ A practice bank gives an enrolled learner its published answer keys, so the phon
 
 - **The bank must not hold questions of an exam to come.** The publish and import screens say so in plain words beside the button: "Learners in this course can see these answers. Don't publish questions from an exam that is still to come."
 - **Timed mode** gets no keys: `/me/courses/{id}/content?mode=timed` leaves them out, and the answers and reasons of a timed test come from `GET /me/sessions/{id}/review` only after it is submitted.
+- **A timed test is practice, never an exam.** The same learner can open tutor mode and read every key, so a timed test proves nothing about what they know. Never use it for marks, certificates or admission. What it does guarantee: while it is open, an answer's reply says nothing about right or wrong and nothing counts in results; it holds only published questions of its course; an answer to a question it doesn't hold is refused; the review gives keys only for the questions answered; an answer that arrives after the review was opened is kept, marked late, and never counts. An exam needs its own questions with no tutor mode, and is not part of this section.
 - **Fetching a whole bank is limited** for each learner: content with keys at most 20 times an hour and 100 a day for a course, and the ETag answers 304 without counting. More answers 429 with the time to wait.
-- **The SDK** works in the calling plugin's workspace only.
+- **The SDK** works in the calling plugin's workspace only. Declaring the service is not enough: each kind of call needs a core permission an operator approved for one of the plugin's roles in that workspace (`learn_courses:read`, `learn_items:read`, `learn_items:write`, `learn_enrolments:manage`, `learn_results:read_all`).
 
 ## 9. Routes
 
@@ -165,7 +171,16 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 ## 10. Sync and the SDK
 
 - Question states, notes and tests are sync resources for the learner's own devices, filtered to the learner. Answers are not sent back down.
-- SDK 1.272, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
+- SDK 1.280, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
+
+### Rules for the phone's sync client
+
+Whoever builds the client must keep these; each gets a test in the client (tests to come with WHIT-1667's sync work).
+
+1. **Waiting answers go before the submit.** Before sending "submitted" for a test, the phone sends every answer it still holds for that test, oldest first. An answer that reaches the server after the review has been opened is late and never counts. *Test: a queue with two answers and a submit sends the answers first; a submit with answers still waiting is held.*
+2. **"Already submitted" is a success.** A submit whose reply was lost comes back as 409 "This test was already submitted", with the test's state. If that state is `submitted`, the phone treats it as done and moves on. *Test: a 409 whose current state is submitted ends the submit without an error.*
+3. **Paused is not gone.** A 404 with the reason `learning_off`, and a timeout, a server error or no connection, keep every waiting answer; the phone says "Your answers are safe on this phone and will be sent when the course is open again." Only a refusal of the answer itself (409 for its id, 422 for its content) drops one answer. A 410 with removals follows the removal. *Test: a 404 `learning_off` keeps the queue; a 422 drops only that answer.*
+4. **Kept answers have an end, and an owner.** An answer put off again and again (a 403, or a 404 that stays because the learner was removed or the course deleted) is tried more and more rarely, at least once a day. After 30 days, or when the person signs out, the phone says "These answers could not be sent", with what they were, and only then lets them go: never silently. On a shared phone, one person's waiting answers are never sent under another person's sign-in. *Test: the wait grows to a day; a 31-day-old answer is shown and stays until released; answers of two people on one phone go only under their own sign-in.*
 
 ## 11. Tests
 
@@ -197,7 +212,7 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 | 5 | — | staff routes, import, review flow |
 | 6 | — | learner routes, sync, results |
 | 7 | — | nightly keeping job, forgetting, exports |
-| 8 | — | SDK 1.272 and events |
+| 8 | — | SDK 1.280 and events |
 
 ## 13. Questions
 

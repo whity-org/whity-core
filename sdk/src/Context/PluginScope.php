@@ -160,4 +160,10 @@ interface PluginScope
      * today's date (SDK 1.273, WHIT-1951). Needs no declaration.
      */
     public function dates(): WorkspaceDates;
+
+    /**
+     * Core's learning in this workspace (SDK 1.280, WHIT-1662): courses and
+     * questions, drafts a person approves, enrolments and totals.
+     */
+    public function learning(): \Whity\Sdk\Learning\WorkspaceLearning;
 }

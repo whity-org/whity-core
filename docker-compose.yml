@@ -183,6 +183,9 @@ services:
           # operator has to know to start.
           echo "[cron] $$(date -u +%FT%TZ) running form-uploads:sweep";
           php public/index.php form-uploads:sweep || echo "[cron] form-upload sweep failed (will retry next cycle)";
+          # Learning's keeping time (design 57): answers of ended enrolments.
+          echo "[cron] $$(date -u +%FT%TZ) running learning:keep";
+          php public/index.php learning:keep || echo "[cron] learning keeping failed (will retry next cycle)";
           sleep 86400;
         done
 

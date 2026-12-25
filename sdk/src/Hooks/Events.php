@@ -728,6 +728,26 @@ final class Events
     public const CONTACTS_CONTACT_UPDATED = 'contacts.contact.updated';
     public const CONTACTS_CONTACT_UPDATED_ASYNC = 'contacts.contact.updated.async';
     /**
+     * A question's approved version was published to learners (SDK 1.280,
+     * WHIT-1662). Payload: `tenant_id`, `course_id`, `item_id`, `version_id`,
+     * `acting_profile_id`.
+     */
+    public const LEARN_ITEM_PUBLISHED = 'learn.item.published';
+    public const LEARN_ITEM_PUBLISHED_ASYNC = 'learn.item.published.async';
+    /**
+     * A learner submitted a test. Payload: `tenant_id`, `course_id`,
+     * `session_id`, `mode` (`tutor` or `timed`), `questions`. Never who, and
+     * never how well.
+     */
+    public const LEARN_SESSION_SUBMITTED = 'learn.session.submitted';
+    public const LEARN_SESSION_SUBMITTED_ASYNC = 'learn.session.submitted.async';
+    /**
+     * A contact was enrolled in a course. Payload: `tenant_id`, `course_id`,
+     * `contact_id`, `group`, `acting_profile_id`.
+     */
+    public const LEARN_ENROLMENT_CREATED = 'learn.enrolment.created';
+    public const LEARN_ENROLMENT_CREATED_ASYNC = 'learn.enrolment.created.async';
+    /**
      * An activity was logged or planned on a deal or a contact, or a planned
      * one was marked done (SDK 1.180, WHIT-1455). Payload: `tenant_id`,
      * `activity_id`, `kind` (`note`, `call`, `email`, `meeting`, `task`, or a

@@ -231,6 +231,29 @@ final class HostPluginScope implements PluginScope
         return $this->pinned(WorkspaceContacts::class, fn (): WorkspaceContacts => new HostWorkspaceContacts($this->factory(Contacts::class), $this->workspaceId(...)));
     }
 
+    /** Core's learning in this workspace (SDK 1.280, WHIT-1662). */
+    public function learning(): \Whity\Sdk\Learning\WorkspaceLearning
+    {
+        $this->allow(Service::LEARNING);
+        return $this->pinned(\Whity\Sdk\Learning\WorkspaceLearning::class, function (): \Whity\Sdk\Learning\WorkspaceLearning {
+            $built = $this->factory(HostWorkspaceLearning::class);
+
+            $grants = $this->factory(PluginCoreGrants::class);
+            $plugin = $this->plugin;
+
+            // Only what an operator approved for this plugin's roles, in that workspace.
+            return $built->pinnedTo($this->workspaceId(...), static function (string $permission, int $tenantId) use ($grants, $plugin): bool {
+                foreach ($grants->status($plugin, $tenantId) as $role) {
+                    if (in_array($permission, $role['granted'], true)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+        });
+    }
+
     /** Time off on core's calendar in this workspace (SDK 1.161, D2). */
     public function timeOff(): WorkspaceTimeOff
     {

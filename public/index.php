@@ -209,6 +209,18 @@ if ($isCli && isset($argv[1])) {
         exit($sweepCommand->execute($argv));
     }
 
+    // WHIT-1662: learning's keeping time (design 57, section 6), daily.
+    if ($command === 'learning:keep') {
+        $keepPdo = \Whity\Database\Database::connect()->getPdo();
+        $keepCommand = new \Whity\Commands\LearningKeepCommand(
+            $keepPdo,
+            new \Whity\Core\Learning\LearnerData($keepPdo),
+        );
+        array_shift($argv); // Remove script name
+        array_shift($argv); // Remove 'learning:keep'
+        exit($keepCommand->execute($argv));
+    }
+
     // WHIT-1001: can this deployment print documents, and if not, the fix.
     if ($command === 'render:check') {
         $renderCheckCommand = new \Whity\Cli\Commands\RenderCheckCommand();
@@ -255,6 +267,7 @@ if ($isCli && isset($argv[1])) {
     echo "  seed                       Seed database with default data\n";
     echo "  revoked-tokens:cleanup     Cleanup expired revoked tokens\n";
     echo "  form-uploads:sweep         Delete form attachments nobody ever submitted\n";
+    echo "  learning:keep              Delete learners' answers past the workspace's keeping time\n";
     echo "  billing:reconcile-access   Re-ask the billing service who may use paid features\n";
     echo "  billing:sync-device-quantity  Bill per-device subscriptions for the devices in service\n";
     echo "  affiliate:accrue-commissions  Turn referred customers' payments into affiliate commissions\n";
@@ -7343,6 +7356,53 @@ $workingDays = new \Whity\Core\Calendar\Shared\WorkingDays(
 );
 \Whity\register_service(\Whity\Core\Calendar\Shared\Closures::class, $sharedClosures); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Core\Calendar\Shared\WorkingDays::class, $workingDays); // @phpstan-ignore-line
+// WHIT-1662: the staff side of learning (design 57).
+$learningEvents = new \Whity\Core\Learning\LearningEvents($hookManager);
+$learnItems = new \Whity\Core\Learning\Items($db->getPdo());
+$learningHandler = new \Whity\Api\LearningApiHandler(
+    $db->getPdo(),
+    $settingsService,
+    $roleChecker,
+    new \Whity\Core\Learning\Courses($db->getPdo()),
+    $learnItems,
+    new \Whity\Core\Learning\Enrolments($db->getPdo()),
+    new \Whity\Core\Learning\Results($db->getPdo(), $jwtSecret),
+    new \Whity\Core\Learning\LearnerData($db->getPdo()),
+    $auditLogger,
+    $learningEvents,
+);
+// SDK 1.280: a plugin's $ctx->learning(), pinned to its workspace by the scope.
+\Whity\register_service(\Whity\Core\Plugin\HostWorkspaceLearning::class, new \Whity\Core\Plugin\HostWorkspaceLearning( // @phpstan-ignore-line
+    $db->getPdo(),
+    new \Whity\Core\Learning\Results($db->getPdo(), $jwtSecret),
+    static fn (): ?int => null,
+    $learningEvents,
+));
+// The plugin's approved core permissions, which $ctx->learning() checks per call.
+\Whity\register_service(\Whity\Core\Plugin\PluginCoreGrants::class, new \Whity\Core\Plugin\PluginCoreGrants($db->getPdo())); // @phpstan-ignore-line
+$router->register('GET', '/api/learn/courses', [$learningHandler, 'courses'], null, null, CorePermissions::LEARN_COURSES_READ);
+$router->register('POST', '/api/learn/courses', [$learningHandler, 'createCourse'], null, null, CorePermissions::LEARN_COURSES_MANAGE);
+$router->register('GET', '/api/learn/courses/{id:\d+}', [$learningHandler, 'course'], null, null, CorePermissions::LEARN_COURSES_READ);
+$router->register('PATCH', '/api/learn/courses/{id:\d+}', [$learningHandler, 'updateCourse'], null, null, CorePermissions::LEARN_COURSES_MANAGE);
+$router->register('PUT', '/api/learn/courses/{id:\d+}/facets/{key:[a-z0-9][a-z0-9_-]{0,63}}', [$learningHandler, 'saveFacet'], null, null, CorePermissions::LEARN_COURSES_MANAGE);
+$router->register('PUT', '/api/learn/courses/{id:\d+}/skills/{key:[a-z0-9][a-z0-9_-]{0,63}}', [$learningHandler, 'saveSkill'], null, null, CorePermissions::LEARN_COURSES_MANAGE);
+$router->register('GET', '/api/learn/courses/{id:\d+}/items', [$learningHandler, 'items'], null, null, CorePermissions::LEARN_ITEMS_READ);
+$router->register('POST', '/api/learn/courses/{id:\d+}/items', [$learningHandler, 'saveItem'], null, null, CorePermissions::LEARN_ITEMS_WRITE);
+$router->register('GET', '/api/learn/items/{id:\d+}', [$learningHandler, 'item'], null, null, CorePermissions::LEARN_ITEMS_READ);
+$router->register('PUT', '/api/learn/items/{id:\d+}/links', [$learningHandler, 'linkItem'], null, null, CorePermissions::LEARN_ITEMS_WRITE);
+$router->register('POST', '/api/learn/items/{id:\d+}/submit', [$learningHandler, 'submitItem'], null, null, CorePermissions::LEARN_ITEMS_WRITE);
+$router->register('POST', '/api/learn/items/{id:\d+}/give-back', [$learningHandler, 'giveBackItem'], null, null, CorePermissions::LEARN_ITEMS_APPROVE);
+$router->register('POST', '/api/learn/items/{id:\d+}/approve', [$learningHandler, 'approveItem'], null, null, CorePermissions::LEARN_ITEMS_APPROVE);
+$router->register('POST', '/api/learn/items/{id:\d+}/publish', [$learningHandler, 'publishItem'], null, null, CorePermissions::LEARN_ITEMS_APPROVE);
+$router->register('POST', '/api/learn/items/{id:\d+}/retire', [$learningHandler, 'retireItem'], null, null, CorePermissions::LEARN_ITEMS_APPROVE);
+$router->register('PUT', '/api/learn/courses/{id:\d+}/enrolments/{contact:\d+}', [$learningHandler, 'enrol'], null, null, CorePermissions::LEARN_ENROLMENTS_MANAGE);
+$router->register('DELETE', '/api/learn/courses/{id:\d+}/enrolments/{contact:\d+}', [$learningHandler, 'unenrol'], null, null, CorePermissions::LEARN_ENROLMENTS_MANAGE);
+$router->register('PUT', '/api/learn/courses/{id:\d+}/teachers/{profile:\d+}', [$learningHandler, 'addTeacher'], null, null, CorePermissions::LEARN_ENROLMENTS_MANAGE);
+$router->register('DELETE', '/api/learn/courses/{id:\d+}/teachers/{profile:\d+}', [$learningHandler, 'removeTeacher'], null, null, CorePermissions::LEARN_ENROLMENTS_MANAGE);
+$router->register('GET', '/api/learn/courses/{id:\d+}/results', [$learningHandler, 'results'], null, null, CorePermissions::LEARN_RESULTS_READ);
+$router->register('POST', '/api/learn/learners/{contact:\d+}/forget', [$learningHandler, 'forget'], null, null, CorePermissions::LEARN_LEARNERS_FORGET);
+$router->register('GET', '/api/learn/settings', [$learningHandler, 'getSettings'], null, null, CorePermissions::SETTINGS_READ);
+$router->register('PATCH', '/api/learn/settings', [$learningHandler, 'updateSettings'], null, null, CorePermissions::SETTINGS_WRITE);
 $sharedCalendarHandler = new \Whity\Api\SharedCalendarApiHandler($inventoryDb, $sharedCategories, $sharedEvents, $sharedClosures, $workingDays, $ouReachResolver, $roleChecker, $auditLogger);
 $router->register('GET',    '/api/calendar/shared/calendars',             [$sharedCalendarHandler, 'calendars'],      null, null, CorePermissions::CALENDAR_READ);
 $router->register('GET',    '/api/calendar/shared/events',                [$sharedCalendarHandler, 'events'],         null, null, CorePermissions::CALENDAR_READ);
@@ -8915,12 +8975,32 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     static function () use (&$customerPrivateChats): \Whity\Api\CustomerPrivateChats {
         return $customerPrivateChats;
     },
+    // WHIT-1662: learning, design 57.
+    (static function () use ($db, $hookManager): \Whity\Api\CustomerLearning {
+        $items = new \Whity\Core\Learning\Items($db->getPdo());
+
+        return new \Whity\Api\CustomerLearning(
+            $db->getPdo(),
+            new DatabaseSharedStore($db->getPdo()),
+            new \Whity\Core\Learning\Enrolments($db->getPdo()),
+            $items,
+            new \Whity\Core\Learning\Practice($db->getPdo(), $items),
+            new \Whity\Core\Learning\LearnerData($db->getPdo()),
+            new \Whity\Core\Learning\LearningEvents($hookManager),
+        );
+    })(),
 );
 $router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
 $router->register('PATCH', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
 $router->register('DELETE', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
 $router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats', [$customerAreaHandler, 'privateChat'], null);
+// WHIT-1662: the learner's side of learning (design 57, section 9).
+// Learning for customers (design 57): one handler reads the rest of the path.
+$router->register('GET',    '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
+$router->register('POST',   '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
+$router->register('PATCH',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
+$router->register('PUT',    '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/learn/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'learning'], null);
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
     static fn (int $profileId, int $tenantId): bool => $roleChecker->isCustomerOnly($profileId, $tenantId),
@@ -8982,7 +9062,7 @@ $meCustomerHandler = new \Whity\Api\MeCustomerApiHandler(
     $customerReach,
     new \Whity\Core\Customers\MyOrders($customerReach, $customerRecords),
     $customerConsents,
-    new \Whity\Core\Customers\CustomerExport($inventoryDb, $customerReach, $customerRecords, $customerConsents, new \Whity\Core\Chat\PrivateChats\PrivateChatOwnWords($db->getPdo())),
+    new \Whity\Core\Customers\CustomerExport($inventoryDb, $customerReach, $customerRecords, $customerConsents, new \Whity\Core\Chat\PrivateChats\PrivateChatOwnWords($db->getPdo()), new \Whity\Core\Learning\LearnerData($db->getPdo())),
     new DatabaseSharedStore($db->getPdo()),
 );
 $router->register('GET',  '/api/me/platforms', [$meCustomerHandler, 'platforms'], null);

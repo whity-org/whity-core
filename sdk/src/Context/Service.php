@@ -37,6 +37,8 @@ final class Service
     public const LIVE_UPDATES = 'liveUpdates';
     /** The workspace's look with every colour filled in, {@see PluginScope::skin()} (SDK 1.238, WHIT-1722). */
     public const SKIN = 'skin';
+    /** Core's learning in this workspace, {@see PluginScope::learning()} (SDK 1.280, WHIT-1662). */
+    public const LEARNING = 'learning';
 
     private function __construct()
     {
@@ -49,6 +51,7 @@ final class Service
             self::SETTINGS, self::SECRETS, self::FILES, self::DOCUMENTS, self::NOTIFY, self::JOBS,
             self::AUDIT, self::HTTP, self::THEMES, self::INVENTORY, self::ACCOUNTING, self::DATABASE,
             self::CONTACTS, self::TIME_OFF, self::AWAY, self::BOOKINGS, self::LIVE_UPDATES, self::SKIN,
+            self::LEARNING,
         ];
     }
 }

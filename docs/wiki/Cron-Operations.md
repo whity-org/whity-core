@@ -63,6 +63,33 @@ truth the tenant-predicate guard consults. See
 > the supporting indexes + UNIQUE `jti` constraint are pinned against regression
 > by `tests/Database/MigrationSchemaTest.php`.
 
+### Learning Keeping Time
+
+**Command**: `php /var/www/whity/public/index.php learning:keep [--dry-run]`
+
+**Purpose**: Deletes the tests, answers, notes and question states of learners
+whose enrolment in a course ended longer ago than the workspace's keeping time
+(`learning.keep_months`, 24 by default, 3 to 60). A learner enrolled in the
+course again keeps theirs. Sync removals older than 90 days go too. It runs
+whether learning is on or off (design 57, section 6).
+
+**Recommended Schedule**: `45 3 * * * php /var/www/whity/public/index.php learning:keep`
+
+From the first release that has learning, add it to the install folder's crontab with the
+other daily lines:
+
+```cron
+45 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php learning:keep
+```
+
+(It stays out of the overview's list until that release is out, because the guide walk checks
+that list against the newest release.)
+
+**Expected Output**: counts only, never a name:
+`Deleted {a} answers, {b} tests, {c} question states, {d} notes and {e} old sync removals; {f} workspaces failed`.
+`--dry-run` prints `Would delete …` and deletes nothing. The exit code is 1 when
+any workspace failed, so the scheduler shows it.
+
 ### Form Upload Sweep
 
 **Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500]`

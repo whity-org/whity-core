@@ -975,6 +975,23 @@ final class SettingsRegistry
      * desk. Off by default; the salon workspace template turns it on.
      */
     public const CALENDAR_WALKINS_ENABLED = 'calendar.walkins_enabled';
+
+    /**
+     * Learning (design 57, WHIT-1662). Off until a workspace turns it on; the
+     * learning settings screen writes these four, by a signed-in person only
+     * (never an AI app, agent or key), so they are own-screen keys.
+     *
+     *  - enabled: the whole engine for this workspace.
+     *  - keep_months: answers, tests and states are deleted this many months
+     *    after an enrolment ends (3 to 60).
+     *  - ai_names: AI apps and agents see learners by name instead of a code.
+     *  - self_approve: the writer of a question may approve it (a workspace of
+     *    one person).
+     */
+    public const LEARNING_ENABLED = 'learning.enabled';
+    public const LEARNING_KEEP_MONTHS = 'learning.keep_months';
+    public const LEARNING_AI_NAMES = 'learning.ai_names';
+    public const LEARNING_SELF_APPROVE = 'learning.self_approve';
     /**
      * WHIT-1427 (design section 39 §4, AP.3–AP.5, AP.10): did they come.
      * A booking joins the desk's Did they come? list this many minutes after
@@ -1246,6 +1263,10 @@ final class SettingsRegistry
      * @var list<string>
      */
     private const OWN_SCREEN_KEYS = [
+        self::LEARNING_ENABLED,
+        self::LEARNING_KEEP_MONTHS,
+        self::LEARNING_AI_NAMES,
+        self::LEARNING_SELF_APPROVE,
         self::SIGNUP_MODE,
         self::SIGNUP_ROLE_ID,
         self::SIGNUP_ALLOWED_DOMAINS,
@@ -1483,6 +1504,9 @@ final class SettingsRegistry
         self::CALENDAR_INSTANT_BOOKING,
         self::CALENDAR_MULTI_SERVICE_BOOKING,
         self::CALENDAR_WALKINS_ENABLED,
+        self::LEARNING_ENABLED,
+        self::LEARNING_AI_NAMES,
+        self::LEARNING_SELF_APPROVE,
         self::CALENDAR_AUTO_NO_SHOW,
         self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS,
         self::CALENDAR_DEPOSIT_POLICY,
@@ -1857,6 +1881,10 @@ final class SettingsRegistry
         self::CALENDAR_INSTANT_BOOKING => 'true',
         self::CALENDAR_MULTI_SERVICE_BOOKING => 'false',
         self::CALENDAR_WALKINS_ENABLED => 'false',
+        self::LEARNING_ENABLED => 'false',
+        self::LEARNING_KEEP_MONTHS => '24',
+        self::LEARNING_AI_NAMES => 'false',
+        self::LEARNING_SELF_APPROVE => 'false',
         self::CALENDAR_NO_SHOW_GRACE_MINUTES => '15',
         self::CALENDAR_AUTO_NO_SHOW => 'false',
         self::CALENDAR_LATE_CANCEL_HOURS => '24',
@@ -2442,6 +2470,10 @@ final class SettingsRegistry
             self::CALENDAR_INSTANT_BOOKING => self::validateBoolean($value, self::CALENDAR_INSTANT_BOOKING),
             self::CALENDAR_MULTI_SERVICE_BOOKING => self::validateBoolean($value, self::CALENDAR_MULTI_SERVICE_BOOKING),
             self::CALENDAR_WALKINS_ENABLED => self::validateBoolean($value, self::CALENDAR_WALKINS_ENABLED),
+            self::LEARNING_ENABLED => self::validateBoolean($value, self::LEARNING_ENABLED),
+            self::LEARNING_AI_NAMES => self::validateBoolean($value, self::LEARNING_AI_NAMES),
+            self::LEARNING_SELF_APPROVE => self::validateBoolean($value, self::LEARNING_SELF_APPROVE),
+            self::LEARNING_KEEP_MONTHS => self::validateWholeNumberBetween($value, self::LEARNING_KEEP_MONTHS, 3, 60),
             self::CALENDAR_NO_SHOW_GRACE_MINUTES => self::validateWholeNumberBetween($value, self::CALENDAR_NO_SHOW_GRACE_MINUTES, 0, 240),
             self::CALENDAR_AUTO_NO_SHOW => self::validateBoolean($value, self::CALENDAR_AUTO_NO_SHOW),
             self::CALENDAR_LATE_CANCEL_HOURS => self::validateWholeNumberBetween($value, self::CALENDAR_LATE_CANCEL_HOURS, 0, 168),

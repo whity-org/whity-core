@@ -4119,5 +4119,97 @@
   "delete_api_whity_id_connection": {
     "en": "Disconnect from Whity ID",
     "ar": "فصل الربط بـ Whity ID"
+  },
+  "get_api_learn_courses": {
+    "en": "List practice courses",
+    "ar": "عرض مقررات التدريب"
+  },
+  "post_api_learn_courses": {
+    "en": "Create a practice course",
+    "ar": "إنشاء مقرر تدريب"
+  },
+  "get_api_learn_courses_id": {
+    "en": "Read a practice course",
+    "ar": "عرض مقرر تدريب"
+  },
+  "patch_api_learn_courses_id": {
+    "en": "Change a practice course",
+    "ar": "تعديل مقرر تدريب"
+  },
+  "put_api_learn_courses_id_facets_key": {
+    "en": "Set a course's topic list",
+    "ar": "تحديد قائمة مواضيع المقرر"
+  },
+  "put_api_learn_courses_id_skills_key": {
+    "en": "Set a course skill",
+    "ar": "تحديد مهارة في المقرر"
+  },
+  "get_api_learn_courses_id_items": {
+    "en": "List a course's questions",
+    "ar": "عرض أسئلة المقرر"
+  },
+  "post_api_learn_courses_id_items": {
+    "en": "Save a question draft",
+    "ar": "حفظ مسودة سؤال"
+  },
+  "get_api_learn_items_id": {
+    "en": "Read a question",
+    "ar": "عرض سؤال"
+  },
+  "put_api_learn_items_id_links": {
+    "en": "Link a question to topics and skills",
+    "ar": "ربط سؤال بالمواضيع والمهارات"
+  },
+  "post_api_learn_items_id_submit": {
+    "en": "Send a question for review",
+    "ar": "إرسال سؤال للمراجعة"
+  },
+  "post_api_learn_items_id_give_back": {
+    "en": "Return a question to its writer",
+    "ar": "إعادة سؤال إلى كاتبه"
+  },
+  "post_api_learn_items_id_approve": {
+    "en": "Approve a question",
+    "ar": "اعتماد سؤال"
+  },
+  "post_api_learn_items_id_publish": {
+    "en": "Publish a question to learners",
+    "ar": "نشر سؤال للمتعلمين"
+  },
+  "post_api_learn_items_id_retire": {
+    "en": "Retire a question",
+    "ar": "إيقاف سؤال"
+  },
+  "put_api_learn_courses_id_enrolments_contact": {
+    "en": "Enrol a learner in a course",
+    "ar": "تسجيل متعلم في مقرر"
+  },
+  "delete_api_learn_courses_id_enrolments_contact": {
+    "en": "End a learner's enrolment",
+    "ar": "إنهاء تسجيل متعلم"
+  },
+  "put_api_learn_courses_id_teachers_profile": {
+    "en": "Add a teacher to a course",
+    "ar": "إضافة معلم إلى مقرر"
+  },
+  "delete_api_learn_courses_id_teachers_profile": {
+    "en": "Remove a teacher from a course",
+    "ar": "إزالة معلم من مقرر"
+  },
+  "get_api_learn_courses_id_results": {
+    "en": "Read a course's results",
+    "ar": "عرض نتائج المقرر"
+  },
+  "post_api_learn_learners_contact_forget": {
+    "en": "Forget a learner's practice data",
+    "ar": "حذف بيانات تدريب متعلم"
+  },
+  "get_api_learn_settings": {
+    "en": "Read learning settings",
+    "ar": "عرض إعدادات التعلم"
+  },
+  "patch_api_learn_settings": {
+    "en": "Change learning settings",
+    "ar": "تعديل إعدادات التعلم"
   }
 }

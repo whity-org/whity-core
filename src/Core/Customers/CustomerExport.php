@@ -29,6 +29,7 @@ final class CustomerExport
         private readonly CustomerRecords $records,
         private readonly CustomerConsents $consents,
         private readonly ?PrivateChatOwnWords $ownWords = null,
+        private readonly ?\Whity\Core\Learning\LearnerData $learning = null,
     ) {
     }
 
@@ -48,7 +49,7 @@ final class CustomerExport
                 ],
                 'bills' => $this->records->bills($ws['id'], $profileId),
                 'forms' => $this->records->formSubmissions($ws['id'], $profileId),
-            ] + $this->privateMessages($ws['id'], $profileId));
+            ] + $this->privateMessages($ws['id'], $profileId) + $this->learning($ws['id'], $profileId));
         }
         $platforms = array_map(static fn (array $p): array => [
             'id' => $p['platform_id'], 'name' => $p['name'], 'handle' => $p['handle'], 'status' => $p['status'],
@@ -70,6 +71,19 @@ final class CustomerExport
             )),
             'workspaces' => $workspaces,
         ];
+    }
+
+    /**
+     * Learning (design 57, section 6): their courses, tests, answers, states
+     * and notes, under `learning` when they have any.
+     *
+     * @return array<string, mixed>
+     */
+    private function learning(int $tenantId, int $profileId): array
+    {
+        $mine = $this->learning?->export($tenantId, $this->records->contactIds($tenantId, $profileId)) ?? [];
+
+        return $mine === [] ? [] : ['learning' => $mine];
     }
 
     /** @return array<string, mixed> what they wrote in private chats (WHIT-1747), or nothing where they wrote none */

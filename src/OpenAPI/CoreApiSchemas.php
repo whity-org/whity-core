@@ -196,6 +196,7 @@ final class CoreApiSchemas
             LoyaltyApiSchemas::routes(),
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
+            LearningApiSchemas::routes(),
             SplashesApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             RemoteApiSchemas::routes(),

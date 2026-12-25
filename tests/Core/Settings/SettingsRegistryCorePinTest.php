@@ -228,6 +228,11 @@ final class SettingsRegistryCorePinTest extends TestCase
             'calendar.multi_service_booking',
             // WHIT-1334: the walk-in queue at the front desk.
             'calendar.walkins_enabled',
+            // WHIT-1662: learning (design 57).
+            'learning.enabled',
+            'learning.keep_months',
+            'learning.ai_names',
+            'learning.self_approve',
             // WHIT-1427: did they come (AP.3-AP.5, AP.10).
             'calendar.no_show_grace_minutes',
             'calendar.auto_no_show',
@@ -565,6 +570,10 @@ final class SettingsRegistryCorePinTest extends TestCase
             'calendar.instant_booking' => 'true',
             'calendar.multi_service_booking' => 'false',
             'calendar.walkins_enabled' => 'false',
+            'learning.enabled' => 'false',
+            'learning.keep_months' => '24',
+            'learning.ai_names' => 'false',
+            'learning.self_approve' => 'false',
             'calendar.no_show_grace_minutes' => '15',
             'calendar.auto_no_show' => 'false',
             'calendar.late_cancel_hours' => '24',

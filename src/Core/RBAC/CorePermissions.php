@@ -491,6 +491,17 @@ final class CorePermissions
     // CALENDAR (migrations 247 to 249, ADR 0017). Staff calendars, services,
     // availability and bookings. Read and write go to every staff role (anchor
     // documents:read); manage to the roles that run the workspace.
+    /** Learning (design 57, WHIT-1662). */
+    public const LEARN_COURSES_READ = 'learn_courses:read';
+    public const LEARN_COURSES_MANAGE = 'learn_courses:manage';
+    public const LEARN_ITEMS_READ = 'learn_items:read';
+    public const LEARN_ITEMS_WRITE = 'learn_items:write';
+    public const LEARN_ITEMS_APPROVE = 'learn_items:approve';
+    public const LEARN_ENROLMENTS_MANAGE = 'learn_enrolments:manage';
+    public const LEARN_RESULTS_READ = 'learn_results:read';
+    public const LEARN_RESULTS_READ_ALL = 'learn_results:read_all';
+    public const LEARN_LEARNERS_FORGET = 'learn_learners:forget';
+
     public const CALENDAR_READ = 'calendar:read';
     public const CALENDAR_WRITE = 'calendar:write';
     public const CALENDAR_MANAGE = 'calendar:manage';
@@ -811,6 +822,15 @@ final class CorePermissions
             self::CALENDAR_SHARED_MANAGE,
             self::CALENDAR_UNIT_POST,
             self::SPLASH_MANAGE,
+            self::LEARN_COURSES_READ,
+            self::LEARN_COURSES_MANAGE,
+            self::LEARN_ITEMS_READ,
+            self::LEARN_ITEMS_WRITE,
+            self::LEARN_ITEMS_APPROVE,
+            self::LEARN_ENROLMENTS_MANAGE,
+            self::LEARN_RESULTS_READ,
+            self::LEARN_RESULTS_READ_ALL,
+            self::LEARN_LEARNERS_FORGET,
             self::CONTACTS_READ,
             self::CONTACTS_WRITE,
             self::CONTACTS_IMPORT,
