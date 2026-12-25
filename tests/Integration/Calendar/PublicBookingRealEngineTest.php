@@ -333,6 +333,19 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertContains('retry-after', array_map('strtolower', array_keys($limited->getHeaders())));
     }
 
+    public function testOpeningBookingPagesDoesNotUseUpTheEmbedPolicysOwnAllowance(): void
+    {
+        $page = ['workspace' => 'example-bakery'];
+        for ($i = 0; $i < 120; $i++) {
+            self::assertSame(200, $this->handler->page(self::request('GET', '/x'), $page)->getStatusCode());
+        }
+        self::assertSame(429, $this->handler->page(self::request('GET', '/x'), $page)->getStatusCode());
+
+        $policy = $this->handler->embedPolicy(self::request('GET', '/x'), $page);
+        self::assertSame(200, $policy->getStatusCode(), $policy->getBody());
+        self::assertSame("'none'", self::data($policy)['data']['frame_ancestors']);
+    }
+
     public function testTheSameBookingSentTwiceIsBookedOnce(): void
     {
         $page = ['workspace' => 'example-bakery'];

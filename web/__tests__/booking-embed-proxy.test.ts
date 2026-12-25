@@ -8,7 +8,7 @@
  */
 import { NextRequest } from 'next/server';
 import { proxy } from '@/proxy';
-import { cleanAncestors, embedWorkspace, resetEmbedPolicyCache } from '@/lib/booking/embed-policy';
+import { cleanAncestors, embedWorkspace, EMBED_KEEP_MS, EMBED_TTL_MS, resetEmbedPolicyCache } from '@/lib/booking/embed-policy';
 import { resetHiddenIdsCache } from '@/lib/routes/hidden-cache';
 import nextConfig from '@/next.config';
 
@@ -58,6 +58,39 @@ describe('the booking widget page', () => {
     expect((await proxy(new NextRequest(new URL('/book/a-bakery/embed', 'http://whity.test')))).headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
     backend('*');
     expect((await proxy(new NextRequest(new URL('/book/b-bakery/embed', 'http://whity.test')))).headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+  });
+
+  it("asks the backend with the visitor's own address", async () => {
+    process.env.TRUSTED_PROXY_HOPS = '1';
+    try {
+      backend('https://example-bakery.com');
+      await proxy(new NextRequest(new URL('/book/example-bakery/embed', 'http://whity.test'), { headers: { 'x-forwarded-for': '203.0.113.7' } }));
+      const call = (global.fetch as jest.Mock).mock.calls.find(([url]) => String(url).includes('/public/booking/'));
+      expect(new Headers(call?.[1]?.headers).get('x-whity-client-ip')).toBe('203.0.113.7');
+    } finally {
+      delete process.env.TRUSTED_PROXY_HOPS;
+    }
+  });
+
+  it('keeps the last good list for a while when the backend refuses, and never keeps the refusal', async () => {
+    const policy = async () => (await proxy(new NextRequest(new URL('/book/example-bakery/embed', 'http://whity.test')))).headers.get('Content-Security-Policy');
+    const clock = jest.spyOn(Date, 'now');
+    const start = 1_800_000_000_000;
+    try {
+      clock.mockReturnValue(start);
+      backend(null, false);
+      expect(await policy()).toBe("frame-ancestors 'none'");
+      backend('https://example-bakery.com');
+      expect(await policy()).toBe('frame-ancestors https://example-bakery.com');
+
+      backend(null, false);
+      clock.mockReturnValue(start + EMBED_TTL_MS + 1);
+      expect(await policy()).toBe('frame-ancestors https://example-bakery.com');
+      clock.mockReturnValue(start + EMBED_KEEP_MS + 1);
+      expect(await policy()).toBe("frame-ancestors 'none'");
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('leaves every other page to the static headers', async () => {

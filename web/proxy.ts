@@ -49,7 +49,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // next.config.ts leaves its framing headers to this.
   const embedded = embedWorkspace(request.nextUrl.pathname);
   if (embedded !== null) {
-    response.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(embedded)}`);
+    response.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(embedded, request.headers)}`);
   }
 
   return response;
