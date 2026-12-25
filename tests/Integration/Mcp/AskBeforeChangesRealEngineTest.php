@@ -475,6 +475,8 @@ final class AskBeforeChangesRealEngineTest extends TestCase
 
         ($this->toolsCall)(['name' => 'get_api_forms', 'arguments' => []], 'bearer');
         self::assertSame(['read'], $this->ran, 'reading goes on');
+        $reads = fn (): array => $this->tool('call_operation_for_list', ['operationId' => 'get_api_forms', 'items' => [[]]]);
+        self::assertStringContainsString('only reads, so it needs no approval', self::refusal($reads));
     }
 
     public function testThePermissionTheArgumentsDecideIsCheckedForOneAndForAList(): void
