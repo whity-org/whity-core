@@ -6457,7 +6457,12 @@ $calendarPlugins->setDeposits($bookingDeposits);
 // reads who is away and who stands in for them.
 \Whity\register_service(\Whity\Sdk\Calendar\TimeOff::class, new \Whity\Core\Calendar\HostTimeOff($calendarBookingService, $calendarRepository, $roleChecker));
 \Whity\register_service(\Whity\Sdk\Delegation\Away::class, new \Whity\Core\Delegation\HostAway(new \Whity\Core\Delegation\AwayService($db->getPdo()), $calendarRepository));
-$calendarFeed = new \Whity\Core\Calendar\CalendarFeed($db->getPdo(), $calendarRepository, $calendarBookingRepository);
+$calendarFeed = new \Whity\Core\Calendar\CalendarFeed(
+    $db->getPdo(),
+    $calendarRepository,
+    $calendarBookingRepository,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+);
 $calendarHandler = new \Whity\Api\CalendarApiHandler(
     $calendarRepository,
     $calendarServiceRepository,
