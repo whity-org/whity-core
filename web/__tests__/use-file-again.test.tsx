@@ -60,3 +60,13 @@ test('nothing is offered with nothing attached, and a file without a known name 
   expect(filesElsewhere(FIELDS, {}, KNOWN, 'plan')).toEqual([]);
   expect(filesElsewhere(FIELDS, { plan: 'ref/unknown', photos: ['ref/room', 'ref/room'] }, KNOWN, 'appendix')).toEqual([{ reference: 'ref/room', name: 'room.png' }]);
 });
+
+test('after "sent back", replacing the file in one question leaves the other one’s alone', async () => {
+  // `true` is a file already on the submission being changed.
+  render(<Harness start={{ plan: true, appendix: true }} />);
+
+  expect(screen.getAllByText('Attached earlier. It stays as it is.')).toHaveLength(2);
+  await userEvent.click(screen.getAllByRole('button', { name: 'Attach another instead' })[1]!);
+  expect(latest).toEqual({ plan: true, appendix: '' });
+  expect(screen.getAllByText('Attached earlier. It stays as it is.')).toHaveLength(1);
+});

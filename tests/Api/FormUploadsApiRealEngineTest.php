@@ -410,6 +410,21 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(1, $this->countRows('form_submissions', self::TENANT));
     }
 
+    /** A file used again counts like any other in a question that takes only so many. */
+    public function testAReusedFileCountsTowardsHowManyAQuestionTakes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'photos', FieldType::FILE, self::TENANT, true, ['maxFiles' => 2]);
+        $paper = $this->upload($formId, self::PAPER);
+        $photos = [$this->upload($formId, self::PAPER . 'a'), $this->upload($formId, self::PAPER . 'b')];
+
+        $tooMany = $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, ...$photos]]);
+        self::assertSame(422, $tooMany->getStatusCode());
+        self::assertSame(0, $this->claimedUploads());
+        self::assertSame(201, $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, $photos[0]]])->getStatusCode());
+        self::assertSame(2, $this->claimedUploads());
+    }
+
     /** Naming a file twice proves nothing about whose it is. */
     public function testAFileFromAnotherFormIsRefusedInBothQuestions(): void
     {
@@ -1083,12 +1098,14 @@ final class FormUploadsApiRealEngineTest extends TestCase
         return $id;
     }
 
+    /** @param array<string, mixed> $validation */
     private function addField(
         int $formId,
         string $key,
         string $type,
         int $tenantId,
         bool $required,
+        array $validation = [],
     ): void {
         $this->fields->create(
             $tenantId,
@@ -1099,7 +1116,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             null,
             $required,
             [],
-            [],
+            $validation,
             null,
             null,
             null,
