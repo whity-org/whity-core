@@ -7,6 +7,7 @@ import { useToast } from '@/lib/toast-context';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthCardPage } from '@/components/auth/auth-card-page';
+import { NothingCame } from '@/components/auth/nothing-came';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
@@ -203,14 +204,17 @@ function VerifyEmailInner() {
           )}
 
           {resendSent ? (
-            <Alert data-testid="verify-resend-sent">
-              <AlertDescription>
-                {t(
-                  'verifyEmail.resend.sent',
-                  'If that address needs verification, a new link is on its way. Check your inbox.'
-                )}
-              </AlertDescription>
-            </Alert>
+            <>
+              <Alert data-testid="verify-resend-sent">
+                <AlertDescription>
+                  {t(
+                    'verifyEmail.resend.sent',
+                    'If that address needs verification, a new link is on its way. Check your inbox.'
+                  )}
+                </AlertDescription>
+              </Alert>
+              <NothingCame onAgain={() => setResendSent(false)} />
+            </>
           ) : (
             <form onSubmit={handleResend} className="space-y-4">
               {resendError && (

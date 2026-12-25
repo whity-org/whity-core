@@ -60,6 +60,7 @@ final class EmailCodeSignInRealEngineTest extends TestCase
 
     /** @var list<array{to: string, subject: string, body: string}> */
     private array $sent = [];
+    private EmailSignInCodeMailer $mail;
 
     protected function setUp(): void
     {
@@ -104,10 +105,11 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         $database = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
         $database->forceConnect();
 
+        $this->mail = new EmailSignInCodeMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings));
         $this->handler = new EmailCodeSignInHandler(
             $this->pdo,
             new EmailSignInCodes($this->pdo, fn (): int => $this->now),
-            new EmailSignInCodeMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings)),
+            $this->mail,
             new AuthHandler(
                 $this->pdo,
                 new JwtParser('test-secret-key-padded-for-hs256-min-32-byte-key'),
@@ -212,6 +214,31 @@ final class EmailCodeSignInRealEngineTest extends TestCase
 
         AfterResponse::run(false);
         self::assertSame(['known@uni.example'], array_column($this->sent, 'to'));
+    }
+
+    /** The request's workspace, address and person are cleared by then: the email still says what it said before. */
+    public function testTheEmailSentAfterTheAnswerIsTheOneOfTheWorkspaceAsked(): void
+    {
+        (new TenantHostRepository($this->pdo))->setBrandingHost(self::TENANT, 'learn.example.edu');
+        (new TenantHostRepository($this->pdo))->setBrandingHost(self::OTHER, 'other.example.edu');
+        TenantContext::setTenantId(self::TENANT);
+        $answer = $this->handler->request(new Request(
+            'POST',
+            '/api/v1/auth/email-code',
+            ['Host' => 'learn.example.edu', 'Content-Type' => 'application/json'],
+            (string) json_encode(['email' => 'new@uni.example', 'language' => 'ar'])
+        ));
+        self::assertSame(202, $answer->getStatusCode(), $answer->getBody());
+
+        // What the kernel clears before the deferred work runs.
+        TenantContext::reset();
+        \Whity\Core\Audit\AuditContext::reset();
+        AfterResponse::run(false);
+        self::assertCount(1, $this->sent);
+
+        $this->mail->send('new@uni.example', $this->code(), 'tenant-a', 'ar');
+        self::assertSame($this->sent[1], $this->sent[0]);
+        self::assertStringContainsString('رمزك في tenant-a', $this->sent[0]['subject']);
     }
 
     public function testTheSignInPageSaysWhenAnAddressIsOutsideTheDomainsButStillSendsToAnAccount(): void
