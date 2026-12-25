@@ -7,6 +7,7 @@ namespace Whity\Core\Calendar;
 use DateTimeImmutable;
 use PDO;
 use Whity\Core\i18n\LocalizedText;
+use Whity\Core\Identity\MemberStanding;
 use Whity\Core\Security\PublicToken;
 
 /**
@@ -59,19 +60,15 @@ final class CalendarFeed
             return null;
         }
         [$tenantId, $profileId] = [(int) $row['tenant_id'], (int) $row['profile_id']];
-        // An account that is switched off reads nothing. The address works
-        // again when it is switched back on, as the person's sign-in does.
-        $account = $this->db->prepare("SELECT 1 FROM profiles WHERE id = :profile_id AND status <> 'inactive'");
-        $account->execute([':profile_id' => $profileId]);
-        if ($account->fetchColumn() === false) {
-            return null;
-        }
-
         // WHIT-1285 (#2215): only while they are active staff here. Someone
         // removed or suspended loses the feed for good: the address is
-        // forgotten, so coming back means turning on a new one.
-        if (!$this->isActiveStaff($tenantId, $profileId)) {
-            $this->revoke($tenantId, $profileId);
+        // forgotten, so coming back means turning on a new one. An account that
+        // is only switched off reads nothing, and its address works again when
+        // it is switched back on, as the person's sign-in does.
+        if (!MemberStanding::activeStaff($this->db, $tenantId, $profileId)) {
+            if (!$this->hasStaffPlace($tenantId, $profileId)) {
+                $this->revoke($tenantId, $profileId);
+            }
 
             return null;
         }
@@ -83,7 +80,7 @@ final class CalendarFeed
         return [$tenantId, $profileId];
     }
 
-    private function isActiveStaff(int $tenantId, int $profileId): bool
+    private function hasStaffPlace(int $tenantId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
             "SELECT 1 FROM memberships
