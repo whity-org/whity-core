@@ -166,13 +166,18 @@ export function validateFormValues(
 
 /**
  * Convert form values to the JSON payload; empty optional fields are omitted.
+ * On an edit, a field that `row` had a value for and is now empty is sent
+ * emptied: the server reads a missing field as "unchanged", so leaving it out
+ * kept the old value under a "saved" message (WHIT-1971).
  * Exported for unit testing (the reference-id coercion in particular).
  */
 export function toPayload(
   fields: CrudField[],
-  values: FormValues
+  values: FormValues,
+  row: CrudRow | null = null
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
+  const before = initialFormValues(fields, row);
   for (const field of fields) {
     const value = values[field.name];
     if (field.kind === 'checkbox') {
@@ -183,6 +188,10 @@ export function toPayload(
       const localized = typeof value === 'object' ? value : {};
       const isEmpty = !localized.ar?.trim() && !localized.en?.trim();
       if (isEmpty && !field.required) {
+        const had = before[field.name];
+        if (typeof had === 'object' && (had.ar?.trim() || had.en?.trim())) {
+          payload[field.name] = field.nullable ? null : { ar: '', en: '' };
+        }
         continue;
       }
       payload[field.name] = { ar: localized.ar ?? '', en: localized.en ?? '' };
@@ -190,6 +199,10 @@ export function toPayload(
     }
     const text = typeof value === 'string' ? value : '';
     if (text === '' && !field.required) {
+      if (before[field.name] !== '') {
+        const isText = field.kind === 'text' || field.kind === 'textarea';
+        payload[field.name] = isText && !field.nullable ? '' : null;
+      }
       continue;
     }
     // A reference submits its chosen value; coerce a numeric id (the common
@@ -483,7 +496,7 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
 
     try {
       setIsSubmitting(true);
-      return await onSubmit(toPayload(fields, values));
+      return await onSubmit(toPayload(fields, values, row));
     } finally {
       setIsSubmitting(false);
     }
