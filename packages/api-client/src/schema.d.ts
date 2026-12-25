@@ -12319,7 +12319,7 @@ export interface paths {
         put?: never;
         /**
          * Set opening stock, or adjust stock with a reason
-         * @description `kind: opening` adds stock to a place. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
+         * @description `kind: opening` adds stock to a place; for an item that already moved there, a line worth more than the workspace's value is refused (409, code `needs_approval`): send an adjustment. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
          */
         post: operations["post_api_v1_inventory_stock_adjustments"];
         delete?: never;
@@ -12339,7 +12339,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a stock change
-         * @description Posts the same moves the other way, linked to the originals. A change can be undone once.
+         * @description Posts the same moves the other way, linked to the originals. A change can be undone once, within 24 hours. Goods received or delivered are not undone here (409, code `not_undoable`), nor is a change that puts on or takes off more than the workspace's value a line (409, code `needs_approval`): send an adjustment.
          */
         post: operations["post_api_v1_inventory_stock_batches_key_undo"];
         delete?: never;
@@ -12457,7 +12457,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a transfer on the way
-         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way.
+         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way. When a line is missing more than the workspace's value, nothing posts yet: `status` is `waiting_approval` until someone approves it; turned down, the transfer is on the way again.
          */
         post: operations["post_api_v1_inventory_transfers_id_receive"];
         delete?: never;
@@ -114730,7 +114730,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already undone */
+            /** @description Already undone, older than 24 hours, or not undoable here */
             409: {
                 headers: {
                     [name: string]: unknown;

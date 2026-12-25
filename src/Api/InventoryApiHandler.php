@@ -261,16 +261,12 @@ final class InventoryApiHandler
                     'operation' => $op,
                 ]], $result['repeated'] ? 200 : 201);
             }
-            $result = $this->ledger->adjust(
-                $tenantId,
-                $actor,
-                $kind,
-                $lines,
-                is_string($body['reason_code'] ?? null) ? $body['reason_code'] : '',
-                is_string($body['note'] ?? null) ? $body['note'] : '',
-                is_string($body['occurred_at'] ?? null) ? $body['occurred_at'] : null,
-                is_string($body['idempotency_key'] ?? null) ? $body['idempotency_key'] : null,
-            );
+            $note = is_string($body['note'] ?? null) ? $body['note'] : '';
+            $occurredAt = is_string($body['occurred_at'] ?? null) ? $body['occurred_at'] : null;
+            $key = is_string($body['idempotency_key'] ?? null) ? $body['idempotency_key'] : null;
+            $result = $kind === 'opening' && $this->operations !== null
+                ? $this->operations->opening($tenantId, $actor, $lines, $note, $occurredAt, $key)
+                : $this->ledger->adjust($tenantId, $actor, $kind, $lines, is_string($body['reason_code'] ?? null) ? $body['reason_code'] : '', $note, $occurredAt, $key);
 
             return Response::json(['data' => $result], $result['repeated'] ? 200 : 201);
         });
@@ -282,7 +278,7 @@ final class InventoryApiHandler
         return $this->run($request, 'undo', function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
 
-            return Response::json(['data' => $this->ledger->reverse($tenantId, $params['key'], $actor, is_string($body['note'] ?? null) ? $body['note'] : '')], 201);
+            return Response::json(['data' => $this->ops()->undo($tenantId, $params['key'], $actor, is_string($body['note'] ?? null) ? $body['note'] : '')], 201);
         });
     }
 
