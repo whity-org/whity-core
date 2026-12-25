@@ -2389,7 +2389,7 @@ class AuthHandler
         try {
             return $this->sessions()->isLiveAccess($accessJti);
         } catch (\Throwable $e) {
-            error_log('[sessions] live-session check failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[sessions] live-session check failed', $e);
 
             return false;
         }
