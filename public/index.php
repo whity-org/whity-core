@@ -8536,6 +8536,7 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     new \Whity\Core\Signup\CustomerSignupMailer(
         $brandedEmailSender,
         $frontendUrls->linkOrPath(\Whity\Core\Http\FrontendUrls::SIGNUP_CONFIRM),
+        $db->getPdo(),
     ),
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,

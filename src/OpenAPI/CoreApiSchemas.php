@@ -15564,6 +15564,7 @@ final class CoreApiSchemas
                 'bot_token' => self::str(),
                 'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
                 'form_id' => self::int() + ['description' => 'The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form.'],
+                'language' => self::str() + ['description' => 'The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace\'s language.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],
@@ -15578,6 +15579,7 @@ final class CoreApiSchemas
             'PublicSignupConfirmRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'language' => self::str() + ['description' => 'The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed.'],
             ], ['token']),
             'PublicSignupConfirmResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['joined', 'pending_approval', 'already_member']],
