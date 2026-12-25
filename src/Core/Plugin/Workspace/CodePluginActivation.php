@@ -441,6 +441,31 @@ final class CodePluginActivation
         $free = $freeForAll ?? $this->isFreeForAll($pluginName);
         $before = $this->accessOf($pluginName);
 
+        // Together with the core permissions it ends, so a failure leaves both as they were.
+        $owned = !$this->db->inTransaction();
+        if ($owned) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $this->writeAccess($pluginName, $access, $free, $profileId);
+            if ($access !== $before && $access !== self::ALL) {
+                $this->endCoreAccessWhereOff($pluginName, $access);
+            }
+            if ($owned) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($owned && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $this->access = null;
+            $this->states = [];
+            throw $e;
+        }
+    }
+
+    private function writeAccess(string $pluginName, string $access, bool $free, ?int $profileId): void
+    {
         $stmt = $this->db->prepare(
             'INSERT INTO code_plugin_access (plugin_name, workspace_access, free_for_all, updated_by_profile_id, updated_at)
              VALUES (:plugin, :access, :free, :profile, CURRENT_TIMESTAMP)
@@ -457,9 +482,6 @@ final class CodePluginActivation
         $stmt->execute();
         $this->access = null;
         $this->states = [];
-        if ($access !== $before && $access !== self::ALL) {
-            $this->endCoreAccessWhereOff($pluginName, $access);
-        }
     }
 
     /**

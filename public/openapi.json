@@ -130212,7 +130212,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/SimpleMessageResponse"
+                                    "$ref": "#/components/schemas/PluginUninstallResponse"
                                 }
                             }
                         }
@@ -130662,7 +130662,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/SimpleMessageResponse"
+                                    "$ref": "#/components/schemas/PluginActionResponse"
                                 }
                             }
                         }
@@ -229986,6 +229986,10 @@
                             "state": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "warning": {
+                                "type": "string",
+                                "description": "Something that needs a look, in a plain sentence. Absent when all went well."
                             }
                         },
                         "required": [
@@ -230487,6 +230491,29 @@
                         "required": [
                             "keys",
                             "stale"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "PluginUninstallResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "plugin": {
+                                "type": "string"
+                            },
+                            "warning": {
+                                "type": "string",
+                                "description": "Something that needs a look, in a plain sentence. Absent when all went well."
+                            }
+                        },
+                        "required": [
+                            "plugin"
                         ]
                     }
                 },

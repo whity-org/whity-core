@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\RBAC\StaffOnlyPermissions;
+use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Sdk\Contribute\CorePermissionRequestsInterface;
 use Whity\Sdk\PluginInterface;
 
@@ -34,7 +35,10 @@ use Whity\Sdk\PluginInterface;
  *  - Turning the plugin off in a workspace, or revoking, removes the grants and
  *    the approvals there ({@see self::removeAll()}). Turning it off or removing
  *    it for the installation does so in every workspace
- *    ({@see self::removeEverywhere()}).
+ *    ({@see self::removeEverywhere()}). Updating it is neither: what was
+ *    approved stays.
+ *  - Taking back that fails is finished at the next plugin load
+ *    ({@see self::finishRemovals()}), and before anything new is approved.
  *  - `tenant_id` 0 means the global roles, as everywhere in the seeder.
  *
  * Per workspace also for a global role (WHIT-1592): a plugin's roles are
@@ -48,6 +52,9 @@ use Whity\Sdk\PluginInterface;
  */
 final class PluginCoreGrants
 {
+    /** `app_settings` keys naming the plugins whose approvals are being taken back. */
+    private const REMOVING = 'plugins.core_access_removing.';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -149,6 +156,10 @@ final class PluginCoreGrants
             throw new \InvalidArgumentException("The plugin does not ask for core permissions for role {$role}");
         }
         $pluginName = $plugin->getName();
+        // What is still to be taken back goes first, so it can't take this approval.
+        if ((new GlobalSettingsRepository($this->db))->get(self::REMOVING . sha1($pluginName)) !== null) {
+            $this->removeEverywhere($pluginName);
+        }
         $roleId = $this->roleId($role, $tenantId, $pluginName);
         if ($roleId === null) {
             throw new \InvalidArgumentException("Role {$role} does not exist in this workspace");
@@ -276,13 +287,28 @@ final class PluginCoreGrants
     /**
      * The plugin is off or gone for everybody: its approvals and their grants
      * end in every workspace, and the ones for every workspace (0) with them.
+     * Noted before it starts, so {@see self::finishRemovals()} finishes it when
+     * it fails part way.
      */
     public function removeEverywhere(string $pluginName): void
     {
+        $settings = new GlobalSettingsRepository($this->db);
+        $settings->set(self::REMOVING . sha1($pluginName), $pluginName);
         foreach ($this->workspacesWithApprovals($pluginName) as $tenantId) {
             $this->removeAll($pluginName, $tenantId);
         }
+        $settings->delete(self::REMOVING . sha1($pluginName));
         RoleChecker::clearCache();
+    }
+
+    /** Finish every {@see self::removeEverywhere()} that failed. Runs at each plugin load. */
+    public function finishRemovals(): void
+    {
+        foreach ((new GlobalSettingsRepository($this->db))->all() as $key => $pluginName) {
+            if (str_starts_with($key, self::REMOVING)) {
+                $this->removeEverywhere($pluginName);
+            }
+        }
     }
 
     /**

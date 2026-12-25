@@ -472,8 +472,10 @@ approved it and written to the audit log as `plugin.core_grant_approve` (and
 approvals and the grants there. Turning it off or uninstalling it for the
 installation, or its withdrawal by a signed revocation list, removes them in
 every workspace; limiting who may use it removes them where it is off now.
-Turning it on again does not bring them back: approve again. An approval can
-also be taken back while the plugin isn't loaded.
+Turning it on again does not bring them back: approve again. If removing them
+fails, the answer carries a `warning` and the next plugin load tries again.
+Updating a plugin keeps its approvals. An approval can also be taken back while
+the plugin isn't loaded.
 
 Separately, every member of staff can now put time off on their own calendar
 without any calendar permission; someone else's still needs `calendar:write`

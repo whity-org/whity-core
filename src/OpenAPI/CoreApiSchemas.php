@@ -4101,7 +4101,7 @@ final class CoreApiSchemas
                 'summary' => 'Disable a plugin by name',
                 'tags' => ['platform-ops'],
                 'responses' => [
-                    200 => self::jsonResponse('Plugin disabled', 'SimpleMessageResponse'),
+                    200 => self::jsonResponse('Plugin disabled', 'PluginActionResponse'),
                     400 => self::errorResponse('Plugin not found or already disabled'),
                     500 => self::errorResponse('Internal error'),
                 ],
@@ -4119,7 +4119,7 @@ final class CoreApiSchemas
                 'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now',
                 'tags' => ['platform-ops'],
                 'responses' => [
-                    200 => self::jsonResponse('Plugin uninstalled', 'SimpleMessageResponse'),
+                    200 => self::jsonResponse('Plugin uninstalled', 'PluginUninstallResponse'),
                     400 => self::errorResponse('Invalid plugin identifier'),
                     404 => self::errorResponse('Plugin not found'),
                     409 => self::jsonResponse('Migration rollback failed', 'SimpleMessageResponse'),
@@ -14837,7 +14837,14 @@ final class CoreApiSchemas
                 'data' => self::object([
                     'message' => self::str(),
                     'state' => self::str(true),
+                    'warning' => self::str() + ['description' => 'Something that needs a look, in a plain sentence. Absent when all went well.'],
                 ], ['message']),
+            ], ['data']),
+            'PluginUninstallResponse' => self::object([
+                'data' => self::object([
+                    'plugin' => self::str(),
+                    'warning' => self::str() + ['description' => 'Something that needs a look, in a plain sentence. Absent when all went well.'],
+                ], ['plugin']),
             ], ['data']),
             'PluginRoleApprovalResponse' => self::object([
                 'data' => self::object([

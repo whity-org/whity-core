@@ -177,6 +177,26 @@ final class PluginCoreGrantsPerWorkspaceRealEngineTest extends TestCase
         self::assertSame(0, $this->rowCount("SELECT COUNT(*) FROM role_permissions WHERE granted_by_plugin = 'MenuSync'"));
     }
 
+    public function testAFailedTakeBackIsFinishedBeforeANewApprovalAndNeverTakesIt(): void
+    {
+        $grants = new PluginCoreGrants($this->pdo);
+        $grants->approve($this->plugin, 'menu-sync', self::A, null, ['catalogue:write']);
+
+        $this->pdo->exec('ALTER TABLE plugin_core_grants RENAME TO plugin_core_grants_away');
+        try {
+            $grants->removeEverywhere('MenuSync');
+            self::fail('it says that it failed');
+        } catch (\PDOException) {
+        } finally {
+            $this->pdo->exec('ALTER TABLE plugin_core_grants_away RENAME TO plugin_core_grants');
+        }
+
+        $grants->approve($this->plugin, 'menu-sync', self::B, null, ['catalogue:write']);
+        $grants->finishRemovals();
+        self::assertFalse($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::A));
+        self::assertTrue($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::B));
+    }
+
     public function testLimitingWhoMayUseItEndsItWhereItIsOffNow(): void
     {
         $grants = new PluginCoreGrants($this->pdo);
