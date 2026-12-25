@@ -80,6 +80,7 @@ final class AuditLogger implements AuditLoggerInterface
     private const FORBIDDEN_METADATA_KEYS = [
         'password',
         'secret',
+        'credential',
         'token',
         'code',
         'hash',

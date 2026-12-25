@@ -1191,7 +1191,7 @@ final class ToolsCallHandler implements MethodHandler
      */
     private function redactArgs(array $args): array
     {
-        $forbidden = ['password', 'secret', 'token', 'code', 'hash', 'backup_code', 'two_factor_secret'];
+        $forbidden = ['password', 'secret', 'credential', 'token', 'code', 'hash', 'backup_code', 'two_factor_secret'];
         $clean = [];
         foreach ($args as $key => $value) {
             $lower = strtolower((string) $key);

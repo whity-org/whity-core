@@ -628,11 +628,12 @@ final class ToolsCallHandlerTest extends TestCase
             auditLogger: $audit,
         );
 
-        ($handler)(['name' => 'post_api_things', 'arguments' => ['name' => 'Widget', 'password' => 'secret123']], self::BEARER);
+        ($handler)(['name' => 'post_api_things', 'arguments' => ['name' => 'Widget', 'password' => 'secret123', 'credentials' => 'typed-value']], self::BEARER);
 
         self::assertCount(1, $recorded);
         $args = $recorded[0]['opts']['metadata']['args'] ?? [];
         self::assertArrayNotHasKey('password', $args);
+        self::assertArrayNotHasKey('credentials', $args);
         self::assertArrayHasKey('name', $args);
     }
 

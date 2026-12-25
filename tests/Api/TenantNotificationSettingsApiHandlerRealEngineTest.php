@@ -135,6 +135,33 @@ final class TenantNotificationSettingsApiHandlerRealEngineTest extends TestCase
         self::assertFalse($row['has_credentials']);
     }
 
+    public function testCredentialsStayWithTheTransportAndConfigTheyWereTypedFor(): void
+    {
+        $handler = $this->handler(true);
+        $save = fn (array $body): \Whity\Core\Response => $handler->updateChannel(
+            $this->req('PUT', '/api/notification-settings/email', (string) json_encode($body)),
+            ['channel' => 'email']
+        );
+        $credentials = fn (?string $value): \Whity\Core\Response => $handler->setCredentials(
+            $this->req('PUT', '/api/notification-settings/email/credentials', (string) json_encode(['credentials' => $value])),
+            ['channel' => 'email']
+        );
+        $first = ['transport' => 'smtp', 'config' => ['host' => 'mail.northwind.example']];
+        $moved = ['transport' => 'smtp', 'config' => ['host' => 'mail.orbit.example']];
+        self::assertSame(200, $save($first)->getStatusCode());
+        self::assertSame(204, $credentials('x')->getStatusCode());
+
+        foreach ([$moved, ['transport' => 'smtp'], ['config' => $first['config']], []] as $change) {
+            $refused = $save($change);
+            self::assertSame(422, $refused->getStatusCode(), (string) json_encode($change));
+            self::assertStringContainsString('"field":"credentials"', $refused->getBody());
+        }
+        self::assertSame(200, $save($first + ['from_name' => 'Northwind'])->getStatusCode(), 'anything else still saves');
+
+        self::assertSame(204, $credentials(null)->getStatusCode());
+        self::assertSame(200, $save($moved)->getStatusCode());
+    }
+
     public function testUpdateRejectsInvalidEmail(): void
     {
         $resp = $this->handler(true)->updateChannel(

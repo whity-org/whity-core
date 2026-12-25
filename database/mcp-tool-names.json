@@ -2860,10 +2860,6 @@
     "en": "Change how a notification channel sends messages",
     "ar": "تغيير إعدادات قناة إشعارات"
   },
-  "put_api_notification_settings_channel_credentials": {
-    "en": "Set or clear the sign-in details of a notification channel",
-    "ar": "ضبط بيانات دخول قناة إشعارات أو مسحها"
-  },
   "put_api_opening_hours_type_id": {
     "en": "Set opening hours",
     "ar": "تحديد أوقات العمل"
