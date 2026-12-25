@@ -51,15 +51,17 @@ final class CustomerRecords
     }
 
     /**
-     * The person's verified email addresses, lower case.
+     * The person's verified email addresses, lower case. One that another
+     * workspace's administrator typed for them waits until they have shown they
+     * hold it ({@see \Whity\Core\Identity\ProfileProvisioner::provenOwner()}).
      *
      * @return list<string>
      */
-    public function verifiedEmails(int $profileId): array
+    public function verifiedEmails(int $tenantId, int $profileId): array
     {
         // profile_emails is a sanctioned GLOBAL identity table (ADR 0005); the id is the caller's own, from their validated session.
-        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :pid AND verified = TRUE');
-        $stmt->execute([':pid' => $profileId]);
+        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :pid AND verified = TRUE AND (shown_by IS NOT NULL OR vouched_by_tenant_id = :tid)');
+        $stmt->execute([':pid' => $profileId, ':tid' => $tenantId]);
 
         return array_values(array_unique(array_map(
             static fn (mixed $e): string => strtolower(trim((string) $e)),
@@ -76,7 +78,7 @@ final class CustomerRecords
      */
     public function linkVerified(int $tenantId, int $profileId): array
     {
-        $emails = $this->verifiedEmails($profileId);
+        $emails = $this->verifiedEmails($tenantId, $profileId);
         if ($emails === []) {
             return [];
         }
@@ -461,7 +463,7 @@ final class CustomerRecords
     private function bookingIsMine(int $tenantId, int $profileId): array
     {
         $contacts = $this->contactIds($tenantId, $profileId);
-        $emails = $this->verifiedEmails($profileId);
+        $emails = $this->verifiedEmails($tenantId, $profileId);
         $or = ['b.customer_profile_id = :me'];
         $bind = [':me' => $profileId];
         if ($contacts !== [] && $emails !== []) {

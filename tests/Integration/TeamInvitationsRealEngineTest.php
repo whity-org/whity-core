@@ -316,7 +316,7 @@ final class TeamInvitationsRealEngineTest extends TestCase
     {
         $this->turnOn();
         $this->invite(self::CLINIC_OWNER, 'later@example.test');
-        $profile = (new ProfileProvisioner($this->pdo))->findOrCreate('later@example.test', password_hash('x-long-password', PASSWORD_BCRYPT));
+        $profile = (new ProfileProvisioner($this->pdo))->findOrCreate('later@example.test', password_hash('x-long-password', PASSWORD_BCRYPT), shownBy: ProfileProvisioner::SHOWN_BY_LINK);
         $this->pdo->exec(
             'INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ('
             . $profile . ', ' . self::A . ', ' . $this->adminRole() . ", 'invited', NOW())"
