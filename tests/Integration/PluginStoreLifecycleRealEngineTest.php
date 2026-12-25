@@ -564,6 +564,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(1, $this->approvals());
     }
 
+    /** @phpstan-impure */
     private function approvals(): int
     {
         $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM plugin_core_grants WHERE plugin_key = ?');
