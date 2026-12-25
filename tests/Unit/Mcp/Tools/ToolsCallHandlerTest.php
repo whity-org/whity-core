@@ -313,7 +313,7 @@ final class ToolsCallHandlerTest extends TestCase
 
         $db = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
         $db->exec('CREATE TABLE mcp_connected_apps (id INTEGER PRIMARY KEY, tenant_id INT, profile_id INT, app_key TEXT, name TEXT, kind TEXT, address TEXT,
-                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
+                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, revoked_by TEXT, refused_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
         $apps = new ConnectedApps($db);
         $apps->admit(new McpPrincipal(self::USER_ID, self::USER_ID, self::TENANT_ID, 'user', ['tools:call'], 'jti-abc'), 'Claude', null);
         $handler = new ToolsCallHandler($this->toolDeriver, $this->router, $this->roleChecker, $this->tokenValidator, connectedApps: $apps);

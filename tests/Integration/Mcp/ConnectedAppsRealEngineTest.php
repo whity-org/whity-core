@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\ConnectedAppsApiHandler;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Request;
@@ -34,6 +35,8 @@ final class ConnectedAppsRealEngineTest extends TestCase
 
     private PDO $pdo;
     private ConnectedApps $apps;
+    /** @var list<array{string, array<string, mixed>}> */
+    private array $logged = [];
 
     /** @var list<array{string, array<string, mixed>}> */
     private array $heard = [];
@@ -57,7 +60,17 @@ final class ConnectedAppsRealEngineTest extends TestCase
                 return $payload;
             });
         }
-        $this->apps = new ConnectedApps($this->pdo, $hooks);
+        $this->apps = new ConnectedApps($this->pdo, $hooks, new class ($this->logged) implements AuditLoggerInterface {
+            /** @param list<array{string, array<string, mixed>}> $logged */
+            public function __construct(private array &$logged)
+            {
+            }
+
+            public function record(string $action, array $options = []): void
+            {
+                $this->logged[] = [$action, $options];
+            }
+        });
     }
 
     protected function tearDown(): void
@@ -116,19 +129,95 @@ final class ConnectedAppsRealEngineTest extends TestCase
         self::assertNull($this->apps->callingApp($this->claude()));
     }
 
-    public function testARemovedAppIsRefusedUntilItSignsInAgain(): void
+    public function testARemovedAppIsRefusedUntilItsPersonConnectsItAnew(): void
     {
-        $this->apps->admit($this->claude(issuedAt: time() - 60), 'Claude', null);
-        $id = $this->apps->list(self::TENANT, self::RANA)[0]['id'];
+        $id = $this->connected($this->claude(connectedAt: time() - 60));
 
         self::assertTrue($this->apps->revoke($id, self::TENANT, self::RANA, self::RANA));
         self::assertFalse($this->apps->revoke($id, self::TENANT, self::RANA, self::RANA), 'already removed');
-        self::assertFalse($this->apps->admit($this->claude(issuedAt: time() - 60), null, null), 'its old token is refused');
+        self::assertFalse($this->apps->admit($this->claude(connectedAt: time() - 60), null, null), 'a renewed token says the same time');
 
-        self::assertTrue($this->apps->admit($this->claude(issuedAt: time() + 5), null, null), 'a token issued since works');
+        self::assertTrue($this->apps->admit($this->claude(connectedAt: time() + 5), null, null), 'allowed since');
         self::assertNull($this->apps->list(self::TENANT, self::RANA)[0]['revokedAt']);
         self::assertSame([Events::MCP_APP_CONNECTED, Events::MCP_APP_REVOKED, Events::MCP_APP_CONNECTED], array_column($this->heard, 0));
         self::assertSame('owner', $this->heard[1][1]['by']);
+        self::assertSame(['mcp.app.revoked', 'mcp.app.refused', 'mcp.app.allowed'], array_column($this->logged, 0));
+    }
+
+    public function testWithoutThatTimeSigningInAgainIsNotEnough(): void
+    {
+        $silent = $this->silent('token-1');
+        $id     = $this->connected($silent);
+        $this->apps->revoke($id, self::TENANT, self::RANA, self::RANA);
+
+        self::assertFalse($this->apps->admit($this->silent('token-2'), 'Claude', null), 'a new token may be a renewed one');
+        self::assertSame(ConnectedApps::ALLOWED, $this->apps->allow($id, self::TENANT, self::RANA, false));
+        self::assertTrue($this->apps->admit($this->silent('token-3'), null, null));
+        self::assertSame(ConnectedApps::NOT_FOUND, $this->apps->allow($id, self::TENANT, self::RANA, false), 'it has access already');
+    }
+
+    public function testOnlyAnAdministratorAllowsWhatOneRemoved(): void
+    {
+        $id = $this->connected($this->claude(connectedAt: time() - 60));
+        $this->apps->revoke($id, self::TENANT, null, self::OMAR);
+
+        self::assertFalse($this->apps->admit($this->claude(connectedAt: time() + 5), null, null), 'connecting it anew does not undo it');
+        self::assertSame(ConnectedApps::NOT_YOURS, $this->apps->allow($id, self::TENANT, self::RANA, false));
+        self::assertSame(ConnectedApps::ALLOWED, $this->apps->allow($id, self::TENANT, self::OMAR, true));
+        self::assertTrue($this->apps->admit($this->claude(connectedAt: time() - 60), null, null));
+    }
+
+    public function testAnAdministratorDoesNotAllowWhatThePersonRemoved(): void
+    {
+        $id = $this->connected($this->claude());
+        $this->apps->revoke($id, self::TENANT, self::RANA, self::RANA);
+
+        self::assertSame(ConnectedApps::NOT_YOURS, $this->apps->allow($id, self::TENANT, self::OMAR, true));
+        self::assertSame(ConnectedApps::NOT_FOUND, $this->apps->allow($id, self::TENANT, self::OMAR, false), 'nor anybody else');
+        self::assertSame(ConnectedApps::NOT_FOUND, $this->apps->allow($id, 0, self::RANA, false), 'nor from another workspace');
+        self::assertNotNull($this->apps->list(self::TENANT, self::RANA)[0]['revokedAt']);
+    }
+
+    public function testAnAppNobodyChoseToRemoveIsAllowedByItsPerson(): void
+    {
+        $id = $this->connected($this->claude(connectedAt: time() - 60));
+        // As leaving the workspace writes it: no name of who removed it.
+        $this->pdo->exec('UPDATE mcp_connected_apps SET revoked_at = CURRENT_TIMESTAMP WHERE tenant_id = ' . self::TENANT);
+
+        self::assertFalse($this->apps->admit($this->claude(connectedAt: time() - 60), null, null));
+        self::assertSame(ConnectedApps::NOT_YOURS, $this->apps->allow($id, self::TENANT, self::OMAR, true));
+        self::assertSame(ConnectedApps::ALLOWED, $this->apps->allow($id, self::TENANT, self::RANA, false));
+    }
+
+    public function testTheLogSaysWhoRemovedItAndATryOnceADay(): void
+    {
+        $id = $this->connected($this->claude());
+        $this->apps->revoke($id, self::TENANT, null, self::OMAR);
+        $this->apps->admit($this->claude(), null, null);
+        $this->apps->admit($this->claude(), null, null);
+        self::assertSame(['mcp.app.revoked', 'mcp.app.refused'], array_column($this->logged, 0));
+        self::assertSame([self::OMAR, self::RANA], array_column(array_column($this->logged, 1), 'actor_user_id'));
+        self::assertSame(['name' => 'Claude', 'kind' => 'oauth', 'profile_id' => self::RANA, 'by' => 'admin'], $this->logged[0][1]['metadata']);
+
+        $this->pdo->prepare('UPDATE mcp_connected_apps SET refused_at = ? WHERE tenant_id = ?')->execute([gmdate('Y-m-d H:i:s', time() - 90000), self::TENANT]);
+        $this->apps->admit($this->claude(), null, null);
+        $this->apps->allow($id, self::TENANT, self::OMAR, true);
+        self::assertSame(['mcp.app.revoked', 'mcp.app.refused', 'mcp.app.refused', 'mcp.app.allowed'], array_column($this->logged, 0));
+    }
+
+    public function testOnlyAPersonAllowsAnAppAgain(): void
+    {
+        $id  = $this->connected($this->claude());
+        $api = new ConnectedAppsApiHandler($this->apps, $this->createMock(RoleChecker::class));
+        $this->apps->revoke($id, self::TENANT, self::RANA, self::RANA);
+
+        $app = $this->as(self::RANA);
+        $app->user = (object) ['profile_id' => self::RANA, 'type' => 'mcp'];
+        self::assertSame(403, $api->allowMine($app, ['id' => (string) $id])->getStatusCode());
+        self::assertSame(403, $api->allowAny($this->as(self::RANA), ['id' => (string) $id])->getStatusCode(), 'without the right');
+        self::assertTrue(json_decode($api->listMine($this->as(self::RANA), [])->getBody(), true)['apps'][0]['canAllow']);
+        self::assertSame(200, $api->allowMine($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
+        self::assertSame(404, $api->allowMine($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
     }
 
     public function testARemovedPersonalKeyStaysRefused(): void
@@ -138,6 +227,7 @@ final class ConnectedAppsRealEngineTest extends TestCase
         $this->apps->revoke($this->apps->list(self::TENANT, self::RANA)[0]['id'], self::TENANT, null, self::OMAR);
 
         self::assertFalse($this->apps->admit($key, null, null));
+        self::assertSame(ConnectedApps::IS_A_KEY, $this->apps->allow($this->apps->list(self::TENANT, self::RANA)[0]['id'], self::TENANT, self::OMAR, true));
         self::assertSame('admin', $this->heard[1][1]['by']);
     }
 
@@ -170,7 +260,7 @@ final class ConnectedAppsRealEngineTest extends TestCase
     {
         TenantContext::reset(); // the transport sets the workspace from the token
         $validator = $this->createMock(TokenValidator::class);
-        $validator->method('validateBearerForMcp')->willReturn($this->claude(issuedAt: time() - 60));
+        $validator->method('validateBearerForMcp')->willReturn($this->claude(connectedAt: time() - 60));
         $dispatcher = new Dispatcher(
             ['initialize' => new InitializeHandler(listChanged: false), 'ping' => new PingHandler()],
             $validator,
@@ -184,7 +274,10 @@ final class ConnectedAppsRealEngineTest extends TestCase
 
         $this->apps->revoke($apps[0]['id'], self::TENANT, self::RANA, self::RANA);
         $refused = json_decode($dispatcher->handle('{"jsonrpc":"2.0","method":"ping","id":2}', 'bearer'), true);
-        self::assertStringContainsString('access to the workspace was removed', $refused['error']['message']);
+        self::assertSame(ConnectedApps::REFUSED, $refused['error']['message']);
+
+        $told = new Dispatcher(['ping' => new PingHandler()], $validator, connectedApp: static fn (): string => 'In your language');
+        self::assertSame('In your language', json_decode($told->handle('{"jsonrpc":"2.0","method":"ping","id":3}', 'bearer'), true)['error']['message']);
     }
 
     public function testAFailedRecordDoesNotFailTheCall(): void
@@ -197,9 +290,22 @@ final class ConnectedAppsRealEngineTest extends TestCase
         self::assertArrayHasKey('result', json_decode($dispatcher->handle('{"jsonrpc":"2.0","method":"ping","id":1}', 'bearer'), true));
     }
 
-    private function claude(?int $issuedAt = null): McpPrincipal
+    private function connected(McpPrincipal $app): int
     {
-        return new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:token-' . ($issuedAt ?? 0), clientId: 'client-claude', issuedAt: $issuedAt ?? time());
+        self::assertTrue($this->apps->admit($app, 'Claude', null));
+
+        return $this->apps->list(self::TENANT, self::RANA)[0]['id'];
+    }
+
+    /** An app whose sign-in server does not say when the person allowed it. */
+    private function silent(string $token): McpPrincipal
+    {
+        return new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:' . $token, clientId: 'client-claude');
+    }
+
+    private function claude(?int $connectedAt = null): McpPrincipal
+    {
+        return new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:token-' . ($connectedAt ?? 0), clientId: 'client-claude', connectedAt: $connectedAt ?? time());
     }
 
     private function as(int $profileId): Request

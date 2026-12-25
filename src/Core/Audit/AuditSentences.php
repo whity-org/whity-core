@@ -134,6 +134,9 @@ final class AuditSentences
      *   audit.sentence.loyalty_referral_attached = {actor} added who invited {target}
      *   audit.sentence.loyalty_referral_declined = {actor} refused the referral perks of {target}
      *   audit.sentence.loyalty_referrals_changed = {actor} changed how referrals work
+     *   audit.sentence.mcp_app_allowed = {actor} let AI app {target} in again
+     *   audit.sentence.mcp_app_refused = {actor}: AI app {target} tried again after its access was removed
+     *   audit.sentence.mcp_app_revoked = {actor} removed the access of AI app {target}
      *   audit.sentence.mcp_connection_created = {actor} connected an AI app
      *   audit.sentence.mcp_connection_revoked = {actor} disconnected an AI app
      *   audit.sentence.mcp_resources_read = {actor} read data through a connected AI app
@@ -406,6 +409,9 @@ final class AuditSentences
         'loyalty.referral.attached' => '{actor} added who invited {target}',
         'loyalty.referral.declined' => '{actor} refused the referral perks of {target}',
         'loyalty.referrals.changed' => '{actor} changed how referrals work',
+        'mcp.app.allowed' => '{actor} let AI app {target} in again',
+        'mcp.app.refused' => '{actor}: AI app {target} tried again after its access was removed',
+        'mcp.app.revoked' => '{actor} removed the access of AI app {target}',
         'mcp.connection.created' => '{actor} connected an AI app',
         'mcp.connection.revoked' => '{actor} disconnected an AI app',
         'mcp.resources.read' => '{actor} read data through a connected AI app',
