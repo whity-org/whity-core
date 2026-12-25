@@ -97,7 +97,7 @@ import { firstBadDay, rowsOf, weekOf, weekOrder } from '@/lib/calendar/hours';
 import { timeOptions } from '@/lib/calendar/times';
 import { Checkbox } from '@whity/ui/checkbox';
 import { ColorPicker } from '@whity/ui/color-picker';
-import { BilingualInput } from '@whity/ui/bilingual-input';
+import { BilingualInput } from '@/components/bilingual-input';
 import { renderMarkdown } from '@/lib/safe-markdown';
 import { Pagination } from '@/components/ui/pagination';
 import { Textarea } from '@whity/ui/textarea';

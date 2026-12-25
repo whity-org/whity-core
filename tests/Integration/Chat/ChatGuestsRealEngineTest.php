@@ -49,6 +49,20 @@ final class ChatGuestsRealEngineTest extends TestCase
         $this->guests = new ChatGuests($this->pdo, $repo, $this->chat);
     }
 
+    public function testAStaffMembersOwnChatAboutTheThingIsNotTheConversationOnIt(): void
+    {
+        $own = $this->chat->discuss(self::BAKERY, ChatViewer::person(self::AWSS), ['type' => 'record', 'id' => 'acme_orders:order:42', 'label' => 'Order 42']);
+        self::assertTrue($own['created']);
+
+        self::assertNull($this->guests->find(self::BAKERY, 'acme_orders:order', '42'));
+        $opened = $this->guests->open(self::BAKERY, 'acme_orders:order', '42', 'Order 42', [self::AMRO]);
+
+        self::assertTrue($opened['created']);
+        self::assertNotSame($own['id'], $opened['id']);
+        self::assertSame($opened['id'], $this->guests->find(self::BAKERY, 'acme_orders:order', '42'));
+        $this->refused(fn () => $this->chat->show(self::BAKERY, ChatViewer::person(self::AWSS), $opened['id']), 404);
+    }
+
     public function testOneConversationPerThingWithTheStaffGiven(): void
     {
         $first = $this->guests->open(self::BAKERY, 'acme_orders:order', '42', 'Order 42', [self::AMRO]);
