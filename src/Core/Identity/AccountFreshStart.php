@@ -62,7 +62,7 @@ final class AccountFreshStart
             // Backup_codes is keyed by the one person's own profile
             $this->db->prepare('DELETE FROM backup_codes WHERE profile_id = ?')->execute([$profileId]);
         }
-        // @tenant-guard-ignore: the person's OWN sign-in codes, browsers and unfinished recoveries, in every workspace
+        // The person's OWN sign-in codes, browsers and unfinished recoveries, in every workspace
         foreach ([
             'DELETE FROM native_sign_in_codes WHERE profile_id = ?',
             'DELETE FROM push_devices WHERE profile_id = ?',
