@@ -661,7 +661,11 @@ export function FormFill({
           stepOfLabel={(number, total) => t('step.of', 'Step {number} of {total}', { number, total })}
           current={current}
           steps={[
-            ...steps.map((step, index) => ({ label: stepTitle(step.section, index) })),
+            ...steps.map((step, index) => ({
+              label: stepTitle(step.section, index),
+              // Gone past without an answer it needs (WHIT-1959): no tick yet.
+              unfinished: step.fields.some((field) => field.is_required && isUnanswered(field, answers[field.field_key])),
+            })),
             { label: t('step.review', 'Review') },
           ]}
         />
@@ -775,8 +779,8 @@ export function FormFill({
         >
           <p className="font-medium text-destructive">
             {missingHere.length === 1
-              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
-              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+              ? t('fill.missingOne', '1 question needs an answer.')
+              : t('fill.missingMany', '{count} questions need an answer.', { count: missingHere.length })}
           </p>
           <ul className="space-y-1">
             {missingHere.map((field) => (

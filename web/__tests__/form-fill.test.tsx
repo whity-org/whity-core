@@ -117,6 +117,8 @@ describe('FormFill', () => {
     await userEvent.click(button('Go on and answer later'));
     expect(box('crates')).toBeTruthy();
     expect(screen.queryByTestId('missing-summary')).toBeNull();
+    // No tick on what is still needed.
+    expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('data-state', 'unfinished');
 
     await userEvent.click(button('Continue'));
     await userEvent.click(button('Send request'));
