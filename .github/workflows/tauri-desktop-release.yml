@@ -126,8 +126,11 @@ jobs:
           prerelease: false
 
       - name: Registering this release
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
         run: |
-          echo "Build published to the GitHub Release for ${{ github.ref_name }}."
+          echo "Build published to the GitHub Release for ${TAG}."
           echo "This workflow does NOT register it against any instance's desktop_app_releases table (self-hosted-per-instance — CI cannot reach a customer's database)."
           echo ""
           echo "An operator with access to a given deployment's database runs, once the .msi + .sig asset URLs are known:"

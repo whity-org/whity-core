@@ -878,7 +878,7 @@ final class PublicFormsApiHandler
             return null;
         }
 
-        return $rule->take($this->store, 'pubform:' . $namespace . ':ip:' . $ip);
+        return $rule->take($this->store, 'pubform:' . $namespace . ':ip:' . ClientIp::countingKey($ip));
     }
 
     /**
