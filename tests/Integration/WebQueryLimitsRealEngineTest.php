@@ -103,6 +103,8 @@ final class WebQueryLimitsRealEngineTest extends TestCase
         $gone = (int) self::value($pdo, 'SELECT pg_backend_pid()');
         Database::connect()->getPdo()->exec("SELECT pg_terminate_backend({$gone})");
         usleep(300_000);
+        // The health check finds it gone, as it does for a connection that died between requests.
+        $db->setPingIntervalSeconds(0);
         $new = (int) $db->query('SELECT pg_backend_pid()')->fetchColumn();
         self::assertNotSame($gone, $new, 'it is another connection');
         self::assertSame(['300ms', '200ms'], self::limits($db->getPdo()), 'after a reconnect');
