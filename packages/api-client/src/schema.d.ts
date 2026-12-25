@@ -20826,7 +20826,7 @@ export interface paths {
         };
         /**
          * Frames waiting for the caller
-         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.
+         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`. Only a few computers wait at once: with more than 2 seconds of `wait`, one that finds no place gets 429 and asks again after `Retry-After`; frames that are already there always come at once.
          */
         get: operations["get_api_v1_remote_frames"];
         put?: never;
@@ -159470,6 +159470,15 @@ export interface operations {
             };
             /** @description This computer is revoked or its sign-in has expired */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No place to wait for a frame; see Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
