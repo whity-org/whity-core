@@ -8,7 +8,7 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 
 ## 1.273
 
-THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at midnight in that zone. A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration.
+THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.
 
 Additive: two methods on `I18n\WorkspaceDates`, which only the host implements. A plugin that reads the `timezone` setting itself keeps working; replace it with these.
 

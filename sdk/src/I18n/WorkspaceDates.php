@@ -12,7 +12,7 @@ namespace Whity\Sdk\I18n;
  * ```php
  * $ctx->dates()->arabicMonths()->date($day);   // "6 ديسمبر 2026", or "6 كانون الأول 2026"
  * $ctx->dates()->timeZone();                   // "Asia/Amman"
- * $ctx->dates()->today();                      // 2026-12-25 00:00 in Asia/Amman
+ * $ctx->dates()->today();                      // 2026-12-25, the start of the day in Asia/Amman
  * ```
  *
  * Never work out "today" in UTC or in the server's zone: at 00:30 in Amman it is
@@ -41,9 +41,14 @@ interface WorkspaceDates
     public function timeZone(): string;
 
     /**
-     * Today in the workspace: midnight at the start of the current day, in
-     * {@see timeZone()} (1.273). Compare it with `format('Y-m-d')`, or add days
-     * with `modify('+1 day')`; it stays in the workspace's zone.
+     * Today in the workspace: the first moment of the current day, in
+     * {@see timeZone()} (1.273). That is 00:00, except on a day whose clocks
+     * jump forward at midnight (in some zones), when it is 01:00; the date is
+     * right either way. Compare it with `format('Y-m-d')`, or add days with
+     * `modify('+1 day')`; it stays in the workspace's zone.
+     *
+     * Each call reads the workspace's settings: call it once per request or job
+     * and keep the value, not once per row.
      */
     public function today(): \DateTimeImmutable;
 }

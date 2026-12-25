@@ -98,6 +98,19 @@ final class WorkspaceTimeZoneTest extends TestCase
         self::assertSame('Europe/Berlin', $this->at('2026-10-24 22:30:00')->timeZone());
     }
 
+    public function testWhereTheClocksJumpAtMidnightTheDayStartsAtTheFirstHourItHas(): void
+    {
+        $this->settings->setTenant(73, SettingsRegistry::TIMEZONE, 'America/Santiago');
+        $this->in(73);
+        // Santiago springs forward at 00:00 on 6 September 2026: 00:00 to 00:59 never happen.
+        // 05:30 UTC is 02:30 summer time (UTC-3) that day.
+        $today = $this->at('2026-09-06 05:30:00')->today();
+
+        self::assertSame('2026-09-06', $today->format('Y-m-d'), 'the date is still right');
+        self::assertSame('01:00', $today->format('H:i'), 'the first moment of the day');
+        self::assertSame('2026-09-06 04:00:00', $today->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'));
+    }
+
     public function testAWorkspaceWithNoZoneGetsTheInstallationsElseUtc(): void
     {
         $dates = $this->at('2026-06-01 22:30:00');
@@ -124,7 +137,8 @@ final class WorkspaceTimeZoneTest extends TestCase
         self::assertSame('UTC', WorkspaceTimeZone::of([SettingsRegistry::TIMEZONE => '']));
         self::assertSame('UTC', WorkspaceTimeZone::of([SettingsRegistry::TIMEZONE => 'Not/AZone']));
         self::assertSame('UTC', WorkspaceTimeZone::of([SettingsRegistry::TIMEZONE => 42]));
-        self::assertSame('Asia/Amman', WorkspaceTimeZone::of([SettingsRegistry::TIMEZONE => ' Asia/Amman ']));
+        self::assertSame('Asia/Amman', WorkspaceTimeZone::of([SettingsRegistry::TIMEZONE => 'Asia/Amman']));
+        self::assertSame('UTC', WorkspaceTimeZone::of([SettingsRegistry::TIMEZONE => ' Asia/Amman ']), 'like the template engine, no trimming');
         self::assertSame('UTC', (new WorkspaceTimeZone(null))->name(71));
     }
 

@@ -1951,6 +1951,10 @@ $at->setTimezone(new \DateTimeZone($dates->timeZone()));   // a stored UTC time,
 
 Both read the workspace the request or job runs in at each call, so a job that runs for many workspaces gets each one's own day.
 
+- **Read it once per request or job.** Each call reads the workspace's settings. Keep the value in a variable for the request or job; don't call it once per row in a loop. Don't keep it longer than that, or a worker would carry one workspace's day into the next.
+- **Require SDK `^1.273`.** On an older host `timeZone()` and `today()` don't exist and the call is a fatal error. Ask for `^1.273` in `getSdkConstraint()`, or check `method_exists($dates, 'today')` and fall back to your own rule.
+- **"Start of the day", not always midnight.** `today()` is 00:00, except in the few zones whose clocks jump forward at midnight, where that day starts at 01:00. The date is right either way; compare dates with `format('Y-m-d')`.
+
 ---
 
 ## Step 12e — Read the workspace's agents (SDK 1.75)

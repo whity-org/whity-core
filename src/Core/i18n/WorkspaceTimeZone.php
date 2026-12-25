@@ -49,11 +49,11 @@ final class WorkspaceTimeZone
     public static function of(array $effective): string
     {
         $zone = $effective[SettingsRegistry::TIMEZONE] ?? null;
-        if (!is_string($zone) || trim($zone) === '') {
+        if (!is_string($zone) || $zone === '') {
             return self::FALLBACK;
         }
         try {
-            return (new \DateTimeZone(trim($zone)))->getName();
+            return (new \DateTimeZone($zone))->getName();
         } catch (\Throwable) {
             return self::FALLBACK;
         }
