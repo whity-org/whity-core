@@ -277,6 +277,9 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertSame(201, $got['status']);
         self::assertSame('done', $got['body']['data']['status']);
         self::assertSame('GRN-0001', $got['body']['receipt']['number']);
+        $move = $this->call('moves', 'GET', '/api/inventory/stock/moves')['body']['data'][0];
+        self::assertNull($move['unit_cost_minor'], 'what it cost needs purchases:read');
+        self::assertSame(4200, (int) $this->pdo->query('SELECT unit_cost_minor FROM inv_moves WHERE id = ' . (int) $move['id'])->fetchColumn());
 
         TenantContext::reset();
         TenantContext::setTenantId(2);

@@ -212,7 +212,7 @@ final class InventoryApiHandler
 
     public function moves(Request $request): Response
     {
-        return $this->run($request, 'moves', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'moves', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $int = static fn (string $key): ?int => isset($q[$key]) ? (int) $q[$key] : null;
             $moves = $this->ledger->history($tenantId, [
@@ -224,6 +224,10 @@ final class InventoryApiHandler
                 'before_id' => $int('before_id'),
             ], (int) ($q['limit'] ?? 50));
             $last = $moves === [] ? null : $moves[array_key_last($moves)]['id'];
+            // What a delivery cost is the purchase order's to say.
+            if (!($this->permissions($tenantId, $actor))(CorePermissions::PURCHASES_READ)) {
+                $moves = array_map(static fn (array $move): array => ['unit_cost_minor' => null] + $move, $moves);
+            }
 
             return Response::json(['data' => $moves, 'next_before_id' => count($moves) >= (int) ($q['limit'] ?? 50) ? $last : null]);
         });

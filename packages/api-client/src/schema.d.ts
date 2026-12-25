@@ -45069,11 +45069,12 @@ export interface components {
             quote_number?: string | null;
             deal_title?: string | null;
             delivered_percent?: number | null;
-            invoiced_minor?: number;
+            invoiced_minor?: number | null;
             /** @description Whether it can still be changed or cancelled. */
             can_change?: boolean;
             lines: components["schemas"]["SalesOrderLine"][];
             deliveries: components["schemas"]["SalesDelivery"][];
+            /** @description Null, like `invoiced_minor`, for somebody without `invoices:read`. */
             invoices: {
                 id: number;
                 number?: string | null;
@@ -45081,7 +45082,7 @@ export interface components {
                 issue_date?: string | null;
                 currency: string;
                 total_minor: number;
-            }[];
+            }[] | null;
         };
         SalesOrderCancelRequest: {
             /** @description Why it was cancelled, kept on the order. Optional. */

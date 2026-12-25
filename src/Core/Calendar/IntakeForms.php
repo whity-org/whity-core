@@ -27,6 +27,9 @@ final class IntakeForms
     public const NEW_CUSTOMERS = 'new';
     public const EVERY_VISIT = 'every';
 
+    /** How long after the visit its link still fills in the form. */
+    private const LATE_ANSWER_DAYS = 30;
+
     public const DONE = 'done';
     public const NOT_DONE = 'not_done';
     public const NOT_NEEDED = 'not_needed';
@@ -164,11 +167,13 @@ final class IntakeForms
     /**
      * The booking a token on a form's public page stands for, with what the
      * customer gave when they booked, for the page to fill in. Null when the
-     * token is not one for this form.
+     * token is not one for this form, or the booking was cancelled or ended
+     * more than {@see self::LATE_ANSWER_DAYS} days ago: the form then opens as
+     * for anybody.
      *
      * @return array{tenant_id: int, booking_id: int, contact_id: ?int, name: string, email: string, phone: string}|null
      */
-    public function resolve(string $token, int $tenantId, int $formId): ?array
+    public function resolve(string $token, int $tenantId, int $formId, ?DateTimeImmutable $now = null): ?array
     {
         if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1) {
             return null;
@@ -177,9 +182,14 @@ final class IntakeForms
             'SELECT l.booking_id, b.contact_id, b.customer_name, b.customer_email, b.customer_phone
                FROM calendar_intake_links l
                JOIN calendar_bookings b ON b.id = l.booking_id AND b.tenant_id = l.tenant_id
-              WHERE l.token_hash = :hash AND l.tenant_id = :tenant_id AND l.form_id = :form_id'
+              WHERE l.token_hash = :hash AND l.tenant_id = :tenant_id AND l.form_id = :form_id
+                AND b.status <> :cancelled AND b.ends_at > :since'
         );
-        $stmt->execute([':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':form_id' => $formId]);
+        $since = ($now ?? new DateTimeImmutable())->modify('-' . self::LATE_ANSWER_DAYS . ' days');
+        $stmt->execute([
+            ':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':form_id' => $formId,
+            ':cancelled' => BookingRepository::STATUS_CANCELLED, ':since' => Interval::toDb($since),
+        ]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return null;

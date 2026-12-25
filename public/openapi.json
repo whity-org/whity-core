@@ -245830,7 +245830,8 @@
                         "nullable": true
                     },
                     "invoiced_minor": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     },
                     "can_change": {
                         "type": "boolean",
@@ -245880,7 +245881,9 @@
                                 "currency",
                                 "total_minor"
                             ]
-                        }
+                        },
+                        "nullable": true,
+                        "description": "Null, like `invoiced_minor`, for somebody without `invoices:read`."
                     }
                 },
                 "required": [
