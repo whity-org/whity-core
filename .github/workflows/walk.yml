@@ -35,7 +35,7 @@ jobs:
           timeout 300 npx playwright install --with-deps chromium >/dev/null
       - run: node carry.mjs
       - name: The same with the address to confirm first
-        if: hashFiles('.env') != ''
+        if: always() && hashFiles('.env') != ''
         run: |
           CONFIRM=1 docker compose up -d app queue
           sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
