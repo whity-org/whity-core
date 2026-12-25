@@ -414,7 +414,7 @@ final class InvoicesRealEngineTest extends TestCase
             {
             }
 
-            public function issue(int $tenantId, ?int $actor, array $invoice): ?int
+            public function issue(int $tenantId, ?int $actor, array $invoice): int
             {
                 $started = $this->router->issueOnSubject($tenantId, $actor, InvoiceRouteSubject::TYPE, (int) $invoice['id'], null, 'Invoice for Example Cafe', [
                     ['rule_kind' => 'explicit', 'rule_config' => ['profile_ids' => [11]], 'decision' => true],
