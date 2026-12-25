@@ -112,7 +112,7 @@ test.describe('a form with files, from filling in to waiting', () => {
       await expect(now).toContainText('Coordination');
       await expect(now).toContainText('Final decision');
       await expect(now).toContainText(/20\d\d|٢٠/);
-      if (language === 'en') await expect(now).toContainText(/With Coordination since .+Next: Final decision.+Nothing is needed from you now/s);
+      if (language === 'en') await expect(now).toContainText(/With Coordination since [\s\S]+Next: Final decision[\s\S]+Nothing is needed from you now/);
       else await expect(now).not.toContainText(/With|Next|Nothing/);
       await expectNothingSideways(page);
       if (PICTURES) await picture(page, testInfo, `form-status-${language}-${phone ? 'phone' : 'computer'}`);
