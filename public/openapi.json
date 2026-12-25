@@ -78983,6 +78983,96 @@
                 }
             }
         },
+        "/api/v1/frontend/features/{id}/unpaid": {
+            "get": {
+                "operationId": "get_api_v1_frontend_features_id_unpaid",
+                "summary": "Say why a screen is missing, when its paid plugin is off here because it is not paid for",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What to tell the caller, or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnpaidFeatureResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/glossary/terms": {
             "get": {
                 "operationId": "get_api_v1_glossary_terms",
@@ -255420,6 +255510,37 @@
                         }
                     }
                 }
+            },
+            "UnpaidFeatureResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "plugin": {
+                                "type": "string",
+                                "description": "The plugin's name, in the caller's language"
+                            },
+                            "message": {
+                                "type": "string",
+                                "description": "The sentence to show, in the caller's language"
+                            },
+                            "mayTurnOn": {
+                                "type": "boolean",
+                                "description": "The caller can open Settings \u203a Plugins and turn it on there, by a free trial or by buying it"
+                            }
+                        },
+                        "required": [
+                            "plugin",
+                            "message",
+                            "mayTurnOn"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "UnreadCountResponse": {
                 "type": "object",
