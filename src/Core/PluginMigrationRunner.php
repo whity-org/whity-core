@@ -232,8 +232,8 @@ final class PluginMigrationRunner
     private function ensureMigrationTable(): void
     {
         if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
-            $found = $this->pdo->query("SELECT to_regclass('core_schema_migrations') IS NOT NULL");
-            if ($found !== false && (bool) $found->fetchColumn()) {
+            $found = $this->pdo->query("SELECT to_regclass('core_schema_migrations')::text");
+            if ($found !== false && is_string($found->fetchColumn())) {
                 return;
             }
         }
