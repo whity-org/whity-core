@@ -60,7 +60,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
      *     answersInFull: bool,
-     *     answersPrivately: bool
+     *     answersPrivately: bool,
+     *     limitCheck: ?callable
      * }>
      */
     private array $tools = [];
@@ -216,6 +217,11 @@ final class AuthoredToolRegistry implements HostWiredService
         if ($private && $answer !== null) {
             return "tool '{$name}' has both answersPrivately and resultAfterApproval; a private answer is not kept for the app, so choose one";
         }
+        // SDK 1.275 (WHIT-1991): whether a limit refuses the call, asked before a person is.
+        $limit = $descriptor['limitCheck'] ?? null;
+        if ($limit !== null && !is_callable($limit)) {
+            return "tool '{$name}' has a non-callable `limitCheck`; use fn(array \$calls, int \$waiting, McpToolContext \$context): ?array";
+        }
         // SDK 1.249: the tool in plain words for the person, in both languages.
         $titles = [];
         foreach (['en' => 'title', 'ar' => 'titleAr'] as $language => $key) {
@@ -251,6 +257,7 @@ final class AuthoredToolRegistry implements HostWiredService
             'titles'             => $titles,
             'answersInFull'      => $answer !== null,
             'answersPrivately'   => $private,
+            'limitCheck'         => $limit,
         ];
 
         return null;
@@ -592,7 +599,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
      *     answersInFull: bool,
-     *     answersPrivately: bool
+     *     answersPrivately: bool,
+     *     limitCheck: ?callable
      * }|null
      */
     public function get(string $name): ?array

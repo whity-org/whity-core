@@ -173,3 +173,15 @@ it('says so when an item may have been done, instead of calling it not started',
   expect(rows[1]).not.toHaveTextContent('Not started');
   expect(rows[2]).toHaveTextContent('Not started');
 });
+
+it('keeps the list and shows why, when a limit refuses what was kept', async () => {
+  const why = 'Your plan has room for 1 more course. You asked for 2.';
+  proposals = [list({ tier: 1, undoWindowSeconds: 1800, items: [row(1), row(2)] })];
+  approve = () => json(409, { error: why, details: { code: 'over_limit', left: 1 } });
+  render(<ApprovalsPage />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Approve 2' }));
+
+  expect(await screen.findByText(why)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Approve 2' })).toBeEnabled();
+});

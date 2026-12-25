@@ -244,6 +244,27 @@ final class AgentProposalRepository
     }
 
     /**
+     * How many calls of one tool wait for this person, whichever app asked: a list
+     * counts each of its items (WHIT-1991).
+     */
+    public function countWaitingCalls(int $tenantId, int $profileId, string $tool): int
+    {
+        $this->expireDue($tenantId);
+        $stmt = $this->db->prepare(
+            'SELECT item_list FROM agent_proposals
+              WHERE tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile AND tool = :tool AND status = :waiting'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile' => $profileId, ':tool' => $tool, ':waiting' => self::WAITING]);
+        $calls = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $list) {
+            $list   = is_string($list) ? json_decode($list, true) : null;
+            $calls += is_array($list) ? count((array) ($list['items'] ?? [])) : 1;
+        }
+
+        return $calls;
+    }
+
+    /**
      * How many proposals wait for this person (WHIT-872).
      */
     public function countWaiting(int $tenantId, int $profileId): int

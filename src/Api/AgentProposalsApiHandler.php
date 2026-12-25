@@ -64,6 +64,9 @@ final class AgentProposalsApiHandler
     /** Most proposals approved in one go (AQ.1). */
     public const BULK_LIMIT = 50;
 
+    /** WHIT-1991: a plugin's limit refuses it as things are now; it keeps waiting. */
+    private const OVER_LIMIT = 'over_limit';
+
     /** WHIT-1042: the longest reason a decline keeps. */
     public const DECLINE_REASON_MAX = 1000;
 
@@ -267,7 +270,13 @@ final class AgentProposalsApiHandler
             }
             $outcome = $this->approveOne($tenantId, $profileId, $id, null);
             if ($outcome instanceof Response) {
-                $refused[] = ['id' => $id, 'reason' => $outcome->getStatusCode() === 409 ? 'not_waiting' : 'not_found'];
+                $code      = json_decode($outcome->getBody(), true)['details']['code'] ?? null;
+                $refused[] = ['id' => $id, 'reason' => match (true) {
+                    // Opened on its own, it says which limit and what is left.
+                    $code === self::OVER_LIMIT         => 'open_on_its_own',
+                    $outcome->getStatusCode() === 409 => 'not_waiting',
+                    default                            => 'not_found',
+                }];
                 continue;
             }
             $approved[] = $outcome;
@@ -352,11 +361,6 @@ final class AgentProposalsApiHandler
             return Response::error('You are not in this workspace any more, so nothing can run', 403);
         }
 
-        // Atomic: only the caller that moves it from waiting runs it.
-        if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $arguments)) {
-            return Response::error('This proposal is no longer waiting', 409);
-        }
-
         $agent = new McpPrincipal(
             $profileId,
             $profileId,
@@ -365,6 +369,21 @@ final class AgentProposalsApiHandler
             $scope,
             $proposal['agent_principal_id'],
         );
+        // WHIT-1991: before it is decided, so a request over a limit keeps waiting:
+        // the person makes room, keeps fewer of a list, or declines it.
+        $calls = $proposal['item_list'] === null
+            ? [$arguments ?? $proposal['arguments']]
+            : array_map(static fn (int $n): array => (array) $proposal['item_list']['items'][$n - 1]['arguments'], $kept ?? []);
+        $over  = $proposal['status'] === AgentProposalRepository::WAITING ? $this->toolsCall->limitRefusal($agent, $proposal['tool'], $calls, $proposal['permissions']) : null;
+        if ($over !== null) {
+            return Response::error($over->say, 409, ['code' => self::OVER_LIMIT] + ($over->left !== null ? ['left' => $over->left] : []));
+        }
+
+        // Atomic: only the caller that moves it from waiting runs it.
+        if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $arguments)) {
+            return Response::error('This proposal is no longer waiting', 409);
+        }
+
         $listed = [];
         if ($proposal['item_list'] !== null) {
             [$result, $listed] = $this->runList($agent, $proposal, $kept ?? []);

@@ -115,6 +115,14 @@ final class ToolsCallHandler implements MethodHandler
         $this->workspaceGate = $gate;
     }
 
+    /** WHIT-1991: what a plugin's limit refuses beforehand. Null: nobody is asked, as before. */
+    private ?LimitCheck $limits = null;
+
+    public function setLimitCheck(LimitCheck $limits): void
+    {
+        $this->limits = $limits;
+    }
+
     /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
     private ?\Closure $argumentPermission = null;
 
@@ -208,6 +216,43 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
+     * Whether a limit refuses what a person is about to approve (WHIT-1991): asked
+     * again because the number may have changed since. Never asked of a plugin their
+     * workspace switched off, or for a permission they no longer have; the run says
+     * that in its own words.
+     *
+     * @param list<array<array-key, mixed>> $calls       each one call's arguments
+     * @param list<string>                  $permissions what the call needs
+     */
+    public function limitRefusal(McpPrincipal $principal, string $toolName, array $calls, array $permissions): ?LimitRefusal
+    {
+        return $this->mayAskPlugin($principal, $toolName, $permissions)
+            ? $this->limits?->refusal($principal, $toolName, $calls, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal), false)
+            : null;
+    }
+
+    /**
+     * Whether a plugin's own code may still answer about a waiting call: it is on
+     * in the workspace, and the person still has what the call needs.
+     *
+     * @param list<string> $permissions
+     */
+    private function mayAskPlugin(McpPrincipal $principal, string $toolName, array $permissions): bool
+    {
+        $toolset = $this->authoredTools?->get($toolName) !== null ? $this->authoredTools->toolsetOf($toolName) : $this->toolDeriver->toolsetOf($toolName);
+        if ($this->workspaceGate?->isToolsetOffForWorkspace($toolset, $principal->tenantId) === true) {
+            return false;
+        }
+        foreach ($permissions as $permission) {
+            if (!$this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * The preview of a waiting call once more, for the person who has to decide
      * (WHIT-1641), or null when it still can't be shown. Never run for a plugin
      * their workspace switched off, or a permission they no longer have. A
@@ -219,14 +264,8 @@ final class ToolsCallHandler implements MethodHandler
      */
     public function previewAgain(McpPrincipal $principal, string $toolName, array $arguments, array $permissions): ?array
     {
-        if ($this->authoredTools?->get($toolName) !== null
-            && $this->workspaceGate?->isToolsetOffForWorkspace($this->authoredTools->toolsetOf($toolName), $principal->tenantId) === true) {
+        if (!$this->mayAskPlugin($principal, $toolName, $permissions)) {
             return null;
-        }
-        foreach ($permissions as $permission) {
-            if (!$this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId)) {
-                return null;
-            }
         }
         $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
 
@@ -1329,6 +1368,11 @@ final class ToolsCallHandler implements MethodHandler
             return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
+        $over = $this->limits?->refusal($principal, $toolName, [$arguments], $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal), true);
+        if ($over !== null) {
+            return self::notAsked($over->forApp());
+        }
+
         $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         $id = $this->proposals->create(
             $principal->tenantId,
@@ -1526,6 +1570,11 @@ final class ToolsCallHandler implements MethodHandler
         $waiting = $this->proposals->findWaitingList($principal->tenantId, $agentId, $app, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
             return $this->listResult($waiting['id'], $waiting['summary'], count($checked), true);
+        }
+        // The whole list against what is left, not each item alone.
+        $over = $this->limits?->refusal($principal, $toolName, $checked, $context, $caller, true);
+        if ($over !== null) {
+            return self::notAsked($over->forApp());
         }
 
         $rows = [];

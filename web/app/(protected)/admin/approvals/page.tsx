@@ -105,6 +105,8 @@ function Approvals() {
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
   // WHIT-1766: the items the person unticked, by list.
   const [leftOut, setLeftOut] = useState<ReadonlyMap<number, Set<number>>>(() => new Map());
+  // WHIT-1991: why a limit refused what they approved, by request; it is still waiting.
+  const [overLimit, setOverLimit] = useState<ReadonlyMap<number, string>>(() => new Map());
   // The lists the person has looked through to the end.
   const [looked, setLooked] = useState<ReadonlySet<number>>(() => new Set());
   // AG.1: a Needs verifying proposal is approved only after "confirm it's you".
@@ -291,7 +293,7 @@ function Approvals() {
           ? await api.POST('/api/v1/me/agent-proposals/{id}/approve', path)
           : await api.POST('/api/v1/me/agent-proposals/{id}/decline', path);
       const body = ((data ?? error ?? null) as unknown) as
-        | { data?: AgentProposal | null; error?: string }
+        | { data?: AgentProposal | null; error?: string; details?: { code?: string } }
         | null;
       if (!response.ok && extra.code !== undefined && isIdentityCheckFailure(error)) {
         setGateError(t('twoStep.identity.wrong', 'That code is not right or has expired.'));
@@ -299,6 +301,8 @@ function Approvals() {
       }
       setGated(null);
       if (!response.ok) {
+        const why = body?.details?.code === 'over_limit' ? body.error : undefined;
+        if (why !== undefined) setOverLimit((current) => new Map(current).set(proposal.id, why));
         addToast(
           body?.error ?? t('approvals.error.decide', 'That decision could not be saved. Try again.'),
           'error',
@@ -437,9 +441,12 @@ function Approvals() {
     const ticked = acknowledged.has(proposal.id);
     const out = leftOut.get(proposal.id) ?? new Set<number>();
     const kept = (proposal.items ?? []).map((row) => row.item).filter((item) => !out.has(item));
+    const why = overLimit.get(proposal.id);
+    const whyLine = why === undefined ? null : <p className="m-0 text-sm text-warning-text">{why}</p>;
     return {
       id: String(proposal.id),
       ...cardProps(proposal),
+      ...(whyLine ? { children: whyLine } : {}),
       busy: busyId === proposal.id,
       onApprove: () => void decide(proposal, 'approve', undefined, plan && ticked ? { acknowledgedDestructive: true } : {}),
       onDecline: () => void decide(proposal, 'decline'),
@@ -461,13 +468,16 @@ function Approvals() {
                 )
               : t('approvals.items.noUndo', 'These can’t be undone, so look at each one first'),
             children: (
-              <ListItems
-                proposal={proposal}
-                leftOut={out}
-                seen={proposal.tier === 1 || looked.has(proposal.id)}
-                onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
-                onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
-              />
+              <>
+                {whyLine}
+                <ListItems
+                  proposal={proposal}
+                  leftOut={out}
+                  seen={proposal.tier === 1 || looked.has(proposal.id)}
+                  onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
+                  onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
+                />
+              </>
             ),
           }
         : {}),

@@ -329,6 +329,15 @@ final class ToolDeriver
         return is_array($mcp) && ($mcp['answersPrivately'] ?? false) === true;
     }
 
+    /** The check the route's `mcp` key names for its limits (SDK 1.275), or null. */
+    public function limitCheckOf(string $toolName): ?callable
+    {
+        $mcp   = $this->findDeclarationByName($toolName)['schema']['mcp'] ?? null;
+        $check = is_array($mcp) ? ($mcp['limitCheck'] ?? null) : null;
+
+        return is_callable($check) ? $check : null;
+    }
+
     /**
      * Find the route declaration whose derived tool name matches $toolName.
      *

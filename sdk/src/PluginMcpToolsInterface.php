@@ -154,6 +154,22 @@ namespace Whity\Sdk;
  *   its own that hands it over: reads are not asked about. Not together with
  *   `resultAfterApproval`.
  *
+ * SDK 1.275 (WHIT-1991), optional:
+ *
+ * - `limitCheck` (callable): `fn(array $calls, int $waiting, McpToolContext $context): ?array`.
+ *   Whether a limit of yours refuses the call, asked before a person is asked to
+ *   approve it and once more when they say yes. `$calls` holds the arguments of each
+ *   call, one for a single call and all of them for a list: count them together.
+ *   `$waiting` is how many more calls of this tool already wait for the same person;
+ *   it is 0 at the yes. Answer null when nothing refuses it, else
+ *   `['say' => 'Your plan has room for 1 more course. You asked for 13.', 'sayAr' => '…', 'left' => 1]`:
+ *   the reason in English (at most 300 characters) and in Arabic, and how many are
+ *   left when you know. The person and the app that asks both read it, so say
+ *   nothing the person in `$context` may not know. Refused when asked for, nothing
+ *   reaches the person; refused at the yes, nothing runs and it keeps waiting. Run
+ *   like `preview`. When it throws or is too slow, the call goes on without it, so
+ *   keep the same check in the handler: that one decides.
+ *
  * Budgets, REFUSED at load: `name` must match `[A-Za-z0-9_-]{1,64}` (some
  * model APIs refuse anything else) and `description` is at most 500
  * characters. New names should start with the plugin's slug and an
