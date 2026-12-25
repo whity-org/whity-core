@@ -2285,6 +2285,7 @@ $invitationAcceptHandler = new \Whity\Api\InvitationAcceptHandler(
     $settingsService,
 );
 $invitationAcceptHandler->useEntry($authHandler->completeInvitationEntry(...));
+$invitationAcceptHandler->useReader($authHandler->signedInProfile(...));
 // The public pair is registered FIRST so `/invitations/accept` can never be
 // shadowed by a future `/invitations/{something}` route.
 $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 'preview'], null);

@@ -37070,6 +37070,8 @@ export interface components {
                 message: string;
                 /** @description True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in. */
                 signed_in: boolean;
+                /** @description Present and true when the password sent was not used, because the account already has one. */
+                password_kept?: boolean;
                 /** @description Present when the workspace wants a second step set up before anything is shown. */
                 enrollment_token?: string;
             };
@@ -37118,6 +37120,15 @@ export interface components {
                     en?: string;
                 };
                 requires_password: boolean;
+                /** @description The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one. */
+                existing_account: boolean;
+                /**
+                 * @description Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.
+                 * @enum {string|null}
+                 */
+                reader: "invitee" | "other" | null;
+                /** @description The workspace, for the invitee themself once signed in; otherwise null. */
+                tenant_id: number | null;
                 password_sign_in: boolean;
                 suggested_name?: string | null;
                 inviter_name: string | null;

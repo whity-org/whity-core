@@ -3262,7 +3262,7 @@
         "invitations.invite.description": "يتلقّون رابطاً يُستخدم مرة واحدة ويختارون كلمة مرورهم بأنفسهم. وإن كان لديهم حساب بالفعل، أُضيفت مساحة العمل هذه إليه.",
         "invitations.invite.email.label": "البريد الإلكتروني",
         "invitations.invite.error": "تعذّر إرسال الدعوة",
-        "invitations.invite.name.hint": "يمكنه تغييره عند قبول الدعوة.",
+        "invitations.invite.name.hint": "يمكنه تغييره عند قبول الدعوة إن كان جديداً هنا.",
         "invitations.invite.name.label": "الاسم (اختياري)",
         "invitations.invite.role.label": "الدور",
         "invitations.invite.role.loading": "جارٍ تحميل الأدوار…",

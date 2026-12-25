@@ -906,6 +906,14 @@ class AuthHandler
         );
     }
 
+    /** Who is signed in on this browser, for a public page that greets them; null: nobody. */
+    public function signedInProfile(Request $request): ?int
+    {
+        $profileId = $this->resolveAccessClaims($request)['profile_id'] ?? null;
+
+        return is_int($profileId) && $profileId > 0 ? $profileId : null;
+    }
+
     /**
      * Mint the session for somebody whose account an emailed invitation has just
      * made, with the password they chose a moment ago (WHIT-1980).

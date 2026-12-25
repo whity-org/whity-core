@@ -218383,6 +218383,10 @@
                                 "type": "boolean",
                                 "description": "True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in."
                             },
+                            "password_kept": {
+                                "type": "boolean",
+                                "description": "Present and true when the password sent was not used, because the account already has one."
+                            },
                             "enrollment_token": {
                                 "type": "string",
                                 "description": "Present when the workspace wants a second step set up before anything is shown."
@@ -218538,6 +218542,24 @@
                             "requires_password": {
                                 "type": "boolean"
                             },
+                            "existing_account": {
+                                "type": "boolean",
+                                "description": "The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one."
+                            },
+                            "reader": {
+                                "type": "string",
+                                "enum": [
+                                    "invitee",
+                                    "other"
+                                ],
+                                "nullable": true,
+                                "description": "Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown."
+                            },
+                            "tenant_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The workspace, for the invitee themself once signed in; otherwise null."
+                            },
                             "password_sign_in": {
                                 "type": "boolean"
                             },
@@ -218568,6 +218590,9 @@
                             "email",
                             "tenant_name",
                             "requires_password",
+                            "existing_account",
+                            "reader",
+                            "tenant_id",
                             "password_sign_in",
                             "inviter_name",
                             "role_name"
