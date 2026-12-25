@@ -785,7 +785,7 @@ final class CustomerSignupService
 
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $stmt = $this->db->prepare(
-            'SELECT email FROM profile_emails WHERE profile_id = ? AND verified = TRUE
+            'SELECT email FROM profile_emails WHERE profile_id = ? AND verified = TRUE AND vouched_by_tenant_id IS NULL
               ORDER BY is_primary DESC, created_at ASC, id ASC'
         );
         $stmt->execute([$profileId]);

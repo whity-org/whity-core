@@ -80,6 +80,9 @@ final class FederatedIdentityLinker
             : $this->identities->findByProviderSubject($ctx->providerId, $identity->subject);
         if ($existing !== null) {
             $this->identities->touchLastLogin((int) $existing['id']);
+            if ($ctx->isGlobalTrust() && $identity->hasVerifiedEmail()) {
+                (new ProfileProvisioner($this->db))->addressShown((int) $existing['profile_id'], (string) $identity->normalizedEmail());
+            }
             return ['status' => 'existing', 'profile_id' => (int) $existing['profile_id']];
         }
 
@@ -111,6 +114,7 @@ final class FederatedIdentityLinker
         ?array $profileEmail,
     ): array {
         if ($profileEmail !== null && $profileEmail['verified'] === true) {
+            (new ProfileProvisioner($this->db))->addressShown((int) $profileEmail['profile_id'], $email);
             return $this->linkOrResolve($identity, $ctx, $email, (int) $profileEmail['profile_id'], null);
         }
         if ($profileEmail !== null) {
