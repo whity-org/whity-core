@@ -533,7 +533,7 @@ final class MessagingRealEngineTest extends TestCase
         // The team's answer goes to the person the conversation is with.
         $answer = $this->messaging->reply(self::A, $thread, self::STAFF_A, 'It is ready.');
         $this->messaging->deliver(self::A, (int) $answer['id']);
-        self::assertSame('walkin@example.test', end($this->mail)->to);
+        self::assertSame('walkin@example.test', $this->mail[count($this->mail) - 1]->to);
 
         // A new email of their own starts their own conversation.
         $own = $this->file('email', 'copied@example.test', '<n1@example.test>');
@@ -563,7 +563,7 @@ final class MessagingRealEngineTest extends TestCase
             self::assertSame($thread, $this->file('email', "first{$i}@example.test", "<d{$i}@example.test>"));
             $answer = $this->messaging->reply(self::A, $thread, self::STAFF_A, 'It is ready.');
             $this->messaging->deliver(self::A, (int) $answer['id']);
-            self::assertSame("first{$i}@example.test", end($this->mail)->to);
+            self::assertSame("first{$i}@example.test", $this->mail[count($this->mail) - 1]->to);
         }
     }
 

@@ -50,6 +50,8 @@ final class OneConversationPerCustomerRealEngineTest extends TestCase
         TenantContext::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'bakery'), (2, 'Example Florist', 'florist')");
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+                          VALUES (7, 'Rana', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
         $this->pdo->exec("INSERT INTO contacts (tenant_id, name, email, mobile, created_by_profile_id) VALUES (1, 'Lina', 'lina@example.test', '+962 79 123 4567', 7)");
 
         $secrets = new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1');
