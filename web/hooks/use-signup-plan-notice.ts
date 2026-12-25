@@ -8,9 +8,12 @@ import { useTranslation } from '@whity/features/i18n';
 
 /**
  * Says, once, that the plan picked on the website can't be bought here
- * (WHIT-1983). It stays until it is closed: it answers a button they pressed,
- * and the page they land on doesn't mention it.
+ * (WHIT-1983). It stays longer than most: it answers a button they pressed, and
+ * the page they land on doesn't mention it. Not for good, because on a phone it
+ * covers the bar at the bottom.
  */
+const STAYS_MS = 20_000;
+
 export function useSignupPlanNotice(): (notHere: PlanNotHere) => void {
   const t = useTranslation('auth');
   const { addToast } = useToast();
@@ -42,7 +45,7 @@ export function useSignupPlanNotice(): (notHere: PlanNotHere) => void {
       addToast(
         said,
         'info',
-        0,
+        STAYS_MS,
         contact === null
           ? undefined
           : { label: t('register.plan.contact', 'Contact us'), onClick: () => writeTo(contact) }

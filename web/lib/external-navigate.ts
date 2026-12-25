@@ -35,5 +35,5 @@ export function navigateExternal(url: string): void {
 
 /** Opens the person's mail app with a message to this address. */
 export function writeTo(address: string): void {
-  window.location.assign(`mailto:${encodeURIComponent(address).replace('%40', '@')}`);
+  window.location.assign(`mailto:${address.split('@').map(encodeURIComponent).join('@')}`);
 }

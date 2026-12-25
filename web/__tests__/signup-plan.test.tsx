@@ -188,12 +188,12 @@ describe('a picked plan that can’t be bought here', () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
   };
 
-  it('is said once, stays until it is closed, and offers the address for help', async () => {
+  it('is said once, stays a good while, and offers the address for help', async () => {
     signedInTo(9, FREE_ONLY, 200, 'help@example.test');
     await arrive('/register?plan=business');
     expect(mockToast).toHaveBeenCalledTimes(1);
     const [said, kind, stays, action] = mockToast.mock.calls[0];
-    expect([said, kind, stays]).toEqual(['You picked Business. It can’t be bought here yet. You are on Free.', 'info', 0]);
+    expect([said, kind, stays]).toEqual(['You picked Business. It can’t be bought here yet. You are on Free.', 'info', 20_000]);
     expect(action.label).toBe('Contact us');
     action.onClick();
     expect(mockWriteTo).toHaveBeenCalledWith('help@example.test');
@@ -203,7 +203,7 @@ describe('a picked plan that can’t be bought here', () => {
   it('offers no contact without an address, and names no plan the server did not', async () => {
     signedInTo(9, []);
     await arrive('/register?plan=team');
-    expect(mockToast.mock.calls).toEqual([['You picked Team. It can’t be bought here yet.', 'info', 0, undefined]]);
+    expect(mockToast.mock.calls).toEqual([['You picked Team. It can’t be bought here yet.', 'info', 20_000, undefined]]);
   });
 
   it.each(['gold', 'free', '%3Cb%3Eteam', 'plugin.salons.monthly'])('says nothing for "%s"', async (plan) => {
