@@ -86,7 +86,7 @@ final class ApiKeyGate
         if (!FeedAccess::isHttps($request, $this->allowLocalHttp)) {
             return Response::error('API keys work over HTTPS only. Use the https:// address shown under Settings, Connections.', 403, ['code' => 'https_required']);
         }
-        $ipHash = $this->lockout->ipHash(ClientIp::fromRequest($request));
+        $ipHash = $this->lockout->ipHash(ClientIp::limitKey($request));
         $locked = $this->lockout->lockedFor($ipHash);
         if ($locked !== null) {
             return Response::error(

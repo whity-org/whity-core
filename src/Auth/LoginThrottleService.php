@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Auth;
 
+use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\Store\SharedStoreInterface;
 
 /**
@@ -60,6 +61,8 @@ final class LoginThrottleService
             return true;
         }
 
+        // An IPv6 connection counts by its network, as every per-address limit does.
+        $ip = ClientIp::countingKey($ip);
         if ($ip !== null && $this->store->count("{$this->scope}:fail:ip:{$ip}") >= $this->ipThreshold) {
             return true;
         }
@@ -76,6 +79,7 @@ final class LoginThrottleService
             $this->store->increment("{$this->scope}:fail:user:{$userId}", $this->windowSeconds);
         }
 
+        $ip = ClientIp::countingKey($ip);
         if ($ip !== null) {
             $this->store->increment("{$this->scope}:fail:ip:{$ip}", $this->windowSeconds);
         }

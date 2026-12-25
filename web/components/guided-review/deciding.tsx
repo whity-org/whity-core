@@ -53,7 +53,8 @@ interface Props {
   /** The last section of the application. */
   last: string;
   onDecided: (what: Decided, coordinator: string | null) => void;
-  onRefused: () => void;
+  /** With why, when that is known: the page may be gone once the route is read again. */
+  onRefused: (why: string | null) => void;
 }
 
 export function Deciding({ at, route, page, decision, title, applicant, question, reason, onQuestion, onReason, last, onDecided, onRefused }: Props) {
@@ -88,8 +89,9 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         onDecided(what, what === 'returned' ? returnTo : coordinator);
         return;
       }
-      setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
-      onRefused();
+      const why = changedSince(response.status, error);
+      setProblem(why ?? saidBy(error, failed));
+      onRefused(why);
     } catch {
       setProblem(failed);
     } finally {

@@ -379,7 +379,7 @@ final class LicensingApiHandler
         // is a database round trip.
         $ip = ClientIp::fromRequest($request);
         if ($this->store !== null && $ip !== null && $ip !== '') {
-            $limited = RateLimits::licensingRedeemPerAddress()->take($this->store, 'licensing:redeem:ip:' . $ip);
+            $limited = RateLimits::licensingRedeemPerAddress()->take($this->store, 'licensing:redeem:ip:' . ClientIp::countingKey($ip));
             if ($limited !== null) {
                 return $limited;
             }

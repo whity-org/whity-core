@@ -2395,6 +2395,42 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return false;
     }
 
+    /**
+     * The loaded plugin a toolset belongs to, by name (WHIT-1960). Null for a
+     * core toolset, and for a plugin the operator disabled or that failed.
+     */
+    public function pluginOfToolset(?string $toolset): ?string
+    {
+        if ($toolset === null || $toolset === '') {
+            return null;
+        }
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $root = \Whity\Mcp\Tools\CoreToolsets::pluginToolsetId($info['plugin']->getName());
+            if ($root !== '' && \Whity\Mcp\Tools\ToolSurface::isWithin($toolset, $root)) {
+                return $this->runs($pluginKey) ? $info['plugin']->getName() : null;
+            }
+        }
+
+        return null;
+    }
+
+    /** The loaded plugin a screen belongs to, by name (WHIT-1960), as {@see pluginOfToolset()}. */
+    public function pluginOfFeature(string $featureId): ?string
+    {
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            if ($this->runs($pluginKey) && in_array($featureId, array_column($info['frontendFeatures'], 'id'), true)) {
+                return $info['plugin']->getName();
+            }
+        }
+
+        return null;
+    }
+
+    private function runs(string $pluginKey): bool
+    {
+        return !isset($this->administrativelyDisabled[$pluginKey]) && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true;
+    }
+
     public function isClassOffForWorkspace(string $class, ?int $tenantId = null): bool
     {
         if ($this->workspaceActivation === null) {
@@ -3846,7 +3882,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // SDK 1.49 (WHIT-752): the plugin's toolset titles and descriptions.
             if ($plugin instanceof PluginMcpToolsetsInterface) {
                 try {
-                    foreach ($registry->registerToolsets($plugin->getMcpToolsets(), $pluginKey) as $reason) {
+                    foreach ($registry->registerToolsets($plugin->getMcpToolsets(), $pluginKey, $plugin->getName()) as $reason) {
                         $this->logWarning("[Plugin:{$pluginKey}] getMcpToolsets(): {$reason}.");
                     }
                 } catch (Throwable $e) {

@@ -208,6 +208,65 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame(2, $this->quotes->list(1)[0]['revision']);
     }
 
+    public function testARevisionIsNotSentOnceAnEarlierVersionIsAccepted(): void
+    {
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $revision = $this->quotes->revise(1, $first, self::AMRO)['id'];
+        $this->quotes->decide(1, $first, true, 'Ahmad Khalil', '', null, true);
+
+        try {
+            $this->quotes->send(1, $revision, self::AMRO);
+            self::fail('two versions of one quote could both be accepted');
+        } catch (SalesRejectedException $e) {
+            self::assertSame([409, 'accepted'], [$e->status, $e->extra['code'] ?? null]);
+        }
+        self::assertSame(['accepted', 'draft'], [$this->quotes->get(1, $first)['status'], $this->quotes->get(1, $revision)['status']]);
+    }
+
+    /** Sending a revision holds the versions before it, and an answer to one of them waits for that. */
+    public function testAnAnswerWaitsWhileANewerVersionGoesOut(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('The row lock is a Postgres behaviour; SQLite serialises writers by itself.');
+        }
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $revision = $this->quotes->revise(1, $first, self::AMRO)['id'];
+
+        $base = (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN'));
+        $here = $this->pdo->query('SELECT current_database(), current_schema()');
+        self::assertNotFalse($here);
+        [$database, $schema] = (array) $here->fetch(PDO::FETCH_NUM);
+        $sending = new PDO(
+            preg_replace('/dbname=[^;]+/', 'dbname=' . $database, $base) ?? $base,
+            (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'),
+            (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+        );
+        $sending->exec('SET search_path TO ' . $schema . ', public');
+
+        // The other connection is in the middle of sending the revision, as send() does it.
+        $sending->beginTransaction();
+        $sending->query("SELECT status FROM sales_quotes WHERE tenant_id = 1 AND id = {$first} FOR UPDATE");
+        $this->pdo->exec("SET lock_timeout = '300ms'");
+        try {
+            $this->quotes->decide(1, $first, true, 'Ahmad Khalil', '', null, true);
+            self::fail('the answer has to wait for the version going out');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('lock', strtolower($e->getMessage()));
+        }
+        $sending->exec("UPDATE sales_quotes SET status = 'replaced' WHERE tenant_id = 1 AND id = {$first}");
+        $sending->exec("UPDATE sales_quotes SET status = 'sent' WHERE tenant_id = 1 AND id = {$revision}");
+        $sending->commit();
+
+        try {
+            $this->quotes->decide(1, $first, true, 'Ahmad Khalil', '', null, true);
+            self::fail('the version before was replaced');
+        } catch (SalesRejectedException $e) {
+            self::assertSame([409, 'replaced'], [$e->status, $e->extra['code'] ?? null]);
+        }
+        self::assertSame('accepted', $this->quotes->decide(1, $revision, true, 'Ahmad Khalil', '', null, true)['status'], 'only one is accepted');
+    }
+
     public function testWithARouteADraftMustBeApprovedBeforeItGoesOut(): void
     {
         $this->settings->setTenant(1, SettingsRegistry::SALES_QUOTE_ROUTE_TEMPLATE_ID, '7');

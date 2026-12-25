@@ -3166,6 +3166,7 @@
         "inventory.receive.sentBack": "{number} went back to where it left.",
         "inventory.receive.serials": "Serial numbers, one per line",
         "inventory.receive.title": "Receive {number}",
+        "inventory.receive.waiting": "{number} waits for approval, because a lot is missing. The stock moves once it is approved.",
         "inventory.reorder.hint": "Under its level a place shows red, and the Stock assistant suggests an order. Leave it empty for no level.",
         "inventory.reorder.min": "Reorder at",
         "inventory.reorder.title": "Reorder levels",
