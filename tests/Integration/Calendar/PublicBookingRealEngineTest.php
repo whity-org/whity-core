@@ -346,6 +346,27 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertSame("'none'", self::data($policy)['data']['frame_ancestors']);
     }
 
+    public function testOneNetworksAddressesAndUnknownOnesEachShareOneAllowance(): void
+    {
+        $try = fn (?string $ip): int => $this->handler->book(
+            $ip === null
+                ? new Request('POST', '/x', ['Host' => 'app.example.com'], (string) json_encode($this->bookingBody(['website' => 'x'])))
+                : self::request('POST', '/x', $this->bookingBody(['website' => 'x']), $ip),
+            ['workspace' => 'example-bakery'],
+        )->getStatusCode();
+
+        for ($i = 1; $i <= 10; $i++) {
+            self::assertSame(422, $try('2001:db8:1:1::' . $i));
+        }
+        self::assertSame(429, $try('2001:db8:1:1:ffff::11'), 'the same network');
+        self::assertSame(422, $try('2001:db8:1:2::1'), 'another network');
+
+        for ($i = 1; $i <= 10; $i++) {
+            self::assertSame(422, $try(null));
+        }
+        self::assertSame(429, $try(null), 'no address known');
+    }
+
     public function testTheSameBookingSentTwiceIsBookedOnce(): void
     {
         $page = ['workspace' => 'example-bakery'];

@@ -158,6 +158,42 @@ describe('the file field', () => {
     expect(onChange).not.toHaveBeenCalledWith('tenants/1/form-uploads/7/oldreference.pdf');
   });
 
+  it('an attached file replaces the browser’s own box, which would say no file is chosen', async () => {
+    const onChange = jest.fn<void, [Answer]>();
+    const reference = 'tenants/1/form-uploads/7/plan.pdf';
+    render(
+      <FormField
+        field={fileFieldSpec()}
+        value={reference}
+        preferArabic={false}
+        onChange={onChange}
+        upload={jest.fn()}
+        knownFiles={{ [reference]: { filename: 'plan.pdf', byte_size: 2048 } }}
+      />
+    );
+
+    expect(screen.getByText('Attached: plan.pdf (2 KB)')).toBeInTheDocument();
+    const box = screen.getByLabelText(/Published paper/);
+    expect(box).toHaveClass('sr-only');
+    const picker = jest.spyOn(box as HTMLInputElement, 'click').mockImplementation(() => undefined);
+    await userEvent.click(screen.getByRole('button', { name: 'Attach another instead' }));
+    expect(picker).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onChange).toHaveBeenCalledWith('');
+  });
+
+  it('the same file can be tried again after a failure', async () => {
+    const upload = jest.fn<Promise<UploadedFileRef>, [File]>().mockRejectedValue(new Error('No connection.'));
+    render(<FormField field={fileFieldSpec()} value={undefined} preferArabic={false} onChange={jest.fn()} upload={upload} />);
+
+    const box = screen.getByLabelText(/Published paper/) as HTMLInputElement;
+    await userEvent.upload(box, pdfFile());
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection.');
+    expect(box).not.toHaveClass('sr-only');
+    // A browser says nothing when the same file is picked twice, unless the box was emptied.
+    expect(box.files ?? []).toHaveLength(0);
+  });
+
   it('says files cannot be attached when the surface supplies no uploader', () => {
     render(
       <FormField

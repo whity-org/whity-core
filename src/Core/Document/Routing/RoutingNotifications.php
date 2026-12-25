@@ -130,6 +130,12 @@ final class RoutingNotifications
     /** "The person who sent this on asks you to return it." (WHIT-1856). */
     public const TYPE_RETURN_ASKED = 'document.routing.return_asked';
 
+    /**
+     * "4 requests were moved to you." (WHIT-1957). Its own kind, because Updates leaves
+     * out {@see self::TYPE_AWAITING}: with that one, nobody would see it in the app.
+     */
+    public const TYPE_MOVED = 'document.routing.moved';
+
     public function __construct(
         private readonly NotificationDispatcher $notifications,
         private readonly SettingsService $settings,
@@ -333,6 +339,39 @@ final class RoutingNotifications
                 ],
             ]);
         }
+    }
+
+    /**
+     * One message about forms the office moved to somebody (WHIT-1957), however many:
+     * a move announces nothing by itself, so without this they were found by chance.
+     *
+     * @param list<int> $submissionIds
+     */
+    public function movedTo(int $tenantId, int $profileId, array $submissionIds): void
+    {
+        $channels = self::channelsFor($this->settings, $tenantId);
+        $count = count($submissionIds);
+        if ($channels === [] || $count === 0) {
+            return;
+        }
+        // Arabic counts one, two, a few and many apart.
+        $many = match (true) {
+            $count === 1 => 'طلب واحد',
+            $count === 2 => 'طلبان',
+            $count % 100 >= 3 && $count % 100 <= 10 => "{$count} طلبات",
+            $count % 100 >= 11 => "{$count} طلبًا",
+            default => "{$count} طلب",
+        };
+        $this->notifications->dispatch($tenantId, $profileId, self::TYPE_MOVED, [
+            'channels' => $channels,
+            'subject' => $count === 1 ? '1 request was moved to you' : "{$count} requests were moved to you",
+            'body' => $count === 1 ? 'It now waits for you. You will find it in your inbox.' : 'They now wait for you. You will find them in your inbox.',
+            'data' => [
+                'subjectAr' => "نُقل إليك: {$many}",
+                'bodyAr' => $count === 1 ? 'هو الآن بانتظارك. تجده في الوارد لديك.' : 'هي الآن بانتظارك. تجدها في الوارد لديك.',
+                'url' => '/admin/inbox',
+            ],
+        ]);
     }
 
     /**
