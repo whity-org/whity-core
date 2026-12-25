@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
-import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
+import { trustedForwardedHostFrom, visitorAddressHeaders } from '@/lib/trusted-client-ip';
 
 /** Token name -> '#rrggbb' hex value. Empty when no plugin contributes overrides. */
 export type ThemeOverrides = Record<string, string>;
@@ -32,6 +32,7 @@ export const getThemeOverrides = cache(async (): Promise<ThemeOverrides> => {
       headers: {
         cookie: cookieHeader,
         ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
+        ...visitorAddressHeaders(h),
       },
       cache: 'no-store',
     });
