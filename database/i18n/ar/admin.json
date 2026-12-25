@@ -2824,6 +2824,7 @@
         "impactPlan.ack.many": "أفهم أن {n} سجلاً لن تعرض ما أُدخل في الأجزاء الموسومة «يحذف بيانات».",
         "impactPlan.ack.one": "أفهم أن سجلاً واحداً لن يعرض ما أُدخل في الأجزاء الموسومة «يحذف بيانات».",
         "impactPlan.askToFix": "اطلب من {agent} إصلاحه",
+        "impactPlan.kind.access": "يغيّر الوصول",
         "impactPlan.kind.data": "يغيّر البيانات",
         "impactPlan.kind.destructive": "يحذف بيانات",
         "impactPlan.kind.safe": "آمن",
