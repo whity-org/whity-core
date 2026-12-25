@@ -16,7 +16,8 @@ final class SecretAddress
 {
     /**
      * Whether any field of the address gets another value. A missing, null and
-     * empty value are the same.
+     * empty value are the same, and so are objects whose keys are in another
+     * order: JSONB does not keep the order they were saved in.
      *
      * @param array<string, mixed> $stored What counts now; other fields are ignored.
      * @param array<string, mixed> $asked  The address fields about to be saved.
@@ -24,12 +25,26 @@ final class SecretAddress
     public static function moved(array $stored, array $asked): bool
     {
         foreach ($asked as $field => $value) {
-            if (($value ?? '') !== ($stored[$field] ?? '')) {
+            if (self::ordered($value ?? '') !== self::ordered($stored[$field] ?? '')) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** The value with every object's keys sorted, however deep; the order of a list counts. */
+    private static function ordered(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        $value = array_map(self::ordered(...), $value);
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     /** Whether a connection that was encrypted no longer would be. */

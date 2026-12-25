@@ -659,6 +659,38 @@ final class SettingsApiRealEngineTest extends TestCase
         self::assertStringNotContainsString('v1:stored', $response->getBody());
     }
 
+    /** WHIT-2060: a save that stops halfway never leaves the new server with the old password. */
+    public function testAHalfSavedMailServerNeverKeepsTheOldPassword(): void
+    {
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+        $this->seedGlobal('mail.smtp.host', 'mail.northwind.example');
+        $this->seedGlobal(MailerFactory::SMTP_PASSWORD_SETTING_KEY, 'v1:stored');
+        $globals = new GlobalSettingsRepository($this->pdo);
+
+        // Refused as a whole: the old server keeps its own password.
+        $refused = $this->handler->patchGlobal($this->req(
+            'PATCH',
+            '/api/settings/global',
+            ['settings' => ['mail.smtp.host' => 'mail.orbit.example', 'mail.smtp.port' => 'none']],
+            self::USER_FULL,
+            self::SYSTEM_TENANT
+        ));
+        self::assertSame(422, $refused->getStatusCode(), $refused->getBody());
+        self::assertSame('mail.northwind.example', $globals->get('mail.smtp.host'));
+        self::assertSame('v1:stored', $globals->get(MailerFactory::SMTP_PASSWORD_SETTING_KEY));
+
+        // One key after the other, as every other caller saves: the password goes with the host.
+        $settings = new SettingsService($globals, new TenantSettingsRepository($this->pdo));
+        try {
+            $settings->setGlobal('mail.smtp.host', 'mail.orbit.example');
+            $settings->setGlobal('mail.smtp.port', 'none');
+            self::fail('the port is not valid');
+        } catch (\Whity\Core\Settings\SettingsValidationException) {
+            self::assertSame('mail.orbit.example', $globals->get('mail.smtp.host'));
+            self::assertNull($globals->get(MailerFactory::SMTP_PASSWORD_SETTING_KEY));
+        }
+    }
+
     /** @return iterable<string, array{array<string, string|null>, bool}> */
     public static function mailServerChanges(): iterable
     {
