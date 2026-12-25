@@ -687,6 +687,34 @@ final class InvitationService
     }
 
     /**
+     * A staff invitation still open here (expired ones too), for sending it
+     * again or correcting its address; null for any other.
+     *
+     * @return array{email: string, role_id: int, ou_id: int|null, name: string|null}|null
+     */
+    public function openStaffInvitation(int $invitationId, int $tenantId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT email, role_id, ou_id, annotations FROM invitations
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :status AND kind = :kind AND chat_list_id IS NULL
+              LIMIT 1'
+        );
+        $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':status' => self::STATUS_PENDING, ':kind' => self::KIND_MEMBER]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        $name = $this->decodeAnnotations($row['annotations'] ?? null)[self::INVITEE_NAME] ?? null;
+
+        return [
+            'email' => (string) $row['email'],
+            'role_id' => (int) $row['role_id'],
+            'ou_id' => $row['ou_id'] !== null ? (int) $row['ou_id'] : null,
+            'name' => is_string($name) ? $name : null,
+        ];
+    }
+
+    /**
      * Withdraw an outstanding invitation. The token stops working immediately.
      *
      * @return bool False when the invitation is not this tenant's, or was
