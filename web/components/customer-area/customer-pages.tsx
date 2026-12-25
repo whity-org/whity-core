@@ -59,7 +59,7 @@ function Frame({ staff, children }: { staff: ReactNode; children: ReactNode }) {
     <WorkspaceBrandProvider brand={phase.area.workspace.brand}>
       <CustomerShell area={phase.area}>
         <TwoStepReminderBanner />
-        <NameQuestion />
+        <NameQuestion on={MY_SUBMISSIONS_PATH} />
         <DataTableLabels>{children}</DataTableLabels>
       </CustomerShell>
     </WorkspaceBrandProvider>
