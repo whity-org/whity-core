@@ -322,6 +322,43 @@ final class MessagingService implements HostWiredService
         return $filed;
     }
 
+    /**
+     * The id a signed-in customer's app gives one message (`request_id`,
+     * WHIT-2082), as the message's external id: the same id again is the same
+     * message, as for the website form's (WHIT-2072). Scoped to the person,
+     * so two customers' ids never meet.
+     */
+    public static function customerRequestId(int $profileId, string $requestId): string
+    {
+        return 'customer-app:' . $profileId . ':' . $requestId;
+    }
+
+    /**
+     * A customer's message sent again with its external id: the first one,
+     * when the words are the same. Other words under the same id throw
+     * {@see RequestIdConflict}, and so does a first one in another
+     * conversation than [conversationId] when one is given: a reply to one
+     * conversation is never answered with another's message. Null when
+     * nothing is filed under it.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function sentBefore(int $tenantId, string $externalId, string $body, ?int $conversationId = null): ?array
+    {
+        $first = $this->messages->findByExternalIdInTenant($tenantId, $externalId);
+        if ($first === null) {
+            return null;
+        }
+        if ($conversationId !== null && (int) $first['conversation_id'] !== $conversationId) {
+            throw new RequestIdConflict();
+        }
+        if ((string) ($first['body_text'] ?? '') !== self::cleanBody($body, InboundEmailParser::MAX_BODY_CHARS, true)) {
+            throw new RequestIdConflict();
+        }
+
+        return $first;
+    }
+
     /** A provider's delivery news. Moves a message's status forward only. */
     public function applyStatus(int $tenantId, string $channelKey, DeliveryStatusUpdate $update): int
     {
