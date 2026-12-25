@@ -120,8 +120,8 @@ final class PaymentWallRealEngineTest extends TestCase
         }
     }
 
-    /** The provider's callback passes; the workspace's own customer payments do not. */
-    public function testOnlyTheProvidersCallbackPassesUnderPayments(): void
+    /** Money already due can still arrive or go back; a new payment waits for the plan. */
+    public function testALockedWorkspaceFinishesItsPaymentsButStartsNone(): void
     {
         $this->lapse(SubscriptionService::MODE_BLOCK_ALL);
         $wall = new PaymentWall($this->subscriptions, enabled: true, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES, billingUrl: self::BILLING_URL);
@@ -132,9 +132,19 @@ final class PaymentWallRealEngineTest extends TestCase
             return $wall->handle(new Request($method, $path), $this->next)->getStatusCode();
         };
 
-        self::assertSame(200, $status('POST', '/api/v1/payments/webhook/example'));
-        foreach ([['GET', '/api/v1/payments/intents'], ['POST', '/api/v1/payments/intents/7/refunds'], ['GET', '/api/v1/payments/gateways']] as [$method, $path]) {
-            self::assertSame(402, $status($method, $path), $path);
+        foreach ([
+            ['POST', '/api/v1/payments/webhook/example'],
+            ['GET', '/api/v1/payments/intents'],
+            ['GET', '/api/v1/payments/intents/7'],
+            ['POST', '/api/v1/payments/intents/7/capture'],
+            ['POST', '/api/v1/payments/intents/7/check'],
+            ['POST', '/api/v1/payments/intents/7/refunds'],
+            ['POST', '/api/v1/payments/intents/7/refunds/3/settle'],
+        ] as [$method, $path]) {
+            self::assertSame(200, $status($method, $path), $method . ' ' . $path);
+        }
+        foreach ([['POST', '/api/v1/payments/intents'], ['GET', '/api/v1/payments/gateways'], ['PATCH', '/api/v1/payments/gateways/example']] as [$method, $path]) {
+            self::assertSame(402, $status($method, $path), $method . ' ' . $path);
         }
     }
 
