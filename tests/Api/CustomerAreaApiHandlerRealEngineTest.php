@@ -428,12 +428,25 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
                 self::assertSame([], $bills());
             }
         }
+        // Not by the person whose address it is either, even with every right.
+        foreach ([['profile_id' => 71], ['link_confirmed' => true]] as $try) {
+            try {
+                $contacts->update(1, 61, $try, static fn (string $p): bool => true, 71);
+                self::fail('confirmed their own address');
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame([], $bills());
+            }
+        }
         self::assertFalse($contacts->update(1, 61, ['link_confirmed' => true], static fn (string $p): bool => true, 51)['link_waits']);
         self::assertNotSame([], $bills());
 
         // A contact without any keeps the short way: its address is enough.
         $new = $contacts->create(1, ['name' => 'Lina', 'email' => 'first@example.test'], 11)['id'];
         self::assertFalse($contacts->update(1, $new, ['email' => 'second@example.test'], null, 11)['link_waits']);
+        // A proposal alone is something to protect too.
+        $this->pdo->exec("INSERT INTO prop_catalogs (id, tenant_id, name, currency) VALUES (901, 1, 'Cakes', 'USD')");
+        $this->pdo->exec("INSERT INTO prop_proposals (tenant_id, title, catalog_id, contact_id, currency, valid_until) VALUES (1, 'Wedding cake', 901, {$new}, 'USD', '2030-01-01')");
+        self::assertTrue($contacts->update(1, $new, ['email' => 'third@example.test'], null, 11)['link_waits']);
     }
 
     /** Whoever keeps the contacts doesn't get a customer's bills by it: a colleague makes the link, and it is written down. */
@@ -470,6 +483,14 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
                 self::assertSame(404, $quote());
             }
         }
+        // The address was changed to Amro's own, so somebody else confirms it first.
+        try {
+            $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
+            self::fail('confirmed their own address');
+        } catch (\Whity\Core\Contacts\ContactRejectedException) {
+            self::assertSame(404, $quote());
+        }
+        $contacts->update(1, 61, ['link_confirmed' => true], static fn (string $p): bool => true, 51);
         $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
         self::assertSame(200, $quote());
         $contacts->update(1, 61, ['profile_id' => null], null, 11);
@@ -479,13 +500,14 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== 'invoices:read', 51);
             self::fail('linked by somebody who may not read the bills');
         } catch (\Whity\Core\Contacts\ContactRejectedException $e) {
-            self::assertSame('profile_id', $e->extra['field']);
+            self::assertSame(['field' => 'profile_id', 'missing' => ['invoices:read']], $e->extra);
+            self::assertStringContainsString('See invoices and credit notes', $e->getMessage());
         }
         $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 51);
         self::assertSame(200, $quote());
         $contacts->update(1, 61, ['profile_id' => 11, 'name' => 'Amro Saleh'], null, 11);
         self::assertSame(
-            [['contact.unlinked', 11], ['contact.linked', 11], ['contact.unlinked', 11], ['contact.linked', 51]],
+            [['contact.unlinked', 11], ['contact.address_confirmed', 51], ['contact.linked', 11], ['contact.unlinked', 11], ['contact.linked', 51]],
             array_map(static fn (array $r): array => [$r[0], (int) $r[1]], $this->pdo->query("SELECT action, actor_user_id FROM audit_log WHERE target_type = 'contact' ORDER BY id")->fetchAll(PDO::FETCH_NUM)),
         );
     }

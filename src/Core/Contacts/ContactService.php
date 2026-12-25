@@ -56,7 +56,7 @@ final class ContactService
             throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
         }
         if (($fields['profile_id'] ?? null) !== null && $fields['profile_id'] === $actor && !ContactLinks::mayReadAll($hasPermission)) {
-            throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
+            throw ContactLinks::refusal('You can’t link a contact to yourself.', $hasPermission, 'profile_id');
         }
         if (($fields['profile_id'] ?? null) === null) {
             $fields['profile_id'] = $this->contacts->memberProfileByEmail($tenantId, (string) ($fields['email'] ?? ''));
@@ -101,15 +101,21 @@ final class ContactService
         $asked = array_key_exists('profile_id', $fields) ? $fields['profile_id'] : $was;
         if ($asked !== $was && $asked !== null && !$mayReadAll) {
             if ($asked === $actor) {
-                throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
+                throw ContactLinks::refusal('You can’t link a contact to yourself.', $hasPermission, 'profile_id');
             }
             if ($this->contacts->hasPapers($tenantId, $id)) {
-                throw new ContactRejectedException('This contact already has quotes, orders or bills. Ask a colleague who may see them all to link it.', 422, ['field' => 'profile_id']);
+                throw ContactLinks::refusal('This contact already has quotes, orders, proposals or bills, and the link opens them.', $hasPermission, 'profile_id');
             }
         }
-        if (($input['link_confirmed'] ?? false) === true) {
+        $confirms = ($input['link_confirmed'] ?? false) === true;
+        // A waiting address is confirmed by somebody else, whoever typed it.
+        if ($row['link_waits_since'] !== null && $actor !== null && ($confirms || ($asked === $actor && $asked !== $was))
+            && ($asked === $actor || $this->contacts->profileHasEmail($actor, (string) ($fields['email'] ?? $row['email'])))) {
+            throw new ContactRejectedException('This address is your own, so a colleague has to confirm it.', 422, ['field' => $confirms ? 'link_confirmed' : 'profile_id']);
+        }
+        if ($confirms) {
             if (!$mayReadAll) {
-                throw new ContactRejectedException('This contact already has quotes, orders or bills. Ask a colleague who may see them all to confirm the address.', 422, ['field' => 'link_confirmed']);
+                throw ContactLinks::refusal('This contact already has quotes, orders, proposals or bills, and the address opens them.', $hasPermission, 'link_confirmed');
             }
             $fields['link_confirmed'] = true;
         }

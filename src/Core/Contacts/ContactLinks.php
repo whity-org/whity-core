@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Contacts;
 
 use PDO;
+use Whity\Core\RBAC\CorePermissionDescriptions;
 use Whity\Core\RBAC\CorePermissions;
 
 /**
@@ -19,7 +20,12 @@ use Whity\Core\RBAC\CorePermissions;
  *   everybody else a colleague does it;
  * - once a contact has papers, only somebody who may read them all says who the
  *   person is. A new address typed by anybody else waits until such a colleague
- *   confirms it ({@see ContactRepository::update()}).
+ *   confirms it ({@see ContactRepository::update()}), and never the person whose
+ *   address it is.
+ *
+ * Bookings are not among the papers: the customer area shows a person only those
+ * made with their own address. Nor can a paper move to another contact: only a
+ * draft or an unstarted order changes customer, by somebody it is shown to.
  */
 final class ContactLinks
 {
@@ -41,22 +47,41 @@ final class ContactLinks
     /** @param (callable(string): bool)|null $hasPermission the caller's permissions; none known is none */
     public static function mayReadAll(?callable $hasPermission): bool
     {
-        if ($hasPermission === null) {
-            return false;
-        }
-        foreach (self::OPENS as $permission) {
-            if (!$hasPermission($permission)) {
-                return false;
-            }
-        }
+        return self::missing($hasPermission) === [];
+    }
 
-        return true;
+    /**
+     * The rights whoever asks lacks to read it all.
+     *
+     * @param (callable(string): bool)|null $hasPermission
+     * @return list<string>
+     */
+    public static function missing(?callable $hasPermission): array
+    {
+        return array_values(array_filter(self::OPENS, static fn (string $p): bool => $hasPermission === null || !$hasPermission($p)));
+    }
+
+    /**
+     * Says no: why, which rights are missing, and who can do it instead.
+     *
+     * @param (callable(string): bool)|null $hasPermission
+     */
+    public static function refusal(string $why, ?callable $hasPermission, string $field): ContactRejectedException
+    {
+        $missing = self::missing($hasPermission);
+        $names = implode('”, “', array_map(static fn (string $p): string => CorePermissionDescriptions::for($p) ?? $p, $missing));
+
+        return new ContactRejectedException(
+            "{$why} You don’t have: “{$names}”. Ask a colleague who has all of these, such as an administrator.",
+            422,
+            ['field' => $field, 'missing' => $missing],
+        );
     }
 
     /** Whether the contact has anything the link would open. */
     public function hasPapers(int $tenantId, int $contactId): bool
     {
-        foreach (['sales_quotes', 'sales_orders', 'acc_invoices', 'acc_payments'] as $table) {
+        foreach (['sales_quotes', 'sales_orders', 'prop_proposals', 'acc_invoices', 'acc_payments'] as $table) {
             $stmt = $this->db->prepare("SELECT 1 FROM {$table} WHERE tenant_id = :tenant_id AND contact_id = :contact_id LIMIT 1");
             $stmt->execute([':tenant_id' => $tenantId, ':contact_id' => $contactId]);
             if ($stmt->fetchColumn() !== false) {
