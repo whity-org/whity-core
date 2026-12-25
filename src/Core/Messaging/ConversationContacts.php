@@ -137,10 +137,7 @@ final class ConversationContacts
             $stmt->execute([':tid' => $tenantId]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 foreach ([$row['mobile'], $row['phone']] as $number) {
-                    $theirs = (string) preg_replace('/\D+/', '', (string) $number);
-                    // Two whole international numbers are compared whole: another country's may end the same.
-                    $whole = str_starts_with($key, '+') && str_starts_with(trim((string) $number), '+');
-                    if (strlen($theirs) >= 6 && ($whole ? $theirs === $digits : substr($theirs, -9) === substr($digits, -9))) {
+                    if (self::samePhone($key, self::key('', (string) $number))) {
                         return (int) $row['id'];
                     }
                 }
@@ -202,7 +199,7 @@ final class ConversationContacts
             return true;
         }
 
-        return in_array(self::key('', (string) $row['contact_address']), $this->keysOf($tenantId, $address, $contactId), true);
+        return self::among((string) $row['contact_address'], $this->keysOf($tenantId, $address, $contactId));
     }
 
     /**
@@ -219,12 +216,39 @@ final class ConversationContacts
         );
         $stmt->execute([':tid' => $tenantId, ':id' => $conversationId, ':tid2' => $tenantId, ':id2' => $conversationId, ':copied' => MessageRepository::SOURCE_COPIED]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $other) {
-            if (!in_array(self::key('', (string) $other), $theirs, true)) {
+            if (!self::among((string) $other, $theirs)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Whether two numbers, as {@see self::key()} gives them, are one phone. Two
+     * whole international ones are compared whole: another country's may end
+     * the same. Otherwise their last digits decide, so +962 79… and 079… meet.
+     */
+    private static function samePhone(string $a, string $b): bool
+    {
+        if (preg_match('/^\+?\d{6,}$/', $a) !== 1 || preg_match('/^\+?\d{6,}$/', $b) !== 1) {
+            return false;
+        }
+
+        return $a[0] === '+' && $b[0] === '+' ? $a === $b : substr(ltrim($a, '+'), -9) === substr(ltrim($b, '+'), -9);
+    }
+
+    /** @param list<string> $keys */
+    private static function among(string $address, array $keys): bool
+    {
+        $key = self::key('', $address);
+        foreach ($keys as $one) {
+            if ($one === $key || self::samePhone($one, $key)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> the sender's address and their contact's others, as they are matched */
