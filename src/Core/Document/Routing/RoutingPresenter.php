@@ -257,6 +257,9 @@ final class RoutingPresenter
             // For a client to say in the reader's language.
             return Response::json(['error' => $e->clientMessage, 'code' => 'already_decided', 'decided_by' => $e->decidedBy], 422);
         }
+        if ($e->nobodyAt !== null) {
+            return Response::json(['error' => $e->clientMessage, 'code' => 'nobody_at_step', 'step' => $e->nobodyAt], 422);
+        }
 
         return $e->changedAt === null
             ? Response::error($e->clientMessage, 422)

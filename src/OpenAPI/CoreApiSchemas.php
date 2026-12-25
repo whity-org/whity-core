@@ -12242,8 +12242,9 @@ final class CoreApiSchemas
                 'form_name' => self::localizedText(),
                 // Where it is, from its route. WHIT-920 adds `sent back` (waiting
                 // for its author's changes) and `not approved` (the route ended
-                // on a rejection).
-                'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
+                // on a rejection). `waiting to start`: nobody could do the first
+                // step when it was sent (WHIT-1373).
+                'state' => ['type' => 'string', 'enum' => ['not routed', 'waiting to start', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
                 'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],

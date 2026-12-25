@@ -210856,6 +210856,7 @@
                         "type": "string",
                         "enum": [
                             "not routed",
+                            "waiting to start",
                             "in progress",
                             "sent back",
                             "not approved",
