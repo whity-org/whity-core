@@ -313,6 +313,9 @@ final class SsoAuthHandler
         if ($tenantId !== 0 && $tenantId !== $signingTenantId) {
             return $back('sign_in_mismatch', 'cross_tenant_provider');
         }
+        if ($tenantId !== 0 && $purpose !== null && \Whity\Core\Security\GatedApproval::needsPlatformSignIn($purpose)) {
+            return $back('sign_in_mismatch', 'workspace_provider');
+        }
 
         $link = $tenantId === 0
             ? $this->identities->findGlobalByIssuerSubject($identity->issuer, $identity->subject)
@@ -851,7 +854,8 @@ final class SsoAuthHandler
             $others = \Whity\Core\Identity\WhityIdEmails::fromClaims($identity->claims, $identity->normalizedEmail());
             if ($others !== null) {
                 try {
-                    $this->whityIdEmails->sync($profileId, $others, $identity->normalizedEmail());
+                    $link = $this->identities?->findGlobalByIssuerSubject($identity->issuer, $identity->subject);
+                    $this->whityIdEmails->sync($profileId, $others, $identity->normalizedEmail(), $link === null ? null : (int) $link['id']);
                 } catch (\Throwable $e) {
                     \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
                 }

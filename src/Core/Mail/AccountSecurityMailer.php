@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Mail;
 
 use PDO;
+use Whity\Core\Identity\AccountFreshStart;
 use Whity\Core\Identity\ProfileEmailRepository;
 
 /**
@@ -191,6 +192,27 @@ final class AccountSecurityMailer
             notice: sprintf($w['notice'], $email),
             language: $lang,
         ), new EmailOptions(whileClosing: true));
+    }
+
+    /**
+     * The person showed they hold their address, and what others may have set up
+     * on the account ended (WHIT-1910). No button: they may be signed out.
+     */
+    public function startedFresh(int $profileId, int $tenantId, bool $sinceChange): bool
+    {
+        $email = $this->primaryEmail($profileId);
+        if ($email === null) {
+            return false;
+        }
+        $lang = ReaderLanguage::of($this->db, $profileId) ?? $this->sender->language($tenantId);
+        [$subject, $body] = AccountFreshStart::words($lang === 'ar', $sinceChange);
+
+        return $this->sender->send($tenantId, $email, $subject, new EmailContent(
+            heading: $subject,
+            paragraphs: [$body],
+            notice: sprintf(self::WORDS[$lang]['notice'], $email),
+            language: $lang,
+        ));
     }
 
     private function isNewDevice(int $profileId, ?string $userAgent): bool

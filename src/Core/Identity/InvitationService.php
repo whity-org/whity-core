@@ -645,7 +645,7 @@ final class InvitationService
             $rawToken = PublicToken::make(self::TOKEN_BYTES);
             $update = $this->db->prepare(
                 'UPDATE invitations
-                    SET token_hash = :hash, expires_at = :expires_at, updated_at = NOW()
+                    SET token_hash = :hash, expires_at = :expires_at, link_shown = FALSE, updated_at = NOW()
                   WHERE id = :id AND tenant_id = :tenant_id AND status = :status'
             );
             $update->execute([
@@ -792,7 +792,7 @@ final class InvitationService
             // The same name in each language the workspace gave, for the page's reader.
             'tenant_names' => (new WorkspaceName($this->db))->all((int) $row['tenant_id']),
             'email' => (string) $row['email'],
-            'requires_password' => $this->profileIdForEmail((string) $row['email']) === null,
+            'requires_password' => $this->needsPassword($row, $this->profileIdForEmail((string) $row['email'])),
             // TplAuthInvite: who invited you, to what, as which role.
             'inviter_name' => isset($row['inviter_name']) && $row['inviter_name'] !== '' ? (string) $row['inviter_name'] : null,
             'role_name' => isset($row['role_name']) ? (string) $row['role_name'] : null,
@@ -880,7 +880,7 @@ final class InvitationService
             $tenantId = (int) $invitation['tenant_id'];
             $email = (string) $invitation['email'];
             $profileId = $this->profileIdForEmail($email);
-            if ($onlyProfileId !== null && $profileId !== $onlyProfileId) {
+            if ($onlyProfileId !== null && ($profileId !== $onlyProfileId || $this->profiles->provenOwner($email, $tenantId) !== $onlyProfileId)) {
                 return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
             }
             $isCustomer = ($invitation['kind'] ?? self::KIND_MEMBER) === self::KIND_CUSTOMER;
@@ -895,7 +895,8 @@ final class InvitationService
                 return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
             }
 
-            if ($profileId === null && ($passwordHash === null || $passwordHash === '')) {
+            $newPassword = $onlyProfileId === null && $profileId !== null && $this->needsPassword($invitation, $profileId);
+            if (($profileId === null || $newPassword) && ($passwordHash === null || $passwordHash === '')) {
                 // Nothing has been written yet, so the invitation survives and
                 // the invitee can retry with a password.
                 return $this->finish($ownTx, [
@@ -910,13 +911,22 @@ final class InvitationService
                     // WHIT-1534: an invited contact's new account carries the
                     // contact's name, not the part of their address before the @.
                     // WHIT-1749: somebody on a list, the name the plugin gave.
-                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)));
+                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)), $this->linkWasShown($invitation) ? $tenantId : null, $this->linkWasShown($invitation) ? null : ProfileProvisioner::SHOWN_BY_LINK);
                     $this->startLanguage($profileId, $language);
                 } catch (UnconfirmedEmailClaimException) {
                     // #2245: the address is another account's unconfirmed sign-in
                     // address. Nothing was written; the invitation stays as it is.
                     return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
                 }
+            }
+
+            if ($onlyProfileId === null && !$this->linkWasShown($invitation)) {
+                $this->profiles->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_LINK);
+            }
+            if ($newPassword) {
+                // Somebody else typed this account, and what they could sign in
+                // with has just ended: the person chooses their own password.
+                (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $passwordHash);
             }
 
             $statuses = $this->membershipStatuses($profileId, $tenantId);
@@ -1100,6 +1110,39 @@ final class InvitationService
         }
     }
 
+    /**
+     * The link of this invitation was handed to the inviter instead of emailed,
+     * so opening it says nothing about who holds the address.
+     */
+    public function markLinkShown(int $tenantId, string $rawToken): void
+    {
+        $this->db->prepare('UPDATE invitations SET link_shown = TRUE WHERE token_hash = :hash AND tenant_id = :tenant_id')
+            ->execute([':hash' => PublicToken::hash($rawToken), ':tenant_id' => $tenantId]);
+    }
+
+    /** @param array<string, mixed> $invitation */
+    private function linkWasShown(array $invitation): bool
+    {
+        return \Whity\Core\Db\DbBool::of($invitation['link_shown'] ?? false);
+    }
+
+    /**
+     * Whether whoever opens the emailed link chooses a password: somebody new, or
+     * somebody whose account another workspace's administrator made for an
+     * address its owner has not shown they hold until now.
+     *
+     * @param array<string, mixed> $invitation
+     */
+    private function needsPassword(array $invitation, ?int $profileId): bool
+    {
+        if ($profileId === null) {
+            return true;
+        }
+
+        return !$this->linkWasShown($invitation)
+            && $this->profiles->provenOwner((string) $invitation['email']) === null;
+    }
+
     // ── internals ────────────────────────────────────────────────────────────
 
     /**
@@ -1187,7 +1230,7 @@ final class InvitationService
 
         // Reached from the PUBLIC accept endpoint, which has no tenant context by construction — the 256-bit single-use token is the authority, and the row's own tenant_id is what the membership is then created in
         $stmt = $this->db->prepare(
-            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id,
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id, i.link_shown,
                     t.name AS tenant_name, t.slug AS tenant_slug,
                     p.display_name AS inviter_name, r.name AS role_name
                FROM invitations i
@@ -1304,7 +1347,7 @@ final class InvitationService
     {
         // The person's OWN invitation from any workspace; returned only when its address is one their account has confirmed (WHIT-1365)
         $stmt = $this->db->prepare(
-            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id, i.link_shown
                FROM invitations i
               WHERE i.id = :id AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
                 AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('i.tenant_id') . '
@@ -1313,17 +1356,17 @@ final class InvitationService
         $stmt->execute([':id' => $invitationId, ':pending' => self::STATUS_PENDING, ':now' => gmdate('Y-m-d H:i:s')]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row !== false && $this->profileIdForEmail((string) $row['email']) === $profileId ? $row : null;
+        return $row !== false && $this->profiles->provenOwner((string) $row['email'], (int) $row['tenant_id']) === $profileId ? $row : null;
     }
 
-    /** @return list<string> The addresses this account has confirmed. */
+    /** @return list<string> The addresses this person has shown they hold. */
     private function confirmedAddresses(int $profileId): array
     {
         $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :p ORDER BY id');
         $stmt->execute([':p' => $profileId]);
         $confirmed = [];
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $email) {
-            if ($this->profileIdForEmail((string) $email) === $profileId) {
+            if ($this->profiles->provenOwner((string) $email) === $profileId) {
                 $confirmed[] = (string) $email;
             }
         }

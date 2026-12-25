@@ -138,10 +138,8 @@ final class EmailVerificationService
 
             $profileEmailId = (int) $row['profile_email_id'];
 
-            // Mark the email verified (controlled boolean literal; portable).
-            $this->db->prepare(
-                'UPDATE profile_emails SET verified = true WHERE id = :id'
-            )->execute([':id' => $profileEmailId]);
+            $this->db->prepare('UPDATE profile_emails SET verified = true WHERE id = :id AND shown_by IS NOT NULL')->execute([':id' => $profileEmailId]);
+            (new ProfileProvisioner($this->db))->addressShown((int) $row['profile_id'], (string) $row['email'], ProfileProvisioner::SHOWN_BY_LINK);
 
             // Burn the token (single-use). The `consumed_at IS NULL` guard makes
             // a same-token double-submit race idempotent: the loser's UPDATE

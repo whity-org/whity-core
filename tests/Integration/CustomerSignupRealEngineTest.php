@@ -1076,10 +1076,10 @@ final class CustomerSignupRealEngineTest extends TestCase
                 (" . self::STAFF_A . ", 'staff-a', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         ");
         $pdo->exec("
-            INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at) VALUES
-                (" . self::ADMIN_A . ", 'admin-a@example.test', true, true, CURRENT_TIMESTAMP),
-                (" . self::ADMIN_B . ", 'admin-b@example.test', true, true, CURRENT_TIMESTAMP),
-                (" . self::STAFF_A . ", 'staff-a@example.test', true, true, CURRENT_TIMESTAMP)
+            INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at) VALUES
+                (" . self::ADMIN_A . ", 'admin-a@example.test', true, true, 'link', CURRENT_TIMESTAMP),
+                (" . self::ADMIN_B . ", 'admin-b@example.test', true, true, 'link', CURRENT_TIMESTAMP),
+                (" . self::STAFF_A . ", 'staff-a@example.test', true, true, 'link', CURRENT_TIMESTAMP)
         ");
         $pdo->exec("
             INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES
@@ -1095,8 +1095,8 @@ final class CustomerSignupRealEngineTest extends TestCase
         );
         $this->existingProfileId = (int) $pdo->lastInsertId();
         $pdo->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+             VALUES (?, ?, true, true, \'link\', NOW())'
         )->execute([$this->existingProfileId, 'bob@elsewhere.example']);
         $pdo->exec(
             'INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ('

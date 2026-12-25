@@ -73,6 +73,8 @@ final class WorkspacePurge
         'loy_entries.funded_by_tenant_id' => 'clear',
         'native_sign_in_codes.provider_tenant_id' => 'delete',
         'platforms.owner_tenant_id' => 'delete',
+        // Clearing it would say that the person has shown they hold the address.
+        'profile_emails.vouched_by_tenant_id' => 'keep',
         'referral_attributions.funded_by_tenant_id' => 'clear',
         'two_factor_recovery_requests.first_approver_tenant_id' => 'clear',
     ];

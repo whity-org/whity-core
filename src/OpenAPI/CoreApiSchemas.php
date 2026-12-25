@@ -20163,7 +20163,7 @@ final class CoreApiSchemas
                     201 => self::jsonResponse('The document, with the file first in `artifacts`', 'DocumentResponse'),
                     400 => self::errorResponse('No file part, or the multipart body could not be read'),
                     404 => self::errorResponse('No such document, or the caller can\'t see it'),
-                    409 => self::errorResponse('details.code is `withdrawn`, `revised` or `signed`'),
+                    409 => self::errorResponse('details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved)'),
                     422 => self::errorResponse('Too large, empty, or not a PDF'),
                     503 => self::errorResponse('The file could not be stored, or storing documents is switched off'),
                 ] + self::authErrors(),

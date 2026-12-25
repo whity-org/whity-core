@@ -1141,6 +1141,7 @@
         "record.addFile.done": "أُضيف ملف PDF",
         "record.addFile.error": "تعذّرت إضافة الملف. يُرجى المحاولة مرة أخرى.",
         "record.addFile.refused": "اختر ملف PDF لا يتجاوز حجمه 10 ميغابايت.",
+        "record.addFile.reviewed": "هذا المستند قيد المراجعة أو تمت الموافقة عليه، لذلك لا يمكن تغيير ملفه.",
         "record.addFile.revised": "حلّت مراجعة أحدث محل هذا المستند. أضف الملف إليها.",
         "record.addFile.signed": "هذا المستند موقَّع، لذلك لا يمكن تغيير ملفه.",
         "record.addFile.title": "إضافة {file}؟",
