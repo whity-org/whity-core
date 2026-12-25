@@ -170,6 +170,10 @@ test.describe('a form with files, from filling in to waiting', () => {
         await expect(page.getByText(language === 'ar' ? 'تستغرق وقتًا أطول من المعتاد: 1' : 'Taking longer than usual: 1')).toBeVisible();
         await expectNothingSideways(page);
         if (PICTURES) await picture(page, testInfo, `form-late-${language}`);
+        await page.getByRole('button', { name: language === 'ar' ? 'اعرض هذه فقط' : 'Show only these' }).click();
+        await expect(page.getByText(language === 'ar' ? 'أطول من المعتاد' : 'Longer than usual', { exact: true })).toBeVisible();
+        await expectNothingSideways(page);
+        if (PICTURES) await picture(page, testInfo, `form-only-late-${language}`);
       } finally {
         await speak(page, 'en');
         await context.close();

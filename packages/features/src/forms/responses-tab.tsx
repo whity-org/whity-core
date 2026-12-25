@@ -146,16 +146,21 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
           </a>
         </Button>
       </div>
-      <UnfinishedCard env={env} formId={formId} />
-      <GuidedTestResultsCard env={env} formId={formId} />
-      {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
       {late.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-muted px-3 py-2 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-card px-3 py-2 text-sm">
           <p>{t("responses.late", "Taking longer than usual: {count}", { count: late.length })}</p>
           <Button variant="outline" size="sm" onClick={() => setOnlyLate(!onlyLate)}>
             {onlyLate ? t("responses.late.all", "Show all responses") : t("responses.late.only", "Show only these")}
           </Button>
         </div>
+      )}
+      {/* With only the late ones asked for, the list comes right under the button. */}
+      {!onlyLate && (
+        <>
+          <UnfinishedCard env={env} formId={formId} />
+          <GuidedTestResultsCard env={env} formId={formId} />
+          {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
+        </>
       )}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}
