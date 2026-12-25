@@ -833,15 +833,7 @@ final class InvitationService
      */
     public function startLanguage(int $profileId, ?string $code): void
     {
-        if ($code === null || $code === '') {
-            return;
-        }
-        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $this->db->prepare(
-            'UPDATE profiles SET language_code = :code
-              WHERE id = :id AND language_code IS NULL
-                AND EXISTS (SELECT 1 FROM languages l WHERE l.code = :wanted AND l.enabled = true)'
-        )->execute([':code' => $code, ':id' => $profileId, ':wanted' => $code]);
+        (new StartLanguage($this->db))->set($profileId, $code);
     }
 
     /**
