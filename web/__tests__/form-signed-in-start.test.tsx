@@ -146,3 +146,11 @@ test.each([
   await waitFor(() => expect(codeBox()).toBeInTheDocument());
   expect(asked.filter((url) => url.includes('/me/'))).toEqual([]);
 });
+
+test('an account named after its address is not greeted by half an address', async () => {
+  auth = { user: { ...AWSS, display_name: 'awss' }, isLoading: false, logout };
+  await open();
+
+  expect(await screen.findByText('Welcome back')).toBeInTheDocument();
+  expect(screen.getByTestId('form-signed-in')).toHaveTextContent('awss@uni.example');
+});
