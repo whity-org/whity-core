@@ -1488,6 +1488,9 @@ class UsersApiHandler
                 'role_changed' => $roleChanged,
                 'ou_changed' => $ouChanged,
                 'account_status_changed' => $accountStatusChanged,
+                // That it changed, never what to.
+                'password_changed' => $passwordChanged,
+                'email_changed' => $emailChanged,
             ];
             if ($displayNameChanged) {
                 $payload['display_name_changed'] = true;

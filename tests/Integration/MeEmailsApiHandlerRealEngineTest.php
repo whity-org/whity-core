@@ -318,7 +318,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         $stmt = $this->pdo->prepare("SELECT {$column} FROM password_resets ORDER BY id");
         $stmt->execute();
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        return array_values($stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     private function waitingReset(string $email, string $token, string $status = 'pending', bool $used = false): void

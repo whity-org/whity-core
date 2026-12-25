@@ -294,6 +294,23 @@ final class MembershipAuditTrailRealEngineTest extends TestCase
         $this->assertSame('admin', $meta['role_name']);
     }
 
+    public function testAPasswordOrAddressSetByAnAdministratorIsRecordedAsOne(): void
+    {
+        $this->seedProfile(75, 'helped@example.com');
+        $this->seedMembership(75, 1, 2);
+
+        $response = $this->handler()->update(
+            $this->request('PATCH', '/api/users/75', ['password' => 'Correct-horse-9-battery']),
+            ['id' => '75']
+        );
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+
+        $meta = $this->auditMetadata('user.updated');
+        $this->assertTrue($meta['password_changed']);
+        $this->assertFalse($meta['email_changed']);
+        $this->assertStringNotContainsString('Correct-horse', (string) json_encode($meta));
+    }
+
     // ==================== The paths that used to be silent ==================
 
     /**
