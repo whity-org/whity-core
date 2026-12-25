@@ -33,7 +33,7 @@ final class BrowserErrorsApiHandler
     {
         try {
             $ip = ClientIp::fromRequest($request);
-            $limited = ($ip === null || $ip === '' ? null : RateLimits::browserErrorsPerAddress()->take($this->store, 'browser_errors:' . $ip))
+            $limited = ($ip === null || $ip === '' ? null : RateLimits::browserErrorsPerAddress()->take($this->store, 'browser_errors:' . ClientIp::countingKey($ip)))
                 ?? RateLimits::browserErrorsAltogether()->take($this->store, 'browser_errors:all');
             if ($limited !== null) {
                 return $limited;
