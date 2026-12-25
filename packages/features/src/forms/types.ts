@@ -51,6 +51,8 @@ export interface FormRow {
   final_document_to_applicant?: boolean
   /** WHIT-1713: email the person who sent it the note and a link when it is sent back. Absent from an older server. */
   sent_back_email?: boolean
+  /** WHIT-1970: how many working days an answer usually takes; null says nothing. Absent from an older server. */
+  usual_answer_days?: number | null
   /** WHIT-1762: reminders to people who started it and did not send it. Absent from an older server. */
   draft_reminders?: boolean
   /** WHIT-1713: the workspace's own words in the approval email; null keeps the standard sentence. */
@@ -233,6 +235,8 @@ export interface SubmissionRow {
   current_step?: string | null
   /** In the person's own list: it opens on the easy page (WHIT-1867). */
   easy?: boolean
+  /** In the office's list: it has waited longer than is usual (WHIT-1970). */
+  late?: boolean
   form_key?: string
   form_name?: LocalizedMap | null
 }
@@ -301,6 +305,10 @@ export interface SubmissionProgress {
     at: string
     from?: string | null
   }>
+  /** WHIT-1970: how many working days the office says an answer usually takes. */
+  usual_answer_days?: number | null
+  /** The office has had it for longer than that. */
+  longer_than_usual?: boolean
   can_resubmit: boolean
   resume_from: "sender" | "start" | null
   shows_reviewers: boolean

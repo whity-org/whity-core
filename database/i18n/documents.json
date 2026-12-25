@@ -1228,6 +1228,7 @@
         "myApplication.open": "Open your document",
         "myApplication.reading": "Your application is being read",
         "myApplication.reading.line": "Nothing is needed from you now. Whity tells you when there is news.",
+        "myApplication.reading.longer": "This is taking longer than usual.",
         "myApplication.reading.since": "It has been at “{stage}” since {date}.",
         "myApplication.reading.sinceHere": "It has been at this step since {date}.",
         "myApplication.refused": "It was not approved",

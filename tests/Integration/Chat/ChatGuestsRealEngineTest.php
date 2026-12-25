@@ -207,6 +207,18 @@ final class ChatGuestsRealEngineTest extends TestCase
         self::assertContains('Emad Nasser left.', array_map(static fn (array $m): string => (string) ($m['body'] ?? ''), $staff));
     }
 
+    public function testAGuestWhoLeftTheCompanyTheyCameForLosesIt(): void
+    {
+        $id = $this->order();
+        $this->guests->addGuest(self::BAKERY, $id, self::EMAD, 'mover', self::COURIERS, 'acme_orders');
+        self::assertCount(1, $this->guests->listFor(self::EMAD));
+        $this->pdo->prepare('DELETE FROM memberships WHERE tenant_id = ? AND profile_id = ?')->execute([self::COURIERS, self::EMAD]);
+
+        self::assertSame([], $this->guests->listFor(self::EMAD));
+        $this->refused(fn () => $this->guests->messages(self::EMAD, $id, null, null), 404);
+        self::assertSame([], $this->guests->guests(self::BAKERY, $id));
+    }
+
     public function testAClosedConversationIsReadFor30DaysAndNotWritten(): void
     {
         $id = $this->order();

@@ -660,6 +660,25 @@ final class ConnectorsRealEngineTest extends TestCase
         return $this->ok(200, $this->as(self::OWNER, 'show', null, ['id' => (string) $id]))['unsure'];
     }
 
+    public function testAConnectionPausedOrDisconnectedDuringASyncStaysSo(): void
+    {
+        $id = $this->connected();
+        $this->store->setStatus(1, $id, 'failing', 'Fake CRM is down for maintenance.', $this->now());
+        $this->crm->meanwhile = fn () => $this->ok(200, $this->as(self::OWNER, 'pause', null, ['id' => (string) $id]));
+        $this->sync->run(1, $id, 'people-in');
+        self::assertSame('paused', $this->statusOf($id), 'the run that worked does not turn it on again');
+
+        $this->ok(200, $this->as(self::OWNER, 'resume', null, ['id' => (string) $id]));
+        $this->time += 3600;
+        $this->crm->meanwhile = fn () => $this->ok(200, $this->as(self::OWNER, 'disconnect', null, ['id' => (string) $id]));
+        $this->crm->fail = ConnectorException::signInNeeded('Sign in again.');
+        $this->sync->run(1, $id, 'people-in');
+        self::assertSame('disconnected', $this->statusOf($id));
+
+        $this->store->saveRenewed(1, $id, ['access_token' => 'access-2'], null, [], $this->now());
+        self::assertSame([], $this->store->secret(1, $id), 'tokens renewed meanwhile are not kept');
+    }
+
     public function testRateLimitsParkTheJobInsteadOfWaitingInTheWorker(): void
     {
         $id = $this->connected();

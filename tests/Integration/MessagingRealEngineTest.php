@@ -311,11 +311,16 @@ final class MessagingRealEngineTest extends TestCase
         $empty = $handler->reply($this->staffRequest(self::STAFF_A, 'POST', '/x', ['body' => '  ']), ['id' => (string) $c['conversation_id']]);
         self::assertSame(422, $empty->getStatusCode());
 
-        $source = new MessagesInboxSource($this->messaging->conversations());
+        $source = new MessagesInboxSource($this->messaging->conversations(), static fn (int $profileId, string $permission, int $tenantId): bool => $permission === 'messages:read');
         self::assertSame(0, $source->count(self::A, self::STAFF_A, true), 'pending is not open');
         $this->messaging->conversations()->setStatus(self::A, (int) $c['conversation_id'], 'open');
         self::assertSame((string) $c['conversation_id'], $source->listAfter(self::A, self::STAFF_A, true, null, 5)[0]->id);
         self::assertSame(0, $source->count(self::B, self::STAFF_A, true));
+
+        // Still theirs, but they may not read messages any more.
+        $without = new MessagesInboxSource($this->messaging->conversations(), static fn (): bool => false);
+        self::assertSame([], $without->listAfter(self::A, self::STAFF_A, true, null, 5));
+        self::assertSame(0, $without->count(self::A, self::STAFF_A, true));
     }
 
     public function testTheChatBoxCarriesTheWorkspacesOwnBrand(): void

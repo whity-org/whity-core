@@ -11,6 +11,13 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 NEVER THE SAME RECORD TWICE IN A CONNECTED PRODUCT (WHIT-2036): when a sync is cut off while it makes a record on the other side, nobody knows whether it arrived. `Connectors\OutboundRecord::$reference` is now a random text for each new record, the same on every try, and empty for one that is linked. It says nothing about the workspace, a person or the record. If the other product takes a key against repeats, send it as that key (`Idempotency-Key: <reference>`). If it has only a free field, write it there, look for it before making a new one, and give it back as `Connectors\OutsideRecord::$reference`: then Whity links the record by itself, within the same connection and kind of record. Without it, a person is asked on the connection's page before the record is sent again. A try that gets no answer is repeated at most three times. To use them, require `^1.283`.
 
 Additive: both have a default, and a connector that ignores them works as before.
+## 1.278
+
+WHOSE CARD IS IT (WHIT-1988): a customer's code shows whose card it is, not who holds it. Before a reward, someone now asks the customer their name. In code that hands rewards over, show the person at the counter "Ask for their name", then `$account->contactName` and `$account->mobileEnd` (the last 3 digits of the mobile), and after they say it matches call `redeem($account->id, $rewardId, $ref, $profileId, checked: Accounts::CHECKED_NAME)`. Without `checked` it is refused with `LoyaltyRefused::NEEDS_CHECK` and nothing is handed over. `$account->needsCheck` is false where the workspace turned the check off. Ask an open question, and never pass `checked` when nobody asked. **Only a person can check a name:** `$profileId` must be the person signed in to Whity whose request it is, and core keeps who it was. A job, a schedule, an event listener told later, a public address, an API key and an AI app get `LoyaltyRefused::PERSON_ONLY`. Earning never needs it. `FakeLoyaltyAccounts` does the same; `needsCheck: false` turns it off `names:` and `mobileEnds:` say whose cards they are, and `personIsHere: false` acts as a job or an app.
+
+**Change your plugin if it calls `redeem()`:** the check is on by default, so a reward handed over without `checked` is refused on a host with 1.278. Require `^1.278`: an older host doesn't know the argument.
+
+Additive in the types: one optional last argument on `Loyalty\Accounts::redeem()`, three optional ones on `Account`, three constants. Only the host implements `Accounts`; a test double of your own that implements it needs the new argument too, or use `FakeLoyaltyAccounts`.
 
 ## 1.276
 
