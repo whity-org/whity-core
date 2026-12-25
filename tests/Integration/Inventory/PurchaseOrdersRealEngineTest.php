@@ -111,6 +111,33 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         self::assertSame([Events::INVENTORY_ORDER_CREATED], $this->events);
     }
 
+    public function testAChangeThatMeetsAnOrderBeingSentIsRefused(): void
+    {
+        $order = $this->draft('5');
+        $db = new InventoryDb($this->pdo);
+        $workspace = new InventoryWorkspace($db);
+        $units = new UnitCatalog($db, $workspace);
+        $items = new ItemService($db, $workspace, $units, static fn (int $t): string => 'USD', null, $this->hooks);
+        // The order is sent after this change looked at it and before it saves.
+        $sentMeanwhile = function (int $t) use ($order): string {
+            $this->pdo->exec("UPDATE inv_orders SET status = 'approved' WHERE tenant_id = 1 AND id = {$order['id']}");
+
+            return 'USD';
+        };
+        $effective = fn (int $t): array => $this->settings->effective($t);
+        $operations = new StockOperations($db, $workspace, $items, $units, $this->ledger, new ReasonCatalog($db, $workspace), $effective, $this->hooks);
+        $orders = new PurchaseOrders($db, $workspace, $items, $units, $operations, $this->suppliers, new SequenceCounters($this->pdo), $effective, $sentMeanwhile, $this->hooks);
+
+        try {
+            $orders->update(1, $order['id'], ['currency' => '', 'notes' => 'More flour', 'lines' => [['variant_id' => $this->flour, 'quantity' => '500', 'unit' => 'bag']]]);
+            self::fail('an order already sent was changed');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        $after = $this->orders->get(1, $order['id']);
+        self::assertSame([$order['notes'], '5', $order['total_minor']], [$after['notes'], $after['lines'][0]['quantity'], $after['total_minor']]);
+    }
+
     public function testSentWithNoRouteItIsApprovedAndIsReceivedInPartsAtTheOrdersCost(): void
     {
         $order = $this->orders->submit(1, $this->draft('24')['id'], self::AMRO);
