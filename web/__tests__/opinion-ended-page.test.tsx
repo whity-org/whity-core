@@ -78,3 +78,65 @@ describe('the name at the top of a request', () => {
     expect(await screen.findByRole('heading', { name })).toBeInTheDocument();
   });
 });
+
+describe('what is approved (WHIT-2039)', () => {
+  const view = (subject: object) => ({
+    data: { subject: { type: 'inventory.purchase_order', id: 14, title: 'Purchase order PO-0001', document_id: null, version: 2, can_send_back: false, ...subject }, routes: [], people: {}, my_opinions: [] },
+  });
+  beforeEach(() => {
+    mockSearch = '';
+    mockDir = 'ltr';
+  });
+
+  it('shows the recorded values and lines', async () => {
+    answer(
+      view({
+        content: {
+          rows: [
+            { label: 'Supplier', value: 'Jordan Flour Mills', kind: 'text' },
+            { label: 'Total', value: '$84.00', kind: 'money' },
+          ],
+          table: {
+            columns: [
+              { label: 'Item', kind: 'text' },
+              { label: 'Discount', kind: 'number' },
+              { label: 'Amount', kind: 'money' },
+            ],
+            rows: [['Flour', null, '$80.00']],
+          },
+        },
+      }),
+      200
+    );
+    await open();
+    expect(await screen.findByText('Jordan Flour Mills')).toBeInTheDocument();
+    expect(screen.getByText('$84.00')).toBeInTheDocument();
+    expect(screen.getByText('Version 2')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeInTheDocument();
+    expect(screen.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Flour', '—', '$80.00']);
+  });
+
+  it('says so when there is nothing it can show', async () => {
+    answer(view({ content: null }), 200);
+    await open();
+    expect(await screen.findByText(/can’t be shown here/)).toBeInTheDocument();
+  });
+
+  it('shows a form’s table answer row by row', async () => {
+    const field = {
+      id: 1,
+      field_key: 'items',
+      field_type: 'repeating',
+      label: { en: 'Items' },
+      help_text: null,
+      required: false,
+      options: [],
+      validation: { columns: [{ key: 'what', type: 'text', label: { en: 'What' } }] },
+    };
+    answer(view({ type: 'form_submission', form: { fields: [field], files: [], data: { items: [{ what: 'Oven' }, { what: 'Mixer' }] } } }), 200);
+    await open();
+    expect(await screen.findByText('What: Oven')).toBeInTheDocument();
+    expect(screen.getByText('What: Mixer')).toBeInTheDocument();
+    expect(screen.queryByText(/can’t be shown here/)).toBeNull();
+  });
+});

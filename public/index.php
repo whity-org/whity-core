@@ -5701,6 +5701,7 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeOpinions,
     new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
     $routeCertificates,
+    $serverLabels,
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);

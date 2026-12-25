@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteSubjectApprovedInterface;
+use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\Routing\RoutingRejectedException;
@@ -15,7 +17,7 @@ use Whity\Core\Inventory\InventoryDb;
  * subject type `sales.quote`. Approved, it is ready to send; turned down or
  * sent back, it is a draft again.
  */
-final class QuoteRouteSubject implements RouteSubjectProviderInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
+final class QuoteRouteSubject implements RouteSubjectProviderInterface, RouteSubjectContentInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
 {
     public const TYPE = 'sales.quote';
 
@@ -64,6 +66,31 @@ final class QuoteRouteSubject implements RouteSubjectProviderInterface, RouteSub
                 'variant_id', 'description', 'sku', 'unit', 'quantity', 'price_minor', 'discount_bp', 'line_total_minor',
             ])), $quote['lines']),
         ];
+    }
+
+    public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
+    {
+        $currency = $recorded['currency'] ?? null;
+        $sheet
+            ->row('number', $recorded['number'] ?? null)
+            ->row('customer', $recorded['customer'] ?? null)
+            ->row('validUntil', $recorded['valid_until'] ?? null, RouteContentSheet::DATE)
+            ->money('total', $recorded['total_minor'] ?? null, $currency)
+            ->table([
+                'description' => RouteContentSheet::TEXT,
+                'sku' => RouteContentSheet::TEXT,
+                'quantity' => RouteContentSheet::NUMBER,
+                'price' => RouteContentSheet::MONEY,
+                'discount' => RouteContentSheet::NUMBER,
+                'amount' => RouteContentSheet::MONEY,
+            ], $recorded['lines'] ?? null, static fn (array $l): array => [
+                'description' => RouteContentSheet::text($l['description'] ?? null),
+                'sku' => RouteContentSheet::text($l['sku'] ?? null),
+                'quantity' => RouteContentSheet::quantity($l['quantity'] ?? null, $l['unit'] ?? null),
+                'price' => RouteContentSheet::amount($l['price_minor'] ?? null, $currency),
+                'discount' => RouteContentSheet::percent($l['discount_bp'] ?? null),
+                'amount' => RouteContentSheet::amount($l['line_total_minor'] ?? null, $currency),
+            ]);
     }
 
     public function editableWhenSentBack(): bool

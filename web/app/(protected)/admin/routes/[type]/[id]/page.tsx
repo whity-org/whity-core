@@ -36,13 +36,16 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
+import { RecordedContentCard, type RecordedContent } from '@/components/documents/recorded-content';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
 import { GivingOpinion, OpinionEnded } from '@/components/guided-review/giving-opinion';
 import { GuidedReview } from '@/components/guided-review/guided-review';
 import { CertificateNotice } from '@/components/guided-review/certificate';
+import { AnswerText } from '@/components/guided-review/reading';
 import { certificateRoute, guidedOpinion, guidedRoute, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
+import type { Answer } from '@/components/forms/form-fields';
 
 type Localized = Record<string, string> | string | null | undefined;
 
@@ -107,6 +110,8 @@ interface SubjectView {
       files: Array<{ id: number; field_key: string; filename: string | null }>;
       data: Record<string, unknown> | [];
     } | null;
+    /** WHIT-2039: what the version recorded, on anything without a form or a document (absent on an older server). */
+    content?: RecordedContent | null;
   };
   routes: SubjectRoute[];
   people: Record<string, string>;
@@ -120,18 +125,6 @@ function text(value: Localized, preferArabic: boolean): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value;
   return (preferArabic ? value.ar || value.en : value.en || value.ar) ?? Object.values(value)[0] ?? '';
-}
-
-function answerText(field: SubjectField | undefined, value: unknown, preferArabic: boolean, yes: string, no: string): string {
-  if (value === null || value === undefined || value === '') return '';
-  if (typeof value === 'boolean') return value ? yes : no;
-  const option = (raw: unknown) => {
-    const match = field?.options?.find((o) => o.value === String(raw));
-    return match ? text(match.label, preferArabic) || String(raw) : String(raw);
-  };
-  if (Array.isArray(value)) return value.map((item) => (typeof item === 'object' && item !== null ? '' : option(item))).filter(Boolean).join('; ');
-  if (typeof value === 'object') return '';
-  return option(value);
 }
 
 export default function RouteSubjectPage({ params }: { params: Promise<{ type: string; id: string }> }) {
@@ -242,6 +235,16 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   const labelOf = (key: string) => text(fieldByKey.get(key)?.label, preferArabic) || key;
   // WHIT-1379: the answers read in the form's language and direction, not the interface's.
   const content = contentLanguage((form?.fields ?? []).map((field) => field.label), preferArabic ? 'ar' : 'en');
+  // The same words for an answer as on the easy pages, tables and people included (WHIT-2039).
+  const answerOf = (key: string, value: unknown) =>
+    easy.subject.form != null && fieldByKey.has(key) ? (
+      <AnswerText form={easy.subject.form} content={content} fieldKey={key} value={(value ?? undefined) as Answer | undefined} />
+    ) : // A question the form no longer has.
+    typeof value === 'string' || typeof value === 'number' ? (
+      <bdi>{value}</bdi>
+    ) : (
+      '—'
+    );
 
   return (
     <div className="space-y-6">
@@ -296,8 +299,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                             ))}
                           </span>
                         ) : (
-                          answerText(field, answers[field.field_key], preferArabic, t('subject.yes', 'Yes'), t('subject.no', 'No')) ||
-                          t('subject.noAnswer', 'No answer')
+                          answerOf(field.field_key, answers[field.field_key])
                         )}
                       </dd>
                     </div>
@@ -309,6 +311,8 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         </Card>
       )}
 
+      {form === null && view.subject.document_id === null && <RecordedContentCard content={view.subject.content ?? null} version={view.subject.version} />}
+
       {view.routes.map((route) => (
         <Card key={route.id}>
           <CardHeader>
@@ -318,28 +322,26 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
             )}
           </CardHeader>
           <CardContent className="space-y-6">
-            {route.changes.changes.length > 0 && (
+            {form === null && route.changes.changes.length > 0 && (
+              <p className="rounded-control border border-border p-3 text-sm">
+                {t('subject.changes.since', 'It was changed after version {seen}, the last one you saw. Read it again before you decide.', { seen: route.changes.seen_version ?? 0 })}
+              </p>
+            )}
+            {form !== null && route.changes.changes.length > 0 && (
               <section className="space-y-2 rounded-control border border-border p-3" aria-label={t('subject.changes', 'What changed since you last saw it')}>
                 <h3 className="text-sm font-medium">
                   {t('subject.changes.title', 'Changed since version {seen}', { seen: route.changes.seen_version ?? 0 })}
                 </h3>
                 <ul className="space-y-1 text-sm">
-                  {route.changes.changes.map((change) => {
-                    const field = fieldByKey.get(change.key);
-                    const yes = t('subject.yes', 'Yes');
-                    const no = t('subject.no', 'No');
-                    return (
-                      <li key={change.key}>
-                        <span className="font-medium">{labelOf(change.key)}</span>
-                        {': '}
-                        <span className="text-muted-foreground line-through">
-                          {answerText(field, change.before, preferArabic, yes, no) || t('subject.noAnswer', 'No answer')}
-                        </span>
-                        {' → '}
-                        <span>{answerText(field, change.after, preferArabic, yes, no) || t('subject.noAnswer', 'No answer')}</span>
-                      </li>
-                    );
-                  })}
+                  {route.changes.changes.map((change) => (
+                    <li key={change.key}>
+                      <span className="font-medium">{labelOf(change.key)}</span>
+                      {': '}
+                      <span className="text-muted-foreground line-through">{answerOf(change.key, change.before)}</span>
+                      {' → '}
+                      <span>{answerOf(change.key, change.after)}</span>
+                    </li>
+                  ))}
                 </ul>
               </section>
             )}

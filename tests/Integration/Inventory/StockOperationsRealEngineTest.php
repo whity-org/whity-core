@@ -10,6 +10,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audience\ExplicitRuleResolver;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
 use Whity\Core\Document\Routing\RouteAction;
@@ -170,6 +171,17 @@ final class StockOperationsRealEngineTest extends TestCase
         self::assertTrue($op['nobody_can_approve']);
         self::assertNull($op['route_id']);
         self::assertSame('20.000', $this->onHand($butter, $shop), 'nothing moves without an approval');
+        // WHIT-2039: whoever approves it reads the place, the reason and each line's change.
+        $subject = new OperationRouteSubject(OperationRouteSubject::ADJUSTMENT, new InventoryDb($this->pdo), $this->operations);
+        $sheet = new RouteContentSheet();
+        $subject->describe($this->tenant, $subject->snapshot($this->tenant, (int) $op['id']) ?? [], $sheet);
+        $content = $sheet->present();
+        self::assertNotNull($content);
+        $read = array_column($content['rows'], 'value', 'label');
+        self::assertSame(['ADJ-0001', 'Abdoun'], [$read['Number'] ?? null, $read['Place'] ?? null]);
+        self::assertNotContains($read['Reason'] ?? null, [null, 'spoiled'], 'the reason in words, not its code');
+        self::assertContains('Butter', $content['table']['rows'][0] ?? []);
+        self::assertContains('Change', array_column($content['table']['columns'] ?? [], 'label'));
         self::assertSame([], array_column($this->events, 0), 'no operation-done event');
         $stmt = $this->pdo->query("SELECT recipient_profile_id, subject FROM notifications WHERE type = 'inventory.approval.nobody' ORDER BY recipient_profile_id");
         self::assertNotFalse($stmt);

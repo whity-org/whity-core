@@ -16,6 +16,7 @@ use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteAction;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteEventRepository;
 use Whity\Core\Document\Routing\RouteFinalDocumentFile;
@@ -28,12 +29,14 @@ use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectChanges;
+use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Routing\RouteWhereabouts;
 use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\i18n\ServerLabels;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
@@ -96,6 +99,8 @@ final class RoutesApiHandler
         private readonly ?GuidedReview $guided = null,
         // WHIT-1866: certificates signed by hand.
         private readonly ?RouteCertificates $certificate = null,
+        // WHIT-2039: the words beside what a version recorded, in the reader's language.
+        private readonly ?ServerLabels $labels = null,
     ) {
     }
 
@@ -137,6 +142,7 @@ final class RoutesApiHandler
         // person who asked, even when they may read every response.
         if ($this->opinions?->isOnlyReviewer($tenantId, $type, $subjectId, $callerId) === true) {
             $asked = $this->subjects->get($type);
+            $version = $this->versions->latest($tenantId, $type, $subjectId)['version'] ?? null;
 
             return Response::json(['data' => [
                 'subject' => [
@@ -145,10 +151,11 @@ final class RoutesApiHandler
                     'title' => $asked?->title($tenantId, $subjectId),
                     ...($asked instanceof FormSubmissionRouteSubject ? ['names' => (object) $asked->names($tenantId, $subjectId)] : []),
                     'document_id' => null,
-                    'version' => $this->versions->latest($tenantId, $type, $subjectId)['version'] ?? null,
+                    'version' => $version,
                     'content_hash' => null,
                     'can_send_back' => false,
                     'form' => $this->submissions?->contentForReviewer($tenantId, $subjectId),
+                    'content' => $this->recordedContent($tenantId, $type, $subjectId, $version),
                 ],
                 'routes' => [],
                 'people' => new \stdClass(),
@@ -240,6 +247,7 @@ final class RoutesApiHandler
             'can_send_back' => $provider?->author($tenantId, $subjectId) !== null,
             // WHIT-1858: who sent it, by the names below.
             'author_profile_id' => $author = $provider?->author($tenantId, $subjectId),
+            'content' => $this->recordedContent($tenantId, $type, $subjectId, $latest['version'] ?? null),
         ];
         if ($author !== null) {
             $people[$author] = true;
@@ -261,6 +269,29 @@ final class RoutesApiHandler
             'my_opinions' => $this->myOpinions($tenantId, $type, $subjectId, $callerId),
             'opinion_ended' => $ended,
         ]]);
+    }
+
+    /**
+     * What this version recorded, to read before deciding on it (WHIT-2039), or
+     * null when there is nothing to draw: the caller is told so.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function recordedContent(int $tenantId, string $type, int $subjectId, ?int $version): ?array
+    {
+        $provider = $this->subjects->get($type);
+        if ($version === null || !$provider instanceof RouteSubjectContentInterface) {
+            return null;
+        }
+        $recorded = $this->versions->find($tenantId, $type, $subjectId, $version)['data'] ?? null;
+        if (!is_array($recorded)) {
+            return null;
+        }
+        $sheet = new RouteContentSheet($this->labels);
+        /** @var array<string, mixed> $recorded */
+        $provider->describe($tenantId, $recorded, $sheet);
+
+        return $sheet->present();
     }
 
     /**

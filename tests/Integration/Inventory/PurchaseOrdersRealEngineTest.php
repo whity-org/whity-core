@@ -10,6 +10,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -229,6 +230,32 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         } catch (InventoryRejectedException $e) {
             self::assertSame('Over this month\'s flour budget', $e->clientMessage);
         }
+    }
+
+    /** WHIT-2039: whoever approves reads the version sent to them, not the order as it is now. */
+    public function testWhoeverApprovesReadsTheOrderAsItWasSent(): void
+    {
+        $subject = new OrderRouteSubject(new InventoryDb($this->pdo), $this->orders);
+        $order = $this->draft('5');
+        $sent = $subject->snapshot(1, $order['id']);
+        self::assertIsArray($sent);
+        $this->pdo->exec('UPDATE inv_orders SET total_minor = 1 WHERE id = ' . $order['id']);
+
+        $sheet = new RouteContentSheet();
+        $subject->describe(1, $sent, $sheet);
+        $content = $sheet->present();
+
+        self::assertNotNull($content);
+        self::assertSame(
+            ['Number' => 'PO-0001', 'Supplier' => 'Jordan Flour Mills', 'Place' => 'Central kitchen', 'Expected on' => '2026-11-26', 'Total' => '$84.00'],
+            array_column($content['rows'], 'value', 'label'),
+        );
+        self::assertSame(['Item', 'SKU', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'));
+        self::assertSame(['Flour', 'FLR', '5 bag', '$16.00'], array_slice($content['table']['rows'][0] ?? [], 0, 4));
+
+        $elsewhere = new RouteContentSheet();
+        $subject->describe(2, $sent, $elsewhere);
+        self::assertNotContains('Central kitchen', array_column($elsewhere->present()['rows'] ?? [], 'value'), 'a place is named only in its own workspace');
     }
 
     public function testAnOrderIsNotApprovedWhenItsChosenRouteNoLongerExists(): void

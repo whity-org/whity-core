@@ -44956,6 +44956,23 @@ export interface components {
                     form?: {
                         [key: string]: unknown;
                     } | null;
+                    /** @description On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show. */
+                    content?: {
+                        rows: {
+                            label: string;
+                            value: string;
+                            /** @enum {string} */
+                            kind: "text" | "number" | "money" | "date" | "time";
+                        }[];
+                        table: {
+                            columns: {
+                                label: string;
+                                /** @enum {string} */
+                                kind: "text" | "number" | "money" | "date" | "time";
+                            }[];
+                            rows: (string | null)[][];
+                        } | null;
+                    } | null;
                 };
                 routes: (components["schemas"]["DocumentRoute"] & {
                     /** @description Whether this route is read on the easy review pages first. */
