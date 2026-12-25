@@ -468,9 +468,12 @@ The same list, with Approve and Take back, is in Plugins, in the plugin's
 details. An approval grants exactly what the plugin asked for that role and
 only what you hold yourself. It is recorded in `plugin_core_grants` with who
 approved it and written to the audit log as `plugin.core_grant_approve` (and
-`plugin.core_grant_revoke`). Turning the plugin off in a workspace, or
-uninstalling it, removes the approvals and the grants there; turning it on
-again does not bring them back.
+`plugin.core_grant_revoke`). Turning the plugin off in a workspace removes the
+approvals and the grants there. Turning it off or uninstalling it for the
+installation, or its withdrawal by a signed revocation list, removes them in
+every workspace; limiting who may use it removes them where it is off now.
+Turning it on again does not bring them back: approve again. An approval can
+also be taken back while the plugin isn't loaded.
 
 Separately, every member of staff can now put time off on their own calendar
 without any calendar permission; someone else's still needs `calendar:write`

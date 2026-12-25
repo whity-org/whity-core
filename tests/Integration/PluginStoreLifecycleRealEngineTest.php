@@ -156,6 +156,27 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(1, $this->tableRows());
     }
 
+    public function testCoreAccessApprovedInAWorkspaceEndsWhenThePluginIsOffOrUninstalledForEverybody(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->prepare("INSERT INTO roles (name, description, tenant_id, plugin_key, created_at) VALUES ('acme-sync', '', NULL, ?, NOW())")->execute([$this->plugin]);
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        $this->approveInTheWorkspace();
+        self::assertSame(200, $this->plugins->disable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+        self::assertSame(0, $this->approvals());
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(0, $this->approvals(), 'turning it on again asks for a new approval');
+
+        $this->approveInTheWorkspace();
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        self::assertSame(0, $this->approvals());
+        $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(0, $this->approvals());
+    }
+
     public function testPurgeWaitsThirtyDaysThenRunsDownAndRemovesTheFiles(): void
     {
         $this->installFromStore('1.0.0', []);
@@ -397,6 +418,23 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $updates = $this->data($this->store()->availableUpdates(new Request('GET', '/x')));
 
         self::assertSame([['plugin' => $this->plugin, 'installed_version' => '1.0.0', 'latest_version' => '1.2.0']], $updates);
+    }
+
+    private function approveInTheWorkspace(): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO plugin_core_grants (tenant_id, plugin_key, role_id, permission, created_at)
+             SELECT 1, ?, id, 'calendar:write', NOW() FROM roles WHERE name = 'acme-sync'"
+        )->execute([$this->plugin]);
+        self::assertSame(1, $this->approvals());
+    }
+
+    private function approvals(): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM plugin_core_grants WHERE plugin_key = ?');
+        $stmt->execute([$this->plugin]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     /** @param list<string> $permissions */

@@ -381,7 +381,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
         $payload = json_decode($response->getBody(), true);
         $data = is_array($payload) && is_array($payload['data'] ?? null) ? $payload['data'] : [];
         $requests = is_array($data['requests'] ?? null) ? $data['requests'] : [];
-        if ($requests === []) {
+        if ($requests === [] && ($data['grants'] ?? []) === []) {
             echo "{$positional[0]} asks for no core permissions.\n";
             return 0;
         }

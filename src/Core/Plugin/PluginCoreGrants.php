@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Plugin;
 
 use PDO;
+use Whity\Auth\RoleChecker;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\RBAC\StaffOnlyPermissions;
@@ -31,7 +32,9 @@ use Whity\Sdk\PluginInterface;
  *    plugin's other grants. A permission the role already held for another
  *    reason keeps that grant: revoking takes back only what the approval added.
  *  - Turning the plugin off in a workspace, or revoking, removes the grants and
- *    the approvals there ({@see self::removeAll()}).
+ *    the approvals there ({@see self::removeAll()}). Turning it off or removing
+ *    it for the installation does so in every workspace
+ *    ({@see self::removeEverywhere()}).
  *  - `tenant_id` 0 means the global roles, as everywhere in the seeder.
  *
  * Per workspace also for a global role (WHIT-1592): a plugin's roles are
@@ -268,6 +271,73 @@ final class PluginCoreGrants
         foreach ($byRole as $roleId => $permissions) {
             $this->removeRows($pluginName, [$roleId], $permissions, $tenantId);
         }
+    }
+
+    /**
+     * The plugin is off or gone for everybody: its approvals and their grants
+     * end in every workspace, and the ones for every workspace (0) with them.
+     */
+    public function removeEverywhere(string $pluginName): void
+    {
+        foreach ($this->workspacesWithApprovals($pluginName) as $tenantId) {
+            $this->removeAll($pluginName, $tenantId);
+        }
+        RoleChecker::clearCache();
+    }
+
+    /**
+     * Where the plugin holds approvals; 0 is every workspace.
+     *
+     * @return list<int>
+     */
+    public function workspacesWithApprovals(string $pluginName): array
+    {
+        // @tenant-guard-ignore: the plugin's state for the whole installation, asked by the operator's own actions; ids only
+        $stmt = $this->db->prepare('SELECT DISTINCT tenant_id FROM plugin_core_grants WHERE plugin_key = :plugin ORDER BY tenant_id');
+        $stmt->execute([':plugin' => $pluginName]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * Everything approved for the plugin's roles, also while the plugin itself
+     * isn't loaded and can't say what it asks for.
+     *
+     * @return list<array{tenant_id: int, workspace: string, role: string, granted: list<string>}>
+     */
+    public function approvals(string $pluginName, ?int $onlyTenantId = null): array
+    {
+        $rows = [];
+        foreach ($this->workspacesWithApprovals($pluginName) as $tenantId) {
+            if ($onlyTenantId !== null && $tenantId !== $onlyTenantId) {
+                continue;
+            }
+            $stmt = $this->db->prepare(
+                'SELECT r.name AS role, t.name AS workspace, g.permission
+                   FROM plugin_core_grants g
+                   JOIN roles r ON r.id = g.role_id
+                   LEFT JOIN tenants t ON t.id = g.tenant_id
+                  WHERE g.tenant_id = :tenant_id AND g.plugin_key = :plugin
+                  ORDER BY r.name, g.permission'
+            );
+            $stmt->execute([':tenant_id' => $tenantId, ':plugin' => $pluginName]);
+            $byRole = [];
+            $workspace = '';
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $workspace = (string) ($row['workspace'] ?? '');
+                $byRole[(string) $row['role']][] = (string) $row['permission'];
+            }
+            foreach ($byRole as $role => $granted) {
+                $rows[] = [
+                    'tenant_id' => $tenantId,
+                    'workspace' => $workspace,
+                    'role' => (string) $role,
+                    'granted' => array_values(array_unique($granted)),
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**

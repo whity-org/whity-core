@@ -439,6 +439,7 @@ final class CodePluginActivation
             throw new \InvalidArgumentException('workspace_access must be one of: ' . implode(', ', self::ACCESS));
         }
         $free = $freeForAll ?? $this->isFreeForAll($pluginName);
+        $before = $this->accessOf($pluginName);
 
         $stmt = $this->db->prepare(
             'INSERT INTO code_plugin_access (plugin_name, workspace_access, free_for_all, updated_by_profile_id, updated_at)
@@ -456,6 +457,29 @@ final class CodePluginActivation
         $stmt->execute();
         $this->access = null;
         $this->states = [];
+        if ($access !== $before && $access !== self::ALL) {
+            $this->endCoreAccessWhereOff($pluginName, $access);
+        }
+    }
+
+    /**
+     * The operator narrowed who may use the plugin: the core permissions
+     * approved for its roles end where it is off now, as they do when a
+     * workspace turns it off ({@see setEnabled()}).
+     */
+    private function endCoreAccessWhereOff(string $pluginName, string $access): void
+    {
+        $grants = new \Whity\Core\Plugin\PluginCoreGrants($this->db);
+        foreach ($grants->workspacesWithApprovals($pluginName) as $tenantId) {
+            // An approval for every workspace (0) stays while some may use it.
+            $off = $tenantId === self::SYSTEM_TENANT_ID
+                ? $access === self::OPERATOR
+                : !$this->isVisible($pluginName, $tenantId);
+            if ($off) {
+                $grants->removeAll($pluginName, $tenantId);
+            }
+        }
+        \Whity\Auth\RoleChecker::clearCache();
     }
 
     /**
