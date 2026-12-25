@@ -14,7 +14,6 @@ use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\PersonName;
-use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Http\InputLimits;
@@ -172,6 +171,14 @@ class UsersApiHandler
     public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
     {
         $this->reportHandlers = $reportHandlers;
+    }
+
+    /** What a removed person lets go of. `public/index.php` wires it with the agents' own log. */
+    private ?\Whity\Core\Tenant\MemberDeparture $departure = null;
+
+    public function useDeparture(\Whity\Core\Tenant\MemberDeparture $departure): void
+    {
+        $this->departure = $departure;
     }
 
     /** Where Make staff records itself. `public/index.php` always wires it. */
@@ -1614,6 +1621,11 @@ class UsersApiHandler
             // Remove the MEMBERSHIP (not the global profile). The DELETE carries
             // the tenant predicate itself; the SYSTEM tenant edits across tenants
             // and stays unscoped.
+            //
+            // They let go of the same things as somebody who leaves: chats,
+            // open conversations, their agents and the calendar link.
+            $ownTransaction = !$this->db->inTransaction() && $this->db->beginTransaction();
+            ($this->departure ?? new \Whity\Core\Tenant\MemberDeparture($this->db))->letGo($ownerTenantId, $profileId);
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {
                 // System-tenant (id 0) removes a membership in any tenant; scoped else-branch binds tenant_id
                 $deleteStmt = $this->db->prepare('DELETE FROM memberships WHERE profile_id = ? AND tenant_id = ?');
@@ -1628,8 +1640,9 @@ class UsersApiHandler
             // truncated list is visibly truncated instead of quietly reporting
             // its own length as the total.
             $removedCount = $deleteStmt->rowCount();
-            // An invitation still waiting would bring them back in.
-            (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $ownerTenantId);
+            if ($ownTransaction) {
+                $this->db->commit();
+            }
 
             // A role/membership removal alters the profile's effective access;
             // invalidate the worker-level cache.
@@ -1668,6 +1681,9 @@ class UsersApiHandler
 
             return Response::json(['data' => ['id' => $profileId, 'message' => 'User deleted']], 200);
         } catch (\Throwable $e) {
+            if (($ownTransaction ?? false) && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             $this->log('error', 'Failed to delete user', [
                 'event' => 'users.error',
                 'tenant_id' => TenantContext::getTenantId(),
