@@ -59,13 +59,13 @@ final class FakeLoyaltyAccountsTest extends TestCase
 
     public function testTheCheckCanBeOffAndTheCardSaysWhoseItIs(): void
     {
-        $loyalty = new FakeLoyaltyAccounts(needsCheck: false, names: [41 => 'Emad Nasser']);
+        $loyalty = new FakeLoyaltyAccounts(needsCheck: false, names: [41 => 'Emad Nasser'], mobileEnds: [41 => '223']);
         $card = $loyalty->addProgram();
         $coffee = $loyalty->addReward($card, ['en' => 'A free coffee'], 1);
         $account = $loyalty->join($card, 41);
         $loyalty->earn($account->id, 1, 'a');
 
-        self::assertSame(['Emad Nasser', false], [$account->contactName, $account->needsCheck]);
+        self::assertSame(['Emad Nasser', '223', false], [$account->contactName, $account->mobileEnd, $account->needsCheck]);
         self::assertSame(0, $loyalty->redeem($account->id, $coffee, 'b')->balance);
     }
 

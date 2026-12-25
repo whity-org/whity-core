@@ -24,7 +24,7 @@ use Whity\Sdk\Loyalty\Tier;
  * People: pass `$people` (profile id => `['write' => bool, 'manage' => bool]`)
  * to check who may act; without it anyone may. Contacts in `$archived` don't join.
  * A reward needs `checked` (SDK 1.278) as on the host, unless `$needsCheck` is false;
- * `$names` (contact id => name) are whose cards they are.
+ * `$names` and `$mobileEnds` (by contact id) are whose cards they are.
  */
 final class FakeLoyaltyAccounts implements Accounts
 {
@@ -42,6 +42,7 @@ final class FakeLoyaltyAccounts implements Accounts
      * @param array<int, array{write: bool, manage: bool}>|null $people
      * @param list<int> $archived
      * @param array<int, string> $names
+     * @param array<int, string> $mobileEnds contact id => the last 3 digits of their mobile
      */
     public function __construct(
         private readonly ?array $people = null,
@@ -49,6 +50,7 @@ final class FakeLoyaltyAccounts implements Accounts
         private readonly \DateTimeImmutable $now = new \DateTimeImmutable(),
         private readonly bool $needsCheck = true,
         private readonly array $names = [],
+        private readonly array $mobileEnds = [],
     ) {
     }
 
@@ -111,7 +113,7 @@ final class FakeLoyaltyAccounts implements Accounts
             $list[] = new Reward($id, $r['names'], $r['cost'], $program['status'] !== 'ended' && $balance >= $r['cost']);
         }
 
-        return new Account($accountId, $programId, $program['kind'], $program['status'], $contactId, $code, $balance, $lifetime, $this->tier($programId, $lifetime), $list, $this->names[$contactId] ?? '', '', $this->needsCheck);
+        return new Account($accountId, $programId, $program['kind'], $program['status'], $contactId, $code, $balance, $lifetime, $this->tier($programId, $lifetime), $list, $this->names[$contactId] ?? '', $this->mobileEnds[$contactId] ?? '', $this->needsCheck);
     }
 
     public function forContact(int $contactId): array
