@@ -12,7 +12,8 @@ use Whity\Database\Database;
  *  - `email_result`: `sent` (the mail server took it), `failed`, or `off` (this
  *    server sends none). NULL: nobody knows, as for every row from before this.
  *  - `emailed_at`: when the mail server took it.
- *  - `opened_at`: when the page behind the current link was first opened.
+ *  - `opened_at`: when the page behind the current link was first opened in
+ *    a browser. Nothing about the reader is kept.
  *
  * Sending again gives a new link and clears all three. Idempotent and reversible.
  */

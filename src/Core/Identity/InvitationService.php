@@ -8,7 +8,6 @@ use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Print\WorkspaceName;
 use Whity\Core\Hooks\HookManager;
-use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Platform\InWorkspace;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
@@ -776,18 +775,19 @@ final class InvitationService
     }
 
     /**
-     * The page behind the link was opened, for the inviter's list; the first time
-     * counts. It says the link was opened, never by whom: a program that checks
-     * links in emails can do it too. Not being able to note it never stops the page.
+     * The invitation page was opened in a browser, for the inviter's list; the
+     * first time counts. The page says so itself once it has loaded, because
+     * mail filters ask for links on their own. Only the time is kept, nothing
+     * about the reader, and only while the invitation waits.
      */
-    private function markOpened(int $invitationId, int $tenantId): void
+    public function markOpened(string $rawToken): void
     {
-        try {
-            $this->db->prepare('UPDATE invitations SET opened_at = NOW() WHERE id = :id AND tenant_id = :tenant_id AND opened_at IS NULL')
-                ->execute([':id' => $invitationId, ':tenant_id' => $tenantId]);
-        } catch (\PDOException $e) {
-            ScrubbedErrorLog::failure('[invitations] opening not noted', $e);
+        if ($rawToken === '') {
+            return;
         }
+        // Reached from the PUBLIC page, which has no tenant context: the 256-bit single-use token names the row.
+        $this->db->prepare('UPDATE invitations SET opened_at = NOW() WHERE token_hash = :hash AND status = :pending AND expires_at > :now AND opened_at IS NULL')
+            ->execute([':hash' => PublicToken::hash($rawToken), ':pending' => self::STATUS_PENDING, ':now' => gmdate('Y-m-d H:i:s')]);
     }
 
     /**
@@ -884,7 +884,6 @@ final class InvitationService
         ) {
             return null;
         }
-        $this->markOpened((int) $row['id'], (int) $row['tenant_id']);
 
         $profileId = $this->profileIdForEmail((string) $row['email']);
         $needsPassword = $this->needsPassword($row, $profileId);

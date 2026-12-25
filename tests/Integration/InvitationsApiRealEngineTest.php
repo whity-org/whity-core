@@ -337,7 +337,7 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertStringContainsString('You need no new password', $this->mailer->sent[0]['body']);
     }
 
-    /** WHIT-2025: sent, then opened (the first time counts), and a new link starts over. */
+    /** WHIT-2025: sent, then opened when the page says so (the first time counts), and a new link starts over. */
     public function testTheListSaysWhatBecameOfTheEmail(): void
     {
         $id = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']))['data']['id'];
@@ -348,9 +348,11 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertNull($row()['opened_at']);
 
         $this->preview($this->tokenFromMail(0));
+        self::assertNull($row()['opened_at'], 'A mail filter that only asks for the link is not an opening.');
+        self::assertSame(204, $this->opened($this->tokenFromMail(0))->getStatusCode());
         self::assertNotNull($row()['opened_at']);
         $this->pdo->exec("UPDATE invitations SET opened_at = '2026-01-02 03:04:05'");
-        $this->preview($this->tokenFromMail(0));
+        $this->opened($this->tokenFromMail(0));
         self::assertStringStartsWith('2026-01-02 03:04:05', $row()['opened_at']);
 
         $this->resend(self::TENANT_A, self::ADMIN_A, $id);
@@ -361,6 +363,27 @@ final class InvitationsApiRealEngineTest extends TestCase
         $this->resend(self::TENANT_A, self::ADMIN_A, $id);
         self::assertSame('off', $row()['email_result']);
         self::assertNull($row()['emailed_at']);
+    }
+
+    /** WHIT-2025: nothing is noted for an invitation taken back, one that ended, or a token nobody made. */
+    public function testOnlyAWaitingInvitationNotesThatItWasOpened(): void
+    {
+        $id = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']))['data']['id'];
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'late@example.test']);
+        $this->revoke(self::TENANT_A, self::ADMIN_A, $id);
+        $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'late@example.test'");
+
+        foreach ([$this->tokenFromMail(0), $this->tokenFromMail(1), bin2hex(random_bytes(32)), ''] as $token) {
+            self::assertSame(204, $this->opened($token)->getStatusCode(), 'The answer never says whether a token is real.');
+        }
+        self::assertSame('0', $this->scalar('SELECT COUNT(*) FROM invitations WHERE opened_at IS NOT NULL'));
+    }
+
+    private function opened(string $token): Response
+    {
+        TenantContext::reset();
+
+        return $this->acceptHandler->opened(new Request('POST', '/api/invitations/opened', [ClientIp::HEADER => '203.0.113.7'], (string) json_encode(['token' => $token])));
     }
 
     /** WHIT-2025: an email the mail server refused is listed as failed. */

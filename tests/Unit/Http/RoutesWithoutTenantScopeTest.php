@@ -51,7 +51,7 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'POST /api/v1/auth/operator-link', 'POST /api/v1/auth/password/forgot', 'POST /api/v1/auth/password/reset',
                     'POST /api/v1/auth/refresh', 'GET /api/v1/auth/select-tenant', 'POST /api/v1/auth/select-tenant',
                     'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
-                    'POST /api/v1/auth/sso/workspace', 'GET /api/v1/invitations/accept', 'POST /api/v1/invitations/accept',
+                    'POST /api/v1/auth/sso/workspace', 'GET /api/v1/invitations/accept', 'POST /api/v1/invitations/accept', 'POST /api/v1/invitations/opened',
                     'POST /api/v1/login', 'POST /api/v1/login/2fa', 'GET /api/v1/oauth/workspaces',
                     'GET /api/v1/public/signup/confirm', 'POST /api/v1/public/signup/confirm',
                     'GET /api/v1/public/signup/workspaces/{workspace}', 'POST /api/v1/public/signup/workspaces/{workspace}',
