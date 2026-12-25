@@ -116,17 +116,15 @@ final class SecretFields
                 $short[] = '/(?<![\p{L}\p{N}])' . preg_quote($secret, '/') . '(?![\p{L}\p{N}])/u';
                 continue;
             }
-            foreach ([
-                $secret,
-                substr((string) json_encode($secret), 1, -1),
-                substr((string) json_encode($secret, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1),
-                rawurlencode($secret),
-                htmlspecialchars($secret, ENT_QUOTES),
-            ] as $written) {
-                if ($written !== '') {
-                    $long[$written] = self::COVERED;
+            $written = [$secret, rawurlencode($secret), htmlspecialchars($secret, ENT_QUOTES)];
+            // Up to three deep: an answer in JSON quotes an error that quotes what was sent.
+            foreach ([0, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE] as $flags) {
+                $text = $secret;
+                for ($deep = 0; $deep < 3; $deep++) {
+                    $written[] = $text = substr((string) json_encode($text, $flags | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1);
                 }
             }
+            $long += array_fill_keys(array_filter($written, static fn (string $one): bool => $one !== ''), self::COVERED);
         }
 
         return $long === [] && $short === [] ? $answer : self::replaceIn($answer, $long, $short);
