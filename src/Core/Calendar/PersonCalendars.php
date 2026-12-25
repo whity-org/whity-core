@@ -7,6 +7,7 @@ namespace Whity\Core\Calendar;
 use DateTimeImmutable;
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Calendar\CalendarItem;
@@ -172,8 +173,8 @@ final class PersonCalendars
             $title,
             $notes !== null ? self::cut($notes, 5000) : (string) $event['notes'],
             $when,
-            $allDay ?? (bool) $event['all_day'],
-            $busy ?? (bool) $event['busy'],
+            $allDay ?? DbBool::of($event['all_day']),
+            $busy ?? DbBool::of($event['busy']),
             $place,
         );
 
@@ -225,8 +226,8 @@ final class PersonCalendars
             'room' => $rooms[(int) ($i['room_id'] ?? 0)] ?? '',
             'start' => (string) $i['starts_at'],
             'end' => (string) $i['ends_at'],
-            'all_day' => (bool) $i['all_day'],
-            'busy' => (bool) $i['busy'],
+            'all_day' => DbBool::of($i['all_day']),
+            'busy' => DbBool::of($i['busy']),
             'confirmed' => $i['status'] === 'confirmed',
             'customer' => $booking !== null ? (string) $booking['customer']['name'] : '',
             'guests' => $guests,
