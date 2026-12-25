@@ -66,6 +66,8 @@ final class DiscoveryTools
 
     private const DEFAULT_LIMIT = 10;
     private const MAX_LIMIT     = 50;
+    /** How many of the person's waiting proposals are read at a time to find the caller's own. */
+    private const WAITING_READ  = 100;
     private const SUMMARY_CHARS = 200;
 
     /**
@@ -379,15 +381,14 @@ final class DiscoveryTools
     {
         return [
             'name'        => self::GET_PROPOSAL,
-            'description' => 'Check on something you asked to do that needs approval: pass the proposal id a call returned. '
+            'description' => 'Check on something you asked to do that needs approval: pass the proposal id a call returned, or no id to list what you asked for that still waits. '
                 . 'People see it as your suggestion; it is not a proposal to a customer. '
                 . 'Says whether it is still waiting, was approved (whether it is done, with a reference), declined (with the reason, when the person gave one) or expired. Read-only.',
             'inputSchema' => [
                 'type'       => 'object',
                 'properties' => [
-                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The proposal id from the call that created it.'],
+                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The proposal id from the call that created it. Leave it out to list your waiting ones.'],
                 ],
-                'required'             => ['id'],
                 'additionalProperties' => false,
             ],
             'annotations' => ['title' => 'Check a suggestion', 'readOnlyHint' => true, 'openWorldHint' => false],
@@ -650,15 +651,16 @@ final class DiscoveryTools
             return self::error('Approvals are not available here.');
         }
         $id = $arguments['id'] ?? null;
+        if ($id === null) {
+            return self::result($this->waitingOf($principal, $this->proposals));
+        }
         if (!is_int($id) || $id < 1) {
             return self::error('id must be the proposal id a call returned.');
         }
 
         $this->proposals->expireDue($principal->tenantId);
         $proposal = $this->proposals->find($id, $principal->tenantId);
-        if ($proposal === null
-            || $proposal['on_behalf_of_profile_id'] !== $principal->userId
-            || !AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal))) {
+        if ($proposal === null || !self::isTheirs($proposal, $principal)) {
             return self::error('No proposal of yours has that id.');
         }
 
@@ -683,6 +685,53 @@ final class DiscoveryTools
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
         ] + ($kept ? ['shownToPersonOnly' => true] : []) + ($proposal['preview_failed'] ? ['previewFailed' => true] : []) + self::listOutcome($proposal, $full)]);
+    }
+
+    /**
+     * Whether this caller asked for the proposal, for this person.
+     *
+     * @param array<string, mixed> $proposal
+     */
+    private static function isTheirs(array $proposal, McpPrincipal $principal): bool
+    {
+        return $proposal['on_behalf_of_profile_id'] === $principal->userId
+            && AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal));
+    }
+
+    /**
+     * What this caller asked for that still waits (WHIT-2061), for an app that
+     * no longer has the ids. Where each one stands and where the person decides
+     * it, never its arguments or preview, and nothing about what others asked.
+     *
+     * @return array<string, mixed>
+     */
+    private function waitingOf(McpPrincipal $principal, AgentProposalRepository $proposals): array
+    {
+        // Read on until there are enough of the caller's own: how many others
+        // wait must neither hide one of theirs nor show in the answer.
+        $mine = [];
+        $from = 0;
+        do {
+            $page = $proposals->newestFor($principal->tenantId, $principal->userId, true, self::WAITING_READ, $from);
+            $mine = [...$mine, ...array_values(array_filter($page, static fn (array $proposal): bool => self::isTheirs($proposal, $principal)))];
+            $from += self::WAITING_READ;
+        } while (count($page) === self::WAITING_READ && count($mine) <= self::MAX_LIMIT);
+        $url = $this->toolsCall->approvalsUrl();
+
+        return [
+            'waiting' => array_map(static fn (array $proposal): array => [
+                'id'        => $proposal['id'],
+                'status'    => $proposal['status'],
+                'tool'      => $proposal['tool'],
+                'summary'   => $proposal['summary'],
+                'createdAt' => $proposal['created_at'],
+                'expiresAt' => $proposal['expires_at'],
+                'approveAt' => $url . '?proposal=' . $proposal['id'],
+            ], array_slice($mine, 0, self::MAX_LIMIT)),
+            'message' => $mine === []
+                ? 'Nothing you asked for is waiting. This covers your own requests only: other things may wait for the person in Approvals.'
+                : 'These wait for the person you act for, newest first. Only they can approve or decline them, in Approvals. Do not ask for them again.',
+        ] + (count($mine) > self::MAX_LIMIT ? ['more' => true] : []);
     }
 
     /**

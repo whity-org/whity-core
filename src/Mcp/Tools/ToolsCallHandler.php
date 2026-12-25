@@ -1636,6 +1636,12 @@ final class ToolsCallHandler implements MethodHandler
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]]];
     }
 
+    /** Where a person decides on what was asked for. */
+    public function approvalsUrl(): string
+    {
+        return $this->approvalsUrl;
+    }
+
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */
     private function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
     {

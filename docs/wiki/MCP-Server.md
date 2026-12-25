@@ -238,6 +238,7 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
 - Approve works once the person has looked through the whole list, unless every item can be undone.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
+- `get_proposal` without an `id` lists what this app asked for, for this person, that still waits: its state, summary, dates and a link to Approvals, not its arguments or preview. Other apps' and other people's requests are never in it.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
