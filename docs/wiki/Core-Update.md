@@ -488,3 +488,10 @@ the code back one release is safe, but going back further may meet a column
 that is already gone. Rolling the schema itself back uses
 `migrate rollback` (mind the global-LIFO caveat documented in
 [Plugin-Distribution.md](./Plugin-Distribution.md)) or the step-1 backup.
+
+Once people have used the new version, `migrate rollback` can stop with
+"Cannot roll back migration ...": going on would lose or rewrite what they did.
+Nothing they did is lost by the refusal, but the migrations after that one are
+already undone. Run `migrate run` to bring them back, then keep the new version,
+run the previous code on the new schema, or restore the step-1 backup. The
+backup loses everything done since it was made.

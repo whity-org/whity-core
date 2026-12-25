@@ -8471,6 +8471,7 @@ $appMessagesHandler = new \Whity\Api\AppMessagesApiHandler(
         return (new \Whity\Core\Branding\DisplayTenantResolver($hostResolver, $jwtParser))->resolve($request);
     },
     $auditLogger,
+    store: new DatabaseSharedStore($db->getPdo()),
 );
 $router->register('GET',    '/api/app-messages',                   [$appMessagesHandler, 'check'],      null, null, null, ['mcp' => ['expose' => false]]);
 $router->register('POST',   '/api/app-messages/{id:\d+}/shown',    [$appMessagesHandler, 'shown'],      null, null, null, ['mcp' => ['expose' => false]]);
@@ -9702,6 +9703,7 @@ $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker,
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setPaymentWall($paymentWall);
+$mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
 // an agent must not be able to approve its own proposal.
