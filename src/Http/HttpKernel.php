@@ -264,7 +264,7 @@ class HttpKernel
                 $response = null;
             }
             if ($stopped !== null) {
-                error_log($stopped->logLine($request, $this->route));
+                ScrubbedErrorLog::write($stopped->logLine($request, $this->route));
                 if ($response === null || $response->getStatusCode() >= 500) {
                     $response = $stopped->answer($request);
                 }

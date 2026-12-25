@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Whity\Database;
 
+use Whity\Core\Log\ScrubbedErrorLog;
+
 /**
  * How long one database statement of a web request may run, and how long it may
  * wait for a lock (WHIT-2032).
  *
- * PHP's own 30 seconds don't count while a page waits for the database, so a few
+ * PHP's own 30 seconds can't end a page that waits for the database, so a few
  * stuck pages could hold every worker. Postgres keeps these limits instead. They
  * are part of how the web connection is opened ({@see Database::connectForWeb()}),
  * so a rollback, the reset between requests and a reconnect all come back to
@@ -50,7 +52,7 @@ final class QueryLimits
             return $default;
         }
         if (preg_match('/^(\d{1,7})\s*(ms|s|min)?$/', $value, $m) !== 1) {
-            error_log("[QueryLimits] {$name} must be a time such as 25s, 500ms or 2min, or 0 for no limit. The default is used.");
+            ScrubbedErrorLog::write("[QueryLimits] {$name} must be a time such as 25s, 500ms or 2min, or 0 for no limit. The default is used.");
 
             return $default;
         }
