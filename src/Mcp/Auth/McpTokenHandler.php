@@ -409,6 +409,9 @@ final class McpTokenHandler
      */
     private function callerClaims(Request $request): ?array
     {
+        if (!SignedInPerson::is($request)) {
+            return null;
+        }
         $claims = $this->tokenValidator->validateAccessToken();
         if ($claims !== null) {
             return $claims;

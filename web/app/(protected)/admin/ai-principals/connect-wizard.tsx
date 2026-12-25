@@ -647,7 +647,11 @@ function PreviewPanel({ scope, tools, loading }: { scope: string[] | null; tools
     );
   }
   if (loading && tools === null) {
-    return <Spinner size="sm" />;
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {t('aiPrincipals.connect.preview.loading', 'Checking what the app will be able to do…')}
+      </p>
+    );
   }
   if (tools === null) return null;
   const shown = expanded ? tools : tools.slice(0, 6);

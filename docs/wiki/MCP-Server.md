@@ -254,12 +254,12 @@ An app connected in a person's own name, with a key from the wizard or by signin
 | Agent (`ai-agent`) | As its grant says |
 | Any app or agent, when the workspace requires it | Yes |
 
-- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asksFirst": bool}`. It applies from the next call. Connections made before migration 504 don't ask until their person turns it on.
+- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asksFirst": bool}`. It applies from the next call. Connections made before migration 493 don't ask until their person turns it on.
 - An app that signs in again after its access was removed is a new connection, so it asks. So is one that enters another workspace for the first time.
 - People with `mcp:tokens:manage` can require it for every app and agent: `PUT /api/admin/mcp/ask-first` with `{"required": bool}`. While it is required, turning it off for one app answers 409.
 - Only a signed-in person approves, declines or changes any of this. An AI app, an agent or an API key gets 403, also when it is another app of the same person.
-- An approved call runs once, with the rights the person has at that moment. It doesn't run when the connection was removed, the person left the workspace or they lost the permission.
-- A plugin's tool in an area with `writesNeedApproval` asks once, for the area, and runs as it did before. Its other tools follow the connection. A change is any tool that doesn't declare `readOnlyHint: true`.
+- An approved call runs once, with the rights the person has at that moment. It doesn't run when the connection was removed, its key was revoked or expired, the person left the workspace or they lost the permission. An app that signs in may have signed in again with less since it asked: the smaller of the two scopes counts (`McpScope::narrower()`). Core knows the newer scope from the app's first call with it (`mcp_connected_apps.scope`).
+- A plugin's tool in an area with `writesNeedApproval` asks once, for the area, and runs as it did before. Its other tools follow the connection. A change is any tool that doesn't declare `readOnlyHint: true`, so a tool that only reads must say so. Core's own POST routes that only check or preview say it with `mcp_annotations`; a plugin's POST route can't.
 - For the same change to several items, an app asks once with `call_operation_for_list` (up to 50 items on one card, and the person can leave some out). Separate proposals for changes that can be undone can be approved together; the others are opened one by one.
 
 The connect wizard hands out the plain `/mcp`. Loading every action at once (`?tools=full`) is an opt-in, and it warns when the access chosen exposes more tools than the app is reported to handle (40 for Cursor) or more than about 60 for any app.

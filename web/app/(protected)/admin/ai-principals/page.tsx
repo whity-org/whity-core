@@ -142,8 +142,10 @@ export default function AiPrincipalsPage() {
     return needle === '' ? principals : principals.filter((principal) => principal.name.toLowerCase().includes(needle));
   }, [principals, query]);
 
+  const isMine = (principal: AiPrincipal): boolean => user !== null && principal.userId === user.id;
+
   const whoFor = (principal: AiPrincipal): string => {
-    if (user !== null && principal.userId === user.id) return t('aiPrincipals.for.you', 'You');
+    if (isMine(principal)) return t('aiPrincipals.for.you', 'You');
     return people.data?.[principal.userId] || t('aiPrincipals.for.other', 'Another person');
   };
 
@@ -153,7 +155,11 @@ export default function AiPrincipalsPage() {
    * whichever it is, so this says what it reaches, not what it runs alone.
    */
   const mayDo = (principal: AiPrincipal): string => {
-    if (principal.appId !== undefined) return t('aiPrincipals.mayDo.signIn', 'What this person agreed to when signing in');
+    if (principal.appId !== undefined) {
+      return isMine(principal)
+        ? t('aiPrincipals.mayDo.signInYou', 'What you agreed to when signing in')
+        : t('aiPrincipals.mayDo.signIn', 'What this person agreed to when signing in');
+    }
     const narrowing = principal.scope.filter((entry) => !NOT_NARROWING.some((prefix) => entry === prefix || entry.startsWith(prefix)));
     if (narrowing.length === 0) {
       return principal.principalKind === 'ai-agent'
@@ -162,8 +168,6 @@ export default function AiPrincipalsPage() {
     }
     return narrowing.every(isReadPermission) ? t('aiPrincipals.mayDo.readOnly', 'Only looks things up') : t('aiPrincipals.mayDo.some', 'Some areas only');
   };
-
-  const isMine = (principal: AiPrincipal): boolean => user !== null && principal.userId === user.id;
 
   const change = async (principal: AiPrincipal, asks: boolean) => {
     if (await setAsksFirst(principal, asks)) {

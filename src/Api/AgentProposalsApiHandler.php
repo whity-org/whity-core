@@ -334,8 +334,18 @@ final class AgentProposalsApiHandler
             $scope = $live['scope'];
         }
 
-        if ($this->connectedApps?->isRemoved($tenantId, $profileId, (string) ($proposal['item_list']['app'] ?? $proposal['agent_principal_id'])) === true) {
+        $app = (string) ($proposal['item_list']['app'] ?? $proposal['agent_principal_id']);
+        if ($this->connectedApps?->isRemoved($tenantId, $profileId, $app) === true) {
             return Response::error('This connection was disconnected, so nothing can run. Decline it, or connect again and ask again.', 409);
+        }
+        // An app that signed in again with less since it asked (WHIT-1892): the smaller of the two counts.
+        // A key's own scope was read above.
+        $now = $assignmentId === null && str_contains((string) $proposal['agent_principal_id'], ':') ? $this->connectedApps?->scopeNow($tenantId, $profileId, $app) : null;
+        if ($now !== null) {
+            $scope = McpScope::narrower($scope, $now);
+        }
+        if (!(new McpScope($scope))->allowsMethod('tools/call')) {
+            return Response::error('This connection may not do anything here any more, so nothing can run. Decline it, or connect again and ask again.', 409);
         }
         if ($this->membership?->allows(['profile_id' => $profileId, 'active_tenant_id' => $tenantId]) === false) {
             return Response::error('You are not in this workspace any more, so nothing can run', 403);

@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AgentProposalsApiHandler;
+use Whity\Api\AiPrincipalsApiHandler;
 use Whity\Api\ConnectedAppsApiHandler;
 use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\JwtParser;
@@ -35,6 +36,7 @@ use Whity\Mcp\Tools\McpCallKeys;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Mcp\Tools\ToolsListHandler;
+use Whity\OpenAPI\CoreApiSchemas;
 
 /**
  * WHIT-1892: an AI app connected in a person's name asks before it changes
@@ -173,7 +175,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(200, $approved->getStatusCode());
         self::assertSame(['form Orders'], $this->ran);
         self::assertFalse($this->byAgent, 'it ran as the person’s own app, as when it did not ask');
-        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_actions')->fetchColumn(), 'the person can undo it');
+        self::assertSame(1, $this->rows('agent_actions'), 'the person can undo it');
     }
 
     public function testAKeyMadeInTheWizardAsksUnlessThePersonChoseOtherwise(): void
@@ -322,11 +324,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
     {
         $id    = $this->askedFor('Orders');
         $appId = $this->appId();
-        $try   = function (string $method, array $body = []) use ($who): Request {
-            $request             = $this->http($method, $body);
-            $request->user->type = $who === 'api_key' ? 'api_key' : 'mcp';
-            return $request;
-        };
+        $try   = fn (string $method, array $body = []): Request => $this->http($method, $body, $who === 'api_key' ? 'api_key' : 'mcp');
         if ($who === 'chatgpt') {
             $this->signedInApp($who);
         }
@@ -357,6 +355,61 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(401, $this->keysApi->updateAsksFirst($this->http('PATCH', ['asksFirst' => false]), ['jti' => $made['jti']])->getStatusCode());
         self::assertSame(401, $this->keysApi->create($this->http('POST', ['name' => 'Second', 'scope' => ['tools:call'], 'asksFirst' => false]))->getStatusCode());
         self::assertTrue($this->askFirst->asks($this->keyOwner($made['jti'])));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function credentials(): iterable
+    {
+        yield 'a personal key' => ['key'];
+        yield 'an agent’s key' => ['agent'];
+        yield 'an app that signed in' => ['oauth'];
+        yield 'an API key' => ['api_key'];
+        yield 'nothing' => ['none'];
+    }
+
+    /** Only a signed-in person makes a key, so none can make one that doesn't ask. */
+    #[DataProvider('credentials')]
+    public function testNoCredentialMakesOrChangesAKey(string $what): void
+    {
+        $asks  = $this->makeKey([]);
+        $token = match ($what) {
+            'key'     => $asks['token'],
+            'agent'   => $this->makeKey(['agent' => true, 'name' => 'Assistant'])['token'],
+            // What Whity ID signs is not one of our own access tokens.
+            'oauth'   => (new JwtParser('another-issuer-secret-padded-to-32-chars'))->create(['profile_id' => self::RANA, 'active_tenant_id' => self::TENANT, 'token_epoch' => 0, 'scope' => 'tools:call'], 900, 'access'),
+            'api_key' => 'whk_example_not_a_real_key',
+            default   => '',
+        };
+        $count = fn (): int => $this->rows('mcp_tokens');
+        $keys  = $count();
+        $body  = ['name' => 'Second', 'scope' => ['tools:call'], 'asksFirst' => false];
+        foreach (['cookie', 'bearer'] as $as) {
+            unset($_COOKIE['access_token']);
+            if ($as === 'cookie') {
+                $_COOKIE['access_token'] = $token;
+            }
+            $headers = $as === 'bearer' ? ['Authorization' => 'Bearer ' . $token] : [];
+            $request = static fn (string $method, array $body): Request => new Request($method, '/api/mcp/tokens', $headers, (string) json_encode($body));
+
+            self::assertSame(401, $this->keysApi->create($request('POST', $body))->getStatusCode(), $as);
+            self::assertSame(401, $this->keysApi->updateAsksFirst($request('PATCH', ['asksFirst' => false]), ['jti' => $asks['jti']])->getStatusCode(), $as);
+        }
+        self::assertSame($keys, $count());
+        self::assertTrue($this->askFirst->asks($this->keyOwner($asks['jti'])));
+    }
+
+    /** Also when the person's own cookie is there, as when a call they approve runs. */
+    public function testNoAppMakesAKeyFromInsideACall(): void
+    {
+        $_COOKIE['access_token'] = $this->accessToken(self::RANA);
+        $body                    = ['name' => 'Second', 'scope' => ['tools:call'], 'asksFirst' => false];
+        foreach (['mcp', 'api_key'] as $type) {
+            self::assertSame(401, $this->keysApi->create($this->http('POST', $body, $type))->getStatusCode(), $type);
+        }
+        $app   = (object) ['profile_id' => self::RANA, 'type' => 'mcp'];
+        $inner = McpCallerScope::runAs($app, fn (): Response => $this->keysApi->create($this->http('POST', $body)));
+        self::assertSame(401, $inner->getStatusCode());
+        self::assertSame(0, $this->rows('mcp_tokens'));
     }
 
     // Approving runs it once, with today's rights.
@@ -391,6 +444,98 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame([], $this->ran);
     }
 
+    public function testNothingRunsOnceAnAdminDeletedTheKey(): void
+    {
+        $jti          = $this->makeKey([])['jti'];
+        $this->caller = $this->keyOwner($jti);
+        $id           = $this->askedFor('Orders');
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $admin = new AiPrincipalsApiHandler($this->pdo, $roles);
+        self::assertSame(204, $admin->revoke($this->http('DELETE', profile: self::OMAR), ['jti' => $jti])->getStatusCode());
+
+        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([], $this->ran);
+        self::assertSame([$id], $this->waiting(), 'it can still be declined');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function goneKeys(): iterable
+    {
+        yield 'expired' => ["UPDATE mcp_tokens SET expires_at = '2026-01-01 00:00:00' WHERE jti = ?"];
+        yield 'its row is gone' => ['DELETE FROM mcp_tokens WHERE jti = ?'];
+    }
+
+    #[DataProvider('goneKeys')]
+    public function testNothingRunsOnceTheKeyIsNoLongerValid(string $sql): void
+    {
+        $jti          = $this->makeKey([])['jti'];
+        $this->caller = $this->keyOwner($jti);
+        $id           = $this->askedFor('Orders');
+        $this->pdo->prepare($sql)->execute([$jti]);
+
+        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([], $this->ran);
+    }
+
+    public function testAListDoesNotRunOnceTheKeyWasDisconnected(): void
+    {
+        $jti          = $this->makeKey([])['jti'];
+        $this->caller = $this->keyOwner($jti);
+        $id           = $this->listAskedFor();
+        $this->keys->revoke($jti, self::RANA, self::TENANT);
+
+        self::assertSame(409, $this->approveList($id)->getStatusCode());
+        self::assertSame([], $this->ran);
+    }
+
+    public function testNothingRunsOnceASignedInAgentWasRemoved(): void
+    {
+        $this->askFirst->require(self::TENANT, true);
+        $this->caller = $this->agentAllowedToWrite();
+        $this->apps->admit($this->caller, 'Builder', null);
+        $id = $this->askedFor('Orders');
+        foreach ($this->apps->list(self::TENANT, self::RANA) as $app) {
+            $this->apps->revoke($app['id'], self::TENANT, null, self::OMAR);
+        }
+
+        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([], $this->ran);
+    }
+
+    /** @return iterable<string, array{list<string>, list<string>, bool}> what it had, what it has now, whether it runs */
+    public static function newerSignIns(): iterable
+    {
+        yield 'the same' => [['tools:call'], ['tools:call'], true];
+        yield 'one permission, still enough' => [['tools:call'], ['tools:call', 'forms:manage'], true];
+        yield 'only reading' => [['tools:call'], ['tools:call', 'forms:read'], false];
+        yield 'another area' => [['tools:call', 'toolset:core.forms'], ['tools:call', 'toolset:core.users'], false];
+        yield 'the area, only to read' => [['tools:call'], ['tools:call', 'toolset:core.forms:read'], false];
+        yield 'no actions at all' => [['tools:call'], ['resources:read'], false];
+        yield 'more than it had' => [['tools:call', 'forms:manage'], ['tools:call'], true];
+    }
+
+    /**
+     * @param list<string> $had
+     * @param list<string> $has
+     */
+    #[DataProvider('newerSignIns')]
+    public function testTheSmallerOfWhatItHadAndHasNowWins(array $had, array $has, bool $runs): void
+    {
+        $app = static fn (array $scope, int $at): McpPrincipal => new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', array_values(array_filter($scope, 'is_string')), 'oauth:t' . $at, clientId: 'claude', issuedAt: time() + $at);
+        $this->caller = $app($had, 1000);
+        $this->apps->admit($this->caller, null, null);
+        $one  = $this->askedFor('Orders');
+        $list = $this->listAskedFor();
+
+        $this->apps->admit($app($has, 2000), null, null);
+        $this->apps->admit($app($had, 1000), null, null); // its older token, still in use, gives nothing back
+
+        $this->approve($one);
+        $this->approveList($list);
+        self::assertSame($runs ? ['form Orders', 'form Menu', 'form Rota'] : [], $this->ran);
+    }
+
     public function testNothingRunsOnceThePersonLeftTheWorkspace(): void
     {
         $id = $this->askedFor('Orders');
@@ -418,7 +563,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame($id, $this->askedFor('Orders'));
         self::assertSame([$id], $this->waiting());
         self::assertSame('waiting', json_decode($this->tool('get_proposal', ['id' => $id])['content'][0]['text'], true)['proposal']['status']);
-        $asker = (string) $this->proposals->find($id, self::TENANT)['agent_principal_id'];
+        $asker = (string) $this->proposal($id)['agent_principal_id'];
         self::assertSame('claude', $this->proposals->agentNames(self::TENANT, [$asker])[$asker]['name']);
 
         $this->caller = $this->signedInApp('chatgpt');
@@ -448,7 +593,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
 
         $waiting = $this->waiting();
         self::assertCount(1, $waiting);
-        self::assertSame('oauth', $this->proposals->find($waiting[0], self::TENANT)['principal_kind']);
+        self::assertSame('oauth', $this->proposal($waiting[0])['principal_kind']);
         $request = $this->http('POST', ['items' => range(2, 20)]);
         self::assertSame(200, $this->inbox->approve($request, ['id' => (string) $waiting[0]])->getStatusCode());
         self::assertCount(19, $this->ran);
@@ -470,7 +615,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $result = ($this->toolsCall)(['name' => 'exams_grade', 'arguments' => ['exam' => 7]], 'bearer');
         $id     = json_decode($result['content'][0]['text'], true)['proposal']['id'];
         self::assertSame([$id], $this->waiting());
-        self::assertNull($this->proposals->find($id, self::TENANT)['principal_kind'], 'it runs as it did before');
+        self::assertNull($this->proposal($id)['principal_kind'], 'it runs as it did before');
 
         self::assertSame(200, $this->approve($id)->getStatusCode());
         self::assertSame(['exams_grade'], $this->ran, 'approving runs it, and asks nothing more');
@@ -491,6 +636,21 @@ final class AskBeforeChangesRealEngineTest extends TestCase
     }
 
     // What the app is told beforehand.
+
+    /** A POST that only checks or shows something says so, or an app would ask before looking. */
+    public function testCoresChecksAndPreviewsCountAsReading(): void
+    {
+        $deriver = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), null, static fn (string $m): null => null);
+        $reads   = [
+            'post_api_documents_preflight', 'post_api_document_themes_resolve', 'post_api_look_comparisons_preview',
+            'post_api_me_permitted_actions', 'post_api_themes_compare', 'post_api_themes_convert', 'post_api_themes_package',
+            'post_api_themes_preview', 'post_api_themes_tokens', 'post_api_user_groups_preview', 'post_api_workspace_templates_key_preview',
+        ];
+        foreach ($reads as $name) {
+            self::assertFalse(AskFirst::changes($deriver->toolFor($name) ?? []), $name);
+        }
+        self::assertTrue(AskFirst::changes($deriver->toolFor('post_api_forms') ?? []));
+    }
 
     public function testTheToolListSaysWhatAsks(): void
     {
@@ -584,10 +744,43 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         return json_decode($this->createForm($name)['content'][0]['text'], true)['proposal']['id'];
     }
 
+    private function approveList(int $id): Response
+    {
+        return $this->inbox->approve($this->http('POST', ['items' => [1, 2]]), ['id' => (string) $id]);
+    }
+
+    private function listAskedFor(): int
+    {
+        $answer = $this->tool('call_operation_for_list', ['operationId' => 'post_api_forms', 'items' => [['name' => 'Menu'], ['name' => 'Rota']]]);
+        self::assertFalse($answer['isError'] ?? false, $answer['content'][0]['text']);
+
+        return (int) array_key_last(array_flip($this->waiting()));
+    }
+
+    private function rows(string $table): int
+    {
+        $rows = $this->pdo->query("SELECT COUNT(*) FROM {$table}");
+        self::assertNotFalse($rows);
+
+        return (int) $rows->fetchColumn();
+    }
+
+    /** @return array<string, mixed> */
+    private function proposal(int $id): array
+    {
+        $proposal = $this->proposals->find($id, self::TENANT);
+        self::assertNotNull($proposal);
+
+        return $proposal;
+    }
+
     /** @return list<int> */
     private function waiting(): array
     {
-        return array_map('intval', $this->pdo->query("SELECT id FROM agent_proposals WHERE status = 'waiting' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN));
+        $rows = $this->pdo->query("SELECT id FROM agent_proposals WHERE status = 'waiting' ORDER BY id");
+        self::assertNotFalse($rows);
+
+        return array_map('intval', array_values($rows->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     private function approve(int $id): Response
@@ -596,10 +789,10 @@ final class AskBeforeChangesRealEngineTest extends TestCase
     }
 
     /** @param array<string, mixed> $body */
-    private function http(string $method, array $body = []): Request
+    private function http(string $method, array $body = [], string $type = 'access', int $profile = self::RANA): Request
     {
         $request       = new Request($method, '/api/example', ['Content-Type' => 'application/json'], $body === [] ? '' : (string) json_encode($body));
-        $request->user = (object) ['profile_id' => self::RANA, 'type' => 'access'];
+        $request->user = (object) ['profile_id' => $profile, 'type' => $type];
 
         return $request;
     }

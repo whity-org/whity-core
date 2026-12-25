@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { ADMIN } from './support/constants';
 import { createAuthedApi } from './support/api';
+import { picture } from './support/pictures';
 
 /**
  * E2E for "Connect an AI app" (WHIT-697), against the live stack: browser →
@@ -34,7 +35,7 @@ test.describe('Connect an AI app', () => {
     const list = await api.get('/api/v1/mcp/tokens');
     if (list.ok()) {
       const { tokens } = (await list.json()) as { tokens: { jti: string; name: string }[] };
-      for (const token of tokens.filter((t) => t.name === CONNECTION_NAME)) {
+      for (const token of tokens.filter((t) => t.name.startsWith(CONNECTION_NAME))) {
         await api.delete(`/api/v1/mcp/tokens/${encodeURIComponent(token.jti)}`);
       }
     }
@@ -87,4 +88,98 @@ test.describe('Connect an AI app', () => {
 
     await expect(page.getByRole('cell', { name: CONNECTION_NAME })).toBeVisible();
   });
+
+  /**
+   * WHIT-1892: a new connection asks before it changes anything. On a phone,
+   * in both languages: connect, let the app ask, approve, and only then is it done.
+   */
+  const WORDS = {
+    en: {
+      connect: 'Connect an AI app', other: 'Another app', ask: /^Ask me before changing anything/, name: 'Name this connection',
+      create: 'Create connection', close: 'Done', approve: 'Approve', asks: 'Asks first', order: 'Default order',
+    },
+    ar: {
+      connect: 'ربط تطبيق ذكاء اصطناعي', other: 'تطبيق آخر', ask: /^سؤالي قبل تغيير أي شيء/, name: 'سمِّ هذا الاتصال',
+      create: 'إنشاء الاتصال', close: 'تم', approve: 'موافقة', asks: 'يسأل أولاً', order: 'الترتيب الافتراضي',
+    },
+  };
+
+  for (const language of ['en', 'ar'] as const) {
+    test(`an app asks, the person approves on a phone, and it runs once (${language})`, async ({ page, request, baseURL }, testInfo) => {
+      const words = WORDS[language];
+      const key = `asked_${language}_${Date.now().toString(36)}`;
+      const forms = async (): Promise<{ id: number; form_key: string }[]> => {
+        const response = await api.get('/api/v1/forms?per_page=100');
+        expect(response.ok()).toBe(true);
+        return ((await response.json()) as { data: { id: number; form_key: string }[] }).data.filter((form) => form.form_key === key);
+      };
+      await page.setViewportSize({ width: 390, height: 844 });
+      await api.patch('/api/v1/settings/language', { data: { language_code: language } });
+      try {
+        await page.goto('/admin/ai-principals');
+        await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
+        await page.getByRole('button', { name: words.connect }).first().click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('button', { name: words.other }).click();
+
+        const ask = dialog.getByRole('radio', { name: words.ask });
+        await expect(ask).toBeChecked();
+        // The circle stands where the line starts: on the right in Arabic.
+        const circle = await ask.boundingBox();
+        const title = await dialog.locator('label', { has: ask }).locator('span').first().boundingBox();
+        expect(circle !== null && title !== null).toBe(true);
+        expect((circle?.x ?? 0) > (title?.x ?? 0)).toBe(language === 'ar');
+        await ask.scrollIntoViewIfNeeded();
+        await picture(page, testInfo, `${language}-1-connect`);
+
+        await dialog.getByLabel(words.name).fill(`${CONNECTION_NAME}-${language}`);
+        await dialog.getByRole('button', { name: words.create }).click();
+        const config = JSON.parse(
+          (await dialog.locator('pre code').filter({ hasText: 'mcpServers' }).first().textContent()) ?? '{}'
+        ) as { mcpServers: Record<string, { headers: { Authorization: string } }> };
+        const authorization = Object.values(config.mcpServers)[0].headers.Authorization;
+
+        const call = async (operationId: string, args: Record<string, unknown>): Promise<string> => {
+          const response = await request.post(`${baseURL}/mcp`, {
+            headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+            data: { jsonrpc: '2.0', method: 'tools/call', id: 1, params: { name: 'call_operation', arguments: { operationId, arguments: args } } },
+          });
+          expect(response.status(), await response.text()).toBe(200);
+          const body = (await response.json()) as { result?: { isError?: boolean; content: { text: string }[] } };
+          expect(body.result?.isError ?? false, JSON.stringify(body)).toBe(false);
+          return body.result?.content[0].text ?? '';
+        };
+        await call('get_api_forms', {});
+        const asked = JSON.parse(await call('post_api_forms', { form_key: key, name: { en: 'Cake order', ar: 'طلب كعكة' } })) as {
+          message: string;
+          proposal: { id: number; status: string };
+        };
+        expect(asked.message).toContain('Not done yet');
+        expect(asked.proposal.status).toBe('waiting');
+        expect(await forms()).toHaveLength(0);
+
+        await dialog.getByRole('button', { name: words.close, exact: true }).last().click({ timeout: 15_000 });
+        await expect(page.getByText(`${CONNECTION_NAME}-${language}`).first()).toBeVisible();
+        await expect(page.getByText(words.asks, { exact: true }).first()).toBeVisible();
+        await expect(page.getByTestId('data-table-phone-sort')).toContainText(words.order);
+        await picture(page, testInfo, `${language}-2-my-apps`);
+
+        await page.goto(`/admin/approvals?proposal=${asked.proposal.id}`);
+        const approve = page.getByRole('button', { name: words.approve, exact: true }).first();
+        await expect(approve).toBeEnabled();
+        await picture(page, testInfo, `${language}-3-approve`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        await approve.click();
+        await expect.poll(async () => (await forms()).length).toBe(1);
+        await picture(page, testInfo, `${language}-4-approved`);
+
+        // Approving again runs nothing.
+        expect((await api.post(`/api/v1/me/agent-proposals/${asked.proposal.id}/approve`)).status()).toBe(409);
+        expect(await forms()).toHaveLength(1);
+      } finally {
+        await api.patch('/api/v1/settings/language', { data: { language_code: 'en' } });
+        for (const form of await forms()) await api.delete(`/api/v1/forms/${form.id}`);
+      }
+    });
+  }
 });

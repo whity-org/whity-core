@@ -56,7 +56,8 @@ final class ConnectedApps
         if ($key === null || $kind === null) {
             return true;
         }
-        $row = $this->find($principal->tenantId, $principal->profileId, $key);
+        $row   = $this->find($principal->tenantId, $principal->profileId, $key);
+        $scope = json_encode($principal->scope, JSON_THROW_ON_ERROR);
         if ($row !== null && $row['revoked_at'] !== null) {
             $revokedAt = strtotime((string) $row['revoked_at'] . ' UTC');
             if ($principal->issuedAt === null || $revokedAt === false || $principal->issuedAt <= $revokedAt) {
@@ -64,8 +65,8 @@ final class ConnectedApps
             }
             // Signed in again since access was removed: the app is back, as a new
             // connection, so it asks before it changes anything (WHIT-1892).
-            $this->db->prepare('UPDATE mcp_connected_apps SET revoked_at = NULL, last_used_at = ?, asks_first = TRUE WHERE id = ? AND tenant_id = ?')
-                ->execute([self::now(), $row['id'], $principal->tenantId]);
+            $this->db->prepare('UPDATE mcp_connected_apps SET revoked_at = NULL, last_used_at = ?, asks_first = TRUE, scope = ?, scope_issued_at = ? WHERE id = ? AND tenant_id = ?')
+                ->execute([self::now(), $scope, $principal->issuedAt, $row['id'], $principal->tenantId]);
             $this->announce(Events::MCP_APP_CONNECTED, $principal->tenantId, (int) $row['id'], $principal->profileId, (string) $row['name'], $kind);
             return true;
         }
@@ -73,12 +74,12 @@ final class ConnectedApps
         $name = self::nameOf($principal, $clientName);
         if ($row === null) {
             $insert = $this->db->prepare('
-                INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind, address, first_used_at, last_used_at, asks_first)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)
+                INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind, address, first_used_at, last_used_at, asks_first, scope, scope_issued_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?)
                 ON CONFLICT (tenant_id, profile_id, app_key) DO NOTHING
             ');
             $now = self::now();
-            $insert->execute([$principal->tenantId, $principal->profileId, $key, $name, $kind, $address, $now, $now]);
+            $insert->execute([$principal->tenantId, $principal->profileId, $key, $name, $kind, $address, $now, $now, $scope, $principal->issuedAt]);
             if ($insert->rowCount() > 0) {
                 $created = $this->find($principal->tenantId, $principal->profileId, $key);
                 if ($created !== null) {
@@ -86,6 +87,12 @@ final class ConnectedApps
                 }
             }
             return true;
+        }
+
+        // What its newest sign-in allows. An older token, still in use, changes nothing.
+        if ($row['scope'] !== $scope && ($principal->issuedAt ?? 0) >= (int) $row['scope_issued_at']) {
+            $this->db->prepare('UPDATE mcp_connected_apps SET scope = ?, scope_issued_at = ? WHERE id = ? AND tenant_id = ?')
+                ->execute([$scope, $principal->issuedAt, $row['id'], $principal->tenantId]);
         }
 
         // A handshake may bring a better name; otherwise only a stale row is touched.
@@ -190,12 +197,35 @@ final class ConnectedApps
      */
     public function isRemoved(int $tenantId, int $profileId, string $asker): bool
     {
-        $key = preg_match('/^(client|key|agent):/', $asker) === 1
-            ? $asker
-            : self::keyOfAsker($asker) ?? 'key:' . substr(hash('sha256', $asker), 0, 40);
-        $row = $this->find($tenantId, $profileId, $key);
+        $row = $this->find($tenantId, $profileId, self::recordedKeyOf($asker));
 
         return $row !== null && $row['revoked_at'] !== null;
+    }
+
+    /**
+     * What the newest sign-in of the app behind $asker allows, or null when it
+     * was never recorded: what it asked for must not run with more than that.
+     *
+     * @return list<string>|null
+     */
+    public function scopeNow(int $tenantId, int $profileId, string $asker): ?array
+    {
+        $scope = json_decode((string) ($this->find($tenantId, $profileId, self::recordedKeyOf($asker))['scope'] ?? ''), true);
+
+        return is_array($scope) ? array_values(array_filter($scope, 'is_string')) : null;
+    }
+
+    /** The app key of a proposal's principal id, or of a list's app key, which is one already. */
+    private static function recordedKeyOf(string $asker): string
+    {
+        if (preg_match('/^(client|key|agent):/', $asker) === 1) {
+            return $asker;
+        }
+        if (str_starts_with($asker, OAuthAccessTokenVerifier::AGENT_ID_PREFIX)) {
+            return 'agent:' . substr($asker, strlen(OAuthAccessTokenVerifier::AGENT_ID_PREFIX), 40);
+        }
+
+        return self::keyOfAsker($asker) ?? 'key:' . substr(hash('sha256', $asker), 0, 40);
     }
 
     /** What a proposal of a signed-in app is kept under, before its hash. */
@@ -274,13 +304,13 @@ final class ConnectedApps
         return 'AI app';
     }
 
-    /** @return array{id: int|string, name: string, last_used_at: string, revoked_at: string|null}|null */
+    /** @return array{id: int|string, name: string, last_used_at: string, revoked_at: string|null, scope: string|null, scope_issued_at: int|string|null}|null */
     private function find(int $tenantId, int $profileId, string $key): ?array
     {
-        $statement = $this->db->prepare('SELECT id, name, last_used_at, revoked_at FROM mcp_connected_apps WHERE tenant_id = ? AND profile_id = ? AND app_key = ?');
+        $statement = $this->db->prepare('SELECT id, name, last_used_at, revoked_at, scope, scope_issued_at FROM mcp_connected_apps WHERE tenant_id = ? AND profile_id = ? AND app_key = ?');
         $statement->execute([$tenantId, $profileId, $key]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        /** @var array{id: int|string, name: string, last_used_at: string, revoked_at: string|null}|false $row */
+        /** @var array{id: int|string, name: string, last_used_at: string, revoked_at: string|null, scope: string|null, scope_issued_at: int|string|null}|false $row */
         return $row === false ? null : $row;
     }
 

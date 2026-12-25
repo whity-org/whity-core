@@ -19,6 +19,9 @@ use Whity\Database\Database;
  * `agent_proposals.principal_kind` is what the approved call runs as: null is an
  * agent, as before; otherwise the kind of the person's own app that asked.
  *
+ * `mcp_connected_apps.scope` is what the app's newest sign-in allows, issued at
+ * `scope_issued_at` (Unix time): an approved call runs with no more than that.
+ *
  * Idempotent and reversible.
  */
 final class AddAskBeforeChanges
@@ -40,10 +43,14 @@ final class AddAskBeforeChanges
             }
         }
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS principal_kind VARCHAR(12)');
+        $db->exec('ALTER TABLE mcp_connected_apps ADD COLUMN IF NOT EXISTS scope TEXT');
+        $db->exec('ALTER TABLE mcp_connected_apps ADD COLUMN IF NOT EXISTS scope_issued_at BIGINT');
     }
 
     public static function down(Database $db): void
     {
+        $db->exec('ALTER TABLE mcp_connected_apps DROP COLUMN IF EXISTS scope_issued_at');
+        $db->exec('ALTER TABLE mcp_connected_apps DROP COLUMN IF EXISTS scope');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS principal_kind');
         foreach (self::TABLES as $table) {
             $db->exec("ALTER TABLE {$table} DROP COLUMN IF EXISTS asks_first");

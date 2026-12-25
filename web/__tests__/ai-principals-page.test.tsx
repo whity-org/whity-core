@@ -189,3 +189,13 @@ describe('Connected AI apps', () => {
     await waitFor(() => expect(calls).toContain('PUT /api/v1/admin/mcp/ask-first'));
   });
 });
+
+it('says "you" about what the reader agreed to, and "this person" about somebody else', async () => {
+  mockManage = true;
+  api([], { apps: [SIGNED_IN, { ...SIGNED_IN, id: 5, name: 'ChatGPT', personId: 9 }] });
+  render(<AiPrincipalsPage />);
+  expect((await screen.findAllByText('What you agreed to when signing in')).length).toBeGreaterThan(0);
+  await userEvent.click(screen.getByRole('tab', { name: /Everyone/ }));
+  expect((await screen.findAllByText('What this person agreed to when signing in')).length).toBeGreaterThan(0);
+  mockManage = false;
+});
