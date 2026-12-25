@@ -213,7 +213,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="w-[90vw] max-w-2xl">
+      <DialogContent className="sm:w-[90vw] max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {t('twoFactorSetup.title', 'Enable Two-Factor Authentication')}
