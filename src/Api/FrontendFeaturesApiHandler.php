@@ -205,6 +205,8 @@ final class FrontendFeaturesApiHandler
      * @param list<array<string, mixed>> $coreFeatures Descriptors contributed by CORE subsystems rather
      *        than by a plugin — see the note below. Defaults to none, so every existing construction of
      *        this handler behaves exactly as before.
+     * @param (\Closure(int, int): bool)|null $worksHere Whether a profile works in a workspace; only they are told
+     *        that a paid plugin's plan has ended. Without it nobody is.
      * @param TenantManifestHost|null $tenantPlugins The workspace's own plugins (WHIT-760), served
      *        after core's and install-wide plugins' screens, through the same filters.
      */
@@ -215,7 +217,8 @@ final class FrontendFeaturesApiHandler
         ServerLabels $labels,
         ?LoggerInterface $logger = null,
         array $coreFeatures = [],
-        ?TenantManifestHost $tenantPlugins = null
+        ?TenantManifestHost $tenantPlugins = null,
+        private readonly ?\Closure $worksHere = null
     ) {
         $this->tenantPlugins = $tenantPlugins;
         $this->pluginLoader = $pluginLoader;
@@ -372,6 +375,7 @@ final class FrontendFeaturesApiHandler
             $droppedHere = [];
 
             $data = [];
+            $worksHere = null;
             foreach ($this->allFeatures($tenantId) as $feature) {
                 // Defence in depth: a descriptor without a string permission
                 // can never be exposed (the loader already guarantees one).
@@ -395,6 +399,16 @@ final class FrontendFeaturesApiHandler
                     $validatedBlocks = $this->validateBlocksOrNull($feature, $droppedHere);
                     if ($validatedBlocks === null) {
                         continue;
+                    }
+                }
+
+                // What a workspace pays for is not for its customers or guests,
+                // who may well hold a plugin's permission. Asked once, and only
+                // when a plan has ended.
+                if (isset($feature['pluginAccess'])) {
+                    $worksHere ??= $this->worksHere !== null && ($this->worksHere)($userId, $tenantId) === true;
+                    if (!$worksHere) {
+                        unset($feature['pluginAccess']);
                     }
                 }
 

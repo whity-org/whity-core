@@ -195,12 +195,12 @@ PHP);
     public function testAnEndedPlanIsToldOnThePluginsOwnScreens(): void
     {
         $request = new Request('GET', '/api/frontend/features');
-        $request->user = (object) ['profile_id' => self::OWNER];
-        $access = function () use ($request): ?array {
+        $access = function (int $profile = self::OWNER) use ($request): ?array {
+            $request->user = (object) ['profile_id' => $profile];
             $this->activation->resetRequest();
             $roles = $this->createStub(RoleChecker::class);
             $roles->method('hasPermissionForProfile')->willReturn(true);
-            $answer = (new FrontendFeaturesApiHandler($this->loader, $roles, new Router(), new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter()))))
+            $answer = (new FrontendFeaturesApiHandler($this->loader, $roles, new Router(), new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter())), worksHere: $this->notice->worksHere(...)))
                 ->list($request);
             $features = array_column(json_decode($answer->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'], null, 'id');
             $this->assertArrayHasKey('wsstock-count', $features);
@@ -222,6 +222,9 @@ PHP);
         $this->loader->setWorkspaceActivation($this->activation);
         $ended = $access();
         $this->assertSame(['read_only', 'lapsed'], [$ended['state'], $ended['reason']]);
+        foreach ([self::CUSTOMER, self::LEARNER, self::STRANGER] as $profile) {
+            $this->assertNull($access($profile), 'what the workspace pays for is not theirs to know');
+        }
     }
 
     /** Paying is not enough: the page must open for them, and turning a plugin on must be theirs to do. */
