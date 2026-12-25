@@ -7,6 +7,7 @@ namespace Tests\Core\Ai;
 use PHPUnit\Framework\TestCase;
 use Whity\Core\Ai\LocalProcess;
 use Whity\Core\Ai\LocalRunnerProvider;
+use Whity\Core\Ai\ProcLocalProcess;
 use Whity\Sdk\Ai\ModelMessage;
 use Whity\Sdk\Ai\ModelRefused;
 use Whity\Sdk\Ai\ModelRequest;
@@ -34,7 +35,7 @@ final class LocalRunnerProviderTest extends TestCase
 
         $reply = $provider->send(new ModelRequest([ModelMessage::user('Today?')], system: 'Be brief.'), 'local', '');
 
-        $this->assertSame(['claude', '-p', '--output-format', 'json'], $process->command);
+        $this->assertSame(['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', ''], $process->command);
         $this->assertSame("Be brief.\n\nUser: Today?\n", $process->stdin);
         $this->assertSame('Two bookings.', $reply->text);
         $this->assertSame(9, $reply->usage->inputTokens);
@@ -60,5 +61,47 @@ final class LocalRunnerProviderTest extends TestCase
             $this->assertSame(ModelRefused::NOT_AVAILABLE, $e->reason);
         }
         $this->assertSame('plain words', $on->send(new ModelRequest([ModelMessage::user('Hi')]), 'local', '')->text);
+    }
+
+    public function testACommandThatNamesItsToolsAndAnyOtherProgramRunAsWritten(): void
+    {
+        foreach ([
+            '/usr/bin/claude -p --tools "" --strict-mcp-config' => ['/usr/bin/claude', '-p', '--tools', '', '--strict-mcp-config'],
+            'codex exec -' => ['codex', 'exec', '-'],
+        ] as $command => $words) {
+            $process = new class implements LocalProcess {
+                /** @var list<string> */
+                public array $command = [];
+
+                public function run(array $command, string $stdin, int $timeoutSeconds): array
+                {
+                    $this->command = $command;
+
+                    return ['exit' => 0, 'stdout' => 'ok'];
+                }
+            };
+            (new LocalRunnerProvider($process, $command))->send(new ModelRequest([ModelMessage::user('Hi')]), 'local', '');
+            $this->assertSame($words, $process->command);
+        }
+    }
+
+    /** WHIT-2081: the server's own settings and folder are not the program's business. */
+    public function testTheProgramStartsInAnEmptyFolderWithoutTheServersSettings(): void
+    {
+        putenv('WHITY_TEST_SETTING=not-for-the-program');
+        putenv('ANTHROPIC_MODEL=its-own');
+        try {
+            $answer = (new ProcLocalProcess())->run(
+                [PHP_BINARY, '-r', 'echo json_encode([getenv("WHITY_TEST_SETTING"), getenv("ANTHROPIC_MODEL"), basename(getcwd()), stream_get_contents(STDIN)]);'],
+                'Hello',
+                30,
+            );
+        } finally {
+            putenv('WHITY_TEST_SETTING');
+            putenv('ANTHROPIC_MODEL');
+        }
+
+        $this->assertSame(0, $answer['exit']);
+        $this->assertSame([false, 'its-own', 'whity-local-runner', 'Hello'], json_decode($answer['stdout'], true));
     }
 }
