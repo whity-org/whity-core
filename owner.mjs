@@ -26,7 +26,7 @@ const places=n=>{sql(`INSERT INTO tenant_entitlements (tenant_id,entitlement_key
 const tab=async()=>{await o.goto(B+'/admin/users');await o.waitForTimeout(2500);await o.getByRole('tab',{name:'الدعوات'}).click();await o.waitForTimeout(1200)};
 const act=async(tag,name)=>{await o.locator('tr,li,[role=row]').filter({hasText:mail(tag)}).first().getByRole('button',{name:'إجراءات الدعوة'}).click();await o.getByRole('menuitem',{name}).click()};
 const openWindow=async()=>{await o.getByRole('button',{name:'دعوة أشخاص'}).first().click();const d=o.getByRole('dialog');await d.waitFor();return d};
-const fits=async(name)=>{const box=await o.getByRole('dialog').boundingBox();const v=o.viewportSize();ok(name+' fits the phone',box.x>=0&&box.x+box.width<=v.width+1&&box.y>=0&&box.y+box.height<=v.height+1,JSON.stringify(box))};
+const fits=async(name)=>{await o.waitForTimeout(900);const box=await o.getByRole('dialog').boundingBox();const v=o.viewportSize();ok(name+' fits the phone',box.x>=0&&box.x+box.width<=v.width+1&&box.y>=0&&box.y+box.height<=v.height+1,JSON.stringify(box))};
 
 await step('a wrong address',async()=>{await invite(o,'worng','سارة');const old=await link(mail('worng'));await tab();await look(o,'invitations');await act('worng','العنوان خطأ؟');const d=o.getByRole('dialog');await d.waitFor();await fits('correct');await look(o,'correct');
   await d.locator('input').fill(mail('right'));await d.locator('button[type=submit]').click();await d.waitFor({state:'hidden'});ok('the old one is taken back',status('worng')==='revoked');ok('the new one waits',status('right')==='pending');
