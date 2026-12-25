@@ -946,6 +946,20 @@ final class RouteRecipientRepository
     }
 
     /**
+     * Who finds this person's items at a step on their own list today (WHIT-2104):
+     * the stand-in while they are away, unless the step leaves the stand-in out.
+     */
+    public function standInFor(int $tenantId, int $stepId, int $profileId): ?int
+    {
+        $away = new AwayService($this->db);
+        $day = gmdate('Y-m-d');
+        $standIn = (int) ($away->inForceOn($tenantId, $profileId, $day)['delegate']['id'] ?? 0);
+
+        return $standIn > 0 && $away->decidesFor($tenantId, $standIn, $profileId, AwayService::FLOWS, $day)
+            && !$this->leavesOut($tenantId, $stepId, $standIn) ? $standIn : null;
+    }
+
+    /**
      * Whether a step leaves this person out: its subject names them, as it reads
      * now, in one of the step's `exclude_named_in` questions
      * ({@see RouteStepExclusions}).

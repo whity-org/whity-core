@@ -6281,6 +6281,8 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     new \Whity\Core\Form\SubmissionNames($db->getPdo()),
     // WHIT-1859: and so does whoever gets an application on the easy review pages.
     $guidedReviewEmail,
+    // WHIT-2104: and whoever stands in for somebody away hears of it too.
+    $routeRecipientRepository,
 );
 $routingNotifications->subscribe($hookManager);
 $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
