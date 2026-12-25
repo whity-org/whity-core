@@ -44,6 +44,8 @@ final class FakeCrm implements Connector, FindsRecord
     public ?\Closure $onPush = null;
     /** @var list<string> the reference of each push */
     public array $references = [];
+    /** Runs once, while the next pull is under way. */
+    public ?\Closure $meanwhile = null;
     /** @var list<array{id: ?string, fields: array<string, mixed>}> what Whity pushed */
     public array $pushed = [];
     public int $pageSize = 2;
@@ -100,6 +102,11 @@ final class FakeCrm implements Connector, FindsRecord
     public function pull(Connection $connection, SyncJob $job, ?string $cursor): Page
     {
         $this->check($connection);
+        $meanwhile = $this->meanwhile;
+        $this->meanwhile = null;
+        if ($meanwhile !== null) {
+            $meanwhile();
+        }
         $this->maybeFail();
         $after = (int) ($cursor ?? 0);
         $changed = array_values(array_filter($this->people, static fn (array $p): bool => $p['seq'] > $after));

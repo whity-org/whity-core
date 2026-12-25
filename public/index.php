@@ -2284,6 +2284,7 @@ $invitationAcceptHandler = new \Whity\Api\InvitationAcceptHandler(
     $auditLogger,
     $settingsService,
 );
+$invitationAcceptHandler->useEntry($authHandler->completeInvitationEntry(...));
 // The public pair is registered FIRST so `/invitations/accept` can never be
 // shadowed by a future `/invitations/{something}` route.
 $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 'preview'], null);
@@ -8253,6 +8254,7 @@ $router->register('PUT', '/api/me/display-preferences', [$displayPreferencesHand
 $myPhoneHandler = new \Whity\Api\MyPhoneApiHandler($tokenValidator, new \Whity\Core\Identity\PersonalPhone($db->getPdo()));
 $router->register('GET', '/api/me/phone', [$myPhoneHandler, 'get'], null);
 $router->register('PUT', '/api/me/phone', [$myPhoneHandler, 'update'], null);
+$router->register('PUT', '/api/me/name', [new \Whity\Api\MyNameApiHandler($tokenValidator, new \Whity\Core\Identity\ChosenName($db->getPdo())), 'update'], null);
 
 // Per-tenant notification SENDER configuration (WC-notifications, d70c6083). A
 // tenant admin manages their OWN tenant's per-channel sender (from/reply-to,

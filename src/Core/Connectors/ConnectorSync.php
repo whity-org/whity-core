@@ -138,7 +138,7 @@ final class ConnectorSync
         $this->store->jobSucceeded($tenantId, $connectionId, $jobKey, $next, $now);
         $this->store->synced($tenantId, $connectionId, $now);
         if ($connection['status'] === ConnectionStore::FAILING) {
-            $this->store->setStatus($tenantId, $connectionId, ConnectionStore::ACTIVE, null, $now);
+            $this->store->syncFound($tenantId, $connectionId, ConnectionStore::ACTIVE, null, $now);
             $this->store->log($tenantId, $connectionId, $jobKey, 'recovered', 'info', 'Working again.', $now);
         }
         $this->finishedSome($connection, $job, $counts, false);
@@ -169,7 +169,7 @@ final class ConnectorSync
                 }
                 $tokens = $this->oauth->refresh($signIn, $refresh, $this->clock());
                 $secret = ['access_token' => $tokens['access_token'], 'refresh_token' => $tokens['refresh_token']];
-                $this->store->saveSecret($tenantId, $id, $secret, $tokens['expires_at'], $tokens['scopes'], $this->now());
+                $this->store->saveRenewed($tenantId, $id, $secret, $tokens['expires_at'], $tokens['scopes'], $this->now());
             }
         }
 
@@ -625,7 +625,7 @@ final class ConnectorSync
             return ['waiting' => $e->retryAfter] + $counts;
         }
         if ($e->reason === ConnectorException::SIGN_IN) {
-            $this->store->setStatus($tenantId, $id, ConnectionStore::NEEDS_SIGN_IN, $e->getMessage(), $now);
+            $this->store->syncFound($tenantId, $id, ConnectionStore::NEEDS_SIGN_IN, $e->getMessage(), $now);
             $this->store->log($tenantId, $id, $job->key, 'sign_in', 'error', $e->getMessage(), $now);
 
             return ['needs_sign_in' => true] + $counts;
@@ -636,7 +636,7 @@ final class ConnectorSync
         $this->store->jobFailed($tenantId, $id, $job->key, $e->getMessage(), ConnectionStore::later($now, $wait), $now);
         $this->store->log($tenantId, $id, $job->key, 'run', 'error', $e->getMessage(), $now);
         if ($failures >= self::FAILING_AFTER && $connection['status'] !== ConnectionStore::FAILING && !$preview) {
-            $this->store->setStatus($tenantId, $id, ConnectionStore::FAILING, $e->getMessage(), $now);
+            $this->store->syncFound($tenantId, $id, ConnectionStore::FAILING, $e->getMessage(), $now);
         }
 
         return ['failed' => $failures, 'retry_in' => $wait] + $counts;

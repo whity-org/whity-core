@@ -209,7 +209,7 @@ final class CoreTables
         'external_links' => '425_create_external_links.php',
         'connection_sync_jobs' => '426_create_connection_sync.php',
         'connection_sync_log' => '426_create_connection_sync.php',
-        'connection_sync_sending' => '503_create_connection_sync_sending.php',
+        'connection_sync_sending' => '502_create_connection_sync_sending.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',

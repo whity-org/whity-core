@@ -8,6 +8,8 @@ import { isResponsePath } from '@/lib/response-path';
 import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
+import { forgetSignupPlan, signupPlanEntry } from '@/lib/signup-plan';
+import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { demoEntry } from '@/lib/demo-setup';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
 import { api } from '@/lib/api/client';
@@ -24,6 +26,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
 import { SsoLoginButtons, type SignUpHint, type SsoSignInInfo } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
+import { downloadBackupCodes } from '@/lib/backup-codes';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useRoleLabel } from '@whity/features/roles/use-role-label';
 import { oneEntryPerWorkspace, roleLabels } from '@/lib/workspace-memberships';
@@ -154,6 +157,7 @@ export default function LoginPage() {
   const { isAuthenticated, isLoading, refreshAuth } = useAuth();
   const { addToast } = useToast();
   const demoText = useDemoNotice();
+  const sayPlanNotHere = useSignupPlanNotice();
   const branding = useBranding();
   const t = useTranslation('auth');
   const roleLabel = useRoleLabel();
@@ -248,14 +252,18 @@ export default function LoginPage() {
   const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null, join: null });
   // Back to the form they came from: its own page, or its public link.
   const destination = returnTo.next ?? (returnTo.form !== null ? `/f/${returnTo.form}` : homePath);
-  // Signed in: a plugin sign-up link comes first, then what was built in the
-  // website's demo (WHIT-1860), unless the person was on their way somewhere.
+  // Signed in: a plugin sign-up link comes first, then the plan picked on the
+  // website (WHIT-1983), then what was built in its demo (WHIT-1860), unless the
+  // person was on their way somewhere.
   const enter = async () => {
     const onTheWay = returnTo.next !== null || returnTo.form !== null;
     const plugin = await continueSignupPlugin();
-    const demo = plugin === null && !onTheWay ? await demoEntry() : null;
+    if (plugin !== null) forgetSignupPlan();
+    const plan = plugin === null && !onTheWay ? await signupPlanEntry() : null;
+    if (plan?.notHere) sayPlanNotHere(plan.notHere);
+    const demo = plugin === null && !plan?.path && !onTheWay ? await demoEntry() : null;
     if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
-    router.push(plugin ?? demo?.path ?? destination);
+    router.push(plugin ?? plan?.path ?? demo?.path ?? destination);
   };
   const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
   const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
@@ -546,11 +554,7 @@ export default function LoginPage() {
   const handleEnrollmentComplete = (codes: string[]) => {
     // Auto-download backup codes, same as the in-settings wizard, since this
     // is the only time they're ever shown.
-    const text = codes.join('\n');
-    const element = document.createElement('a');
-    element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
-    element.setAttribute('download', 'whity-backup-codes.txt');
-    element.click();
+    downloadBackupCodes(codes);
 
     // confirm() enables 2FA but does not mint a session (WC-525) — the user
     // must sign in again, this time completing the normal requires_2fa

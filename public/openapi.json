@@ -20917,6 +20917,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "The booking",
@@ -20932,6 +20942,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -20968,6 +20988,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -104553,6 +104583,108 @@
                 }
             }
         },
+        "/api/v1/me/name": {
+            "put": {
+                "operationId": "put_api_v1_me_name",
+                "summary": "Say what you want to be called, or that you leave it (WHIT-1980)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Your name in every workspace. No current password is needed.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MyNameRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Your name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyNameResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "This session belongs to one workspace's own sign-in provider",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a usable name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/notification-preferences": {
             "get": {
                 "operationId": "get_api_v1_me_notification_preferences",
@@ -142272,6 +142404,16 @@
                         "description": "The 64-character token from the customer's email."
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Booked",
@@ -142291,6 +142433,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "This link is invalid or has expired",
                         "content": {
@@ -142303,6 +142455,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -187686,6 +187848,15 @@
                     "source"
                 ]
             },
+            "CalendarBookingAcceptRequest": {
+                "type": "object",
+                "properties": {
+                    "starts_at": {
+                        "type": "string",
+                        "description": "The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted."
+                    }
+                }
+            },
             "CalendarBookingCancelRequest": {
                 "type": "object",
                 "properties": {
@@ -218594,6 +218765,10 @@
                     "password": {
                         "type": "string"
                     },
+                    "name": {
+                        "type": "string",
+                        "description": "What the person wants to be called, up to 100 characters. An account that was there keeps its own."
+                    },
                     "language": {
                         "type": "string",
                         "description": "The language the invitation was read in. A new account starts with it; an existing one keeps its own."
@@ -218618,11 +218793,20 @@
                             },
                             "message": {
                                 "type": "string"
+                            },
+                            "signed_in": {
+                                "type": "boolean",
+                                "description": "True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in."
+                            },
+                            "enrollment_token": {
+                                "type": "string",
+                                "description": "Present when the workspace wants a second step set up before anything is shown."
                             }
                         },
                         "required": [
                             "status",
-                            "message"
+                            "message",
+                            "signed_in"
                         ]
                     }
                 },
@@ -218636,6 +218820,10 @@
                     "email": {
                         "type": "string",
                         "description": "Email address to invite into this tenant."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called."
                     },
                     "role": {
                         "type": "string",
@@ -218767,6 +218955,10 @@
                             },
                             "password_sign_in": {
                                 "type": "boolean"
+                            },
+                            "suggested_name": {
+                                "type": "string",
+                                "nullable": true
                             },
                             "inviter_name": {
                                 "type": "string",
@@ -222655,6 +222847,28 @@
                                 "role"
                             ]
                         }
+                    },
+                    "name_question": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "ask",
+                                    "confirm"
+                                ],
+                                "description": "`ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name."
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "name"
+                        ],
+                        "nullable": true,
+                        "description": "Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask."
                     }
                 },
                 "required": [
@@ -224907,6 +225121,38 @@
                         "maximum": 200
                     }
                 }
+            },
+            "MyNameRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "One line, up to 100 characters."
+                    },
+                    "skip": {
+                        "type": "boolean",
+                        "description": "True leaves the name as it is; you are not asked again."
+                    }
+                }
+            },
+            "MyNameResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "MyOrders": {
                 "type": "object",
@@ -239836,6 +240082,9 @@
                         ]
                     },
                     "website": {
+                        "type": "string"
+                    },
+                    "came_from": {
                         "type": "string"
                     }
                 },
