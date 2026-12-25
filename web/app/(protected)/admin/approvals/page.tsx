@@ -535,7 +535,7 @@ function Approvals() {
     <div>
       {backToChat && (
         <Link href={backToChat} className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:underline">
-          <Icon name="chevron-left" size={16} className="rtl:rotate-180" aria-hidden />
+          <Icon name="chevron-left" size={16} aria-hidden />
           {t('approvals.backToChat', 'Back to the chat')}
         </Link>
       )}

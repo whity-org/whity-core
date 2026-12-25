@@ -62,9 +62,12 @@ export function ProposalCard({ proposal, place }: { proposal: ChatProposal; plac
           </span>
         )}
         {proposal.can_decide && proposal.status === 'waiting' && (
-          <Button size="sm" className="ms-auto max-sm:min-h-11" onClick={open}>
-            {t('proposal.look', 'Look and decide')}
-          </Button>
+          // The button's own margin is physical, so it is pushed to the end from outside.
+          <span className="ms-auto">
+            <Button size="sm" className="max-sm:min-h-11" onClick={open}>
+              {t('proposal.look', 'Look and decide')}
+            </Button>
+          </span>
         )}
       </footer>
     </div>
