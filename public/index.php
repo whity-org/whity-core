@@ -10517,6 +10517,8 @@ $hostLicenceSales = new \Whity\Core\Billing\HostLicenceSales($logger);
 $pluginLoader->setLicenceSales($hostLicenceSales);
 // Code plugins' template slots and record types as merge fields (SDK 1.56, WHIT-742).
 $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
+// WHIT-2042: read before the plugins load, so a long-running process notices a change made meanwhile.
+$pluginEpochAtLoad = defined('WHITY_HOST_KERNEL_BOOT') ? (new \Whity\Core\Plugin\PluginTopologyEpoch($globalSettingsRepository))->current() : 0;
 $pluginLoader->load();
 // WHIT-1461: a plugin's WorkspaceReports, listed beside core's money reports.
 $boundWorkspaceReports = $GLOBALS['whity_services'][\Whity\Sdk\Contribute\WorkspaceReports::class] ?? null;
@@ -10608,6 +10610,7 @@ if (defined('WHITY_HOST_KERNEL_BOOT')) {
         // The one answer to "is this plugin on in this workspace", so a worker
         // that loads plugins itself follows the same switches as a request.
         'workspaceActivation' => $codePluginActivation,
+        'pluginEpoch' => $pluginEpochAtLoad,
         // #2205: what a worker resets between jobs, as the request loop does
         // between requests (the job runner resets RoleChecker's caches itself).
         'resetRequest' => static function () use ($tenantManifestHost, $codePluginActivation, $documentFieldRegistry): void {

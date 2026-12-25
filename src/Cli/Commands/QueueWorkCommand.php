@@ -492,9 +492,8 @@ final class QueueWorkCommand implements CliCommand
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
                 // WHIT-2042: a plugin switched off or updated for everybody counts from the next job.
-                if ($loaded->loader !== null) {
-                    $outdated ??= PluginJobs::outdated(new \Whity\Core\Plugin\PluginTopologyEpoch($pdo), $loaded->loader);
-                }
+                // The kernel loaded the plugins' classes first, so its loader is the one to ask.
+                $outdated ??= PluginJobs::outdated((new \Whity\Core\Plugin\PluginTopologyEpoch($pdo))->current(...), $kernel['pluginLoader'], $kernel['pluginEpoch'], $this->logger);
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
                 if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {

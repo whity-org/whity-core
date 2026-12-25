@@ -28,7 +28,7 @@ final class HostKernel
 {
     public const BOOT_FLAG = 'WHITY_HOST_KERNEL_BOOT';
 
-    /** @var array{db: Database, hookManager: HookManager, pluginLoader: PluginLoader, workspaceActivation: CodePluginActivation, resetRequest: \Closure(): void}|null */
+    /** @var array{db: Database, hookManager: HookManager, pluginLoader: PluginLoader, workspaceActivation: CodePluginActivation, pluginEpoch: int, resetRequest: \Closure(): void}|null */
     private static ?array $booted = null;
 
     private function __construct()
@@ -38,7 +38,7 @@ final class HostKernel
     /**
      * Run the web kernel's wiring in this process, once.
      *
-     * @return array{db: Database, hookManager: HookManager, pluginLoader: PluginLoader, workspaceActivation: CodePluginActivation, resetRequest: \Closure(): void}
+     * @return array{db: Database, hookManager: HookManager, pluginLoader: PluginLoader, workspaceActivation: CodePluginActivation, pluginEpoch: int, resetRequest: \Closure(): void}
      */
     public static function boot(): array
     {
@@ -61,6 +61,7 @@ final class HostKernel
             || !($kernel['hookManager'] ?? null) instanceof HookManager
             || !($kernel['pluginLoader'] ?? null) instanceof PluginLoader
             || !($kernel['workspaceActivation'] ?? null) instanceof CodePluginActivation
+            || !is_int($kernel['pluginEpoch'] ?? null)
         ) {
             throw new \RuntimeException('The web kernel did not boot: public/index.php returned no kernel.');
         }
@@ -70,6 +71,7 @@ final class HostKernel
             'hookManager' => $kernel['hookManager'],
             'pluginLoader' => $kernel['pluginLoader'],
             'workspaceActivation' => $kernel['workspaceActivation'],
+            'pluginEpoch' => $kernel['pluginEpoch'],
             'resetRequest' => ($kernel['resetRequest'] ?? null) instanceof \Closure
                 ? $kernel['resetRequest']
                 : static function (): void {

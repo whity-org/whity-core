@@ -142,27 +142,34 @@ final class PluginJobs
     }
 
     /**
-     * Whether a running worker holds plugins that are no longer the ones on
-     * disk: one was switched on or off for everybody, added, removed or updated
-     * (WHIT-2042). The worker then starts again: PHP can't load a class twice,
-     * so an updated plugin would go on with its old code, and one that was
-     * switched off with its listeners.
+     * Whether a long-running process holds plugins that are no longer the ones
+     * on disk: one was switched on or off for everybody, added, removed or
+     * updated (WHIT-2042). The process then starts again: PHP can't load a class
+     * twice, so an updated plugin would go on with its old code, and one that
+     * was switched off with its listeners.
      *
-     * The files are looked at only when the counter the web processes use moved.
+     * The files are looked at only when the counter the web processes use moved
+     * past `$loadedAt`. A plugin that writes `.php` files of its own while it
+     * runs doesn't move the counter, so it can't end one process after another:
+     * each new one reads the counter again before it loads the plugins.
      *
+     * @param \Closure(): int $epoch reads the counter, {@see PluginTopologyEpoch::current()}
+     * @param int $loadedAt the counter just before the plugins were loaded
      * @return \Closure(): bool
      */
-    public static function outdated(PluginTopologyEpoch $epoch, PluginLoader $loader): \Closure
+    public static function outdated(\Closure $epoch, PluginLoader $loader, int $loadedAt, ?LoggerInterface $logger = null): \Closure
     {
-        // Behind on purpose: the first look also sees what changed since the plugins loaded.
-        $seen = -1;
+        $seen = $loadedAt;
 
-        return static function () use ($epoch, $loader, &$seen): bool {
-            $now = $epoch->current();
+        return static function () use ($epoch, $loader, $logger, &$seen): bool {
+            $now = $epoch();
             if ($now <= $seen) {
                 return false;
             }
-            if ($loader->changedOnDisk()) {
+            $changed = $loader->changedOnDisk();
+            if ($changed !== []) {
+                $logger?->warning('[plugins] files changed since they were loaded', ['plugins' => $changed]);
+
                 return true;
             }
             $seen = $now;

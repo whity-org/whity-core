@@ -64,6 +64,9 @@ final class Plugin implements PluginInterface, PluginJobsInterface
             public function handle(array $payload): array
             {
                 $GLOBALS['wsbakes_baked'][] = $payload['batch'];
+                if (isset($payload['writes'])) {
+                    file_put_contents(__DIR__ . '/recipes.php', "<?php\n// {$payload['writes']}\n");
+                }
 
                 return [];
             }
@@ -151,14 +154,7 @@ PHP);
         $epoch = new PluginTopologyEpoch($this->pdo);
         $repo = new JobRepository($this->pdo);
         $start = function () use ($epoch, $repo): QueueWorkCommand {
-            $registry = new JobRegistry();
-            $loader = PluginJobs::register($registry, self::$dir, hooks: new HookManager(), activation: $this->activation);
-            $this->assertNotNull($loader);
-            $runner = new JobRunner($repo, $registry);
-            $runner->setWorkspaceActivation($this->activation);
-
-            return new QueueWorkCommand($runner, $repo, sleeper: static function (): void {
-            }, outdated: PluginJobs::outdated($epoch, $loader));
+            return $this->worker($epoch, $repo);
         };
         $enqueue = static fn (string $batch): ?int => $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch]);
         $work = static function (QueueWorkCommand $worker): void {
@@ -214,6 +210,72 @@ PHP);
             @unlink(self::$dir . '/WsBakes/' . PluginLoader::DIR_DISABLED_SENTINEL);
             unset($GLOBALS['wsbakes_baked']);
         }
+    }
+
+    /** A plugin that writes `.php` files of its own while it runs must not end one worker after another. */
+    public function testAPluginThatWritesItsOwnFilesDoesNotKeepTheWorkerRestarting(): void
+    {
+        $GLOBALS['wsbakes_baked'] = [];
+        $epoch = new PluginTopologyEpoch($this->pdo);
+        $epoch->bump();
+        $repo = new JobRepository($this->pdo);
+        $enqueue = static fn (string $batch): ?int => $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch, 'writes' => str_repeat($batch, 3)]);
+        $work = static function (QueueWorkCommand $worker): void {
+            $worker->execute(['--once', '--sleep=0']);
+            TenantContext::reset();
+        };
+
+        try {
+            $worker = $this->worker($epoch, $repo);
+            $enqueue('one');
+            $enqueue('three');
+            $work($worker);
+            $enqueue('fifteen');
+            $work($worker);
+            $this->assertSame(['one', 'three', 'fifteen'], $GLOBALS['wsbakes_baked'], 'its own files end no worker');
+
+            // Something changed for everybody: this worker ends once, and the next one works.
+            $epoch->bump();
+            $logger = new class extends \Psr\Log\AbstractLogger {
+                /** @var list<string> */
+                public array $plugins = [];
+
+                public function log($level, string|\Stringable $message, array $context = []): void
+                {
+                    if ($level === 'warning') {
+                        $this->plugins = [...$this->plugins, ...($context['plugins'] ?? [])];
+                    }
+                }
+            };
+            $enqueue('two');
+            $loadedAt = $epoch->current() - 1;
+            $loader = PluginJobs::register(new JobRegistry(), self::$dir, hooks: new HookManager(), activation: $this->activation);
+            $this->assertNotNull($loader);
+            file_put_contents(self::$dir . '/WsBakes/recipes.php', "<?php\n// changed again\n");
+            $this->assertTrue((PluginJobs::outdated($epoch->current(...), $loader, $loadedAt, $logger))());
+            $this->assertSame(['WsBakes'], $logger->plugins, 'the log names the plugin');
+            $work($worker);
+            $this->assertCount(3, $GLOBALS['wsbakes_baked']);
+            $work($this->worker($epoch, $repo));
+            $this->assertSame(['one', 'three', 'fifteen', 'two'], $GLOBALS['wsbakes_baked']);
+        } finally {
+            @unlink(self::$dir . '/WsBakes/recipes.php');
+            unset($GLOBALS['wsbakes_baked']);
+        }
+    }
+
+    /** A worker as it starts: the counter first, then the plugins. */
+    private function worker(PluginTopologyEpoch $epoch, JobRepository $repo): QueueWorkCommand
+    {
+        $loadedAt = $epoch->current();
+        $registry = new JobRegistry();
+        $loader = PluginJobs::register($registry, self::$dir, hooks: new HookManager(), activation: $this->activation);
+        $this->assertNotNull($loader);
+        $runner = new JobRunner($repo, $registry);
+        $runner->setWorkspaceActivation($this->activation);
+
+        return new QueueWorkCommand($runner, $repo, sleeper: static function (): void {
+        }, outdated: PluginJobs::outdated($epoch->current(...), $loader, $loadedAt));
     }
 
     public function testTheGateAnswersByNameClassAndToolset(): void
