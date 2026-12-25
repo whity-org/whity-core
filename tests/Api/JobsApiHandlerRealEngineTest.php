@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\JobsTestSeed;
 use Whity\Api\JobsApiHandler;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Notification\SendNotificationDeliveryJob;
 use Whity\Core\Queue\CoreJobs;
 use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
@@ -174,6 +175,28 @@ final class JobsApiHandlerRealEngineTest extends TestCase
         self::assertSame(1, $body['pagination']['page']);
         self::assertSame(25, $body['pagination']['perPage']);
         self::assertCount(2, $body['data']);
+    }
+
+    public function testAnInternalJobShowsItsStateButNotItsContents(): void
+    {
+        $id = $this->repo->enqueue(JobsTestSeed::TENANT_A, SendNotificationDeliveryJob::NAME, [
+            'recipient' => 'rana@example.com',
+            'body'      => 'Lunch at one?',
+        ], ['idempotency_key' => 'notice-1']);
+        self::assertNotNull($id);
+        $this->pdo->prepare("UPDATE jobs SET status = 'dead', last_error = 'rana@example.com was refused' WHERE id = ?")->execute([$id]);
+
+        $answers = [
+            $this->handler->list($this->get(JobsTestSeed::READER_A, JobsTestSeed::TENANT_A, '/api/jobs?status=dead')),
+            $this->handler->show($this->get(JobsTestSeed::READER_A, JobsTestSeed::TENANT_A), ['id' => (string) $id]),
+        ];
+        foreach ($answers as $answer) {
+            self::assertSame(200, $answer->getStatusCode(), $answer->getBody());
+            self::assertStringNotContainsString('Lunch', $answer->getBody());
+            self::assertStringNotContainsString('rana@', $answer->getBody());
+        }
+        $job = $this->data($answers[1]);
+        self::assertSame([SendNotificationDeliveryJob::NAME, 'dead', [], null], [$job['name'], $job['status'], $job['payload'], $job['last_error']]);
     }
 
     public function testListRejectsAnInvalidStatusFilter(): void
