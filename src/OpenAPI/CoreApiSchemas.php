@@ -9094,6 +9094,8 @@ final class CoreApiSchemas
                 'lang' => ['type' => 'string', 'enum' => ['en', 'ar']],
                 // Left empty by people. Anything here is treated as a bot.
                 'website' => self::str(),
+                // The label of the link followed, such as post-05; ignored unless ^[a-z0-9-]{1,24}$.
+                'came_from' => self::str(),
             ], ['name', 'contact', 'message']),
             'PublicContactResponse' => self::dataEnvelope(self::object([
                 'received' => self::bool(),
