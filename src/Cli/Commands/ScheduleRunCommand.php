@@ -493,6 +493,11 @@ final class ScheduleRunCommand implements CliCommand
                 'tenant_id' => 0,
                 'idempotency_key' => 'usage-snapshot-' . $now->format('Ymd'),
             ]);
+            // WHIT-2041: the files of documents and forms deleted 30 days ago, once a day.
+            $this->queue->dispatch(\Whity\Core\Storage\UnusedFilesJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'unused-files-' . $now->format('Ymd'),
+            ]);
         }
 
         // WHIT-1321: sent quotes past their valid-until date, once an hour.

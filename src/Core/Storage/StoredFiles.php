@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Whity\Core\Storage;
 
 use PDO;
-use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
 use Whity\Storage\StorageKey;
@@ -26,8 +25,8 @@ use Whity\Storage\StorageKey;
  *   object, whichever feature owns it, and returns its id for the owner's row
  *   (`stored_file_id`). One place answers "what files does this workspace
  *   hold, how big, since when".
- * - {@see deleteWith()} deletes a record together with its files, except one
- *   another record still points at.
+ * - {@see deleteWith()} deletes a record and sets its files aside, except one
+ *   another record still points at; {@see UnusedFiles} deletes them later.
  *
  * Each feature keeps its own table for what only it knows (the form, the
  * document, the chat message, a voice note's length).
@@ -50,7 +49,10 @@ final class StoredFiles
     /** WHIT-1520 (MK.9): a photo of something the workspace sells. */
     public const CATALOGUE_PHOTO = 'catalogue_photo';
 
-    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO];
+    /** WHIT-2041: the picture on top of a form that was deleted. Recorded only then; a form in use names it itself. */
+    public const FORM_BANNER = 'form_banner';
+
+    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO, self::FORM_BANNER];
 
     /** Every column that points at a file: a file one of them names is in use. */
     public const POINTERS = [
@@ -154,47 +156,56 @@ final class StoredFiles
     }
 
     /**
-     * Delete a record and then its files, bytes and rows. A file another record
-     * points at stays. Nothing happens to the files when the record stays.
-     *
-     * The bytes can't come back, so this refuses to run inside a transaction
-     * that could still bring the record back. Bytes that can't be deleted are
-     * logged and don't fail the request: the record is gone by then.
+     * Delete a record, and set aside the files nothing else uses. They are in
+     * no download from then on, and {@see UnusedFiles} deletes them after
+     * {@see UnusedFiles::DAYS} days, unless the record came back. Nothing
+     * changes when the record stays.
      *
      * @param self::DOCUMENT_SOURCE|self::FORM_UPLOAD $kind
      * @param \Closure(): bool $delete deletes the record, and says whether it went
      */
-    public static function deleteWith(PDO $db, StorageDriverInterface $storage, int $tenantId, string $kind, int $recordId, \Closure $delete): bool
+    public static function deleteWith(PDO $db, int $tenantId, string $kind, int $recordId, \Closure $delete): bool
     {
-        if ($db->inTransaction()) {
-            throw new \LogicException('A record goes with its files only once its deletion is final, not inside a transaction.');
-        }
         [$table, $record] = self::FILES_OF[$kind];
-        $files = $db->prepare("SELECT stored_file_id FROM {$table} WHERE tenant_id = :tenant_id AND {$record} = :record AND stored_file_id IS NOT NULL");
-        $files->execute([':tenant_id' => $tenantId, ':record' => $recordId]);
-        $ids = array_map(intval(...), $files->fetchAll(PDO::FETCH_COLUMN));
-
-        if (!$delete()) {
-            return false;
+        $own = !$db->inTransaction();
+        if ($own) {
+            $db->beginTransaction();
         }
+        try {
+            $files = $db->prepare("SELECT stored_file_id FROM {$table} WHERE tenant_id = :tenant_id AND {$record} = :record AND stored_file_id IS NOT NULL");
+            $files->execute([':tenant_id' => $tenantId, ':record' => $recordId]);
+            $ids = array_map(intval(...), $files->fetchAll(PDO::FETCH_COLUMN));
+            $gone = $delete();
+            if ($gone) {
+                self::setAside($db, $tenantId, $ids);
+            }
+            if ($own) {
+                $gone ? $db->commit() : $db->rollBack();
+            }
 
-        $unused = $db->prepare(
-            'DELETE FROM stored_files WHERE tenant_id = :tenant_id AND id = :id AND NOT (' . self::inUseSql('stored_files') . ')
-             RETURNING storage_key, byte_size'
+            return $gone;
+        } catch (\Throwable $e) {
+            if ($own && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Mark the files no record points at any more as unused from now.
+     *
+     * @param list<int> $ids
+     */
+    public static function setAside(PDO $db, int $tenantId, array $ids): void
+    {
+        $mark = $db->prepare(
+            'UPDATE stored_files SET unused_since = CURRENT_TIMESTAMP
+              WHERE tenant_id = :tenant_id AND id = :id AND unused_since IS NULL AND NOT (' . self::inUseSql('stored_files') . ')'
         );
         foreach ($ids as $id) {
-            try {
-                $unused->execute([':tenant_id' => $tenantId, ':id' => $id]);
-                foreach ($unused->fetchAll(PDO::FETCH_ASSOC) as $file) {
-                    \Whity\Core\Usage\StorageUsage::removed($db, $tenantId, (int) $file['byte_size']);
-                    $storage->delete((string) $file['storage_key']);
-                }
-            } catch (\Throwable $e) {
-                ScrubbedErrorLog::failure('[StoredFiles] a file of a deleted record could not be deleted', $e);
-            }
+            $mark->execute([':tenant_id' => $tenantId, ':id' => $id]);
         }
-
-        return true;
     }
 
     /** SQL that is true when a record points at the `stored_files` row under this name. */

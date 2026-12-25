@@ -98,7 +98,7 @@ final class WorkspaceData
         // Documents only their author sees.
         'document_sources' => "t.scope = 'personal'",
         'document_source_versions' => '{source:t.source_id}',
-        'document_source_files' => '{source:t.source_id}',
+        'document_source_files' => '({source:t.source_id} OR {block:t.saved_block_id})',
         'document_comment_threads' => '{source:t.source_id}',
         'document_suggestions' => '{source:t.source_id}',
         'document_comments' => 'EXISTS (SELECT 1 FROM document_comment_threads pt WHERE pt.id = t.thread_id AND pt.tenant_id = t.tenant_id AND {source:pt.source_id})',
@@ -113,10 +113,12 @@ final class WorkspaceData
         // The files of all of these, pictures kept for link previews, and what
         // is left of a document or form that was deleted.
         'stored_files' => "(t.kind = 'chat_link_picture'"
-            . " OR (t.kind IN ('document_source', 'form_upload') AND {unused:t})"
+            . " OR (t.kind IN ('document_source', 'form_upload', 'form_banner') AND {unused:t})"
             . ' OR EXISTS (SELECT 1 FROM form_uploads pu WHERE pu.stored_file_id = t.id AND pu.tenant_id = t.tenant_id AND pu.submission_id IS NULL)'
             . ' OR EXISTS (SELECT 1 FROM chat_attachments pa WHERE pa.stored_file_id = t.id AND pa.tenant_id = t.tenant_id AND {chat:pa.conversation_id})'
-            . ' OR EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND {source:pf.source_id}))',
+            // A file can be in several documents: private only while every one of them is.
+            . ' OR (EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND ({source:pf.source_id} OR {block:pf.saved_block_id}))'
+            . ' AND NOT EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND NOT ({source:pf.source_id} OR {block:pf.saved_block_id}))))',
     ];
 
     /** @var array<string, string> table => why its rows stay when a workspace is deleted */

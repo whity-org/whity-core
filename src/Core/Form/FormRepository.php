@@ -9,7 +9,8 @@ use PDO;
 use PDOException;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Storage\StoredFiles;
-use Whity\Storage\StorageDriverInterface;
+use Whity\Storage\MimeTypes;
+use Whity\Storage\StorageKey;
 
 /**
  * Data-access layer for `forms` (migration 127). All SQL touching the table
@@ -274,15 +275,34 @@ final class FormRepository
      * Both conditions are in the one statement, so a submission arriving between a
      * check and the delete can't be taken with it by the cascade.
      *
-     * With `$storage`, the files people attached and never sent go with it.
+     * The files people attached and never sent, and its picture, go within 30 days
+     * ({@see StoredFiles::deleteWith()}).
      *
      * @return bool Whether a row went.
      */
-    public function deleteUnanswered(int $tenantId, int $id, ?StorageDriverInterface $storage = null): bool
+    public function deleteUnanswered(int $tenantId, int $id): bool
     {
-        if ($storage !== null) {
-            return StoredFiles::deleteWith($this->db, $storage, $tenantId, StoredFiles::FORM_UPLOAD, $id, fn (): bool => $this->deleteUnanswered($tenantId, $id));
-        }
+        return StoredFiles::deleteWith($this->db, $tenantId, StoredFiles::FORM_UPLOAD, $id, function () use ($tenantId, $id): bool {
+            $banner = $this->storedBanner($tenantId, $id);
+            if (!$this->deleteUnansweredRow($tenantId, $id)) {
+                return false;
+            }
+            if (($banner['kind'] ?? null) === FormBanner::KIND_IMAGE) {
+                $name = (string) $banner['name'];
+                StoredFiles::setAside($this->db, $tenantId, [StoredFiles::remember($this->db, $tenantId, StoredFiles::FORM_BANNER, [
+                    'storage_key' => StorageKey::build($tenantId, 'branding', $name),
+                    'content_type' => MimeTypes::forExtension(pathinfo($name, PATHINFO_EXTENSION)),
+                    // Its size was never counted for the workspace, so nothing is taken off when it goes.
+                    'byte_size' => 0,
+                ], $name, null)]);
+            }
+
+            return true;
+        });
+    }
+
+    private function deleteUnansweredRow(int $tenantId, int $id): bool
+    {
         $stmt = $this->db->prepare(
             'DELETE FROM forms
               WHERE tenant_id = :tenant_id AND id = :id AND status <> :published

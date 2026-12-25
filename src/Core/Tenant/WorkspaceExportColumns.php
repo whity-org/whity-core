@@ -155,7 +155,7 @@ final class WorkspaceExportColumns
             . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes',
         'document_route_templates' => 'id name description created_by created_at updated_at guided_review certificate_by_hand',
         'document_routes' => 'id document_id title created_by created_at template_id template_name subject_type subject_id superseded_by_route_id',
-        'document_source_files' => 'id source_id uploaded_by_profile_id created_at stored_file_id',
+        'document_source_files' => 'id source_id saved_block_id uploaded_by_profile_id created_at stored_file_id copied_from',
         'document_source_versions' => 'id source_id version title page blocks published_by_profile_id published_at own_fields theme theme_resolved',
         'document_sources' => 'id kind title lang default_view full_width page record_type blocks draft_version published_version scope required_permission created_by '
             . 'owner_ou_id updated_by created_at updated_at own_fields starter_key legacy_template_id theme numbering public_name',
@@ -398,7 +398,7 @@ final class WorkspaceExportColumns
         'sales_deliveries' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'sales_orders' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'sales_quotes' => ['idempotency_key' => 'used once to stop the same thing happening twice', 'public_token_hash' => 'secret'],
-        'stored_files' => ['storage_key' => 'where Whity keeps the file; the file itself is in the export'],
+        'stored_files' => ['storage_key' => 'where Whity keeps the file; the file itself is in the export', 'unused_since' => 'only set on a file that waits to be deleted, which is not in the export'],
         'tenant_email_domains' => ['verification_token' => 'secret'],
         'tenant_notification_settings' => ['config' => 'may hold a secret', 'credentials_encrypted' => 'secret'],
         'tenant_plan' => ['external_ref' => "the payment provider's reference"],

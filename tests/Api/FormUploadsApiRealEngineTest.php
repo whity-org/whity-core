@@ -45,6 +45,7 @@ use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Storage\UnusedFiles;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Response;
@@ -849,6 +850,8 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(200, $this->manage->delete(self::json([]), ['id' => (string) $formId])->getStatusCode());
         self::assertSame(409, $this->manage->delete(self::json([]), ['id' => (string) $answered])->getStatusCode());
 
+        self::assertTrue($this->storage->exists($unsent), 'the deletion can still be taken back');
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 0], (new UnusedFiles($this->pdo, $this->storage))->clean(new \DateTimeImmutable('+31 days')));
         self::assertFalse($this->storage->exists($unsent));
         self::assertTrue($this->storage->exists($sent), 'a form that stays keeps its files');
         $rows = $this->pdo->prepare('SELECT COUNT(*) FROM stored_files WHERE storage_key = ?');

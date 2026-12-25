@@ -18,6 +18,7 @@ use Whity\Core\Form\PrefillResolver;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\PublicFormView;
 use Whity\Core\Request;
+use Whity\Core\Storage\UnusedFiles;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Response;
 use Whity\Storage\LocalStorageDriver;
@@ -157,7 +158,7 @@ final class FormTitleAndBannerApiRealEngineTest extends TestCase
         self::assertFalse($this->storage->exists($key));
     }
 
-    public function testDeletingAFormDeletesItsPicture(): void
+    public function testDeletingAFormDeletesItsPictureAMonthLater(): void
     {
         $key = self::keyOf(self::data($this->upload((string) base64_decode(self::PNG_BASE64, true)))['banner']['image_url']);
         $this->pdo->exec("UPDATE forms SET status = 'draft' WHERE id = {$this->formId}");
@@ -165,7 +166,23 @@ final class FormTitleAndBannerApiRealEngineTest extends TestCase
         $response = $this->formsApi->delete(new Request('DELETE', '/x', [], ''), ['id' => (string) $this->formId]);
 
         self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertTrue($this->storage->exists($key), 'the deletion can still be taken back');
+        $files = new UnusedFiles($this->pdo, $this->storage);
+        self::assertSame(['used_again' => 0, 'deleted' => 0, 'kept' => 0], $files->clean(new \DateTimeImmutable('+29 days')));
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 0], $files->clean(new \DateTimeImmutable('+31 days')));
         self::assertFalse($this->storage->exists($key));
+    }
+
+    public function testAFormThatComesBackKeepsItsPicture(): void
+    {
+        $key = self::keyOf(self::data($this->upload((string) base64_decode(self::PNG_BASE64, true)))['banner']['image_url']);
+        $this->pdo->exec("UPDATE forms SET status = 'draft' WHERE id = {$this->formId}");
+        $this->formsApi->delete(new Request('DELETE', '/x', [], ''), ['id' => (string) $this->formId]);
+        $this->pdo->prepare("INSERT INTO forms (id, tenant_id, form_key, name, status, banner) VALUES (?, 1, 'back', 'Back', 'draft', ?)")
+            ->execute([$this->formId, json_encode(['kind' => 'image', 'name' => basename($key)])]);
+
+        self::assertSame(['used_again' => 1, 'deleted' => 0, 'kept' => 0], (new UnusedFiles($this->pdo, $this->storage))->clean(new \DateTimeImmutable('+31 days')));
+        self::assertTrue($this->storage->exists($key));
     }
 
     public function testAPictureThatIsNotAPngJpegOrWebpIsRefused(): void

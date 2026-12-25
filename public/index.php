@@ -4441,6 +4441,7 @@ $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
         new \Whity\Core\Document\SavedBlock\SavedBlockRepository($db->getPdo()),
         // E.17-E.18: and its plugin blocks as printed from their print views.
         new \Whity\Core\Document\Blocks\PluginBlockPrinter($documentBlockRegistry),
+        new \Whity\Core\Document\DocumentContentFiles($db->getPdo()),
     ),
 );
 $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
@@ -6220,6 +6221,7 @@ $router->register('PATCH',  '/api/saved-blocks/{id:\d+}',                       
 $router->register('DELETE', '/api/saved-blocks/{id:\d+}',                           [$savedBlocksHandler, 'delete'],  null, null, CorePermissions::DOCUMENTS_WRITE);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/versions/{version:\d+}',    [$savedBlocksHandler, 'version'], null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/usage',                     [$savedBlocksHandler, 'usage'],   null, null, CorePermissions::DOCUMENTS_READ);
+$router->register('GET',    '/api/saved-blocks/{id:\d+}/files/{fileId:\d+}/content', [$savedBlocksHandler, 'fileContent'], null, null, CorePermissions::DOCUMENTS_READ);
 
 // Agents in the editor (editor M6; E.30, E.31; owner's answers Q3, Q4, Q9).
 // Whity hosts no model: a person's request waits until their own agent picks

@@ -9,6 +9,7 @@ use Whity\Core\Audit\Actor;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\Collab\DocumentCollab;
+use Whity\Core\Document\DocumentContentFiles;
 use Whity\Core\Document\Suggestion\DocumentSuggestionRepository;
 use Whity\Core\Document\Suggestion\SuggestionPatch;
 use Whity\Core\Mention\Mentions;
@@ -121,6 +122,9 @@ final class DocumentCollabApiHandler
         if (SuggestionPatch::isStale($blocks, $patch)) {
             return Response::error('The suggestion does not apply to the current draft', 422, ['code' => 'patch_does_not_apply']);
         }
+
+        // A picture in it comes from whoever suggests it, not from whoever accepts it.
+        $patch = $this->sources->ownFiles($tenantId, DocumentContentFiles::DOCUMENT, (int) $row['id'], $patch, $callerId, [$row['page'] ?? null, $blocks]);
 
         $actor = self::actorColumns($callerId);
         $id = $this->collab->suggestionRepository()->create($tenantId, (int) $row['id'], [
