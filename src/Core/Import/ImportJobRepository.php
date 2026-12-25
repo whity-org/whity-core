@@ -14,6 +14,11 @@ use PDO;
  */
 final class ImportJobRepository
 {
+    /** A change's action once the undo archived what the import had made or brought back. */
+    public const ARCHIVED = 'archived';
+    /** A change's action when the import brought an archived contact back. */
+    public const RESTORED = 'restored';
+
     public function __construct(
         private readonly PDO $db,
         private readonly string $kind,
@@ -125,8 +130,11 @@ final class ImportJobRepository
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $id, ':kind' => $this->kind, ':summary' => json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
     }
 
-    /** @param array<string, mixed>|null $summary the summary with what stayed ({@see ImportUndo::kept()}), when something did */
-    public function markUndone(int $tenantId, int $id, ?array $summary = null): void
+    /**
+     * @param array<string, mixed>|null $summary the summary with what stayed ({@see ImportUndo::kept()}), when something did
+     * @param list<int> $archivedContacts the contacts the undo archived, for a later import that meets them ({@see ArchivedContacts})
+     */
+    public function markUndone(int $tenantId, int $id, ?array $summary = null, array $archivedContacts = []): void
     {
         $stmt = $this->db->prepare(
             "UPDATE import_jobs SET status = 'undone', undone_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP" . ($summary === null ? '' : ', summary_json = :summary') . '
@@ -134,6 +142,12 @@ final class ImportJobRepository
         );
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $id, ':kind' => $this->kind]
             + ($summary === null ? [] : [':summary' => json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]));
+        $mark = $this->db->prepare(
+            "UPDATE import_job_changes SET action = :archived WHERE tenant_id = :tenant_id AND job_id = :job_id AND entity_type = 'contact' AND entity_id = :id"
+        );
+        foreach ($archivedContacts as $contactId) {
+            $mark->execute([':archived' => self::ARCHIVED, ':tenant_id' => $tenantId, ':job_id' => $id, ':id' => $contactId]);
+        }
     }
 
     /**

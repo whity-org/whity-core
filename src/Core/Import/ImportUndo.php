@@ -33,6 +33,9 @@ final class ImportUndo
     /** @var list<array{name: string, result: string, reason: string}> */
     private array $named = [];
 
+    /** @var list<int> */
+    private array $archivedContacts = [];
+
     /** @var array<string, \PDOStatement> */
     private array $uses = [];
 
@@ -124,11 +127,41 @@ final class ImportUndo
 
             return false;
         }
-        $contacts->setArchived($this->tenantId, $id, true);
+        $this->archive($contacts, $contact);
         $this->archived++;
         $this->name((string) $contact['name'], 'archived', 'Something was added to it after the import, so it is archived, not deleted');
 
         return true;
+    }
+
+    /**
+     * Archives a contact the import brought back, as it was before. It is
+     * named when somebody saved it since.
+     *
+     * @param array<string, mixed> $contact the contact's row, as it was before this undo
+     */
+    public function archiveAgain(ContactRepository $contacts, array $contact): void
+    {
+        $this->archive($contacts, $contact);
+        if ($this->contactSavedSince($contact)) {
+            $this->archived++;
+            $this->name((string) $contact['name'], 'archived', 'It was archived before the import, so it is archived again');
+        }
+    }
+
+    /** @return list<int> the contacts this undo archived; one that somebody had archived already is not among them */
+    public function archivedContacts(): array
+    {
+        return $this->archivedContacts;
+    }
+
+    /** @param array<string, mixed> $contact */
+    private function archive(ContactRepository $contacts, array $contact): void
+    {
+        if ($contact['archived_at'] === null) {
+            $contacts->setArchived($this->tenantId, (int) $contact['id'], true);
+            $this->archivedContacts[] = (int) $contact['id'];
+        }
     }
 
     /**

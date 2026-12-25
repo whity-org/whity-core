@@ -8,6 +8,8 @@ use PDO;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Import\ArchivedContacts;
+use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
@@ -23,7 +25,8 @@ use Whity\Http\Validation\Field;
  * company) its name, is linked and fills only the fields the contact has
  * empty; a blank never empties anything, and a row only ever adds a role
  * (customer, supplier). A person's company is linked when a company of that
- * name is in Whity.
+ * name is in Whity. A contact that undoing an import archived is brought back
+ * the same way ({@see ArchivedContacts}), and archived again by the undo.
  */
 final class ContactWriter implements SourceWriter
 {
@@ -111,14 +114,28 @@ final class ContactWriter implements SourceWriter
                 $existing ??= $this->contacts->findBy($tenantId, $match, $fields[$match]);
             }
         }
-        if ($kind === 'company' || $key === null) {
+        $byName = $kind === 'company' || $key === null;
+        if ($byName) {
             $key ??= 'name:' . mb_strtolower($name);
             $existing ??= $this->contacts->findBy($tenantId, 'name', $name);
         }
 
         $data = ['fields' => $fields, 'kind' => $kind, 'is_customer' => $customer, 'is_supplier' => $supplier, 'company_id' => $companyId];
+        $met = [];
         if ($existing === null) {
-            return ['action' => 'create', 'name' => $name, 'data' => $data, 'key' => $key];
+            $archivedContacts = $memory['archived_contacts'] ??= new ArchivedContacts($this->db, $this->contacts, $tenantId, $file->key());
+            $number = is_string($options['external_id'] ?? null) ? $options['external_id'] : null;
+            $archived = $archivedContacts instanceof ArchivedContacts ? $archivedContacts->find($fields, $byName, $number) : null;
+            if ($archived !== null) {
+                $met['archived'] = $archived;
+                if ($archived['result'] === ArchivedContacts::BY_UNDO && ($options['bring_back'] ?? true)) {
+                    $existing = $archived['contact'];
+                    $met['bring_back'] = true;
+                }
+            }
+        }
+        if ($existing === null) {
+            return ['action' => 'create', 'name' => $name, 'data' => $data, 'key' => $key] + $met;
         }
 
         $changes = [];
@@ -137,7 +154,7 @@ final class ContactWriter implements SourceWriter
             $changes[] = 'company_id';
         }
 
-        return ['action' => 'update', 'name' => $name, 'entity_id' => (int) $existing['id'], 'data' => $data, 'changes' => $changes, 'key' => $key];
+        return ['action' => 'update', 'name' => $name, 'entity_id' => (int) $existing['id'], 'data' => $data, 'changes' => $changes, 'key' => $key] + $met;
     }
 
     public function exists(int $tenantId, int $id): bool
@@ -162,6 +179,9 @@ final class ContactWriter implements SourceWriter
 
         $id = (int) $row['entity_id'];
         $existing = $this->contacts->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Contact');
+        if ($row['bring_back'] ?? false) {
+            $this->contacts->setArchived($tenantId, $id, false);
+        }
         $changes = [];
         foreach ($data['fields'] as $field => $value) {
             if (trim((string) ($existing[$field] ?? '')) === '' && $value !== '') {
@@ -198,6 +218,9 @@ final class ContactWriter implements SourceWriter
                 $was = ImportUndo::contactValues($before, [...self::FIELDS, 'is_customer', 'is_supplier', 'company_id']);
                 $now = ImportUndo::contactValues($contact, array_keys($was));
                 $this->contacts->update($tenantId, $entityId, $undo->restorable((string) $contact['name'], $was, $written, $now, $undo->contactSavedSince($contact)));
+            }
+            if ($action === ImportJobRepository::RESTORED) {
+                $undo->archiveAgain($this->contacts, $contact);
             }
 
             return;

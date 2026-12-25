@@ -64,10 +64,13 @@ final class ContactImportRepository
         $this->jobs->markImported($tenantId, $id, $summary);
     }
 
-    /** @param array<string, mixed>|null $summary */
-    public function markUndone(int $tenantId, int $id, ?array $summary = null): void
+    /**
+     * @param array<string, mixed>|null $summary
+     * @param list<int> $archived the contacts the undo archived
+     */
+    public function markUndone(int $tenantId, int $id, ?array $summary = null, array $archived = []): void
     {
-        $this->jobs->markUndone($tenantId, $id, $summary);
+        $this->jobs->markUndone($tenantId, $id, $summary, $archived);
     }
 
     /**

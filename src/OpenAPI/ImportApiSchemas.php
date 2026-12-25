@@ -220,6 +220,7 @@ final class ImportApiSchemas
                 'dates' => self::str(true) + ['enum' => ['mdy', 'dmy', null], 'description' => 'How dates with slashes are written: month first or day first.'],
                 'country_code' => self::str(true) + ['description' => 'Contacts: the country code for local numbers, such as +962.'],
                 'tax' => self::str(true) + ['enum' => ['standard', 'zero', null], 'description' => 'Invoices: whether the amounts include tax at the standard rate, or no tax.'],
+                'bring_back' => self::bool() + ['description' => 'Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact.'],
             ], ['mapping']),
             'SourceImport' => self::object([
                 'id' => self::int(),
@@ -232,7 +233,7 @@ final class ImportApiSchemas
                 ], ['index', 'header'])],
                 'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
                 'options' => ['type' => 'object', 'nullable' => true],
-                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to.'],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to.'],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
                 'undo_until' => self::str(true),

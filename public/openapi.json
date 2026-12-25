@@ -46443,7 +46443,7 @@
                 "tags": [
                     "contacts"
                 ],
-                "description": "Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. `summary.kept` names what stayed.",
+                "description": "Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.",
                 "parameters": [
                     {
                         "name": "id",
@@ -195973,6 +195973,53 @@
                                     "rows"
                                 ],
                                 "description": "What stayed after an undo, up to 200 of them by name; left out when everything went back."
+                            },
+                            "archived": {
+                                "type": "object",
+                                "properties": {
+                                    "by_undo": {
+                                        "type": "integer"
+                                    },
+                                    "by_hand": {
+                                        "type": "integer"
+                                    },
+                                    "rows": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "row": {
+                                                    "type": "integer"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "contact_id": {
+                                                    "type": "integer"
+                                                },
+                                                "result": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "by_undo",
+                                                        "by_hand"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "row",
+                                                "name",
+                                                "contact_id",
+                                                "result"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "by_undo",
+                                    "by_hand",
+                                    "rows"
+                                ],
+                                "description": "Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added."
                             }
                         }
                     },
@@ -196055,6 +196102,10 @@
                             "type": "string"
                         },
                         "description": "Tags added to every imported contact."
+                    },
+                    "bring_back": {
+                        "type": "boolean",
+                        "description": "Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact."
                     }
                 },
                 "required": [
@@ -249159,7 +249210,7 @@
                     "summary": {
                         "type": "object",
                         "nullable": true,
-                        "description": "What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to."
+                        "description": "What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to."
                     },
                     "imported_at": {
                         "type": "string",
@@ -249225,6 +249276,10 @@
                             null
                         ],
                         "description": "Invoices: whether the amounts include tax at the standard rate, or no tax."
+                    },
+                    "bring_back": {
+                        "type": "boolean",
+                        "description": "Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact."
                     }
                 },
                 "required": [

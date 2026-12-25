@@ -225,6 +225,32 @@ final class SourceImportsRealEngineTest extends TestCase
         self::assertNotNull($this->contacts->find(1, $cafe)['archived_at'] ?? null);
     }
 
+    /** Example Cafe has no email or phone in the file: its number in HubSpot says it is the same company. */
+    public function testACompanyAnUndoArchivedComesBackByItsNumber(): void
+    {
+        $companies = $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
+        $cafe = (int) $this->contact('name', 'Example Cafe')['id'];
+        $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body) VALUES (1, 'call', {$cafe}, 'Wants a price for wedding cakes')");
+        $this->imports->undo(1, SourceImports::file('hubspot', 'companies'), $companies['id']);
+        $this->pdo->exec("UPDATE contacts SET name = 'Example Cafe Irbid', address = '' WHERE id = {$cafe}");
+
+        $again = $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
+
+        self::assertSame([1, 1, 0], $this->counts($again));
+        self::assertSame([$cafe => 'by_undo'], array_column($again['summary']['archived']['rows'], 'result', 'contact_id'));
+        $contact = $this->contacts->find(1, $cafe);
+        self::assertNotNull($contact);
+        self::assertNull($contact['archived_at']);
+        self::assertSame('Example Cafe Irbid', $contact['name'], 'only what is empty is filled in');
+        self::assertStringContainsString('Irbid', (string) $contact['address']);
+        self::assertSame([0, 0, 2], $this->counts($this->checked('hubspot', 'companies', 'hubspot-companies.csv')), 'both are linked again');
+
+        $this->imports->undo(1, SourceImports::file('hubspot', 'companies'), $again['id']);
+        $contact = $this->contacts->find(1, $cafe);
+        self::assertNotNull($contact['archived_at'] ?? null, 'archived again');
+        self::assertSame('', (string) ($contact['address'] ?? ''));
+    }
+
     public function testUndoLeavesADraftInvoiceSomebodyWorkedOn(): void
     {
         $this->bringIn('quickbooks', 'customers', 'quickbooks-customers.csv');

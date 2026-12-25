@@ -6615,7 +6615,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours of it running
-         * @description Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. `summary.kept` names what stayed.
+         * @description Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.
          */
         post: operations["post_api_v1_contacts_imports_id_undo"];
         delete?: never;
@@ -30306,6 +30306,18 @@ export interface components {
                         reason: string;
                     }[];
                 };
+                /** @description Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added. */
+                archived?: {
+                    by_undo: number;
+                    by_hand: number;
+                    rows: {
+                        row: number;
+                        name: string;
+                        contact_id: number;
+                        /** @enum {string} */
+                        result: "by_undo" | "by_hand";
+                    }[];
+                };
             } | null;
             imported_at: string | null;
             undone_at: string | null;
@@ -30332,6 +30344,8 @@ export interface components {
             default_kind?: "customer" | "supplier" | "both";
             /** @description Tags added to every imported contact. */
             add_tags?: string[];
+            /** @description Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         ContactImportListItem: {
             id: number;
@@ -46097,7 +46111,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
+            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -46122,6 +46136,8 @@ export interface components {
              * @enum {string|null}
              */
             tax?: "standard" | "zero" | null;
+            /** @description Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         Splash: {
             id: number;

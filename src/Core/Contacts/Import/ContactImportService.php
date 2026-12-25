@@ -11,6 +11,8 @@ use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactTags;
 use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Import\ArchivedContacts;
+use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
 
 /**
@@ -21,14 +23,16 @@ use Whity\Core\Import\ImportUndo;
  *    and a suggested target.
  * 2. **Check**: with the columns matched, every row is worked out as create,
  *    update (matched by tax number, mobile, email or name) or skip with a
- *    reason, and what Whity tidied is listed. **Nothing changes.**
+ *    reason, and what Whity tidied is listed. A row about a contact that
+ *    undoing an import archived brings it back ({@see ArchivedContacts}).
+ *    **Nothing changes.**
  * 3. **Import**: the same plan is worked out again against the contacts as
  *    they are now, and applied in one transaction. What each row did is
  *    recorded with the values before and after.
  * 4. **Undo**, for 24 hours: contacts the import made are removed (archived
  *    once something was added to them), contacts it changed get their values
  *    back except where somebody changed them since, and the tags it added come
- *    off ({@see ImportUndo}).
+ *    off ({@see ImportUndo}). A contact it brought back is archived again.
  */
 final class ContactImportService
 {
@@ -105,7 +109,7 @@ final class ContactImportService
     /**
      * Works out what an import will do. Nothing changes.
      *
-     * @param array<string, mixed> $input mapping, match_by, country_code, add_tags, default_kind
+     * @param array<string, mixed> $input mapping, match_by, country_code, add_tags, default_kind, bring_back
      * @return array<string, mixed> the import, API shape, with its summary
      */
     public function check(int $tenantId, int $id, array $input): array
@@ -151,11 +155,15 @@ final class ContactImportService
                 } elseif ($row['action'] === 'update') {
                     $contactId = (int) ($row['contact_id'] ?? 0);
                     $before = $row['before'];
+                    $back = $row['bring_back'] ?? false;
+                    if ($back) {
+                        $this->contacts->setArchived($tenantId, $contactId, false);
+                    }
                     $this->contacts->update($tenantId, $contactId, $row['fields']);
                     $added = $this->tags->add($tenantId, $contactId, $row['tags']);
                     $this->writeExtra($tenantId, $contactId, $row['extra']);
                     $written = $this->values($tenantId, $contactId, [...array_keys($row['fields']), ...array_keys($row['extra'])]);
-                    $this->imports->recordChange($tenantId, $id, $contactId, 'updated', $before, $added, $written);
+                    $this->imports->recordChange($tenantId, $id, $contactId, $back ? ImportJobRepository::RESTORED : 'updated', $before, $added, $written);
                     $updated[] = $contactId;
                 }
             }
@@ -237,10 +245,13 @@ final class ContactImportService
                 $this->contacts->update($tenantId, $contactId, array_intersect_key($back, $columns));
                 $this->tags->remove($tenantId, $contactId, $change['tags_added']);
                 $this->writeExtra($tenantId, $contactId, $back);
+                if ($change['action'] === ImportJobRepository::RESTORED) {
+                    $undo->archiveAgain($this->contacts, $contact);
+                }
                 $restored[] = $contactId;
             }
             $kept = $undo->kept();
-            $this->imports->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $import['summary']);
+            $this->imports->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $import['summary'], $undo->archivedContacts());
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -455,6 +466,11 @@ final class ContactImportService
             throw new ContactRejectedException('default_kind must be customer, supplier or both', 422, ['field' => 'default_kind']);
         }
 
+        $bringBack = $input['bring_back'] ?? true;
+        if (!is_bool($bringBack)) {
+            throw new ContactRejectedException('bring_back must be true or false', 422, ['field' => 'bring_back']);
+        }
+
         $addTags = $input['add_tags'] ?? [];
         $tags = [];
         if (!is_array($addTags)) {
@@ -472,7 +488,7 @@ final class ContactImportService
             'country_code' => $country,
             'default_kind' => $kind,
             'add_tags' => array_slice(array_values(array_unique($tags)), 0, 10),
-        ];
+        ] + ($bringBack ? [] : ['bring_back' => false]);
     }
 
     /**
@@ -480,7 +496,7 @@ final class ContactImportService
      *
      * @param list<list<string>> $rows
      * @param array<string, mixed> $options
-     * @return list<array{row: int, action: string, reason?: string, contact_id?: int, fields: array<string, mixed>, extra: array<string, mixed>, tags: list<string>, before: ?array<string, mixed>, changes: list<string>, fixes: list<array{column: string, from: string, to: string}>, name: string}>
+     * @return list<array{row: int, action: string, reason?: string, contact_id?: int, fields: array<string, mixed>, extra: array<string, mixed>, tags: list<string>, before: ?array<string, mixed>, changes: list<string>, fixes: list<array{column: string, from: string, to: string}>, name: string, archived?: array{contact: array<string, mixed>, result: string}, bring_back?: bool}>
      */
     private function plan(int $tenantId, array $rows, array $options): array
     {
@@ -495,6 +511,7 @@ final class ContactImportService
             }
         }
 
+        $archivedContacts = new ArchivedContacts($this->db, $this->contacts, $tenantId, ContactImportRepository::KIND);
         $plan = [];
         $seen = [];
         foreach ($rows as $i => $cells) {
@@ -588,6 +605,16 @@ final class ContactImportService
                 $existing = $this->contacts->findBy($tenantId, $matchBy, (string) $fields[$matchBy]);
             }
             if ($existing === null) {
+                $archived = $archivedContacts->find($fields, $matchBy === 'name');
+                if ($archived !== null) {
+                    $base['archived'] = $archived;
+                    if ($archived['result'] === ArchivedContacts::BY_UNDO && ($options['bring_back'] ?? true)) {
+                        $existing = $archived['contact'];
+                        $base['bring_back'] = true;
+                    }
+                }
+            }
+            if ($existing === null) {
                 $plan[] = ['action' => 'create', 'fields' => $fields, 'extra' => $extra, 'tags' => $tags] + $base;
                 continue;
             }
@@ -638,7 +665,7 @@ final class ContactImportService
                     }
                 }
             }
-            if ($changes === [] && $newTags === []) {
+            if ($changes === [] && $newTags === [] && !isset($base['bring_back'])) {
                 $plan[] = ['action' => 'skip', 'reason' => 'Already up to date', 'contact_id' => (int) $existing['id']] + $base;
                 continue;
             }
@@ -692,6 +719,8 @@ final class ContactImportService
             }
         }
 
+        $archived = ArchivedContacts::summary($plan);
+
         return [
             'create' => $counts['create'],
             'update' => $counts['update'],
@@ -699,7 +728,7 @@ final class ContactImportService
             'rows' => $rows,
             'fixes' => $fixes,
             'tags' => array_values($tags),
-        ];
+        ] + ($archived === null ? [] : ['archived' => $archived]);
     }
 
     /** @return array{create: int, update: int, skip: int}|null */
