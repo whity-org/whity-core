@@ -162,6 +162,11 @@ export default function AiPrincipalsPage() {
     }
     const narrowing = principal.scope.filter((entry) => !NOT_NARROWING.some((prefix) => entry === prefix || entry.startsWith(prefix)));
     if (narrowing.length === 0) {
+      if (isMine(principal)) {
+        return principal.principalKind === 'ai-agent'
+          ? t('aiPrincipals.mayDo.agentYou', 'What you allow it')
+          : t('aiPrincipals.mayDo.everythingYou', 'Everything you can do');
+      }
       return principal.principalKind === 'ai-agent'
         ? t('aiPrincipals.mayDo.agent', 'What this person allows it')
         : t('aiPrincipals.mayDo.everything', 'Everything this person can do');

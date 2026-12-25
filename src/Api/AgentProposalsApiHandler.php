@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\ActiveTenantMembershipGuard;
+use Whity\Core\Agent\AnswerLinks;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
@@ -454,6 +455,8 @@ final class AgentProposalsApiHandler
             $list['items'][$i]['message'] = ProposalList::message($result);
             // The message is cut to a length, so the record's number is taken from the whole answer.
             $list['items'][$i]['record']  = $status === ProposalList::DONE ? ApprovedResult::recordOf($result) : null;
+            $list['items'][$i]['links']      = $status === ProposalList::DONE ? AnswerLinks::of($result) : [];
+            $list['items'][$i]['answerLost'] = ToolsCallHandler::answerLost($result);
             unset($list['items'][$i]['startedAt']);
         }
         $save();
@@ -745,6 +748,9 @@ final class AgentProposalsApiHandler
             'permissions'       => $proposal['permissions'],
             'undoWindowSeconds' => $proposal['undo_window_seconds'],
             'result'            => $proposal['result'],
+            // WHIT-1892: it ran, and its private answer was given to nobody.
+            'answerLost'        => ToolsCallHandler::answerLost($proposal['result']),
+            'links'             => AnswerLinks::of($proposal['result']),
             'decidedAt'         => $proposal['decided_at'],
             'expiresAt'         => $proposal['expires_at'],
             'createdAt'         => $proposal['created_at'],

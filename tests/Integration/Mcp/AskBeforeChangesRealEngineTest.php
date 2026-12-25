@@ -20,6 +20,7 @@ use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Sdk\Http\PrivateAnswer;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
@@ -70,6 +71,8 @@ final class AskBeforeChangesRealEngineTest extends TestCase
     /** Whether the last form was made by an agent. */
     private ?bool $byAgent = null;
 
+    private ?string $errorLog = null;
+
     protected function setUp(): void
     {
         ToolDeriver::clearCache();
@@ -97,7 +100,25 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             return Response::json(['id' => count($this->ran)], 201);
         }, null, null, 'forms:manage');
         $router->registerUnversioned('DELETE', '/api/forms/{id:\d+}', fn (): Response => Response::json([]), null, null, 'forms:manage');
+        $router->registerUnversioned('POST', '/api/records/{id:\d+}', function (): Response {
+            $this->ran[] = 'record';
+            return Response::json([]);
+        });
+        $router->registerUnversioned('POST', '/api/keys', function (): Response {
+            $this->ran[] = 'key';
+            return PrivateAnswer::mark(Response::json(['key' => 'a-secret']));
+        }, null, null, 'forms:manage');
         $deriver = new ToolDeriver([
+            ['method' => 'POST', 'path' => '/api/keys', 'requiredPermission' => 'forms:manage', 'schema' => [
+                'summary' => 'Make a key', 'tags' => ['forms'], 'mcp' => ['answersPrivately' => true],
+                'request' => ['type' => 'object', 'properties' => ['for' => ['type' => 'string']]],
+            ]],
+            // No permission of its own: the arguments decide it.
+            ['method' => 'POST', 'path' => '/api/records/{id:\d+}', 'schema' => [
+                'summary' => 'Act on a record', 'tags' => ['forms'], 'mcp' => true,
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
+                'request' => ['type' => 'object', 'properties' => ['action' => ['type' => 'string']]],
+            ]],
             ['method' => 'GET', 'path' => '/api/forms', 'requiredPermission' => 'forms:read', 'schema' => ['summary' => 'List forms', 'tags' => ['forms']]],
             ['method' => 'POST', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage', 'schema' => [
                 'summary' => 'Create a form', 'tags' => ['forms'],
@@ -136,6 +157,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             approvalsUrl: 'https://whity.example/admin/approvals',
             askFirst: $this->askFirst,
         );
+        $this->toolsCall->setArgumentPermission(static fn (string $method, string $path, array $arguments): ?string => str_starts_with($path, '/api/records/') ? 'records:' . ($arguments['action'] ?? 'read') : null);
         $this->discovery = new DiscoveryTools($this->toolsList, $this->toolsCall, $tokens, proposals: $this->proposals);
         $this->inbox     = new AgentProposalsApiHandler(
             $this->proposals,
@@ -152,6 +174,9 @@ final class AskBeforeChangesRealEngineTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->errorLog !== null) {
+            ini_set('error_log', $this->errorLog);
+        }
         ToolDeriver::clearCache();
         TenantContext::reset();
         unset($_COOKIE['access_token']);
@@ -412,6 +437,25 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(0, $this->rows('mcp_tokens'));
     }
 
+    public function testThePermissionTheArgumentsDecideIsCheckedForOneAndForAList(): void
+    {
+        $asks = fn (): array => ($this->toolsCall)(['name' => 'post_api_records_id', 'arguments' => ['id' => 1, 'action' => 'archive']], 'bearer');
+        $asks();
+        $one = max([0, ...$this->waiting()]);
+        self::assertSame(['records:archive'], $this->proposal($one)['permissions']);
+        $items = [['id' => 1, 'action' => 'archive'], ['id' => 2, 'action' => 'archive']];
+        $this->tool('call_operation_for_list', ['operationId' => 'post_api_records_id', 'items' => $items]);
+        $list = max([0, ...$this->waiting()]);
+        self::assertSame(['records:archive'], $this->proposal($list)['permissions']);
+
+        $this->mayManageForms = false;
+        foreach ([$asks, fn (): array => $this->tool('call_operation_for_list', ['operationId' => 'post_api_records_id', 'items' => $items])] as $ask) {
+            self::assertNotSame('', self::refusal($ask));
+        }
+        self::assertSame([$one, $list], $this->waiting());
+        self::assertSame([], $this->ran);
+    }
+
     // Approving runs it once, with today's rights.
 
     public function testOneApprovalRunsOnce(): void
@@ -635,6 +679,95 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(['exams_list', 'exams_rename'], $this->ran, 'as before for a connection that does not ask');
     }
 
+    // An answer nobody could be given.
+
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}> */
+    public static function privateTools(): iterable
+    {
+        yield 'a route' => ['post_api_keys', ['for' => 'Rana'], 'key'];
+        yield 'a tool of its own' => ['exams_code', ['exam' => 7], 'exams_code'];
+    }
+
+    /** @param array<string, mixed> $arguments */
+    #[DataProvider('privateTools')]
+    public function testACallWithAPrivateAnswerIsRefusedInsteadOfAskedFor(string $tool, array $arguments, string $ran): void
+    {
+        $asks = [
+            fn (): array => ($this->toolsCall)(['name' => $tool, 'arguments' => $arguments], 'bearer'),
+            fn (): array => $this->tool('call_operation_for_list', ['operationId' => $tool, 'items' => [$arguments, []]]),
+        ];
+        foreach ($asks as $ask) {
+            self::assertStringContainsString('answer is private', self::refusal($ask));
+        }
+        self::assertSame([], $this->waiting());
+        self::assertSame([], $this->ran);
+
+        $this->setApp(false);
+        $answer = ($this->toolsCall)(['name' => $tool, 'arguments' => $arguments], 'bearer');
+        self::assertStringContainsString('a-secret', $answer['content'][0]['text'], 'an app that does not ask is given it');
+        self::assertSame([$ran], $this->ran);
+    }
+
+    /**
+     * It was asked for before the plugin said its answer is private.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('privateTools')]
+    public function testAWaitingCallWithAPrivateAnswerDoesNotRun(string $tool, array $arguments, string $ran): void
+    {
+        $asker = ConnectedApps::askerOf($this->caller);
+        $one   = $this->proposals->create(self::TENANT, $asker, self::RANA, $tool, $arguments, ['tools:call'], [], 'Make one', principalKind: 'oauth');
+        $item  = ['arguments' => $arguments, 'name' => null, 'diff' => null, 'version' => null, 'status' => 'waiting'];
+        $list  = $this->proposals->create(self::TENANT, $asker, self::RANA, $tool, [], ['tools:call'], [], 'Make two', argumentsHash: 'a-list', itemList: ['app' => $asker, 'appName' => 'Claude', 'items' => [$item, $item]], principalKind: 'oauth');
+
+        self::assertStringContainsString('answer is private', $this->approve($one)->getBody());
+        $this->approveList($list);
+        self::assertStringContainsString('answer is private', (string) json_encode($this->proposal($list)['item_list']));
+        self::assertNotContains($ran, $this->ran);
+    }
+
+    /** The plugin did not say it beforehand, so core finds out when it is too late. */
+    public function testAPrivateAnswerNobodySaidWasPrivateIsNotCalledDone(): void
+    {
+        $log = $this->divertErrorLog();
+        $id  = json_decode(($this->toolsCall)(['name' => 'exams_pin', 'arguments' => ['exam' => 7]], 'bearer')['content'][0]['text'], true)['proposal']['id'];
+        $card = json_decode($this->approve($id)->getBody(), true)['data'];
+        self::assertSame(['exams_pin'], $this->ran);
+        self::assertTrue($card['answerLost']);
+        self::assertSame([], $card['links']);
+
+        $this->tool('call_operation_for_list', ['operationId' => 'exams_pin', 'items' => [['exam' => 1], ['exam' => 2]]]);
+        $list = json_decode($this->approveList(max([0, ...$this->waiting()]))->getBody(), true)['data'];
+        self::assertSame([true, true], array_column($list['items'], 'answerLost'));
+
+        $said = (string) file_get_contents($log);
+        self::assertStringContainsString("plugin 'Plugins\\Exams\\ExamsPlugin'", $said);
+        self::assertStringContainsString("'answersPrivately' => true", $said);
+        self::assertStringNotContainsString('a-secret', $said . json_encode($card) . json_encode($list));
+    }
+
+    public function testTheLinksInAnAnswerComeWithTheCard(): void
+    {
+        $id   = json_decode(($this->toolsCall)(['name' => 'exams_print', 'arguments' => ['exam' => 7]], 'bearer')['content'][0]['text'], true)['proposal']['id'];
+        $card = json_decode($this->approve($id)->getBody(), true)['data'];
+        self::assertSame(['/admin/exams/7', 'https://paper.example/7'], $card['links']);
+        self::assertFalse($card['answerLost']);
+
+        $this->tool('call_operation_for_list', ['operationId' => 'exams_print', 'items' => [['exam' => 1], ['exam' => 2]]]);
+        $list = json_decode($this->approveList(max([0, ...$this->waiting()]))->getBody(), true)['data'];
+        self::assertSame('/admin/exams/7', $list['items'][1]['links'][0]);
+    }
+
+    private function divertErrorLog(): string
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'ask-first');
+        $this->errorLog = (string) ini_get('error_log');
+        ini_set('error_log', $file);
+
+        return $file;
+    }
+
     // What the app is told beforehand.
 
     /** A POST that only checks or shows something says so, or an app would ask before looking. */
@@ -687,6 +820,35 @@ final class AskBeforeChangesRealEngineTest extends TestCase
                 'requiredPermission' => 'exams:manage',
                 'toolset'            => $toolset,
                 'annotations'        => ['readOnlyHint' => $readOnly],
+            ], $plugin));
+        }
+
+        self::assertNull($authored->register([
+            'name'               => 'exams_code',
+            'description'        => 'Makes a code for a student.',
+            'inputSchema'        => ['type' => 'object', 'properties' => ['exam' => ['type' => 'integer']]],
+            'handler'            => function (): PrivateAnswer {
+                $this->ran[] = 'exams_code';
+                return new PrivateAnswer(['code' => 'a-secret']);
+            },
+            'requiredPermission' => 'exams:manage',
+            'answersPrivately'   => true,
+        ], $plugin));
+        $answers = [
+            'exams_pin'   => static fn (): PrivateAnswer => new PrivateAnswer(['pin' => 'a-secret']),
+            // Longer than what is kept of an item's answer.
+            'exams_print' => static fn (): array => ['text' => str_repeat('x', 1200), 'url' => '/admin/exams/7', 'note' => 'Paper: https://paper.example/7.'],
+        ];
+        foreach ($answers as $name => $answer) {
+            self::assertNull($authored->register([
+                'name'               => $name,
+                'description'        => "Does {$name}.",
+                'inputSchema'        => ['type' => 'object', 'properties' => ['exam' => ['type' => 'integer']]],
+                'handler'            => function () use ($name, $answer): mixed {
+                    $this->ran[] = $name;
+                    return $answer();
+                },
+                'requiredPermission' => 'exams:manage',
             ], $plugin));
         }
 
@@ -757,6 +919,21 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         return (int) array_key_last(array_flip($this->waiting()));
     }
 
+    /**
+     * @param \Closure(): array<string, mixed> $ask
+     * @return string why it was refused
+     */
+    private static function refusal(\Closure $ask): string
+    {
+        try {
+            $answer = $ask();
+        } catch (McpException $e) {
+            return $e->getMessage();
+        }
+        self::assertTrue($answer['isError'] ?? false, 'it was asked for: ' . json_encode($answer));
+
+        return (string) json_encode($answer, JSON_UNESCAPED_SLASHES);
+    }
     private function rows(string $table): int
     {
         $rows = $this->pdo->query("SELECT COUNT(*) FROM {$table}");

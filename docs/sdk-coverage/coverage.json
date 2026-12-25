@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.273.0",
+    "sdk_version": "1.274.0",
     "core_version": "0.2.41",
     "updated": "2026-12-25",
     "ratings": {
@@ -2100,6 +2100,10 @@
                 {
                     "what": "A tool, resource or preview the plugin wrote gets from core's services what the calling AI app may read: no private people, and activity entries without their values",
                     "since": "1.263"
+                },
+                {
+                    "what": "A call whose answer is private is refused before it runs where a person would have to approve it: answersPrivately => true on a tool or under mcp in a route's schema",
+                    "since": "1.274"
                 },
                 {
                     "what": "Plugin-provided previews of a proposal, run read-only",

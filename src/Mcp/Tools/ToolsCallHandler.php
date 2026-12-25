@@ -130,6 +130,9 @@ final class ToolsCallHandler implements MethodHandler
         $this->argumentPermission = $permission;
     }
 
+    /** Why a call with a private answer is not asked for, and not run after an approval. */
+    private const PRIVATE_ANSWER = 'Its answer is private, and there is no way to hand it over once a person has approved the call. The person can do it themselves in the workspace.';
+
     /** WHIT-812: on an agent's result, the action to undo and until when. */
     public const META_UNDO = 'dev.whity/undo';
 
@@ -157,13 +160,24 @@ final class ToolsCallHandler implements MethodHandler
      */
     public function runApproved(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId = null, string $which = ''): mixed
     {
+        // Also a card from before the tool said so: it does not run.
+        if ($this->answersPrivately($toolName)) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'It was not done. ' . self::PRIVATE_ANSWER);
+        }
         $result = $this->run($principal, $toolName, $arguments, true, proposalId: $proposalId, which: $which);
         if (!self::isPrivate($result)) {
             return $result;
         }
 
         // WHIT-1734: what this returns is kept on the proposal and read back by
-        // the agent, so a private answer stops here.
+        // the agent, so a private answer stops here. Had the tool said so
+        // beforehand, it would not have run (WHIT-1892).
+        $this->warn(sprintf(
+            "[mcp] %s'%s' ran after a person approved it, and its private answer was given to nobody (tenant %d). Declare 'answersPrivately' => true on it (SDK 1.274), so that it is refused before it runs.",
+            ($plugin = $this->pluginOf($toolName)) !== null ? "plugin '{$plugin}' tool " : 'operation ',
+            $toolName,
+            $principal->tenantId,
+        ));
         return self::notKept(
             'The approved call ran. Its answer is private, so no copy was kept and it can not be shown here.',
             is_array($result) && ($result['isError'] ?? false) === true,
@@ -1283,6 +1297,9 @@ final class ToolsCallHandler implements MethodHandler
         // WHIT-825: nor a call its person could not make. An agent never
         // reaches past the person it acts for; approval checks again anyway.
         $this->assertPersonMay($principal, $access);
+        if ($this->answersPrivately($toolName)) {
+            return self::notAsked('Nothing was asked for. ' . self::PRIVATE_ANSWER);
+        }
 
         // The schema is checked now, so a person is never asked to approve a
         // call that could not run.
@@ -1438,6 +1455,9 @@ final class ToolsCallHandler implements MethodHandler
         if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
             return self::notAsked("{$toolName} only reads, so it needs no approval. Call it directly.");
         }
+        if ($this->answersPrivately($toolName)) {
+            return self::notAsked('Nothing was asked for. ' . self::PRIVATE_ANSWER);
+        }
         $limit = AgentProposalsApiHandler::BULK_LIMIT;
         if ($items === [] || !array_is_list($items) || count($items) > $limit) {
             return self::notAsked("items must be a list of 1 to {$limit} argument objects. Ask for more in another list.");
@@ -1557,6 +1577,30 @@ final class ToolsCallHandler implements MethodHandler
         return $this->toolDeriver->findDeclarationByName($toolName) !== null
             ? $this->toolDeriver->answersInFull($toolName)
             : $this->authoredTools?->answersInFull($toolName) === true;
+    }
+
+    /** The plugin whose own tool this is; null for a route's. */
+    private function pluginOf(string $toolName): ?string
+    {
+        return $this->toolDeriver->findDeclarationByName($toolName) === null ? ($this->authoredTools?->get($toolName)['plugin'] ?? null) : null;
+    }
+
+    /** Whether what an approved call left behind is only that its answer was private (WHIT-1734). */
+    public static function answerLost(mixed $result): bool
+    {
+        return self::isPrivate($result) && ($result['isError'] ?? false) !== true;
+    }
+
+    /**
+     * Whether the operation says beforehand that its answer is private: core
+     * keeps no copy of one, so after an approval neither the person nor the app
+     * would get it. A route wins over a plugin's tool of the same name.
+     */
+    private function answersPrivately(string $toolName): bool
+    {
+        return $this->toolDeriver->findDeclarationByName($toolName) !== null
+            ? $this->toolDeriver->answersPrivately($toolName)
+            : $this->authoredTools?->answersPrivately($toolName) === true;
     }
 
     /**

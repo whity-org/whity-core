@@ -9546,6 +9546,8 @@ final class CoreApiSchemas
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out', 'running', 'unsure']],
                 'message' => self::str(true) + ['description' => 'What the operation answered when it ran'],
+                'links' => ['type' => 'array', 'items' => self::str(), 'description' => 'The web addresses in what it answered. Let a person press only one in the workspace\'s own origin'],
+                'answerLost' => ['type' => 'boolean', 'description' => 'It ran, but its answer is private and could not be passed on to anybody'],
             ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
@@ -9566,6 +9568,8 @@ final class CoreApiSchemas
                 'permissions' => ['type' => 'array', 'items' => self::str()],
                 'undoWindowSeconds' => self::int(true),
                 'result' => ['nullable' => true, 'description' => 'What the operation answered when it ran'],
+                'links' => ['type' => 'array', 'items' => self::str(), 'description' => 'The web addresses in what it answered. Let a person press only one in the workspace\'s own origin'],
+                'answerLost' => ['type' => 'boolean', 'description' => 'It ran, but its answer is private and could not be passed on to anybody'],
                 'decidedAt' => self::str(true),
                 'expiresAt' => self::str(),
                 'createdAt' => self::str(),

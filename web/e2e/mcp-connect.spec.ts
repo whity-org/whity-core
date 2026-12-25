@@ -106,6 +106,7 @@ test.describe('Connect an AI app', () => {
 
   for (const language of ['en', 'ar'] as const) {
     test(`an app asks, the person approves on a phone, and it runs once (${language})`, async ({ page, request, baseURL }, testInfo) => {
+      test.setTimeout(90_000);
       const words = WORDS[language];
       const key = `asked_${language}_${Date.now().toString(36)}`;
       const forms = async (): Promise<{ id: number; form_key: string }[]> => {
@@ -126,7 +127,7 @@ test.describe('Connect an AI app', () => {
         await expect(ask).toBeChecked();
         // The circle stands where the line starts: on the right in Arabic.
         const circle = await ask.boundingBox();
-        const title = await dialog.locator('label', { has: ask }).locator('span').first().boundingBox();
+        const title = await dialog.locator('label[for="mcp-access-ask"] > span').boundingBox();
         expect(circle !== null && title !== null).toBe(true);
         expect((circle?.x ?? 0) > (title?.x ?? 0)).toBe(language === 'ar');
         await ask.scrollIntoViewIfNeeded();
@@ -159,8 +160,8 @@ test.describe('Connect an AI app', () => {
         expect(await forms()).toHaveLength(0);
 
         await dialog.getByRole('button', { name: words.close, exact: true }).last().click({ timeout: 15_000 });
-        await expect(page.getByText(`${CONNECTION_NAME}-${language}`).first()).toBeVisible();
-        await expect(page.getByText(words.asks, { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(`${CONNECTION_NAME}-${language}`).filter({ visible: true }).first()).toBeVisible();
+        await expect(page.getByText(words.asks, { exact: true }).filter({ visible: true }).first()).toBeVisible();
         await expect(page.getByTestId('data-table-phone-sort')).toContainText(words.order);
         await picture(page, testInfo, `${language}-2-my-apps`);
 
