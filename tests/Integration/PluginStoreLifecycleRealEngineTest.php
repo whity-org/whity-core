@@ -11,6 +11,7 @@ use Whity\Api\InstallFromStoreApiHandler;
 use Whity\Api\PluginsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginStoredData;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
 use Whity\Core\PluginLoader;
@@ -23,6 +24,7 @@ use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Storage\LocalStorageDriver;
 
 /**
  * S7, WHIT-870, on the real schema (SQLite, or Postgres with PHPUNIT_PG_DSN):
@@ -174,6 +176,110 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertDirectoryDoesNotExist($this->pluginDir . '/' . $this->plugin);
         self::assertSame([], $this->records->removals());
         self::assertNull($this->records->install($this->plugin));
+    }
+
+    /** WHIT-2101: "After that the data is deleted" also means what core stored for the plugin. */
+    public function testPurgeDeletesTheFilesAndSecretsOfThatPluginOnly(): void
+    {
+        [$job, $files, $slug, $workspaces] = $this->storedData();
+        foreach ($workspaces as $id) {
+            $files->put("tenants/{$id}/{$slug}/items/1/a.png", 'x');
+            $files->put("tenants/{$id}/{$slug}_tools/a.png", 'another plugin');
+            $files->put("tenants/{$id}/documents/1/a.pdf", 'the workspace');
+            $this->secret($id, $slug);
+            $this->secret($id, $slug . '_tools');
+        }
+
+        $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 29 * 86400));
+        self::assertCount(count($workspaces), $this->secretsOf($slug), 'kept inside the 30 days');
+
+        $result = $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+
+        self::assertSame([$this->plugin], $result['purged']);
+        self::assertSame([], $this->secretsOf($slug));
+        self::assertCount(count($workspaces), $this->secretsOf($slug . '_tools'));
+        foreach ($workspaces as $id) {
+            self::assertSame(["tenants/{$id}/{$slug}_tools/a.png", "tenants/{$id}/documents/1/a.pdf"], $this->sorted($files->list("tenants/{$id}/")));
+        }
+    }
+
+    public function testAStorageThatDoesNotAnswerIsTriedAgain(): void
+    {
+        [$good, $files, $slug, $workspaces] = $this->storedData();
+        $files->put("tenants/{$workspaces[0]}/{$slug}/a.png", 'x');
+        $later = gmdate('Y-m-d H:i:s', time() + 31 * 86400);
+        $broken = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => throw new \RuntimeException('down')));
+
+        self::assertSame([$this->plugin], $broken->purge($this->loader, $later)['failed']);
+        self::assertDirectoryExists($this->pluginDir . '/' . $this->plugin);
+        self::assertSame([$this->plugin], $good->purge($this->loader, $later)['purged']);
+        self::assertSame([], $files->list("tenants/{$workspaces[0]}/"));
+    }
+
+    public function testFilesNobodyCanTellApartStay(): void
+    {
+        [, $files, , $workspaces] = $this->storedData();
+        $stored = new PluginStoredData($this->pdo, static fn () => $files);
+        $files->put("tenants/{$workspaces[0]}/documents/1/a.pdf", 'the workspace');
+        $files->put("tenants/{$workspaces[0]}/acme/a.png", 'x');
+        $this->secret($workspaces[0], 'acme');
+
+        self::assertSame(['files' => 0, 'secrets' => 0], $stored->remove('Documents', []), "a name core's own folder has");
+        self::assertSame(['files' => 0, 'secrets' => 0], $stored->remove('Acme', ['acme']), 'another plugin with the same slug stays');
+        self::assertSame(['files' => 1, 'secrets' => 1], $stored->remove('Acme', ['Other']));
+        self::assertSame(["tenants/{$workspaces[0]}/documents/1/a.pdf"], $files->list("tenants/{$workspaces[0]}/"));
+    }
+
+    /** A folder core starts to use must be on the list, or a plugin of that name would take it along. */
+    public function testEveryFolderCoreWritesToIsKnown(): void
+    {
+        $found = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
+                preg_match_all("/StorageKey::build\\([^,]+, '([a-z-]+)|const (?:STORAGE_)?SEGMENT = '([a-z-]+)/", (string) file_get_contents($file->getPathname()), $m);
+                $found = [...$found, ...$m[1], ...$m[2]];
+            }
+        }
+
+        self::assertSame(PluginStoredData::CORE_FOLDERS, $this->sorted(array_values(array_unique(array_filter($found)))));
+    }
+
+    /** An uninstalled plugin, the job with a storage of its own, and two workspaces. @return array{PurgeRemovedPluginsJob, LocalStorageDriver, string, list<int>} */
+    private function storedData(): array
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $workspaces = [];
+        foreach (['one', 'two'] as $name) {
+            $this->pdo->prepare('INSERT INTO tenants (name, slug) VALUES (?, ?)')->execute([$name . $this->plugin, $name . strtolower($this->plugin)]);
+            $workspaces[] = (int) $this->pdo->lastInsertId();
+        }
+        $files = new LocalStorageDriver($this->workDir . '/files');
+
+        return [new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => $files)), $files, strtolower($this->plugin), $workspaces];
+    }
+
+    private function secret(int $workspace, string $plugin): void
+    {
+        $this->pdo->prepare("INSERT INTO plugin_secrets (tenant_id, plugin, secret_key, value, created_at, updated_at) VALUES (?, ?, 'key', 'sealed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([$workspace, $plugin]);
+    }
+
+    /** @return list<int> */
+    private function secretsOf(string $plugin): array
+    {
+        $stmt = $this->pdo->prepare('SELECT tenant_id FROM plugin_secrets WHERE plugin = ?');
+        $stmt->execute([$plugin]);
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /** @param list<string> $all @return list<string> */
+    private function sorted(array $all): array
+    {
+        sort($all);
+
+        return $all;
     }
 
     public function testAFailedDownKeepsTheCodeAndTheRowToTryAgain(): void

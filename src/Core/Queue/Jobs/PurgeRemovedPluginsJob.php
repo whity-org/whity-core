@@ -9,6 +9,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginStoredData;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRollback;
 use Whity\Core\PluginMigrationRunner;
@@ -17,8 +18,8 @@ use Whity\Sdk\JobInterface;
 /**
  * Ends the 30-day keep on uninstalled plugins (S.7, WHIT-870).
  *
- * For each removal whose time is up: run the plugin's migrations' down(), then
- * remove its files and forget it. A plugin whose down() fails is left as it is,
+ * For each removal whose time is up: run the plugin's migrations' down(), delete
+ * what core stored for it (files and secrets), then remove its code and forget it. A plugin whose down() fails is left as it is,
  * with the reason on its row, and is tried again on the next run: half-deleted
  * data with no code left to finish the job is the worst place to stop.
  */
@@ -34,6 +35,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
         private readonly \Closure $loader,
         private readonly ?AuditLogger $auditLogger = null,
         private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly ?PluginStoredData $stored = null,
     ) {
     }
 
@@ -55,6 +57,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
     public function purge(PluginLoader $loader, ?string $now = null): array
     {
         $records = new PluginRecords($this->pdo);
+        $stored = $this->stored ?? PluginStoredData::forInstallation($this->pdo);
         $purged = [];
         $failed = [];
 
@@ -68,6 +71,8 @@ final class PurgeRemovedPluginsJob implements JobInterface
                     (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin);
                 }
                 (new PluginMigrationRollback($this->pdo))->rollback($name);
+                // Before the code goes: a storage that doesn't answer is tried again on the next run.
+                $left = $stored->remove($name, $this->others($name, $records, $loader));
                 $result = $loader->uninstallPlugin($key, $this->pdo);
                 if ($result['errors'] !== []) {
                     throw new \RuntimeException(implode('; ', $result['errors']));
@@ -84,11 +89,23 @@ final class PurgeRemovedPluginsJob implements JobInterface
             $this->auditLogger?->record('plugin.purged', [
                 'tenant_id' => 0,
                 'target_type' => 'plugin',
-                'metadata' => ['plugin' => $name, 'version' => $removal['version'] ?? null],
+                'metadata' => ['plugin' => $name, 'version' => $removal['version'] ?? null] + $left,
             ]);
             $purged[] = $name;
         }
 
         return ['purged' => $purged, 'failed' => $failed];
+    }
+
+    /** @return list<string> every other plugin this installation has, also those off or uninstalled */
+    private function others(string $name, PluginRecords $records, PluginLoader $loader): array
+    {
+        $names = [
+            ...array_keys($records->installs()),
+            ...array_column($records->removals(), 'plugin_name'),
+            ...array_column($loader->getPluginMetadata(), 'name'),
+        ];
+
+        return array_values(array_filter(array_map(strval(...), $names), static fn (string $other): bool => $other !== $name));
     }
 }
