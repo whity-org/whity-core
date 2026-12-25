@@ -20,6 +20,7 @@ use Whity\Core\Plugin\Tenant\TenantManifestPublisher;
 use Whity\Core\Plugin\Tenant\TenantPluginRepository;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\JsonBody;
 use Whity\Sdk\Manifest\InvalidManifestException;
 use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
@@ -624,6 +625,10 @@ final class InstallFromStoreApiHandler
     /**
      * POST /api/plugins/{name}/update/approve - accept the waiting update's new access.
      *
+     * The body names what the operator was shown (`version`, `new_permissions`,
+     * `new_domains`). When another update waits now, nothing is applied and the
+     * 409 carries the one that does.
+     *
      * @param array<string, string> $params
      */
     public function approveUpdate(Request $request, array $params): Response
@@ -637,6 +642,19 @@ final class InstallFromStoreApiHandler
         $install = $this->records?->install($name);
         if ($this->records === null || $install === null || !is_string($install['pending_version'] ?? null)) {
             return Response::error('No update is waiting for this plugin.', 404);
+        }
+
+        $shown = JsonBody::parsed($request);
+        $waiting = PluginRecords::waiting($install) ?? [];
+        foreach ($waiting as $field => $now) {
+            $seen = $shown[$field] ?? $now;
+            if (is_array($seen) && is_array($now)) {
+                sort($seen);
+                sort($now);
+            }
+            if ($seen !== $now) {
+                return Response::error('The update changed. Look at it again.', 409, ['code' => 'update_changed'] + $waiting);
+            }
         }
 
         return $this->applyUpdate(

@@ -78,12 +78,17 @@ export function PluginCoreAccess({ pluginName, canChange }: { pluginName: string
       : '/api/v1/plugins/{name}/core-grants/{role}/revoke';
     const { error: failed } = await api.POST(path, {
       params: { path: { name: pluginName, role: row.role } },
-      body: { tenant_id: row.tenant_id },
+      // Approve gives what is listed here, not what the plugin asks for by now.
+      body: { tenant_id: row.tenant_id, ...(approve ? { permissions: row.requested } : {}) },
     });
     setPending(null);
     if (failed) {
+      const changed = (failed as { details?: { reason?: unknown } }).details?.reason === 'not_requested';
+      if (changed) refetch();
       addToast(
-        approve
+        changed
+          ? t('plugins.coreAccess.changed', 'What the plugin asks for changed. Look at it again.')
+          : approve
           ? t('plugins.coreAccess.approveFailed', 'Could not approve it. You can only approve permissions you hold yourself.')
           : isLastReportHandler(failed)
             ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')

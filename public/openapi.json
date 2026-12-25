@@ -131194,6 +131194,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PluginUpdateApproveRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Updated",
@@ -131201,6 +131211,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PluginUpdateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -131237,6 +131257,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another update waits now than the one shown; the answer carries it, with `code` update_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -230493,6 +230523,29 @@
                 "required": [
                     "data"
                 ]
+            },
+            "PluginUpdateApproveRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "description": "The version that was shown. When another one waits now, nothing is applied."
+                    },
+                    "new_permissions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The new permissions that were shown."
+                    },
+                    "new_domains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The new outside addresses that were shown."
+                    }
+                }
             },
             "PluginUpdateRequest": {
                 "type": "object",

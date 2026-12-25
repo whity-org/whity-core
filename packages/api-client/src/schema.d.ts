@@ -40540,6 +40540,14 @@ export interface components {
                 stale: boolean;
             };
         };
+        PluginUpdateApproveRequest: {
+            /** @description The version that was shown. When another one waits now, nothing is applied. */
+            version?: string;
+            /** @description The new permissions that were shown. */
+            new_permissions?: string[];
+            /** @description The new outside addresses that were shown. */
+            new_domains?: string[];
+        };
         PluginUpdateRequest: {
             /** @description The store access token, when the store requires one to download. */
             token?: string;
@@ -147889,7 +147897,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginUpdateApproveRequest"];
+            };
+        };
         responses: {
             /** @description Updated */
             200: {
@@ -147898,6 +147910,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginUpdateResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unauthorized */
@@ -147929,6 +147950,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update waits now than the one shown; the answer carries it, with `code` update_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

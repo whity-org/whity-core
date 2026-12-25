@@ -312,6 +312,35 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertNull($this->install()['pending_version']);
     }
 
+    public function testOnlyTheUpdateThatWasShownIsApproved(): void
+    {
+        $this->installFromStore('1.0.0', ['acme:read']);
+        $shown = $this->update('2.0.0', ['acme:read', 'acme:delete']);
+        // Somebody else fetches a newer one before the answer.
+        $this->update('2.1.0', ['acme:read', 'acme:delete', 'acme:export'], ['outside_domains' => ['api.example.com']]);
+        $approve = fn (array $body): Response => $this->store()->approveUpdate(new Request('POST', '/x', [], (string) json_encode($body)), ['name' => $this->plugin]);
+
+        $now = ['version' => '2.1.0', 'new_permissions' => ['acme:delete', 'acme:export'], 'new_domains' => ['api.example.com']];
+        foreach ([
+            ['version' => $shown['version'], 'new_permissions' => $shown['new_permissions'], 'new_domains' => $shown['new_domains']],
+            ['new_permissions' => ['acme:delete']] + $now,
+            ['new_domains' => []] + $now,
+        ] as $body) {
+            $refused = $approve($body);
+            self::assertSame(409, $refused->getStatusCode(), $refused->getBody());
+            $answer = json_decode($refused->getBody(), true);
+            self::assertSame('The update changed. Look at it again.', $answer['error'] ?? null);
+            self::assertSame(['code' => 'update_changed'] + $now, $answer['details'] ?? null);
+            self::assertStringContainsString("'1.0.0'", $this->liveSource());
+            self::assertSame('2.1.0', $this->install()['pending_version']);
+        }
+
+        // The one that waits, whatever the order of its lists.
+        $approved = $this->data($approve(['new_permissions' => ['acme:export', 'acme:delete']] + $now));
+        self::assertSame('updated', $approved['status']);
+        self::assertStringContainsString("'2.1.0'", $this->liveSource());
+    }
+
     public function testAnUpdateAskingForANewOutsideDomainWaits(): void
     {
         $this->installFromStore('1.0.0', []);

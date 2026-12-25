@@ -99,6 +99,27 @@ final class PluginRecords
         )->execute([$version, $sha256, self::encode($permissions), self::encode($domains), $name]);
     }
 
+    /**
+     * The update that waits for an answer, with only what is new in it: what
+     * the operator is shown, and what an approval is compared with.
+     *
+     * @param array<string, mixed> $install
+     * @return array{version: string, new_permissions: list<string>, new_domains: list<string>}|null
+     */
+    public static function waiting(array $install): ?array
+    {
+        $version = $install['pending_version'] ?? null;
+        if ($version === null) {
+            return null;
+        }
+
+        return [
+            'version' => (string) $version,
+            'new_permissions' => array_values(array_diff(self::decodeList($install['pending_permissions'] ?? null), self::decodeList($install['permissions'] ?? null))),
+            'new_domains' => array_values(array_diff(self::decodeList($install['pending_domains'] ?? null), self::decodeList($install['outside_domains'] ?? null))),
+        ];
+    }
+
     public function clearPending(string $name): void
     {
         $this->pdo->prepare(
