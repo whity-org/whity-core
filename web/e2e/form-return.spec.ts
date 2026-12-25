@@ -43,7 +43,8 @@ async function visitor(browser: Browser, baseURL: string, who: Credentials | nul
 }
 
 const panel = (page: Page) => page.getByTestId('form-signed-in');
-const askedForEmail = (page: Page) => page.locator('input[type="email"]').first();
+/** The box for a code, or the sign-in button where the server sends no email, as in this suite. */
+const askedToSignIn = (page: Page) => page.locator('input[type="email"]').or(page.getByRole('link', { name: 'Sign in to fill it in' })).first();
 const say = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
 
 test.describe('coming back to a form’s link', () => {
@@ -68,13 +69,13 @@ test.describe('coming back to a form’s link', () => {
     await api.dispose();
   });
 
-  test('a stranger and a member of another workspace are asked for an email, and nobody is named', async ({ browser, baseURL }) => {
+  test('a stranger and a member of another workspace are asked to sign in, and nobody is named', async ({ browser, baseURL }) => {
     for (const who of [null, SYSTEM_ADMIN]) {
       const { context, page } = await visitor(browser, baseURL!, who);
       const asked = who === null ? null : page.waitForResponse((r) => r.url().includes(`/me/forms/${formId}/draft`));
       await page.goto(`/f/${slug}`);
       if (asked !== null) expect((await asked).status()).toBe(404);
-      await expect(askedForEmail(page)).toBeVisible();
+      await expect(askedToSignIn(page)).toBeVisible();
       await expect(panel(page)).toHaveCount(0);
       if (who !== null) await expect(page.locator('body')).not.toContainText(who.email);
       await context.close();
@@ -140,11 +141,11 @@ test.describe('coming back to a form’s link', () => {
 
       await page.unroute(logout);
       await leave.click();
-      await expect(askedForEmail(page)).toBeVisible();
+      await expect(askedToSignIn(page)).toBeVisible();
       await expect(page.locator('body')).not.toContainText(HUDA.email);
       expect((await page.request.get(`/api/v1/me/forms/${formId}/draft`)).status()).toBe(401);
       await page.reload();
-      await expect(askedForEmail(page)).toBeVisible();
+      await expect(askedToSignIn(page)).toBeVisible();
       await context.close();
     }
   });

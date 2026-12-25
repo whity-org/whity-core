@@ -28,6 +28,13 @@ export interface SignedInStart {
   hasSent: boolean;
 }
 
+/** The name they gave. An account made from an address alone is named after it, which is no name to greet by. */
+function givenName(name: string | null | undefined, email: string): string {
+  const given = (name ?? '').trim();
+
+  return given.toLowerCase() === (email.split('@')[0] ?? '').toLowerCase() || given.toLowerCase() === email.toLowerCase() ? '' : given;
+}
+
 /** `start` is null while finding out, and false when they have to sign in. */
 export function useSignedInStart(formId: number | null): { start: SignedInStart | false | null; leave: () => Promise<void> } {
   const auth = useOptionalAuth();
@@ -53,7 +60,7 @@ export function useSignedInStart(formId: number | null): { start: SignedInStart 
         const person = who.current;
         if (draft.response.ok && person !== null) {
           start = {
-            name: (person.display_name ?? '').trim(),
+            name: givenName(person.display_name, person.email),
             email: person.email,
             hasDraft: ((draft.data as { data?: unknown } | undefined)?.data ?? null) !== null,
             hasSent: sent.response.ok && ((sent.data as { data?: unknown[] } | undefined)?.data ?? []).length > 0,
@@ -93,10 +100,10 @@ export function SignedInStartPanel({ formId, start, onLeave }: { formId: number;
           {start.name === '' ? t('fill.back.title', 'Welcome back') : t('fill.back.titleNamed', 'Welcome back, {name}', { name: start.name })}
         </p>
         <p className="text-sm text-muted-foreground">
-          {t('fill.back.as', 'You are signed in as')} <bdi className="break-all">{start.email}</bdi>
+          {t('fill.back.as', 'You are signed in as')} <bdi className="break-words">{start.email}</bdi>
         </p>
       </div>
-      <p>
+      <p className="text-sm">
         {start.hasDraft
           ? t('fill.back.draft', 'You started this form and have not sent it yet. Your answers are saved.')
           : start.hasSent
@@ -119,7 +126,7 @@ export function SignedInStartPanel({ formId, start, onLeave }: { formId: number;
       <Button
         type="button"
         variant="link"
-        className="h-auto min-h-10 whitespace-normal px-0 text-start"
+        className="h-auto min-h-10 whitespace-normal px-0 text-start leading-6"
         disabled={leaving}
         onClick={() => {
           setLeaving(true);
