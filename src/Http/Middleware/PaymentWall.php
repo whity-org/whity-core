@@ -54,8 +54,12 @@ final class PaymentWall
      *
      *  - `/api/v1/subscription`, `/api/v1/billing` — where paying happens. Wall
      *    these and the payment that would lift the wall can never be made.
-     *  - `/api/v1/payments` — where a provider tells us they were paid. Wall it
-     *    and a tenant who HAS paid stays locked, having paid.
+     *  - `/api/v1/payments/webhook/` — where a provider tells us they were paid.
+     *    Wall it and a tenant who HAS paid stays locked, having paid.
+     *  - `/api/v1/payments/intents/` — payments the tenant's own customers have
+     *    already started: capture, check, cancel, refund. Not a deadlock, but it
+     *    is the customers' money. The slash keeps a NEW payment walled, like the
+     *    tenant's other work ({@see self::isExempt()}).
      *  - `/api/v1/me/capabilities` — what the caller may do. This one is subtler
      *    and it is the one that actually shipped broken: the billing screen asks
      *    it to decide whether to show a "pay" button, so walling it produced a
@@ -81,7 +85,8 @@ final class PaymentWall
     public const DEADLOCK_EXEMPT_PREFIXES = [
         '/api/v1/subscription',
         '/api/v1/billing',
-        '/api/v1/payments',
+        '/api/v1/payments/webhook/',
+        '/api/v1/payments/intents/',
         '/api/v1/me/capabilities',
         '/api/v1/auth/switch-tenant',
         '/api/v1/me/workspaces',
@@ -197,6 +202,10 @@ final class PaymentWall
 
         foreach ($this->exemptPrefixes as $prefix) {
             if (str_starts_with($path, $prefix)) {
+                return true;
+            }
+            // A prefix that ends in a slash names what already exists: its list may be read, nothing may be added to it.
+            if ($path . '/' === $prefix && !in_array(strtoupper($request->getMethod()), self::WRITE_METHODS, true)) {
                 return true;
             }
         }

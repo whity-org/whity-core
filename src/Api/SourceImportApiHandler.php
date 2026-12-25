@@ -10,6 +10,7 @@ use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceImports;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -21,7 +22,8 @@ use Whity\Http\JsonBody;
  * has. Each export needs what typing its records by hand needs
  * (`contacts:import`, `deals:write`, `inventory:write`,
  * `accounting:settings` or `invoices:write`), checked here because one
- * route pattern serves them all.
+ * route pattern serves them all. A supplier bill among the invoices also
+ * needs `bills:write`; without it those rows are skipped.
  */
 final class SourceImportApiHandler
 {
@@ -56,8 +58,8 @@ final class SourceImportApiHandler
     /** @param array<string, string> $params */
     public function check(Request $request, array $params): Response
     {
-        return $this->run($request, $params, fn (int $tenantId, SourceFile $file): Response => Response::json([
-            'data' => $this->imports->check($tenantId, $file, (int) $params['id'], JsonBody::parsed($request)),
+        return $this->run($request, $params, fn (int $tenantId, SourceFile $file, ?int $actor): Response => Response::json([
+            'data' => $this->imports->check($tenantId, $file, (int) $params['id'], JsonBody::parsed($request), $this->mayEnterBills($tenantId, $actor)),
         ]));
     }
 
@@ -65,7 +67,7 @@ final class SourceImportApiHandler
     public function runImport(Request $request, array $params): Response
     {
         return $this->run($request, $params, fn (int $tenantId, SourceFile $file, ?int $actor): Response => Response::json([
-            'data' => $this->imports->run($tenantId, $file, (int) $params['id'], $actor),
+            'data' => $this->imports->run($tenantId, $file, (int) $params['id'], $actor, $this->mayEnterBills($tenantId, $actor)),
         ]));
     }
 
@@ -80,8 +82,8 @@ final class SourceImportApiHandler
     /** @param array<string, string> $params */
     public function skippedCsv(Request $request, array $params): Response
     {
-        return $this->run($request, $params, function (int $tenantId, SourceFile $file) use ($params): Response {
-            $csv = $this->imports->skippedCsv($tenantId, $file, (int) $params['id']);
+        return $this->run($request, $params, function (int $tenantId, SourceFile $file, ?int $actor) use ($params): Response {
+            $csv = $this->imports->skippedCsv($tenantId, $file, (int) $params['id'], $this->mayEnterBills($tenantId, $actor));
 
             return new Response(200, $csv, [
                 'Content-Type' => 'text/csv; charset=utf-8',
@@ -123,6 +125,11 @@ final class SourceImportApiHandler
 
             return Response::error('Something went wrong with the import. Try again.', 500);
         }
+    }
+
+    private function mayEnterBills(int $tenantId, ?int $actor): bool
+    {
+        return $this->may($tenantId, $actor, CorePermissions::BILLS_WRITE);
     }
 
     private function may(int $tenantId, ?int $actor, string $permission): bool

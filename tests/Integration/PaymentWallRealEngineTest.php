@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Router;
@@ -16,6 +17,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Subscription\SubscriptionRepository;
 use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\Middleware\EnforceTenantIsolation;
 use Whity\Http\Middleware\PaymentWall;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\McpScope;
@@ -128,6 +130,60 @@ final class PaymentWallRealEngineTest extends TestCase
                 $res->getStatusCode(),
                 "a locked tenant must still reach {$prefix}, or the wall is a deadlock"
             );
+        }
+    }
+
+    /**
+     * In the order the app runs them: the workspace check, then the wall. A
+     * provider's message names no workspace, so the wall lets it through.
+     */
+    public function testAProvidersMessagesArriveWhileEverythingElseIsBlocked(): void
+    {
+        $this->lapse(SubscriptionService::MODE_BLOCK_ALL);
+        $jwt = new JwtParser('a-test-secret-of-at-least-32-chars');
+        $workspace = new EnforceTenantIsolation($jwt);
+        $wall = new PaymentWall($this->subscriptions, enabled: true, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES, billingUrl: self::BILLING_URL);
+        $status = function (string $path, array $headers = []) use ($workspace, $wall): int {
+            TenantContext::reset();
+
+            return $workspace->handle(new Request('POST', $path, $headers), fn (Request $r): Response => $wall->handle($r, $this->next))->getStatusCode();
+        };
+
+        self::assertSame(200, $status('/api/v1/webhooks/payments/example'));
+        self::assertSame(200, $status('/api/v1/payments/webhook/example'));
+
+        $signedIn = ['Authorization' => 'Bearer ' . $jwt->create(['profile_id' => 5, 'active_tenant_id' => self::TENANT])];
+        self::assertSame(402, $status('/api/v1/payments/intents', $signedIn));
+        self::assertSame(200, $status('/api/v1/payments/intents/7/refunds', $signedIn));
+    }
+
+    /** Money already due can still arrive or go back; a new payment waits for the plan. */
+    public function testALockedWorkspaceFinishesItsPaymentsButStartsNone(): void
+    {
+        $this->lapse(SubscriptionService::MODE_BLOCK_ALL);
+        $wall = new PaymentWall($this->subscriptions, enabled: true, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES, billingUrl: self::BILLING_URL);
+        $status = function (string $method, string $path) use ($wall): int {
+            TenantContext::reset();
+            TenantContext::setTenantId(self::TENANT);
+
+            return $wall->handle(new Request($method, $path), $this->next)->getStatusCode();
+        };
+
+        foreach ([
+            ['POST', '/api/v1/payments/webhook/example'],
+            ['GET', '/api/v1/payments/intents'],
+            ['GET', '/api/v1/payments/intents/7'],
+            ['POST', '/api/v1/payments/intents/7/capture'],
+            ['POST', '/api/v1/payments/intents/7/check'],
+            ['POST', '/api/v1/payments/intents/7/void'],
+            ['POST', '/api/v1/payments/intents/7/dealt-with'],
+            ['POST', '/api/v1/payments/intents/7/refunds'],
+            ['POST', '/api/v1/payments/intents/7/refunds/3/settle'],
+        ] as [$method, $path]) {
+            self::assertSame(200, $status($method, $path), $method . ' ' . $path);
+        }
+        foreach ([['POST', '/api/v1/payments/intents'], ['GET', '/api/v1/payments/gateways'], ['PATCH', '/api/v1/payments/gateways/example']] as [$method, $path]) {
+            self::assertSame(402, $status($method, $path), $method . ' ' . $path);
         }
     }
 
