@@ -555,7 +555,7 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame(200, $this->accept($this->tokenFromMail(0), 'a-long-enough-password')->getStatusCode());
         self::assertSame(200, $this->revoke(self::TENANT_A, self::ADMIN_A, $ids[1])->getStatusCode());
         $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'expired@example.test'");
-        $rows = fn (): array => ($this->ask("SELECT * FROM invitations ORDER BY id") ?: throw new \RuntimeException())->fetchAll(PDO::FETCH_ASSOC);
+        $rows = fn (): array => $this->ask('SELECT * FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
         $before = $rows();
 
         $answers = [];
