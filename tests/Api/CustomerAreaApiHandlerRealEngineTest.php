@@ -84,7 +84,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             );
         }
         foreach ([31 => 'ahmad@example.test', 32 => 'ibrahim@example.test', 41 => 'emad@example.test'] as $id => $email) {
-            $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES ({$id}, '{$email}', true, true)");
+            $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES ({$id}, '{$email}', true, true, 'link')");
         }
         // Awss's address was never confirmed.
         $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES (51, 'awss@example.test', false, true)");
@@ -603,6 +603,50 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         foreach ([[$theirs, 'apple'], [$mine, 'google'], [$mine, null], [null, 'apple']] as [$code, $wallet]) {
             self::assertSame(404, $add($code, $wallet)['status']);
         }
+    }
+
+    public function testACustomerGetsNewCodesForTheirOwnCardsThreeTimesADay(): void
+    {
+        [$card, $accounts, $programs] = $this->coffeeCard();
+        $points = $programs->create(1, ['kind' => 'points', 'name' => 'Points', 'status' => 'live'], null)['id'];
+        $old = $accounts->earn(1, ['program_id' => $card, 'contact_id' => 61, 'points' => 2], 11)['account'];
+        $second = $accounts->earn(1, ['program_id' => $points, 'contact_id' => 61, 'points' => 5], 11)['account'];
+        $theirs = $accounts->earn(1, ['program_id' => $card, 'contact_id' => 62, 'points' => 2], 11)['account'];
+        $renew = fn (string $handle = 'example-bakery'): array => $this->call('newLoyaltyCode', $handle, [], 'POST', []);
+
+        $this->claims = null;
+        self::assertSame(401, $renew()['status']);
+        $this->as(31);
+        $page = $renew();
+        self::assertSame(200, $page['status']);
+        $codes = array_column(array_column($page['body']['data']['programs'], 'account'), 'code');
+        self::assertCount(2, $codes);
+        self::assertSame([], array_intersect($codes, [$old['code'], $second['code']]));
+        self::assertSame([null, null], [$accounts->idForCode(1, $old['code']), $accounts->idForCode(1, $second['code'])]);
+        self::assertSame([2, 1], [$accounts->get(1, $old['id'])['balance'], count($accounts->entries(1, $old['id'])['entries'])]);
+        self::assertSame($theirs['code'], $accounts->get(1, $theirs['id'])['code']);
+        self::assertSame($page['body'], $this->call('loyalty', 'example-bakery')['body'], 'the same page');
+
+        $rows = $this->pdo->query("SELECT * FROM audit_log WHERE action = 'loyalty.code.renewed'");
+        self::assertNotFalse($rows);
+        $log = (string) json_encode($rows->fetchAll(PDO::FETCH_ASSOC));
+        self::assertSame(2, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'loyalty.code.renewed'"));
+        foreach ([...$codes, $old['code']] as $code) {
+            self::assertStringNotContainsString($code, $log);
+        }
+
+        self::assertSame([200, 200], [$renew()['status'], $renew()['status']]);
+        $last = $accounts->get(1, $old['id'])['code'];
+        $limited = $renew();
+        self::assertSame([429, 'rate_limited'], [$limited['status'], $limited['body']['details']['code']]);
+        self::assertGreaterThan(0, $limited['body']['details']['retry_after']);
+        self::assertSame($last, $accounts->get(1, $old['id'])['code']);
+
+        // Not a customer here, and a customer with no card.
+        $this->as(41);
+        self::assertSame(404, $renew()['status']);
+        $none = $renew('other-bakery');
+        self::assertSame([409, 'no_card'], [$none['status'], $none['body']['details']['code']]);
     }
 
     // ---- Helpers ----

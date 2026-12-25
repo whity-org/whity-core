@@ -48,6 +48,11 @@ use Whity\Sdk\Messaging\InboundMessage;
  * `website` field people never fill drops the message quietly with the same
  * answer as a real one; and length caps.
  *
+ * WHICH LINK. `came_from` is the label of the whity.dev link the visitor
+ * followed, such as `post-05` (WHIT-1901). It is optional and typed by anyone,
+ * so only a short plain label is kept, and any other value is ignored: it
+ * never stops a message.
+ *
  * WHAT COMES BACK. 201 with no copy of the message (the contract says never
  * send it back), or, for the scripts-off form, a redirect to the contact page
  * with `?sent=1` (or `?sent=0` when it could not be saved).
@@ -66,6 +71,7 @@ final class PublicContactApiHandler
     private const MAX_COMPANY = 200;
     private const MAX_CONTACT = 200;
     private const MAX_MESSAGE = 5000;
+    private const CAME_FROM = '/^[a-z0-9-]{1,24}$/D';
 
     public function __construct(
         private readonly MessagingService $messaging,
@@ -82,7 +88,7 @@ final class PublicContactApiHandler
         $body = JsonBody::parsed($request);
         $lang = ($body['lang'] ?? '') === 'ar' ? 'ar' : 'en';
 
-        $address = ClientIp::countingKey(ClientIp::fromRequest($request));
+        $address = ClientIp::limitKey($request);
         $limited = $address === null
             ? $this->limit('contact:ip:', 'unknown', RateLimits::publicContactPerUnknownAddress())
             : $this->limit('contact:ip:', $address, RateLimits::publicContactPerAddress());
@@ -120,6 +126,7 @@ final class PublicContactApiHandler
             $fields['company'] !== '' ? 'Company: ' . $fields['company'] : null,
             'Reply to (as typed, not checked): ' . $fields['contact'],
             'Language: ' . ($lang === 'ar' ? 'Arabic' : 'English'),
+            $fields['came_from'] !== '' ? 'Came from: ' . $fields['came_from'] : null,
         ])) . "\n\n" . $fields['message'];
 
         try {
@@ -178,16 +185,19 @@ final class PublicContactApiHandler
 
     /**
      * @param array<string, mixed> $body
-     * @return array{topic: string, name: string, company: string, contact: string, message: string}
+     * @return array{topic: string, name: string, company: string, contact: string, message: string, came_from: string}
      */
     private static function fields(array $body, FieldCheck $checked): array
     {
+        $cameFrom = $body['came_from'] ?? null;
+
         return [
             'topic' => is_string($body['topic'] ?? null) && in_array($body['topic'], self::TOPICS, true) ? $body['topic'] : 'other',
             'name' => $checked->value('name'),
             'company' => $checked->value('company'),
             'contact' => $checked->value('contact'),
             'message' => $checked->value('message'),
+            'came_from' => is_string($cameFrom) && preg_match(self::CAME_FROM, $cameFrom) === 1 ? $cameFrom : '',
         ];
     }
 

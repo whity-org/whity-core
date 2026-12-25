@@ -320,7 +320,7 @@ export function LanguageProvider({
 
   // Handle language change: update both locally and on the server.
   const setLanguage = useCallback(
-    async (code: string) => {
+    async (code: string): Promise<'signed-out' | void> => {
       try {
         setError(null)
 
@@ -371,13 +371,17 @@ export function LanguageProvider({
         // Update local state (which triggers the translation fetch, and the
         // direction change with it).
         chooseLanguage(code)
+
+        // Both: a signed-in person whose access token ran out is `anonymous` to
+        // that one request, and still signed in (WHIT-1962).
+        return outcome.status === 'anonymous' && identityKey === null ? 'signed-out' : undefined
       } catch (err) {
         console.error('Failed to change language:', err)
         setError(err instanceof Error ? err : new Error('Failed to change language'))
         throw err
       }
     },
-    [availableLanguages, currentLanguage, i18nEnabled, chooseLanguage]
+    [availableLanguages, currentLanguage, i18nEnabled, identityKey, chooseLanguage]
   )
 
   // Helper to get a translation

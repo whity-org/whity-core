@@ -14,6 +14,7 @@ use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\PersonName;
+use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Http\InputLimits;
@@ -876,8 +877,12 @@ class UsersApiHandler
 
             try {
                 // Find-or-create the global profile for this (globally-unique) email.
+                // Somebody who already had an account keeps their sign-in to
+                // themselves; one this workspace made earlier is still its own.
+                $accounts = new ProfileProvisioner($this->db);
+                $addedToExisting = $accounts->verifiedOwner($email) !== null && $accounts->vouchedBy($email) !== $tenantId;
                 try {
-                    $profileId = $this->findOrCreateProfile($email, $passwordHash);
+                    $profileId = $this->findOrCreateProfile($email, $passwordHash, $tenantId);
                 } catch (\Whity\Core\Identity\UnconfirmedEmailClaimException) {
                     // #2245: another account's unconfirmed sign-in address.
                     if ($ownTx && $this->db->inTransaction()) {
@@ -932,8 +937,8 @@ class UsersApiHandler
                     $upd->execute($params);
                 } else {
                     $ins = $this->db->prepare(
-                        "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, created_at)
-                         VALUES (:profile_id, :tenant_id, :role_id, :ou_id, 'active', NOW())"
+                        "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, added_to_existing, created_at)
+                         VALUES (:profile_id, :tenant_id, :role_id, :ou_id, 'active', " . ($addedToExisting ? 'true' : 'false') . ', NOW())'
                     );
                     $ins->execute([
                         ':profile_id' => $profileId,
@@ -1204,7 +1209,7 @@ class UsersApiHandler
                 if ($requested !== (string)($membership['display_name'] ?? '')) {
                     if ($currentTenantId !== self::SYSTEM_TENANT_ID && $this->belongsToAnotherTenant($profileId, $currentTenantId)) {
                         return Response::error(
-                            'This person also belongs to another workspace, so only they can change their name',
+                            'This person\'s account is not only this workspace\'s, so only they can change their name',
                             409,
                             ['reason' => 'shared_profile']
                         );
@@ -1297,7 +1302,7 @@ class UsersApiHandler
                 && $this->belongsToAnotherTenant($profileId, $currentTenantId)
             ) {
                 return Response::error(
-                    'This person also belongs to another workspace, so only they can change how they sign in',
+                    'This person\'s account is not only this workspace\'s, so only they can change how they sign in',
                     409,
                     ['reason' => 'shared_profile']
                 );
@@ -1337,7 +1342,7 @@ class UsersApiHandler
                     // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); scoped to the target profile's PRIMARY email.
                     // #2651: an admin-overwritten address has not proven mailbox ownership, so mark verified = false.
                     $this->db->prepare(
-                        'UPDATE profile_emails SET email = ?, verified = false WHERE profile_id = ? AND is_primary = true'
+                        'UPDATE profile_emails SET email = ?, verified = false, shown_by = NULL WHERE profile_id = ? AND is_primary = true'
                     )->execute([$newEmail, $profileId]);
                 }
                 if ($passwordChanged) {
@@ -1369,6 +1374,9 @@ class UsersApiHandler
                         $newPasswordHash,
                         $idpOverrideUsed
                     );
+                }
+                if (($emailChanged || $passwordChanged) && $currentTenantId !== self::SYSTEM_TENANT_ID) {
+                    (new ProfileProvisioner($this->db))->typedByAdministrator($profileId, $currentTenantId, $emailChanged);
                 }
                 if ($displayNameChanged) {
                     // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1); the shared-profile refusal above keeps this to the caller's own people
@@ -1480,6 +1488,9 @@ class UsersApiHandler
                 'role_changed' => $roleChanged,
                 'ou_changed' => $ouChanged,
                 'account_status_changed' => $accountStatusChanged,
+                // That a password was set (the trail drops keys that name one), never which.
+                'sign_in_changed' => $passwordChanged,
+                'email_changed' => $emailChanged,
             ];
             if ($displayNameChanged) {
                 $payload['display_name_changed'] = true;
@@ -1617,6 +1628,8 @@ class UsersApiHandler
             // truncated list is visibly truncated instead of quietly reporting
             // its own length as the total.
             $removedCount = $deleteStmt->rowCount();
+            // An invitation still waiting would bring them back in.
+            (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $ownerTenantId);
 
             // A role/membership removal alters the profile's effective access;
             // invalidate the worker-level cache.
@@ -2478,13 +2491,13 @@ class UsersApiHandler
      *
      * @return int The profile id (existing or newly created).
      */
-    private function findOrCreateProfile(string $email, string $passwordHash): int
+    private function findOrCreateProfile(string $email, string $passwordHash, int $tenantId): int
     {
         // Shared with tenant provisioning (#779), which needs exactly this to
         // give a new tenant its first administrator. Kept as one implementation
         // rather than two: an identity written two slightly different ways is an
         // identity that eventually diverges.
-        return (new ProfileProvisioner($this->db))->findOrCreate($email, $passwordHash);
+        return (new ProfileProvisioner($this->db))->findOrCreate($email, $passwordHash, null, $tenantId);
     }
 
     /**
@@ -2568,15 +2581,28 @@ class UsersApiHandler
     }
 
     /**
-     * Whether this profile holds a membership in any tenant other than the given one.
+     * Whether this person's account is more than this workspace's: they belong to
+     * another one, are a customer of another one, or had the account before an
+     * administrator here added them.
      */
     private function belongsToAnotherTenant(int $profileId, int $tenantId): bool
     {
         // Asks only whether another tenant exists for this profile, and returns nothing about it
-        $stmt = $this->db->prepare('SELECT 1 FROM memberships WHERE profile_id = ? AND tenant_id <> ? LIMIT 1');
+        $stmt = $this->db->prepare('SELECT 1 FROM memberships WHERE profile_id = ? AND (tenant_id <> ? OR added_to_existing = TRUE) LIMIT 1');
         $stmt->execute([$profileId, $tenantId]);
+        if ($stmt->fetchColumn() !== false) {
+            return true;
+        }
+        foreach (['contacts' => 'profile_id', 'calendar_bookings' => 'customer_profile_id', 'customer_signups' => 'profile_id'] as $table => $column) {
+            // Asks only whether another workspace has this person as a customer, and returns nothing about it
+            $stmt = $this->db->prepare("SELECT 1 FROM {$table} WHERE {$column} = ? AND tenant_id <> ? LIMIT 1");
+            $stmt->execute([$profileId, $tenantId]);
+            if ($stmt->fetchColumn() !== false) {
+                return true;
+            }
+        }
 
-        return $stmt->fetchColumn() !== false;
+        return false;
     }
 
     /**

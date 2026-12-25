@@ -3984,6 +3984,14 @@
     "en": "Get what a customer has in every loyalty programme",
     "ar": "عرض ما لدى عميل في كل برامج الولاء"
   },
+  "get_api_loyalty_settings": {
+    "en": "Get how rewards are handed over",
+    "ar": "عرض طريقة تسليم المكافآت"
+  },
+  "patch_api_loyalty_settings": {
+    "en": "Change how rewards are handed over",
+    "ar": "تعديل طريقة تسليم المكافآت"
+  },
   "post_api_loyalty_earn": {
     "en": "Add stamps or points",
     "ar": "إضافة أختام أو نقاط"

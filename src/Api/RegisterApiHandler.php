@@ -121,7 +121,7 @@ final class RegisterApiHandler
             // that succeeds makes a workspace, an account and an email (CE-8).
             $ip = ClientIp::fromRequest($request);
             if ($this->store !== null && $ip !== null
-                && ($limited = RateLimits::registerPerAddress()->take($this->store, 'register:ip:' . $ip)) !== null
+                && ($limited = RateLimits::registerPerAddress()->take($this->store, 'register:ip:' . ClientIp::countingKey($ip))) !== null
             ) {
                 return $limited;
             }
@@ -287,7 +287,8 @@ final class RegisterApiHandler
                 // starts UNVERIFIED (the provider drives the confirm round-trip);
                 // otherwise it is self-attested verified at signup (MVP default).
                 // The literal is a controlled boolean (never user input) and is
-                // portable across Postgres + the SQLite test shim.
+                // portable across Postgres + the SQLite test shim. `shown_by` stays
+                // empty on purpose: typing an address shows nothing (WHIT-1910).
                 $verifiedLiteral = $enforced ? 'false' : 'true';
                 // Profile_emails is a sanctioned GLOBAL table (ADR 0005 §2)
                 $this->db->prepare(

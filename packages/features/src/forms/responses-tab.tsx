@@ -15,6 +15,7 @@ import { GuidedTestResultsCard } from "./guided-test-results"
 import { MoveRouteDialog } from "./move-route-dialog"
 import { ResponsesSummaryCards } from "./responses-summary"
 import { UnfinishedCard } from "./unfinished-forms"
+import { useUsualAnswer } from "./usual-answer"
 import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
 import { ContentDirection } from "@whity/ui/content-direction"
@@ -79,6 +80,8 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   const routingLabel = useRoutingLabel()
   const api = useMemo(() => createFormsApi(env.transport), [env.transport])
   const [rows, setRows] = useState<SubmissionRow[] | null>(null)
+  const [late, setLate] = useState<SubmissionRow[]>([])
+  const [onlyLate, setOnlyLate] = useState(false)
   const [failure, setFailure] = useState<{ denied: boolean; message: string } | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
@@ -88,6 +91,12 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
     setFailure(null)
     // The summary is a bonus: a server without it leaves the table as it was.
     void api.getSummary(formId, "").then((result) => setSummary(result.ok ? result.data : null))
+    // The late ones are the oldest, so the newest 200 may not have them.
+    void api.listLateSubmissions(formId, "").then((result) => {
+      const found = result.ok ? result.data : []
+      setLate(found)
+      if (found.length === 0) setOnlyLate(false)
+    })
     const result = await api.listSubmissions(formId, t("responses.error", "The responses could not be loaded."))
     if (result.ok) setRows(result.data)
     else setFailure({ denied: result.status === 403, message: result.message })
@@ -137,19 +146,37 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
           </a>
         </Button>
       </div>
-      <UnfinishedCard env={env} formId={formId} />
-      <GuidedTestResultsCard env={env} formId={formId} />
-      {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
+      {late.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-card px-3 py-2 text-sm">
+          <p>{t("responses.late", "Taking longer than usual: {count}", { count: late.length })}</p>
+          <Button variant="outline" size="sm" onClick={() => setOnlyLate(!onlyLate)}>
+            {onlyLate ? t("responses.late.all", "Show all responses") : t("responses.late.only", "Show only these")}
+          </Button>
+        </div>
+      )}
+      {/* With only the late ones asked for, the list comes right under the button. */}
+      {!onlyLate && (
+        <>
+          <UnfinishedCard env={env} formId={formId} />
+          <GuidedTestResultsCard env={env} formId={formId} />
+          {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
+        </>
+      )}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}
-        data={rows}
+        data={onlyLate ? late : rows}
         getRowId={(row) => String(row.id)}
         onRowClick={(row) => setOpenId(row.id)}
         columns={[
           { id: "person", header: t("responses.col.person", "From"), cell: (row) => row.submitted_by_name ?? t("responses.visitor", "A visitor") },
           { id: "reference", phone: "second", header: headers[0], cell: (row) => <span className="font-mono">{row.reference ?? `#${row.id}`}</span> },
           { id: "submitted", phone: "second-end", header: headers[1], cell: (row) => dateTime(row.submitted_at) ?? "" },
-          { id: "routing", phone: "top-end", header: headers[2], cell: (row) => <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge> },
+          { id: "routing", phone: "top-end", header: headers[2], cell: (row) => (
+              <span className="flex flex-wrap gap-1">
+                <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge>
+                {row.late === true && <Badge variant="warning">{t("responses.late.one", "Longer than usual")}</Badge>}
+              </span>
+            ) },
         ]}
       />
       {moving && (
@@ -212,6 +239,8 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
             )}
           </DialogDescription>
         </DialogHeader>
+        {/* Before the answers: it is what they came back to see, and a long form hides it below. */}
+        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
         {error !== null ? (
           <AreaError message={error} retryLabel={t("builder.retry", "Try again")} onRetry={() => void load()} />
         ) : detail === null ? (
@@ -236,7 +265,6 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
             </dl>
           </ContentDirection>
         )}
-        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             {t("builder.close", "Close")}
@@ -263,7 +291,9 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
 function SubmissionProgressView({ progress, submissionId }: { progress: SubmissionProgress; submissionId: number }) {
   const t = useTranslation("forms")
   const { date, dateTime } = useDateDisplay()
+  const usual = useUsualAnswer()
   if (progress.stages.length === 0) return null
+  const expect = progress.longer_than_usual === true ? t("usual.longer", "This is taking longer than usual.") : usual(progress.usual_answer_days)
 
   const nameOf = (stage: SubmissionProgress["stages"][number]): string =>
     stage.label ??
@@ -301,7 +331,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
   const next = here === undefined ? undefined : progress.stages.find((stage) => stage.status === "waiting" && stage.position > here.position)
 
   return (
-    <section className="space-y-3 border-t border-border pt-4" aria-label={t("progress.title", "Where it is")}>
+    <section className="space-y-3 border-b border-border pb-4" aria-label={t("progress.title", "Where it is")}>
       <h3 className="text-sm font-medium">{t("progress.title", "Where it is")}</h3>
       {here !== undefined && (
         <div className="space-y-1 rounded-control bg-muted px-3 py-2 text-sm" data-testid="progress-now">
@@ -311,6 +341,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
               : t("progress.now", "With {stage}", { stage: nameOf(here) })}
           </p>
           {next !== undefined && <p>{t("progress.next", "Next: {stage}", { stage: nameOf(next) })}</p>}
+          {expect !== null && <p>{expect}</p>}
           <p>{t("progress.nothingNeeded", "Nothing is needed from you now. We tell you when there is news.")}</p>
         </div>
       )}

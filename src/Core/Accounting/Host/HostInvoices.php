@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting\Host;
 
+use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Invoices as CoreInvoices;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Accounting\AccountingRejected;
@@ -38,13 +39,14 @@ final class HostInvoices implements Invoices
         private readonly CoreInvoices $invoices,
         private readonly HostAccountingGuard $guard,
         private readonly ?string $owner = null,
+        private readonly ?InvoiceRouteGoneNotice $routeGone = null,
     ) {
     }
 
     /** A copy that writes as `$plugin`. Host-side only. */
     public function for(PluginInterface $plugin): self
     {
-        return new self($this->invoices, $this->guard, HostAccountingGuard::slugOf($plugin));
+        return new self($this->invoices, $this->guard, HostAccountingGuard::slugOf($plugin), $this->routeGone);
     }
 
     public function list(array $filter = [], int $limit = 50, int $offset = 0): array
@@ -109,7 +111,18 @@ final class HostInvoices implements Invoices
         $tenantId = $this->guard->workspace();
         $this->guard->writer($tenantId, $actingProfileId, $this->permissionFor($tenantId, $invoiceId));
 
-        return Invoice::fromArray(HostAccountingGuard::run(fn (): array => $this->invoices->issue($tenantId, $invoiceId, $actingProfileId)));
+        return Invoice::fromArray(HostAccountingGuard::run(function () use ($tenantId, $invoiceId, $actingProfileId): array {
+            try {
+                return $this->invoices->issue($tenantId, $invoiceId, $actingProfileId);
+            } catch (AccountingRejectedException $e) {
+                if (($e->extra['code'] ?? null) === 'route_gone') {
+                    // Nobody may be looking when a plugin issues.
+                    $this->routeGone?->tell($tenantId, $actingProfileId);
+                }
+
+                throw $e;
+            }
+        }));
     }
 
     public function credit(int $invoiceId, int $actingProfileId, ?array $lines = null, string $reason = '', ?string $externalRef = null): Invoice

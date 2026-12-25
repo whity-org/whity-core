@@ -143,8 +143,16 @@ final class RouteCertificates
     /** @param array<string, mixed> $route */
     private function may(int $tenantId, int $callerId, array $route): bool
     {
-        return $this->rows->decides($tenantId, (int) $route['id'], $callerId, ...$this->recipients->coveredBy($tenantId, $callerId))
-            || ($this->roles->hasPermissionForProfile($callerId, CorePermissions::FORMS_MANAGE, $tenantId)
+        if ($this->rows->decidingSteps($tenantId, (int) $route['id'], [$callerId]) !== []) {
+            return true;
+        }
+        foreach ($this->rows->decidingSteps($tenantId, (int) $route['id'], $this->recipients->coveredBy($tenantId, $callerId)) as $stepId) {
+            if (!$this->recipients->leavesOut($tenantId, $stepId, $callerId)) {
+                return true;
+            }
+        }
+
+        return ($this->roles->hasPermissionForProfile($callerId, CorePermissions::FORMS_MANAGE, $tenantId)
                 && McpCallerScope::permits(McpCallerScope::active(), CorePermissions::FORMS_MANAGE, false));
     }
 }

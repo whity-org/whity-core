@@ -289,6 +289,22 @@ describe('recordFields', () => {
     expect(labels).toEqual(['Created', 'Name']);
   });
 
+  it('shows a text written in two languages as one text (WHIT-1965)', async () => {
+    mockApiClient.mockResolvedValue(stubResponse({ data: { ...ROLE, name: { ar: 'طلب كعكة', en: 'Cake order' } } }));
+    const { container } = renderTree([
+      {
+        ...RECORD,
+        children: [
+          { type: 'heading', level: 2, text: 'Untitled', textFrom: 'role.name' },
+          { type: 'recordFields', from: 'role', fields: ['name'] },
+        ],
+      },
+    ]);
+
+    await waitFor(() => expect(container.querySelector('h2')).toHaveTextContent(/^Cake order$/));
+    expect(container.querySelector('dd')).toHaveTextContent(/^Cake order$/);
+  });
+
   it('resolves for a SIBLING of the record, not just a descendant', async () => {
     // `from` names a record, not a position in the tree — which is why the label
     // store lives at the provider rather than in a context around the subtree.

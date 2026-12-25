@@ -65,7 +65,7 @@ final class FeedGate
         if (FeedAccess::keyInAddress($query)) {
             return new FeedRefusal(400, 'KeyInAddress', 'Never put a feed key in the address. Send it as the password with the user name "key" (Basic), or as a Bearer token.');
         }
-        $ipHash = $this->access->ipHash(ClientIp::fromRequest($request));
+        $ipHash = $this->access->ipHash(ClientIp::limitKey($request));
         $locked = $this->access->lockedFor($ipHash);
         if ($locked !== null) {
             return new FeedRefusal(429, 'TooManyAttempts', 'Too many wrong keys from this address. Try again in 15 minutes.', $locked);
@@ -164,7 +164,8 @@ final class FeedGate
     private function isActiveMember(int $tenantId, int $profileId): bool
     {
         $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' LIMIT 1"
+            "SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id
+              WHERE m.tenant_id = :tenant_id AND m.profile_id = :profile_id AND m.status = 'active' AND p.status <> 'inactive' LIMIT 1"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 

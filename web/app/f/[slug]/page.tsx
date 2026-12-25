@@ -29,7 +29,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import type { FormBannerValue } from '@whity/features/forms';
+import { useUsualAnswer, type FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
@@ -70,6 +70,8 @@ interface PublicForm {
   fields: FillableField[];
   sections: FormSectionSpec[];
   accepts_submissions: boolean;
+  /** WHIT-1970: how many working days an answer usually takes; null when the office has not said. */
+  usual_answer_days?: number | null;
   opens_at: string | null;
   closes_at: string | null;
   /** WHIT-920: the visitor signs in and fills it in at /forms/{form_id}, under their own name. */
@@ -159,6 +161,7 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
   // always done.
   const { dateTime } = useDateDisplay();
   const t = useTranslation('forms');
+  const usual = useUsualAnswer();
   const refusalMessage = useRefusalMessage();
 
   const [form, setForm] = useState<PublicForm | null>(null);
@@ -450,6 +453,7 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
           {reference !== null && (
             <p className="text-sm font-medium">{t('fill.reference', 'Your reference: {reference}', { reference })}</p>
           )}
+          {!kiosk && usual(form.usual_answer_days) !== null && <p className="text-sm">{usual(form.usual_answer_days)}</p>}
         </CardHeader>
       </Card>
     );

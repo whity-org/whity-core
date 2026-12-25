@@ -80,6 +80,9 @@ final class FederatedIdentityLinker
             : $this->identities->findByProviderSubject($ctx->providerId, $identity->subject);
         if ($existing !== null) {
             $this->identities->touchLastLogin((int) $existing['id']);
+            if ($ctx->isGlobalTrust() && $identity->hasVerifiedEmail()) {
+                (new ProfileProvisioner($this->db))->addressShown((int) $existing['profile_id'], (string) $identity->normalizedEmail(), ProfileProvisioner::SHOWN_BY_PROVIDER, (int) $existing['id']);
+            }
             return ['status' => 'existing', 'profile_id' => (int) $existing['profile_id']];
         }
 
@@ -111,6 +114,7 @@ final class FederatedIdentityLinker
         ?array $profileEmail,
     ): array {
         if ($profileEmail !== null && $profileEmail['verified'] === true) {
+            (new ProfileProvisioner($this->db))->addressShown((int) $profileEmail['profile_id'], $email, ProfileProvisioner::SHOWN_BY_PROVIDER);
             return $this->linkOrResolve($identity, $ctx, $email, (int) $profileEmail['profile_id'], null);
         }
         if ($profileEmail !== null) {
@@ -239,12 +243,15 @@ final class FederatedIdentityLinker
         int $roleId,
     ): array {
         // #2663: SSO JIT onboarding must respect the workspace's staff seat cap.
-        if ($this->seats !== null && !$this->seats->decide($ctx->tenantId, $profileId)->allowed) {
-            return ['status' => 'refused_no_account'];
-        }
-
-        try {
+        $add = function () use ($profileId, $ctx, $roleId): void {
             $this->memberships->insert($profileId, $ctx->tenantId, $roleId);
+        };
+        try {
+            if ($this->seats === null) {
+                $add();
+            } elseif (!$this->seats->takeSeat($ctx->tenantId, $profileId, $add)) {
+                return ['status' => 'refused_no_account'];
+            }
         } catch (\PDOException $e) {
             // ONLY a duplicate membership is benign here — proceed to link. Any
             // other DB error (bad role FK, connection, etc.) must surface, not be
@@ -333,11 +340,12 @@ final class FederatedIdentityLinker
             $profileId = $this->insertReturningId(
                 "INSERT INTO profiles
                     (display_name, password_hash, auth_method, two_factor_enabled, two_factor_secret,
-                     two_factor_backup_codes_version, token_epoch, created_at, updated_at)
-                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, NOW(), NOW())",
-                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP]
+                     two_factor_backup_codes_version, token_epoch, name_from, created_at, updated_at)
+                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, :name_from, NOW(), NOW())",
+                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP, ':name_from' => ($identity->displayName ?? '') === '' ? null : ChosenName::BY_PROVIDER]
             );
-            $this->emails->insert($profileId, $email, true, true);
+            // The workspace's own provider says so: its word, not proof elsewhere.
+            $this->emails->insert($profileId, $email, true, true, vouchedBy: $ctx->tenantId);
             $this->memberships->insert($profileId, $ctx->tenantId, $roleId);
             $linkId = $this->identities->link(
                 $profileId,
@@ -436,11 +444,11 @@ final class FederatedIdentityLinker
             $profileId = $this->insertReturningId(
                 "INSERT INTO profiles
                     (display_name, password_hash, auth_method, two_factor_enabled, two_factor_secret,
-                     two_factor_backup_codes_version, token_epoch, created_at, updated_at)
-                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, NOW(), NOW())",
-                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP]
+                     two_factor_backup_codes_version, token_epoch, name_from, created_at, updated_at)
+                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, :name_from, NOW(), NOW())",
+                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP, ':name_from' => ($identity->displayName ?? '') === '' ? null : ChosenName::BY_PROVIDER]
             );
-            $this->emails->insert($profileId, $email, true, true);
+            $this->emails->insert($profileId, $email, true, true, shownBy: ProfileProvisioner::SHOWN_BY_PROVIDER);
             // Global-trust provision → global namespace (provider_id NULL).
             $linkId = $this->identities->link(
                 $profileId,

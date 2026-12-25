@@ -25,6 +25,7 @@ import {
   ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { filesElsewhere } from '@/components/forms/use-file-again';
 import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
@@ -225,6 +226,8 @@ export function FormFill({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Where in a question to land: the empty cell of a table row, by question.
   const errorTargets = useRef<Record<string, string>>({});
+  // Where focus goes once the step it is on is drawn: a question, or the step's heading.
+  const [landing, setLanding] = useState<{ on: string | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Set when Continue or Send was blocked, so the summary lists what is missing.
@@ -288,6 +291,23 @@ export function FormFill({
   useLayoutEffect(() => {
     if (!guided) onAtStart?.(current === 0);
   }, [guided, current, onAtStart]);
+
+  // After the draw, never beside it: a slow draw left the question out of the page when focus
+  // looked for it, and somebody on a keyboard was left nowhere (WHIT-2001).
+  useEffect(() => {
+    if (landing === null) return;
+    const { on } = landing;
+    requestAnimationFrame(() => {
+      if (on !== null) {
+        focusQuestion(on, errorTargets.current[on]);
+
+        return;
+      }
+      top.current?.scrollIntoView?.({ block: 'start' });
+      // The new step's heading takes focus, so a screen reader starts at its title.
+      heading.current?.focus({ preventScroll: true });
+    });
+  }, [landing]);
 
   const placeKey = steps[stepped ? current : 0]?.section.key ?? null;
   const placeReview = onReview || (guided && guidedReview);
@@ -357,17 +377,8 @@ export function FormFill({
     onStepChange?.(index);
     setFormError(null);
     setMarkedNotApplicable([]);
-    if (focusKey !== undefined) {
-      requestAnimationFrame(() => focusQuestion(focusKey, errorTargets.current[focusKey]));
-
-      return;
-    }
-    setBlocked(false);
-    requestAnimationFrame(() => {
-      top.current?.scrollIntoView?.({ block: 'start' });
-      // The new step's heading takes focus, so a screen reader starts at its title.
-      heading.current?.focus({ preventScroll: true });
-    });
+    setLanding({ on: focusKey ?? null });
+    if (focusKey === undefined) setBlocked(false);
   }
 
   /** Blocked on this step: the summary appears and the first missing question takes focus. */
@@ -499,6 +510,9 @@ export function FormFill({
   // What is missing on this step, in the order it is asked.
   const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
   const showSummary = blocked && missingHere.length > 0;
+  // A file they don't have yet mustn't keep them from the other questions (WHIT-1959). Sending
+  // still asks for it. An answer that is wrong, rather than missing, is put right here.
+  const canSkip = stepped && !onReview && missingHere.every((field) => isUnanswered(field, answers[field.field_key]));
   const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
   // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
   const notApplicableHere = onReview
@@ -657,7 +671,11 @@ export function FormFill({
           stepOfLabel={(number, total) => t('step.of', 'Step {number} of {total}', { number, total })}
           current={current}
           steps={[
-            ...steps.map((step, index) => ({ label: stepTitle(step.section, index) })),
+            ...steps.map((step, index) => ({
+              label: stepTitle(step.section, index),
+              // Gone past without an answer it needs (WHIT-1959): no tick yet.
+              unfinished: step.fields.some((field) => field.is_required && isUnanswered(field, answers[field.field_key])),
+            })),
             { label: t('step.review', 'Review') },
           ]}
         />
@@ -739,6 +757,7 @@ export function FormFill({
                 references={references}
                 upload={upload}
                 knownFiles={knownFiles}
+                filesElsewhere={filesElsewhere(fields, answers, knownFiles, field.field_key)}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
               {/* Only on what the guided way filled in before they switched here. */}
@@ -770,8 +789,8 @@ export function FormFill({
         >
           <p className="font-medium text-destructive">
             {missingHere.length === 1
-              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
-              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+              ? t('fill.missingOne', '1 question needs an answer.')
+              : t('fill.missingMany', '{count} questions need an answer.', { count: missingHere.length })}
           </p>
           <ul className="space-y-1">
             {missingHere.map((field) => (
@@ -786,6 +805,14 @@ export function FormFill({
               </li>
             ))}
           </ul>
+          {canSkip && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button type="button" variant="outline" size="sm" onClick={() => goTo(current + 1)}>
+                {t('fill.skipForNow', 'Go on and answer later')}
+              </Button>
+              <span className="text-muted-foreground">{t('fill.skipNote', 'You need it before you can send.')}</span>
+            </div>
+          )}
         </div>
       )}
 

@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { MySubmissionsScreen, type FormsScreenEnv } from '@whity/features/forms';
 
@@ -219,11 +219,28 @@ describe('where it is (WHIT-1873)', () => {
   };
 
   it('says who has it, since when and what comes next', async () => {
-    await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    const where = await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    // Above the answers, so a long form doesn't hide it.
+    const answers = screen.getByRole('dialog').querySelector('dl');
+    expect(where.compareDocumentPosition(answers!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const now = screen.getByTestId('progress-now');
     expect(now).toHaveTextContent(/With Committee since .*14/);
     expect(now).toHaveTextContent('Next: Head');
     expect(now).toHaveTextContent('Nothing is needed from you now. We tell you when there is news.');
+  });
+
+  it('says how long an answer usually takes, only when the office said so (WHIT-1970)', async () => {
+    const at = { stages: [stage(1, 'Committee', 'current', '2026-12-14 08:00:00')] };
+    await openIt({ ...at, usual_answer_days: 10 });
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('An answer usually takes 10 working days.');
+    cleanup();
+    // Past it, the usual time would be a false sentence.
+    await openIt({ ...at, usual_answer_days: 10, longer_than_usual: true });
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('This is taking longer than usual.');
+    expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually takes');
+    cleanup();
+    await openIt({ ...at, usual_answer_days: null });
+    expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually');
   });
 
   it('says nothing of the kind once something is needed from them, or it ended', async () => {

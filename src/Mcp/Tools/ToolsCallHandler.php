@@ -32,6 +32,7 @@ use Whity\Core\Agent\AgentActionRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpScope;
+use Whity\Http\Middleware\PaymentWall;
 
 /**
  * MCP tools/call handler (WC-2e6944d5, WC-b570dccd).
@@ -110,19 +111,51 @@ final class ToolsCallHandler implements MethodHandler
         $this->workspaceGate = $gate;
     }
 
+    /** The payment wall, asked on every call as the website is on every request. */
+    private ?PaymentWall $paymentWall = null;
+
+    public function setPaymentWall(PaymentWall $wall): void
+    {
+        $this->paymentWall = $wall;
+    }
+
+    /** @throws McpException */
+    private function assertPaid(int $tenantId, bool $isWrite, ?string $path = null): void
+    {
+        if ($this->paymentWall?->allowsCall($tenantId, $isWrite, $path) === false) {
+            throw new McpException(ErrorCode::FORBIDDEN, PaymentWall::CALL_REFUSED);
+        }
+    }
+
     /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
     private ?\Closure $argumentPermission = null;
 
     /**
      * The permission of a route that has none of its own because its handler
      * decides by the arguments (a data type's records): asked for with the
-     * route's method and path and the call's arguments. The handler still checks.
+     * route's method and path and the call's arguments. An empty answer refuses
+     * the call: the arguments name nothing that exists. The handler still checks.
      *
      * @param \Closure(string, string, array<string, mixed>): ?string $permission
      */
     public function setArgumentPermission(\Closure $permission): void
     {
         $this->argumentPermission = $permission;
+    }
+
+    /** @var (\Closure(string, array<string, mixed>): ?string)|null */
+    private ?\Closure $recordPlugin = null;
+
+    /**
+     * Names the plugin whose records a call to a core route changes, from the
+     * route's path and the call's arguments, so that plugin's own
+     * `writesNeedApproval` counts there too.
+     *
+     * @param \Closure(string, array<string, mixed>): ?string $plugin
+     */
+    public function setRecordPlugin(\Closure $plugin): void
+    {
+        $this->recordPlugin = $plugin;
     }
 
     /** WHIT-812: on an agent's result, the action to undo and until when. */
@@ -314,7 +347,7 @@ final class ToolsCallHandler implements MethodHandler
      * deliberately marked open.
      *
      * @param array<string, mixed> $arguments
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string} $tool
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string, annotations: ?array<string, bool|string>} $tool
      * @return array{content: list<array{type: string, text: string}>, isError?: bool}
      * @throws McpException On RBAC failure.
      */
@@ -354,6 +387,8 @@ final class ToolsCallHandler implements MethodHandler
         // BOTH are checked when both are set — an `elseif` here would silently
         // ignore the role whenever a permission was also declared, which reads
         // as "belt and braces" in the descriptor and would be one of them.
+
+        $this->assertPaid($tenantId, ($tool['annotations']['readOnlyHint'] ?? false) !== true);
 
         // The tenant the gate above was checked in, and the caller, handed to
         // the tool explicitly (SDK 1.46, #1419): without it a plugin's tool
@@ -506,6 +541,11 @@ final class ToolsCallHandler implements MethodHandler
             }
         }
 
+        $unpaid = $this->unpaidPlugin($principal, $toolName);
+        if ($unpaid !== null) {
+            return $unpaid;
+        }
+
         $key = self::idempotencyKeyOf($params);
         if ($key === null || $this->callKeys === null) {
             $this->countAgentWork($principal);
@@ -513,6 +553,54 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         return $this->runOnce($this->callKeys, $principal, $toolName, $arguments, $key, $surface->split);
+    }
+
+    private ?\Whity\Core\Plugin\Workspace\UnpaidPluginNotice $unpaidPlugins = null;
+
+    public function setUnpaidPluginNotice(\Whity\Core\Plugin\Workspace\UnpaidPluginNotice $notice): void
+    {
+        $this->unpaidPlugins = $notice;
+    }
+
+    /**
+     * The refusal for a tool of a paid plugin that is off here because it is
+     * not paid for (WHIT-1960), or null for any other tool. It says what the
+     * person can do, which "Unknown tool" does not, and comes before anything
+     * runs or is counted. A token kept to other toolsets is not told.
+     *
+     * @return array{content: list<array{type: string, text: string}>, isError: true}|null
+     */
+    private function unpaidPlugin(McpPrincipal $principal, string $toolName): ?array
+    {
+        if ($this->unpaidPlugins === null) {
+            return null;
+        }
+        if ($this->toolDeriver->findDeclarationByName($toolName) !== null) {
+            $toolset = $this->toolDeriver->isExposed($toolName) ? $this->toolDeriver->toolsetOf($toolName) : null;
+        } else {
+            $toolset = $this->authoredTools?->toolsetOf($toolName);
+        }
+        if ($toolset === null || !McpScope::of($principal)->allowsToolset($toolset, true)) {
+            return null;
+        }
+        $notice = $this->unpaidPlugins->forToolset($toolset, $principal->tenantId, $principal->userId, RequestContext::languageOf($this->languages, $principal->userId));
+        if ($notice === null) {
+            return null;
+        }
+        $this->auditLogger?->record('mcp.tools.call', [
+            'tenant_id'     => $principal->tenantId,
+            'actor_user_id' => $principal->userId,
+            'target_type'   => 'tool',
+            'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'outcome' => 'refused'],
+        ]);
+
+        return [
+            'content' => [
+                ['type' => 'text', 'text' => $notice['message']],
+                ['type' => 'text', 'text' => 'Tell the person this in your own answer, and do not call it again until they say it is on.'],
+            ],
+            'isError' => true,
+        ];
     }
 
     /**
@@ -738,6 +826,9 @@ final class ToolsCallHandler implements MethodHandler
     {
         if ($access['requiredPermission'] === null && $access['requiredRole'] === null && $this->argumentPermission !== null) {
             $access['requiredPermission'] = ($this->argumentPermission)(strtoupper((string) ($declaration['method'] ?? 'GET')), (string) ($declaration['path'] ?? ''), $arguments);
+            if ($access['requiredPermission'] === '') {
+                throw new McpException(ErrorCode::INVALID_PARAMS, 'There is no such record type or action here.');
+            }
         }
 
         return $access;
@@ -933,8 +1024,13 @@ final class ToolsCallHandler implements MethodHandler
         // outcome (RBAC denial, handler error, or success).
         try {
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
+            // WHIT-1988: something only a person does is refused now, not held for one to approve.
+            if (is_string($declaration['personOnlyReason'] ?? null)) {
+                $end = ['outcome' => 'refused'];
+                return self::notAsked($declaration['personOnlyReason']);
+            }
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName));
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPlugin === null ? null : ($this->recordPlugin)((string) ($declaration['path'] ?? ''), $arguments));
             if ($proposal !== null) {
                 $end = ['outcome' => 'waiting'];
                 return $proposal;
@@ -1201,11 +1297,11 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null): ?array
     {
         // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
         // write an AI app asks for into a proposal, whoever's app it is.
-        $areaApproval = $this->writeNeedsApproval($toolset, $tool);
+        $areaApproval = $this->writeNeedsApproval($toolset, $tool, $recordPlugin);
         if (!AgentScopeGrant::appliesTo($principal)) {
             return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
         }
@@ -1222,17 +1318,19 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * Whether a write in $toolset waits for a person (WHIT-1670): the tool
      * changes data and its toolset, or one it sits under, declared
-     * `writesNeedApproval`. Reads never wait.
+     * `writesNeedApproval`, or it changes the records of a plugin that did.
+     * Reads never wait.
      *
      * @param array<string, mixed> $tool
      */
-    private function writeNeedsApproval(?string $toolset, array $tool): bool
+    private function writeNeedsApproval(?string $toolset, array $tool, ?string $recordPlugin = null): bool
     {
-        if ($this->authoredTools === null || $toolset === null) {
+        if ($this->authoredTools === null) {
             return false;
         }
         $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
-        return !$readOnly && $this->authoredTools->writesNeedApproval($toolset);
+        return !$readOnly && (($toolset !== null && $this->authoredTools->writesNeedApproval($toolset))
+            || ($recordPlugin !== null && $this->authoredTools->recordsNeedApproval($recordPlugin)));
     }
 
     /**
@@ -1398,6 +1496,9 @@ final class ToolsCallHandler implements MethodHandler
         $this->assertInTokenToolsets($principal, $toolset, $tool);
         if (AgentScopeGrant::appliesTo($principal) && ToolsListHandler::agentModeFor($tool, $access, $principal) === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
+        }
+        if (is_string($declaration['personOnlyReason'] ?? null)) {
+            return self::notAsked($declaration['personOnlyReason']);
         }
         if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
             return self::notAsked("{$toolName} only reads, so it needs no approval. Call it directly.");
@@ -1697,6 +1798,8 @@ final class ToolsCallHandler implements MethodHandler
                 throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
             }
         }
+
+        $this->assertPaid($tenantId, !in_array($method, ['GET', 'HEAD'], true), $versionedPath);
 
         // 7. Synthesize the HTTP Request from the tool arguments.
         $httpRequest = $this->buildRequest(

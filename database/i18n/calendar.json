@@ -301,6 +301,7 @@
         "error.load": "The calendar could not be loaded.",
         "error.loadRange": "Bookings and events could not be loaded.",
         "error.taken": "That time was just taken. Pick another time.",
+        "error.timeChanged": "The time changed. Look at it again.",
         "event.description": "Time that is not a booking, such as a meeting or a break.",
         "event.edit.submit": "Save event",
         "event.edit.title": "Change event",

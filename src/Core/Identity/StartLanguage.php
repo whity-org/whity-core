@@ -7,8 +7,8 @@ namespace Whity\Core\Identity;
 use PDO;
 
 /**
- * The language a new account starts in: the one its person signed up or was
- * invited in. Without it the account has none, and what the server words for
+ * The language an account without one starts in: the one its person signed up,
+ * was invited or chose to sign in in. Without it the account has none, and what the server words for
  * them (a ready setup, a card on their Home, an email) is in the default
  * language until they choose one.
  */

@@ -14,6 +14,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
+use Whity\Sdk\I18n\FieldLabel;
 use Whity\Sdk\I18n\LocalizedText;
 
 $glossaryDir = dirname(__DIR__, 2) . '/plugins/Glossary';
@@ -167,6 +168,18 @@ final class GlossaryPluginRealEngineTest extends TestCase
                     LocalizedText::isSchema($components[$component]['properties'][$field] ?? []),
                     "{$component}.{$field} must carry the marker"
                 );
+            }
+        }
+    }
+
+    /** WHIT-1985: the list and the form call a field by the same name, in both languages. */
+    public function testTheFieldsHaveNamesInBothLanguages(): void
+    {
+        $components = (new GlossaryPlugin())->getRoutes()[1]['schema']['components'] ?? [];
+
+        foreach (['code' => 'الرمز', 'term' => 'المصطلح', 'definition' => 'التعريف'] as $field => $arabic) {
+            foreach (['GlossaryTerm', 'GlossaryTermRequest'] as $component) {
+                self::assertSame($arabic, FieldLabel::resolve($components[$component]['properties'][$field] ?? [], 'ar'));
             }
         }
     }
