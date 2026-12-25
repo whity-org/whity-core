@@ -109,6 +109,9 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
 
     public function approved(int $tenantId, int $subjectId, int $routeId): void
     {
+        if (!$this->isCurrent($tenantId, $subjectId, $routeId)) {
+            throw RoutingRejectedException::because('This was sent for approval again since; decide it there.');
+        }
         try {
             $this->operations->approved($tenantId, $subjectId, $this->decidedBy($tenantId, $routeId));
         } catch (InventoryRejectedException $e) {
@@ -118,7 +121,17 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
 
     public function rejected(int $tenantId, int $subjectId, int $routeId): void
     {
-        $this->operations->rejected($tenantId, $subjectId);
+        if ($this->isCurrent($tenantId, $subjectId, $routeId)) {
+            $this->operations->rejected($tenantId, $subjectId);
+        }
+    }
+
+    /** Sent again, it travels a new route; the one before no longer decides. A route being issued isn't on the row yet. */
+    private function isCurrent(int $tenantId, int $subjectId, int $routeId): bool
+    {
+        $current = InventoryDb::int($this->row($tenantId, $subjectId)['route_id'] ?? null);
+
+        return $current === null || $current === $routeId;
     }
 
     private function decidedBy(int $tenantId, int $routeId): ?int

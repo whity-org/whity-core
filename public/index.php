@@ -7830,7 +7830,7 @@ $salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversi
 $salesOrders->useInvoices($accountingInvoices);
 // The invoices meter (invoices.per_month, BM.3) counts issued sales invoices.
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
-\Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard, routeGone: new \Whity\Core\Accounting\Host\InvoiceRouteGoneNotice($db->getPdo(), $notificationDispatcher))); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Taxes::class, new \Whity\Core\Accounting\Host\HostTaxes($accountingTaxes, $accountingGuard)); // @phpstan-ignore-line
 $accountingInvoicesHandler = new \Whity\Api\AccountingInvoicesApiHandler($accountingInvoices, $accountingTaxes, $settingsService);
 $router->register('GET',    '/api/accounting/tax-codes',                          [$accountingInvoicesHandler, 'listTaxCodes'],   null, null, CorePermissions::INVOICES_READ);

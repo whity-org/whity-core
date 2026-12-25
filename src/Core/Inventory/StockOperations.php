@@ -873,7 +873,7 @@ final class StockOperations
     private function route(int $tenantId, int $id, ?int $actor): array
     {
         $this->db->run(
-            "UPDATE inv_operations SET status = 'waiting_approval', submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            "UPDATE inv_operations SET status = 'waiting_approval', route_id = NULL, submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
               WHERE tenant_id = :tenant_id AND id = :id AND status = CASE WHEN kind = 'transfer' THEN 'in_transit' ELSE 'draft' END",
             [':tenant_id' => $tenantId, ':id' => $id]
         );
