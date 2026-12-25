@@ -109,16 +109,64 @@ final class HostWorkspaceLearningTest extends TestCase
             'courses' => static fn () => $none->courses(),
             'items' => static fn () => $none->items(1),
             'saveDraft' => static fn () => $none->saveDraft(1, 'q1', 'true_false', []),
+            'saveTopic' => static fn () => $none->saveTopic(1, 'chapter', ['en' => 'Chapter'], []),
+            'saveSkill' => static fn () => $none->saveSkill(1, 'read-bp', ['en' => 'Reading blood pressure']),
+            'tag' => static fn () => $none->tag(1, 'q1', [], []),
             'enrol' => static fn () => $none->enrol(1, 61),
             'endEnrolment' => static fn () => $none->endEnrolment(1, 61),
             'totals' => static fn () => $none->totals(1),
         ], 403);
-        self::assertSame(['learn_courses:read', 'learn_items:read', 'learn_items:write', 'learn_enrolments:manage', 'learn_enrolments:manage', 'learn_results:read_all'], $asked);
+        self::assertSame(['learn_courses:read', 'learn_items:read', 'learn_items:write', 'learn_courses:manage', 'learn_courses:manage', 'learn_items:write', 'learn_enrolments:manage', 'learn_enrolments:manage', 'learn_results:read_all'], $asked);
         self::assertSame(0, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_enrolments'));
 
         $reader = $registered->pinnedTo(static fn (): int => 1, static fn (string $permission, int $t): bool => $permission === 'learn_courses:read' && $t === 1);
         self::assertSame([1], array_column($reader->courses(), 'id'));
         self::allRefused(['enrol' => static fn () => $reader->enrol(1, 61)], 403);
+    }
+
+    public function testAPluginNamesTopicsAndSkillsTagsQuestionsAndSeesNamedTotals(): void
+    {
+        [$pdo, $registered] = self::workspace();
+        $pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'Northwind', 'northwind')");
+        $pdo->exec("INSERT INTO learn_courses (id, tenant_id, handle, title, status) VALUES (2, 2, 'theirs', '{\"en\":\"Theirs\"}', 'published')");
+        $pdo->exec("INSERT INTO contacts (id, tenant_id, name) VALUES (62, 1, 'Ibrahim Mansour'), (63, 1, 'Emad Nasser'), (64, 1, 'Awss Haddad'), (65, 1, 'Amro Saleh')");
+        SchemaFromMigrations::syncSequences($pdo);
+        foreach ([1, 2] as $t) {
+            (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set($t, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
+        }
+        $learning = $registered->pinnedTo(static fn (): int => 1, static fn (string $permission, int $t): bool => true);
+
+        $learning->saveTopic(1, 'chapter', ['en' => 'Chapter', 'ar' => 'الفصل'], [
+            ['key' => 'heart', 'name' => ['en' => 'The heart', 'ar' => 'القلب']],
+            ['key' => 'vessels', 'name' => ['en' => 'Blood vessels']],
+        ]);
+        $learning->saveSkill(1, 'read-bp', ['en' => 'Reading blood pressure']);
+        $saved = $learning->saveDraft(1, 'q1', 'true_false', [
+            'stem' => ['en' => 'The heart has four chambers.'], 'answer_key' => ['correct' => ['true']],
+            'options' => [['id' => 'true', 'text' => ['en' => 'True']], ['id' => 'false', 'text' => ['en' => 'False']]],
+        ]);
+        $learning->tag(1, 'q1', ['chapter' => ['heart']], ['read-bp']);
+        self::assertSame(1, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_item_facet_values'));
+        self::assertSame(1, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_item_skills'));
+
+        self::allRefused([
+            'a question not in the course' => static fn () => $learning->tag(1, 'nope', [], []),
+            'another workspace' => static fn () => $learning->tag(2, 'q1', [], []),
+            'a topic in another workspace' => static fn () => $learning->saveTopic(2, 'chapter', ['en' => 'Chapter'], []),
+        ], 404);
+        self::allRefused(['a value not in the course' => static fn () => $learning->tag(1, 'q1', ['chapter' => ['lungs']], [])], 422);
+        self::assertSame(1, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_item_facet_values'), 'a refused tag keeps the old ones');
+
+        foreach ([61, 62, 63, 64, 65] as $i => $contact) {
+            $learning->enrol(1, $contact);
+            $pdo->prepare("INSERT INTO learn_responses (tenant_id, client_uuid, contact_id, course_id, item_id, item_version_id, answer, correct, seconds, answered_at)
+                           VALUES (1, :u, :c, 1, :i, :v, '{\"choices\":[\"true\"]}', :ok, 5, CURRENT_TIMESTAMP)")
+                ->execute([':u' => sprintf('8a1f0c52-4e7b-4c55-9e7e-%012d', $contact), ':c' => $contact, ':i' => $saved['item_id'], ':v' => $saved['version_id'], ':ok' => $i < 4 ? 1 : 0]);
+        }
+        $totals = $learning->totals(1);
+        self::assertTrue($totals['shown']);
+        self::assertSame([['id' => $totals['by_facet_value'][0]['id'], 'topic' => 'chapter', 'key' => 'heart', 'name' => ['en' => 'The heart', 'ar' => 'القلب'], 'total' => 5, 'correct' => 4]], $totals['by_facet_value']);
+        self::assertSame([['id' => $totals['by_skill'][0]['id'], 'key' => 'read-bp', 'name' => ['en' => 'Reading blood pressure'], 'total' => 5, 'correct' => 4]], $totals['by_skill']);
     }
 
     /** One value from the test database. */

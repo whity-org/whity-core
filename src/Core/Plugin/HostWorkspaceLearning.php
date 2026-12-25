@@ -84,6 +84,40 @@ final class HostWorkspaceLearning implements WorkspaceLearning
         });
     }
 
+    public function saveTopic(int $courseId, string $key, array $name, array $values): void
+    {
+        $this->guard(\Whity\Core\RBAC\CorePermissions::LEARN_COURSES_MANAGE, function () use ($courseId, $key, $name, $values): bool {
+            (new Courses($this->db))->saveFacet($this->workspace(), $courseId, $key, $name, $values);
+
+            return true;
+        });
+    }
+
+    public function saveSkill(int $courseId, string $key, array $title): void
+    {
+        $this->guard(\Whity\Core\RBAC\CorePermissions::LEARN_COURSES_MANAGE, function () use ($courseId, $key, $title): bool {
+            (new Courses($this->db))->saveSkill($this->workspace(), $courseId, $key, $title);
+
+            return true;
+        });
+    }
+
+    public function tag(int $courseId, string $uid, array $topics, array $skills): void
+    {
+        $this->guard(\Whity\Core\RBAC\CorePermissions::LEARN_ITEMS_WRITE, function () use ($courseId, $uid, $topics, $skills): bool {
+            $t = $this->workspace();
+            $courses = new Courses($this->db);
+            $courses->find($t, $courseId);
+            $item = (new Items($this->db))->byUid($t, $courseId, $uid);
+            if ($item === null) {
+                throw new CoreRefused('There is no question with that id in this course', 404);
+            }
+            $courses->link($t, $courseId, (int) $item['id'], array_values(array_filter($skills, 'is_string')), $topics);
+
+            return true;
+        });
+    }
+
     public function enrol(int $courseId, int $contactId, ?string $group = null): void
     {
         $this->guard(\Whity\Core\RBAC\CorePermissions::LEARN_ENROLMENTS_MANAGE, function () use ($courseId, $contactId, $group): bool {
@@ -112,9 +146,53 @@ final class HostWorkspaceLearning implements WorkspaceLearning
             (new Courses($this->db))->find($t, $courseId);
             $all = $this->results->forCourse($t, $courseId, null, true, false);
             unset($all['rows']);
+            $topics = $this->names(
+                'SELECT v.id, f.key AS topic, v.key, v.name FROM learn_facet_values v
+                   JOIN learn_facets f ON f.tenant_id = v.tenant_id AND f.id = v.facet_id
+                  WHERE v.tenant_id = :t AND f.course_id = :c', $t, $courseId);
+            $skills = $this->names('SELECT s.id, \'\' AS topic, s.key, s.title AS name FROM learn_skills s WHERE s.tenant_id = :t AND s.course_id = :c', $t, $courseId);
+            $byTopic = [];
+            foreach ($all['by_facet_value'] as $r) {
+                if (isset($topics[$r['id']])) {
+                    $n = $topics[$r['id']];
+                    $byTopic[] = ['id' => $r['id'], 'topic' => $n['topic'], 'key' => $n['key'], 'name' => $n['name'], 'total' => $r['total'], 'correct' => $r['correct']];
+                }
+            }
+            $bySkill = [];
+            foreach ($all['by_skill'] as $r) {
+                if (isset($skills[$r['id']])) {
+                    $n = $skills[$r['id']];
+                    $bySkill[] = ['id' => $r['id'], 'key' => $n['key'], 'name' => $n['name'], 'total' => $r['total'], 'correct' => $r['correct']];
+                }
+            }
+            $all['by_facet_value'] = $byTopic;
+            $all['by_skill'] = $bySkill;
 
             return $all;
         });
+    }
+
+    /**
+     * The course's topic values or skills by id, with key and name, so a
+     * plugin shows names, never bare numbers.
+     *
+     * @return array<int, array{topic: string, key: string, name: array<string, string>}>
+     */
+    private function names(string $sql, int $tenantId, int $courseId): array
+    {
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':t' => $tenantId, ':c' => $courseId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $n) {
+            $name = json_decode((string) $n['name'], true);
+            $out[(int) $n['id']] = [
+                'topic' => (string) $n['topic'],
+                'key' => (string) $n['key'],
+                'name' => is_array($name) ? array_map('strval', array_filter($name, 'is_string')) : [],
+            ];
+        }
+
+        return $out;
     }
 
     /**
