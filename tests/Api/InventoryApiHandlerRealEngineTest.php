@@ -164,6 +164,15 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertSame('ADJ-0001', $waste['body']['data']['operation']['number']);
         self::assertSame('done', $waste['body']['data']['operation']['status'], 'JOD 4.000 is under 25');
         self::assertCount(1, $waste['body']['data']['moves']);
+        // What it is worth over how much gives what it cost, so it needs purchases:read too.
+        self::assertSame(4000, (int) $this->pdo->query("SELECT value_minor FROM inv_operations WHERE number = 'ADJ-0001'")->fetchColumn());
+        $shown = $this->call('showOperation', 'GET', '/api/inventory/operations/1', null, ['id' => (string) $waste['body']['data']['operation']['id']])['body']['data'];
+        $listed = $this->call('listOperations', 'GET', '/api/inventory/operations')['body']['data'][0];
+        foreach ([$waste['body']['data']['operation'], $shown, $listed] as $operation) {
+            self::assertArrayHasKey('value_minor', $operation);
+            self::assertNull($operation['value_minor']);
+        }
+        self::assertNull($shown['lines'][0]['value_minor']);
         $twoPlaces = $this->call('adjust', 'POST', '/api/inventory/stock/adjustments', ['reason_code' => 'damaged', 'lines' => [
             ['variant_id' => $variant, 'location_id' => $abdoun, 'change' => '-1'],
             ['variant_id' => $variant, 'location_id' => $sweifieh, 'change' => '-1'],
