@@ -239353,6 +239353,9 @@
                     },
                     "website": {
                         "type": "string"
+                    },
+                    "came_from": {
+                        "type": "string"
                     }
                 },
                 "required": [

@@ -43117,6 +43117,7 @@ export interface components {
             /** @enum {string} */
             lang?: "en" | "ar";
             website?: string;
+            came_from?: string;
         };
         PublicContactResponse: {
             data: {
