@@ -20,6 +20,12 @@ NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each 
 
 Additive: a property without a label keeps the name made from its key, with one name everybody reads that one, and an older host ignores the marker. To use the class, require `^1.276`.
 
+## 1.274
+
+A PRIVATE ANSWER IS REFUSED BEFORE IT RUNS (WHIT-1892): the host keeps no copy of a `PrivateAnswer`, so once a person approved an AI app's call there was nobody to give it to: the call ran and its answer was lost. Say `'answersPrivately' => true`, on a tool in `getMcpTools()` or under `mcp` in a route's schema, and a call that would have to be asked for first is refused before it runs, with the reason. An app that does not ask first is given the answer as before. For one that does, offer a read of its own that hands the answer over; reads are not asked about. It can't be used together with `resultAfterApproval`.
+
+Additive: one optional key. Without it such a call still runs and its answer is lost; the host then writes a line naming the tool to the log, and the person reads in Approvals that the answer could not be passed on. An older host ignores the key.
+
 ## 1.273
 
 THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.

@@ -6,6 +6,7 @@ namespace Whity\Mcp\Auth;
 
 use PDO;
 use Whity\Auth\JwtParser;
+use Whity\Core\Db\DbBool;
 
 /**
  * Business logic for MCP token lifecycle: issuance, listing, and revocation.
@@ -43,6 +44,8 @@ final class McpTokenService
      *
      * @param string[] $scope         Requested scopes.
      * @param string   $principalKind Principal kind (default 'user').
+     * @param bool     $asksFirst     Whether a person's own app asks before it
+     *                                changes anything (WHIT-1892).
      */
     public function issue(
         int $profileId,
@@ -50,8 +53,9 @@ final class McpTokenService
         string $name,
         array $scope,
         string $principalKind = 'user',
+        bool $asksFirst = true,
     ): string {
-        return $this->mint($profileId, $tenantId, $name, $scope, $principalKind, null)['token'];
+        return $this->mint($profileId, $tenantId, $name, $scope, $principalKind, null, $asksFirst)['token'];
     }
 
     /**
@@ -71,7 +75,7 @@ final class McpTokenService
      * @param string[] $scope
      * @return array{token: string, jti: string}
      */
-    private function mint(int $profileId, int $tenantId, string $name, array $scope, string $principalKind, ?int $assignmentId): array
+    private function mint(int $profileId, int $tenantId, string $name, array $scope, string $principalKind, ?int $assignmentId, bool $asksFirst = true): array
     {
         // Post-cutover: emit only {profile_id, active_tenant_id} — no legacy tenant_id.
         $token = $this->jwtParser->create([
@@ -91,8 +95,8 @@ final class McpTokenService
         }
 
         $stmt = $this->db->prepare("
-            INSERT INTO mcp_tokens (jti, profile_id, tenant_id, name, principal_kind, scope, expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO mcp_tokens (jti, profile_id, tenant_id, name, principal_kind, scope, expires_at, asks_first)
+            VALUES (?, ?, ?, ?, ?, ?, ?, " . ($asksFirst ? 'TRUE' : 'FALSE') . ")
         ");
         $stmt->execute([
             $claims['jti'],
@@ -133,7 +137,7 @@ final class McpTokenService
     public function listForUser(int $profileId, int $tenantId): array
     {
         $stmt = $this->db->prepare("
-            SELECT t.jti, t.name, t.principal_kind, t.scope, t.expires_at, t.created_at, t.last_used_at
+            SELECT t.jti, t.name, t.principal_kind, t.scope, t.expires_at, t.created_at, t.last_used_at, t.asks_first
             FROM   mcp_tokens t
             WHERE  t.profile_id = ?
               AND  t.tenant_id = ?
@@ -148,6 +152,8 @@ final class McpTokenService
         $rows = $stmt->fetchAll();
 
         return array_values(array_map(function (array $row): array {
+            // An agent follows its grant, so the choice is not its to show (WHIT-1892).
+            $row['asks_first'] = $row['principal_kind'] === 'user' ? DbBool::of($row['asks_first']) : null;
             $decoded = json_decode((string) $row['scope'], true);
             $row['scope'] = is_array($decoded) ? $decoded : [];
             return $row;
@@ -162,7 +168,7 @@ final class McpTokenService
     public function findActive(string $jti, int $profileId, int $tenantId): ?array
     {
         $stmt = $this->db->prepare("
-            SELECT t.jti, t.name, t.principal_kind, t.scope, t.expires_at, t.created_at, t.last_used_at
+            SELECT t.jti, t.name, t.principal_kind, t.scope, t.expires_at, t.created_at, t.last_used_at, t.asks_first
             FROM   mcp_tokens t
             WHERE  t.jti = ?
               AND  t.profile_id = ?
@@ -197,6 +203,16 @@ final class McpTokenService
         if ($stmt->rowCount() === 1) {
             $this->events?->grantChanged($jti, $tenantId, $profileId);
         }
+    }
+
+    /**
+     * Sets whether a person's own app asks before it changes anything
+     * (WHIT-1892). Read on every call, so it applies to the key the app holds.
+     */
+    public function setAsksFirst(string $jti, int $profileId, int $tenantId, bool $asksFirst): void
+    {
+        $this->db->prepare('UPDATE mcp_tokens SET asks_first = ' . ($asksFirst ? 'TRUE' : 'FALSE') . " WHERE jti = ? AND profile_id = ? AND tenant_id = ? AND principal_kind = 'user'")
+            ->execute([$jti, $profileId, $tenantId]);
     }
 
     /**

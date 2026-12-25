@@ -144,6 +144,16 @@ namespace Whity\Sdk;
  *   only when the answer never holds anything about a person. Any other value is
  *   refused.
  *
+ * SDK 1.274 (WHIT-1892), optional:
+ *
+ * - `answersPrivately` (bool): the tool answers with a {@see \Whity\Sdk\Http\PrivateAnswer}.
+ *   The host keeps no copy of one, so once a person approved the call there would be
+ *   nobody to give it to. With `true` the host refuses such a call before it runs,
+ *   where it would have to ask a person first, and says why. An app that does not ask
+ *   first is given the answer as before. To let an asking app have it, offer a read of
+ *   its own that hands it over: reads are not asked about. Not together with
+ *   `resultAfterApproval`.
+ *
  * Budgets, REFUSED at load: `name` must match `[A-Za-z0-9_-]{1,64}` (some
  * model APIs refuse anything else) and `description` is at most 500
  * characters. New names should start with the plugin's slug and an

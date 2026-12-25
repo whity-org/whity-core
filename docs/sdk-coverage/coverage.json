@@ -2110,6 +2110,10 @@
                     "since": "1.263"
                 },
                 {
+                    "what": "A call whose answer is private is refused before it runs where a person would have to approve it: answersPrivately => true on a tool or under mcp in a route's schema",
+                    "since": "1.274"
+                },
+                {
                     "what": "Plugin-provided previews of a proposal, run read-only",
                     "since": "1.78"
                 }

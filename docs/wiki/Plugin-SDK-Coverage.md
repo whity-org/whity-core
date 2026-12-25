@@ -1203,6 +1203,7 @@ Planned: 0.2.27.
 - People-only rows in a proposal's preview, the version of what a call acts on, and a tool's title in both languages (peopleOnly, version, title and titleAr on a tool in getMcpTools()) (SDK 1.249)
 - What the app that asked reads once its call was approved: done and a reference, or the whole answer with resultAfterApproval => 'full' on a tool or under mcp in a route's schema (SDK 1.261)
 - A tool, resource or preview the plugin wrote gets from core's services what the calling AI app may read: no private people, and activity entries without their values (SDK 1.263)
+- A call whose answer is private is refused before it runs where a person would have to approve it: answersPrivately => true on a tool or under mcp in a route's schema (SDK 1.274)
 - Plugin-provided previews of a proposal, run read-only (SDK 1.78)
 
 Planned: 0.2.27.

@@ -659,7 +659,8 @@ final class DiscoveryTools
         $proposal = $this->proposals->find($id, $principal->tenantId);
         if ($proposal === null
             || $proposal['on_behalf_of_profile_id'] !== $principal->userId
-            || !AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal))) {
+            || (!AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal))
+                && $proposal['agent_principal_id'] !== ConnectedApps::askerOf($principal))) {
             return self::error('No proposal of yours has that id.');
         }
 

@@ -49,7 +49,7 @@ final class WorkspaceExportColumns
             . 'undone_by_profile_id undone_at created_at',
         'agent_assignments' => 'id agent_id profile_id grant_modes revoked_at updated_by_profile_id created_at updated_at last_active_at',
         'agent_proposals' => 'id agent_principal_id on_behalf_of_profile_id tool scope permissions summary undo_window_seconds status decided_by_profile_id decided_at '
-            . 'expires_at created_at decline_reason',
+            . 'expires_at created_at decline_reason principal_kind',
         'agents' => 'id slug name name_ar role role_ar instructions instructions_ar tone language toolsets grant_template preset_key preset_version status '
             . 'created_by_profile_id updated_by_profile_id created_at updated_at paused_at paused_by_profile_id may_read features notify_by_email',
         'ai_usage' => 'id provider model key_source purpose agent_id profile_id input_tokens output_tokens cache_read_tokens cache_write_tokens created_at',

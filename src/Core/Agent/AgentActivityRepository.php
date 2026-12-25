@@ -46,7 +46,10 @@ final class AgentActivityRepository
     {
         $sql = "SELECT u.kind, u.id, u.agent_principal_id, u.on_behalf_of_profile_id, u.tool, u.summary, u.permissions,
                        u.undo_window_seconds, u.undoable_until, u.status, u.created_at,
-                       asg.agent_id, COALESCE(g.name, t.name) AS agent_name, g.name_ar AS agent_name_ar,
+                       asg.agent_id,
+                       COALESCE(g.name, t.name, (SELECT c.name FROM mcp_connected_apps c
+                                                  WHERE c.tenant_id = :tenant_apps AND c.profile_id = u.on_behalf_of_profile_id
+                                                    AND u.agent_principal_id = 'oauth-app:' || SUBSTR(c.app_key, 8))) AS agent_name, g.name_ar AS agent_name_ar,
                        p.display_name AS person_name
                   FROM (
                         SELECT 'action' AS kind, a.id, a.agent_principal_id, a.on_behalf_of_profile_id, a.tool, a.summary, a.permissions,
@@ -69,6 +72,7 @@ final class AgentActivityRepository
                   LEFT JOIN profiles p ON p.id = u.on_behalf_of_profile_id
                  WHERE 1 = 1";
         $params = [
+            ':tenant_apps'        => $tenantId,
             ':tenant_actions'     => $tenantId,
             ':approved'           => AgentProposalRepository::APPROVED,
             ':undone_proposal'    => AgentProposalRepository::UNDONE,

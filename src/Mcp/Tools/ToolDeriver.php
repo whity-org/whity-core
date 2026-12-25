@@ -321,6 +321,14 @@ final class ToolDeriver
         return is_array($mcp) && ToolSurface::answersInFull($mcp['resultAfterApproval'] ?? null);
     }
 
+    /** Whether the route's `mcp` key says its answer is private, so nobody can be given it after an approval. */
+    public function answersPrivately(string $toolName): bool
+    {
+        $mcp = $this->findDeclarationByName($toolName)['schema']['mcp'] ?? null;
+
+        return is_array($mcp) && ($mcp['answersPrivately'] ?? false) === true;
+    }
+
     /**
      * Find the route declaration whose derived tool name matches $toolName.
      *

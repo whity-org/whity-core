@@ -59,7 +59,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     preview: ?callable,
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
-     *     answersInFull: bool
+     *     answersInFull: bool,
+     *     answersPrivately: bool
      * }>
      */
     private array $tools = [];
@@ -210,6 +211,14 @@ final class AuthoredToolRegistry implements HostWiredService
         if ($answer !== null && !ToolSurface::answersInFull($answer)) {
             return "tool '{$name}' has resultAfterApproval " . json_encode($answer) . "; use '" . ToolSurface::RESULT_FULL . "', or leave it out";
         }
+        // WHIT-1892: its answer can't be handed over after an approval, so it is never asked for.
+        $private = $descriptor['answersPrivately'] ?? false;
+        if (!is_bool($private)) {
+            return "tool '{$name}' has answersPrivately " . json_encode($private) . '; use true, or leave it out';
+        }
+        if ($private && $answer !== null) {
+            return "tool '{$name}' has both answersPrivately and resultAfterApproval; a private answer is not kept for the app, so choose one";
+        }
         // SDK 1.249: the tool in plain words for the person, in both languages.
         $titles = [];
         foreach (['en' => 'title', 'ar' => 'titleAr'] as $language => $key) {
@@ -244,6 +253,7 @@ final class AuthoredToolRegistry implements HostWiredService
             'version'            => $version,
             'titles'             => $titles,
             'answersInFull'      => $answer !== null,
+            'answersPrivately'   => $private,
         ];
 
         return null;
@@ -263,6 +273,12 @@ final class AuthoredToolRegistry implements HostWiredService
     public function answersInFull(string $name): bool
     {
         return $this->tools[$name]['answersInFull'] ?? false;
+    }
+
+    /** Whether the tool says its answer is private, so nobody can be given it after an approval. */
+    public function answersPrivately(string $name): bool
+    {
+        return $this->tools[$name]['answersPrivately'] ?? false;
     }
 
     /**
@@ -580,6 +596,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     name: string,
      *     description: string,
      *     inputSchema: array<string, mixed>,
+     *     annotations: ?array<string, bool|string>,
      *     handler: callable,
      *     requiredRole: ?string,
      *     requiredPermission: ?string,
@@ -592,7 +609,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     preview: ?callable,
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
-     *     answersInFull: bool
+     *     answersInFull: bool,
+     *     answersPrivately: bool
      * }|null
      */
     public function get(string $name): ?array

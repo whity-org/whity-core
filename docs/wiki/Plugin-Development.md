@@ -1398,6 +1398,7 @@ Since SDK 1.52 an MCP client doesn't see every tool up front. It sees a handful 
 - **`agentPolicy`:** caps what an AI agent may do with the tool, on top of the person's scope grant. Use `propose` for anything with effects a person should approve.
 - **`undo`:** the tool that reverses this one, and for how long. A write without undo is always Ask first for agents.
 - **`resultAfterApproval`** (SDK 1.261): once a person approved the call, the app that asked reads that it is done and a reference, not what your tool answered. Return the record's number under `id` and the app gets it. `'full'` hands over the whole answer: use it only when the answer never holds anything about a person. A route says the same with `'mcp' => ['resultAfterApproval' => 'full']` in its schema.
+- **`answersPrivately`** (SDK 1.274): set it to `true` on a tool that returns a `PrivateAnswer`, or under `mcp` in a route's schema, and the host refuses a call that needs a person's approval before it runs, because no copy is kept to hand over afterwards. Without the key core can't know in advance, so an approved call runs and its answer is lost; and since an AI agent always asks first for a tool with no `undo`, an agent can't use such a tool at all: offer a read that hands the answer over.
 
 Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English and Arabic) and a one-line description. Search shows these before any tool:
 

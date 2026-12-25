@@ -90,6 +90,9 @@ final class McpScope
     /** A toolset entry that names nothing, so a token holding only this one reaches no toolset. */
     public const NO_TOOLSET = self::TOOLSET_PREFIX . '(none)';
 
+    /** A permission entry that names nothing, so a scope holding only this one reaches no permission. */
+    public const NO_PERMISSION = '(none)';
+
     /** @var list<string> */
     private readonly array $scope;
 
@@ -246,6 +249,49 @@ final class McpScope
             }
         }
         return $shared === [] ? [self::NO_TOOLSET] : array_values(array_unique($shared));
+    }
+
+    /**
+     * What two scopes of one connection both allow (WHIT-1892): the scope it
+     * had when it asked, and the one it has now. Whichever is smaller wins, for
+     * methods, permissions and toolsets. An agent's grant is not narrowed here:
+     * it is a setting, not a limit, so the one of now ($now) counts.
+     *
+     * @param list<string> $asked
+     * @param list<string> $now
+     * @return list<string>
+     */
+    public static function narrower(array $asked, array $now): array
+    {
+        $a = new self($asked);
+        $b = new self($now);
+
+        $heldA = array_intersect($a->scope, self::CAPABILITIES);
+        $heldB = array_intersect($b->scope, self::CAPABILITIES);
+        $both  = $heldA === [] || $heldB === [] ? [...$heldA, ...$heldB] : array_intersect($heldA, $heldB);
+
+        $ours   = $a->permissionEntries();
+        $theirs = $b->permissionEntries();
+        if ($ours === [] || $theirs === []) {
+            $permissions = [...$ours, ...$theirs];
+        } else {
+            // An entry is kept when the other side reaches all of it.
+            $permissions = [
+                ...array_filter($ours, $b->allowsPermission(...)),
+                ...array_filter($theirs, $a->allowsPermission(...)),
+            ];
+        }
+        // Nothing in common must not read as "no limit".
+        if (($permissions === [] && $ours !== []) || ($both === [] && $heldA !== [])) {
+            $permissions = [self::NO_PERMISSION];
+        }
+
+        return array_values(array_unique([
+            ...$both,
+            ...$permissions,
+            ...self::narrowerToolsets($asked, $now),
+            ...array_filter($b->scope, static fn (string $entry): bool => str_starts_with($entry, AgentScopeGrant::PREFIX)),
+        ]));
     }
 
     /** What two toolset entries both reach: the inner of the two, read-only when either is. Null when they are apart. */

@@ -147,6 +147,12 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'DELETE /api/mcp/apps/{id}',
         'GET /api/admin/mcp/apps',
         'DELETE /api/admin/mcp/apps/{id}',
+        // WHIT-1892: whether an app asks before it changes anything, for the
+        // same reason: an app never sets this for itself.
+        'PATCH /api/mcp/apps/{id}',
+        'PATCH /api/mcp/tokens/{jti}/ask-first',
+        'GET /api/admin/mcp/ask-first',
+        'PUT /api/admin/mcp/ask-first',
         // WHIT-832: an agent credential's grant. Never declared: a declared
         // route becomes an MCP tool, and an agent must not reach its own grant.
         'GET /api/mcp/tokens/{jti}/grant',

@@ -21,7 +21,8 @@ namespace Whity\Sdk\Http;
  *   - A retry with the same key does not run again. It is told the answer was
  *     already handed over. A `GET` runs again instead, as it changes nothing.
  *   - A run a person approved keeps only that it ran, so the agent can't read
- *     the answer back. Don't put a call that answers privately behind Ask first.
+ *     the answer back. Say `'answersPrivately' => true` on the tool (or under `mcp`
+ *     in the route's schema) and the host refuses it before it runs instead.
  *   - No undo is recorded.
  *
  * Arguments are still written to the audit log: put no private data in them.

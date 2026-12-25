@@ -9477,6 +9477,8 @@ $mcpTokenService = new McpTokenService($db->getPdo(), $jwtParser, $mcpConnection
 // WHIT-832: the grant screen needs the operations an agent could be offered,
 // with their gates; derived once per worker from the same catalogue as tools/list.
 $mcpAgentOperations = null;
+// WHIT-1892: whether an AI app in a person's name asks before it changes anything.
+$mcpAskFirst = new \Whity\Mcp\Auth\AskFirst($db->getPdo());
 $mcpTokenHandler = new McpTokenHandler(
     $tokenValidator,
     $mcpTokenService,
@@ -9486,6 +9488,7 @@ $mcpTokenHandler = new McpTokenHandler(
         return $mcpAgentOperations !== null ? ($mcpAgentOperations)() : [];
     },
     $auditLogger,
+    $mcpAskFirst,
 );
 $router->register('POST',   '/api/mcp/tokens',       [$mcpTokenHandler, 'create']);
 $router->register('GET',    '/api/mcp/tokens',       [$mcpTokenHandler, 'list']);
@@ -9493,6 +9496,7 @@ $router->register('GET',    '/api/mcp/tokens/starting-grant', [$mcpTokenHandler,
 $router->register('DELETE', '/api/mcp/tokens/{jti}', [$mcpTokenHandler, 'revoke']);
 $router->register('GET',    '/api/mcp/tokens/{jti}/grant', [$mcpTokenHandler, 'grant']);
 $router->register('PATCH',  '/api/mcp/tokens/{jti}/grant', [$mcpTokenHandler, 'updateGrant']);
+$router->register('PATCH',  '/api/mcp/tokens/{jti}/ask-first', [$mcpTokenHandler, 'updateAsksFirst']);
 
 // WC-0208ce4d: AI-principal admin endpoints (tenant-scoped, admin surface).
 // Gated by mcp:tokens:manage so only admins who hold the credential-management
@@ -9504,11 +9508,14 @@ $router->register('GET',    '/api/admin/mcp/tokens',       [$aiPrincipalsHandler
 $router->register('DELETE', '/api/admin/mcp/tokens/{jti}', [$aiPrincipalsHandler, 'revoke'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
 // WHIT-1670: the AI apps people connected; see them and remove one. The MCP
 // transport records them through its own copy of the same stateless service.
-$connectedAppsHandler = new \Whity\Api\ConnectedAppsApiHandler(new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager), $roleChecker);
+$connectedAppsHandler = new \Whity\Api\ConnectedAppsApiHandler(new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager), $roleChecker, $mcpAskFirst, $auditLogger);
 $router->register('GET',    '/api/mcp/apps',            [$connectedAppsHandler, 'listMine']);
 $router->register('DELETE', '/api/mcp/apps/{id}',       [$connectedAppsHandler, 'revokeMine']);
+$router->register('PATCH',  '/api/mcp/apps/{id}',       [$connectedAppsHandler, 'updateMine']);
 $router->register('GET',    '/api/admin/mcp/apps',      [$connectedAppsHandler, 'listAll'],   null, null, CorePermissions::MCP_TOKENS_MANAGE);
 $router->register('DELETE', '/api/admin/mcp/apps/{id}', [$connectedAppsHandler, 'revokeAny'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
+$router->register('GET',    '/api/admin/mcp/ask-first', [$connectedAppsHandler, 'requirement'],       null, null, CorePermissions::MCP_TOKENS_MANAGE);
+$router->register('PUT',    '/api/admin/mcp/ask-first', [$connectedAppsHandler, 'updateRequirement'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
 
 // WC-c10b292e / WC-001754c6: build the ToolDeriver here, before both the
 // admin tool-catalogue endpoint and the MCP transport, so both share the
@@ -9699,7 +9706,7 @@ $mcpToolCatalogue = static function () use ($toolDeriver, $authoredMcpTools): ar
 // requirements, plugin-authored tools included (WHIT-754).
 $mcpToolsAdminHandler = new McpToolsAdminHandler($toolDeriver, $roleChecker, $authoredMcpTools, $mcpEnabledPluginAlwaysOn);
 $router->register('GET', '/api/admin/mcp/tools', [$mcpToolsAdminHandler, 'list'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
-$mcpToolsListHandler = new ToolsListHandler($toolDeriver, $roleChecker, $tokenValidator, $authoredMcpTools);
+$mcpToolsListHandler = new ToolsListHandler($toolDeriver, $roleChecker, $tokenValidator, $authoredMcpTools, $mcpAskFirst);
 $mcpToolsListHandler->setWorkspaceGate($pluginLoader);
 $mcpServerEnabled = (bool) filter_var($_ENV['MCP_ENABLED'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
 // WHIT-2052: what an operation's own description marks as secret, so a card never shows it.
@@ -9743,7 +9750,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 ))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
-$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
+$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), askFirst: $mcpAskFirst);
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
@@ -9764,7 +9771,7 @@ $agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects(
         return is_string($path) ? $path : null;
     },
 );
-$agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler($agentProposals, $mcpToolsCallHandler, $auditLogger, $agentAssignments, $agentActions, $mcpToolCatalogue, $gatedApproval, $mcpTokenService, $agentProposalSubjects);
+$agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler($agentProposals, $mcpToolsCallHandler, $auditLogger, $agentAssignments, $agentActions, $mcpToolCatalogue, $gatedApproval, $mcpTokenService, $agentProposalSubjects, new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), new \Whity\Auth\ActiveTenantMembershipGuard($db->getPdo()));
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/identity-check', [$agentProposalsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/approve',  [$agentProposalsHandler, 'approve'], null);
@@ -10345,6 +10352,7 @@ $mcpConnectHandler = new McpConnectHandler(
     McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
     $mcpOAuthVerifier !== null ? $mcpSignIns : null,
     static fn (): bool => $mcpProtectedResource->enabled(),
+    $mcpAskFirst,
 );
 $router->register('GET',  '/api/mcp/connect',         [$mcpConnectHandler, 'info']);
 $router->register('POST', '/api/mcp/connect/preview', [$mcpConnectHandler, 'preview']);

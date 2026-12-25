@@ -7,6 +7,7 @@ namespace Whity\Mcp\Auth;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Db\DbBool;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -47,12 +48,16 @@ final class McpTokenHandler
         /** @var (\Closure(): list<array{permission: string, readOnly: bool, agentPolicy: string}>)|null */
         private readonly ?\Closure $agentOperations = null,
         private readonly ?AuditLoggerInterface $audit = null,
+        // WHIT-1892: whether the workspace makes every AI app ask.
+        private readonly ?AskFirst $askFirst = null,
     ) {}
 
     /**
      * POST /api/mcp/tokens
      *
-     * Body: {"name": string, "scope": string[]}
+     * Body: {"name": string, "scope": string[], "asksFirst"?: bool}. A person's
+     * own app asks before it changes anything unless `asksFirst` is false
+     * (WHIT-1892), and always when the workspace requires asking.
      * Returns 201 with {jti, token, name, scope, expires_at} on success.
      */
     /** @param array<string, mixed> $params */
@@ -124,7 +129,9 @@ final class McpTokenHandler
             }
         }
 
-        $token = $this->mcpTokenService->issue($profileId, $tenantId, $name, $scope, principalKind: $agent ? AgentScopeGrant::AGENT_KIND : 'user');
+        $asksFirst = ($body['asksFirst'] ?? true) !== false || $this->askFirst?->required($tenantId) === true;
+
+        $token = $this->mcpTokenService->issue($profileId, $tenantId, $name, $scope, principalKind: $agent ? AgentScopeGrant::AGENT_KIND : 'user', asksFirst: $asksFirst);
         ['jti' => $jti, 'exp' => $exp] = $this->extractClaims($token);
 
         return new Response(201, (string) json_encode([
@@ -133,6 +140,7 @@ final class McpTokenHandler
             'name'       => $name,
             'scope'      => $scope,
             'agent'      => $agent,
+            'asks_first' => $agent ? null : $asksFirst,
             'expires_at' => date('c', (int) $exp),
         ], JSON_THROW_ON_ERROR), [
             'Content-Type' => 'application/json',
@@ -161,7 +169,10 @@ final class McpTokenHandler
 
         $tokens = $this->mcpTokenService->listForUser($profileId, $tenantId);
 
-        return new Response(200, (string) json_encode(['tokens' => $tokens], JSON_THROW_ON_ERROR), [
+        return new Response(200, (string) json_encode([
+            'tokens'             => $tokens,
+            'ask_first_required' => $this->askFirst?->required($tenantId) === true,
+        ], JSON_THROW_ON_ERROR), [
             'Content-Type' => 'application/json',
         ]);
     }
@@ -318,6 +329,48 @@ final class McpTokenHandler
     }
 
     /**
+     * PATCH /api/mcp/tokens/{jti}/ask-first (WHIT-1892)
+     *
+     * Body: {"asksFirst": bool}. Whether one of the caller's own apps asks
+     * before it changes anything. Applies from its next call. Only a signed-in
+     * person's access token passes, so no app changes this for itself.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function updateAsksFirst(Request $request, array $params = []): Response
+    {
+        $identity = $this->requireProfileIdentity($this->callerClaims($request) ?? []);
+        if ($identity === null) {
+            return Response::error('Unauthenticated', 401);
+        }
+        [$profileId, $tenantId] = $identity;
+
+        $jti   = isset($params['jti']) && is_string($params['jti']) ? trim($params['jti']) : '';
+        $token = $jti !== '' ? $this->mcpTokenService->findActive($jti, $profileId, $tenantId) : null;
+        // An agent follows its own grant.
+        if ($token === null || $token['principal_kind'] !== 'user') {
+            return Response::error('Connection not found', 404);
+        }
+        $body = json_decode($request->getBody(), true);
+        $asks = is_array($body) ? ($body['asksFirst'] ?? null) : null;
+        if (!is_bool($asks)) {
+            return Response::error('asksFirst must be true or false', 422);
+        }
+        if (!$asks && $this->askFirst?->required($tenantId) === true) {
+            return Response::error('This workspace makes every AI app ask first', 409, ['code' => 'ask_first_required']);
+        }
+        $this->mcpTokenService->setAsksFirst($jti, $profileId, $tenantId, $asks);
+        $this->audit?->record('mcp.token.ask_first_changed', [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type'   => 'mcp_token',
+            'metadata'      => ['jti' => $jti, 'name' => $token['name'], 'before' => DbBool::of($token['asks_first']), 'after' => $asks],
+        ]);
+
+        return Response::json(['asksFirst' => $asks]);
+    }
+
+    /**
      * Why a new agent credential's `grant:` entries can't be issued, one line
      * per permission, in the grant screen's words. Empty when every mode is
      * one the screen offers.
@@ -357,6 +410,9 @@ final class McpTokenHandler
      */
     private function callerClaims(Request $request): ?array
     {
+        if (!SignedInPerson::is($request)) {
+            return null;
+        }
         $claims = $this->tokenValidator->validateAccessToken();
         if ($claims !== null) {
             return $claims;
