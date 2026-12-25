@@ -29,7 +29,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import type { FormBannerValue } from '@whity/features/forms';
+import { useUsualAnswer, type FormBannerValue } from '@whity/features/forms';
 import { Button } from '@whity/ui/button';
 import { useDirection } from '@/lib/direction-context';
 import { api } from '@/lib/api/client';
@@ -66,6 +66,8 @@ interface RenderedForm {
     title?: LocalizedText | null;
     banner?: FormBannerValue | null;
     status: string;
+    /** WHIT-1970: how many working days an answer usually takes; null when the office has not said. */
+    usual_answer_days?: number | null;
     public_enabled?: boolean;
     public_url?: string | null;
   };
@@ -131,6 +133,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const { dir } = useDirection();
   const preferArabic = dir === 'rtl';
   const t = useTranslation('forms');
+  const usual = useUsualAnswer();
   const refusalMessage = useRefusalMessage();
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
   const { time, dateTime } = useDateDisplay();
@@ -509,6 +512,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
           {reference !== null && (
             <p className="text-sm font-medium">{t('fill.reference', 'Your reference: {reference}', { reference })}</p>
           )}
+          {editId === null && usual(rendered.form.usual_answer_days) !== null && <p className="text-sm">{usual(rendered.form.usual_answer_days)}</p>}
           <div className="pt-2">
             <Button asChild variant="outline">
               <Link href="/admin/x/my-form-submissions">{t('fill.viewSubmissions', 'View your submissions')}</Link>

@@ -179,6 +179,20 @@ final class ChatPushRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM notification_deliveries WHERE channel = 'in_app'"), 'push only');
     }
 
+    /** Still on the chat's list, with a phone that is on: a line there is for the workspace's people. */
+    public function testALineDoesNotReachSomebodyWhoIsNoLongerInTheWorkspace(): void
+    {
+        $chat = $this->group();
+        $ahmad = $this->device(self::AHMAD);
+        $emad = $this->device(self::EMAD);
+        $this->pdo->exec('DELETE FROM memberships WHERE tenant_id = 1 AND profile_id = ' . self::AHMAD);
+        $this->say(self::AMRO, $chat, 'For us only');
+        $this->drain();
+
+        self::assertCount(1, $emad->received);
+        self::assertSame([], $ahmad->received);
+    }
+
     public function testMoreLinesReplaceThePushAndCountTheUnread(): void
     {
         $chat = $this->group();

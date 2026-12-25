@@ -402,8 +402,8 @@ final class PublicBookingApiHandler
      */
     public function acceptSuggestion(Request $request, array $params): Response
     {
-        return $this->withLink($request, $params, function (int $tenantId, int $bookingId): Response {
-            $booking = $this->booking->acceptSuggestion($tenantId, $bookingId);
+        return $this->withLink($request, $params, function (int $tenantId, int $bookingId) use ($request): Response {
+            $booking = $this->booking->acceptSuggestion($tenantId, $bookingId, Interval::shown(JsonBody::parsed($request)['starts_at'] ?? null));
 
             return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + ['manage_token' => $booking['manage_token'] ?? null]]);
         });
