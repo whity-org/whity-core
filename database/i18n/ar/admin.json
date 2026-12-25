@@ -3277,6 +3277,7 @@
         "invitations.link.title": "لم يُرسل أي بريد",
         "invitations.link.unavailable": "لا يرسل هذا الخادم رسائل الدعوة. حُفظت دعوة {email}؛ فعّل البريد ثم اختر «إعادة الإرسال».",
         "invitations.places.billing": "فتح الفوترة",
+        "invitations.places.elsewhere": "افتح مساحة العمل تلك لإضافة أماكن.",
         "invitations.places.passed": "أماكن الباقة {limit}، وهذه الدعوة تتجاوزها.",
         "invitations.places.used": "الأماكن المستخدمة في الباقة: {used} من {limit}",
         "invitations.refused.full": "كل أماكن الباقة مستخدمة. اسحب دعوة لم تُقبل بعد، أو انتقل إلى باقة أكبر. ولن يُزال أحد موجود هنا.",

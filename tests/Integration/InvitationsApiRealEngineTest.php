@@ -338,6 +338,10 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame(['sara@gmial.example' => 'revoked', 'sara@gmail.example' => 'pending'], $status);
         self::assertStringContainsString('Sara', (string) $this->pdo->query("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn());
 
+        $oldLink = $this->preview($this->tokenFromMail(0));
+        self::assertSame([404, 'invitation_withdrawn'], [$oldLink->getStatusCode(), $this->decode($oldLink)['details']['code'] ?? null]);
+        self::assertStringNotContainsString('gmail', $oldLink->getBody(), 'the right address is nobody else\'s to see');
+
         $gone = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'x@example.test', 'replaces' => $wrong['id']]);
         self::assertSame([409, 'invitation_gone'], [$gone->getStatusCode(), $this->decode($gone)['details']['code'] ?? null]);
     }

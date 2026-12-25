@@ -3276,6 +3276,7 @@
         "invitations.link.title": "No email was sent",
         "invitations.link.unavailable": "This server does not send invitation emails. The invitation for {email} is saved; turn email on, then choose Resend.",
         "invitations.places.billing": "Open Billing",
+        "invitations.places.elsewhere": "Open that workspace to add places.",
         "invitations.places.passed": "The plan includes {limit} places, and this invitation goes past them.",
         "invitations.places.used": "{used} of {limit} places on the plan used",
         "invitations.refused.full": "Every place on the plan is used. Take back a waiting invitation, or move to a larger plan. Nobody already here is removed.",
