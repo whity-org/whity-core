@@ -1937,6 +1937,20 @@ $months->name(12);
 
 The date is read in its own zone, so convert it to the workspace's first. In a screen use `dateLocale`, from `useWhityHost()` or `whity.ready()`.
 
+### Today and the workspace's time zone (SDK 1.273)
+
+**Never count "today" in UTC; use `$ctx->dates()->today()`.** At 00:30 in Amman it is already the new day there and still yesterday in UTC, so a "due today" list, a daily total or a date on a paper would be a day off for half an hour or more every night.
+
+```php
+$dates = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates();
+$dates->timeZone();                     // "Asia/Amman": the workspace's Time zone setting, else the installation's, else "UTC"
+$dates->today()->format('Y-m-d');       // the workspace's date now
+$dates->today()->modify('+1 day');      // tomorrow there, still in its zone
+$at->setTimezone(new \DateTimeZone($dates->timeZone()));   // a stored UTC time, shown in the workspace's
+```
+
+Both read the workspace the request or job runs in at each call, so a job that runs for many workspaces gets each one's own day.
+
 ---
 
 ## Step 12e — Read the workspace's agents (SDK 1.75)

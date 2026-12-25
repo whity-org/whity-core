@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.273
+
+THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at midnight in that zone. A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration.
+
+Additive: two methods on `I18n\WorkspaceDates`, which only the host implements. A plugin that reads the `timezone` setting itself keeps working; replace it with these.
+
 ## 1.263
 
 WHAT YOUR CODE READS FOR AN AI APP (WHIT-1849): when an AI app calls a tool, a resource or a preview you wrote, core's services now answer as they already did for a route the app calls. Lists of people leave out the ones the workspace keeps private, and a call through `WorkspaceSetup` needs a permission the app was given too. In all of these, routes included, `AuditTrail::entries()` says what was done, when and by whom, and `metadata` is empty. A preview follows the same rule because the app reads its rows through `get_proposal`; `peopleOnly` rows follow it too.
