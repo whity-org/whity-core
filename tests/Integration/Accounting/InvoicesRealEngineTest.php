@@ -315,6 +315,31 @@ final class InvoicesRealEngineTest extends TestCase
         self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM acc_entries'));
     }
 
+    /** WHIT-2013: a colleague saves the draft while it is being issued. */
+    public function testAnInvoiceChangedWhileItIsIssuedIsNotPostedWithTheOldAmounts(): void
+    {
+        $draft = $this->draft();
+        $once  = true;
+        $this->hooks->listen(Events::ACCOUNTING_INVOICE_ISSUING, function (array $data) use ($draft, &$once): array {
+            if ($once) {
+                $once = false;
+                $this->invoices->update(1, $draft['id'], ['lines' => [['description' => 'One cake', 'quantity' => '1', 'unit_price_minor' => 5000, 'tax_category' => 'standard']]]);
+            }
+
+            return $data;
+        });
+        try {
+            $this->invoices->issue(1, $draft['id'], self::AMRO);
+            self::fail('issued with other amounts than the books');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame([409, 'conflict'], [$e->status, $e->extra['code'] ?? null]);
+        }
+        self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM acc_entries'));
+
+        $issued = $this->invoices->issue(1, $draft['id'], self::AMRO);
+        self::assertSame('issued', ($issued['invoice'] ?? $issued)['status'], 'asked again, it goes out as it is now');
+    }
+
     public function testTheInvoiceRouteApprovesBeforeIssuing(): void
     {
         $route = new class implements InvoiceApprovals {
