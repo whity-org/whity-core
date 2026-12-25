@@ -13,6 +13,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\DeviceCredentialService;
 use Whity\Auth\JwtParser;
+use Whity\Auth\Oidc\JwksProvider;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\ApiKeys\ActiveApiKey;
@@ -21,6 +22,8 @@ use Whity\Core\ApiKeys\ApiKeys;
 use Whity\Core\Calendar\BookingRepository;
 use Whity\Core\Calendar\CalendarFeed;
 use Whity\Core\Calendar\CalendarRepository;
+use Whity\Core\Http\HttpClient;
+use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Keys\KeyLockout;
 use Whity\Core\Keys\KeySecret;
@@ -52,8 +55,11 @@ use Whity\Core\Tenant\MemberDeparture;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Http\Middleware\EnforceTenantIsolation;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\McpTokenService;
+use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
+use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
 use Whity\Sdk\Http\Response;
 
 /**
@@ -70,7 +76,9 @@ final class EveryWayInRealEngineTest extends TestCase
     private const SECRET = 'test-secret-for-every-way-in-0123456789abcdef';
 
     private const SIGNED_IN = ['session', 'renewal', 'device'];
-    private const KEPT_OPEN = ['ai app', 'api key', 'feed key'];
+    private const ISSUER = 'https://id.whity.test';
+    private const RESOURCE = 'https://app.whity.test/mcp';
+    private const KEPT_OPEN = ['ai app', 'signed-in ai app', 'api key', 'feed key'];
     private const WRITTEN_TO = ['email', 'phone message'];
     private const ALL = [...self::SIGNED_IN, ...self::KEPT_OPEN, 'calendar link', ...self::WRITTEN_TO];
 
@@ -80,6 +88,7 @@ final class EveryWayInRealEngineTest extends TestCase
     private RoleChecker $roles;
     private NotificationDispatcher $dispatcher;
     private CalendarFeed $calendar;
+    private OAuthAccessTokenVerifier $signedInApps;
     /** @var array<string, string> */
     private array $held = [];
 
@@ -117,6 +126,7 @@ final class EveryWayInRealEngineTest extends TestCase
             'renewal' => $this->jwt->create($who, 3600, 'refresh'),
             'device' => (new DeviceCredentialService($this->pdo, $this->jwt))->issue(self::LINA, 1, 'lina@example.test', 'Laptop', 'windows', null)['token'],
             'ai app' => (new McpTokenService($this->pdo, $this->jwt))->issue(self::LINA, 1, 'Assistant', McpScope::CAPABILITIES),
+            'signed-in ai app' => $this->connectApp(),
             'api key' => (new ApiKeys($this->pdo))->create(1, self::LINA, ApiKeys::PERSONAL, self::LINA, 'Website', ['contacts' => 'read'], KeySecret::EXPIRY_1_YEAR)['secret'],
             'feed key' => (new FeedKeys($this->pdo))->create(1, self::LINA, 'Reports', null, FeedKeys::EXPIRY_1_YEAR)['secret'],
             'calendar link' => $this->calendar->issue(1, self::LINA),
@@ -144,7 +154,7 @@ final class EveryWayInRealEngineTest extends TestCase
         yield 'suspended' => ['suspended', [], [...self::SIGNED_IN, ...self::KEPT_OPEN, ...self::WRITTEN_TO]];
         yield 'switched off' => ['switched off', [], self::ALL];
         // Still a member: what each call may do follows the new role.
-        yield 'given a smaller role' => ['smaller role', [...self::SIGNED_IN, 'ai app', ...self::WRITTEN_TO], self::ALL];
+        yield 'given a smaller role' => ['smaller role', [...self::SIGNED_IN, 'ai app', 'signed-in ai app', ...self::WRITTEN_TO], self::ALL];
     }
 
     /**
@@ -182,6 +192,7 @@ final class EveryWayInRealEngineTest extends TestCase
             'renewal' => $this->tokens->validateRefreshTokenFromString($this->held['renewal']) !== null,
             'device' => $this->tokens->validateDeviceToken($this->held['device']) !== null,
             'ai app' => $this->tokens->validateMcpToken($this->held['ai app']) !== null,
+            'signed-in ai app' => $this->signedInAppWorks(),
             'api key' => $this->apiKeyWorks(),
             'feed key' => $this->feedKeyWorks(),
             'calendar link' => $this->calendar->find($this->held['calendar link']) !== null,
@@ -190,6 +201,40 @@ final class EveryWayInRealEngineTest extends TestCase
         ];
 
         return array_keys(array_filter($works));
+    }
+
+    /** An AI app the person signed in to with their Whity ID: its token comes from there. */
+    private function connectApp(): string
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($key);
+        openssl_pkey_export($key, $pem);
+        $details = openssl_pkey_get_details($key);
+        self::assertNotFalse($details);
+        $jwks = ['keys' => [[
+            'kty' => 'RSA', 'use' => 'sig', 'alg' => 'RS256', 'kid' => 'k1',
+            'n' => Base64Url::encode($details['rsa']['n']), 'e' => Base64Url::encode($details['rsa']['e']),
+        ]]];
+        $http = $this->createStub(HttpClient::class);
+        $http->method('getJson')->willReturn(['issuer' => self::ISSUER, 'jwks_uri' => self::ISSUER . '/jwks']);
+        $this->signedInApps = new OAuthAccessTokenVerifier(self::ISSUER, self::RESOURCE, $http, new JwksProvider(static fn (string $uri): array => $jwks), $this->pdo);
+        (new ExternalIdentityRepository($this->pdo))->link(self::LINA, 'whity-auth', self::ISSUER, 'sub-lina');
+
+        return \Firebase\JWT\JWT::encode([
+            'iss' => self::ISSUER, 'sub' => 'sub-lina', 'aud' => self::RESOURCE, 'client_id' => 'https://client.test/app.json',
+            'scope' => 'tools:call', 'tenant_id' => 1, 'iat' => time(), 'exp' => time() + 3600, 'jti' => 'signed-in-app',
+        ], $pem, 'RS256', 'k1');
+    }
+
+    private function signedInAppWorks(): bool
+    {
+        try {
+            $principal = $this->signedInApps->verify($this->held['signed-in ai app']);
+        } catch (OAuthTokenRefusedException) {
+            return false;
+        }
+
+        return $principal !== null && (new ConnectedApps($this->pdo))->admit($principal, 'Assistant', null);
     }
 
     private function apiKeyWorks(): bool
@@ -237,7 +282,7 @@ final class EveryWayInRealEngineTest extends TestCase
             'channels' => ['in_app', 'email'], 'subject' => 'Leave request is waiting for you', 'body' => 'Open it to approve or decline.', 'data' => ['document_id' => 42],
         ]);
 
-        return array_values(array_map(static fn (array $d): string => (string) $d['channel'], (new NotificationRepository($this->pdo))->listDeliveries(1, $id)));
+        return array_map(static fn (array $d): string => (string) $d['channel'], (new NotificationRepository($this->pdo))->listDeliveries(1, $id));
     }
 
     private function dispatcher(): NotificationDispatcher
