@@ -419,6 +419,15 @@ final class FeedDatasetsRealEngineTest extends TestCase
         self::assertSame(['Q-1'], array_column($this->rows('Quotes'), 'quote_number'));
         $item = $this->rows('Items')[0];
         self::assertSame(['LOAF', 'Loaf', '0.250'], [$item['sku'], $item['item_name'], $item['sale_price']]);
+        $this->pdo->exec("UPDATE inv_items SET purchase_price_minor = 120");
+        self::assertSame('0.120', $this->rows('Items')[0]['purchase_price']);
+        $everything = $this->granted;
+        $this->granted = [CorePermissions::INVENTORY_READ];
+        $clerk = $this->rows('Items')[0];
+        self::assertArrayHasKey('purchase_price', $clerk);
+        self::assertNull($clerk['purchase_price'], 'a buying price needs purchases:read');
+        self::assertSame('0.250', $clerk['sale_price']);
+        $this->granted = $everything;
         self::assertSame([[11, 'Amro Saleh']], array_map(static fn (array $r): array => [$r['id'], $r['name']], $this->rows('Staff')));
     }
 

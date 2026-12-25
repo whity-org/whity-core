@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\InventoryApiHandler;
+use Whity\Auth\RoleChecker;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
@@ -37,6 +38,9 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
     private PDO $pdo;
     private InventoryApiHandler $handler;
 
+    /** @var \Closure(?RoleChecker): InventoryApiHandler */
+    private \Closure $handlerFor;
+
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
@@ -55,12 +59,12 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         $operations = new StockOperations($db, $workspace, $items, $units, $ledger, $reasons, static fn (int $t): array => $settings->effective($t));
         $suppliers = new SupplierItems($db, $items, $units);
         $purchases = new PurchaseOrders($db, $workspace, $items, $units, $operations, $suppliers, new SequenceCounters($this->pdo), static fn (int $t): array => $settings->effective($t), static fn (int $t): string => 'JOD');
-        $this->handler = new InventoryApiHandler(
+        $this->handlerFor = static fn (?RoleChecker $roles): InventoryApiHandler => new InventoryApiHandler(
             $units,
             $items,
             new LocationService($db, $workspace),
             $ledger,
-            null,
+            $roles,
             $operations,
             $reasons,
             new ReorderRules($db, $items, $ledger),
@@ -68,6 +72,7 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
             $purchases,
             $suppliers,
         );
+        $this->handler = ($this->handlerFor)(null);
     }
 
     protected function tearDown(): void
@@ -146,6 +151,51 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         TenantContext::setTenantId(2);
         self::assertSame(404, $this->call('showItem', 'GET', '/api/inventory/items/' . $created['body']['data']['id'], null, ['id' => (string) $created['body']['data']['id']])['status']);
         self::assertSame(0, $this->call('listItems', 'GET', '/api/inventory/items')['body']['pagination']['total']);
+    }
+
+    /** WHIT-2066 */
+    public function testABuyingPriceIsForThoseWhoSeePurchases(): void
+    {
+        TenantContext::setTenantId(1);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $buyer = ($this->handlerFor)($roles);
+        $clerk = $this->handler;
+
+        $this->handler = $buyer;
+        $item = $this->call('createItem', 'POST', '/api/inventory/items', [
+            'name' => 'Cup', 'unit' => 'pc', 'purchase_price_minor' => 4000,
+            'variants' => [['sku' => 'CUP-S', 'options' => ['Size' => 'S'], 'purchase_price_minor' => 3500], ['sku' => 'CUP-L', 'options' => ['Size' => 'L']]],
+        ])['body']['data'];
+        $params = ['id' => (string) $item['id']];
+        $path = '/api/inventory/items/' . $item['id'];
+        $prices = static fn (array $i): array => [$i['purchase_price_minor'], ...array_column($i['variants'], 'purchase_price_minor')];
+        self::assertSame([4000, 3500, null], $prices($item));
+
+        $this->handler = $clerk;
+        $shown = $this->call('showItem', 'GET', $path, null, $params)['body']['data'];
+        // Saved back as it was shown, with another name.
+        $saved = $this->call('updateItem', 'PATCH', $path, [
+            'name' => 'Paper cup', 'purchase_price_minor' => null,
+            'variants' => array_map(static fn (array $v): array => ['id' => $v['id'], 'sku' => $v['sku'], 'options' => $v['options'], 'purchase_price_minor' => null], $shown['variants']),
+        ], $params);
+        self::assertSame(200, $saved['status']);
+        foreach ([
+            $shown,
+            $saved['body']['data'],
+            $this->call('listItems', 'GET', '/api/inventory/items')['body']['data'][0],
+            $this->call('lookupItem', 'GET', '/api/inventory/items/lookup?code=CUP-S')['body']['data']['item'],
+            $this->call('archiveItem', 'POST', $path . '/archive', null, $params)['body']['data'],
+            $this->call('restoreItem', 'POST', $path . '/restore', null, $params)['body']['data'],
+        ] as $answer) {
+            self::assertSame([null, null, null], $prices($answer));
+        }
+
+        $this->handler = $buyer;
+        $now = $this->call('showItem', 'GET', $path, null, $params)['body']['data'];
+        self::assertSame(['Paper cup', 4000, 3500, null], [$now['name'], ...$prices($now)], 'saving without seeing them keeps them');
+        $cleared = $this->call('updateItem', 'PATCH', $path, ['purchase_price_minor' => null], $params)['body']['data'];
+        self::assertNull($cleared['purchase_price_minor'], 'somebody who sees it may clear it');
     }
 
     public function testAdjustmentsCountsTransfersAndSettingsThroughTheRoutes(): void
