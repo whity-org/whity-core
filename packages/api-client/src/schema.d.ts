@@ -122144,7 +122144,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description The caller may not do this kind of work themselves */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -122171,7 +122171,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The assistant is not on in this workspace, or is paused */
+            /** @description The assistant is not on in this workspace, is paused, or the caller stopped using it */
             409: {
                 headers: {
                     [name: string]: unknown;

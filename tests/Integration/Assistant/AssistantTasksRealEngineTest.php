@@ -45,6 +45,9 @@ final class AssistantTasksRealEngineTest extends TestCase
         }
         $this->proposals = new AgentProposalRepository($this->pdo);
         $this->mayManage = [self::OWNER . ':' . CorePermissions::AGENTS_MANAGE];
+        foreach ([self::OWNER, self::CLERK] as $id) {
+            array_push($this->mayManage, "{$id}:" . CorePermissions::INVOICES_READ, "{$id}:" . CorePermissions::INVOICES_WRITE);
+        }
     }
 
     /** @param list<array<string, mixed>> $overdue */
@@ -148,6 +151,53 @@ final class AssistantTasksRealEngineTest extends TestCase
         self::assertSame(self::CLERK, $this->calls[0]['agent']->profileId);
         self::assertCount(1, (new AgentRepository($this->pdo))->list(1));
         self::assertSame([], $this->tasks([])->list(1, self::OWNER)[0]['steps'], 'each person sees only their own');
+    }
+
+    public function testSomeoneWhoMayNotReadOrSendInvoicesIsToldNothingAboutThem(): void
+    {
+        $overdue = [['id' => 1, 'number' => 'INV-1'], ['id' => 2, 'number' => 'INV-2']];
+        $this->tasks([])->start(1, self::OWNER, AssistantTasks::RESEND_OVERDUE);
+
+        foreach ([CorePermissions::INVOICES_READ, CorePermissions::INVOICES_WRITE] as $missing) {
+            $all = $this->mayManage;
+            $this->mayManage = array_values(array_diff($all, [self::CLERK . ':' . $missing]));
+            $this->refused(403, fn () => $this->tasks($overdue)->start(1, self::CLERK, AssistantTasks::RESEND_OVERDUE));
+            $this->mayManage = $all;
+        }
+        self::assertSame([], $this->tasks([])->list(1, self::CLERK));
+        self::assertSame([], $this->calls);
+    }
+
+    public function testSomeoneWhoStoppedUsingTheAssistantIsNotGivenItBack(): void
+    {
+        $this->tasks([])->start(1, self::OWNER, AssistantTasks::RESEND_OVERDUE);
+        $assignments = new AgentAssignmentRepository($this->pdo);
+        $agentId = (int) (new AgentRepository($this->pdo))->list(1)[0]['id'];
+        $assignments->revoke((int) $assignments->findFor($agentId, self::OWNER, 1)['id'], 1, self::OWNER);
+
+        $this->refused(409, fn () => $this->tasks([])->start(1, self::OWNER, AssistantTasks::RESEND_OVERDUE));
+
+        self::assertNotNull($assignments->findFor($agentId, self::OWNER, 1)['revoked_at'] ?? null);
+    }
+
+    public function testTheAssistantStartsWithOnlyWhatThePersonHolds(): void
+    {
+        $this->tasks([])->start(1, self::OWNER, AssistantTasks::RESEND_OVERDUE);
+
+        $agentId = (int) (new AgentRepository($this->pdo))->list(1)[0]['id'];
+        $grant = (new AgentAssignmentRepository($this->pdo))->findFor($agentId, self::OWNER, 1)['grant'] ?? [];
+        self::assertSame(['invoices:read', 'invoices:write'], array_keys($grant));
+    }
+
+    /** @param \Closure(): mixed $start */
+    private function refused(int $status, \Closure $start): void
+    {
+        try {
+            $start();
+            self::fail('expected a refusal');
+        } catch (AssistantRefusedException $e) {
+            self::assertSame($status, $e->status);
+        }
     }
 
     public function testAnUnknownKindIsRefused(): void
