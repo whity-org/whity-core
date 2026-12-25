@@ -71,6 +71,7 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
             new FederatedWorkspaceProvisioner($this->pdo, $this->settings),
             $auth,
             $this->settings,
+            new \Whity\Core\Identity\StartLanguage($this->pdo),
         );
 
         $this->pdo->exec("INSERT INTO tenants (name, slug, created_at) VALUES ('Acme', 'acme', NOW())");
@@ -301,6 +302,23 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
         $tenantSettings = $this->settings->effective((int) $rows[0]['tenant_id']);
         self::assertSame('ar', $tenantSettings[SettingsRegistry::LOCALE]);
         self::assertSame('#b74c05', $tenantSettings[SettingsRegistry::BRANDING_MAIN_COLOR]);
+        // And the owner's own, who had none (WHIT-1890).
+        self::assertSame('ar', $this->languageOf($pid));
+    }
+
+    public function testALanguageTheyAlreadyChoseStays(): void
+    {
+        $pid = $this->profile('Amro Saleh', 'amro@example.test');
+        $this->pdo->exec("UPDATE profiles SET language_code = 'en' WHERE id = " . $pid);
+        $this->signedInWithoutWorkspace($pid, 'amro@example.test');
+
+        self::assertSame(200, $this->create(['name' => 'Example Bakery', 'locale' => 'ar'])['status']);
+        self::assertSame('en', $this->languageOf($pid));
+    }
+
+    private function languageOf(int $profileId): ?string
+    {
+        return $this->pdo->query('SELECT language_code FROM profiles WHERE id = ' . $profileId)->fetchColumn() ?: null;
     }
 
     public function testTheChosenNameIsCleanedAndNumberedWhenTaken(): void

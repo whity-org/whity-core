@@ -141,6 +141,38 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         return new SubscriptionService(new SubscriptionRepository($this->pdo), $this->settings);
     }
 
+    /** WHIT-1890: the account starts in the language of the page it was made on. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('signUpLanguages')]
+    public function testTheAccountStartsInTheLanguageOfTheSignUpPage(mixed $sent, ?string $kept): void
+    {
+        $res = $this->register([
+            'email' => 'reader@example.test',
+            'password' => 'Sufficiently-Long-Passw0rd!',
+            'tenant_name' => 'Example Bakery',
+            'language' => $sent,
+        ]);
+        self::assertSame(201, $res->getStatusCode());
+
+        $language = $this->pdo->query(
+            "SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id
+              WHERE e.email = 'reader@example.test'"
+        )->fetchColumn();
+        self::assertSame($kept, $language ?: null);
+    }
+
+    /** @return array<string, array{mixed, ?string}> */
+    public static function signUpLanguages(): array
+    {
+        return [
+            'one on offer'     => ['ar', 'ar'],
+            'none'             => [null, null],
+            'not on offer'     => ['zz', null],
+            'not a code'       => ["ar\0", null],
+            'far too long'     => [str_repeat('a', 5000), null],
+            'not even a text'  => [['ar'], null],
+        ];
+    }
+
     private function tenantIdBySlugLike(string $slug): int
     {
         $statement = $this->pdo->prepare('SELECT id FROM tenants WHERE slug LIKE :slug ORDER BY id DESC LIMIT 1');

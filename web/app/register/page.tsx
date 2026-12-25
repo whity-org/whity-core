@@ -118,14 +118,27 @@ export default function RegisterPage() {
     });
   }, []);
 
+  const forNewWorkspace = t(
+    'register.demo.forNewWorkspace',
+    'What you built is for a new workspace, so nothing changed here. It is offered when you create one.'
+  );
+  const leaving = useRef(false);
+
   // Already signed in → no need to register.
   useEffect(() => {
     if (isMounted && isAuthenticated()) {
       // WHIT-1860: a workspace that hasn't been set up yet can still take the demo's.
       if (pendingDemoSetup() === null) router.push(homePath);
-      else void demoSetupPath().then((path) => router.push(path ?? homePath));
+      else if (!leaving.current) {
+        // Once: the texts arriving run this again.
+        leaving.current = true;
+        void demoSetupPath().then((path) => {
+          if (path === null) addToast(forNewWorkspace, 'info', 10000);
+          router.push(path ?? homePath);
+        });
+      }
     }
-  }, [isAuthenticated, router, isMounted, homePath]);
+  }, [isAuthenticated, router, isMounted, homePath, addToast, forNewWorkspace]);
 
   // The demo's language, once: they were reading the website in it. Their own
   // choice on this page afterwards stays.
@@ -206,6 +219,8 @@ export default function RegisterPage() {
           // retired code as no referral at all and creates the account anyway,
           // so sending one can never cost somebody their signup.
           ...(referralCode ? { referral_code: referralCode } : {}),
+          // The account starts in the language this page is in (WHIT-1890).
+          ...(languages?.currentLanguage ? { language: languages.currentLanguage } : {}),
         }),
         credentials: 'include',
       });
