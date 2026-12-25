@@ -95,6 +95,10 @@
  *   users.record.reactivate = Reactivate
  *   users.record.reactivated = {name} was reactivated
  *   users.record.status.error = Failed to update this person
+ *   users.record.suspend = Suspend
+ *   users.record.giveAccessBack = Give access back
+ *   users.record.history.suspended = Suspended
+ *   users.record.history.accessGivenBack = Access given back
  *   users.record.tab.access = Access
  *   users.record.tab.history = History
  *   users.record.tab.overview = Overview
@@ -272,6 +276,10 @@ function historySentence(entry: UserActivityEntry, t: UsersTranslate, roleLabel:
       return t('users.record.history.updated', 'Details changed');
     case 'user.deleted':
       return t('users.record.history.deleted', 'Removed from the workspace');
+    case 'user.suspended':
+      return t('users.record.history.suspended', 'Suspended');
+    case 'user.access_given_back':
+      return t('users.record.history.accessGivenBack', 'Access given back');
     case 'user.membership.added':
       return t('users.record.history.roleAdded', 'Given the role {role}', { role });
     case 'user.membership.removed':
@@ -323,6 +331,8 @@ export function UserRecordScreen({
   onNotify,
   onBack,
   removal,
+  standing,
+  wholeAccounts = false,
   className,
 }: UserRecordScreenProps) {
   const t: UsersTranslate = injectedT ?? identityTranslate;
@@ -843,7 +853,11 @@ export function UserRecordScreen({
     form.displayName.trim() !== current.displayName ? t('users.record.changed.name', 'name') : null,
   ].filter((part): part is string => part !== null);
 
-  const canDeactivate = can(USERS_WRITE) && adapter.setAccountStatus !== undefined;
+  const suspended = current.status === 'suspended';
+  // One that is off already can be switched on again by the workspace.
+  const canDeactivate =
+    can(USERS_WRITE) && adapter.setAccountStatus !== undefined && (wholeAccounts || current.accountStatus === 'inactive');
+  const canSuspend = can(USERS_WRITE) && standing !== undefined && (suspended || current.status === 'active');
   const canDelete = can(USERS_DELETE) && adapter.deleteUser !== undefined;
   const canRequireTwoStep = can(SECURITY_MANAGE) && adapter.setTwoStepRequirement !== undefined;
 
@@ -931,7 +945,7 @@ export function UserRecordScreen({
         icon={<Avatar name={current.name || current.email} size={40} />}
         className={className}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -957,7 +971,7 @@ export function UserRecordScreen({
                   : t('users.record.twoStep.require', 'Require two-step')}
               </Button>
             )}
-            {(canDeactivate || canDelete) && (
+            {(canDeactivate || canSuspend || canDelete) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -970,6 +984,13 @@ export function UserRecordScreen({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {canSuspend && (
+                    <DropdownMenuItem onClick={() => (suspended ? standing?.giveBack(current) : standing?.suspend(current))}>
+                      {suspended
+                        ? t('users.record.giveAccessBack', 'Give access back')
+                        : t('users.record.suspend', 'Suspend')}
+                    </DropdownMenuItem>
+                  )}
                   {canDeactivate && (
                     <DropdownMenuItem
                       onClick={() =>

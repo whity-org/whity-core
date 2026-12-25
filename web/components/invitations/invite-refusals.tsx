@@ -47,7 +47,7 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
       return said(t("invitations.refused.closed", "This invitation no longer works, because whoever sent it can no longer give its role. Revoke it and invite the person again."));
     }
     if (details?.code === "suspended") {
-      return said(t("invitations.refused.suspended", "This person’s access to this workspace is suspended, so an invitation would not let them in. Ask whoever runs your Whity to give it back first."));
+      return said(t("invitations.refused.suspended", "This person’s access to this workspace is suspended, so an invitation would not let them in. Give it back first, under Users with the Suspended filter."));
     }
     if (details?.field === "email") {
       return said(t("invitations.refused.email", "This is not a complete email address. Check it and try again."));

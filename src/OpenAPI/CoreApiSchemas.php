@@ -775,6 +775,7 @@ final class CoreApiSchemas
                     self::queryParam('ou_id', 'string', 'Only people in one of these organizational units, comma-separated.'),
                     self::queryParam('two_step', 'string', '`on` or `off`: whether the person has two-step turned on.'),
                     self::queryParam('account_status', 'string', '`active` or `inactive`. Both are listed when omitted.'),
+                    self::queryParam('membership_status', 'string', '`suspended` lists the people whose access to this workspace is suspended, instead of those who have access (`active`, the default).'),
                 ],
                 'responses' => [
                     200 => self::jsonResponse('The users visible to the caller\'s tenant', 'UserListResponse'),
@@ -902,6 +903,27 @@ final class CoreApiSchemas
                     // from the response body.
                     403 => self::errorResponse('Insufficient permissions, or a non-system caller named a target tenant'),
                     404 => self::errorResponse('User, tenant or role not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/users/{id:\d+}/suspend', 'users:write', [
+                'summary' => 'Suspend a person in this workspace',
+                'description' => 'They are signed out of this workspace and may not use it until their access is given back. '
+                    . 'Their keys and connected apps are refused meanwhile. Other workspaces are not affected.',
+                'tags' => ['users'],
+                'responses' => [
+                    200 => self::jsonResponse('Whether they may come in now', 'UserStandingResponse'),
+                    404 => self::errorResponse('User not found'),
+                    409 => self::errorResponse('An owner of the workspace, the caller themselves, or suspended already'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/users/{id:\d+}/give-access-back', 'users:write', [
+                'summary' => 'Give a suspended person their access to this workspace back',
+                'description' => 'They get the roles they had, so the caller must hold what those roles give.',
+                'tags' => ['users'],
+                'responses' => [
+                    200 => self::jsonResponse('Whether they may come in now', 'UserStandingResponse'),
+                    404 => self::errorResponse('User not found'),
+                    409 => self::errorResponse('Not suspended, or no staff seat left'),
                 ] + self::authErrors(),
             ]),
             self::adminRoute('POST', '/api/users/{id:\d+}/make-staff', [
@@ -10922,6 +10944,10 @@ final class CoreApiSchemas
             'User' => $user,
             'UserListResponse' => self::paginatedListEnvelope('User'),
             'UserResponse' => self::dataEnvelope(SchemaBuilder::ref('User')),
+            'UserStandingResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['active', 'suspended']],
+            ], ['id', 'status'])),
             'UserMakeStaffRequest' => self::object([
                 'role_id' => self::int() + ['description' => 'The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not.'],
                 'role' => self::str() + ['description' => 'The staff role by name, instead of role_id.'],

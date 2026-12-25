@@ -267,6 +267,8 @@ final class AuditLogger implements AuditLoggerInterface
             'user.created'    => ['user.created', 'user', 'id'],
             'user.updated'    => ['user.updated', 'user', 'id'],
             'user.deleted'    => ['user.deleted', 'user', 'id'],
+            'user.suspended'  => ['user.suspended', 'user', 'id'],
+            'user.access_given_back' => ['user.access_given_back', 'user', 'id'],
             'tenant.created'  => ['tenant.created', 'tenant', 'id'],
             'tenant.updated'  => ['tenant.updated', 'tenant', 'id'],
             'tenant.deleted'  => ['tenant.deleted', 'tenant', 'id'],

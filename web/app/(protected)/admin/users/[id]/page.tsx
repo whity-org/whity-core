@@ -29,6 +29,8 @@ import { webUsersAdapter } from '@/lib/users-adapter';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
+import { useAuth } from '@/lib/auth-context';
+import { useStanding } from '@/components/users-standing';
 import { useInvitationsSent } from '@/components/invitations/invitations-sent';
 
 /**
@@ -54,6 +56,10 @@ export default function Page() {
   const userId = Number(rawId);
   const [removing, setRemoving] = useState(false);
   const invitationsSent = useInvitationsSent(userId, removing);
+  // Suspending changes more of the page than its badge, so it is read anew.
+  const [version, setVersion] = useState(0);
+  const { suspend, giveBack, dialog } = useStanding(() => setVersion((v) => v + 1));
+  const { user: me } = useAuth();
 
   // The feature's own copy lives in the `admin` domain, the shared UI chrome in
   // `common`. One screen takes one translator, so resolve `admin` first and fall
@@ -102,7 +108,11 @@ export default function Page() {
   }
 
   return (
+    <>
     <UserRecordScreen
+      key={version}
+      wholeAccounts={me?.tenant_id === 0}
+      standing={me?.id === userId ? undefined : { suspend, giveBack }}
       adapter={webUsersAdapter}
       userId={userId}
       can={hasPermission}
@@ -117,5 +127,7 @@ export default function Page() {
         },
       }}
     />
+    {dialog}
+    </>
   );
 }

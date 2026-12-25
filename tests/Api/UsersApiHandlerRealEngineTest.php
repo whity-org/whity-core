@@ -843,8 +843,9 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $this->seedMembership(200, 1, 2);
 
         $handler = $this->handler();
+        MockRequestFactory::setTestTenant(0);
         $response = $handler->update(
-            $this->authedRequest('PATCH', '/api/users/200', ['accountStatus' => 'inactive']),
+            $this->authedRequest('PATCH', '/api/users/200', ['accountStatus' => 'inactive'], 0),
             ['id' => '200']
         );
 
@@ -857,6 +858,19 @@ final class UsersApiHandlerRealEngineTest extends TestCase
 
         $data = json_decode($response->getBody(), true)['data'];
         $this->assertSame('inactive', $data['accountStatus']);
+    }
+
+    /** WHIT-2091: a workspace suspends people; the whole account is not its to switch off, only to switch on. */
+    public function testAWorkspaceCannotSwitchOffAWholeAccount(): void
+    {
+        $this->seedProfile(207, 'only-here@example.com');
+        $this->seedMembership(207, 1, 2);
+
+        $response = $this->handler()->update($this->authedRequest('PATCH', '/api/users/207', ['accountStatus' => 'inactive']), ['id' => '207']);
+
+        $this->assertSame(403, $response->getStatusCode(), $response->getBody());
+        $this->assertSame('whole_account', json_decode($response->getBody(), true)['details']['reason'] ?? null);
+        $this->assertSame('active', (string) $this->profileColumn(207, 'status'));
     }
 
     /**
@@ -875,8 +889,9 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $sessions->start(204, 2, 'acc-204-b', 'ref-204-b', $future, 'ua', '127.0.0.1');
         $epochBefore = (int) $this->profileColumn(204, 'token_epoch');
 
+        MockRequestFactory::setTestTenant(0);
         $response = $this->handler()->update(
-            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'inactive']),
+            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'inactive'], 0),
             ['id' => '204']
         );
 

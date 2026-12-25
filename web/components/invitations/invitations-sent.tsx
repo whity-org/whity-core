@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Who is being removed may have invited people, or their own second address.
- * The window that removes them lists what is still open, ticked to be revoked
+ * Who is being removed or suspended may have invited people, or their own second address.
+ * The window for it lists what is still open, ticked to be revoked
  * with them (WHIT-2025).
  */
 
@@ -25,7 +25,7 @@ async function loadSent(profileId: number): Promise<Sent[]> {
   return data.data.filter((i) => i.invited_by === profileId && i.status === "pending").map(({ id, email }) => ({ id, email }));
 }
 
-/** `list` goes into the window; call `revokeTicked` once the person is removed. */
+/** `list` goes into the window; call `revokeTicked` once it is done. */
 export function useInvitationsSent(profileId: number, open: boolean) {
   const t = useTranslation("admin");
   const { hasPermission } = useCapabilities();
@@ -73,7 +73,7 @@ export function useInvitationsSent(profileId: number, open: boolean) {
     }
   }, [allowed, kept]);
 
-  const notRevoked = t("invitations.sent.notRevoked", "The person was removed, but not every invitation they sent was revoked. Open Users › Invitations and check.");
+  const notRevoked = t("invitations.sent.notRevoked", "Not every invitation they sent was revoked. Open Users › Invitations and check.");
 
   const list =
     sent === "failed" ? (

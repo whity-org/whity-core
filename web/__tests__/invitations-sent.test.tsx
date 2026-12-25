@@ -60,7 +60,7 @@ test('says so when one could not be revoked, or when nobody knows', async () => 
   open();
   expect(await screen.findByText(/couldn’t check whether this person has open invitations/)).toBeInTheDocument();
   await remove();
-  await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('not every invitation'), 'error'));
+  await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('Not every invitation'), 'error'));
 });
 
 test('somebody with none, or a reader who may not revoke, sees nothing about it', async () => {

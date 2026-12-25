@@ -2327,6 +2327,9 @@ $router->register('POST',   '/api/users/{id:\d+}/memberships',                  
 $router->register('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}',   [$usersHandler, 'removeMembership'], null, null, CorePermissions::USERS_WRITE);
 // A customer (joined through the join link, WHIT-915) made staff with a role:
 // kind and role change together. A grant, so the same gate as one.
+// One workspace only, and undone the same way (WHIT-2091).
+$router->register('POST',   '/api/users/{id:\d+}/suspend',                          [$usersHandler, 'suspend'],          null, null, CorePermissions::USERS_WRITE);
+$router->register('POST',   '/api/users/{id:\d+}/give-access-back',                 [$usersHandler, 'giveAccessBack'],   null, null, CorePermissions::USERS_WRITE);
 $router->register('POST',   '/api/users/{id:\d+}/make-staff',                       [$usersHandler, 'makeStaff'],        null, null, CorePermissions::USERS_WRITE);
 
 // #910: the role record page gates its REGIONS separately — who may see a
@@ -8653,6 +8656,12 @@ $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
 // hub and the topics are what PluginScope::liveUpdates() publishes through.
 $pluginLiveTopics = new \Whity\Core\Realtime\PluginLiveTopics();
 \Whity\register_service(\Whity\Core\Realtime\RealtimeHub::class, $realtimeHub);
+// Whoever may not come in any more stops hearing about it now, not when their line's token runs out.
+foreach (['user.suspended', 'user.deleted'] as $accessEnded) {
+    $hookManager->listen($accessEnded, static function (array $who) use ($realtimeHub): void {
+        $realtimeHub->endLine((int) ($who['tenant_id'] ?? 0), (int) ($who['id'] ?? 0));
+    });
+}
 \Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, $pluginLiveTopics);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);

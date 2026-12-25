@@ -453,7 +453,7 @@ class UsersApiHandler
             if ($filters instanceof Response) {
                 return $filters;
             }
-            [$filter, $filterParams] = $filters;
+            [$filter, $filterParams, $status] = $filters;
             $filter .= \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id');
 
             // The COUNT carries the SELECT's JOINs even though it needs none of
@@ -473,7 +473,7 @@ class UsersApiHandler
                      JOIN roles r ON m.role_id = r.id
                      JOIN profiles p ON p.id = m.profile_id
                      LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                     WHERE m.is_primary AND m.status = 'active'" . $filter . $search
+                     WHERE m.is_primary AND m.status = '{$status}'" . $filter . $search
                 );
                 foreach ($filterParams as $name => $value) {
                     $countStmt->bindValue($name, $value, PDO::PARAM_INT);
@@ -494,7 +494,7 @@ class UsersApiHandler
                      JOIN roles r ON m.role_id = r.id
                      JOIN profiles p ON p.id = m.profile_id
                      LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                     WHERE m.is_primary AND m.status = 'active'" . $filter . $search
+                     WHERE m.is_primary AND m.status = '{$status}'" . $filter . $search
                     . ' ' . $q->orderBy() . ' LIMIT :limit OFFSET :offset'
                 );
                 foreach ($filterParams as $name => $value) {
@@ -509,7 +509,7 @@ class UsersApiHandler
                      JOIN roles r ON m.role_id = r.id
                      JOIN profiles p ON p.id = m.profile_id
                      LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                     WHERE m.is_primary AND m.tenant_id = :tenant_id AND m.status = 'active'" . $filter . $search
+                     WHERE m.is_primary AND m.tenant_id = :tenant_id AND m.status = '{$status}'" . $filter . $search
                 );
                 $countStmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
                 foreach ($filterParams as $name => $value) {
@@ -530,7 +530,7 @@ class UsersApiHandler
                      JOIN roles r ON m.role_id = r.id
                      JOIN profiles p ON p.id = m.profile_id
                      LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                     WHERE m.is_primary AND m.tenant_id = :tenant_id AND m.status = 'active'" . $filter . $search
+                     WHERE m.is_primary AND m.tenant_id = :tenant_id AND m.status = '{$status}'" . $filter . $search
                     . ' ' . $q->orderBy() . ' LIMIT :limit OFFSET :offset'
                 );
                 $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
@@ -565,7 +565,7 @@ class UsersApiHandler
     /**
      * The list's filters as a fragment for both statements, and its parameters.
      *
-     * @return array{0: string, 1: array<string, int>}|Response
+     * @return array{0: string, 1: array<string, int>, 2: 'active'|'suspended'}|Response
      */
     private static function listFilters(Request $request): array|Response
     {
@@ -608,7 +608,16 @@ class UsersApiHandler
             $sql .= $accountStatus === 'active' ? " AND p.status = 'active'" : " AND p.status = 'inactive'";
         }
 
-        return [$sql, $params];
+        $membership = $query['membership_status'] ?? 'active';
+        if ($membership !== 'active' && $membership !== 'suspended') {
+            return Response::error('membership_status must be active or suspended', 422);
+        }
+        if ($membership === 'suspended') {
+            // A registration that was turned down waits under Approvals instead.
+            $sql .= ' AND m.rejected_at IS NULL';
+        }
+
+        return [$sql, $params, $membership];
     }
 
     /**
@@ -1316,6 +1325,17 @@ class UsersApiHandler
                 );
             }
 
+            // A whole account is switched off only by whoever runs the
+            // installation; a workspace suspends people here (WHIT-2091). One
+            // that is off already can still be switched on, as before.
+            if ($accountStatusChanged && $newAccountStatus === 'inactive' && $currentTenantId !== self::SYSTEM_TENANT_ID) {
+                return Response::error(
+                    'Only whoever runs this Whity can switch off a whole account. Suspend this person here instead.',
+                    403,
+                    ['reason' => 'whole_account']
+                );
+            }
+
             // #2651: refuse credential, status, role, or OU mutations targeting
             // a workspace owner or a user whose full effective permissions outrank
             // the caller (prevents horizontal-to-vertical takeover via users:write).
@@ -1693,6 +1713,122 @@ class UsersApiHandler
                 'detail' => $e->getMessage(),
             ]);
             return Response::error('Failed to delete user', 500);
+        }
+    }
+
+    /**
+     * POST /api/users/{id}/suspend — pause this person's access to this workspace.
+     *
+     * The guards are those of removing somebody, and nobody suspends themselves.
+     * Always the caller's own workspace, the System workspace included: a person
+     * can be in several, and which one is meant must never be guessed.
+     *
+     * @param array<string, mixed> $params Route params (`id` = profile_id).
+     */
+    public function suspend(Request $request, array $params): Response
+    {
+        return $this->standing($request, $params, function (int $tenantId, int $profileId) use ($request): Response|string {
+            $actor = $request->user;
+            if (is_object($actor) && ($actor->profile_id ?? null) === $profileId) {
+                return Response::error('You can\'t suspend yourself', 409, ['code' => 'self']);
+            }
+            if ((new \Whity\Core\Tenant\WorkspaceOwners($this->db))->isOwner($tenantId, $profileId)) {
+                return Response::error(
+                    'This person owns the workspace. Remove them as an owner in Settings › Owners first.',
+                    409,
+                    ['code' => 'is_owner']
+                );
+            }
+            if (($refused = $this->refuseTargetOutranked(
+                $request,
+                $profileId,
+                $tenantId,
+                $tenantId,
+                'This person has access you do not hold, so you may not suspend them'
+            )) !== null) {
+                return $refused;
+            }
+
+            return (new \Whity\Core\Tenant\MemberSuspension($this->db))->suspend($tenantId, $profileId)
+                ? 'user.suspended'
+                : Response::error('This person is suspended already', 409, ['code' => 'not_active']);
+        });
+    }
+
+    /**
+     * POST /api/users/{id}/give-access-back — end a suspension. They get the
+     * roles they had, so the caller must hold those, and staff need a free place.
+     *
+     * @param array<string, mixed> $params Route params (`id` = profile_id).
+     */
+    public function giveAccessBack(Request $request, array $params): Response
+    {
+        return $this->standing($request, $params, function (int $tenantId, int $profileId) use ($request): Response|string {
+            $suspension = new \Whity\Core\Tenant\MemberSuspension($this->db);
+            $held = $suspension->held($tenantId, $profileId);
+            if ($held === []) {
+                return Response::error('This person is not suspended', 409, ['code' => 'not_suspended']);
+            }
+            foreach ($held as $row) {
+                $refused = $this->refuseRoleGrant($request, $row['role_id'], $tenantId)
+                    ?? ($row['ou_id'] === null ? null : $this->refuseOuGrant($request, $row['ou_id'], $tenantId));
+                if ($refused !== null) {
+                    return $refused;
+                }
+            }
+            if (in_array('member', array_column($held, 'kind'), true) && ($noSeat = $this->seatRefusal($tenantId, $profileId)) !== null) {
+                return $noSeat;
+            }
+            $suspension->giveBack($tenantId, $profileId);
+
+            return 'user.access_given_back';
+        });
+    }
+
+    /**
+     * One change of whether somebody may come in: all of it or nothing, then said.
+     *
+     * @param array<string, mixed>                $params
+     * @param callable(int, int): (Response|string) $change a refusal, or the event that happened
+     */
+    private function standing(Request $request, array $params, callable $change): Response
+    {
+        $profileId = (int) ($params['id'] ?? 0);
+        $tenantId = TenantContext::getTenantId();
+        if ($tenantId === null) {
+            return Response::error('Tenant context required', 400);
+        }
+        $ownTx = false;
+        try {
+            if (\Whity\Core\Privacy\PrivatePeople::hides($this->db, $profileId, $tenantId) || $this->fetchMembershipInTenant($profileId, $tenantId) === null) {
+                return Response::error('User not found', 404);
+            }
+            $ownTx = !$this->db->inTransaction() && $this->db->beginTransaction();
+            $done = $change($tenantId, $profileId);
+            if ($done instanceof Response) {
+                if ($ownTx) {
+                    $this->db->rollBack();
+                }
+
+                return $done;
+            }
+            if ($ownTx) {
+                $this->db->commit();
+            }
+            $this->hookManager->dispatch($done, ['id' => $profileId, 'tenant_id' => $tenantId]);
+
+            return Response::json(['data' => ['id' => $profileId, 'status' => $done === 'user.suspended' ? 'suspended' : 'active']], 200);
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $this->log('error', 'Failed to change whether a person may come in', [
+                'event' => 'users.error',
+                'tenant_id' => $tenantId,
+                'detail' => $e->getMessage(),
+            ]);
+
+            return Response::error('Failed to update this person', 500);
         }
     }
 

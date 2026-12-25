@@ -21,6 +21,9 @@ import { useToast } from '@/lib/toast-context';
 // about the status badge and the Deactivate/Reactivate action, and the
 // navigation is asserted where it belongs, in user-record-page.test.tsx.
 const mockRouterPush = jest.fn();
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { id: 99, tenant_id: 0 }, memberships: [] }),
+}));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockRouterPush }),
 }));
