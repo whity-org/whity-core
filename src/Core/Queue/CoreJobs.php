@@ -507,6 +507,8 @@ final class CoreJobs
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, new \Whity\Mcp\Tools\McpCallKeysPruneJob(new \Whity\Mcp\Tools\McpCallKeys($pdo)), false);
+            // WHIT-2092: secret fields of decided AI app requests. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Agent\DecidedSecretsJob::NAME, new \Whity\Core\Agent\DecidedSecretsJob(new \Whity\Core\Agent\DecidedSecrets($pdo, $logger)), false);
             // WHIT-1518: customers' payments nobody is waiting for. The kernel's own
             // service, with the gateways plugins add. Internal: every five minutes.
             $registry->register(
