@@ -6,6 +6,14 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.277
+
+TWO PEOPLE EDITING ONE RECORD (WHIT-1986): the later save replaced the earlier one without a word. `Http\RecordVersion` lets a plugin refuse it: put `RecordVersion::KEY => RecordVersion::of($record)` on each record you hand out, and where you save, answer `RecordVersion::conflict($current, $savedByName, $savedAt)` when `RecordVersion::matches($request, $version)` is false. Whity's record pages and edit forms send the version they opened in `If-Match`, show who saved, when and what, keep what was typed, and let the person choose. They send the version of `Sync\SyncController` too, and read its `409`.
+
+Records of workspace plugins (`/api/x/...`) carry `_version` and check it on a change, a move and a deletion. An AI app's change to a record type (trash, restore, retire, delete, bulk) that waited for a yes is refused when the record changed since it was asked for.
+
+Additive: a request without a version is saved as before, and a record without one is sent without. A plugin using the class requires `^1.277`.
+
 ## 1.276
 
 NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.

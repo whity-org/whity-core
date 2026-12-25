@@ -72,6 +72,8 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $this->pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
                              VALUES (?, 'Rana', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([self::RANA]);
         SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->exec('CREATE TABLE acme_records (id INTEGER PRIMARY KEY, tenant_id INTEGER)');
+        $this->pdo->exec('CREATE TABLE acme_notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, status TEXT)');
 
         $roles = $this->createMock(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturn(true);
@@ -106,6 +108,7 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $this->authored  = new AuthoredToolRegistry();
         $this->toolsCall = new ToolsCallHandler($this->deriver, $router, $roles, $tokens, authoredTools: $this->authored, proposals: $proposals);
         $this->toolsCall->setRecordPlugin($dataTypes->pluginForCall(...));
+        $this->toolsCall->setRecordVersion($dataTypes->versionForCall(...));
         $this->toolsCall->setArgumentPermission($dataTypes->permissionForCall(...));
         $this->toolsList = new ToolsListHandler($this->deriver, $roles, $tokens);
         $this->inbox     = new AgentProposalsApiHandler(
@@ -209,7 +212,6 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
     /** WHIT-1986: the yes was for the record as it was when the agent asked. */
     public function testAnApprovedChangeIsNotMadeToARecordSomebodyChangedSince(): void
     {
-        $this->pdo->exec('CREATE TABLE acme_notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, status TEXT)');
         $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
         $state = function (int $id): string {
             $read = $this->pdo->prepare('SELECT status FROM acme_notes WHERE id = ?');

@@ -92,7 +92,8 @@ function serve(opened: Record<string, unknown>, refusal: unknown = REFUSED) {
       }
       return answer({ data: opened });
     }
-    return answer({ data: url === BASE ? [opened] : opened });
+    const stored = refusals === 0 ? opened : THEIRS;
+    return answer({ data: url === BASE ? [stored] : stored });
   });
 }
 

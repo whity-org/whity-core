@@ -46,12 +46,23 @@ import {
 } from '@/lib/plugin-crud-schema';
 import type { PluginFeature } from '@/lib/plugin-features';
 import {
+  changedNames,
+  conflictOf,
+  versionHeader,
+  type RecordConflict,
+} from '@/lib/record-version';
+import {
   CrudFields,
+  initialFormValues,
   preferredLocalizedText,
   toLocalizedTextValue,
   useCrudForm,
   type CrudRow,
 } from '@/components/plugin/crud-form';
+import {
+  RecordConflictNotice,
+  type ConflictField,
+} from '@/components/plugin/record-conflict-notice';
 import { fetchAllPages, isPaginationEnvelope } from '@/lib/api/fetch-all-pages';
 import { useToast } from '@/lib/toast-context';
 import { useDirection } from '@/lib/direction-context';
@@ -338,6 +349,7 @@ function CrudRecordBody({
   const { dir } = useDirection();
   const { addToast } = useToast();
   const form = useCrudForm(model.editFields, row);
+  const [conflict, setConflict] = useState<{ refused: RecordConflict; fields: ConflictField[] } | null>(null);
 
   const capabilities = effectiveCapabilities(model.capabilities, feature.capabilities);
 
@@ -361,12 +373,15 @@ function CrudRecordBody({
     },
   ]);
 
-  const save = async (payload: Record<string, unknown>): Promise<boolean> => {
+  const save = async (
+    payload: Record<string, unknown>,
+    edited: CrudRow | null
+  ): Promise<boolean> => {
     const response = await apiFetch(
       `${feature.resource?.basePath ?? ''}/${encodeURIComponent(String(row.id))}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...versionHeader(edited) },
         body: JSON.stringify(payload),
       }
     );
@@ -374,6 +389,21 @@ function CrudRecordBody({
       let message = t('crud.error.update', 'Failed to update record');
       try {
         const body: unknown = await response.json();
+        const refused = conflictOf(response.status, body);
+        if (refused !== null) {
+          const before = initialFormValues(model.editFields, edited);
+          const now = { ...row, ...refused.current };
+          const after = initialFormValues(model.editFields, now);
+          const names = changedNames(model.editFields.map((field) => field.name), before, after);
+          setConflict({
+            refused,
+            fields: model.editFields
+              .filter((field) => names.includes(field.name))
+              .map((field) => ({ name: field.name, label: field.label, value: after[field.name] })),
+          });
+          form.continueFrom(now, true);
+          return false;
+        }
         if (typeof body === 'object' && body !== null && 'error' in body) {
           const backendMessage = (body as { error: unknown }).error;
           if (typeof backendMessage === 'string' && backendMessage.length > 0) {
@@ -386,6 +416,7 @@ function CrudRecordBody({
       addToast(message, 'error');
       return false;
     }
+    setConflict(null);
     addToast(t('crud.toast.updated', 'Record updated successfully'), 'success');
     // Stay on the record. A save is not a reason to leave the page the user
     // deliberately navigated to — refetch instead, so what is on screen is what
@@ -428,6 +459,19 @@ function CrudRecordBody({
               void form.submit(save);
             }}
           >
+            {conflict !== null && (
+              <RecordConflictNotice
+                conflict={conflict.refused}
+                fields={conflict.fields}
+                busy={form.isSubmitting}
+                onKeepMine={() => void form.submit(save)}
+                onUseTheirs={() => {
+                  form.continueFrom({ ...row, ...conflict.refused.current }, false);
+                  setConflict(null);
+                  onSaved();
+                }}
+              />
+            )}
             <CrudFields
               fields={model.editFields}
               values={form.values}

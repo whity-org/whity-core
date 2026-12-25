@@ -25,6 +25,7 @@ import type {
   LocalizedTextValue,
   ReferenceConfig,
 } from '@/lib/plugin-crud-schema';
+import { keepMine } from '@/lib/record-version';
 import { usePluginData } from '@/lib/use-plugin-data';
 import { Button } from '@whity/ui/button';
 import { BilingualInput } from '@/components/bilingual-input';
@@ -465,8 +466,11 @@ export function CrudFields({
  * shell's header action slot, and a component owning both would have to grow a
  * prop to say which.
  */
-export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
+export function useCrudForm(fields: CrudField[], opened: CrudRow | null) {
   const t = useTranslation('plugin');
+  // The record the values are compared with: the one that was opened, or the
+  // newer one after somebody else saved it.
+  const [row, setRow] = useState(opened);
   const [values, setValues] = useState<FormValues>(() =>
     initialFormValues(fields, row)
   );
@@ -486,7 +490,7 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
    * "submitted and the server said no".
    */
   const submit = async (
-    onSubmit: (payload: Record<string, unknown>) => Promise<boolean>
+    onSubmit: (payload: Record<string, unknown>, row: CrudRow | null) => Promise<boolean>
   ): Promise<boolean> => {
     const validationErrors = validateFormValues(fields, values, t);
     setErrors(validationErrors);
@@ -496,11 +500,24 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
 
     try {
       setIsSubmitting(true);
-      return await onSubmit(toPayload(fields, values, row));
+      return await onSubmit(toPayload(fields, values, row), row);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return { values, errors, isSubmitting, setValue, submit };
+  /**
+   * Go on from a newer version of the record: with what was typed kept, or
+   * with that version as it is.
+   */
+  const continueFrom = (current: CrudRow, keepTyped: boolean): void => {
+    const theirs = initialFormValues(fields, current);
+    setValues((mine) =>
+      keepTyped ? keepMine(mine, initialFormValues(fields, row), theirs) : theirs
+    );
+    setErrors({});
+    setRow(current);
+  };
+
+  return { values, errors, isSubmitting, row, setValue, submit, continueFrom };
 }

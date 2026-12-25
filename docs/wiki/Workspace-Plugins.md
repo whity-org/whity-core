@@ -110,6 +110,7 @@ A workspace plugin declares record types under `records` in its manifest: typed 
 
 - `{plugin}` is the plugin's lowercase name, the same one its permissions start with.
 - Every write is checked against the declaration (`RecordValues`). A refusal answers `422` with one issue per field, in the shape block forms already render. Money is minor units, and a link must point at a record of the linked type in the same workspace.
+- Each record carries `_version`. A change, move or deletion that sends it in `If-Match` is refused with `409` and `details.reason: record_changed` when the record changed since, with `savedBy`, `savedAt` and the `current` record. Without it, the last save wins.
 - A new record starts in the lifecycle's `initial` state. A move is refused with `409` from a state it doesn't list.
 - A caller without `read` gets `404` for the type, and anything another workspace owns is `404` too, so ids can't be probed.
 - Writes are audited as `tenant_record.created`, `.updated`, `.moved` and `.deleted`.

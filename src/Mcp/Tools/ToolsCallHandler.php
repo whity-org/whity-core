@@ -141,6 +141,39 @@ final class ToolsCallHandler implements MethodHandler
         $this->recordPlugin = $plugin;
     }
 
+    /** @var (\Closure(string, array<string, mixed>, int): ?string)|null */
+    private ?\Closure $recordVersion = null;
+
+    /**
+     * Gives the version of the records a call to a core route changes, from the
+     * route's path, the call's arguments and the workspace, so an approved
+     * change is refused when somebody changed them meanwhile (WHIT-1986).
+     *
+     * @param \Closure(string, array<string, mixed>, int): ?string $version
+     */
+    public function setRecordVersion(\Closure $version): void
+    {
+        $this->recordVersion = $version;
+    }
+
+    /**
+     * The version of what a call acts on: the one its plugin names, else that
+     * of the record a core route changes. Null when there is none to compare.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws \RuntimeException when there is one and it can't be read
+     */
+    private function versionFor(string $toolName, array $arguments, int $tenantId, ?McpToolContext $context, ?object $caller): ?string
+    {
+        $named = $this->proposalDiffs?->versionFor($toolName, $arguments, $tenantId, $context, $caller);
+        if ($named !== null || $this->recordVersion === null) {
+            return $named;
+        }
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+
+        return $declaration === null ? null : ($this->recordVersion)((string) ($declaration['path'] ?? ''), $arguments, $tenantId);
+    }
+
     /** WHIT-812: on an agent's result, the action to undo and until when. */
     public const META_UNDO = 'dev.whity/undo';
 
@@ -195,7 +228,7 @@ final class ToolsCallHandler implements MethodHandler
             return;
         }
         try {
-            $now = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+            $now = $this->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         } catch (\RuntimeException) {
             $now = null;
         }
@@ -1291,7 +1324,7 @@ final class ToolsCallHandler implements MethodHandler
         // first is still waiting is that proposal, not a second card.
         // Read before the preview: a change between the two is then caught, not missed.
         try {
-            $version = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+            $version = $this->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         } catch (\RuntimeException) {
             return self::notAsked('What this would change could not be read just now, so nothing was asked for. Try again.');
         }
@@ -1479,7 +1512,7 @@ final class ToolsCallHandler implements MethodHandler
         $caller   = $this->callerOf($principal);
         foreach ($checked as $i => $arguments) {
             try {
-                $versions[] = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $context, $caller);
+                $versions[] = $this->versionFor($toolName, $arguments, $principal->tenantId, $context, $caller);
             } catch (\RuntimeException) {
                 return self::notAsked('Nothing was asked for: item ' . ($i + 1) . ' could not be read just now. Try again.');
             }

@@ -19,6 +19,16 @@ import { isOuScopeValue } from '@/lib/plugin-features';
 import { apiFetch } from '@/lib/api/client';
 import { resolveContextPath } from '@/components/plugin/blocks/context-path';
 import { submitPluginAction, type ActionIssue } from '@/lib/plugin-action-submit';
+import {
+  RecordConflictNotice,
+  type ConflictField,
+} from '@/components/plugin/record-conflict-notice';
+import {
+  changedNames,
+  keepMine,
+  RECORD_VERSION_KEY,
+  type RecordConflict,
+} from '@/lib/record-version';
 import { useToast } from '@/lib/toast-context';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
@@ -531,6 +541,8 @@ function unwrapEnvelope(body: unknown): Record<string, FormValue> | null {
 export function seedableRecord(record: Record<string, unknown>): Record<string, FormValue> {
   const out: Record<string, FormValue> = {};
   for (const [key, value] of Object.entries(record)) {
+    // Travels in a header, and is no field of the record.
+    if (key === RECORD_VERSION_KEY) continue;
     if (typeof value === 'number') {
       if (Number.isFinite(value)) out[key] = String(value);
     } else if (value !== null && value !== undefined) {
@@ -538,6 +550,12 @@ export function seedableRecord(record: Record<string, unknown>): Record<string, 
     }
   }
   return out;
+}
+
+/** An input with a name and a label to show the other person's value under. */
+function isLabelledInput(input: Block): input is Block & { name: string; label: string } {
+  const { name, label } = input as { name?: unknown; label?: unknown };
+  return typeof name === 'string' && typeof label === 'string';
 }
 
 export function FormProvider({
@@ -570,6 +588,15 @@ export function FormProvider({
   const [serverIssues, setServerIssues] = React.useState<ActionIssue[] | null>(null);
   const [isLoading, setIsLoading] = React.useState(block.dataSource !== undefined);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  // The record this form edits, as loaded, with the version it was then.
+  const [opened, setOpened] = React.useState<{
+    path: string;
+    record: Record<string, unknown>;
+  } | null>(null);
+  const [conflict, setConflict] = React.useState<{
+    refused: RecordConflict;
+    fields: ConflictField[];
+  } | null>(null);
   // Counts the times this form started again. It keys the children, because some
   // inputs hold state of their own (a file input its file, a colour picker its
   // colour) that emptying `values` does not reach.
@@ -647,6 +674,8 @@ export function FormProvider({
         const record = unwrapEnvelope(body);
         if (record !== null) {
           setValues((prev) => ({ ...prev, ...seedableRecord(record) }));
+          setOpened({ path: dataSourcePath, record });
+          setConflict(null);
         }
         setIsLoading(false);
       })
@@ -813,10 +842,15 @@ export function FormProvider({
       (_match: string, ref: string) => encodeURIComponent(resolveRef?.(ref) ?? '')
     );
 
-    void submitPluginAction(endpoint, block.submit.method, payload).then(
+    // Only a form that saves to the very record it loaded can say which version
+    // it edited; any other endpoint is about something else.
+    const edited = opened !== null && opened.path === endpoint ? opened.record : null;
+
+    void submitPluginAction(endpoint, block.submit.method, payload, edited).then(
       (result) => {
         setIsSubmitting(false);
         if (result.ok) {
+          setConflict(null);
           addToast(t('action.toast.completed', 'Completed successfully'), 'success');
           // WHIT-1614: left filled in, a second press would add the same thing
           // again, and a till would take the same sale twice.
@@ -827,6 +861,21 @@ export function FormProvider({
           }
           // WC-block-modal-drawer: close the enclosing overlay + refetch the tree.
           onSubmitSuccess?.();
+        } else if (result.conflict && edited !== null) {
+          const refused = result.conflict;
+          const record = { ...edited, ...refused.current };
+          const before = seedableRecord(edited);
+          const after = seedableRecord(record);
+          const inputs = collectFormInputs(block.children).filter(isLabelledInput);
+          const names = changedNames(inputs.map((input) => input.name), before, after);
+          setConflict({
+            refused,
+            fields: inputs
+              .filter((input) => names.includes(input.name))
+              .map((input) => ({ name: input.name, label: input.label, value: after[input.name] })),
+          });
+          setValues((mine) => keepMine(mine, before, after));
+          setOpened({ path: endpoint, record });
         } else if (result.issues && result.issues.length > 0) {
           setServerIssues(result.issues);
           addToast(
@@ -841,7 +890,7 @@ export function FormProvider({
         }
       }
     );
-  }, [block, values, holds, addToast, t, onSubmitSuccess, resolveRef]);
+  }, [block, values, holds, addToast, t, onSubmitSuccess, resolveRef, opened]);
 
   const contextValue: FormBlockContextValue = {
     values,
@@ -868,6 +917,22 @@ export function FormProvider({
           <p className="text-sm text-muted-foreground" data-slot="form-unbound">
             {t('blocks.record.unbound', 'No record selected.')}
           </p>
+        )}
+        {conflict !== null && (
+          <RecordConflictNotice
+            conflict={conflict.refused}
+            fields={conflict.fields}
+            busy={isSubmitting}
+            onKeepMine={submit}
+            onUseTheirs={() => {
+              if (opened !== null) {
+                setValues((mine) => ({ ...mine, ...seedableRecord(opened.record) }));
+              }
+              setConflict(null);
+              // Some inputs hold state of their own: start them again too.
+              setRound((n) => n + 1);
+            }}
+          />
         )}
         <fieldset disabled={isLoading || isUnbound} className="contents">
           <React.Fragment key={round}>{children}</React.Fragment>

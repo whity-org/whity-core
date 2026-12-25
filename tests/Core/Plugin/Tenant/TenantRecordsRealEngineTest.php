@@ -172,6 +172,19 @@ final class TenantRecordsRealEngineTest extends TestCase
         self::assertSame(204, $this->call('delete', self::A, $all, ['id' => $id], null, ['If-Match' => $this->read($id)['_version']])->getStatusCode());
     }
 
+    /** An edit form sends back everything it loaded. */
+    public function testARecordCanBeSentBackAsItWasRead(): void
+    {
+        $id = $this->createOrder();
+        $all = [self::READ, self::MANAGE];
+
+        $saved = $this->call('update', self::A, $all, ['id' => $id], ['price' => 55000] + $this->read($id));
+        self::assertSame(200, $saved->getStatusCode(), $saved->getBody());
+        self::assertSame([55000, 'draft'], [$this->read($id)['price'], $this->read($id)['state']]);
+
+        self::assertSame(422, $this->call('update', self::A, $all, ['id' => $id], ['state' => 'confirmed'])->getStatusCode(), 'only a move changes the state');
+    }
+
     /** An app that doesn't send the version works as before. */
     public function testWithoutAVersionTheLastSaveWins(): void
     {
