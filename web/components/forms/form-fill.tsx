@@ -500,6 +500,9 @@ export function FormFill({
   // What is missing on this step, in the order it is asked.
   const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
   const showSummary = blocked && missingHere.length > 0;
+  // A file they don't have yet mustn't keep them from the other questions (WHIT-1959). Sending
+  // still asks for it. An answer that is wrong, rather than missing, is put right here.
+  const canSkip = stepped && !onReview && missingHere.every((field) => isUnanswered(field, answers[field.field_key]));
   const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
   // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
   const notApplicableHere = onReview
@@ -788,6 +791,14 @@ export function FormFill({
               </li>
             ))}
           </ul>
+          {canSkip && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button type="button" variant="outline" size="sm" onClick={() => goTo(current + 1)}>
+                {t('fill.skipForNow', 'Go on and answer later')}
+              </Button>
+              <span className="text-muted-foreground">{t('fill.skipNote', 'You need it before you can send.')}</span>
+            </div>
+          )}
         </div>
       )}
 

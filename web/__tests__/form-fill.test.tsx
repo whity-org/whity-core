@@ -109,6 +109,35 @@ describe('FormFill', () => {
     expect(box('supplier')).toBeTruthy();
   });
 
+  it('lets them go on past a missing answer, and still asks for it before sending', async () => {
+    const submit = jest.fn().mockResolvedValue(null);
+    render(<Harness submit={submit} />);
+
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Go on and answer later'));
+    expect(box('crates')).toBeTruthy();
+    expect(screen.queryByTestId('missing-summary')).toBeNull();
+
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Send request'));
+    expect(submit).not.toHaveBeenCalled();
+    expect(box('supplier')).toBeTruthy();
+
+    await userEvent.type(box('supplier'), 'Example Mill');
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Send request'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ supplier: 'Example Mill' }));
+  });
+
+  it('does not offer to go on when the form is one page', async () => {
+    render(<Harness submit={jest.fn()} sections={[{ key: null, field_keys: FIELDS.map((f) => f.field_key) }]} />);
+
+    await userEvent.click(button('Send request'));
+    expect(screen.getByTestId('missing-summary')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Go on and answer later' })).toBeNull();
+  });
+
   it('does not ask a conditional question until its answer matches, and then requires it', async () => {
     render(<Harness submit={jest.fn()} />);
 

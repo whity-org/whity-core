@@ -15,6 +15,7 @@ use Whity\Core\Document\Routing\RouteFinalisationRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteReplacement;
 use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteSatisfaction;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
@@ -36,8 +37,9 @@ use Whity\Core\Settings\SettingsService;
  * reach nobody. Everything else about the template is checked by the router, as
  * for a new form.
  *
- * NOBODY IS TOLD ({@see RouteReplacement}). The new holders find it in their
- * inbox.
+ * NOTHING IS ANNOUNCED PER FORM ({@see RouteReplacement}): the sender hears nothing.
+ * The people it now waits for get one message for the whole move, however many forms
+ * it was (WHIT-1957), when `$tell` is given. The server's own command gives none.
  *
  * A PREVIEW IS THE MOVE, ROLLED BACK, so it can't promise something the move then
  * refuses. Each form is its own transaction: one that can't move stops nothing.
@@ -77,6 +79,8 @@ final class SubmissionRouteMoves
         private readonly RouteRecipientRepository $recipients,
         private readonly SettingsService $settings,
         private readonly ?AuditLoggerInterface $audit = null,
+        /** @var (\Closure(int, int, list<int>): void)|null Tenant, person, and the forms that now wait for them. */
+        private readonly ?\Closure $tell = null,
     ) {
         $this->opinions = new RouteOpinionRepository($db);
         $this->finalisations = new RouteFinalisationRepository($db);
@@ -129,8 +133,26 @@ final class SubmissionRouteMoves
         }
 
         $out = [];
+        $waiting = [];
         foreach (array_values(array_unique($submissionIds)) as $id) {
-            $out[] = $this->one($tenantId, $formId, $id, $templateId, (string) ($template['name'] ?? ''), $steps, $refused, $apply, $movedBy);
+            $holders = [];
+            $out[] = $this->one($tenantId, $formId, $id, $templateId, (string) ($template['name'] ?? ''), $steps, $refused, $apply, $movedBy, $holders);
+            foreach ($holders as $profileId) {
+                // Whoever moved them knows.
+                if ($profileId !== $movedBy) {
+                    $waiting[$profileId][] = $id;
+                }
+            }
+        }
+        if ($this->tell !== null) {
+            foreach ($waiting as $profileId => $ids) {
+                try {
+                    ($this->tell)($tenantId, $profileId, $ids);
+                } catch (\Throwable $e) {
+                    // They are moved already, and each one is in the inbox.
+                    error_log('[SubmissionRouteMoves] telling a new holder failed: ' . $e->getMessage());
+                }
+            }
         }
 
         return $out;
@@ -138,10 +160,11 @@ final class SubmissionRouteMoves
 
     /**
      * @param list<array<string, mixed>> $steps
+     * @param list<int> $holders Filled with who has it now, once it really moved.
      * @return array{submission_id: int, reference: ?string, from: ?string, from_step: ?string,
      *     to_step: ?string, people: int, waits_for_sender: bool, can_move: bool, reason: ?string, message: ?string}
      */
-    private function one(int $tenantId, int $formId, int $id, int $templateId, string $templateName, array $steps, ?string $refused, bool $apply, ?int $movedBy): array
+    private function one(int $tenantId, int $formId, int $id, int $templateId, string $templateName, array $steps, ?string $refused, bool $apply, ?int $movedBy, array &$holders): array
     {
         $result = [
             'submission_id' => $id, 'reference' => null, 'from' => null, 'from_step' => null,
@@ -190,6 +213,7 @@ final class SubmissionRouteMoves
                 return $result;
             }
             $this->db->commit();
+            $holders = $moved['holders'];
         } catch (RoutingRejectedException $e) {
             $this->db->rollBack();
 
@@ -244,7 +268,7 @@ final class SubmissionRouteMoves
     /**
      * @param array<string, mixed>       $old
      * @param list<array<string, mixed>> $steps
-     * @return string|array{route_id: int, step: ?string, people: int, waits: bool} A reason, or where it is now.
+     * @return string|array{route_id: int, step: ?string, people: int, waits: bool, holders: list<int>} A reason, or where it is now.
      */
     private function replace(int $tenantId, int $id, array $old, int $templateId, string $templateName, array $steps, ?int $movedBy): string|array
     {
@@ -297,13 +321,22 @@ final class SubmissionRouteMoves
         $this->routes->supersede($tenantId, $oldId, $newId);
 
         $label = null;
+        $asked = [];
         foreach ($issued['steps'] as $step) {
+            // Somebody it is only delivered to has nothing to do.
+            $asked[(int) $step['id']] = !RouteSatisfaction::isDelivery($step['satisfied_by'] ?? null);
             if ((int) $step['id'] === (int) $open[0]['step_id']) {
                 $label = $step['label'] !== null ? (string) $step['label'] : null;
             }
         }
 
-        return ['route_id' => $newId, 'step' => $label, 'people' => $author !== null ? 0 : count($open), 'waits' => $author !== null];
+        return [
+            'route_id' => $newId, 'step' => $label, 'people' => $author !== null ? 0 : count($open), 'waits' => $author !== null,
+            'holders' => $author !== null ? [] : array_values(array_unique(array_map(
+                static fn (array $item): int => (int) $item['profile_id'],
+                array_filter($open, static fn (array $item): bool => $asked[(int) $item['step_id']] ?? true),
+            ))),
+        ];
     }
 
     /** The line the old route's trail ends with, in the workspace's language. */
