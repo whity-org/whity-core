@@ -96,18 +96,20 @@ paper, goes to find the co-author list, and comes back after lunch. A file that
 its owner's saved draft still names is kept for 30 days after the draft was last
 saved.
 
-**Read the second number.** `objects could not be deleted` counts files whose
-row was removed but whose bytes the storage backend refused to delete. Those
-bytes are now costing money and **no later sweep will find them**, because the
-row that named them is gone. A non-zero value there is a storage-backend problem
-to investigate, not noise. The exit code stays 0 so a scheduler does not alert on
-every run; the number is the signal.
+**Read the second number.** `objects could not be deleted` counts files the
+storage refused to delete, or that aren't in the storage this process uses. Their
+rows stay and a later pass tries again, so nothing is lost, but a number that
+doesn't go down is a storage problem to look into: often a queue worker without
+the web service's `storage` volume or bucket settings. The first one is written to
+the log. The exit code stays 0 so a scheduler does not alert on every run.
 
-**Ordering is deliberate**: rows are deleted first, objects second. The reverse
-would leave a claimable row pointing at bytes that are gone — a
-`document_artifacts` row minted over an empty address, reporting success and
-404ing the first time anybody opens the evidence. A leaked object costs money; a
-claimable row with no bytes costs the truth of the record.
+**Row and file go together**: the file is deleted before the row's transaction
+commits. If the file can't be deleted, the row comes back. A submission can never
+claim a file that was swept, and no file is left that no row names.
+
+**A pass deletes at most `--limit` files**, so an old installation with years of
+leftovers is caught up over several hours. Candidates are taken in random order,
+so files that can't be deleted never keep the others waiting.
 
 **It builds the same storage driver the uploads used** — the per-tenant routing
 driver, not the platform default. A sweep holding only the default would delete

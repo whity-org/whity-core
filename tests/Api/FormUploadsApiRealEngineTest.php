@@ -828,6 +828,69 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(1, $this->claimedUploads());
     }
 
+    /** WHIT-1913: a worker without the web service's storage must not forget the rows and leave the files. */
+    public function testAnUploadWhoseFileCannotBeReachedStaysForALaterPass(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $reference = $this->upload($formId, self::PAPER);
+        $this->backdateUploads(2 * 86400);
+
+        $elsewhere = new LocalStorageDriver($this->storageRoot . '/not-mounted');
+        self::assertSame(['swept' => 0, 'unreachable' => 1], (new FormUploadSweeper($this->uploadRows, $elsewhere))->sweep());
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(1, $this->countRows('stored_files', self::TENANT));
+        self::assertTrue($this->storage->exists($reference));
+
+        self::assertSame(['swept' => 1, 'unreachable' => 0], (new FormUploadSweeper($this->uploadRows, $this->storage))->sweep());
+        self::assertSame(0, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(0, $this->countRows('stored_files', self::TENANT));
+        self::assertFalse($this->storage->exists($reference));
+    }
+
+    /** WHIT-1913: years of leftovers go a batch at a time, and a file that can't be deleted holds up nothing. */
+    public function testABatchHoldsAndAFileThatCannotBeDeletedDoesNotStopTheOthers(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $stuck = $this->upload($formId, self::PAPER);
+        for ($i = 0; $i < 4; $i++) {
+            $this->upload($formId, self::PAPER . $i);
+        }
+        $this->backdateUploads(2 * 86400);
+        $deleteFile = function (string $key) use ($stuck): void {
+            if ($key === $stuck) {
+                throw new \RuntimeException('refused');
+            }
+            $this->storage->delete($key);
+        };
+
+        self::assertSame(2, $this->uploadRows->sweepUnclaimed($deleteFile, 86400, 2)['swept']);
+        self::assertSame(3, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(2, $this->uploadRows->sweepUnclaimed($deleteFile, 86400, 2)['swept']);
+        self::assertSame(['swept' => 0, 'unreachable' => 1], $this->uploadRows->sweepUnclaimed($deleteFile, 86400, 2));
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
+        self::assertTrue($this->storage->exists($stuck));
+    }
+
+    /** WHIT-1913: a storage that is down ends the pass early; everything waits for the next one. */
+    public function testAStorageThatIsDownEndsThePass(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        for ($i = 0; $i < 25; $i++) {
+            $this->upload($formId, self::PAPER . $i);
+        }
+        $this->backdateUploads(2 * 86400);
+
+        $tries = 0;
+        $result = $this->uploadRows->sweepUnclaimed(static function () use (&$tries): void {
+            $tries++;
+            throw new \RuntimeException('down');
+        }, 86400);
+
+        self::assertSame(['swept' => 0, 'unreachable' => 20], $result);
+        self::assertSame(20, $tries);
+        self::assertSame(25, $this->countRows('form_uploads', self::TENANT));
+    }
+
     /** WHIT-1913: PHP and the database in different time zones must not shorten the day. */
     public function testTheSweepCountsTheDayOnTheDatabasesClock(): void
     {

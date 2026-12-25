@@ -698,7 +698,7 @@ final class TenantOwnedTables
         //
         // ONE EXCEPTION, and it is an operator job rather than a request path.
         // {@see \Whity\Core\Form\FormUploadRepository::sweepUnclaimed()} deletes
-        // unclaimed uploads across every tenant, because it runs from cron with
+        // unclaimed uploads across every tenant, because it is a scheduled job with
         // no session and therefore no tenant to bind; narrowing it would leave
         // every tenant but one accumulating orphaned objects forever. Both of its
         // statements carry `@tenant-guard-ignore` with that reason. What makes it
