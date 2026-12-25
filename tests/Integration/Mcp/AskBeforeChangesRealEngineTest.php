@@ -65,6 +65,8 @@ final class AskBeforeChangesRealEngineTest extends TestCase
 
     /** @var list<string> what really ran */
     private array $ran = [];
+    /** Whether the last form was made by an agent. */
+    private ?bool $byAgent = null;
 
     protected function setUp(): void
     {
@@ -88,7 +90,8 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             return Response::json(['data' => []]);
         }, null, null, 'forms:read');
         $router->registerUnversioned('POST', '/api/forms', function (Request $request): Response {
-            $this->ran[] = 'form ' . (json_decode($request->getBody(), true)['name'] ?? '');
+            $this->byAgent = $request->isAgent();
+            $this->ran[]   = 'form ' . (json_decode($request->getBody(), true)['name'] ?? '');
             return Response::json(['id' => count($this->ran)], 201);
         }, null, null, 'forms:manage');
         $router->registerUnversioned('DELETE', '/api/forms/{id:\d+}', fn (): Response => Response::json([]), null, null, 'forms:manage');
@@ -169,6 +172,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $approved = $this->approve($proposal['id']);
         self::assertSame(200, $approved->getStatusCode());
         self::assertSame(['form Orders'], $this->ran);
+        self::assertFalse($this->byAgent, 'it ran as the person’s own app, as when it did not ask');
         self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_actions')->fetchColumn(), 'the person can undo it');
     }
 
