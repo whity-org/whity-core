@@ -5538,6 +5538,10 @@ $formRouteMovesHandler = new \Whity\Api\FormRouteMovesApiHandler(
         $routeRecipientRepository,
         $settingsService,
         $auditLogger,
+        // WHIT-1957: by reference, because notifications are set up further down.
+        static function (int $tenantId, int $profileId, array $ids) use (&$routingNotifications): void {
+            $routingNotifications?->movedTo($tenantId, $profileId, $ids);
+        },
     ),
     $roleChecker,
 );

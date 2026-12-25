@@ -18,6 +18,7 @@ use Whity\Core\Document\Theme\DocumentThemeResolver;
 use Whity\Core\Document\Theme\DocumentThemeTokens;
 use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormUploadPolicy;
+use Whity\Core\Http\PrivateFile;
 use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
@@ -789,26 +790,21 @@ final class DocumentSourcesApiHandler
             return Response::error('File not found', 404);
         }
 
+        $files = $this->files;
+        $type = (string) $file['content_type'];
+        $name = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) ($file['filename'] ?? 'file')) ?: 'file';
+
         try {
-            $bytes = $this->files->bytes((string) $file['storage_key']);
+            return PrivateFile::respond($request, (string) $file['checksum_sha256'], static fn (): string => $files->bytes((string) $file['storage_key']), [
+                'Content-Type' => $type,
+                // Images show in the page; anything else downloads.
+                'Content-Disposition' => (str_starts_with($type, 'image/') ? 'inline' : 'attachment') . '; filename="' . $name . '"',
+            ]);
         } catch (StorageException $e) {
             error_log('[DocumentSourcesApiHandler] reading a stored file failed: ' . $e->getMessage());
 
             return Response::error('The file is temporarily unavailable', 503);
         }
-
-        $type = (string) $file['content_type'];
-        $name = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) ($file['filename'] ?? 'file')) ?: 'file';
-
-        return new Response(200, $bytes, [
-            'Content-Type' => $type,
-            // Images show in the page; anything else downloads.
-            'Content-Disposition' => (str_starts_with($type, 'image/') ? 'inline' : 'attachment') . '; filename="' . $name . '"',
-            // A stored file never changes, so it caches hard, but privately: the bytes are permission-gated.
-            'ETag' => '"' . $file['checksum_sha256'] . '"',
-            'Cache-Control' => 'private, max-age=31536000, immutable',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
     }
 
     /**

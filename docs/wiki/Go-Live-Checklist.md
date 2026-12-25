@@ -63,7 +63,7 @@ To undo, `PATCH` the same field back to `"active"`.
 Verify afterwards that the bootstrap address can no longer authenticate:
 
 ```bash
-curl -si https://<host>/api/login \
+curl -si https://<host>/api/v1/login \
   -H 'Content-Type: application/json' \
   -H 'X-Requested-With: XMLHttpRequest' \
   -d '{"email":"<bootstrap address>","password":"<INITIAL_SYSTEM_ADMIN_PASSWORD>"}' | head -1

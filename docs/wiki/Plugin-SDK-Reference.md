@@ -32,6 +32,7 @@ $ctx->http(AddressPolicy::publicOnly())->send('GET', $urlSomeoneTyped, []);
 $ctx->themes()->current()['light']['primary'] ?? null;   // 1.125: Theme\WorkspaceTheme, read-only
 $ctx->skin()->colour('primary');                                      // 1.238: Skin\WorkspaceSkin, the live look for emails and documents
 $ctx->dates()->arabicMonths()->date($day);                          // 1.262: I18n\WorkspaceDates gives I18n\ArabicMonths, كانون الأول or ديسمبر by the workspace's country
+$ctx->dates()->today();                                             // 1.273: the workspace's date, in its timeZone(); never count today in UTC
 $ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed

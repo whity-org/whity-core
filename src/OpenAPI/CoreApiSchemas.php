@@ -569,6 +569,7 @@ final class CoreApiSchemas
             'requiredPermission' => null,
             'schema' => [
                 'summary' => 'Logout — revoke both auth tokens and clear cookies',
+                'description' => 'The answer also asks the browser to drop what it cached (`Clear-Site-Data: "cache"`).',
                 'tags' => ['auth'],
                 'responses' => [
                     200 => self::jsonResponse('Always 200; cookies cleared', 'LogoutResponse'),
@@ -2575,6 +2576,7 @@ final class CoreApiSchemas
                     'tags' => ['forms'],
                     'responses' => [
                         200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                         404 => self::errorResponse('No final document the caller may open'),
                         503 => self::errorResponse('The file could not be read from storage'),
                     ] + self::authErrors(),
@@ -4640,6 +4642,7 @@ final class CoreApiSchemas
                     'tags' => ['languages'],
                     'request' => self::object([
                         'language_code' => self::str(nullable: true),
+                        'only_if_unset' => ['type' => 'boolean', 'description' => 'Save it only when the account has no language yet; the answer is the one the account has.'],
                     ], ['language_code']),
                     'responses' => [
                         200 => self::jsonResponse(
@@ -17546,7 +17549,7 @@ final class CoreApiSchemas
                 'mcp' => $personOnly,
                 'summary' => 'The picture of a page somebody linked to',
                 'tags' => ['chat'],
-                'responses' => [200 => ['description' => 'The picture\'s bytes, with its type']] + $notFound + self::authErrors(),
+                'responses' => [200 => ['description' => 'The picture\'s bytes, with its type'], 304 => ['description' => 'The file has not changed since the ETag in If-None-Match']] + $notFound + self::authErrors(),
             ]),
             // Channels (design section 47 §5, WHIT-1496).
             self::ungatedRoute('GET', '/api/chat/channels', [
@@ -17812,7 +17815,7 @@ final class CoreApiSchemas
                 'mcp' => $personOnly,
                 'summary' => 'Read a file sent in a chat you are in',
                 'tags' => ['chat'],
-                'responses' => [200 => ['description' => 'The file\'s bytes, with its type']] + $notFound + self::authErrors(),
+                'responses' => [200 => ['description' => 'The file\'s bytes, with its type'], 304 => ['description' => 'The file has not changed since the ETag in If-None-Match']] + $notFound + self::authErrors(),
             ]),
             self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/media', [
                 'summary' => 'A chat\'s photos and files, newest first',
@@ -20428,7 +20431,7 @@ final class CoreApiSchemas
                     201 => self::jsonResponse('The document, with the file first in `artifacts`', 'DocumentResponse'),
                     400 => self::errorResponse('No file part, or the multipart body could not be read'),
                     404 => self::errorResponse('No such document, or the caller can\'t see it'),
-                    409 => self::errorResponse('details.code is `withdrawn`, `revised` or `signed`'),
+                    409 => self::errorResponse('details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved)'),
                     422 => self::errorResponse('Too large, empty, or not a PDF'),
                     503 => self::errorResponse('The file could not be stored, or storing documents is switched off'),
                 ] + self::authErrors(),
@@ -20507,6 +20510,7 @@ final class CoreApiSchemas
                 'tags' => ['documents'],
                 'responses' => [
                     200 => $pdfResponse,
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                     404 => self::errorResponse('Document not found, not visible, or has no stored content'),
                     503 => self::errorResponse('The stored artifact could not be read from storage'),
                 ] + self::authErrors(),
@@ -20516,6 +20520,7 @@ final class CoreApiSchemas
                 'tags' => ['documents'],
                 'responses' => [
                     200 => $pdfResponse,
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                     404 => self::errorResponse('Document or artifact not found, or not visible to the caller'),
                     503 => self::errorResponse('The stored artifact could not be read from storage'),
                 ] + self::authErrors(),
@@ -21811,6 +21816,7 @@ final class CoreApiSchemas
                     'tags' => ['documents'],
                     'responses' => [
                         200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                         404 => self::errorResponse('No final document yet, or the route is not visible to the caller'),
                         503 => self::errorResponse('The file could not be read from storage'),
                     ] + self::authErrors(),
@@ -23056,8 +23062,8 @@ final class CoreApiSchemas
                 'summary' => 'Download a file placed in an editor document',
                 'description' =>
                     'Readable exactly when the document is. The file id is bound to the document and the '
-                    . 'tenant. Images are served inline, anything else as an attachment, with nosniff and a '
-                    . 'private immutable cache.',
+                    . 'tenant. Images are served inline, anything else as an attachment, with nosniff. The '
+                    . 'browser asks again before each use; an unchanged file is a 304.',
                 'tags' => ['documents'],
                 'responses' => [
                     200 => [
@@ -23068,6 +23074,7 @@ final class CoreApiSchemas
                             'application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']],
                         ],
                     ],
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                     404 => self::errorResponse('Document or file not found, or not visible to the caller'),
                     503 => self::errorResponse('The stored file could not be read from storage'),
                 ] + self::authErrors(),
