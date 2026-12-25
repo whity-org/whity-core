@@ -178,7 +178,9 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
                 self::assertSame(ErrorCode::INVALID_PARAMS, $e->errorCode);
             }
         }
-        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_proposals')->fetchColumn());
+        $waiting = $this->pdo->prepare('SELECT COUNT(*) FROM agent_proposals');
+        $waiting->execute();
+        self::assertSame(0, (int) $waiting->fetchColumn());
     }
 
     /** A person's own AI app: a plugin whose changes wait keeps that for its records too. */
