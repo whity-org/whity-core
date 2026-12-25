@@ -146,7 +146,7 @@ final class DecidedSecrets
      */
     private function each(string $table, string $columns, string $isDue, array $when, \Closure $clean, int &$bad): int
     {
-        // @tenant-guard-ignore: a clean-up of finished requests across all workspaces (system infra); each row is changed in its own.
+        // A clean-up of finished requests across all workspaces; each row is changed in its own.
         $due = $this->db->prepare("SELECT * FROM {$table} WHERE {$isDue} AND id > :after ORDER BY id LIMIT " . self::BATCH);
 
         $found = 0;
