@@ -51,6 +51,35 @@ test('it explains the app, and a phone can open it without scanning', async () =
   expect(screen.getByText(/You need a code app on your phone/)).toBeInTheDocument();
 });
 
+// WHIT-2089: jsdom has no screen width, so what a phone hides is read from the class.
+test('on a phone it says why, to install an app first, and leads with opening it', async () => {
+  const writeText = jest.fn(async () => undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  open();
+  const app = await screen.findByRole('link', { name: 'Open my code app' });
+  const scan = () => screen.getByText('Scan with your authenticator app:').parentElement;
+
+  expect(screen.getByText(/This workspace asks for a code as well as your password/)).toBeInTheDocument();
+  expect(screen.getByText(/install it from your app store first/)).toBeInTheDocument();
+  expect(scan()).toHaveClass('max-sm:hidden');
+  expect(screen.getByRole('button', { name: 'Next' })).toHaveClass('max-sm:hidden');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy the key' }));
+  expect(writeText).toHaveBeenCalledWith(SECRET);
+  fireEvent.click(app);
+  expect(screen.getByRole('button', { name: 'Next' })).not.toHaveClass('max-sm:hidden');
+  expect(scan()).toHaveClass('max-sm:hidden');
+  fireEvent.click(screen.getByRole('button', { name: 'My code app is on another phone' }));
+  expect(scan()).not.toHaveClass('max-sm:hidden');
+});
+
+test('somebody who has added the key already can go on', async () => {
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'I added it, go on' }));
+
+  expect(screen.getByLabelText(/Enter the 6-digit code/)).toBeInTheDocument();
+});
+
 test('a setup that cannot start says so and can be tried again', async () => {
   answers = [{ ok: false, status: 503, json: async () => ({}) }, started];
   open();
