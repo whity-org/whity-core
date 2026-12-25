@@ -118304,7 +118304,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid credentials or unverified email */
+            /** @description Invalid credentials or unverified email. After the right password only: `details.reason` is `access_paused` when the person is suspended in every workspace they belong to */
             401: {
                 headers: {
                     [name: string]: unknown;

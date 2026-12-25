@@ -960,6 +960,54 @@ describe('LoginPage - 2FA Flow', () => {
     expect(screen.queryByText(/401/)).toBeNull();
   });
 
+  test('says that access is paused, and offers neither a code nor a new workspace', async () => {
+    // Mock initial /api/me call from AuthProvider
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+    });
+
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 401 }); // /api/v1/auth/refresh
+
+    // Mock login endpoint returning 401 (invalid credentials)
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "Your access is paused. Ask your workspace's administrator.", details: { reason: 'access_paused' } }),
+    });
+
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+          <ToastContainer />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sign in to your account/i)).toBeTruthy();
+    });
+
+    const emailInput = screen.getByPlaceholderText('Enter your email');
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: /sign in/i });
+
+    fireEvent.change(emailInput, { target: { value: 'user@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'wrong-password' } });
+    fireEvent.click(submitButton);
+
+    // Inline Alert (WC-98) still renders (getByText throws if absent).
+    await waitFor(() => {
+      expect(screen.getByText('Your access is paused. Ask your workspace’s administrator.')).toBeTruthy();
+    });
+
+    // No technical toast with the HTTP status any more.
+    expect(screen.queryByText(/Login failed/i)).toBeNull();
+    expect(screen.queryByText(/don’t match/)).toBeNull();
+    expect(screen.getByTestId('login-error').querySelector('a, button')).toBeNull();
+  });
+
   // WC-75: the requires_2fa (202) path must NOT fire an error toast.
   test('test202DoesNotFireErrorToast', async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({

@@ -369,7 +369,7 @@ final class CoreApiSchemas
                         'LoginResponse'
                     ),
                     202 => self::jsonResponse('2FA challenge — temp token set in cookie', 'Login2faRequiredResponse'),
-                    401 => self::errorResponse('Invalid credentials or unverified email'),
+                    401 => self::errorResponse('Invalid credentials or unverified email. After the right password only: `details.reason` is `access_paused` when the person is suspended in every workspace they belong to'),
                     429 => self::errorResponse('Too many attempts'),
                 ],
             ],

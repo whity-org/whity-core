@@ -395,16 +395,20 @@ export default function LoginPage() {
           await enter();
         }
       } else {
-        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string };
+        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string; details?: { reason?: string } };
+        // Said only after the right password: another password, a code or a new workspace would not help them.
+        const paused = errorData.details?.reason === 'access_paused';
         // WHIT-1686: the same words for a wrong password and an address with
         // no account, as the server's 401 is the same for both, so nothing is
         // given away. The inline box (WC-98) says it in plain words and offers
         // the way in for somebody new; no technical toast.
-        setNoMatch(response.status === 401);
-        setRefused(true);
-        setRefusals((count) => count + 1);
+        setNoMatch(response.status === 401 && !paused);
+        setRefused(!paused);
+        if (!paused) setRefusals((count) => count + 1);
         setLoginError(
-          response.status === 401
+          paused
+            ? t('login.error.paused', 'Your access is paused. Ask your workspace’s administrator.')
+            : response.status === 401
             ? t('login.error.noMatch', 'That email and password don’t match an account here.')
             : errorData.message || t('login.error.retry', 'We couldn’t sign you in. Try again.')
         );

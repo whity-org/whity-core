@@ -469,9 +469,6 @@ class AuthHandler
             $this->recordLoginFailure($profileId, $ip, $email);
             return CredentialRefusal::error('Invalid credentials');
         }
-        // The password is right: earlier wrong tries at this address stop counting.
-        $this->loginThrottle?->clearEmail($email);
-
 
         // ── Step 4: resolve active memberships (ADR 0005 §6) ─────────────────
         // Zero → refuse; exactly one → log in directly (INCLUDING a single
@@ -484,9 +481,26 @@ class AuthHandler
             // Zero active memberships (none, or all suspended/invited). Return a
             // GENERIC 401 rather than a distinct status: a membership-specific
             // error is a user-enumeration oracle.
+            //
+            // One is told apart: whose access was suspended, and only here,
+            // after the right password (WHIT-2106). Otherwise they reset a
+            // password that is right. It names no workspace, counts as a wrong
+            // try does, and ends here: no second step, no session.
             $this->recordLoginFailure($profileId, $ip, $email);
+            if ($this->accessIsPaused($profileId)) {
+                $this->audit('auth.login.failure', $request, null, $profileId, [
+                    'email'  => $email,
+                    'reason' => 'access_paused',
+                ]);
+
+                return CredentialRefusal::error("Your access is paused. Ask your workspace's administrator.", ['reason' => 'access_paused']);
+            }
+
             return CredentialRefusal::error('Invalid credentials');
         }
+        // The password is right and there is a way in: earlier wrong tries at
+        // this address stop counting.
+        $this->loginThrottle?->clearEmail($email);
 
         // ── Step 3: 2FA challenge (secret lives on the profile) ──────────────
         // dbTruthy(), NOT !empty(): on Postgres two_factor_enabled is the string
@@ -904,6 +918,30 @@ class AuthHandler
             auditMetadata: ['via' => 'email_code'],
             recordNewSession: true,
         );
+    }
+
+    /**
+     * Whether they are in no workspace now because somebody suspended them. A
+     * registration that was turned down is stored as suspended as well, with
+     * `rejected_at`, and is not told apart. Active membership is asked again
+     * here, because {@see listActiveMemberships()} answers a failed read with none.
+     */
+    private function accessIsPaused(int $profileId): bool
+    {
+        try {
+            // @tenant-guard-ignore: login flow — asks about one profile's memberships in every tenant (ADR 0005 §6)
+            $stmt = $this->db->prepare(
+                "SELECT 1 FROM memberships m
+                  WHERE m.profile_id = ? AND m.status = 'suspended' AND m.rejected_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.profile_id = m.profile_id AND o.status = 'active')
+                  LIMIT 1"
+            );
+            $stmt->execute([$profileId]);
+
+            return $stmt->fetchColumn() !== false;
+        } catch (\PDOException) {
+            return false;
+        }
     }
 
     /** Who is signed in on this browser, for a public page that greets them; null: nobody. */
