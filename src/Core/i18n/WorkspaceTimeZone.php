@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\i18n;
 
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -34,7 +35,7 @@ final class WorkspaceTimeZone
             return self::of($this->settings->effective($tenantId));
         } catch (\Throwable $e) {
             // Not knowing the zone is never a reason to fail a request or a job.
-            error_log('[WorkspaceTimeZone] the settings could not be read: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[WorkspaceTimeZone] the settings could not be read', $e);
 
             return self::FALLBACK;
         }
