@@ -27,6 +27,7 @@ import {
 import { IconMenu2, IconSend } from "@tabler/icons-react";
 import { useTranslation } from "@whity/features/i18n";
 import { useDateDisplay } from "@whity/features/datetime";
+import { useRoleLabel } from "@whity/features/roles";
 import { useRoleOptions } from "./use-role-options";
 import {
   CorrectAddressDialog,
@@ -111,6 +112,7 @@ export function InvitationsPanel({
   const { hasPermission } = useCapabilities();
   const t = useTranslation("admin");
   const dates = useDateDisplay();
+  const roleLabel = useRoleLabel();
 
   const canRead = hasPermission(USERS_READ);
   const canWrite = hasPermission(USERS_WRITE);
@@ -233,6 +235,7 @@ export function InvitationsPanel({
       accessorKey: "role_name", phone: "second",
       header: t("invitations.table.role", "Role"),
       enableSorting: true,
+      cell: (invitation) => roleLabel(invitation.role_name),
     },
     {
       accessorKey: "status", phone: "second-end",
@@ -339,6 +342,17 @@ export function InvitationsPanel({
           rowActions={rowActions}
           isLoading={isLoading}
           pagination={{ pageSize: 10 }}
+          // The page's own button hides on a phone: there the list's bottom bar holds it, as on People.
+          phone={{
+            mainAction:
+              canWrite && controlled
+                ? {
+                    label: t("users.invitePeople", "Invite people"),
+                    short: t("users.invite", "Invite"),
+                    onClick: () => setIsInviteOpen(true),
+                  }
+                : undefined,
+          }}
         />
         {closed.length > 0 && (
           <Button variant="ghost" size="sm" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>
@@ -398,7 +412,7 @@ export function InvitationsPanel({
 
       <CorrectAddressDialog
         invitation={correcting}
-        role={correcting?.role_name ?? ""}
+        role={correcting === null ? "" : roleLabel(correcting.role_name)}
         onClose={() => setCorrecting(null)}
         onSent={(sent) => {
           setCorrecting(null);

@@ -115,3 +115,19 @@ test('for another workspace it says where to go, because Billing opens the one o
   expect(await screen.findByText('Open that workspace to add places.')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open Billing' })).toBeNull();
 });
+
+test('on a phone the invitations have their own button to invite', async () => {
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: query.includes('max-width: 639.98px'),
+    media: query,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  })) as unknown as typeof window.matchMedia;
+  list([row(3, 'sara@example.test', 'pending')]);
+  const open = jest.fn();
+  render(<InvitationsPanel inviteOpen={false} onInviteOpenChange={open} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Invite people' }));
+  expect(open).toHaveBeenCalledWith(true);
+  // @ts-expect-error jsdom has none
+  delete window.matchMedia;
+});
