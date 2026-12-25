@@ -231127,13 +231127,17 @@
                                 },
                                 "purge_failed": {
                                     "type": "boolean"
+                                },
+                                "purge_blocked": {
+                                    "type": "boolean"
                                 }
                             },
                             "required": [
                                 "name",
                                 "removed_at",
                                 "purge_after",
-                                "purge_failed"
+                                "purge_failed",
+                                "purge_blocked"
                             ]
                         }
                     }

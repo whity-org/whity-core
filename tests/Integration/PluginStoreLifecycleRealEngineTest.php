@@ -16,6 +16,7 @@ use Whity\Core\Plugin\PluginDataRemoval;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRunner;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
@@ -281,7 +282,10 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertCount(2, $steps);
         self::assertSame(1, $this->tableRows());
         self::assertFileExists($entry . '.away');
-        self::assertTrue($this->data($this->plugins->removed(new Request('GET', '/x')))[0]['purge_failed'], 'the operator is told');
+        $told = $this->data($this->plugins->removed(new Request('GET', '/x')))[0];
+        self::assertTrue($told['purge_failed'], 'the operator is told');
+        self::assertFalse($told['purge_blocked']);
+        self::assertSame('2099010105', $this->records->purgeWindow('2099-01-01 05:00:00'), 'tried every hour');
         self::assertSame(0, $this->purgesLogged());
 
         rename($entry . '.away', $entry);
@@ -293,6 +297,63 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     }
 
     /** WHIT-2087: the sign is one plugin's, and only the clean-up gives it. */
+    public function testABlockedPluginIsNeverRunAndKeepsItsDataUntilItMayRunAgain(): void
+    {
+        $ran = $this->workDir . '/ran';
+        $this->installKeepingRecords("file_put_contents('{$ran}', 'down');");
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $steps = $this->appliedSteps();
+        // Loading the file at all would leave a mark.
+        $entry = $this->pluginDir . '/' . $this->plugin . '/' . $this->plugin . 'Plugin.php';
+        $source = (string) file_get_contents($entry);
+        file_put_contents($entry, $source . "\nfile_put_contents('{$ran}', 'loaded');\n");
+
+        [$trust, $sign] = $this->trust();
+        $list = static fn (int $sequence, array $revoked): string => $sign(PluginTrust::REVOCATIONS, [
+            'sequence' => $sequence, 'issued_at' => time(), 'expires_at' => time() + 7 * 86400, 'revoked' => $revoked,
+        ]);
+        self::assertTrue($trust->applyRevocationList($list(2, [['plugin' => $this->plugin, 'version' => '1.0.0', 'action' => 'kill', 'reason' => 'test']]))['ok']);
+
+        $log = new class () extends \Psr\Log\AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $message . ' ' . ($context['error'] ?? '');
+            }
+        };
+        // The first try is in a worker that loaded the plugin before it was blocked.
+        $blocked = ['purged' => [], 'failed' => [$this->plugin]];
+        self::assertNotNull($this->loader->getPluginInstance((string) $this->records->removals()[0]['plugin_key']));
+        $tries = [$this->purge($log)];
+        foreach ([1, 2] as $_) {
+            $this->loader = new PluginLoader($this->pluginDir, new Router(''));
+            $this->loader->setKillSwitch(fn (string $name): bool => (new CodePluginActivation($this->pdo))->isKilled($name));
+            $this->loader->load();
+            $tries[] = $this->purge($log);
+        }
+        self::assertSame([$blocked, $blocked, $blocked], $tries);
+
+        self::assertFileDoesNotExist($ran, 'its code never ran');
+        self::assertSame($steps, $this->appliedSteps());
+        self::assertSame(1, $this->tableRows());
+        self::assertFileExists($entry);
+        self::assertSame(0, $this->purgesLogged());
+        self::assertSame(['[plugins] purge not possible ' . PluginRecords::PURGE_BLOCKED], $log->lines, 'told once');
+        self::assertTrue($this->data($this->plugins->removed(new Request('GET', '/x')))[0]['purge_blocked']);
+        // Looked at once a day, not every hour.
+        self::assertSame('20990101', $this->records->purgeWindow('2099-01-01 05:00:00'));
+
+        // Whity allows it again: the next run finishes.
+        self::assertTrue($trust->applyRevocationList($list(3, []))['ok']);
+        file_put_contents($entry, $source);
+        $this->freshLoader();
+        self::assertSame(['purged' => [$this->plugin], 'failed' => []], $this->purge($log));
+        self::assertFalse($this->tableExists());
+        self::assertNull($this->records->purgeWindow('2099-01-01 05:00:00'));
+    }
+
     public function testOnlyTheCleanUpSaysDataIsBeingRemoved(): void
     {
         PluginDataRemoval::during('Acme', static function (): void {
@@ -538,9 +599,9 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     }
 
     /** @return array{purged: list<string>, failed: list<string>} */
-    private function purge(): array
+    private function purge(?\Psr\Log\LoggerInterface $log = null): array
     {
-        return (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, new AuditLogger($this->pdo)))
+        return (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, new AuditLogger($this->pdo), $log ?? new \Psr\Log\NullLogger()))
             ->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
     }
 

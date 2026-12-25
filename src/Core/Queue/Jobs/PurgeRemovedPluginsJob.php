@@ -10,6 +10,7 @@ use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginDataRemoval;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRollback;
 use Whity\Core\PluginMigrationRunner;
@@ -23,6 +24,10 @@ use Whity\Sdk\JobInterface;
  * can't be loaded while its migrations are still recorded, is left as it is,
  * with the reason on its row, and is tried again on the next run: half-deleted
  * data with no code left to finish the job is the worst place to stop.
+ *
+ * A plugin Whity has blocked never runs, not even its down(): its files and
+ * records stay, the reason is noted once, and it is looked at again once a day
+ * ({@see PluginRecords::purgeWindow()}) until a version that may run is there.
  */
 final class PurgeRemovedPluginsJob implements JobInterface
 {
@@ -63,6 +68,16 @@ final class PurgeRemovedPluginsJob implements JobInterface
         foreach ($records->dueRemovals($now) as $removal) {
             $name = (string) $removal['plugin_name'];
             $key = (string) $removal['plugin_key'];
+
+            // Asked afresh: this worker may have loaded the plugin before the block.
+            if ((new CodePluginActivation($this->pdo))->isKilled($name)) {
+                if ($removal['purge_error'] !== PluginRecords::PURGE_BLOCKED) {
+                    $this->logger->error('[plugins] purge not possible', ['plugin' => $name, 'error' => PluginRecords::PURGE_BLOCKED]);
+                    $records->notePurgeError($name, PluginRecords::PURGE_BLOCKED);
+                }
+                $failed[] = $name;
+                continue;
+            }
 
             $rollback = new PluginMigrationRollback($this->pdo);
 

@@ -5165,6 +5165,7 @@
         "plugins.paid.trialStarted": "بدأت تجربتك لـ {name} لمدة {days} يوماً.",
         "plugins.paid.trialUntil": "تجربة مجانية حتى {date}",
         "plugins.paid.unlicensed": "للقراءة فقط: انتهى ترخيص منصتك لهذه الإضافة. تواصل مع مشغّل المنصة.",
+        "plugins.removed.purgeBlocked": "حظر Whity هذه الإضافة، لذلك لا يمكن تشغيل عملية التنظيف الخاصة بها. ما زالت ملفاتها وسجلاتها هنا.",
         "plugins.removed.purgeFailed": "تعذرت إزالة بياناتها. ستواصل {product} المحاولة.",
         "plugins.removed.reinstall": "إعادة التثبيت",
         "plugins.removed.someone": "شخص ما",

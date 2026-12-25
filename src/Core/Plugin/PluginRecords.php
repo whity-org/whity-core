@@ -18,6 +18,9 @@ final class PluginRecords
 {
     public const KEEP_DAYS = 30;
 
+    /** The purge_error of a plugin Whity has blocked: its code may not run, so nothing is removed. */
+    public const PURGE_BLOCKED = "Whity has blocked this plugin, so its own clean-up can't run. Its files and records are still here.";
+
     public function __construct(private readonly PDO $pdo)
     {
     }
@@ -174,6 +177,26 @@ final class PluginRecords
         $stmt->execute([$now ?? gmdate('Y-m-d H:i:s')]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Which run the clean-up is due in, or null when nothing is: once an hour,
+     * and once a day while only blocked plugins are waiting (WHIT-2087).
+     */
+    public function purgeWindow(?string $now = null): ?string
+    {
+        $due = $this->dueRemovals($now);
+        if ($due === []) {
+            return null;
+        }
+        $time = $now === null ? time() : (int) strtotime($now . ' UTC');
+        foreach ($due as $removal) {
+            if ($removal['purge_error'] !== self::PURGE_BLOCKED) {
+                return gmdate('YmdH', $time);
+            }
+        }
+
+        return gmdate('Ymd', $time);
     }
 
     public function forgetRemoval(string $name): void
