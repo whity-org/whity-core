@@ -145,8 +145,10 @@ final class SourceImports
         return $this->show($tenantId, $file, $id);
     }
 
-    /** @return array<string, mixed> */
-    /** @param bool $bills whether the person may enter supplier bills, as in {@see self::run()} */
+    /**
+     * @param bool $bills whether the person may enter supplier bills, as in {@see self::run()}
+     * @return array<string, mixed>
+     */
     public function undo(int $tenantId, SourceFile $file, int $id, bool $bills = false): array
     {
         $jobs = $this->jobs($file);
