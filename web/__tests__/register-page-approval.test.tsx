@@ -184,6 +184,44 @@ describe('arriving from the demo', () => {
   });
 });
 
+// WHIT-1956: what is said, and to whom.
+describe('the language of what is said', () => {
+  const inLanguage = (more: object) => ({
+    currentLanguage: 'ar', availableLanguages: [{ code: 'en' }, { code: 'ar' }], direction: 'rtl', i18nEnabled: true, translations: {}, isLoading: false,
+    error: null, setLanguage: jest.fn(async () => {}), ensureDomain: () => {}, productName: 'Whity',
+    getTranslation: (_d: string, key: string, fallback?: string) => fallback ?? key, ...more,
+  }) as unknown as NonNullable<React.ContextType<typeof LanguageContext>>;
+  const show = (value: NonNullable<React.ContextType<typeof LanguageContext>>) => (
+    <LanguageContext.Provider value={value}><RegisterPage /></LanguageContext.Provider>
+  );
+
+  test('signed in: waits for the texts, and a link never changes the account’s language', async () => {
+    mockSignedIn = true;
+    mockGet.mockResolvedValue({ data: { data: { offerPicker: false, templates: [] } }, response: new Response(null, { status: 200 }) });
+    window.history.replaceState(null, '', `/register#setup=${Buffer.from(JSON.stringify({ v: 1, kind: 'bakery', lang: 'en' })).toString('base64url')}`);
+    const waiting = inLanguage({});
+    const { rerender } = render(show(waiting));
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(addToast).not.toHaveBeenCalled();
+
+    const said = inLanguage({ translations: { auth: {} }, getTranslation: (_d: string, key: string, fallback?: string) => (key === 'register.demo.forNewWorkspace' ? 'بالعربية' : (fallback ?? key)) });
+    rerender(show(said));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/dashboard'));
+    expect(addToast).toHaveBeenCalledWith('بالعربية', 'info', 10000);
+    expect(waiting.setLanguage).not.toHaveBeenCalled();
+    expect(said.setLanguage).not.toHaveBeenCalled();
+    window.localStorage.clear();
+  });
+
+  test('too many tries is said in the page’s words, with the wait', async () => {
+    mockApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Too many attempts. Try again in 52 minutes.' }), { status: 429, headers: { 'Retry-After': '3100' } }));
+    render(<RegisterPage />);
+    fillAndSubmit();
+    expect(await screen.findByText(/You can try again in about 52 min/)).toBeInTheDocument();
+    expect(screen.queryByText(/Too many attempts/)).toBeNull();
+  });
+});
+
 // WHIT-1956: the sign-up may have worked although the answer never came.
 describe('when the connection drops', () => {
   test('a second try that finds the account offers signing in', async () => {

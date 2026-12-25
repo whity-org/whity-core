@@ -124,12 +124,24 @@ export default function RegisterPage() {
   }, []);
 
   const leaving = useRef(false);
+  const languages = useContext(LanguageContext);
+  // What is said on the way out stays in the language it was said in, so the
+  // texts come first; a server slow to give them holds nobody up for long.
+  const [waitedForTexts, setWaitedForTexts] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaitedForTexts(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+  const textsReady =
+    waitedForTexts ||
+    !languages ||
+    (!languages.isLoading && (languages.currentLanguage === 'en' || languages.translations?.auth !== undefined));
 
   // Already signed in → no need to register.
   useEffect(() => {
     if (isMounted && isAuthenticated()) {
       // WHIT-1860: a workspace that hasn't been set up yet can still take the demo's.
-      if (!leaving.current) {
+      if (!leaving.current && (textsReady || (demo === null && demoProblem === null))) {
         // Once: the texts arriving run this again.
         leaving.current = true;
         void demoEntry().then(({ path, notice }) => {
@@ -139,21 +151,21 @@ export default function RegisterPage() {
         });
       }
     }
-  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, demoProblem]);
+  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, demo, demoProblem, textsReady]);
 
   // The demo's language, once: they were reading the website in it. Their own
-  // choice on this page afterwards stays.
-  const languages = useContext(LanguageContext);
+  // choice on this page afterwards stays. Somebody signed in keeps their
+  // account's language: a link never changes that (WHIT-1956).
   const demoLanguage = useRef(false);
   useEffect(() => {
-    if (!demo?.lang || !languages || languages.isLoading || demoLanguage.current) return;
+    if (!demo?.lang || !languages || languages.isLoading || demoLanguage.current || isLoading || isAuthenticated()) return;
     demoLanguage.current = true;
     if (languages.currentLanguage !== demo.lang && languages.availableLanguages.some((l) => l.code === demo.lang)) {
       languages.setLanguage(demo.lang).catch(() => {
         // The page stays in the language it has.
       });
     }
-  }, [demo, languages]);
+  }, [demo, languages, isLoading, isAuthenticated]);
 
   const demoNote = demo ? (
     <p className="text-sm text-muted-foreground" data-testid="registration-demo">
@@ -310,6 +322,13 @@ export default function RegisterPage() {
           )
         );
         setOfferSignIn(true);
+        return;
+      }
+      if (response.status === 429) {
+        const minutes = Math.max(1, Math.ceil(Number(response.headers.get('Retry-After') ?? 60) / 60) || 1);
+        setRegisterError(
+          t('register.error.tooMany', 'Too many sign-ups were tried from here. You can try again in about {minutes} min.', { minutes })
+        );
         return;
       }
       const errorData = await response.json().catch(() => ({}));
