@@ -64,8 +64,9 @@ SSO callback is relative and the identity provider answers `invalid_request`.
 ## Upgrading
 
 **Arabic (or any other language) labels are missing after an upgrade.**
-`migrate run` does not load new labels. After every upgrade run
-`php bin/whity-cli i18n:sync --all`. See [Internationalization](Internationalization.md).
+`migrate run` loads the release's new labels in every language. If it printed "Translations
+weren't loaded", run `php bin/whity-cli i18n:sync --all`. A running app reads labels when it
+starts, so restart it afterwards. See [Internationalization](Internationalization.md).
 
 **Run migrations from the new image before restarting the app.**
 Use a one-off container of the new image (for example
