@@ -261,6 +261,19 @@ final class ProposalsRealEngineTest extends TestCase
             self::assertSame('proposal', $e->extra['code'] ?? null);
         }
 
+        foreach ([
+            'a new link' => fn () => $this->quotes->newLink(1, $delivery['id']),
+            'an answer online' => fn () => $this->quotes->decide(1, $delivery['id'], true, 'Ibrahim Mansour', '', null, true),
+            'withdrawing' => fn () => $this->quotes->cancel(1, $delivery['id'], self::AMRO),
+        ] as $what => $change) {
+            try {
+                $change();
+                self::fail($what . ' goes through the proposal');
+            } catch (SalesRejectedException $e) {
+                self::assertSame([409, 'proposal'], [$e->status, $e->extra['code'] ?? null], $what);
+            }
+        }
+
         // The first phase on the proposal, the second on its quote.
         $partly = $this->proposals->decide(1, $id, $p['contracts'][0]['phase_id'], true, 'Ibrahim Mansour', '', null, true);
         self::assertSame('partly_accepted', $partly['status']);

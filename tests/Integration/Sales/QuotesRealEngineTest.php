@@ -208,6 +208,21 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame(2, $this->quotes->list(1)[0]['revision']);
     }
 
+    public function testARevisionIsNotSentOnceAnEarlierVersionIsAccepted(): void
+    {
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $revision = $this->quotes->revise(1, $first, self::AMRO)['id'];
+        $this->quotes->decide(1, $first, true, 'Ahmad Khalil', '', null, true);
+
+        try {
+            $this->quotes->send(1, $revision, self::AMRO);
+            self::fail('two versions of one quote could both be accepted');
+        } catch (SalesRejectedException $e) {
+            self::assertSame([409, 'accepted'], [$e->status, $e->extra['code'] ?? null]);
+        }
+        self::assertSame(['accepted', 'draft'], [$this->quotes->get(1, $first)['status'], $this->quotes->get(1, $revision)['status']]);
+    }
+
     public function testWithARouteADraftMustBeApprovedBeforeItGoesOut(): void
     {
         $this->settings->setTenant(1, SettingsRegistry::SALES_QUOTE_ROUTE_TEMPLATE_ID, '7');
