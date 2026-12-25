@@ -9,6 +9,7 @@ use PDOException;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Opinion\RouteOpinionRepository;
+use Whity\Core\Form\FormSubmissionRouteSubject;
 
 /**
  * Data-access for `document_route_recipients` (#947 item 3) — THE INBOX.
@@ -79,8 +80,21 @@ final class RouteRecipientRepository
     /** The one item a send-back opens for the subject's author (WHIT-919). */
     public const ROLE_AUTHOR = 'author';
 
-    public function __construct(private readonly PDO $db)
+    private readonly RouteSubjectRegistry $subjects;
+
+    /**
+     * @param ?RouteSubjectRegistry $subjects Who a subject names, for the people a
+     *        step leaves out. Without it core's own subjects are used, so no
+     *        construction can forget the rule.
+     */
+    public function __construct(private readonly PDO $db, ?RouteSubjectRegistry $subjects = null)
     {
+        if ($subjects === null) {
+            $subjects = new RouteSubjectRegistry();
+            $subjects->register(new DocumentRouteSubject($db));
+            $subjects->register(new FormSubmissionRouteSubject($db));
+        }
+        $this->subjects = $subjects;
     }
 
     /**
@@ -693,15 +707,16 @@ final class RouteRecipientRepository
             return true;
         }
         $open = $this->db->prepare(
-            'SELECT 1 FROM document_route_recipients
+            'SELECT DISTINCT step_id FROM document_route_recipients
               WHERE tenant_id = :tenant_id AND document_id = :document_id AND profile_id = :away_id
-                AND role = :role AND closed_by_event_id IS NULL
-              LIMIT 1'
+                AND role = :role AND closed_by_event_id IS NULL'
         );
         foreach ($this->coveredBy($tenantId, $profileId) as $awayId) {
             $open->execute([':tenant_id' => $tenantId, ':document_id' => $documentId, ':away_id' => $awayId, ':role' => self::ROLE_STEP]);
-            if ($open->fetchColumn() !== false) {
-                return true;
+            foreach ($open->fetchAll(PDO::FETCH_COLUMN) as $stepId) {
+                if (!$this->leavesOut($tenantId, (int) $stepId, $profileId)) {
+                    return true;
+                }
             }
         }
 
@@ -725,16 +740,17 @@ final class RouteRecipientRepository
             return true;
         }
         $open = $this->db->prepare(
-            'SELECT 1 FROM document_route_recipients r
+            'SELECT DISTINCT r.step_id FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = :tenant_id
               WHERE r.tenant_id = :tenant_id AND r.profile_id = :away_id AND r.role = :role AND r.closed_by_event_id IS NULL
-                AND dr.subject_type = :subject_type AND dr.subject_id = :subject_id
-              LIMIT 1'
+                AND dr.subject_type = :subject_type AND dr.subject_id = :subject_id'
         );
         foreach ($this->coveredBy($tenantId, $profileId) as $awayId) {
             $open->execute([':tenant_id' => $tenantId, ':away_id' => $awayId, ':role' => self::ROLE_STEP, ':subject_type' => $subjectType, ':subject_id' => $subjectId]);
-            if ($open->fetchColumn() !== false) {
-                return true;
+            foreach ($open->fetchAll(PDO::FETCH_COLUMN) as $stepId) {
+                if (!$this->leavesOut($tenantId, (int) $stepId, $profileId)) {
+                    return true;
+                }
             }
         }
 
@@ -869,6 +885,93 @@ final class RouteRecipientRepository
     }
 
     /**
+     * The open step items on a route this person answers for somebody who is
+     * away. A step that leaves them out ({@see leavesOut()}) is not theirs to
+     * answer for anybody else either. An item sent back to an author stays with
+     * the author.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function coveredItems(int $tenantId, int $routeId, int $profileId): array
+    {
+        $covered = $this->coveredBy($tenantId, $profileId);
+        if ($covered === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT id, tenant_id, document_id, route_id, step_id, profile_id, ou_id,
+                    parent_recipient_id, created_by_event_id, closed_by_event_id, role, created_at
+               FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND profile_id = :away_id
+                AND role = :role AND closed_by_event_id IS NULL
+              ORDER BY id ASC'
+        );
+        $items = [];
+        foreach ($covered as $awayId) {
+            $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':away_id' => $awayId, ':role' => self::ROLE_STEP]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                if (!$this->leavesOut($tenantId, (int) $row['step_id'], $profileId)) {
+                    $items[] = self::normalize($row);
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Which of a person's open step items their stand-in is left out of, so an
+     * inbox neither lists nor counts them.
+     *
+     * @return list<int> Recipient row ids.
+     */
+    public function itemsLeavingOut(int $tenantId, int $awayId, int $profileId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT r.id, r.step_id FROM document_route_recipients r
+               JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = :tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.profile_id = :away_id AND r.role = :role
+                AND r.closed_by_event_id IS NULL AND s.exclude_named_in IS NOT NULL
+              ORDER BY r.id ASC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':away_id' => $awayId, ':role' => self::ROLE_STEP]);
+        $ids = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($this->leavesOut($tenantId, (int) $row['step_id'], $profileId)) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Whether a step leaves this person out: its subject names them, as it reads
+     * now, in one of the step's `exclude_named_in` questions
+     * ({@see RouteStepExclusions}).
+     */
+    public function leavesOut(int $tenantId, int $stepId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.exclude_named_in, dr.subject_type, dr.subject_id
+               FROM document_route_steps s
+               JOIN document_routes dr ON dr.id = s.route_id AND dr.tenant_id = :tenant_id
+              WHERE s.tenant_id = :tenant_id AND s.id = :step_id AND s.exclude_named_in IS NOT NULL'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':step_id' => $stepId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        $keys = is_array($row) ? RouteStepExclusions::decode($row['exclude_named_in']) : [];
+        if (!is_array($row) || $keys === []) {
+            return false;
+        }
+        $provider = $this->subjects->get((string) $row['subject_type']);
+
+        return $provider instanceof RouteSubjectPeopleInterface
+            && in_array($profileId, $provider->peopleNamedIn($tenantId, (int) $row['subject_id'], $keys), true);
+    }
+
+    /**
      * Whether a profile has ever held a STEP item on any route on one subject
      * (WHIT-920). The subject-keyed twin of {@see hasAnyForProfile()}: a reviewer
      * a submission reached may read it after they have acted. An item sent back
@@ -916,13 +1019,7 @@ final class RouteRecipientRepository
             return true;
         }
         // Merge map A2: someone deciding for a person who is away.
-        foreach ($this->coveredBy($tenantId, $profileId) as $awayId) {
-            if ($this->findOpenForProfile($tenantId, $routeId, $awayId) !== null) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->coveredItems($tenantId, $routeId, $profileId) !== [];
     }
 
     /**
