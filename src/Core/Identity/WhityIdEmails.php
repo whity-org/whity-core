@@ -93,10 +93,27 @@ final class WhityIdEmails
      * Whity ID would look removed, and be taken off their profile (WHIT-1549).
      *
      * @param list<string> $emails
+     * @param int|null $link the linked sign-in the person has just used
      * @return array{added: list<string>, removed: list<string>, skipped: list<string>}
      */
-    public function sync(int $profileId, array $emails, ?string $mainEmail = null): array
+    public function sync(int $profileId, array $emails, ?string $mainEmail = null, ?int $link = null): array
     {
+        // Whity ID has just proved them. First, before any is added: an account
+        // somebody else typed starts afresh, and keeps only what is the person's.
+        $accounts = new ProfileProvisioner($this->db);
+        $main = $mainEmail === null ? '' : strtolower(trim($mainEmail));
+        $hadMain = $main !== '' && $accounts->verifiedOwner($main) === $profileId;
+        foreach ($emails as $email) {
+            if ($accounts->verifiedOwner($email) === $profileId) {
+                $accounts->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
+            }
+        }
+
+        // The main one is proved by the same sign-in: put back if a fresh start took it.
+        if ($hadMain) {
+            $this->attach($profileId, $main);
+        }
+
         $added = [];
         $skipped = [];
 
@@ -146,8 +163,8 @@ final class WhityIdEmails
                 return 'kept';
             }
             // Rule 3: Whity ID has just proved it.
-            $this->db->prepare('UPDATE profile_emails SET verified = TRUE WHERE id = ? AND profile_id = ?')
-                ->execute([(int) $row['id'], $profileId]);
+            $this->db->prepare('UPDATE profile_emails SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL, vouched_at = NULL, vouched_second_step = NULL WHERE id = ? AND profile_id = ?')
+                ->execute([ProfileProvisioner::SHOWN_BY_PROVIDER, (int) $row['id'], $profileId]);
 
             return 'confirmed';
         }
@@ -165,9 +182,9 @@ final class WhityIdEmails
 
         try {
             $this->db->prepare(
-                'INSERT INTO profile_emails (profile_id, email, verified, is_primary, source, created_at)
-                 VALUES (?, ?, TRUE, FALSE, ?, NOW())'
-            )->execute([$profileId, $email, self::SOURCE]);
+                'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, source, created_at)
+                 VALUES (?, ?, TRUE, FALSE, ?, ?, NOW())'
+            )->execute([$profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, self::SOURCE]);
         } catch (\PDOException) {
             // Somebody took it between the read and the write: rule 1 again.
             return 'skipped';

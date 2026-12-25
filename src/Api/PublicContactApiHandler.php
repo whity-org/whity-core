@@ -82,7 +82,7 @@ final class PublicContactApiHandler
         $body = JsonBody::parsed($request);
         $lang = ($body['lang'] ?? '') === 'ar' ? 'ar' : 'en';
 
-        $address = ClientIp::countingKey(ClientIp::fromRequest($request));
+        $address = ClientIp::limitKey($request);
         $limited = $address === null
             ? $this->limit('contact:ip:', 'unknown', RateLimits::publicContactPerUnknownAddress())
             : $this->limit('contact:ip:', $address, RateLimits::publicContactPerAddress());
