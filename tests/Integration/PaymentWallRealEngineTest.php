@@ -360,7 +360,7 @@ final class PaymentWallRealEngineTest extends TestCase
         self::assertSame(['notes write', 'notes read'], $ran);
     }
 
-    /** @return iterable<string, array{0: array<string, string>|null, 1: list<string>}> the plan, and what is refused */
+    /** @return iterable<string, array{0: array{status: string, current_period_end?: string, grace_until?: string, enforcement_mode: string}|null, 1: list<string>}> the plan, and what is refused */
     public static function plans(): iterable
     {
         $changes = ['notes_create', 'notes_check', 'payment_start'];
@@ -378,7 +378,7 @@ final class PaymentWallRealEngineTest extends TestCase
     /**
      * What the website refuses is refused to an AI app, and what it allows runs.
      *
-     * @param array<string, string>|null $plan
+     * @param array{status: string, current_period_end?: string, grace_until?: string, enforcement_mode: string}|null $plan
      * @param list<string> $refused
      */
     #[DataProvider('plans')]
