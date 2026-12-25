@@ -15487,7 +15487,7 @@ final class CoreApiSchemas
             'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
             // POST /api/invitations/check: this workspace only, never whether an account exists.
             'InvitationCheckRequest' => self::object([
-                'emails' => ['type' => 'array', 'items' => self::str(), 'minItems' => 1, 'maxItems' => 50],
+                'emails' => ['type' => 'array', 'items' => self::str(), 'minItems' => 1, 'maxItems' => 50, 'description' => 'The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited.'],
             ], ['emails']),
             'InvitationCheckResponse' => self::dataEnvelope(self::object([
                 'people' => ['type' => 'array', 'items' => self::object([

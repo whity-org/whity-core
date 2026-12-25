@@ -405,9 +405,9 @@ final class InvitationsApiRealEngineTest extends TestCase
         }
         self::assertSame(429, $this->check(self::TENANT_A, self::ADMIN_A, ['secret-person@example.test'])->getStatusCode());
         $kept = json_encode([
-            $this->pdo->query('SELECT * FROM shared_store')->fetchAll(PDO::FETCH_ASSOC),
-            $this->pdo->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC),
-            $this->pdo->query('SELECT * FROM invitations')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM shared_store')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM invitations')->fetchAll(PDO::FETCH_ASSOC),
         ]);
         self::assertStringNotContainsString('secret-person', (string) $kept);
     }

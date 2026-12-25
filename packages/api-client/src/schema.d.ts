@@ -37034,6 +37034,7 @@ export interface components {
             };
         };
         InvitationCheckRequest: {
+            /** @description The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited. */
             emails: string[];
         };
         InvitationCheckResponse: {
