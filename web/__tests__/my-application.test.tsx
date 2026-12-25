@@ -42,6 +42,15 @@ it('says that nothing is needed while it is read', async () => {
   expect(screen.getByRole('link', { name: 'See what you sent' })).toHaveAttribute('href', `${BASE}&at=read.1`);
 });
 
+it('says how long an answer usually takes when the office said so (WHIT-1970)', async () => {
+  const { unmount } = show({ stages: [stage(1, 'Coordinator', 'current')], usual_answer_days: 1 });
+  expect(await screen.findByText('An answer usually takes 1 working day.')).toBeInTheDocument();
+  unmount();
+  show({ stages: [stage(1, 'Coordinator', 'current')], usual_answer_days: null });
+  await screen.findByText(/Nothing is needed from you now/);
+  expect(screen.queryByText(/usually takes/)).not.toBeInTheDocument();
+});
+
 it('says since when it is where it is, and no date it was not given', async () => {
   const { unmount } = show({ stages: [stage(1, 'Coordinator', 'done', { since: '2026-12-01 08:00:00' }), stage(2, 'Final decision', 'current', { since: '2026-12-14 08:00:00' })] });
   await heading('Your application is being read');

@@ -97,4 +97,25 @@ final class ErrorTrackerTest extends TestCase
         $tracker->captureException(new \RuntimeException('boom'));
         self::assertInstanceOf(SentryErrorTracker::class, $tracker);
     }
+
+    /** WHIT-1999: a broken page says "we've been told" only when this is so. */
+    public function testItKnowsWhetherErrorsAreKept(): void
+    {
+        $settings = new \ArrayObject(['collect' => 'off']);
+        $kept = $this->createStub(\Whity\Core\Observability\ErrorTracker::class);
+        $tracker = new \Whity\Core\Observability\LiveErrorTracker(
+            static fn (): \Whity\Core\Observability\ErrorTracker => match ($settings['collect']) {
+                'on' => $kept,
+                'off' => new \Whity\Core\Observability\NullErrorTracker(),
+                default => throw new \RuntimeException('the settings are away'),
+            },
+            new \Whity\Core\Observability\NullErrorTracker(),
+        );
+        self::assertFalse($tracker->isCollecting());
+
+        $settings['collect'] = 'on';
+        self::assertTrue($tracker->isCollecting(), 'turned on while the worker runs');
+        $settings['collect'] = 'away';
+        self::assertTrue($tracker->isCollecting(), 'the last known answer');
+    }
 }

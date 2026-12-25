@@ -94,7 +94,7 @@ final class HostPluginFileStore implements PluginFileStore
     {
         $tenantId = ($this->tenant)();
         if ($tenantId === null || $tenantId <= 0) {
-            throw new \LogicException('No workspace is in scope, so there are no plugin files to reach.');
+            throw new NoWorkspaceForStore('No workspace is in scope, so there are no plugin files to reach.');
         }
 
         return $tenantId;
