@@ -623,7 +623,8 @@ try {
 Since SDK 1.70 `user.creating` is **read-only**. Listeners receive `email` and
 `role_id` plus the execution context. The core ignores what they return, so a
 listener cannot change the new user's email or role; the role was already
-checked against the person creating the user. To refuse the create, throw
+checked against the person creating the user. So the email change in our example has no
+effect: it only shows what a hook looks like. To refuse the create, throw
 `Whity\Sdk\Hooks\HookVetoException`: nothing is written and the caller gets
 `409 Conflict` with your `reason()`. The password is never in any hook payload.
 Our plugin subscribes to it:
