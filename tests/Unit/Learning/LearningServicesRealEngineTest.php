@@ -271,6 +271,11 @@ final class LearningServicesRealEngineTest extends TestCase
         $this->refused(409, fn () => $this->items->giveBack(1, $this->q1), 'giving back a retired question');
         $this->refused(409, fn () => $this->items->submit(1, $this->q1), 'sending a retired question for review');
         self::assertSame('retired', $this->items->find(1, $this->q1)['status']);
+        // A question retired with a draft waiting: sending it for review still doesn't wake it.
+        $waiting = $this->items->saveDraft(1, 1, 'q6', 'mcq_single', self::heartRate('Waiting draft'), self::AMRO);
+        $this->items->retire(1, $waiting['item_id']);
+        $this->refused(409, fn () => $this->items->submit(1, $waiting['item_id']), 'sending a retired question with a draft for review');
+        self::assertSame('retired', $this->items->find(1, $waiting['item_id'])['status']);
 
         $q = $this->items->saveDraft(1, 1, 'q5', 'mcq_single', self::heartRate('First draft'), self::AMRO);
         $this->items->submit(1, $q['item_id']);
