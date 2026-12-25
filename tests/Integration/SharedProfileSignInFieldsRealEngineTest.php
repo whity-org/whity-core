@@ -110,6 +110,41 @@ final class SharedProfileSignInFieldsRealEngineTest extends TestCase
     }
 
     /**
+     * The same for somebody in no workspace at all, such as a former member or
+     * somebody who signed up themselves: their account was theirs before.
+     */
+    public function testAddingAPersonWhoAlreadyHadAnAccountLeavesTheirSignInTheirs(): void
+    {
+        $this->pdo->exec('DELETE FROM memberships WHERE profile_id = ' . self::SHARED_PERSON);
+        TenantContext::setTenantId(self::TENANT_A);
+        $created = $this->handler()->create($this->req('POST', '/api/users', [
+            'email' => 'shared@b.example',
+            'password' => self::NEW_PASSWORD,
+        ], self::TENANT_A));
+        $this->assertSame(201, $created->getStatusCode(), $created->getBody());
+
+        $before = $this->profileState(self::SHARED_PERSON);
+        $this->assertSharedProfileRefusal($this->patch(self::TENANT_A, self::SHARED_PERSON, ['password' => self::NEW_PASSWORD]));
+        $this->assertSame($before, $this->profileState(self::SHARED_PERSON));
+    }
+
+    public function testAnAccountThisWorkspaceMadeStaysItsOwnAlsoWhenAddedAgain(): void
+    {
+        $add = function (): int {
+            TenantContext::reset();
+            TenantContext::setTenantId(self::TENANT_A);
+            $created = $this->handler()->create($this->req('POST', '/api/users', ['email' => 'new@a.example', 'password' => self::NEW_PASSWORD], self::TENANT_A));
+            $this->assertSame(201, $created->getStatusCode(), $created->getBody());
+
+            return (int) $this->pdo->query("SELECT profile_id FROM profile_emails WHERE email = 'new@a.example'")->fetchColumn();
+        };
+        $id = $add();
+        $this->pdo->exec('DELETE FROM memberships WHERE profile_id = ' . $id);
+        $this->assertSame($id, $add());
+        $this->assertSame(200, $this->patch(self::TENANT_A, $id, ['password' => 'another-password-for-this-test'])->getStatusCode());
+    }
+
+    /**
      * A refused field must refuse the whole request: nothing else in the same
      * body may be applied around it.
      */

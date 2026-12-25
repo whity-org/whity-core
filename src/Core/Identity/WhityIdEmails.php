@@ -143,6 +143,8 @@ final class WhityIdEmails
 
         if ($row !== false && (int) $row['profile_id'] === $profileId) {
             if (DbBool::of($row['verified'] ?? false)) {
+                (new ProfileProvisioner($this->db))->addressShown($profileId, $email);
+
                 return 'kept';
             }
             // Rule 3: Whity ID has just proved it.

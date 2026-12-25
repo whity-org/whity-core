@@ -140,7 +140,7 @@ final class EmailVerificationService
 
             // Mark the email verified (controlled boolean literal; portable).
             $this->db->prepare(
-                'UPDATE profile_emails SET verified = true WHERE id = :id'
+                'UPDATE profile_emails SET verified = true, vouched_by_tenant_id = NULL WHERE id = :id'
             )->execute([':id' => $profileEmailId]);
 
             // Burn the token (single-use). The `consumed_at IS NULL` guard makes

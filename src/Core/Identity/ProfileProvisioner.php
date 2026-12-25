@@ -45,9 +45,12 @@ final class ProfileProvisioner
      * @param string|null $displayName the new profile's name (WHIT-1534: an invited
      *        contact's name); the part of the address before the @ when null or empty.
      *        An existing profile keeps its own name.
+     * @param int|null $vouchedBy the workspace whose administrator typed the address,
+     *        when its owner has not shown they hold it ({@see self::provenOwner()}).
+     *        Never changes an existing profile.
      * @return int The profile id, existing or new.
      */
-    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null): int
+    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null, ?int $vouchedBy = null): int
     {
         // WHIT-1590: one spelling, whatever the caller typed.
         $email = EmailAddress::normalise($email);
@@ -73,9 +76,9 @@ final class ProfileProvisioner
 
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
-        )->execute([$newId, $email]);
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, vouched_by_tenant_id, created_at)
+             VALUES (?, ?, true, true, ?, NOW())'
+        )->execute([$newId, $email, $vouchedBy]);
 
         return $newId;
     }
@@ -106,6 +109,45 @@ final class ProfileProvisioner
         }
 
         return (int) $row['profile_id'];
+    }
+
+    /**
+     * The profile whose owner has SHOWN they hold `$email`, or null.
+     *
+     * A confirmed address is enough to sign in with. It is not always proof: a
+     * workspace's administrator may have typed it while making the account.
+     * That workspace may rely on its own word (`$tenantId`); anything another
+     * workspace gives on the strength of an address asks here.
+     */
+    public function provenOwner(string $email, ?int $tenantId = null): ?int
+    {
+        $owner = $this->verifiedOwner($email);
+        $by = $owner === null ? null : $this->vouchedBy($email);
+
+        return $by === null || $by === $tenantId ? $owner : null;
+    }
+
+    /** The workspace that typed this confirmed address, or null when its owner has shown they hold it. */
+    public function vouchedBy(string $email): ?int
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare(
+            'SELECT vouched_by_tenant_id FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
+        );
+        $stmt->execute([EmailAddress::normalise($email)]);
+        $by = $stmt->fetchColumn();
+
+        return $by === false || $by === null ? null : (int) $by;
+    }
+
+    /** This person has just shown they hold the address: a code or link sent to it, or a trusted provider. */
+    public function addressShown(int $profileId, string $email): void
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $this->db->prepare(
+            'UPDATE profile_emails SET vouched_by_tenant_id = NULL
+              WHERE vouched_by_tenant_id IS NOT NULL AND verified = TRUE AND profile_id = ? AND ' . EmailAddress::MATCH
+        )->execute([$profileId, EmailAddress::normalise($email)]);
     }
 
     /**

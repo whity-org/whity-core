@@ -227,6 +227,9 @@ final class EmailCodeSignInHandler
         if (!$this->codes->spend($id)) {
             return CredentialRefusal::error(self::WRONG, ['code' => 'invalid']);
         }
+        if ($profileId !== null) {
+            $provisioner->addressShown($profileId, $email);
+        }
 
         if ($tenantId !== null) {
             $joined = $this->signups->joinByEmail($tenantId, $email, $name);

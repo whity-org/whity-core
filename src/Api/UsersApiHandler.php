@@ -876,8 +876,12 @@ class UsersApiHandler
 
             try {
                 // Find-or-create the global profile for this (globally-unique) email.
+                // Somebody who already had an account keeps their sign-in to
+                // themselves; one this workspace made earlier is still its own.
+                $accounts = new ProfileProvisioner($this->db);
+                $addedToExisting = $accounts->verifiedOwner($email) !== null && $accounts->vouchedBy($email) !== $tenantId;
                 try {
-                    $profileId = $this->findOrCreateProfile($email, $passwordHash);
+                    $profileId = $this->findOrCreateProfile($email, $passwordHash, $tenantId);
                 } catch (\Whity\Core\Identity\UnconfirmedEmailClaimException) {
                     // #2245: another account's unconfirmed sign-in address.
                     if ($ownTx && $this->db->inTransaction()) {
@@ -932,8 +936,8 @@ class UsersApiHandler
                     $upd->execute($params);
                 } else {
                     $ins = $this->db->prepare(
-                        "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, created_at)
-                         VALUES (:profile_id, :tenant_id, :role_id, :ou_id, 'active', NOW())"
+                        "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, added_to_existing, created_at)
+                         VALUES (:profile_id, :tenant_id, :role_id, :ou_id, 'active', " . ($addedToExisting ? 'true' : 'false') . ', NOW())'
                     );
                     $ins->execute([
                         ':profile_id' => $profileId,
@@ -1204,7 +1208,7 @@ class UsersApiHandler
                 if ($requested !== (string)($membership['display_name'] ?? '')) {
                     if ($currentTenantId !== self::SYSTEM_TENANT_ID && $this->belongsToAnotherTenant($profileId, $currentTenantId)) {
                         return Response::error(
-                            'This person also belongs to another workspace, so only they can change their name',
+                            'This person\'s account is not only this workspace\'s, so only they can change their name',
                             409,
                             ['reason' => 'shared_profile']
                         );
@@ -1297,7 +1301,7 @@ class UsersApiHandler
                 && $this->belongsToAnotherTenant($profileId, $currentTenantId)
             ) {
                 return Response::error(
-                    'This person also belongs to another workspace, so only they can change how they sign in',
+                    'This person\'s account is not only this workspace\'s, so only they can change how they sign in',
                     409,
                     ['reason' => 'shared_profile']
                 );
@@ -2478,13 +2482,13 @@ class UsersApiHandler
      *
      * @return int The profile id (existing or newly created).
      */
-    private function findOrCreateProfile(string $email, string $passwordHash): int
+    private function findOrCreateProfile(string $email, string $passwordHash, int $tenantId): int
     {
         // Shared with tenant provisioning (#779), which needs exactly this to
         // give a new tenant its first administrator. Kept as one implementation
         // rather than two: an identity written two slightly different ways is an
         // identity that eventually diverges.
-        return (new ProfileProvisioner($this->db))->findOrCreate($email, $passwordHash);
+        return (new ProfileProvisioner($this->db))->findOrCreate($email, $passwordHash, null, $tenantId === self::SYSTEM_TENANT_ID ? null : $tenantId);
     }
 
     /**
@@ -2568,12 +2572,13 @@ class UsersApiHandler
     }
 
     /**
-     * Whether this profile holds a membership in any tenant other than the given one.
+     * Whether this person's account is more than this workspace's: they belong to
+     * another one too, or had the account before an administrator here added them.
      */
     private function belongsToAnotherTenant(int $profileId, int $tenantId): bool
     {
         // Asks only whether another tenant exists for this profile, and returns nothing about it
-        $stmt = $this->db->prepare('SELECT 1 FROM memberships WHERE profile_id = ? AND tenant_id <> ? LIMIT 1');
+        $stmt = $this->db->prepare('SELECT 1 FROM memberships WHERE profile_id = ? AND (tenant_id <> ? OR added_to_existing = TRUE) LIMIT 1');
         $stmt->execute([$profileId, $tenantId]);
 
         return $stmt->fetchColumn() !== false;
