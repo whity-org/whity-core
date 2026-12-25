@@ -72,7 +72,7 @@ test.describe('An approval in two languages @pictures', () => {
         await route.fulfill({ response, json: { ...body, data: { ...body.data, appMode: 'easy' } } });
       });
       await page.route((url) => url.pathname === '/api/v1/me/waiting', (route) =>
-        route.fulfill({ json: { data: [{ key: 'proposal:1', kind: 'proposal', at: card.createdAt, proposal: card }], counts: { total: 1 }, unavailable: [] } }),
+        route.fulfill({ json: { data: [{ key: 'proposal:1', kind: 'proposal', at: card.createdAt, source: 'proposals', proposal: card }], counts: { inbox: 0, proposals: 1, total: 1 }, types: [], next_cursor: null, unavailable: [], truncated: [] } }),
       );
       await page.goto('/admin/inbox?answer=proposal%3A1');
       await expect(page.getByText(L.shown)).toBeVisible();
