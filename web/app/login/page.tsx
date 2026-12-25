@@ -82,6 +82,7 @@ import { useHomePath } from '@/lib/branding-context';
  *   sso.error.linkConflict = An account with that email already exists. Sign in with your password to link it.
  *   sso.error.noAccount = No account here matches that identity. Ask an administrator for an invite.
  *   sso.error.noMembership = Your account has no active workspace yet. Ask an administrator for access.
+ *   sso.error.paused = Your access is paused. Ask your workspace’s administrator.
  *   sso.error.stateMismatch = Your sign-in session could not be verified. Please try again.
  *   sso.error.expired = Your sign-in attempt timed out. Please try again.
  *   sso.error.inviteInvalid = That invitation can no longer be used. Ask the workspace to send a new one.

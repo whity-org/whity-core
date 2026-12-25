@@ -70,7 +70,7 @@ final class FederatedIdentityLinker
     }
 
     /**
-     * @return array{status: 'existing'|'linked'|'provisioned'|'refused_unverified'|'refused_conflict'|'refused_no_account', profile_id?: int}
+     * @return array{status: 'existing'|'linked'|'provisioned'|'refused_unverified'|'refused_conflict'|'refused_no_account'|'refused_suspended', profile_id?: int}
      */
     public function resolveForLogin(ExternalIdentity $identity, FederatedProviderContext $ctx): array
     {
@@ -149,7 +149,7 @@ final class FederatedIdentityLinker
      * `$ctx->tenantId` (the X≠Y invariant), and the session is confined there.
      *
      * @param array<string, mixed>|null $profileEmail
-     * @return array{status: 'existing'|'linked'|'provisioned'|'refused_conflict'|'refused_no_account', profile_id?: int}
+     * @return array{status: 'existing'|'linked'|'provisioned'|'refused_conflict'|'refused_no_account'|'refused_suspended', profile_id?: int}
      */
     private function resolveTenantTrust(
         ExternalIdentity $identity,
@@ -196,8 +196,10 @@ final class FederatedIdentityLinker
 
         $status = (string) $membership['status'];
         if ($status === MembershipRepository::STATUS_SUSPENDED) {
-            // Suspended in this tenant → no login (fails closed, same as a non-member).
-            return ['status' => 'refused_no_account'];
+            // Suspended in this tenant → no login. The workspace's own provider
+            // proved the address, so they are told; a registration that was
+            // turned down is stored as suspended too, and is not (WHIT-2106).
+            return ['status' => ($membership['rejected_at'] ?? null) === null ? 'refused_suspended' : 'refused_no_account'];
         }
         if ($status === MembershipRepository::STATUS_INVITED) {
             // JIT-accept the invite tenant X's admin already extended.
