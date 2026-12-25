@@ -322,6 +322,7 @@ export function UserRecordScreen({
   t: injectedT,
   onNotify,
   onBack,
+  removal,
   className,
 }: UserRecordScreenProps) {
   const t: UsersTranslate = injectedT ?? identityTranslate;
@@ -556,11 +557,17 @@ export function UserRecordScreen({
     }
   };
 
+  const askToDelete = (open: boolean) => {
+    setConfirmingDelete(open);
+    removal?.onOpenChange(open);
+  };
+
   const handleDelete = async () => {
     if (!current || adapter.deleteUser === undefined) return;
     try {
       await adapter.deleteUser(current.id);
       onNotify?.(t('users.record.delete.success', '{name} was deleted', { name: current.name }), 'success');
+      await removal?.afterwards();
       onBack();
     } catch (error) {
       onNotify?.(
@@ -975,7 +982,7 @@ export function UserRecordScreen({
                     </DropdownMenuItem>
                   )}
                   {canDelete && (
-                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
+                    <DropdownMenuItem variant="destructive" onClick={() => askToDelete(true)}>
                       {t('users.record.delete', 'Delete')}
                     </DropdownMenuItem>
                   )}
@@ -1023,7 +1030,7 @@ export function UserRecordScreen({
       />
       <ConfirmAction
         open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
+        onOpenChange={askToDelete}
         title={t('users.record.delete.title', 'Delete {name}?', { name: current.name })}
         description={t(
           'users.record.delete.description',
@@ -1032,7 +1039,9 @@ export function UserRecordScreen({
         confirmLabel={t('users.record.delete.confirm', 'Delete person')}
         cancelLabel={t('users.record.delete.cancel', 'Cancel')}
         onConfirm={handleDelete}
-      />
+      >
+        {removal?.content}
+      </ConfirmAction>
     </>
   );
 }

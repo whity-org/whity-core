@@ -271,6 +271,18 @@ final class InvitationHardCasesRealEngineTest extends TestCase
         self::assertSame(200, $this->accept($this->link())->getStatusCode(), 'the same link, once there is room');
     }
 
+    /** A smaller plan after inviting two: each was refused because the other was still invited. */
+    public function testOneFreePlaceLetsOneOfTwoInvitedPeopleIn(): void
+    {
+        $this->invited('sara@example.test');
+        $sara = $this->link();
+        $this->invited('omar@example.test');
+        $this->places(3);
+
+        self::assertSame(200, $this->accept($sara)->getStatusCode());
+        self::assertSame([409, 'seat_limit'], $this->answer($this->accept($this->link())));
+    }
+
     /** The email went out, and the person was refused at the door. */
     public function testNobodyWhoseAccessWasStoppedIsInvited(): void
     {

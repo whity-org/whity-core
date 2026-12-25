@@ -215,7 +215,7 @@ function AcceptInvitationInner() {
   const notReached = t('acceptInvitation.problem.failed', 'We couldn’t check your invitation just now. The problem is on our side or in your connection, not in your link. Try again.');
   const tooLong = t('acceptInvitation.error.tooLong', 'This password is too long. Choose a shorter one');
   const problems: Record<Problem, string> = {
-    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it.'),
+    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it. If it still doesn’t open, ask whoever invited you for a new one.'),
     used: t('acceptInvitation.problem.used', 'This invitation has already been accepted. Sign in to continue.'),
     expired: t('acceptInvitation.problem.expired', 'This invitation has expired. Ask whoever invited you for a new one.'),
     replaced: t('acceptInvitation.problem.replaced', 'There is a newer invitation than this one. Use the link in the latest email.'),

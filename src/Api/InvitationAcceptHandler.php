@@ -54,7 +54,7 @@ final class InvitationAcceptHandler
 
     /** What to say about a link that doesn't work, by {@see InvitationService::whyNot()}. */
     private const LINK = [
-        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it',
+        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it, or ask whoever invited you for a new one',
         InvitationService::LINK_USED => 'This invitation has already been accepted. Sign in to continue',
         InvitationService::LINK_EXPIRED => 'This invitation has expired. Ask whoever invited you for a new one',
         InvitationService::LINK_REPLACED => 'There is a newer invitation than this one. Use the link in the latest email',

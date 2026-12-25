@@ -871,7 +871,7 @@ final class InvitationService
         if ($rawToken === '') {
             return;
         }
-        // Reached from the PUBLIC page, which has no tenant context: the 256-bit single-use token names the row.
+        // @tenant-guard-ignore: reached from the PUBLIC accept page, which has no tenant context; like findLiveByToken() the 256-bit single-use token names the row, and nothing comes out
         $this->db->prepare('UPDATE invitations SET opened_at = NOW() WHERE token_hash = :hash AND status = :pending AND expires_at > :now AND opened_at IS NULL')
             ->execute([':hash' => PublicToken::hash($rawToken), ':pending' => self::STATUS_PENDING, ':now' => gmdate('Y-m-d H:i:s')]);
     }
@@ -1213,7 +1213,7 @@ final class InvitationService
                         return ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null];
                     }
                     $alreadyBurned = true;
-                    if (!$this->seats->decide($tenantId, $profileId)->allowed) {
+                    if (!$this->seats->mayComeIn($tenantId)) {
                         if ($ownTx && $this->db->inTransaction()) {
                             $this->db->rollBack();
                         }

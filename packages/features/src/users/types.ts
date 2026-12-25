@@ -15,6 +15,8 @@
  * page without removing the role edit modal.
  */
 
+import type { ReactNode } from 'react';
+
 /**
  * One person, as `GET /api/users/{id}` describes them in the caller's tenant.
  *
@@ -187,5 +189,7 @@ export interface UserRecordScreenProps {
   ) => void;
   /** Navigate back to the users list (host-supplied, same seam as the roles page). */
   onBack: () => void;
+  /** What the host settles together with a removal: shown in its window, and done once the person is removed. */
+  removal?: { onOpenChange: (open: boolean) => void; content: ReactNode; afterwards: () => Promise<void> };
   className?: string;
 }

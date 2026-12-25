@@ -21,7 +21,7 @@
  * delete and memberships MODALS; this route is additive.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { UserRecordScreen } from '@whity/features/users';
 import { RecordPageSkeleton } from '@whity/features/record';
@@ -29,6 +29,7 @@ import { webUsersAdapter } from '@/lib/users-adapter';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
+import { useInvitationsSent } from '@/components/invitations/invitations-sent';
 
 /**
  * Sentinel used to detect a "this domain has no translation for the key" miss.
@@ -51,6 +52,8 @@ export default function Page() {
   // /admin/roles/[id].
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const userId = Number(rawId);
+  const [removing, setRemoving] = useState(false);
+  const invitationsSent = useInvitationsSent(userId, removing);
 
   // The feature's own copy lives in the `admin` domain, the shared UI chrome in
   // `common`. One screen takes one translator, so resolve `admin` first and fall
@@ -106,6 +109,13 @@ export default function Page() {
       t={t}
       onNotify={(message, type, action) => addToast(message, type, action ? 10000 : type === 'success' ? 3000 : 6000, action)}
       onBack={handleBack}
+      removal={{
+        onOpenChange: setRemoving,
+        content: invitationsSent.list,
+        afterwards: async () => {
+          if (!(await invitationsSent.revokeTicked())) addToast(invitationsSent.notRevoked, 'error');
+        },
+      }}
     />
   );
 }

@@ -129,16 +129,8 @@ final class SeatService
             $statuses[] = MembershipRepository::STATUS_INVITED;
         }
 
+        $count = $this->members($tenantId, $statuses);
         $placeholders = implode(',', array_fill(0, count($statuses), '?'));
-        $stmt = $this->db->prepare(
-            "SELECT COUNT(DISTINCT m.profile_id) FROM memberships m
-               JOIN profiles p ON p.id = m.profile_id
-              WHERE m.tenant_id = ? AND m.status IN ({$placeholders})
-                AND " . self::STAFF_ONLY
-        );
-        $stmt->execute([$tenantId, ...$statuses]);
-
-        $count = (int) $stmt->fetchColumn();
 
         if ($this->countsInvited($tenantId)) {
             // #2663: pending staff invitations live in `invitations` (not `memberships`),
@@ -233,6 +225,24 @@ final class SeatService
     }
 
     /**
+     * May somebody who was invited come in now?
+     *
+     * Only the people who are already in count: whoever else is invited has not
+     * taken a place yet. With them counted, one free place and two people
+     * invited to it let neither of them in (WHIT-2025).
+     */
+    public function mayComeIn(int $tenantId): bool
+    {
+        if ($tenantId === self::SYSTEM_TENANT_ID || $this->enforcementMode($tenantId) !== self::MODE_BLOCK) {
+            return true;
+        }
+        $limit = $this->limit($tenantId);
+
+        return $limit === EntitlementRegistry::UNLIMITED
+            || $this->members($tenantId, [MembershipRepository::STATUS_ACTIVE]) < $limit;
+    }
+
+    /**
      * The limit and what is used of it, to show before somebody invites; null
      * when nothing is limited here.
      *
@@ -270,6 +280,21 @@ final class SeatService
         $stmt->execute([$tenantId, $email, gmdate('Y-m-d H:i:s')]);
 
         return $stmt->fetchColumn() !== false;
+    }
+
+    /** @param non-empty-list<string> $statuses */
+    private function members(int $tenantId, array $statuses): int
+    {
+        $placeholders = implode(',', array_fill(0, count($statuses), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(DISTINCT m.profile_id) FROM memberships m
+               JOIN profiles p ON p.id = m.profile_id
+              WHERE m.tenant_id = ? AND m.status IN ({$placeholders})
+                AND " . self::STAFF_ONLY
+        );
+        $stmt->execute([$tenantId, ...$statuses]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     /** Does this profile already occupy a seat in this tenant? */
