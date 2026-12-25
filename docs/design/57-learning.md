@@ -106,7 +106,7 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 
 - **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. This holds for staff too: a course can't be prepared before learning is turned on, so nothing about learners can be gathered in a workspace that never chose it. The switch's text says: “Turn it on to prepare courses. Students see a course only once you publish it.” (a test checks the second sentence). Three things still work while off: reading and changing these settings (to turn it on), forgetting a learner, and the nightly keeping job (section 5), so nothing is kept longer than its time.
 - **Turned on** by an administrator in Settings. Customers practise through the customer area's own rule, as every core customer route does (a customer member, the area on); there is no customer permission. Turning it on adds the Teacher role (`learn_courses:manage`, `learn_items:write`, `learn_results:read`), which nobody has until it is given.
-- **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up.
+- **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up. A learner enrolled in a published course gets the 404 with the reason `learning_off`, so their phone keeps the answers it is holding (sync rule 3); anybody else gets the plain 404, so nothing tells an outsider that learning exists.
 - The operator can turn the engine off for the whole installation (`learning.allowed`, System settings).
 
 ## 8. Keeping workspaces apart
@@ -172,6 +172,14 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 
 - Question states, notes and tests are sync resources for the learner's own devices, filtered to the learner. Answers are not sent back down.
 - SDK 1.280, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
+
+### Rules for the phone's sync client
+
+Whoever builds the client must keep these; each gets a test in the client (tests to come with WHIT-1667's sync work).
+
+1. **Waiting answers go before the submit.** Before sending "submitted" for a test, the phone sends every answer it still holds for that test, oldest first. An answer that reaches the server after the review has been opened is late and never counts. *Test: a queue with two answers and a submit sends the answers first; a submit with answers still waiting is held.*
+2. **"Already submitted" is a success.** A submit whose reply was lost comes back as 409 "This test was already submitted", with the test's state. If that state is `submitted`, the phone treats it as done and moves on. *Test: a 409 whose current state is submitted ends the submit without an error.*
+3. **Paused is not gone.** A 404 with the reason `learning_off`, and a timeout, a server error or no connection, keep every waiting answer; the phone says "Your answers are safe on this phone and will be sent when the course is open again." Only a refusal of the answer itself (409 for its id, 422 for its content) drops one answer. A 410 with removals follows the removal. *Test: a 404 `learning_off` keeps the queue; a 422 drops only that answer.*
 
 ## 11. Tests
 

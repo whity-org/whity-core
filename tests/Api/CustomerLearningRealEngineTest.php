@@ -112,6 +112,30 @@ final class CustomerLearningRealEngineTest extends TestCase
         }
     }
 
+    public function testWithLearningOffOnlyAnEnrolledLearnerHearsItIsPaused(): void
+    {
+        $this->tenantSettings->set(1, SettingsRegistry::LEARNING_ENABLED, 'false');
+        $answer = ['course_id' => 1, 'client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000401', 'item_id' => $this->item, 'item_version_id' => $this->version, 'answer' => ['choices' => ['b']], 'seconds' => 30];
+        foreach ([['GET', 'courses/1/content', []], ['POST', 'responses', $answer]] as [$method, $rest, $body]) {
+            $paused = $this->call($method, $rest, [self::AHMAD], $body);
+            self::assertSame(404, $paused->getStatusCode(), $rest);
+            self::assertSame(CustomerLearning::PAUSED_CODE, self::body($paused)['details']['code'] ?? null, 'an enrolled learner: paused, not gone');
+        }
+        foreach ([[self::IBRAHIM], []] as $who) {
+            $plain = $this->call('GET', 'courses/1/content', $who);
+            self::assertSame(404, $plain->getStatusCode());
+            self::assertArrayNotHasKey('details', self::body($plain), 'someone not enrolled learns nothing');
+        }
+        $this->pdo->exec("UPDATE learn_courses SET status = 'draft' WHERE id = 1");
+        self::assertArrayNotHasKey('details', self::body($this->call('GET', 'courses/1/content', [self::AHMAD])), 'only a published course counts');
+    }
+
+    /** @return array<string, mixed> */
+    private static function body(Response $r): array
+    {
+        return json_decode((string) $r->getBody(), true, 16, JSON_THROW_ON_ERROR);
+    }
+
     public function testALearnerSeesOnlyTheirCourses(): void
     {
         $mine = self::data($this->call('GET', 'courses', [self::AHMAD]));

@@ -38,6 +38,11 @@ final class CustomerLearning
 {
     private const NOT_FOUND = 'This page is not here.';
 
+    /** The reason a learner's phone reads as "keep my answers, try later". */
+    public const PAUSED_CODE = 'learning_off';
+
+    private const PAUSED = 'Learning is paused in this workspace. Your answers are kept.';
+
     public function __construct(
         private readonly PDO $db,
         private readonly SharedStoreInterface $store,
@@ -55,6 +60,13 @@ final class CustomerLearning
     public function answer(Request $request, int $tenantId, array $contactIds, string $rest, ?int $profileId = null): Response
     {
         if (!(new \Whity\Core\Learning\LearningSwitches($this->db))->of($tenantId)['enabled']) {
+            // Someone enrolled in a published course here already knows learning
+            // exists: tell their phone it is paused, not gone, so it keeps the
+            // answers waiting. Everybody else gets the plain 404.
+            if ($contactIds !== [] && $this->enrolments->activeCourses($tenantId, $contactIds) !== []) {
+                return Response::error(self::PAUSED, 404, ['code' => self::PAUSED_CODE]);
+            }
+
             return Response::error(self::NOT_FOUND, 404);
         }
         $method = $request->getMethod();
