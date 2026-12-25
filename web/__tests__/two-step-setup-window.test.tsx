@@ -77,7 +77,7 @@ test('Enter sends the code, and a wrong one says what to do', async () => {
 });
 
 test.each([
-  [401, 'Unauthorized', 'This setup is no longer open.'],
+  [401, 'Unauthorized', 'Time ran out. Sign in again to start the setup'],
   [429, 'Too many attempts', 'Too many wrong codes.'],
   [409, '2FA is already enabled for this user', '2FA is already enabled for this user'],
 ])('a %s after the code says what happened', async (status, message, shown) => {
@@ -89,4 +89,16 @@ test.each([
   fireEvent.change(code, { target: { value: '123456' } });
   fireEvent.submit(code.closest('form')!);
   expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+  expect(screen.queryAllByRole('button', { name: 'Sign in again' })).toHaveLength(status === 401 ? 1 : 0);
+});
+
+test('when the time ran out before the setup could start, it leads back to the sign-in', async () => {
+  answers = [refusal(503, ''), refusal(401, 'Authentication required')];
+  open();
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Time ran out. Sign in again to start the setup.'));
+  expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+  expect(onCancel).toHaveBeenCalledTimes(1);
 });

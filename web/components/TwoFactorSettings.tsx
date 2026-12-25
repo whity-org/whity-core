@@ -40,6 +40,7 @@ type WizardError =
   | { kind: 'fetch' }
   | { kind: 'codeRequired' }
   | { kind: 'expired' }
+  | { kind: 'expiredBefore' }
   | { kind: 'tooMany' }
   | { kind: 'verify' };
 
@@ -56,10 +57,12 @@ function wizardErrorText(t: TranslateFn, error: WizardError): string {
       return t('twoFactorSetup.error.fetch', 'We couldn’t reach the server. Check your connection and try again.');
     case 'codeRequired':
       return t('twoFactorSetup.error.codeRequired', 'Please enter the verification code');
+    case 'expiredBefore':
+      return t('twoFactorSetup.error.expiredBefore', 'Time ran out. Sign in again to start the setup.');
     case 'expired':
       return t(
         'twoFactorSetup.error.expired',
-        'This setup is no longer open. Cancel, sign in again, and scan the new code. Delete the entry you just added to the app: it will not work.'
+        'Time ran out. Sign in again to start the setup, and scan the new code. Delete the entry you just added to the app: it will not work.'
       );
     case 'tooMany':
       return t('twoFactorSetup.error.tooMany', 'Too many wrong codes. Wait a few minutes, then try again.');
@@ -186,6 +189,11 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
         if (!outcome.ok) {
           const errorData = outcome.body;
+          // The way in from the sign-in page lasts ten minutes; trying again can't renew it.
+          if (bearerToken && outcome.status === 401) {
+            setError({ kind: 'expiredBefore' });
+            return;
+          }
           setError(
             errorData.message ? { kind: 'backend', text: errorData.message } : { kind: 'setup' }
           );
@@ -201,7 +209,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
     };
 
     fetchSetup();
-  }, [callSetup, attempt]);
+  }, [callSetup, attempt, bearerToken]);
 
   const handleVerify = async () => {
     if (!code.trim()) {
@@ -257,18 +265,26 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
         {step === 'setup' && secret === '' && error.kind !== 'none' && (
           <div className="space-y-4">
             <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>
-            <Button
-              className="w-full"
-              onClick={() => {
-                setError({ kind: 'none' });
-                setAttempt((count) => count + 1);
-              }}
-            >
-              {t('twoFactorSetup.retry', 'Try again')}
-            </Button>
-            <Button variant="outline" onClick={onCancel} className="w-full">
-              {t('twoFactorSetup.cancel', 'Cancel')}
-            </Button>
+            {error.kind === 'expiredBefore' ? (
+              <Button onClick={onCancel} className="w-full">
+                {t('twoFactorSetup.signInAgain', 'Sign in again')}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  className="w-full"
+                  onClick={() => {
+                    setError({ kind: 'none' });
+                    setAttempt((count) => count + 1);
+                  }}
+                >
+                  {t('twoFactorSetup.retry', 'Try again')}
+                </Button>
+                <Button variant="outline" onClick={onCancel} className="w-full">
+                  {t('twoFactorSetup.cancel', 'Cancel')}
+                </Button>
+              </>
+            )}
           </div>
         )}
 
@@ -374,15 +390,22 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
               />
             </div>
             {errorText && <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>}
-            <Button
-              type="submit"
-              disabled={loading || code.length !== 6}
-              className="w-full"
-            >
-              {loading
-                ? t('twoFactorSetup.submit.pending', 'Verifying...')
-                : t('twoFactorSetup.submit', 'Verify')}
-            </Button>
+            {bearerToken && error.kind === 'expired' && (
+              <Button type="button" onClick={onCancel} className="w-full">
+                {t('twoFactorSetup.signInAgain', 'Sign in again')}
+              </Button>
+            )}
+            {!(bearerToken && error.kind === 'expired') && (
+              <Button
+                type="submit"
+                disabled={loading || code.length !== 6}
+                className="w-full"
+              >
+                {loading
+                  ? t('twoFactorSetup.submit.pending', 'Verifying...')
+                  : t('twoFactorSetup.submit', 'Verify')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
