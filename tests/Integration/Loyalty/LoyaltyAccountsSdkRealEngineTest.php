@@ -120,7 +120,7 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
         $this->loyalty()->earnForSpend($account->id, 5099, 'order-1', 13);
         $this->loyalty()->earnForSpend($account->id, 5099, 'order-1', 13);
         $reward = $this->programs->addReward(1, $this->points, ['name' => 'A cake', 'cost' => 50])['id'];
-        $this->loyalty()->redeem($account->id, $reward, 'cake-1');
+        $this->loyalty()->redeem($account->id, $reward, 'cake-1', checked: Accounts::CHECKED_NAME);
         $this->loyalty()->reverse('cake-1', 11);
         $this->loyalty()->reverse('order-1');
 
@@ -151,6 +151,14 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
         $written = $this->accounts->earn(1, ['program_id' => $this->card, 'contact_id' => 41, 'points' => 1], 11);
 
         self::assertSame([1, [Events::LOYALTY_EARNED]], [$written['account']['balance'], array_column($this->told, 0)]);
+    }
+
+    public function testAnAccountSaysWhoseItIsForTheCounter(): void
+    {
+        $account = $this->loyalty()->find($this->loyalty()->join($this->card, 41)->code);
+
+        self::assertSame(['Emad Nasser', '223'], [$account?->contactName, $account?->mobileEnd]);
+        self::assertSame('', $this->loyalty()->join($this->card, 42)->mobileEnd, 'no mobile');
     }
 
     public function testAnotherWorkspaceIsNotThere(): void

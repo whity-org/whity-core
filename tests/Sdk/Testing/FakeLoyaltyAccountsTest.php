@@ -57,6 +57,18 @@ final class FakeLoyaltyAccountsTest extends TestCase
         self::assertSame([[Entry::EARN, 2], [Entry::REVERSE, -2]], array_map(static fn (Entry $e): array => [$e->kind, $e->points], $this->loyalty->ledger()));
     }
 
+    public function testTheCheckCanBeOffAndTheCardSaysWhoseItIs(): void
+    {
+        $loyalty = new FakeLoyaltyAccounts(needsCheck: false, names: [41 => 'Emad Nasser']);
+        $card = $loyalty->addProgram();
+        $coffee = $loyalty->addReward($card, ['en' => 'A free coffee'], 1);
+        $account = $loyalty->join($card, 41);
+        $loyalty->earn($account->id, 1, 'a');
+
+        self::assertSame(['Emad Nasser', false], [$account->contactName, $account->needsCheck]);
+        self::assertSame(0, $loyalty->redeem($account->id, $coffee, 'b')->balance);
+    }
+
     public function testWithoutPeopleAnyoneMay(): void
     {
         $loyalty = new FakeLoyaltyAccounts();

@@ -145,6 +145,7 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'GET /api/v1/customer-area/{handle}/bookings/{id}/slots', 'GET /api/v1/customer-area/{handle}/coupons',
                     'GET /api/v1/customer-area/{handle}/home', 'POST /api/v1/customer-area/{handle}/join',
                     'POST /api/v1/customer-area/{handle}/leave', 'GET /api/v1/customer-area/{handle}/loyalty',
+                    'POST /api/v1/customer-area/{handle}/loyalty/code',
                     'POST /api/v1/customer-area/{handle}/loyalty/wallet', 'POST /api/v1/customer-area/{handle}/loyalty/{id}/join',
                     'GET /api/v1/customer-area/{handle}/messages', 'POST /api/v1/customer-area/{handle}/messages',
                     'GET /api/v1/customer-area/{handle}/messages/{id}', 'POST /api/v1/customer-area/{handle}/messages/{id}',

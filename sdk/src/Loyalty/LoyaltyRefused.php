@@ -27,6 +27,8 @@ final class LoyaltyRefused extends \RuntimeException implements SdkException
     public const NOT_GIVEN = 'not_given';
     /** They have fewer than the reward costs. */
     public const NOT_ENOUGH = 'not_enough';
+    /** Nobody asked the customer their name yet: ask, then send `checked` (SDK 1.278). */
+    public const NEEDS_CHECK = 'needs_check';
     /** The contact is archived and isn't collecting yet. */
     public const ARCHIVED = 'archived';
     /** The reference was used for another account or kind. */

@@ -7358,7 +7358,9 @@ $loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->
 // WHIT-1525: the plugins that put a customer's card in their phone's wallet.
 $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
 \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
-$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())), null, $hookManager);
+// WHIT-1988: staff ask a customer their name before a reward, unless the workspace turned it off.
+$loyaltyCheck = new \Whity\Core\Loyalty\RedeemCheck($settingsService);
+$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())), null, $hookManager, $loyaltyCheck->asksName(...));
 [$loyaltyPrograms, $loyaltyAccounts] = [$loyalty->programs, $loyalty->accounts];
 // WHIT-1576 (SDK 1.212): plugins read and add to what customers collect; WHIT-1577: every entry is told as loyalty.* events.
 \Whity\register_service(\Whity\Sdk\Loyalty\Accounts::class, new \Whity\Core\Loyalty\HostLoyaltyAccounts( // @phpstan-ignore-line
@@ -7374,7 +7376,19 @@ $router->register('DELETE', '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a
 foreach (\Whity\Core\Loyalty\LoyaltyReportSource::ALL as $loyaltyReport) {
     $reportSourceRegistry->registerCoreSource($loyaltyReport, new \Whity\Core\Loyalty\LoyaltyReportSource($loyaltyReport, $inventoryDb, $serverLabels, $loyaltyZone));
 }
-$loyaltyHandler = new \Whity\Api\LoyaltyApiHandler($loyaltyPrograms, $loyaltyAccounts, $roleChecker, $auditLogger);
+// WHIT-1988: the customer is told in the app when a reward was used on their card.
+$rewardUsed = new \Whity\Core\Loyalty\RewardUsedNotice(
+    $inventoryDb,
+    (new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()))->of(...),
+    static fn (int $tenantId): ?string => (new \Whity\Core\Branding\TenantHostRepository($db->getPdo()))->findSlugById($tenantId),
+    $notificationDispatcher->dispatch(...),
+);
+$hookManager->listen(\Whity\Sdk\Hooks\Events::LOYALTY_REDEEMED, static function (array $data) use ($rewardUsed): void {
+    $rewardUsed->tell($data);
+});
+$loyaltyHandler = new \Whity\Api\LoyaltyApiHandler($loyaltyPrograms, $loyaltyAccounts, $roleChecker, $auditLogger, $loyaltyCheck);
+$router->register('GET',   '/api/loyalty/settings',                             [$loyaltyHandler, 'settings'],       null, null, CorePermissions::LOYALTY_READ);
+$router->register('PATCH', '/api/loyalty/settings',                             [$loyaltyHandler, 'updateSettings'], null, null, CorePermissions::LOYALTY_MANAGE);
 $router->register('GET',   '/api/loyalty/programs',                             [$loyaltyHandler, 'programs'],       null, null, CorePermissions::LOYALTY_READ);
 $router->register('POST',  '/api/loyalty/programs',                             [$loyaltyHandler, 'createProgram'],  null, null, CorePermissions::LOYALTY_MANAGE);
 $router->register('GET',   '/api/loyalty/programs/{id:\d+}',                    [$loyaltyHandler, 'program'],        null, null, CorePermissions::LOYALTY_READ);
@@ -8951,6 +8965,7 @@ $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/m
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty',                            [$customerAreaHandler, 'loyalty'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join',             [$customerAreaHandler, 'joinLoyalty'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet',                     [$customerAreaHandler, 'loyaltyWallet'],     null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/code',                       [$customerAreaHandler, 'newLoyaltyCode'],    null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/coupons',                            [$customerAreaHandler, 'coupons'],           null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral',                           [$customerAreaHandler, 'referral'],          null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open',                      [$customerAreaHandler, 'openReferral'],      null);

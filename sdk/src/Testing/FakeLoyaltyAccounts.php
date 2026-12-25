@@ -23,6 +23,8 @@ use Whity\Sdk\Loyalty\Tier;
  *
  * People: pass `$people` (profile id => `['write' => bool, 'manage' => bool]`)
  * to check who may act; without it anyone may. Contacts in `$archived` don't join.
+ * A reward needs `checked` (SDK 1.278) as on the host, unless `$needsCheck` is false;
+ * `$names` (contact id => name) are whose cards they are.
  */
 final class FakeLoyaltyAccounts implements Accounts
 {
@@ -39,11 +41,14 @@ final class FakeLoyaltyAccounts implements Accounts
     /**
      * @param array<int, array{write: bool, manage: bool}>|null $people
      * @param list<int> $archived
+     * @param array<int, string> $names
      */
     public function __construct(
         private readonly ?array $people = null,
         private readonly array $archived = [],
         private readonly \DateTimeImmutable $now = new \DateTimeImmutable(),
+        private readonly bool $needsCheck = true,
+        private readonly array $names = [],
     ) {
     }
 
@@ -106,7 +111,7 @@ final class FakeLoyaltyAccounts implements Accounts
             $list[] = new Reward($id, $r['names'], $r['cost'], $program['status'] !== 'ended' && $balance >= $r['cost']);
         }
 
-        return new Account($accountId, $programId, $program['kind'], $program['status'], $contactId, $code, $balance, $lifetime, $this->tier($programId, $lifetime), $list);
+        return new Account($accountId, $programId, $program['kind'], $program['status'], $contactId, $code, $balance, $lifetime, $this->tier($programId, $lifetime), $list, $this->names[$contactId] ?? '', '', $this->needsCheck);
     }
 
     public function forContact(int $contactId): array
@@ -173,9 +178,9 @@ final class FakeLoyaltyAccounts implements Accounts
         });
     }
 
-    public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = ''): Entry
+    public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = '', ?string $checked = null): Entry
     {
-        return $this->write($accountId, Entry::REDEEM, $externalRef, $actingProfileId, function (array $program, int $balance, int $lifetime, int $programId) use ($rewardId): int {
+        return $this->write($accountId, Entry::REDEEM, $externalRef, $actingProfileId, function (array $program, int $balance, int $lifetime, int $programId) use ($rewardId, $checked): int {
             $reward = $this->rewards[$rewardId] ?? null;
             if ($reward === null || $reward['program'] !== $programId) {
                 throw new LoyaltyRefused('Reward not found', LoyaltyRefused::NOT_FOUND);
@@ -183,8 +188,14 @@ final class FakeLoyaltyAccounts implements Accounts
             if (!in_array($program['status'], ['live', 'paused'], true)) {
                 throw new LoyaltyRefused('This reward isn\'t given any more.', LoyaltyRefused::NOT_GIVEN);
             }
+            if ($checked !== null && $checked !== Accounts::CHECKED_NAME) {
+                throw new LoyaltyRefused('checked is "name", once you asked the customer their name', LoyaltyRefused::INVALID, 'checked');
+            }
             if ($balance < $reward['cost']) {
                 throw new LoyaltyRefused('They need ' . ($reward['cost'] - $balance) . ' more for this reward.', LoyaltyRefused::NOT_ENOUGH);
+            }
+            if ($checked === null && $this->needsCheck) {
+                throw new LoyaltyRefused('Ask the customer their name first, then hand over the reward.', LoyaltyRefused::NEEDS_CHECK);
             }
 
             return -$reward['cost'];

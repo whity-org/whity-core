@@ -10,6 +10,7 @@ use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyPrograms;
 use Whity\Core\Loyalty\LoyaltyRejectedException;
+use Whity\Core\Loyalty\RedeemCheck;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -36,7 +37,27 @@ final class LoyaltyApiHandler
         private readonly LoyaltyAccounts $accounts,
         private readonly RoleChecker $roles,
         private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?RedeemCheck $check = null,
     ) {
+    }
+
+    // ── the name check (WHIT-1988) ───────────────────────────────────────
+
+    public function settings(Request $request): Response
+    {
+        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => ['redeem_check' => $this->check?->get($tenantId) ?? RedeemCheck::NAME]]));
+    }
+
+    public function updateSettings(Request $request): Response
+    {
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
+            $check = $this->check ?? throw new \LogicException('No settings to change');
+            if ($check->set($tenantId, JsonBody::parsed($request)['redeem_check'] ?? null)) {
+                $this->record($check->asksName($tenantId) ? 'loyalty.name_check.on' : 'loyalty.name_check.off', $tenantId, $actor, 'loyalty_settings', $tenantId, []);
+            }
+
+            return Response::json(['data' => ['redeem_check' => $check->get($tenantId)]]);
+        });
     }
 
     // ── programmes and rewards ───────────────────────────────────────────

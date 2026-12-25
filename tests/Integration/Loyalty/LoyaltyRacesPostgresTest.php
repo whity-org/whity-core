@@ -68,7 +68,7 @@ final class LoyaltyRacesPostgresTest extends TestCase
     public function testOneRewardsWorthIsHandedOverOnce(): void
     {
         $this->earn($this->first, 9);
-        $redeem = fn (LoyaltyAccounts $at): array => $at->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD], null);
+        $redeem = fn (LoyaltyAccounts $at): array => $at->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD, 'checked' => 'name'], null);
 
         $this->a->beginTransaction();
         $redeem($this->first);
@@ -95,7 +95,7 @@ final class LoyaltyRacesPostgresTest extends TestCase
         $undo = fn (): array => $this->second->reverse(1, $entry, [], null, true);
 
         $this->a->beginTransaction();
-        $this->first->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD], null);
+        $this->first->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD, 'checked' => 'name'], null);
         $this->assertWaits($undo);
         $this->a->commit();
         $this->assertRefused('used', $undo);

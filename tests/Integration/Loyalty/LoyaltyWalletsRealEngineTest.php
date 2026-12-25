@@ -86,7 +86,7 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
         $this->runJobs();
         self::assertSame([10, 9], [$this->shown($emad['id'])?->balance, $this->shown($emad['id'])?->nextRewardCost], 'with enough for all, the dearest');
         $reward = $this->loyalty->programs->rewards(1, $this->card)[1]['id'];
-        $given = $this->loyalty->accounts->redeem(1, ['reward_id' => $reward, 'contact_id' => self::EMAD], null);
+        $given = $this->loyalty->accounts->redeem(1, ['reward_id' => $reward, 'contact_id' => self::EMAD, 'checked' => 'name'], null);
         $this->runJobs();
         self::assertSame(1, $this->shown($emad['id'])?->balance);
         $this->loyalty->accounts->reverse(1, $given['entry']['id'], [], null, true);
@@ -100,6 +100,24 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
         $this->runJobs();
         self::assertSame([0, null], [$this->shown($emad['id'])?->balance, $this->shown($emad['id'])?->expiresOn]);
         self::assertGreaterThan(0, $last['id']);
+    }
+
+    public function testANewCodeReachesTheSavedCardAndTheOldOneFindsNobody(): void
+    {
+        $emad = $this->earn(self::EMAD, 6);
+        $awss = $this->earn(self::AWSS, 2);
+        $this->runJobs();
+
+        self::assertSame([$emad['id']], $this->loyalty->accounts->newCodes(1, [self::EMAD]));
+        $now = $this->loyalty->accounts->get(1, $emad['id']);
+        self::assertNotSame($emad['code'], $now['code']);
+        self::assertSame([6, 6], [$now['balance'], $now['lifetime']]);
+        self::assertNull($this->loyalty->accounts->idForCode(1, $emad['code']));
+        self::assertSame($emad['id'], $this->loyalty->accounts->idForCode(1, $now['code']));
+        $this->runJobs();
+        self::assertSame($now['code'], $this->shown($emad['id'])?->code);
+        self::assertSame($awss['code'], $this->loyalty->accounts->get(1, $awss['id'])['code'], 'nobody else\'s');
+        self::assertSame([], $this->loyalty->accounts->newCodes(2, [self::EMAD]), 'another workspace changes nothing');
     }
 
     public function testTheSameRequestSentAgainUpdatesNothing(): void

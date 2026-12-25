@@ -79,19 +79,19 @@ final class HostLoyaltyAccounts implements Accounts
         return $this->earning($accountId, ['amount_minor' => $amountMinor], $externalRef, $actingProfileId, $note);
     }
 
-    public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = ''): Entry
+    public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = '', ?string $checked = null): Entry
     {
         $tenantId = $this->tenant();
         $this->mayWrite($tenantId, $actingProfileId);
 
-        return $this->call(function () use ($tenantId, $accountId, $rewardId, $externalRef, $actingProfileId, $note): Entry {
+        return $this->call(function () use ($tenantId, $accountId, $rewardId, $externalRef, $actingProfileId, $note, $checked): Entry {
             $account = $this->accounts->get($tenantId, $accountId);
             if ($this->programs->reward($tenantId, $rewardId)['program_id'] !== $account['program_id']) {
                 throw LoyaltyRejectedException::notFound('Reward');
             }
 
             return self::entry($this->accounts->redeem($tenantId, [
-                'reward_id' => $rewardId, 'contact_id' => $account['contact']['id'], 'external_ref' => $externalRef, 'note' => $note,
+                'reward_id' => $rewardId, 'contact_id' => $account['contact']['id'], 'external_ref' => $externalRef, 'note' => $note, 'checked' => $checked,
             ], $actingProfileId), $externalRef);
         });
     }
@@ -145,6 +145,9 @@ final class HostLoyaltyAccounts implements Accounts
             (int) $row['lifetime'],
             is_array($tier) ? new Tier((int) $tier['from'], $tier['names'], (int) $tier['earn_percent']) : null,
             array_map(static fn (array $r): Reward => new Reward($r['id'], $r['names'], $r['cost'], $program['status'] !== 'ended' && (int) $row['balance'] >= $r['cost']), $rewards),
+            (string) $row['contact']['name'],
+            RedeemCheck::mobileEnd((string) $row['contact']['mobile']),
+            $this->accounts->asksName($tenantId),
         );
     }
 

@@ -10,7 +10,7 @@ Related: [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md) · [AUDIT_TRAIL](AUDIT_TRAIL.
 | --- | --- | --- |
 | `loyalty:read` | See programmes, who collects and what they have | `contacts:read` |
 | `loyalty:write` | Add stamps and points, hand over rewards, undo their own entries for 24 hours | `contacts:read` |
-| `loyalty:manage` | Set up programmes and rewards, correct a balance, undo anyone's entry | `settings:write` |
+| `loyalty:manage` | Set up programmes and rewards, correct a balance, undo anyone's entry, turn the name check off or on | `settings:write` |
 | `loyalty:referrals:view` | See referrals, their figures and the referral report | `loyalty:read` |
 | `loyalty:referrals:manage` | Change the referral rules, give or refuse perks that wait | `loyalty:manage` |
 
@@ -38,6 +38,17 @@ The customer is a contact, so someone without a sign-in collects too. Their firs
 A customer who signs in to the customer area at `/@handle` sees what they have, what expires next, the rewards that are ready and what happened lately. They can join a live programme there. They never see staff names or notes. The workspace can hide or move the tab in Settings › Customer area.
 
 A contact who collects can't be deleted by undoing the import that made them (409, `in_loyalty`). Archive them instead: they keep what they have.
+
+A customer who thinks someone saw or copied their code gets a new one with `POST /api/v1/customer-area/{handle}/loyalty/code`, up to three times a day. All their cards here change at once, the old codes find nobody, and what they have stays. A card saved in a phone's wallet is updated. It is kept in the activity log, without the code.
+
+## The name check before a reward
+
+A code shows whose card it is, not who holds it. So before a reward is handed over, the counter says **Ask for their name**. Staff let the customer say it, compare it with the name and the last 3 digits of the mobile on the screen, and press **It matches**. Those are for the staff member's eyes; "Are you Emad?" would give the answer away.
+
+- **On unless turned off**, under Sales › Loyalty › Programmes. Turning it off or on needs `loyalty:manage` and is kept in the activity log.
+- **Adding stamps and points never needs it.**
+- **The customer is told in the app** each time a reward is used on their card, if they have a sign-in. No email, text message or push.
+- **What it doesn't stop:** someone who knows the customer's name. It works because staff ask.
 
 ## The screens
 
@@ -105,12 +116,15 @@ Send your own `external_ref` with every write: the same one again answers 200 wi
 | Code | Why |
 | --- | --- |
 | `not_enough` | They have fewer than the reward costs; `balance` and `cost` say how many |
+| `needs_check` | Nobody asked the customer their name yet; `name` and `mobile_end` are for the person at the counter. Send it again with `"checked": "name"` once it matches |
 | `not_live` | Nothing can be added to this programme now |
 | `not_given` | The reward was removed, or its programme is a draft or ended |
 | `undone`, `used`, `expired`, `not_undone` | The entry can't be undone |
 | `not_yours` | Only someone with `loyalty:manage` can undo it |
 | `archived` | The contact is archived and isn't collecting yet |
 | `external_ref` | The reference was used for something else |
+
+`GET` and `PATCH /api/v1/loyalty/settings` read and change `redeem_check`: `name` or `off`.
 
 ## Referrals
 
@@ -171,6 +185,7 @@ $loyalty?->reverse('till-2-000187');             // the sale was refunded
 ```
 
 - **Every write carries the plugin's own reference** and counts once: sending it again answers the same entry, and undoing again answers the same reversal.
+- **A reward needs the name check.** Show the person at the counter `$account->contactName` and `$account->mobileEnd`, and after they asked, call `redeem(…, checked: Accounts::CHECKED_NAME)` (SDK 1.278). Without it the plugin gets `needs_check`. `$account->needsCheck` is false where the workspace turned it off.
 - **A person given as acting** must hold `loyalty:write`, and undoes their own for a day, anyone's with `loyalty:manage`. Without one the plugin acts as itself.
 - **Events.** After every entry, whoever wrote it, plugins hear `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`, each with its `.async` twin, with the balance and lifetime after it. A repeated reference tells nothing. The [hook system](HOOK_SYSTEM.md) lists what each one carries.
 
