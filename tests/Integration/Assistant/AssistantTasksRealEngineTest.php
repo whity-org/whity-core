@@ -173,7 +173,7 @@ final class AssistantTasksRealEngineTest extends TestCase
         $this->tasks([])->start(1, self::OWNER, AssistantTasks::RESEND_OVERDUE);
         $assignments = new AgentAssignmentRepository($this->pdo);
         $agentId = (int) (new AgentRepository($this->pdo))->list(1)[0]['id'];
-        $assignments->revoke((int) $assignments->findFor($agentId, self::OWNER, 1)['id'], 1, self::OWNER);
+        $assignments->revoke((int) ($assignments->findFor($agentId, self::OWNER, 1)['id'] ?? 0), 1, self::OWNER);
 
         $this->refused(409, fn () => $this->tasks([])->start(1, self::OWNER, AssistantTasks::RESEND_OVERDUE));
 
