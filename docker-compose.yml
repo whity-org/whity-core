@@ -85,6 +85,9 @@ services:
       # a query. Throttles liveness checks so a hot worker is not pinged on every
       # request while still catching connections that died while the worker idled.
       DB_PING_INTERVAL: ${DB_PING_INTERVAL:-5}
+      # How long one query of a web request may run, and wait for a lock (0 = no limit).
+      WEB_QUERY_TIMEOUT: ${WEB_QUERY_TIMEOUT:-25s}
+      WEB_LOCK_TIMEOUT: ${WEB_LOCK_TIMEOUT:-5s}
       JWT_SECRET: ${JWT_SECRET:-dev_secret_key_change_in_production}
       # ENCRYPTION_KEY: secret used to AES-256-CBC encrypt stored TOTP 2FA secrets (WC-95).
       # MUST be identical across setup/confirm and login so encrypt/decrypt use the same key.

@@ -512,6 +512,19 @@ which makes the declaration required. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
+### A query has a time limit in a web request
+
+In a web request one query may run for 25 seconds and wait 5 seconds for a lock. Then Postgres
+stops it and you get a `PDOException` with SQLSTATE `57014` (too long) or `55P03` (lock). You
+don't have to catch it: the person reads "This took too long, so we stopped it. Try again in a
+moment." in their language, and the server's log names your route and the limit. If you do catch
+it and answer with a 5xx, they read the same sentence.
+
+Work that takes longer belongs in a [background job](#step-10--run-work-in-the-background-async-jobs-sdk-128),
+which these limits don't touch. Your migrations have the command line's limits: 30 minutes for a
+statement, 5 seconds for a lock. Whoever runs the server sets both with `WEB_QUERY_TIMEOUT` and
+`WEB_LOCK_TIMEOUT`.
+
 ### Logs, errors, route limits and install callbacks (SDK 1.152)
 
 From the plugin context (#1686):

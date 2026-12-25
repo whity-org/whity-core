@@ -25,6 +25,8 @@ use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\StoreCatalogueEntry;
 use Whity\Core\Plugin\Store\StoreMarks;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 use Whity\Sdk\PluginRolesInterface;
 
 /**
@@ -453,7 +455,8 @@ class PluginsApiHandler
         }
 
         try {
-            (new PluginMigrationRunner($this->pdo))->applyForPlugin($plugin);
+            $pdo = $this->pdo;
+            QueryLimits::during($pdo, LongWork::PluginMigrations, static fn (): array => (new PluginMigrationRunner($pdo))->applyForPlugin($plugin));
         } catch (\Throwable $e) {
             $this->migrationFailed($plugin, $key, $e);
         }
@@ -461,7 +464,7 @@ class PluginsApiHandler
         // SDK 1.152 (#1686): installed or upgraded, once per version. A failing
         // callback is logged and retried next time; it never blocks the enable.
         try {
-            (new \Whity\Core\Plugin\PluginInstallCallbacks($this->pdo))->run($plugin);
+            QueryLimits::during($pdo, LongWork::PluginMigrations, static fn () => (new \Whity\Core\Plugin\PluginInstallCallbacks($pdo))->run($plugin));
         } catch (\Throwable $e) {
             error_log('[PluginsApiHandler] install callbacks for ' . $key . ' failed: ' . $e::class);
         }

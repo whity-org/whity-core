@@ -30,6 +30,7 @@ The recommended way to run Whity Core locally is via Docker Compose, which start
 - `JWT_SECRET` — required outside `APP_ENV=development`
 - `ENCRYPTION_KEY` — required outside `APP_ENV=development` (AES-256-CBC key for stored TOTP 2FA secrets)
 - Optional pooling: `DB_CONNECT_TIMEOUT`, `DB_MAX_LIFETIME`, `DB_PING_INTERVAL`
+- Optional limits for web requests: `WEB_QUERY_TIMEOUT` (`25s`, one query) and `WEB_LOCK_TIMEOUT` (`5s`, waiting for a lock); `0` turns one off
 - Worker tuning: `FRANKENPHP_WORKERS`, `FRANKENPHP_TIMEOUT`, `MAX_REQUESTS`
 
 ### 2. Install PHP dependencies on the host — before starting the stack
