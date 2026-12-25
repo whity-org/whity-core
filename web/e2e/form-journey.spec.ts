@@ -104,7 +104,6 @@ test.describe('a form with files, from filling in to waiting', () => {
     test(`the status page says who has it, since when and what comes next, ${language} ${phone ? 'phone' : 'computer'} @pictures`, async ({ browser, baseURL }, testInfo) => {
       const { context, page } = await lina(browser, baseURL!, language, phone);
       const mine = (await (await page.request.get(`/api/v1/me/form-submissions?form_id=${formId}&limit=1`)).json()) as { data: { id: number }[] };
-      // Sent here when a run of only these tests skipped the one above.
       expect(mine.data.length, 'the form was sent').toBe(1);
       await page.goto(MINE);
       await page.locator('main').first().getByText(language === 'ar' ? 'منحة مع ملفات' : 'Grant with files').first().click();
@@ -112,7 +111,7 @@ test.describe('a form with files, from filling in to waiting', () => {
       await expect(now).toContainText('Coordination');
       await expect(now).toContainText('Final decision');
       await expect(now).toContainText(/20\d\d|٢٠/);
-      if (language === 'en') await expect(now).toContainText(/With Coordination since [\s\S]+Next: Final decision[\s\S]+Nothing is needed from you now/);
+      if (language === 'en') await expect(now).toContainText(/With Coordination since .+Next: Final decision.*Nothing is needed from you now/);
       else await expect(now).not.toContainText(/With|Next|Nothing/);
       await expectNothingSideways(page);
       if (PICTURES) await picture(page, testInfo, `form-status-${language}-${phone ? 'phone' : 'computer'}`);
