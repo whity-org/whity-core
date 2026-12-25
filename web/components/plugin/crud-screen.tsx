@@ -1,11 +1,12 @@
 ﻿'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api/client';
 import {
   capabilityDenial,
   deriveCrudModel,
+  withReaderLabels,
   effectiveCapabilities,
   fetchSpec,
   type CrudAction,
@@ -431,7 +432,11 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
   const listErrorText = t('crud.error.list', 'Failed to load records');
   const listShapeErrorText = t('crud.error.listShape', 'Unexpected list response shape');
 
-  const [model, setModel] = useState<CrudModel | null>(null);
+  const [declaredModel, setModel] = useState<CrudModel | null>(null);
+  const model = useMemo(
+    () => (declaredModel === null ? null : withReaderLabels(declaredModel, dir)),
+    [declaredModel, dir]
+  );
   const [rows, setRows] = useState<CrudRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isForbidden, setIsForbidden] = useState(false);

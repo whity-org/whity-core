@@ -94,7 +94,7 @@ final class HostJobQueue implements JobQueue
     {
         $tenantId = ($this->tenant)();
         if ($tenantId === null || $tenantId === 0) {
-            throw new \RuntimeException('Plugin jobs need a workspace, and none is in scope.');
+            throw new \Whity\Core\Plugin\NoWorkspaceInScope('Plugin jobs need a workspace, and none is in scope.');
         }
 
         return $tenantId;

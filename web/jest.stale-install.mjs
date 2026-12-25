@@ -33,7 +33,7 @@ function installedVersion(name, from) {
 export function staleInstallMessage({ installed, locked }) {
   if (!installed || !locked || installed === locked) return null;
 
-  return `The installed packages don't match package-lock.json: jsdom is ${installed}, and it should be ${locked}. Tests can fail here and pass on GitHub. Run \`npm ci\` in the repository's main folder. If other worktrees share its node_modules, stop their tests first.`;
+  return `The installed packages don't match package-lock.json: jsdom is ${installed}, and it should be ${locked}. Tests can fail here and pass on GitHub. Run \`npm ci\` where they are installed. If other worktrees share that folder, make a new install and link to it instead: \`npm ci\` empties the folder first.`;
 }
 
 export function warnAboutStaleInstall(root, warn = console.warn) {
