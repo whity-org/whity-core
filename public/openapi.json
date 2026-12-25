@@ -210443,13 +210443,19 @@
                                     "enum": [
                                         "finalise"
                                     ]
+                                },
+                                "since": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document."
                                 }
                             },
                             "required": [
                                 "position",
                                 "label",
                                 "status",
-                                "outcome"
+                                "outcome",
+                                "since"
                             ]
                         }
                     },
