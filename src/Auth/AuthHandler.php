@@ -2361,30 +2361,61 @@ class AuthHandler
         }
     }
 
-    /** Recoveries of this session's family in the last 24 hours, in its own workspace. */
-    private function lostAnswersToday(string $family, ?int $tenantId): int
+    /** The newest lost-answer entries of a workspace read to count a family's day (WHIT-2026). */
+    public const LOST_ANSWERS_SCANNED = 500;
+
+    /**
+     * Recoveries of this session's family in the last 24 hours, in its own
+     * workspace: how many, and whether the count stopped at the newest
+     * {@see LOST_ANSWERS_SCANNED} entries of the workspace. Null when it can't
+     * be read, so the log never states a number nobody counted (WHIT-2026).
+     *
+     * @return array{count: int, capped: bool}|null
+     */
+    private function lostAnswersToday(string $family, ?int $tenantId): ?array
     {
+        if ($tenantId === null) {
+            return null;
+        }
         try {
-            if ($tenantId === null) {
-                return 0;
-            }
+            // At most the newest few hundred of the day: a workspace with many
+            // phones on a bad network never makes a recovery read them all.
             $stmt = $this->db->prepare(
                 "SELECT metadata FROM audit_log
-                  WHERE tenant_id = ? AND action = 'auth.refresh_answer_lost' AND created_at > ?"
+                  WHERE tenant_id = ? AND action = 'auth.refresh_answer_lost' AND created_at > ?
+                  ORDER BY id DESC LIMIT " . self::LOST_ANSWERS_SCANNED
             );
             $stmt->execute([$tenantId, date('Y-m-d H:i:s', time() - 86400)]);
+            $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
             $count = 0;
-            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $metadata) {
+            foreach ($rows as $metadata) {
                 $m = is_string($metadata) ? json_decode($metadata, true) : null;
                 if (is_array($m) && ($m['family'] ?? null) === $family && ($m['outcome'] ?? null) === 'recovered') {
                     $count++;
                 }
             }
 
-            return $count;
+            return ['count' => $count, 'capped' => count($rows) >= self::LOST_ANSWERS_SCANNED];
         } catch (\Throwable) {
-            return 0;
+            return null;
         }
+    }
+
+    /**
+     * The log's "today" for a recovery: this one plus those before it. Left
+     * out when they couldn't be counted; `today_at_least` when the count
+     * stopped at the cap (WHIT-2026).
+     *
+     * @param array{count: int, capped: bool}|null $before
+     * @return array<string, int|bool>
+     */
+    public static function todayFields(?array $before): array
+    {
+        if ($before === null) {
+            return [];
+        }
+
+        return ['today' => $before['count'] + 1] + ($before['capped'] ? ['today_at_least' => true] : []);
     }
 
     /**
@@ -2906,7 +2937,7 @@ class AuthHandler
                 'family'   => $family,
                 'session'  => $recovered['session'],
                 'in_a_row' => $recovered['in_a_row'],
-                'today'    => $this->lostAnswersToday($family, $activeTenantId) + 1,
+            ] + self::todayFields($this->lostAnswersToday($family, $activeTenantId)) + [
                 'app'      => substr((string) $request->getHeader('User-Agent'), 0, 255),
             ]);
         } else {
