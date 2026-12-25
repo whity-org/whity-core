@@ -52,7 +52,10 @@ final class WaitingPlaces
         return new self($db, min($number('REMOTE_WAITS', self::COMPUTERS), $most));
     }
 
-    /** @return (\Closure(): void)|null gives the place back; null when all are taken */
+    /**
+     * @return (\Closure(): void)|null gives the place back; null when all are taken
+     * @phpstan-impure
+     */
     public function take(RemoteCaller $caller): ?\Closure
     {
         if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
