@@ -4277,7 +4277,7 @@ export interface paths {
         put?: never;
         /**
          * Turn on a person's calendar feed, or replace its address
-         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.
+         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.
          */
         post: operations["post_api_v1_calendar_staff_profileid_feed"];
         /** Turn off a person's calendar feed */
@@ -71125,7 +71125,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Another person's calendar without calendar:manage */
+            /** @description Another person's calendar */
             403: {
                 headers: {
                     [name: string]: unknown;
