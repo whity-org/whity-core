@@ -97,7 +97,7 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
           const details =
             name && !row.diff
               ? []
-              : proposalChanges({ ...proposal, items: null, diff: row.diff, arguments: row.arguments }, language).filter(
+              : proposalChanges({ ...proposal, diff: row.diff, arguments: row.arguments }, language).filter(
                   (change) => change.before != null || change.after !== name || JSON.stringify(change.others) !== JSON.stringify(nameOthers),
                 );
           const body = (
