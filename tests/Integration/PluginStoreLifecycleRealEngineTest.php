@@ -11,6 +11,7 @@ use Whity\Api\InstallFromStoreApiHandler;
 use Whity\Api\PluginsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginTopologyEpoch;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
 use Whity\Core\PluginLoader;
@@ -291,6 +292,20 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL);
     }
 
+    /** WHIT-2046: another worker still has the old version in memory. */
+    public function testAnUpdateTellsTheOtherWorkersToo(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $epoch  = new PluginTopologyEpoch($this->pdo);
+        $before = $epoch->current();
+
+        $this->update('2.0.0', ['acme:delete']);
+        self::assertSame($before, $epoch->current(), 'nothing runs differently while it waits');
+
+        $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertGreaterThan($before, $epoch->current());
+    }
+
     public function testAnUpdateAskingForANewPermissionWaitsAndTheOldVersionStays(): void
     {
         $this->installFromStore('1.0.0', ['acme:read']);
@@ -450,6 +465,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
             null,
             null,
             $trust,
+            epoch: new PluginTopologyEpoch($this->pdo),
         );
     }
 

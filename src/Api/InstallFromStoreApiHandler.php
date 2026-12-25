@@ -89,6 +89,8 @@ final class InstallFromStoreApiHandler
         private readonly ?\Whity\Sdk\Licensing\StoreLicence $licence = null,
         ?\Closure $postStoreJson = null,
         private readonly string $returnUrl = '',
+        /** WHIT-2046: tells the other workers that an update changed what they run. */
+        private readonly ?\Whity\Core\Plugin\PluginTopologyEpoch $epoch = null,
     ) {
         $this->postStoreJson = $postStoreJson ?? static fn (string $url, array $payload, array $headers): ?array
             => (new HttpFetcher(timeoutSeconds: 20))->postJson($url, $payload, $headers);
@@ -713,6 +715,7 @@ final class InstallFromStoreApiHandler
         }
 
         $this->records?->recordUpdated($name, $version, $sha256, $permissions, $domains);
+        $this->epoch?->bump();
         $this->auditLogger?->record('plugin.updated', [
             'target_type' => 'plugin',
             'metadata' => [
