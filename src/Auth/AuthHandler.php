@@ -2268,7 +2268,8 @@ class AuthHandler
         int $activeTenantId,
         Request $request,
         bool $recordNew,
-        ?string $rotateFromJti
+        ?string $rotateFromJti,
+        bool $app = false,
     ): bool {
         try {
             $ac = $this->jwtParser->parse($accessToken);
@@ -2295,7 +2296,8 @@ class AuthHandler
                     $request->getHeader('User-Agent'),
                     $this->clientIp($request),
                     $family,
-                    $epoch
+                    $epoch,
+                    self::isTokenMode($request),
                 );
                 // A browser this account hasn't used before gets the new
                 // sign-in email. Never lets a mail problem touch the sign-in.
@@ -2312,7 +2314,7 @@ class AuthHandler
                 return true;
             }
             if ($rotateFromJti !== null) {
-                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family, $epoch);
+                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family, $epoch, $app);
             }
 
             return false;
@@ -2347,10 +2349,10 @@ class AuthHandler
      * Whether a rotated-away refresh jti's answer was lost (WHIT-1981). Fails
      * closed: an unreadable sessions table makes it an ordinary reuse.
      */
-    private function lostAnswerEnds(string $jti): ?string
+    private function lostAnswerEnds(string $jti, int $tenantId): ?string
     {
         try {
-            return $this->sessions()->lostAnswerEnds($jti);
+            return $this->sessions()->lostAnswerEnds($jti, $tenantId);
         } catch (\Throwable $e) {
             error_log('[sessions] lost-answer check failed: ' . $e->getMessage());
 
@@ -2391,7 +2393,7 @@ class AuthHandler
      *
      * @return array{session: int, in_a_row: int}|null
      */
-    private function recoverLostAnswer(string $accessToken, string $refreshToken, string $oldJti): ?array
+    private function recoverLostAnswer(string $accessToken, string $refreshToken, string $oldJti, int $tenantId): ?array
     {
         try {
             $ac = $this->jwtParser->parse($accessToken);
@@ -2403,7 +2405,7 @@ class AuthHandler
             }
             $epoch = isset($rf['token_epoch']) && is_int($rf['token_epoch']) ? $rf['token_epoch'] : null;
             $sessions = $this->sessions();
-            if (!$sessions->recoverLostAnswer($oldJti, $accessJti, $refreshJti, $epoch)) {
+            if (!$sessions->recoverLostAnswer($oldJti, $accessJti, $refreshJti, $tenantId, $epoch)) {
                 return null;
             }
 
@@ -2712,7 +2714,8 @@ class AuthHandler
             // until its own normal end.
             $rotated = $this->tokenValidator->validateRotatedRefreshToken($rawToken);
             $rotatedJti = is_array($rotated) && is_string($rotated['jti'] ?? null) ? $rotated['jti'] : '';
-            $lostAnswerEnds = $rotatedJti !== '' ? $this->lostAnswerEnds($rotatedJti) : null;
+            $rotatedTenant = is_array($rotated) && is_int($rotated['active_tenant_id'] ?? null) ? $rotated['active_tenant_id'] : 0;
+            $lostAnswerEnds = $rotatedJti !== '' && $rotatedTenant > 0 ? $this->lostAnswerEnds($rotatedJti, $rotatedTenant) : null;
             if ($lostAnswerEnds !== null) {
                 $claims = $rotated;
                 $lostAnswer = true;
@@ -2885,7 +2888,7 @@ class AuthHandler
         if ($lostAnswer) {
             // The presented token is already revoked; the unused successor is
             // revoked by the claim itself.
-            $recovered = $this->recoverLostAnswer($accessToken, $newRefreshToken, $presentedJti);
+            $recovered = $this->recoverLostAnswer($accessToken, $newRefreshToken, $presentedJti, $activeTenantId);
             if ($recovered === null) {
                 $this->audit('auth.refresh_answer_lost', $request, $activeTenantId, $profileId, [
                     'outcome' => 'raced',
@@ -2906,7 +2909,10 @@ class AuthHandler
                 'app'      => substr((string) $request->getHeader('User-Agent'), 0, 255),
             ]);
         } else {
-            if (!$this->recordSession($accessToken, $newRefreshToken, $profileId, $activeTenantId, $request, false, $presentedJti)) {
+            // A live token from the header or body, not the cookie: the
+            // session belongs to an app from now on (WHIT-1981).
+            $fromApp = $tokenMode && $rawToken !== null;
+            if (!$this->recordSession($accessToken, $newRefreshToken, $profileId, $activeTenantId, $request, false, $presentedJti, $fromApp)) {
                 $this->audit('auth.refresh.failure', $request, $activeTenantId, $profileId, [
                     'reason' => 'refresh_raced',
                 ]);

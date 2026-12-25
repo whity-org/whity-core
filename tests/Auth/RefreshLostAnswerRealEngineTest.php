@@ -155,8 +155,8 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         $sessions = new SessionService($this->pdo);
         $this->ageLastRotation(10);
 
-        self::assertTrue($sessions->recoverLostAnswer($old, 'a-1', 'r-1', 0));
-        self::assertFalse($sessions->recoverLostAnswer($old, 'a-2', 'r-2', 0), 'the racing request gets nothing');
+        self::assertTrue($sessions->recoverLostAnswer($old, 'a-1', 'r-1', self::TENANT_ID, 0));
+        self::assertFalse($sessions->recoverLostAnswer($old, 'a-2', 'r-2', self::TENANT_ID, 0), 'the racing request gets nothing');
         $row = $this->sessionRow();
         self::assertSame('r-1', $row['refresh_jti']);
         self::assertSame($old, $row['previous_refresh_jti']);
@@ -178,7 +178,7 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         $pipes = [];
         for ($i = 0; $i < 8; $i++) {
             $procs[] = proc_open(
-                [PHP_BINARY, $script, $dsn, $user, $password, $schema, $this->jti($t1), (string) $i],
+                [PHP_BINARY, $script, $dsn, $user, $password, $schema, $this->jti($t1), (string) $i, (string) self::TENANT_ID],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes[$i],
             );
@@ -369,6 +369,74 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    public function testABrowsersReplacedTokenSentInTokenModeIsAReuseNotALostAnswer(): void
+    {
+        // The caller picks the mode, not the session: a cookie session's old
+        // token sent in token mode must not recover (core audit, PR 3220).
+        $t1 = $this->signIn();
+        self::assertSame(200, $this->refreshWithCookie($t1));
+        $this->ageLastRotation(60);
+        self::assertSame(401, $this->refresh($t1)['status']);
+        self::assertNotNull($this->sessionRow()['revoked_at'], 'the whole session ends, as before');
+        self::assertNull($this->lastLostAnswerOutcome());
+    }
+
+    public function testASessionBecomesAnAppsOnlyThroughItsLiveTokenInTokenMode(): void
+    {
+        $t1 = $this->signIn();
+        self::assertFalse($this->isApp(), 'a session from a cookie sign-in is not an app\'s');
+        $t2 = $this->refresh($t1);
+        self::assertSame(200, $t2['status']);
+        self::assertTrue($this->isApp(), 'renewed with its live token from the body');
+    }
+
+    public function testASignInInTokenModeStartsAnAppsSession(): void
+    {
+        $this->pdo->exec('DELETE FROM sessions');
+        (new SessionService($this->pdo))->start(self::PROFILE_ID, self::TENANT_ID, 'a-app', 'r-app', gmdate('Y-m-d H:i:s', time() + 3600), 'app', '127.0.0.1', null, 0, true);
+        self::assertTrue($this->isApp());
+        $this->pdo->exec('DELETE FROM sessions');
+        (new SessionService($this->pdo))->start(self::PROFILE_ID, self::TENANT_ID, 'a-web', 'r-web', gmdate('Y-m-d H:i:s', time() + 3600), 'web', '127.0.0.1');
+        self::assertFalse($this->isApp());
+    }
+
+    public function testNotForASessionInAnotherWorkspaceThanItsToken(): void
+    {
+        $t1 = $this->signIn();
+        self::assertSame(200, $this->refresh($t1)['status']);
+        $this->ageLastRotation(60);
+        $this->pdo->prepare('UPDATE sessions SET tenant_id = ?')->execute([self::TENANT_ID + 1]);
+        self::assertNotSame(200, $this->refresh($t1)['status']);
+        self::assertNull($this->lastLostAnswerOutcome());
+    }
+
+    public function testIfRevokingTheUnusedPairFailsNothingChangesAndThePhoneCanTryAgain(): void
+    {
+        $t1 = $this->signIn();
+        $lost = $this->refresh($t1);
+        self::assertSame(200, $lost['status']);
+        $this->ageLastRotation(60);
+        $before = $this->sessionRow();
+        $this->pdo->exec('ALTER TABLE revoked_tokens RENAME TO revoked_tokens_away');
+        try {
+            self::assertSame(409, $this->refresh($t1)['status'], 'nothing could be finished: try again');
+        } finally {
+            $this->pdo->exec('ALTER TABLE revoked_tokens_away RENAME TO revoked_tokens');
+        }
+        $after = $this->sessionRow();
+        self::assertSame($before['refresh_jti'], $after['refresh_jti'], 'the claim was rolled back');
+        self::assertSame((int) $before['lost_answers'], (int) $after['lost_answers']);
+        $again = $this->refresh($t1);
+        self::assertSame(200, $again['status']);
+        self::assertTrue($this->isRevoked($this->jti($lost['refresh_token'])));
+        self::assertTrue($this->isRevoked($this->jti($lost['access_token'])));
+    }
+
+    private function isApp(): bool
+    {
+        return in_array($this->scalar('SELECT issued_to_app FROM sessions'), [true, 1, '1', 't', 'true'], true);
+    }
 
     private function signIn(): string
     {

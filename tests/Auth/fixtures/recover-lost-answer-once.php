@@ -16,7 +16,7 @@ use Whity\Auth\SessionService;
 
 /** @var list<string> $args */
 $args = $_SERVER['argv'] ?? [];
-[, $dsn, $user, $password, $schema, $oldJti, $racer] = $args;
+[, $dsn, $user, $password, $schema, $oldJti, $racer, $tenant] = $args;
 $pdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec('SET search_path TO ' . $schema . ', public');
 
@@ -25,6 +25,7 @@ try {
         $oldJti,
         'race-access-' . $racer,
         'race-refresh-' . $racer,
+        (int) $tenant,
         0,
     );
     echo $won ? 'recovered' : 'taken';
