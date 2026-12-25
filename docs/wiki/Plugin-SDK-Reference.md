@@ -40,6 +40,7 @@ $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161:
 $ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
+$ctx->calendar()->between($profileId, $from, $to);                  // 1.284: Calendar\WorkspaceCalendar, one person's calendar for a sync plugin
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
 ```

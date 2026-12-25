@@ -6,6 +6,7 @@ namespace Whity\Sdk\Context;
 
 use Whity\Sdk\Audit\AuditTrail;
 use Whity\Sdk\Calendar\WorkspaceBookings;
+use Whity\Sdk\Calendar\WorkspaceCalendar;
 use Whity\Sdk\Calendar\WorkspaceTimeOff;
 use Whity\Sdk\Contacts\WorkspaceContacts;
 use Whity\Sdk\Database\WorkspaceTables;
@@ -139,6 +140,13 @@ interface PluginScope
      * {@see \Whity\Sdk\Calendar\Bookings} without the workspace argument.
      */
     public function bookings(): WorkspaceBookings;
+
+    /**
+     * One person's calendar in this workspace, for a plugin that keeps it in
+     * step with an outside one (SDK 1.284): read what is on it, keep outside
+     * events on it, and change or cancel the person's own events.
+     */
+    public function calendar(): WorkspaceCalendar;
 
     /**
      * Tell open screens in this workspace that this plugin's data changed

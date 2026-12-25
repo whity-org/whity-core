@@ -6460,6 +6460,8 @@ $calendarPlugins->setDeposits($bookingDeposits);
 \Whity\register_service(\Whity\Core\Payments\PaymentIntents::class, $paymentIntents); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Payments\GatewayNotifications::class, new \Whity\Core\Payments\HostGatewayNotifications($paymentIntents));
 \Whity\register_service(\Whity\Sdk\Calendar\CalendarEvents::class, new \Whity\Core\Calendar\HostCalendarEvents($calendarBookingService, $calendarRepository));
+// SDK 1.284: a sync plugin keeps one person's calendar in step with an outside one ($ctx->calendar()).
+\Whity\register_service(\Whity\Core\Calendar\PersonCalendars::class, new \Whity\Core\Calendar\PersonCalendars($db->getPdo(), $calendarBookingService, $calendarBookingRepository, $calendarRepository, $roleChecker)); // @phpstan-ignore-line
 // SDK 1.120 (WHIT-1210): a leave plugin puts time off on core's calendar and
 // reads who is away and who stands in for them.
 \Whity\register_service(\Whity\Sdk\Calendar\TimeOff::class, new \Whity\Core\Calendar\HostTimeOff($calendarBookingService, $calendarRepository, $roleChecker));

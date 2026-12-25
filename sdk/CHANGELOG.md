@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.284
+
+ONE PERSON'S CALENDAR FOR A SYNC PLUGIN (WHIT-2075): `$ctx->calendar()` gives a plugin that keeps a person's calendar in step with an outside one what it was missing. `has()` says whether somebody has a calendar here. `between()` and `find()` read what is on it (events, meetings, time off, bookings) as `Calendar\CalendarItem`, with a `version` that changes only when the item does. `keepOutside()` keeps an outside event with its whole-day flag, notes and place, and tells whether anything changed; `removeOutside()` and `outsideRefs()` clean up. `changeOwn()` and `cancelOwn()` change the person's own event after they changed it outside, by the rules of the web route and only if it is still as you read it. Refusals throw `Calendar\CalendarRefused`. Outside events are kept apart per plugin and are never read back, so an event can't travel in a circle. Declare `calendar` in `getServices()`.
+
+Additive: one method on `Context\PluginScope`, which only the host implements, and new classes. `Calendar\CalendarEvents` keeps working; prefer this one, which needs no workspace argument. Require `^1.284`.
+
 ## 1.276
 
 NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.
