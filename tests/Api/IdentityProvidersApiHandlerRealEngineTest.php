@@ -195,6 +195,9 @@ final class IdentityProvidersApiHandlerRealEngineTest extends TestCase
 
         self::assertSame(422, $change($address)->getStatusCode());
         self::assertSame(422, $change(['discovery_url' => $address['discovery_url']])->getStatusCode());
+        foreach (['', null] as $empty) {
+            self::assertSame(422, $change($address + ['client_secret' => $empty])->getStatusCode(), 'an empty secret is none');
+        }
         self::assertSame(200, $change($address + ['client_secret' => 'the-new-one'])->getStatusCode());
         self::assertSame(200, $change($address + ['display_name' => 'Northwind'])->getStatusCode(), 'the same address again is no change');
     }

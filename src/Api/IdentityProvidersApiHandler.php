@@ -217,7 +217,7 @@ final class IdentityProvidersApiHandler
         // The stored secret belongs to the address it was typed for, and is sent
         // to whatever address the provider has.
         $current = $this->repo->findById($id, $tenantId);
-        if ($current !== null && ($current['has_secret'] ?? false) === true && !array_key_exists('client_secret', $body)) {
+        if ($current !== null && ($current['has_secret'] ?? false) === true && ($data['client_secret_encrypted'] ?? null) === null) {
             foreach (['issuer', 'discovery_url'] as $urlField) {
                 if (array_key_exists($urlField, $data) && (string) ($data[$urlField] ?? '') !== (string) ($current[$urlField] ?? '')) {
                     return Response::error('Enter the client secret again to change the provider\'s address.', 422, ['field' => 'client_secret']);
