@@ -230,6 +230,8 @@ export function FormFill({
   const [submitting, setSubmitting] = useState(false);
   // Set when Continue or Send was blocked, so the summary lists what is missing.
   const [blocked, setBlocked] = useState(false);
+  // Just come back to a form begun earlier: what is still needed is said once, until they move on (WHIT-2069).
+  const [cameBack, setCameBack] = useState(resuming);
   // The questions the last Mark the rest as Not applicable filled, for Undo.
   const [markedNotApplicable, setMarkedNotApplicable] = useState<string[]>([]);
   // The guided way (WHIT-1688): the same answers drawn one question at a time.
@@ -354,6 +356,7 @@ export function FormFill({
 
   /** Opens a step. With `focusKey`, that question takes focus instead of the heading. */
   function goTo(index: number, focusKey?: string) {
+    setCameBack(false);
     setStepIndex(index);
     onStepChange?.(index);
     setFormError(null);
@@ -503,6 +506,9 @@ export function FormFill({
   // A file they don't have yet mustn't keep them from the other questions (WHIT-1959). Sending
   // still asks for it. An answer that is wrong, rather than missing, is put right here.
   const canSkip = stepped && !onReview && missingHere.every((field) => isUnanswered(field, answers[field.field_key]));
+  // WHIT-2069: everything Send would stop at, over all steps, so nobody has to press it to find out.
+  const sendStopsAt = stepped && (onReview || cameBack) ? check(asked, answers).errors : {};
+  const stillNeeded = asked.filter((field) => sendStopsAt[field.field_key] !== undefined);
   const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
   // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
   const notApplicableHere = onReview
@@ -679,6 +685,21 @@ export function FormFill({
         </h2>
       )}
 
+      {stillNeeded.length > 0 && !showSummary && (
+        <StillNeeded
+          questions={stillNeeded.map((field) => ({ key: field.field_key, label: labelOf(field.field_key) }))}
+          onOpen={(key) => goTo(steps.findIndex((step) => step.fields.some((field) => field.field_key === key)), key)}
+        />
+      )}
+      {stepped && cameBack && !onReview && stillNeeded.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-muted px-3 py-2 text-sm" data-testid="nothing-missing">
+          <p>{t('fill.nothingMissing', 'Every question that needs an answer has one. Check your answers and send the form.')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => goTo(reviewIndex)}>
+            {t('fill.toReview', 'Go to Review')}
+          </Button>
+        </div>
+      )}
+
       {onReview ? (
         <div className="space-y-6">
           <p className="text-sm text-muted-foreground">
@@ -828,6 +849,39 @@ export function FormFill({
         )}
       </div>
     </form>
+  );
+}
+
+/** How many questions are named at once; the rest are counted. */
+const STILL_NEEDED_SHOWN = 5;
+
+/** What is left before the form can be sent (WHIT-2069), each a way to its question. */
+function StillNeeded({ questions, onOpen }: { questions: { key: string; label: string }[]; onOpen: (key: string) => void }) {
+  const t = useTranslation('forms');
+  const more = questions.length - STILL_NEEDED_SHOWN;
+
+  return (
+    <div className="space-y-2 rounded-control bg-muted px-3 py-2 text-sm" data-testid="still-needed">
+      <p className="font-medium">
+        {questions.length === 1
+          ? t('fill.neededOne', 'Before you can send, 1 question still needs an answer:')
+          : t('fill.neededMany', 'Before you can send, {count} questions still need an answer:', { count: questions.length })}
+      </p>
+      <ul className="space-y-1">
+        {questions.slice(0, STILL_NEEDED_SHOWN).map((question) => (
+          <li key={question.key}>
+            <button
+              type="button"
+              className="text-start text-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              onClick={() => onOpen(question.key)}
+            >
+              {question.label}
+            </button>
+          </li>
+        ))}
+        {more > 0 && <li className="text-muted-foreground">{t('fill.neededMore', 'And {count} more.', { count: more })}</li>}
+      </ul>
+    </div>
   );
 }
 
