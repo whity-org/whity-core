@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Messaging;
 
 use PDO;
+use Whity\Core\Identity\ProfileProvisioner;
 
 /**
  * Who a customer is, whatever channel they write on (owner Q35.2, merge map
@@ -55,9 +56,9 @@ final class ConversationContacts
               WHERE x.tenant_id = :tid AND x.channel = :channel AND x.address_key = :key AND {$live}"
         );
         $byAddress->execute([':tid' => $tenantId, ':channel' => $channel, ':key' => self::key($channel, $address), ':cutoff' => $cutoff]);
-        $id = $byAddress->fetchColumn();
-        if ($id !== false) {
-            return (int) $id;
+        $id = $this->firstOfTheirs($byAddress, $tenantId, $address, $contactId, $customerProfileId);
+        if ($id !== null) {
+            return $id;
         }
 
         if ($contactId !== null) {
@@ -65,12 +66,12 @@ final class ConversationContacts
                 "SELECT c.id FROM conversation_contacts x
                    JOIN conversations c ON c.id = x.conversation_id AND c.tenant_id = x.tenant_id
                   WHERE x.tenant_id = :tid AND x.contact_id = :contact AND {$live}
-                  ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1"
+                  ORDER BY c.last_message_at DESC, c.id DESC LIMIT 20"
             );
             $byContact->execute([':tid' => $tenantId, ':contact' => $contactId, ':cutoff' => $cutoff]);
-            $id = $byContact->fetchColumn();
-            if ($id !== false) {
-                return (int) $id;
+            $id = $this->firstOfTheirs($byContact, $tenantId, $address, $contactId, $customerProfileId);
+            if ($id !== null) {
+                return $id;
             }
 
             // Addresses mapped before the contact was known (or before C5):
@@ -87,12 +88,12 @@ final class ConversationContacts
                     "SELECT c.id FROM conversation_contacts x
                        JOIN conversations c ON c.id = x.conversation_id AND c.tenant_id = x.tenant_id
                       WHERE x.tenant_id = :tid AND x.address_key IN (" . implode(', ', $in) . ") AND {$live}
-                      ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1"
+                      ORDER BY c.last_message_at DESC, c.id DESC LIMIT 20"
                 );
                 $byAddresses->execute($params);
-                $id = $byAddresses->fetchColumn();
-                if ($id !== false) {
-                    return (int) $id;
+                $id = $this->firstOfTheirs($byAddresses, $tenantId, $address, $contactId, $customerProfileId);
+                if ($id !== null) {
+                    return $id;
                 }
             }
         }
@@ -101,11 +102,23 @@ final class ConversationContacts
             $byCustomer = $this->db->prepare(
                 "SELECT c.id FROM conversations c
                   WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid AND {$live}
-                  ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1"
+                  ORDER BY c.last_message_at DESC, c.id DESC LIMIT 20"
             );
             $byCustomer->execute([':tid' => $tenantId, ':pid' => $customerProfileId, ':cutoff' => $cutoff]);
-            $id = $byCustomer->fetchColumn();
-            if ($id !== false) {
+            $id = $this->firstOfTheirs($byCustomer, $tenantId, $address, $contactId, $customerProfileId);
+            if ($id !== null) {
+                return $id;
+            }
+        }
+
+        return null;
+    }
+
+    /** The first conversation a query found that is this person's ({@see self::isTheirs()}): an address remembered for somebody else's is not used. */
+    private function firstOfTheirs(\PDOStatement $found, int $tenantId, string $address, ?int $contactId, ?int $customerProfileId): ?int
+    {
+        foreach ($found->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            if ($this->isTheirs($tenantId, (int) $id, $address, $contactId, $customerProfileId)) {
                 return (int) $id;
             }
         }
@@ -189,17 +202,37 @@ final class ConversationContacts
      */
     public function isTheirs(int $tenantId, int $conversationId, string $address, ?int $contactId, ?int $customerProfileId): bool
     {
-        $stmt = $this->db->prepare('SELECT customer_profile_id, contact_address FROM conversations WHERE tenant_id = :tid AND id = :id AND kind = \'customer\'');
+        $stmt = $this->db->prepare(
+            "SELECT c.customer_profile_id, c.contact_address,
+                    (SELECT m.channel_address FROM messages m
+                      WHERE m.tenant_id = c.tenant_id AND m.conversation_id = c.id AND m.channel_address <> ''
+                      ORDER BY m.id LIMIT 1) AS began_with
+               FROM conversations c WHERE c.tenant_id = :tid AND c.id = :id AND c.kind = 'customer'"
+        );
         $stmt->execute([':tid' => $tenantId, ':id' => $conversationId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return false;
         }
-        if ($customerProfileId !== null && $row['customer_profile_id'] !== null && (int) $row['customer_profile_id'] === $customerProfileId) {
+        // Whom it began with says whose it is: before WHIT-2051 an answer from somebody
+        // copied could move the conversation's address, its owner and what is remembered.
+        $began = (string) ($row['began_with'] ?? $row['contact_address']);
+        if (self::among($began, $this->keysOf($tenantId, $address, $contactId))) {
             return true;
         }
+        if ($customerProfileId !== null && $row['customer_profile_id'] !== null && (int) $row['customer_profile_id'] === $customerProfileId) {
+            return !str_contains($began, '@') || (new ProfileProvisioner($this->db))->provenOwner($began, $tenantId) === $customerProfileId;
+        }
+        if ($contactId === null) {
+            return false;
+        }
+        // Their contact's address was changed since: it is still the contact it began with.
+        $same = $this->db->prepare(
+            'SELECT address_key FROM conversation_contacts WHERE tenant_id = :tid AND conversation_id = :id AND contact_id = :contact'
+        );
+        $same->execute([':tid' => $tenantId, ':id' => $conversationId, ':contact' => $contactId]);
 
-        return self::among((string) $row['contact_address'], $this->keysOf($tenantId, $address, $contactId));
+        return self::among($began, array_map('strval', $same->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /**

@@ -268,7 +268,7 @@ final class MessagingService implements HostWiredService
             $copied = $byReply !== null && !$this->contacts->isTheirs($tenantId, $byReply, $in->from, $contactId, $customerProfileId);
             $conversationId ??= $byReply
                 ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
-                ?? $this->threadFor($tenantId, $channelKey, $in);
+                ?? $this->threadFor($tenantId, $channelKey, $in, $contactId, $customerProfileId);
             $isNew = $conversationId === null;
             if ($conversationId === null) {
                 $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
@@ -530,18 +530,16 @@ final class MessagingService implements HostWiredService
     }
 
     /** The older per-channel matches: by sender and subject (email), or the address's open conversation. */
-    private function threadFor(int $tenantId, string $channelKey, InboundMessage $in): ?int
+    private function threadFor(int $tenantId, string $channelKey, InboundMessage $in, ?int $contactId, ?int $customerProfileId): ?int
     {
         if ($channelKey === 'email') {
             $subject = InboundEmailParser::baseSubject($in->subject);
             $match = $subject !== '' ? $this->conversations->findBySubject($tenantId, $channelKey, $in->from, $subject) : null;
-
-            return $match !== null ? (int) $match['id'] : null;
+        } else {
+            $match = $this->conversations->findOpenForContact($tenantId, $channelKey, $in->from);
         }
 
-        $open = $this->conversations->findOpenForContact($tenantId, $channelKey, $in->from);
-
-        return $open !== null ? (int) $open['id'] : null;
+        return $match !== null && $this->contacts->isTheirs($tenantId, (int) $match['id'], $in->from, $contactId, $customerProfileId) ? (int) $match['id'] : null;
     }
 
     /**

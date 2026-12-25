@@ -541,6 +541,32 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame(self::CUSTOMER_A, $this->ownerOf($own));
     }
 
+    /** WHIT-2051: what was remembered wrongly before is not used, whether or not the thread took their account too. */
+    public function testAThreadRememberedWronglyBeforeIsNotUsedAgain(): void
+    {
+        $this->confirmed('copied@example.test');
+        foreach (['NULL', (string) self::CUSTOMER_A] as $i => $ownerThen) {
+            $thread = $this->file('email', "first{$i}@example.test", "<a{$i}@example.test>");
+            $this->file('email', 'copied@example.test', "<b{$i}@example.test>", "<a{$i}@example.test>");
+            // As the earlier version left it.
+            $this->pdo->exec("UPDATE messages SET source = 'customer' WHERE conversation_id = {$thread}");
+            $this->pdo->exec("UPDATE conversations SET contact_address = 'copied@example.test', customer_profile_id = {$ownerThen} WHERE id = {$thread}");
+            $this->pdo->exec("DELETE FROM conversation_contacts WHERE address_key = 'copied@example.test'");
+            $this->pdo->exec("INSERT INTO conversation_contacts (tenant_id, channel, address_key, conversation_id) VALUES (" . self::A . ", 'email', 'copied@example.test', {$thread})");
+            $this->pdo->exec("UPDATE conversations SET subject = 'Cake' WHERE id = {$thread}");
+
+            $filed = $this->messaging->ingest(self::A, 'email', new \Whity\Sdk\Messaging\InboundMessage('copied@example.test', null, 'About me', "<c{$i}@example.test>", subject: 'Cake'));
+            self::assertNotNull($filed);
+            self::assertNotSame($thread, (int) $filed['conversation_id'], 'a new email of theirs is their own');
+
+            // The person it began with goes on in it, and is answered again.
+            self::assertSame($thread, $this->file('email', "first{$i}@example.test", "<d{$i}@example.test>"));
+            $answer = $this->messaging->reply(self::A, $thread, self::STAFF_A, 'It is ready.');
+            $this->messaging->deliver(self::A, (int) $answer['id']);
+            self::assertSame("first{$i}@example.test", end($this->mail)->to);
+        }
+    }
+
     /** WHIT-2051: a conversation somebody began alone becomes their account's once they confirm the address. */
     public function testAThreadOfTheirOwnBecomesTheirsOnceTheyConfirmTheAddress(): void
     {
