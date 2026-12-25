@@ -29,6 +29,8 @@ export function useLoyaltyError(): (error: unknown) => string {
     switch (error.code) {
       case 'not_enough':
         return t('loyalty.error.notEnough', 'They don’t have enough for this reward. Someone may just have given it.');
+      case 'needs_check':
+        return t('loyalty.error.needsCheck', 'Ask for their name first, then hand over the reward.');
       case 'not_live':
         return t('loyalty.error.notLive', 'This programme isn’t live, so nothing can be added.');
       case 'not_given':

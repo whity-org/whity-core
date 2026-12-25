@@ -137,6 +137,10 @@
                     "since": "1.212"
                 },
                 {
+                    "what": "The name check before a reward: Loyalty\\Accounts::redeem() takes checked, refuses needs_check without it, and Account says whose card it is and whether the workspace asks",
+                    "since": "1.278"
+                },
+                {
                     "what": "Events loyalty.earned, loyalty.redeemed, loyalty.reversed and loyalty.tier.changed, each with its .async twin, for every entry wherever it was written",
                     "since": "1.212"
                 }

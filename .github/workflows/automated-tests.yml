@@ -103,6 +103,9 @@ permissions:
 # guard and check that ran before still runs, on the same triggers.
 # ---------------------------------------------------------------------------
 
+# Every job has a limit of about three times its usual length, so a hang frees the machine
+# (WHIT-2001). The ones that run test suites stop a little earlier by themselves and name the
+# tests they hung on: scripts/ci-paratest.sh and web/jest.unfinished-reporter.mjs.
 jobs:
   # Detect which side of the codebase changed so single-sided PRs skip the jobs
   # they can't affect: a backend-only PR skips the ~2-min `web` job, and a
@@ -116,6 +119,7 @@ jobs:
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # On a nightly or manual run (`all`) there is no diff to filter on, and
     # paths-filter would compare develop with itself and find nothing, so every
     # area is forced on instead.
@@ -321,6 +325,7 @@ jobs:
     # itself reads `strategy.job-total`, so only this label is manual.
     name: Tests shard ${{ matrix.shard }}/3 (SQLite${{ needs.changes.outputs.coverage == 'true' && ', coverage' || '' }})
     runs-on: ubuntu-latest
+    timeout-minutes: 18
 
     strategy:
       # One shard's failure must not cancel the others: a red run should report
@@ -390,7 +395,7 @@ jobs:
           if [ "$COVERAGE" = "true" ]; then
             coverage_args=(--coverage-php "coverage-shards/shard-${{ matrix.shard }}.cov")
           fi
-          vendor/bin/paratest \
+          scripts/ci-paratest.sh 15 \
             --processes "$(nproc)" \
             --configuration phpunit.shard.xml \
             "${coverage_args[@]}" \
@@ -429,6 +434,7 @@ jobs:
     needs: [changes, test]
     if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.coverage == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code
@@ -513,6 +519,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.desktop_host == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 8
 
     steps:
       - name: Checkout code
@@ -772,6 +779,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.desktop_host == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code with full history
@@ -808,6 +816,7 @@ jobs:
     name: No change notes deleted that the pull request did not add
     if: github.event_name == 'pull_request' && github.base_ref == 'develop'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code with full history
@@ -830,6 +839,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code
@@ -863,6 +873,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.sdk_coverage == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code
@@ -882,6 +893,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.i18n == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code
@@ -926,6 +938,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.date_display == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code
@@ -962,6 +975,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -1121,6 +1135,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 55
 
     strategy:
       fail-fast: false
@@ -1255,7 +1270,7 @@ jobs:
           ENCRYPTION_KEY: ci_encryption_key_min_32_chars_bbbbbbbb
         run: |
           mkdir -p junit
-          vendor/bin/paratest \
+          scripts/ci-paratest.sh 45 \
             --processes "$(nproc)" \
             --configuration phpunit.shard.xml \
             --log-junit "junit/integration-${{ matrix.shard }}.xml"
@@ -1323,6 +1338,7 @@ jobs:
     # PR learns about a Postgres-only bug on the PR instead of in the queue.
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 18
 
     strategy:
       fail-fast: false
@@ -1419,7 +1435,7 @@ jobs:
           # database from the one migration template, and template builds and
           # clones are serialised by SchemaFromMigrations' advisory lock.
           mkdir -p junit
-          vendor/bin/paratest \
+          scripts/ci-paratest.sh 15 \
             --processes "$(nproc)" \
             --no-coverage \
             --configuration phpunit.shard.xml \
@@ -1462,6 +1478,7 @@ jobs:
     needs: [changes, postgres-integration, postgres-dialect]
     if: always() && needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -1520,6 +1537,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.watchdog == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout code
@@ -1544,6 +1562,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout code
@@ -2045,6 +2064,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 8
 
     defaults:
       run:
@@ -2184,6 +2204,7 @@ jobs:
     # request that changed only that reached the merge queue before this check saw it (WHIT-1827).
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 12
 
     defaults:
       run:
@@ -2212,6 +2233,8 @@ jobs:
             jest-${{ hashFiles('package-lock.json') }}-
 
       - name: Run Jest
+        env:
+          JEST_LIMIT_MINUTES: '9'
         run: npx jest --cacheDirectory "$RUNNER_TEMP/jest-cache"
 
   web-build:
@@ -2219,6 +2242,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     defaults:
       run:
@@ -2330,6 +2354,7 @@ jobs:
       - web-tests
       - web-build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
 

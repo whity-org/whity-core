@@ -214,7 +214,7 @@ const ColorPicker = React.forwardRef<HTMLDivElement, ColorPickerProps>(
               )}
             </div>
 
-            <span className="truncate uppercase font-mono tracking-wider">{selectedColor || placeholder}</span>
+            <span dir={selectedColor ? "ltr" : undefined} className="truncate uppercase font-mono tracking-wider">{selectedColor || placeholder}</span>
 
             {/* Trailing Chevron / Clear at end-2.5 */}
             <div className="absolute end-2.5 flex items-center justify-center gap-1 shrink-0 z-10">
@@ -241,7 +241,7 @@ const ColorPicker = React.forwardRef<HTMLDivElement, ColorPickerProps>(
                 className="size-4 rounded-full border border-border/80 shadow-2xs"
                 style={{ backgroundColor: activeHex }}
               />
-              <span className="text-xs font-semibold text-foreground uppercase font-mono">
+              <span dir={selectedColor ? "ltr" : undefined} className="text-xs font-semibold text-foreground uppercase font-mono">
                 {selectedColor ? activeHex : "Select Color"}
               </span>
             </div>
@@ -279,6 +279,7 @@ const ColorPicker = React.forwardRef<HTMLDivElement, ColorPickerProps>(
               <input
                 ref={hexInputRef}
                 type="text"
+                dir="ltr"
                 value={selectedColor || ""}
                 placeholder="#000000"
                 onChange={(e) => handleColorChange(e.target.value)}
