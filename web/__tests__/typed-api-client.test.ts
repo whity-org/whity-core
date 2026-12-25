@@ -16,6 +16,7 @@ import {
   latestErrorReference,
   requestWith,
   SESSION_EXPIRED_EVENT,
+  WORKSPACE_NEEDED_EVENT,
 } from '@/lib/api/client';
 
 /** Build a JSON Response the way the backend shapes it. */
@@ -290,6 +291,23 @@ describe('typed api client — a refused refresh ends the session', () => {
 
     expect(seen).toHaveBeenCalledTimes(1);
     stop();
+  });
+
+  it('announces that a workspace is needed only when the server says so (WHIT-1994)', async () => {
+    const seen = jest.fn();
+    window.addEventListener(WORKSPACE_NEEDED_EVENT, seen);
+    const { fn } = scriptedFetch(
+      jsonResponse(409, { error: 'Taken' }),
+      new Response('{}', { status: 409, headers: { 'X-Whity-Workspace-Needed': '1' } })
+    );
+
+    await requestWith(fn, '/api/v1/acme/items');
+    expect(seen).not.toHaveBeenCalled();
+
+    const answer = await requestWith(fn, '/api/v1/acme/items');
+    expect(answer.status).toBe(409);
+    expect(seen).toHaveBeenCalledTimes(1);
+    window.removeEventListener(WORKSPACE_NEEDED_EVENT, seen);
   });
 
   it('stays silent when the refresh never reaches the server', async () => {

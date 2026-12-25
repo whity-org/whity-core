@@ -32,3 +32,8 @@ export function navigateExternal(url: string): void {
 
   window.location.assign(url);
 }
+
+/** Opens the person's mail app with a message to this address. */
+export function writeTo(address: string): void {
+  window.location.assign(`mailto:${address.split('@').map(encodeURIComponent).join('@')}`);
+}

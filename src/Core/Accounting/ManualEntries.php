@@ -278,11 +278,18 @@ final class ManualEntries
             }
             $contactId = $line['contact_id'] ?? null;
             $ouId = $line['ou_id'] ?? null;
-            if ($contactId !== null && !is_int($contactId)) {
-                throw AccountingRejectedException::field($field, $field . '.contact_id is a contact id');
+            // As the ledger asks when the entry is posted; a draft is stored before that.
+            if ($contactId !== null && (!is_int($contactId) || $this->db->one(
+                'SELECT 1 AS hit FROM contacts WHERE tenant_id = :tenant_id AND id = :id',
+                [':tenant_id' => $tenantId, ':id' => $contactId]
+            ) === null)) {
+                throw AccountingRejectedException::field($field, $field . '.contact_id is not a contact here');
             }
-            if ($ouId !== null && !is_int($ouId)) {
-                throw AccountingRejectedException::field($field, $field . '.ou_id is a unit id');
+            if ($ouId !== null && (!is_int($ouId) || $this->db->one(
+                'SELECT 1 AS hit FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id',
+                [':tenant_id' => $tenantId, ':id' => $ouId]
+            ) === null)) {
+                throw AccountingRejectedException::field($field, $field . '.ou_id is not a unit here');
             }
             $out[] = [
                 'account_id' => $accountId,

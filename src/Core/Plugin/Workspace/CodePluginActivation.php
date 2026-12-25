@@ -321,6 +321,24 @@ final class CodePluginActivation
         return $trialEndsAt !== null && strtotime($trialEndsAt) > ($this->clock)();
     }
 
+    /**
+     * Is it off here only because it is not paid for (WHIT-1960)? The operator
+     * offers it to workspaces, it is a paid plugin, and nothing covers it. A
+     * plugin the operator keeps for the system workspace, or that was
+     * withdrawn or that this installation has no licence for, is not: a
+     * workspace isn't told about those.
+     */
+    public function isOffUnpaid(string $pluginName, int $tenantId): bool
+    {
+        $state = $this->stateFor($pluginName, $tenantId);
+
+        return $state['state'] === self::STATE_OFF
+            && $state['reason'] === null
+            && $this->accessOf($pluginName) === self::CHOOSE
+            && $this->installLicenceOf($pluginName) !== 'unlicensed'
+            && !$this->mayTurnOn($pluginName, $tenantId);
+    }
+
     /** Has this workspace never had a trial of the plugin, and does it offer one? */
     public function trialAvailable(string $pluginName, int $tenantId): bool
     {

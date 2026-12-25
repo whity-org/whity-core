@@ -58,6 +58,7 @@ final class PublicBookingRealEngineTest extends TestCase
     private BookingService $service;
     private SettingsService $settings;
     private CalendarFeed $feed;
+    private bool $mayReadCalendar = true;
     private QueueService $queue;
     /** @var list<array{to: string, subject: string, text: string}> */
     private array $sent = [];
@@ -115,7 +116,7 @@ final class PublicBookingRealEngineTest extends TestCase
         $messenger = new EmailBookingMessenger(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), $this->settings, $tenants, 'https://app.example.com/booking');
         $messenger->setClock(fn (): DateTimeImmutable => new DateTimeImmutable($this->now, new DateTimeZone('UTC')));
         $this->service->setMessenger($messenger);
-        $this->feed = new CalendarFeed($this->pdo, $calendar, $bookings);
+        $this->feed = new CalendarFeed($this->pdo, $calendar, $bookings, fn (int $profile, string $permission): bool => $this->mayReadCalendar);
 
         $this->cake = $services->insert(1, [
             'name' => ['en' => 'Cake tasting', 'ar' => 'تذوق الكعك'], 'description' => [],
@@ -536,6 +537,15 @@ final class PublicBookingRealEngineTest extends TestCase
     {
         $this->handler->book(self::request('POST', '/x', $this->bookingBody()), ['workspace' => 'example-bakery']);
         $token = $this->feed->issue(1, 11);
+        self::assertSame(200, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode());
+
+        $this->mayReadCalendar = false;
+        self::assertSame(404, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode(), 'the calendar right was taken away');
+        $this->mayReadCalendar = true;
+
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = 11");
+        self::assertSame(404, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode(), 'the account is switched off');
+        $this->pdo->exec("UPDATE profiles SET status = 'active' WHERE id = 11");
         self::assertSame(200, $this->handler->feed(self::request('GET', '/x'), ['token' => $token . '.ics'])->getStatusCode());
 
         $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE tenant_id = 1 AND profile_id = 11");

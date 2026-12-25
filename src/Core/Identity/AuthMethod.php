@@ -207,6 +207,20 @@ final class AuthMethod
         return $authMethod === self::IDP || $authMethod === self::SERVICE;
     }
 
+    /** Whether this is the account's password; null when it has none to ask for. */
+    public function passwordMatches(int $profileId, string $password): ?bool
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT password_hash FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+        $hash = (string) $stmt->fetchColumn();
+        if ($hash === '' || $this->refusesLocalPassword($profileId)) {
+            return null;
+        }
+
+        return password_verify($password, $hash);
+    }
+
     /**
      * Whether this account has nothing to sign in with: a 'local' account
      * whose password was never set (WHIT-1616). An account an identity
@@ -283,6 +297,11 @@ final class AuthMethod
         $stmt->execute($params);
 
         if ($stmt->rowCount() === 1) {
+            // A link or a reset asked for before this password no longer opens the account.
+            // Password_resets is a sanctioned GLOBAL identity table (ADR 0005 §2)
+            $this->db->prepare("DELETE FROM password_resets WHERE profile_id = ? AND (consumed_at IS NULL OR status = 'awaiting_approval')")
+                ->execute([$profileId]);
+
             return;
         }
 
