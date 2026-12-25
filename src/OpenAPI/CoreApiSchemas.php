@@ -3181,6 +3181,23 @@ final class CoreApiSchemas
                 ],
             ],
             [
+                'method' => 'PUT',
+                'path' => '/api/me/name',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Say what you want to be called, or that you leave it (WHIT-1980)',
+                    'description' => 'Your name in every workspace. No current password is needed.',
+                    'tags' => ['me'],
+                    'request' => 'MyNameRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Your name', 'MyNameResponse'),
+                        403 => self::errorResponse('This session belongs to one workspace\'s own sign-in provider'),
+                        422 => self::errorResponse('Not a usable name'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
                 'method' => 'GET',
                 'path' => '/api/me/away',
                 'requiredRole' => null,
@@ -5900,6 +5917,10 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => $myMembershipEntry,
                 ],
+                'name_question' => self::object([
+                    'kind' => ['type' => 'string', 'enum' => ['ask', 'confirm'], 'description' => '`ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name.'],
+                    'name' => self::str(),
+                ], ['kind', 'name']) + ['nullable' => true, 'description' => 'Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask.'],
             ], ['user', 'memberships']),
 
             // PATCH /api/me — 200 response. AuthHandler::handleUpdateMe() shapes
@@ -5922,6 +5943,13 @@ final class CoreApiSchemas
             'MyPhoneRequest' => self::object([
                 'phone' => self::str(true) + ['description' => 'With its country code; spaces, dashes and Arabic-Indic digits are accepted and stored as E.164. Null or empty removes it.'],
             ], ['phone']),
+
+            // PUT /api/me/name (WHIT-1980)
+            'MyNameResponse' => self::dataEnvelope(self::object(['name' => self::str()], ['name'])),
+            'MyNameRequest' => self::object([
+                'name' => self::str() + ['description' => 'One line, up to 100 characters.'],
+                'skip' => self::bool() + ['description' => 'True leaves the name as it is; you are not asked again.'],
+            ], []),
 
             // PATCH /api/me — request body
             'MeUpdateRequest' => self::object([
@@ -15442,6 +15470,7 @@ final class CoreApiSchemas
             // the platform-global ones, and absent means the global `user` role.
             'InvitationCreateRequest' => self::object([
                 'email' => self::str() + ['description' => 'Email address to invite into this tenant.'],
+                'name' => self::str() + ['description' => 'What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called.'],
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
@@ -15505,6 +15534,8 @@ final class CoreApiSchemas
                 // WHIT-1168: false when the server signs people in only through
                 // its identity provider; the invitee then accepts by signing in.
                 'password_sign_in' => self::bool(),
+                // WHIT-1980: for the name field; the person changes it as they like.
+                'suggested_name' => self::str(true),
                 'inviter_name' => self::str(true),
                 'role_name' => self::str(true),
                 // WHIT-1428: an invitation to a customer's account, and its Home.
@@ -15519,6 +15550,7 @@ final class CoreApiSchemas
             'InvitationAcceptRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'name' => self::str() + ['description' => 'What the person wants to be called, up to 100 characters. An account that was there keeps its own.'],
                 'language' => ['type' => 'string', 'description' => 'The language the invitation was read in. A new account starts with it; an existing one keeps its own.'],
             ], ['token']),
             // 'joined' = a membership was created (or an invited one activated);
@@ -15527,7 +15559,9 @@ final class CoreApiSchemas
             'InvitationAcceptResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['joined', 'already_member']],
                 'message' => self::str(),
-            ], ['status', 'message'])),
+                'signed_in' => self::bool() + ['description' => 'True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in.'],
+                'enrollment_token' => self::str() + ['description' => 'Present when the workspace wants a second step set up before anything is shown.'],
+            ], ['status', 'message', 'signed_in'])),
             // ── Workspace customer sign-up (WHIT-915) ─────────────────────────
             'PublicSignupInfoResponse' => self::dataEnvelope(self::object([
                 'workspace_name' => self::str(),
