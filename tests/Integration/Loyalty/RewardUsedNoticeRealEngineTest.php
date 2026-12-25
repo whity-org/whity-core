@@ -71,6 +71,11 @@ final class RewardUsedNoticeRealEngineTest extends TestCase
         self::assertStringContainsString('Example Bakery', $options['body']);
         self::assertStringContainsString('قهوة مجانية', $options['data']['subjectAr']);
         self::assertSame('/@example-bakery/loyalty', $options['data']['url']);
+        $entry = $this->pdo->query("SELECT id FROM loy_entries WHERE kind = 'redeem'");
+        self::assertNotFalse($entry);
+        self::assertSame((int) $entry->fetchColumn(), $options['data']['entry_id']);
+        self::assertSame(['en' => 'A free coffee', 'ar' => 'قهوة مجانية'], $options['data']['reward_names']);
+        self::assertSame(['name' => 'Example Bakery', 'handle' => 'example-bakery'], $options['data']['workspace']);
     }
 
     public function testSomeoneWithNoSignInIsNotTold(): void

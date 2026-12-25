@@ -57,6 +57,10 @@ final class RewardUsedNotice
                 'subjectAr' => mb_substr('استخدمت مكافأة: ' . $ar, 0, 250),
                 'bodyAr' => 'سُلّمت في ' . $shop . '. إن لم تكن أنت من استخدمها فأخبرهم، واحصل على رمز جديد لبطاقتك.',
                 'url' => $handle === '' ? null : '/@' . rawurlencode($handle) . '/loyalty',
+                // The history entry it is about, so an app shows it once.
+                'entry_id' => $entryId,
+                'reward_names' => ['en' => $en, 'ar' => $ar],
+                'workspace' => ['name' => $shop, 'handle' => $handle],
             ],
         ]);
     }
