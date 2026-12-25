@@ -67,8 +67,8 @@ test.describe("A plugin's record on a phone", () => {
 
       await page.goto(LIST);
       await expect(page.getByText(name).first()).toBeVisible();
-      // The wide table's own heading is in the page too, hidden on a phone.
-      await expect(page.getByText(words.term, { exact: true }).locator('visible=true').first()).toBeVisible();
+      // On a phone each value carries its column's name, drawn from this attribute.
+      await expect(page.locator(`[data-label="${words.term}"]`).first()).toBeVisible();
       await expectNothingSideways(page);
 
       const field = await openRecord(page, language, name);
