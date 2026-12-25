@@ -28,6 +28,8 @@ export function useRoutingLabel() {
     // WHIT-920: waiting for the sender's changes, or ended on a rejection.
     if (row.state === "sent back") return t("responses.routing.sentBack", "Sent back for changes")
     if (row.state === "not approved") return t("responses.routing.notApproved", "Not approved")
+    // WHIT-1373: nobody could do the first step when it was sent.
+    if (row.state === "waiting to start") return t("responses.routing.waitingToStart", "Waiting for a reviewer")
     if (row.state === "in progress") {
       return row.current_step ? t("responses.routing.with", "With {step}", { step: row.current_step }) : t("responses.routing.inProgress", "In progress")
     }
@@ -126,7 +128,7 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap justify-end gap-2">
-        {canManage && rows.some((row) => row.state === "in progress" || row.state === "sent back") && (
+        {canManage && rows.some((row) => row.state === "in progress" || row.state === "sent back" || row.state === "waiting to start") && (
           <Button variant="outline" onClick={() => setMoving(true)}>
             {t("moveRoute.title", "Move to another route")}
           </Button>

@@ -540,6 +540,12 @@ describe('Moving responses to another route (WHIT-1714)', () => {
     expect(screen.queryByText('Would move: 2')).not.toBeInTheDocument();
   });
 
+  it('is offered for a response that waits for a reviewer to be there', async () => {
+    render(<ResponsesTab env={setup([{ ...ROW, state: 'waiting to start', current_step: null }]).env} formId={7} canManage />);
+    expect(await screen.findByText('Waiting for a reviewer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move to another route' })).toBeInTheDocument();
+  });
+
   it('is not offered to somebody who only reads, or when nothing is open', async () => {
     const { unmount } = render(<ResponsesTab env={setup().env} formId={7} />);
     expect(await screen.findByText('R-41')).toBeInTheDocument();

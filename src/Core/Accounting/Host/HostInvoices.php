@@ -115,10 +115,12 @@ final class HostInvoices implements Invoices
             try {
                 return $this->invoices->issue($tenantId, $invoiceId, $actingProfileId);
             } catch (AccountingRejectedException $e) {
-                if (($e->extra['code'] ?? null) === 'route_gone') {
-                    // Nobody may be looking when a plugin issues.
-                    $this->routeGone?->tell($tenantId, $actingProfileId);
-                }
+                // Nobody may be looking when a plugin issues.
+                match ($e->extra['code'] ?? null) {
+                    'route_gone' => $this->routeGone?->tell($tenantId, $actingProfileId),
+                    'nobody_at_step' => $this->routeGone?->tell($tenantId, $actingProfileId, (string) ($e->extra['step'] ?? '')),
+                    default => null,
+                };
 
                 throw $e;
             }

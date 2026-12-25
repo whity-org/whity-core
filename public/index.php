@@ -6290,6 +6290,8 @@ $formDecisionEmail->subscribe($hookManager);
 $guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsService, new \Whity\Core\Form\SubmissionNames($db->getPdo()));
 // WHIT-1625: staff hear when a route's final document fails for good (the worker subscribes it too).
 (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
+// WHIT-1373: administrators hear when a form was sent and nobody can do its first step.
+(new \Whity\Core\Document\Routing\NobodyAtStepNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //

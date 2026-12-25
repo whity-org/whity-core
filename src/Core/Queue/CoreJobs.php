@@ -208,6 +208,31 @@ final class CoreJobs
                 $summarySender,
                 \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
             ), false);
+            // WHIT-1373: administrators hear of what waits at a step nobody is at any more.
+            // Internal: the scheduler queues it hourly.
+            $routePermissions = new \Whity\Core\RBAC\PermissionRegistry();
+            $routePermissions->registerCorePermissions();
+            $registry->register(\Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME, new \Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob(
+                $pdo,
+                new \Whity\Core\Document\Routing\NobodyAtStepNotice(
+                    $pdo,
+                    new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+                    ),
+                    new \Whity\Core\Mail\WorkspaceRecipients(
+                        $pdo,
+                        new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $routePermissions, $calendarLogger),
+                    ),
+                ),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+            ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(

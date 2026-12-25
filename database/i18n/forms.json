@@ -693,6 +693,7 @@
         "responses.routing.none": "Not sent anywhere",
         "responses.routing.notApproved": "Not approved",
         "responses.routing.sentBack": "Sent back for changes",
+        "responses.routing.waitingToStart": "Waiting for a reviewer",
         "responses.routing.with": "With {step}",
         "responses.routing.withdrawn": "Withdrawn",
         "responses.title": "Responses",

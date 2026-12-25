@@ -12,6 +12,7 @@ use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\NobodyAtStepNotice;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RoutingRejectedException;
@@ -139,9 +140,22 @@ final class SubmissionIssuer
 
             $routed = false;
             $routeId = null;
+            $nobodyAt = null;
             if ($routeTemplateId !== null) {
-                $routeId = $this->route($tenantId, $actorProfileId, $submissionId, $title, $routeTemplateId);
-                $routed = true;
+                // What the refused route wrote is undone on its own: left there, a
+                // route nobody holds would read as finished.
+                $this->db->exec('SAVEPOINT form_route');
+                try {
+                    $routeId = $this->route($tenantId, $actorProfileId, $submissionId, $title, $routeTemplateId);
+                    $routed = true;
+                } catch (RoutingRejectedException $e) {
+                    // WHIT-1373: whoever sent it can't put somebody at the step, so
+                    // it is kept, waiting to start, and the administrators are told.
+                    $this->db->exec('ROLLBACK TO SAVEPOINT form_route');
+                    $nobodyAt = (string) $e->nobodyAt;
+                    $this->submissions->waitsForRoute($tenantId, $submissionId);
+                }
+                $this->db->exec('RELEASE SAVEPOINT form_route');
             }
 
             $submission = $this->submissions->find($tenantId, $submissionId);
@@ -164,6 +178,16 @@ final class SubmissionIssuer
             SubmissionEvents::announce($this->hooks, Events::FORM_SUBMITTED, $tenantId, (int) $submission['id'], $formId, $actorProfileId, [
                 'route_id' => $routeId,
             ]);
+            if ($nobodyAt !== null) {
+                $this->hooks?->dispatch(NobodyAtStepNotice::EVENT, [
+                    'tenant_id' => $tenantId,
+                    'subject_type' => FormSubmissionRouteSubject::TYPE,
+                    'subject_id' => $submissionId,
+                    'title' => $title,
+                    'step' => $nobodyAt,
+                    'started' => false,
+                ]);
+            }
         }
 
         // WHIT-921: a route that went straight to its final document makes it
@@ -248,7 +272,14 @@ final class SubmissionIssuer
             try {
                 $this->router->resubmit($tenantId, $authorProfileId, $route, $note);
             } catch (RoutingRejectedException $e) {
-                throw new FormRejectedException($e->clientMessage, 'resubmit refused: ' . $e->getMessage(), $e);
+                throw new FormRejectedException(
+                    $e->clientMessage,
+                    'resubmit refused: ' . $e->getMessage(),
+                    $e,
+                    $e->nobodyAt === null ? null : 'nobody_at_step',
+                    null,
+                    $e->nobodyAt === null ? [] : ['step' => $e->nobodyAt],
+                );
             }
 
             $fresh = $this->submissions->find($tenantId, $submissionId);
@@ -387,6 +418,9 @@ final class SubmissionIssuer
                 (string) $template['name'],
             );
         } catch (RoutingRejectedException $e) {
+            if ($e->nobodyAt !== null) {
+                throw $e;
+            }
             throw new FormRejectedException($e->clientMessage, 'route issue failed: ' . $e->getMessage(), $e);
         }
 
