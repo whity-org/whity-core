@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Contacts;
 
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\CustomFields\CustomFieldService;
 use Whity\Core\Db\DbBool;
 
@@ -16,6 +17,10 @@ use Whity\Core\Db\DbBool;
  * email of someone in the workspace, it is linked to that person, so the
  * contact page can show their messages and bookings (which keep their own
  * `customer_profile_id`; nothing is moved).
+ *
+ * The linked person sees that customer's quotes, orders and bills in the
+ * customer area, so nobody links an existing contact to themselves: a colleague
+ * does it, and the audit log says who.
  *
  * The workspace's own fields (WHIT-954) come back under `fields` and are
  * written from `fields` in the same call, in one transaction with the rest.
@@ -31,6 +36,7 @@ final class ContactService
         private readonly ContactTags $tags,
         private readonly ?CustomFieldService $customFields = null,
         private readonly ?ContactEvents $events = null,
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
@@ -78,6 +84,11 @@ final class ContactService
         if (array_key_exists('name', $fields) && $fields['name'] === '') {
             throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name']);
         }
+        $was = $row['profile_id'] === null ? null : (int) $row['profile_id'];
+        $linked = array_key_exists('profile_id', $fields) ? $fields['profile_id'] : $was;
+        if ($linked !== $was && $linked !== null && $linked === $actor) {
+            throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
+        }
         $customer = DbBool::of($fields['is_customer'] ?? $row['is_customer']);
         $supplier = DbBool::of($fields['is_supplier'] ?? $row['is_supplier']);
         if (!$customer && !$supplier) {
@@ -95,6 +106,15 @@ final class ContactService
             return $id;
         });
         $this->events?->updated($tenantId, $id, $actor);
+        if ($linked !== $was) {
+            $this->audit?->record($linked === null ? 'contact.unlinked' : 'contact.linked', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor,
+                'target_type' => 'contact',
+                'target_id' => $id,
+                'metadata' => ['profile_id' => $linked, 'previous_profile_id' => $was],
+            ]);
+        }
 
         return $this->show($tenantId, $id);
     }
