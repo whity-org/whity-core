@@ -342,7 +342,9 @@ class BodyTokenModeTest extends TestCase
             'a new password' => fn (): \Whity\Sdk\Http\Response => $handler->handleUpdateMe(new Request('PATCH', '/api/me', $asApp, (string) json_encode(['current_password' => self::PASSWORD, 'password' => 'Another-long-one-1']))),
             'signing out the others' => fn (): \Whity\Sdk\Http\Response => $handler->handleLogoutOthers(new Request('POST', '/api/me/logout-others', $asApp)),
         ] as $what => $act) {
-            $_COOKIE['access_token'] = $this->mintAccess((int) $this->pdo->query('SELECT token_epoch FROM profiles WHERE id = ' . self::USER_ID)->fetchColumn());
+            $epoch = $this->pdo->query('SELECT token_epoch FROM profiles WHERE id = ' . self::USER_ID);
+            $this->assertNotFalse($epoch);
+            $_COOKIE['access_token'] = $this->mintAccess((int) $epoch->fetchColumn());
             $response = $act();
             $this->assertSame(200, $response->getStatusCode(), $what . ': ' . $response->getBody());
             $this->assertStringNotContainsString('_token"', $response->getBody(), $what);
