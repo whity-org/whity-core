@@ -71,8 +71,8 @@ final class InvitationServiceRealEngineTest extends TestCase
         );
         $this->existingProfileId = (int) $this->pdo->lastInsertId();
         $this->pdo->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+             VALUES (?, ?, true, true, \'link\', NOW())'
         )->execute([$this->existingProfileId, 'bob@elsewhere.example']);
         $this->memberships->insert($this->existingProfileId, self::TENANT_B, self::ROLE_USER);
 

@@ -101,10 +101,17 @@ final class WhityIdEmails
         // Whity ID has just proved them. First, before any is added: an account
         // somebody else typed starts afresh, and keeps only what is the person's.
         $accounts = new ProfileProvisioner($this->db);
+        $main = $mainEmail === null ? '' : strtolower(trim($mainEmail));
+        $hadMain = $main !== '' && $accounts->verifiedOwner($main) === $profileId;
         foreach ($emails as $email) {
             if ($accounts->verifiedOwner($email) === $profileId) {
                 $accounts->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
             }
+        }
+
+        // The main one is proved by the same sign-in, so a fresh start doesn't take it.
+        if ($hadMain && $accounts->verifiedOwner($main) === null) {
+            $this->attach($profileId, $main);
         }
 
         $added = [];
@@ -156,7 +163,7 @@ final class WhityIdEmails
                 return 'kept';
             }
             // Rule 3: Whity ID has just proved it.
-            $this->db->prepare('UPDATE profile_emails SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL WHERE id = ? AND profile_id = ?')
+            $this->db->prepare('UPDATE profile_emails SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL, vouched_at = NULL, vouched_second_step = NULL WHERE id = ? AND profile_id = ?')
                 ->execute([ProfileProvisioner::SHOWN_BY_PROVIDER, (int) $row['id'], $profileId]);
 
             return 'confirmed';
