@@ -1,0 +1,71 @@
+/** Setting up two-step sign-in before the first sign-in (WHIT-1923): hard to lose, and it says what is wrong. */
+
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
+
+const SECRET = 'JBSWY3DPEHPK3PXP';
+const started = { ok: true, status: 200, json: async () => ({ secret: SECRET, qrCodeUrl: `otpauth://totp/Whity:awss?secret=${SECRET}` }) };
+const onComplete = jest.fn();
+const onCancel = jest.fn();
+let answers: unknown[];
+let calls: string[];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  answers = [started];
+  calls = [];
+  global.fetch = jest.fn(async (url: unknown) => {
+    calls.push(String(url));
+
+    return answers.shift();
+  }) as never;
+});
+
+const open = () => render(<TwoFactorSetupWizard bearerToken="enroll.jwt.token" onComplete={onComplete} onCancel={onCancel} />);
+
+test('a stray tap or Escape keeps the setup, and its secret is made once', async () => {
+  open();
+  await screen.findByText(SECRET);
+
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  fireEvent.pointerDown(document.body);
+  fireEvent.click(document.body);
+  expect(onCancel).not.toHaveBeenCalled();
+  expect(screen.getByText(SECRET)).toBeInTheDocument();
+  expect(calls).toEqual(['/api/v1/auth/2fa/setup']);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+});
+
+test('it explains the app, and a phone can open it without scanning', async () => {
+  open();
+
+  expect(await screen.findByRole('link', { name: 'Open my code app' })).toHaveAttribute('href', expect.stringContaining('otpauth://'));
+  expect(screen.getByText(/You need a code app on your phone/)).toBeInTheDocument();
+});
+
+test('a setup that cannot start says so and can be tried again', async () => {
+  answers = [{ ok: false, status: 503, json: async () => ({}) }, started];
+  open();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('The setup could not start. Try again.');
+  expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(SECRET)).toBeInTheDocument();
+});
+
+test('Enter sends the code, and a wrong one says what to do', async () => {
+  answers = [started, { ok: false, status: 401, json: async () => ({}) }, { ok: true, status: 200, json: async () => ({ backup_codes: ['AAAA'] }) }];
+  open();
+  await screen.findByText(SECRET);
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+  const code = screen.getByLabelText(/Enter the 6-digit code/);
+  expect(code).toHaveAttribute('inputmode', 'numeric');
+  fireEvent.change(code, { target: { value: '123456' } });
+  fireEvent.submit(code.closest('form')!);
+  expect(await screen.findByRole('alert')).toHaveTextContent('That code did not match.');
+  fireEvent.submit(code.closest('form')!);
+  await waitFor(() => expect(onComplete).toHaveBeenCalledWith(['AAAA']));
+});

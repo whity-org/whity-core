@@ -49,13 +49,13 @@ function wizardErrorText(t: TranslateFn, error: WizardError): string {
     case 'backend':
       return error.text;
     case 'setup':
-      return t('twoFactorSetup.error.setup', 'Failed to setup 2FA');
+      return t('twoFactorSetup.error.setup', 'The setup could not start. Try again.');
     case 'fetch':
-      return t('twoFactorSetup.error.fetch', 'Failed to fetch setup data');
+      return t('twoFactorSetup.error.fetch', 'We couldn’t reach the server. Check your connection and try again.');
     case 'codeRequired':
       return t('twoFactorSetup.error.codeRequired', 'Please enter the verification code');
     case 'verify':
-      return t('twoFactorSetup.error.verify', 'Failed to verify code');
+      return t('twoFactorSetup.error.verify', 'That code did not match. Wait for the next one in the app, and enter it.');
   }
 }
 
@@ -124,6 +124,8 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
   const [code, setCode] = useState<string>('');
   const [error, setError] = useState<WizardError>({ kind: 'none' });
   const [loading, setLoading] = useState<boolean>(false);
+  const [attempt, setAttempt] = useState(0);
+  const [copied, setCopied] = useState(false);
 
   // The enrollment token is not a session: that call deliberately stays outside
   // the session client (no cookies, no refresh) and carries the bearer instead.
@@ -178,7 +180,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
     };
 
     fetchSetup();
-  }, [callSetup]);
+  }, [callSetup, attempt]);
 
   const handleVerify = async () => {
     if (!code.trim()) {
@@ -213,7 +215,13 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="w-[90vw] max-w-2xl">
+      {/* Only Cancel and the close button leave: a stray tap would throw the secret away, and
+          the next try makes another one, so what they just scanned would never match. */}
+      <DialogContent
+        className="max-h-[90vh] w-[90vw] max-w-2xl overflow-y-auto"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('twoFactorSetup.title', 'Enable Two-Factor Authentication')}
@@ -223,8 +231,38 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
           </DialogDescription>
         </DialogHeader>
 
-        {step === 'setup' && (
+        {step === 'setup' && secret === '' && error.kind !== 'none' && (
           <div className="space-y-4">
+            <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>
+            <Button
+              className="w-full"
+              onClick={() => {
+                setError({ kind: 'none' });
+                setAttempt((count) => count + 1);
+              }}
+            >
+              {t('twoFactorSetup.retry', 'Try again')}
+            </Button>
+            <Button variant="outline" onClick={onCancel} className="w-full">
+              {t('twoFactorSetup.cancel', 'Cancel')}
+            </Button>
+          </div>
+        )}
+
+        {step === 'setup' && (secret !== '' || error.kind === 'none') && (
+          <div className="space-y-4">
+            <p className="text-sm">
+              {t(
+                'twoFactorSetup.what',
+                'You need a code app on your phone, such as Google Authenticator or Microsoft Authenticator. It shows a new 6-digit code every 30 seconds.'
+              )}
+            </p>
+            {/* On the phone itself there is nothing to scan with. */}
+            {qrCodeUrl.startsWith('otpauth:') && (
+              <Button asChild variant="outline" className="w-full sm:hidden">
+                <a href={qrCodeUrl}>{t('twoFactorSetup.openApp', 'Open my code app')}</a>
+              </Button>
+            )}
             <div>
               <p className="text-sm font-medium mb-2">
                 {t('twoFactorSetup.scan.label', 'Scan with your authenticator app:')}
@@ -250,19 +288,25 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
                   title={secret}>
                   {secret}
                 </code>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={secret === ''}
                   onClick={() => {
-                    navigator.clipboard.writeText(secret);
+                    void navigator.clipboard.writeText(secret).then(() => setCopied(true), () => undefined);
                   }}
-                  className="px-3 py-2 bg-primary hover:bg-primary/80 text-primary-foreground rounded text-sm whitespace-nowrap shrink-0"
                 >
-                  {t('twoFactorSetup.copy', 'Copy')}
-                </button>
+                  {copied ? t('twoFactorSetup.copied', 'Copied') : t('twoFactorSetup.copy', 'Copy')}
+                </Button>
               </div>
             </div>
             <Button
-              onClick={() => setStep('verify')}
+              onClick={() => {
+                setError({ kind: 'none' });
+                setStep('verify');
+              }}
+              disabled={secret === ''}
               className="w-full"
             >
               {t('twoFactorSetup.next', 'Next')}
@@ -278,16 +322,27 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
         )}
 
         {step === 'verify' && (
-          <div className="space-y-4">
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleVerify();
+            }}
+          >
             <div>
-              <label className="block text-sm font-medium mb-2">
+              <label htmlFor="two-step-setup-code" className="block text-sm font-medium mb-2">
                 {t(
                   'twoFactorSetup.code.label',
                   'Enter the 6-digit code from your authenticator app:'
                 )}
               </label>
               <Input
+                id="two-step-setup-code"
                 type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                dir="ltr"
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="000000"
@@ -297,7 +352,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
             </div>
             {errorText && <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>}
             <Button
-              onClick={handleVerify}
+              type="submit"
               disabled={loading || code.length !== 6}
               className="w-full"
             >
@@ -306,13 +361,14 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
                 : t('twoFactorSetup.submit', 'Verify')}
             </Button>
             <Button
+              type="button"
               variant="outline"
               onClick={() => setStep('setup')}
               className="w-full"
             >
               {t('twoFactorSetup.back', 'Back')}
             </Button>
-          </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>
