@@ -101,6 +101,31 @@ final class SignInStepTokensSingleUseRealEngineTest extends TestCase
         self::assertSame(200, $this->twoStep($temp, TOTP::create($this->plainSecret)->now())->getStatusCode());
     }
 
+    public function testAnotherPersonsCodesDoNotFinishTheSignIn(): void
+    {
+        $totp = new TotpService(self::TOTP_KEY);
+        $secret = (string) $totp->generateSecret();
+        self::assertNotSame('', $secret);
+        $other = self::PROFILE + 1;
+        $this->pdo->prepare(
+            "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_secret,
+                two_factor_backup_codes_version, token_epoch, status, created_at, updated_at)
+             VALUES (?, 'somebody else', 'x', true, ?, 1, 0, 'active', NOW(), NOW())"
+        )->execute([$other, $totp->encryptSecret($secret)]);
+        $theirBackupCode = 'ABCD-EFGH-1234';
+        $this->pdo->prepare('INSERT INTO backup_codes (profile_id, code, version, created_at) VALUES (?, ?, 1, NOW())')
+            ->execute([$other, password_hash($theirBackupCode, PASSWORD_BCRYPT, ['cost' => 4])]);
+        $this->pdo->prepare("INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at) VALUES (?, 'else@example.test', true, true, NOW())")->execute([$other]);
+        $this->pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) SELECT ?, 1, id, 'active', NOW() FROM roles WHERE name = 'user'")->execute([$other]);
+        $temp = $this->tempToken();
+
+        self::assertSame(401, $this->twoStep($temp, TOTP::create($secret)->now())->getStatusCode(), 'their app code');
+        self::assertSame(401, $this->twoStep($temp, $theirBackupCode)->getStatusCode(), 'their backup code');
+        $theirs = $this->jwt->create(['profile_id' => $other, 'email' => 'else@example.test', 'token_epoch' => 0], 300, 'temp');
+        self::assertSame(200, $this->twoStep($theirs, $theirBackupCode)->getStatusCode(), 'it was a working code');
+        self::assertSame(200, $this->twoStep($temp, TOTP::create($this->plainSecret)->now())->getStatusCode());
+    }
+
     public function testAPasswordChangeDuringTheWindowVoidsTheTempToken(): void
     {
         $temp = $this->tempToken();
