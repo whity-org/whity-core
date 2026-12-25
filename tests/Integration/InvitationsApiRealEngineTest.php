@@ -855,11 +855,11 @@ final class InvitationsApiRealEngineTest extends TestCase
 
     public function testASuspendedInviteeIsRefusedRatherThanReinstated(): void
     {
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
         $this->pdo->exec(
             'INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ('
             . $this->existingProfileId . ', ' . self::TENANT_A . ", 2, 'suspended', NOW())"
         );
-        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
 
         self::assertSame(409, $this->accept($this->tokenFromMail(0), null)->getStatusCode());
         self::assertSame(

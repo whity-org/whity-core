@@ -102,7 +102,7 @@ describe('the invitation page (WHIT-1534)', () => {
     [404, 'invitation_expired', 'has expired'],
     [404, 'invitation_replaced', 'newer invitation'],
     [404, 'invitation_withdrawn', 'withdrawn or declined'],
-    [404, 'invitation_closed', 'can’t be used now'],
+    [404, 'invitation_closed', 'can’t be used any more. Ask the workspace'],
     [404, undefined, 'isn’t an invitation link we know'],
     [429, undefined, 'wasn’t checked'],
     [500, undefined, 'not in your link'],

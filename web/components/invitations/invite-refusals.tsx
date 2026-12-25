@@ -34,16 +34,28 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
       };
     }
     if (details?.code === "already_member") {
-      return said(t("invitations.refused.member", "This person is already in the workspace."));
+      return said(t("invitations.refused.member", "This person is already in the workspace. Find them in Users to change what they can do."));
     }
     if (details?.code === "invitation_gone") {
-      return said(t("invitations.refused.gone", "That invitation is no longer open. It was accepted, revoked or replaced."));
+      return said(t("invitations.refused.gone", "That invitation is no longer open. It was accepted, revoked or replaced. If they still need one, invite them again."));
     }
     if (details?.reason === "exceeds_your_access") {
-      return said(t("invitations.refused.role", "This role can do things you cannot, so you cannot give it to anyone."));
+      return said(t("invitations.refused.role", "This role can do things you cannot, so you cannot give it to anyone. Choose another role, or ask somebody who has it to invite them."));
+    }
+    if (details?.code === "invitation_closed") {
+      return said(t("invitations.refused.closed", "This invitation no longer works, because whoever sent it can no longer give its role. Revoke it and invite the person again."));
+    }
+    if (details?.code === "suspended") {
+      return said(t("invitations.refused.suspended", "This person’s access to this workspace is suspended, so an invitation would not let them in. Ask whoever runs your Whity to give it back first."));
     }
     if (details?.field === "email") {
-      return said(t("invitations.invite.validation.email", "Invalid email address"));
+      return said(t("invitations.refused.email", "This is not a complete email address. Check it and try again."));
+    }
+    if (details?.field === "role_id") {
+      return said(t("invitations.refused.roleGone", "This role is no longer there. Close this window, open it again and choose another."));
+    }
+    if (details?.field === "name") {
+      return said(t("invitations.refused.name", "Write the name with letters, up to 100 characters."));
     }
     if (details?.field === "note") {
       return said(t("invitations.note.refused", "Write what you will ask of them in plain words, up to 300 characters, with no web or email address."));
@@ -51,7 +63,7 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
     if (response?.status === 429) {
       return said(t("invitations.refused.tooMany", "Too many invitations were sent just now. Try again later."));
     }
-    return said(t("invitations.invite.error", "Failed to send the invitation"));
+    return said(t("invitations.refused.other", "The invitation was not sent. Check your connection and try again."));
   };
 }
 

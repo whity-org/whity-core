@@ -701,6 +701,35 @@ final class InvitationService
         return $profileId !== null && $this->membershipStatuses($profileId, $tenantId)['active'];
     }
 
+    /**
+     * Whether an administrator stopped this person's access here. An invitation
+     * is no way around that, so none is sent (WHIT-2025).
+     */
+    public function isSuspended(int $tenantId, string $email): bool
+    {
+        $profileId = $this->profileIdForEmail($email);
+
+        $statuses = $profileId === null ? null : $this->membershipStatuses($profileId, $tenantId);
+
+        return $statuses !== null && $statuses['suspended'] && !$statuses['active'];
+    }
+
+    /**
+     * Whether a waiting invitation would let nobody in, because whoever sent it
+     * may no longer give that role: sending it again would mail a dead link.
+     */
+    public function isClosed(int $invitationId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT tenant_id, role_id, ou_id, invited_by, kind, annotations FROM invitations
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
+        );
+        $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':pending' => self::STATUS_PENDING]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false && !$this->inviterMayStillGive($row);
+    }
+
     /** Whether an invitation to this address is waiting in this workspace and still works. */
     public function isInvited(int $tenantId, string $email): bool
     {

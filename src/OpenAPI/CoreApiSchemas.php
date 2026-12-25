@@ -992,7 +992,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Deletion confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role has active user assignments'),
+                    409 => self::errorResponse('Somebody has the role (`role_in_use`), or a waiting invitation gives it (`role_invited`)'),
                 ] + self::authErrors(),
             ]),
             // #882: the record page's "12 users hold this role, most recently
@@ -19045,7 +19045,7 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
+                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),

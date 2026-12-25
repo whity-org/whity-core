@@ -1156,8 +1156,18 @@ class RolesApiHandler
 
             // Reject deletion while users are still assigned this role. Scope the
             // assignment count to the tenant (SYSTEM tenant counts across all).
-            if ($this->roleHasActiveUsers((int)$id, $tenantId)) {
-                return Response::error('Cannot delete role with active user assignments', 409);
+            $inUse = $this->roleInUse((int)$id, $tenantId);
+            if ($inUse['people'] > 0) {
+                return Response::error('Cannot delete role with active user assignments', 409, ['code' => 'role_in_use']);
+            }
+            // Deleting the role would delete these with it, and the people
+            // invited would be told that nobody knows their link (WHIT-2025).
+            if ($inUse['invitations'] > 0) {
+                return Response::error(
+                    'Invitations with this role are still waiting. Take them back first, or wait until they are answered',
+                    409,
+                    ['code' => 'role_invited', 'invitations' => $inUse['invitations']]
+                );
             }
 
             // WC-713: the `role.deleting` hook, both DELETEs, and the
@@ -2212,7 +2222,7 @@ class RolesApiHandler
     }
 
     /**
-     * Whether the role still has members assigned to it.
+     * How many members the role still has, and how many waiting invitations give it.
      *
      * Counts `memberships.role_id` — the sole authoritative role-assignment
      * signal (ADR 0005 §3) now that the legacy `users` table has been retired by
@@ -2224,23 +2234,25 @@ class RolesApiHandler
      *
      * @param int      $roleId   The role id.
      * @param int|null $tenantId The resolved tenant id.
-     * @return bool True if at least one member is assigned the role.
+     * @return array{people: int, invitations: int}
      */
-    private function roleHasActiveUsers(int $roleId, ?int $tenantId): bool
+    private function roleInUse(int $roleId, ?int $tenantId): array
     {
+        $now = gmdate('Y-m-d H:i:s');
         if ($tenantId === 0 || $tenantId === null) {
             // ROLE data: memberships.role_id is the authoritative role assignment
             // (ADR 0005 §3).
             // @tenant-guard-ignore: system-tenant (id 0) counts references across all tenants; scoped else-branch binds tenant_id
-            $stmt = $this->db->prepare('SELECT COUNT(*) AS cnt FROM memberships WHERE role_id = ?');
-            $stmt->execute([$roleId]);
+            $stmt = $this->db->prepare("SELECT COUNT(*) AS cnt, (SELECT COUNT(*) FROM invitations WHERE role_id = ? AND status = 'pending' AND expires_at > ?) AS waiting FROM memberships WHERE role_id = ?");
+            $stmt->execute([$roleId, $now, $roleId]);
         } else {
-            $stmt = $this->db->prepare('SELECT COUNT(*) AS cnt FROM memberships WHERE role_id = ? AND tenant_id = ?');
-            $stmt->execute([$roleId, $tenantId]);
+            $stmt = $this->db->prepare("SELECT COUNT(*) AS cnt, (SELECT COUNT(*) FROM invitations WHERE role_id = ? AND tenant_id = ? AND status = 'pending' AND expires_at > ?) AS waiting FROM memberships WHERE role_id = ? AND tenant_id = ?");
+            $stmt->execute([$roleId, $tenantId, $now, $roleId, $tenantId]);
         }
 
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $row !== false && (int)($row['cnt'] ?? 0) > 0;
+
+        return ['people' => (int) ($row['cnt'] ?? 0), 'invitations' => (int) ($row['waiting'] ?? 0)];
     }
 
     /**

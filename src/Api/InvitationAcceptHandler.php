@@ -59,7 +59,7 @@ final class InvitationAcceptHandler
         InvitationService::LINK_EXPIRED => 'This invitation has expired. Ask whoever invited you for a new one',
         InvitationService::LINK_REPLACED => 'There is a newer invitation than this one. Use the link in the latest email',
         InvitationService::LINK_WITHDRAWN => 'This invitation was withdrawn or declined. Ask whoever invited you for a new one',
-        InvitationService::LINK_CLOSED => 'This invitation can\'t be used now. Ask whoever invited you',
+        InvitationService::LINK_CLOSED => 'This invitation can\'t be used any more. Ask the workspace for a new one',
     ];
 
     /** One answer for gone, and for somebody else's (WHIT-1365). */
@@ -215,7 +215,12 @@ final class InvitationAcceptHandler
                 // (CE-7). Bound to a local first, as UsersApiHandler does: it is
                 // written by the policy for the person typing, not driver text.
                 $validationError = $e->getMessage();
-                return Response::error($validationError, 422);
+                // The code lets the page say it in the reader's language.
+                return Response::error($validationError, 422, ['code' => match (true) {
+                    $validationError === PasswordPolicy::BREACHED_MESSAGE => 'password_known',
+                    strlen($password) > PasswordPolicy::MAX_LENGTH => 'password_long',
+                    default => 'password_short',
+                }]);
             }
             $passwordHash = password_hash($password, PASSWORD_BCRYPT);
         }

@@ -13,6 +13,8 @@
  *   roles.delete.description = Are you sure you want to delete this role? This action cannot be undone.
  *   roles.delete.error = Failed to delete role
  *   roles.delete.globalWarning = This is a global base role: one role shared by every tenant on this deployment. Deleting it removes it from all of them.
+ *   roles.delete.inUse = Somebody still has this role. Give them another one first.
+ *   roles.delete.invited = Somebody is still invited to this role. Open Users › Invitations and revoke the invitation first, or wait until it is answered.
  *   roles.delete.notManageable = This role can't be modified by your tenant — global base roles are managed by the system tenant.
  *   roles.delete.permissionCount = Permissions: {count}
  *   roles.delete.submit = Delete Role
@@ -79,6 +81,14 @@ export function DeleteRoleModal({
           ),
           'error'
         );
+        return;
+      }
+      if (result === 'in-use') {
+        onNotify?.(t('roles.delete.inUse', 'Somebody still has this role. Give them another one first.'), 'error');
+        return;
+      }
+      if (result === 'invited') {
+        onNotify?.(t('roles.delete.invited', 'Somebody is still invited to this role. Open Users › Invitations and revoke the invitation first, or wait until it is answered.'), 'error');
         return;
       }
       if (result === 'last-report-handler') {

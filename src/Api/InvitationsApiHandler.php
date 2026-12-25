@@ -260,7 +260,7 @@ final class InvitationsApiHandler
         $roleRef = $body['role_id'] ?? $body['role'] ?? null;
         $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
         if ($roleId === null) {
-            return [Response::error('That role does not exist in this tenant', 422), null];
+            return [Response::error('That role does not exist in this tenant', 422, ['field' => 'role_id']), null];
         }
         // #2235: an invitation hands out its role on accept, so the inviter must
         // hold it. The default role is the workspace's choice, not the caller's.
@@ -273,7 +273,7 @@ final class InvitationsApiHandler
 
         $ouId = $this->resolveOuId($body['ou_id'] ?? null, $ctx['tenantId']);
         if ($ouId === false) {
-            return [Response::error('That organizational unit does not exist in this tenant', 422), null];
+            return [Response::error('That organizational unit does not exist in this tenant', 422, ['field' => 'ou_id']), null];
         }
         // #2514: accepting an invitation places the invitee into its OU, inheriting
         // every role on that OU chain, so the inviter must hold those permissions.
@@ -314,6 +314,13 @@ final class InvitationsApiHandler
                 }
 
                 return [Response::error('That address already has an invitation waiting', 409, ['code' => 'already_invited']), null];
+            }
+            if ($this->service->isSuspended($ctx['tenantId'], $email)) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                return [Response::error('This person\'s access to this workspace is suspended, so an invitation would not let them in', 409, ['code' => 'suspended']), null];
             }
             $seat = $this->seats?->decide($ctx['tenantId'], null, $email);
             if ($seat !== null && !$seat->allowed) {
@@ -406,6 +413,13 @@ final class InvitationsApiHandler
             // An expired one gave its place up, so it needs one again (WHIT-2018).
             // A customer's holds none.
             $this->seats?->lockTenant($ctx['tenantId']);
+            if ($this->service->isClosed($id, $ctx['tenantId'])) {
+                if ($ownTx) {
+                    $this->db->rollBack();
+                }
+
+                return Response::error('Whoever sent this invitation may no longer give its role. Take it back and invite them again', 409, ['code' => 'invitation_closed']);
+            }
             $open = $this->service->openStaffInvitation($id, $ctx['tenantId']);
             $seat = $open === null ? null : $this->seats?->decide($ctx['tenantId'], null, $open['email']);
             if ($seat !== null && !$seat->allowed) {
@@ -464,7 +478,7 @@ final class InvitationsApiHandler
             return $throttled;
         }
         $ttlDays = $this->ttlDays($tenantId);
-        $result = $this->service->resend($invitationId, $tenantId, $ttlDays);
+        $result = $this->service->isClosed($invitationId, $tenantId) ? null : $this->service->resend($invitationId, $tenantId, $ttlDays);
         if ($result === null) {
             return Response::error('This invitation is no longer waiting.', 409);
         }

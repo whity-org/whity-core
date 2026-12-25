@@ -4,8 +4,9 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useInviteRefusal } from '@/components/invitations/invite-refusals';
 import { InviteModal } from '@/components/invitations/invite-dialogs';
 import { InvitationsPanel } from '@/app/(protected)/admin/users/invitations-panel';
 
@@ -25,8 +26,9 @@ const row = (id: number, email: string, status: string) => ({
 });
 const mockGet = jest.fn();
 const mockPost = jest.fn();
+const mockDelete = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...args: unknown[]) => mockGet(...args), POST: (...args: unknown[]) => mockPost(...args) },
+  api: { GET: (...args: unknown[]) => mockGet(...args), POST: (...args: unknown[]) => mockPost(...args), DELETE: (...args: unknown[]) => mockDelete(...args) },
 }));
 const full = { error: { error: 'English only', details: { code: 'seat_limit' } }, response: { ok: false, status: 409 } };
 
@@ -151,4 +153,38 @@ test('what became of the email stands under a waiting address, and never more th
   expect(under('opened')).toMatch(/^The link was opened on .*26.*\d:\d\d.*\.$/);
   expect(under('failed')).toMatch(/^The mail service refused the email\./);
   expect(['off', 'unknown', 'late'].map(under)).toEqual(['', '', '']);
+});
+
+test.each([
+  ['invitation_closed', 409, /Revoke it and invite the person again/],
+  ['invitation_gone', 404, /invite them again/],
+])('sending again what no longer works says what to do: %s', async (code, status, words) => {
+  list([row(3, 'waits@example.test', 'pending')]);
+  mockPost.mockResolvedValue({ error: { error: 'English only', details: { code } }, response: { ok: false, status } });
+  render(<InvitationsPanel />);
+  await choose('waits@example.test', 'Resend');
+  expect(await screen.findByText(words)).toBeInTheDocument();
+  expect(screen.queryByText(/English only/)).toBeNull();
+});
+
+test('taking back one that was accepted meanwhile says so and shows the list as it is', async () => {
+  list([row(3, 'waits@example.test', 'pending')]);
+  mockDelete.mockResolvedValue({ error: { error: 'English only', details: { code: 'invitation_gone' } }, response: { ok: false, status: 404 } });
+  render(<InvitationsPanel />);
+  const user = await choose('waits@example.test', 'Revoke');
+  list([row(3, 'waits@example.test', 'accepted')]);
+  await user.click(await screen.findByRole('button', { name: 'Revoke invitation' }));
+  expect(await screen.findByText(/no longer open/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('waits@example.test')).toBeNull());
+});
+
+test.each([
+  ['already_member', undefined, /Find them in Users/],
+  ['suspended', undefined, /Ask whoever runs your Whity/],
+  [undefined, 'role_id', /choose another/],
+  [undefined, 'email', /Check it and try again/],
+  [undefined, undefined, /Check your connection and try again/],
+])('each refusal says what to do: %s %s', (code, field, words) => {
+  const { result } = renderHook(() => useInviteRefusal());
+  expect(result.current({ error: 'English only', details: { code, field } }).text).toMatch(words);
 });

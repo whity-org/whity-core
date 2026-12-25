@@ -179,6 +179,8 @@ export function InvitationsPanel({
       });
       if (error !== undefined || body === undefined || !response.ok) {
         setRefusal(refusalOf(error, response));
+        // Somebody else was quicker: the list shows what became of it.
+        if (response.status === 404) refetch();
         return;
       }
       reportDelivery(
@@ -201,10 +203,16 @@ export function InvitationsPanel({
 
   const handleRevoke = async (invitation: Invitation) => {
     setBusyId(invitation.id);
+    setRefusal(null);
     try {
       const { error, response } = await api.DELETE("/api/v1/invitations/{id}", {
         params: { path: { id: invitation.id } },
       });
+      if (response.status === 404) {
+        setRefusal(refusalOf(error, response));
+        refetch();
+        return;
+      }
       if (error !== undefined || !response.ok) {
         throw new Error();
       }

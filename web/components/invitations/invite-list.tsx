@@ -213,7 +213,7 @@ export function InviteList({
       case "later":
         return t("invitations.list.later", "Not sent yet");
       case "refused":
-        return line.why ?? t("invitations.invite.error", "Failed to send the invitation");
+        return line.why ?? t("invitations.refused.other", "The invitation was not sent. Check your connection and try again.");
     }
   };
 

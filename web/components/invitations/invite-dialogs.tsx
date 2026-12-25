@@ -62,7 +62,7 @@ const buildInviteSchema = (t: TranslateFn) =>
   z.object({
     email: z
       .string()
-      .email(t("invitations.invite.validation.email", "Invalid email address")),
+      .email(t("invitations.refused.email", "This is not a complete email address. Check it and try again.")),
     name: z.string(),
     role: z
       .string()
@@ -248,7 +248,7 @@ function CorrectAddressForm({
     event.preventDefault();
     setRefusal(null);
     if (!z.string().email().safeParse(typed).success) {
-      setRefusal({ text: t("invitations.invite.validation.email", "Invalid email address"), full: false });
+      setRefusal({ text: t("invitations.refused.email", "This is not a complete email address. Check it and try again."), full: false });
       return;
     }
     setBusy(true);
