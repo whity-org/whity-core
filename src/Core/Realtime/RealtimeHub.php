@@ -30,6 +30,9 @@ final class RealtimeHub
     private const RESOURCE = 'https://realtime.whity.invalid';
     private const ISSUER = 'whity-realtime';
 
+    /** Closes the line that hears it, on whatever topic: only {@see self::endLine()} may say it. */
+    private const ENDED = ['access' => 'ended'];
+
     /** @var (Closure(list<string>, string): void)|null */
     private readonly ?Closure $publish;
 
@@ -70,7 +73,7 @@ final class RealtimeHub
      */
     public function endLine(int $tenantId, int $profileId): void
     {
-        $this->send([self::accessTopic($tenantId, $profileId)], ['access' => 'ended']);
+        $this->say([self::accessTopic($tenantId, $profileId)], self::ENDED);
     }
 
     /** Whether there is a hub here to publish to (the web server's built-in one). */
@@ -170,6 +173,17 @@ final class RealtimeHub
      * @param array<string, int|string> $data
      */
     private function send(array $topics, array $data): void
+    {
+        if ($data !== self::ENDED) {
+            $this->say($topics, $data);
+        }
+    }
+
+    /**
+     * @param list<string>              $topics
+     * @param array<string, int|string> $data
+     */
+    private function say(array $topics, array $data): void
     {
         if ($this->publish === null || $topics === []) {
             return;

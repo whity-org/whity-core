@@ -9381,7 +9381,7 @@
         "users.record.badge.deactivated": "معطّل",
         "users.record.badge.deactivated.hint": "الحساب موقوف على مستوى النظام كله، فلا يستطيع هذا الشخص تسجيل الدخول إلى أي مساحة عمل.",
         "users.record.badge.invited": "مدعوّ",
-        "users.record.badge.suspended": "معلَّق",
+        "users.record.badge.suspended": "موقوف",
         "users.record.changed.name": "الاسم",
         "users.record.changed.ou": "الوحدة",
         "users.record.changed.role": "الدور",

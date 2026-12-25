@@ -4040,6 +4040,14 @@
     "en": "Make a customer staff, with a role",
     "ar": "نقل عميل إلى الفريق بدور محدد"
   },
+  "post_api_users_id_suspend": {
+    "en": "Suspend somebody in this workspace",
+    "ar": "إيقاف وصول شخص إلى مساحة العمل هذه"
+  },
+  "post_api_users_id_give_access_back": {
+    "en": "Give a suspended person their access back",
+    "ar": "إعادة وصول شخص موقوف إلى مساحة العمل"
+  },
   "get_api_calendar_shared_calendars": {
     "en": "List the shared calendars you see",
     "ar": "عرض التقاويم المشتركة التي تراها"

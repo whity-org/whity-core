@@ -62,7 +62,9 @@ final class MemberSuspension
     }
 
     /**
-     * What a suspended person holds here, the primary role first.
+     * What a suspended person holds here, the primary role first. In a
+     * transaction the rows stay as read until it ends, so a role changed or a
+     * person removed in the same moment waits, or is seen here.
      *
      * @return list<array{role_id: int, ou_id: int|null, kind: string}>
      */
@@ -72,6 +74,7 @@ final class MemberSuspension
             'SELECT role_id, ou_id, kind FROM memberships
               WHERE tenant_id = :t AND profile_id = :p AND status = :status AND rejected_at IS NULL
               ORDER BY is_primary DESC, id ASC'
+            . ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '')
         );
         $stmt->execute([':t' => $tenantId, ':p' => $profileId, ':status' => MembershipRepository::STATUS_SUSPENDED]);
 

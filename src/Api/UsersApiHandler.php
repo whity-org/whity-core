@@ -1779,9 +1779,9 @@ class UsersApiHandler
             if (in_array('member', array_column($held, 'kind'), true) && ($noSeat = $this->seatRefusal($tenantId, $profileId)) !== null) {
                 return $noSeat;
             }
-            $suspension->giveBack($tenantId, $profileId);
-
-            return 'user.access_given_back';
+            return $suspension->giveBack($tenantId, $profileId)
+                ? 'user.access_given_back'
+                : Response::error('This person is not suspended', 409, ['code' => 'not_suspended']);
         });
     }
 

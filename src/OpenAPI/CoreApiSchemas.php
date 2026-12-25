@@ -906,6 +906,7 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/users/{id:\d+}/suspend', 'users:write', [
+                'mcp' => ['agentPolicy' => 'propose'],
                 'summary' => 'Suspend a person in this workspace',
                 'description' => 'They are signed out of this workspace and may not use it until their access is given back. '
                     . 'Their keys and connected apps are refused meanwhile. Other workspaces are not affected.',
@@ -917,6 +918,7 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/users/{id:\d+}/give-access-back', 'users:write', [
+                'mcp' => ['agentPolicy' => 'propose'],
                 'summary' => 'Give a suspended person their access to this workspace back',
                 'description' => 'They get the roles they had, so the caller must hold what those roles give.',
                 'tags' => ['users'],

@@ -13,6 +13,8 @@ use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\SessionService;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Agent\ProposalTier;
+use Whity\Core\ApiKeys\ApiKeyScopes;
 use Whity\Core\ApiKeys\ApiKeys;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Entitlement\EntitlementService;
@@ -22,6 +24,7 @@ use Whity\Core\Keys\KeySecret;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\Realtime\AccessEnded;
 use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -31,7 +34,14 @@ use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Tenant\WorkspaceLeaving;
+use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Database\Database;
+use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Mcp\Tools\ToolDeriver;
+use Whity\Mcp\Tools\ToolsListHandler;
+use Whity\OpenAPI\CoreApiSchemas;
 
 /**
  * Suspending somebody in one workspace, and giving their access back
@@ -51,6 +61,8 @@ final class SuspendMemberRealEngineTest extends TestCase
     private UsersApiHandler $people;
     /** @var list<array{0: list<string>, 1: string}> */
     private array $said = [];
+
+    private HookManager $hooks;
 
     protected function setUp(): void
     {
@@ -85,7 +97,8 @@ final class SuspendMemberRealEngineTest extends TestCase
             $this->said[] = [$topics, $data];
         });
         // As public/index.php wires it.
-        $hooks->listen('user.suspended', static fn (array $who) => $hub->endLine((int) $who['tenant_id'], (int) $who['id']));
+        (new AccessEnded($hub, static fn (): PDO => $pdo))->subscribe($hooks);
+        $this->hooks = $hooks;
         $this->people = new UsersApiHandler($this->pdo, $hooks, null, new RoleGrantGuard($roles));
         MockRequestFactory::setTestTenant(1);
     }
@@ -134,6 +147,49 @@ final class SuspendMemberRealEngineTest extends TestCase
         // A session that ended stays ended: they sign in again.
         self::assertSame(200, $this->giveBack(self::LINA)->getStatusCode());
         self::assertSame([false, false], $works(1));
+    }
+
+    /** Every other way of not being let in any more closes the line too. */
+    public function testTheLineClosesHoweverTheyWereStopped(): void
+    {
+        $hub = new RealtimeHub(self::SECRET, function (array $topics, string $data): void {
+            $this->said[] = [$topics, $data];
+        });
+        $line = static fn (int $workspace): string => array_slice($hub->subscription($workspace, self::LINA, false)['topics'], -1)[0];
+        $ended = function (): array {
+            $topics = array_merge(...array_column($this->said, 0));
+            $this->said = [];
+            sort($topics);
+
+            return $topics;
+        };
+
+        $this->hooks->dispatch('user.updated', ['id' => self::LINA, 'tenant_id' => 0, 'account_status' => 'inactive']);
+        self::assertSame([$line(1), $line(2)], $ended(), 'the whole account, so everywhere');
+        $this->hooks->dispatch('user.updated', ['id' => self::LINA, 'tenant_id' => 1, 'role_changed' => true]);
+        self::assertSame([], $this->said);
+
+        (new WorkspaceLeaving($this->pdo, new WorkspaceOwnership($this->pdo), null, $this->hooks))->leave(2, self::LINA);
+        self::assertSame([$line(2)], $ended(), 'leaving by themself');
+
+        // Nobody else may say it, a plugin on its own topic least of all.
+        $hub->toPluginTopic(1, 'exams', 'exam', ['access' => 'ended']);
+        $hub->toPeople(1, [self::LINA], ['access' => 'ended']);
+        self::assertSame([], $this->said);
+    }
+
+    /** An AI app waits for a person whatever it was granted, as for removing; no API key reaches either. */
+    public function testAnAppAsksAPersonFirst(): void
+    {
+        $tools = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components());
+        $agent = new McpPrincipal(self::PEOPLE_MANAGER, self::PEOPLE_MANAGER, 1, AgentScopeGrant::AGENT_KIND, ['tools:call', 'grant:users:write=allow', 'grant:users:delete=allow'], 'jti-app');
+        foreach (['delete_api_users_id' => ['', 'users:delete'], 'post_api_users_id_suspend' => ['/suspend', 'users:write'], 'post_api_users_id_give_access_back' => ['/give-access-back', 'users:write']] as $name => [$path, $permission]) {
+            $tool = $tools->toolFor($name);
+            self::assertNotNull($tool, $name);
+            self::assertSame(AgentScopeGrant::ASK, ToolsListHandler::agentModeFor($tool, ['requiredPermission' => $permission], $agent), $name);
+            self::assertSame(ProposalTier::NEEDS_VERIFYING, ProposalTier::of([$permission], null), $name);
+            self::assertNull(ApiKeyScopes::areaOf('/api/v1/users/12' . $path), "no key opens {$name}");
+        }
     }
 
     public function testTheirKeysWaitAndTheirExtraRolesComeBack(): void

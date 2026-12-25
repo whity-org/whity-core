@@ -8656,12 +8656,7 @@ $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
 // hub and the topics are what PluginScope::liveUpdates() publishes through.
 $pluginLiveTopics = new \Whity\Core\Realtime\PluginLiveTopics();
 \Whity\register_service(\Whity\Core\Realtime\RealtimeHub::class, $realtimeHub);
-// Whoever may not come in any more stops hearing about it now, not when their line's token runs out.
-foreach (['user.suspended', 'user.deleted'] as $accessEnded) {
-    $hookManager->listen($accessEnded, static function (array $who) use ($realtimeHub): void {
-        $realtimeHub->endLine((int) ($who['tenant_id'] ?? 0), (int) ($who['id'] ?? 0));
-    });
-}
+(new \Whity\Core\Realtime\AccessEnded($realtimeHub, static fn (): PDO => $db->getPdo()))->subscribe($hookManager);
 \Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, $pluginLiveTopics);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
