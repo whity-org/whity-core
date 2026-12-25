@@ -484,7 +484,7 @@ final class StockOperationsRealEngineTest extends TestCase
         $op = $this->operations->receive($this->tenant, $sent['id'], self::IBRAHIM, [['line_id' => $line, 'received' => '2']]);
         $route = $this->routes->findById((int) $op['route_id'], $this->tenant);
         self::assertNotNull($route);
-        $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::REJECTED);
+        $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, 'Count it again', RouteVerdict::REJECTED);
 
         // Amro receives it now, and nobody else may approve: it says so instead of pointing at the route turned down.
         $op = $this->operations->receive($this->tenant, $sent['id'], self::AMRO, [['line_id' => $line, 'received' => '2']]);
