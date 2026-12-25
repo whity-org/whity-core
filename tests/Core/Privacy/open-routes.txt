@@ -574,3 +574,5 @@ GET /api/workspace/owners
 [plain]
 # The live-updates line: plugin topics by permission, no chat for private people.
 GET /api/chat/live
+# A paid plugin's own name and that it is off in the workspace, for one screen's id (WHIT-1960).
+GET /api/frontend/features/{id}/unpaid

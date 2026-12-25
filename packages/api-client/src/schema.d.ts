@@ -11082,6 +11082,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/frontend/features/{id}/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Say why a screen is missing, when its paid plugin is off here because it is not paid for
+         * @description data is null for every other id, whether it exists or not.
+         */
+        get: operations["get_api_v1_frontend_features_id_unpaid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms": {
         parameters: {
             query?: never;
@@ -47860,6 +47880,16 @@ export interface components {
         };
         UiKitDemoTasksResponse: {
             data: components["schemas"]["UiKitDemoTask"][];
+        };
+        UnpaidFeatureResponse: {
+            data: {
+                /** @description The plugin's name, in the caller's language */
+                plugin: string;
+                /** @description The sentence to show, in the caller's language */
+                message: string;
+                /** @description The caller may pay for it in Settings › Plugins */
+                mayTurnOn: boolean;
+            } | null;
         };
         UnreadCountResponse: {
             unread_count: number;
@@ -107461,6 +107491,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FrontendFeatureListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_frontend_features_id_unpaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to tell the caller, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpaidFeatureResponse"];
                 };
             };
             /** @description Missing or invalid authentication */
