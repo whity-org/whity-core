@@ -594,7 +594,6 @@
         "approvals.items.number": "العنصر {n}",
         "approvals.items.refused": "لم يُنفّذ",
         "approvals.items.running": "قيد التنفيذ",
-        "approvals.items.seeAll": "مرّر القائمة كلها حتى آخرها لتوافق عليها.",
         "approvals.items.show": "عرض القائمة",
         "approvals.items.tickAll": "تحديد الكل",
         "approvals.items.undoEach": "يمكن التراجع عن كل عنصر وحده خلال {window}",

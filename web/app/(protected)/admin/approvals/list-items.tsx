@@ -5,16 +5,16 @@
  * name, or by number when nothing names it, with what it carries. While it waits
  * each has a tick, all on; afterwards each says what became of it.
  *
- * The list scrolls in its own box, so Approve stays within reach with 50 of
- * them on a phone.
+ * The list grows with the page, however long: Approve stands under all of it,
+ * so nobody approves an item that was cut off (WHIT-2008).
  */
 
-import { useCallback, useEffect, useRef } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
 import { cn } from '@whity/ui/utils';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { useDateWords } from '@/components/agents/date-words';
 import { OtherLanguages } from '@/components/agents/other-languages';
 import { otherTexts, proposalChanges, readableText } from '@/components/agents/proposal-changes';
 import { SentInFull } from '@/components/agents/sent-in-full';
@@ -26,23 +26,14 @@ export interface ListItemsProps {
   leftOut?: ReadonlySet<number>;
   /** Given while the list can still be changed. */
   onLeftOutChange?: (leftOut: Set<number>) => void;
-  /** Whether every item has been on screen; false asks the person to look through them. */
-  seen?: boolean;
-  /** Called once the last item has been scrolled to, or at once when all of them fit. */
-  onSeen?: () => void;
 }
 
-export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen = true, onSeen }: ListItemsProps) {
+export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: ListItemsProps) {
   const t = useTranslation('admin');
   const language = useFormattingLocale();
+  const dates = useDateWords();
   const items = proposal.items ?? [];
   const choosing = onLeftOutChange !== undefined;
-  const box = useRef<HTMLUListElement>(null);
-  const look = useCallback(() => {
-    const list = box.current;
-    if (list && !seen && list.scrollTop + list.clientHeight >= list.scrollHeight - 8) onSeen?.();
-  }, [seen, onSeen]);
-  useEffect(look, [look]);
 
   const label = t('approvals.items.label', 'What is in this list');
 
@@ -81,13 +72,7 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
           </Button>
         </div>
       )}
-      <ul
-        ref={box}
-        onScroll={look}
-        aria-label={label}
-        tabIndex={0}
-        className="m-0 max-h-[50dvh] list-none divide-y divide-border overflow-y-auto rounded-control border border-divider p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-      >
+      <ul aria-label={label} className="m-0 list-none divide-y divide-border rounded-control border border-divider p-0">
         {items.map((row) => {
           const number = t('approvals.items.number', 'Item {n}').replace('{n}', String(row.item));
           const name = row.name ? readableText(row.name, language) : null;
@@ -98,7 +83,7 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
           const { id: record, ...rest } = (row.arguments ?? {}) as Record<string, unknown>;
           const carried = name || record === undefined ? rest : { id: record, ...rest };
           const nameOthers = row.name ? otherTexts({ after: row.name }, language) : undefined;
-          const details = proposalChanges({ ...proposal, diff: row.diff, arguments: carried }, language).filter(
+          const details = proposalChanges({ ...proposal, diff: row.diff, arguments: carried }, language, dates).filter(
             (change) => change.before != null || change.after !== name || JSON.stringify(change.others) !== JSON.stringify(nameOthers),
           );
           const body = (
@@ -154,8 +139,7 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                 <div className={cn('grid w-full min-w-0 gap-1 pb-2 empty:hidden', choosing && 'ps-8')}>
                   {others.map((one) => (
                     <div key={one.key} className="min-w-0">
-                      {one.label !== null && <span className="text-sm text-muted-foreground">{one.label}</span>}
-                      <OtherLanguages others={one.others} />
+                      <OtherLanguages others={one.others} label={one.label ?? undefined} />
                     </div>
                   ))}
                   <SentInFull call={{ tool: proposal.tool, diff: row.diff, arguments: row.arguments }} name={name ?? number} />
@@ -165,7 +149,6 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
           );
         })}
       </ul>
-      {!seen && <p className="m-0 text-sm text-muted-foreground">{t('approvals.items.seeAll', 'Look through the whole list to approve it.')}</p>}
     </div>
   );
 }

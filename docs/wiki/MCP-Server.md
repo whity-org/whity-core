@@ -236,7 +236,7 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
 - Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
 - A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
-- Approve works once the person has looked through the whole list, unless every item can be undone.
+- The whole list stands on the page, with Approve under it.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 

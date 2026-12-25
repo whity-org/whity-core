@@ -593,7 +593,6 @@
         "approvals.items.number": "Item {n}",
         "approvals.items.refused": "Not done",
         "approvals.items.running": "In progress",
-        "approvals.items.seeAll": "Look through the whole list to approve it.",
         "approvals.items.show": "Show the list",
         "approvals.items.tickAll": "Tick all",
         "approvals.items.undoEach": "Each one can be undone on its own for {window}",
