@@ -97,8 +97,11 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         // items wait here too, each saying whom it is for. Merged newest first.
         $rows = $this->recipients->listForProfile($tenantId, $profileId, $openOnly, $limit + $offset, 0);
         foreach ($covered as $awayId) {
-            foreach ($this->recipients->listForProfile($tenantId, $awayId, true, $limit + $offset, 0) as $row) {
-                if (($row['role'] ?? RouteRecipientRepository::ROLE_STEP) === RouteRecipientRepository::ROLE_STEP) {
+            // Not the ones at a step that leaves this person out.
+            $not = $this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId);
+            foreach ($this->recipients->listForProfile($tenantId, $awayId, true, $limit + $offset + count($not), 0) as $row) {
+                if (($row['role'] ?? RouteRecipientRepository::ROLE_STEP) === RouteRecipientRepository::ROLE_STEP
+                    && !in_array((int) $row['id'], $not, true)) {
                     $rows[] = $row;
                 }
             }
@@ -175,7 +178,8 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
     {
         $count = $this->recipients->countForProfile($tenantId, $profileId, $openOnly);
         foreach ($this->recipients->coveredBy($tenantId, $profileId) as $awayId) {
-            $count += $this->recipients->countOpenStepItems($tenantId, $awayId);
+            $count += $this->recipients->countOpenStepItems($tenantId, $awayId)
+                - count($this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId));
         }
 
         return $count;
