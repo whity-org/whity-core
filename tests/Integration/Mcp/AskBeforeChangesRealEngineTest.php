@@ -23,8 +23,14 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Sdk\Http\PrivateAnswer;
 use Whity\Core\Router;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Subscription\SubscriptionRepository;
+use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
+use Whity\Http\Middleware\PaymentWall;
 use Whity\Mcp\Auth\AskFirst;
 use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpCallerScope;
@@ -65,6 +71,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
     private ConnectedAppsApiHandler $appsApi;
     private McpTokenHandler $keysApi;
     private McpPrincipal $caller;
+    private SubscriptionService $subscriptions;
     private bool $mayManageForms = true;
 
     /** @var list<string> what really ran */
@@ -161,6 +168,8 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $this->toolsCall->setArgumentPermission(static fn (string $method, string $path, array $arguments): ?string => str_starts_with($path, '/api/records/') ? 'records:' . ($arguments['action'] ?? 'read') : null);
         // A plugin's records, changed through core's own tools (WHIT-1968).
         $this->toolsCall->setRecordPlugin(static fn (string $path, array $arguments): ?string => str_starts_with($path, '/api/records/') ? ($arguments['of'] ?? null) : null);
+        $this->subscriptions = new SubscriptionService(new SubscriptionRepository($this->pdo), new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)));
+        $this->toolsCall->setPaymentWall(new PaymentWall($this->subscriptions));
         $this->discovery = new DiscoveryTools($this->toolsList, $this->toolsCall, $tokens, proposals: $this->proposals);
         $this->inbox     = new AgentProposalsApiHandler(
             $this->proposals,
@@ -438,6 +447,34 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $inner = McpCallerScope::runAs($app, fn (): Response => $this->keysApi->create($this->http('POST', $body)));
         self::assertSame(401, $inner->getStatusCode());
         self::assertSame(0, $this->rows('mcp_tokens'));
+    }
+
+    // The other checks on a call hold for an approved one and for a list too.
+
+    public function testNothingRunsOnceThePlanEnded(): void
+    {
+        $one  = $this->askedFor('Orders');
+        $list = $this->listAskedFor();
+        $this->subscriptions->setSubscription(self::TENANT, ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => SubscriptionService::MODE_BLOCK_WRITES]);
+
+        self::assertStringContainsString('plan has ended', $this->approve($one)->getBody());
+        $this->approveList($list);
+        self::assertStringContainsString('plan has ended', (string) json_encode($this->proposal($list)['item_list']));
+        self::assertSame([], $this->ran);
+
+        // Nor is anybody asked to approve what could not run.
+        $asks = [
+            fn (): array => $this->createForm('Late'),
+            fn (): array => ($this->toolsCall)(['name' => 'exams_rename', 'arguments' => ['exam' => 1]], 'bearer'),
+            fn (): array => $this->tool('call_operation_for_list', ['operationId' => 'post_api_forms', 'items' => [['name' => 'Late'], ['name' => 'Later']]]),
+        ];
+        foreach ($asks as $ask) {
+            self::assertStringContainsString('plan has ended', self::refusal($ask));
+        }
+        self::assertSame([], $this->waiting());
+
+        ($this->toolsCall)(['name' => 'get_api_forms', 'arguments' => []], 'bearer');
+        self::assertSame(['read'], $this->ran, 'reading goes on');
     }
 
     public function testThePermissionTheArgumentsDecideIsCheckedForOneAndForAList(): void
