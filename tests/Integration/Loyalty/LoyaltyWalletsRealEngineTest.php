@@ -106,6 +106,7 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
     {
         $emad = $this->earn(self::EMAD, 6);
         $awss = $this->earn(self::AWSS, 2);
+        $this->loyalty->wallets->link(1, $emad['id'], 'apple');
         $this->runJobs();
 
         self::assertSame([$emad['id']], $this->loyalty->accounts->newCodes(1, [self::EMAD]));
