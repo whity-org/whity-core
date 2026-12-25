@@ -47,11 +47,15 @@ final class RoutingRejectedException extends \RuntimeException
     /** WHIT-1856: when what the caller was looking at changed (UTC), when that is why. */
     public readonly ?string $changedAt;
 
-    private function __construct(string $clientMessage, ?string $changedAt = null)
+    /** Who settled the step before the caller, when that is why; '' when they can't be named. */
+    public readonly ?string $decidedBy;
+
+    private function __construct(string $clientMessage, ?string $changedAt = null, ?string $decidedBy = null)
     {
         parent::__construct($clientMessage);
         $this->clientMessage = $clientMessage;
         $this->changedAt = $changedAt;
+        $this->decidedBy = $decidedBy;
     }
 
     /**
@@ -69,5 +73,16 @@ final class RoutingRejectedException extends \RuntimeException
     public static function changedSince(string $clientMessage, string $changedAt): self
     {
         return new self($clientMessage, $changedAt);
+    }
+
+    /** Somebody else at the step was first (WHIT-1961). */
+    public static function alreadyDecided(string $decidedBy): self
+    {
+        return new self(
+            $decidedBy === ''
+                ? 'This was already decided, so nothing more is needed from you.'
+                : "This was already decided by {$decidedBy}, so nothing more is needed from you.",
+            decidedBy: $decidedBy,
+        );
     }
 }
