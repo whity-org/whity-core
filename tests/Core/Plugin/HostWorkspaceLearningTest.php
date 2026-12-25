@@ -188,6 +188,18 @@ final class HostWorkspaceLearningTest extends TestCase
         self::assertSame(1, (int) self::one($pdo, 'SELECT COUNT(*) FROM learn_item_skills'));
     }
 
+    public function testTopicValuesSentAgainInAnotherOrderTakeThatOrder(): void
+    {
+        [$pdo, $learning] = self::enabled();
+        $values = [['key' => 'heart', 'name' => ['en' => 'The heart']], ['key' => 'vessels', 'name' => ['en' => 'Blood vessels']]];
+        $learning->saveTopic(1, 'chapter', ['en' => 'Chapter'], $values);
+        $learning->saveTopic(1, 'chapter', ['en' => 'Chapter'], array_reverse($values));
+
+        $stmt = $pdo->query('SELECT key FROM learn_facet_values ORDER BY position, id');
+        self::assertNotFalse($stmt);
+        self::assertSame(['vessels', 'heart'], $stmt->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
     public function testKeysMadeOfDigitsWorkInAndOut(): void
     {
         [$pdo, $learning] = self::enabled();

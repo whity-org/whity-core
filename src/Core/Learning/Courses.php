@@ -119,7 +119,7 @@ final class Courses
         return $this->inTransaction(function () use ($tenantId, $courseId, $key, $nameJson, $rows): int {
             $facetId = $this->upsert('learn_facets', ['course_id' => $courseId], $tenantId, $key, $nameJson, 'name');
             foreach ($rows as $i => [$valueKey, $valueName]) {
-                $this->upsert('learn_facet_values', ['facet_id' => $facetId], $tenantId, $valueKey, $valueName, 'name', $i);
+                $this->upsert('learn_facet_values', ['facet_id' => $facetId], $tenantId, $valueKey, $valueName, 'name', $i, true);
             }
 
             return $facetId;
@@ -211,14 +211,16 @@ final class Courses
     }
 
     /** @param array<string, int> $parent */
-    private function upsert(string $table, array $parent, int $tenantId, string $key, string $text, string $column, int $position = 0): int
+    private function upsert(string $table, array $parent, int $tenantId, string $key, string $text, string $column, int $position = 0, bool $reorder = false): int
     {
         $col = array_key_first($parent);
+        // Values follow the order they were last sent in; a group or skill keeps its place.
+        $move = $reorder ? ', position = excluded.position' : '';
         // One statement, so two writers with the same new key both succeed:
         // the second waits for the first and renames what it made.
         $this->db->prepare(
             "INSERT INTO {$table} (tenant_id, {$col}, key, {$column}, position) VALUES (:t, :p, :k, :x, :pos)
-             ON CONFLICT (tenant_id, {$col}, key) DO UPDATE SET {$column} = excluded.{$column}, updated_at = CURRENT_TIMESTAMP"
+             ON CONFLICT (tenant_id, {$col}, key) DO UPDATE SET {$column} = excluded.{$column}{$move}, updated_at = CURRENT_TIMESTAMP"
         )->execute([':t' => $tenantId, ':p' => $parent[$col], ':k' => $key, ':x' => $text, ':pos' => $position]);
         $find = $this->db->prepare("SELECT id FROM {$table} WHERE tenant_id = :t AND {$col} = :p AND key = :k");
         $find->execute([':t' => $tenantId, ':p' => $parent[$col], ':k' => $key]);
