@@ -651,7 +651,7 @@ final class ToolsCallHandler implements MethodHandler
                     'tenant_id'     => $principal->tenantId,
                     'actor_user_id' => $principal->userId,
                     'target_type'   => 'tool',
-                    'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true] + self::sent($arguments)
+                    'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true] + $this->sent($toolName, $arguments)
                         + $end + self::took($since)
                         + ($split !== null ? ['split' => $split] : []),
                 ]);
@@ -994,7 +994,7 @@ final class ToolsCallHandler implements MethodHandler
                             // than dispatching through the router, so "which
                             // route did this hit" has no answer for it.
                             'plugin' => $authored['plugin'],
-                        ] + self::sent($arguments) + $end + self::took($since),
+                        ] + $this->sent($toolName, $arguments) + $end + self::took($since),
                     ]);
                 }
             }
@@ -1034,7 +1034,7 @@ final class ToolsCallHandler implements MethodHandler
                 'tenant_id'    => $principal->tenantId,
                 'actor_user_id' => $principal->userId,
                 'target_type'  => 'tool',
-                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind] + self::sent($arguments) + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
+                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind] + $this->sent($toolName, $arguments) + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
             ]);
         }
     }
@@ -1234,17 +1234,20 @@ final class ToolsCallHandler implements MethodHandler
 
     /**
      * What the activity log keeps of a call's arguments: the number of the
-     * record it was about, and which fields were sent (WHIT-2052). Never a
-     * value: the log is sealed, so nothing could be taken out of it later.
+     * record it was about, and which of the operation's own fields were sent
+     * (WHIT-2052). Never a value, nor a name the operation doesn't have: the
+     * log is sealed, so nothing could be taken out of it later.
      *
      * @param array<string, mixed> $arguments
-     * @return array{record?: int, fields: list<string>}
+     * @return array{record?: int, fields: list<string>, other_fields?: int}
      */
-    private static function sent(array $arguments): array
+    private function sent(string $toolName, array $arguments): array
     {
         $record = ProposalSubjects::idOf($arguments);
 
-        return ($record !== null ? ['record' => $record] : []) + ['fields' => SecretFields::names($arguments)];
+        $schema = $this->toolDeriver->getToolInputSchema($toolName) ?? $this->authoredTool($toolName)['inputSchema'] ?? null;
+
+        return ($record !== null ? ['record' => $record] : []) + SecretFields::sent($arguments, is_array($schema) ? $schema : []);
     }
 
     /**

@@ -13,8 +13,7 @@ final class SecretFields
 {
     public const COVERED = '•••';
 
-    /** Longest name that is a field's; anything else was not named by a form. */
-    private const LONGEST_NAME = 64;
+    private const MOST_NAMES = 100;
 
     private const NAMES = '/password|passwd|passphrase|passcode|secret(?!ar)|token|(?:^|_)hash(?:es)?(?:_|$)|hash$'
         . '|(?:^|_)(?:credentials?|pwd|otp|totp|pin|cvv|cvc|bearer|api_?key|(?:private|access|signing|encryption)_key)$|_pass$/';
@@ -95,21 +94,21 @@ final class SecretFields
     }
 
     /**
-     * The names a caller sent, for the activity log: never a value, nor a key
-     * that is itself data, such as an address.
+     * Which of an operation's own fields a caller sent, for the activity log, and
+     * how many others: a name the operation doesn't declare is text from outside,
+     * like a value. A field inside another reads `lines.quantity`.
      *
      * @param array<array-key, mixed> $values
-     * @return list<string>
+     * @param array<array-key, mixed> $schema the operation's input schema
+     * @return array{fields: list<string>, other_fields?: int}
      */
-    public static function names(array $values): array
+    public static function sent(array $values, array $schema): array
     {
         $names = [];
-        foreach (array_keys($values) as $name) {
-            $known   = is_string($name) && strlen($name) <= self::LONGEST_NAME && preg_match('/^[A-Za-z_][A-Za-z_\-]*\d{0,2}$/D', $name) === 1;
-            $names[] = $known ? $name : 'other';
-        }
+        $other = 0;
+        self::collect($values, $schema, '', $names, $other);
 
-        return array_slice(array_values(array_unique($names)), 0, 100);
+        return ['fields' => array_slice(array_keys($names), 0, self::MOST_NAMES)] + ($other > 0 ? ['other_fields' => $other] : []);
     }
 
     /**
@@ -158,6 +157,51 @@ final class SecretFields
         }
 
         return $edited;
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, mixed> $schema
+     * @param array<string, true>     $names
+     */
+    private static function collect(array $values, array $schema, string $under, array &$names, int &$other): void
+    {
+        if (array_is_list($values)) {
+            foreach ($values as $item) {
+                if (is_array($item)) {
+                    self::collect($item, is_array($schema['items'] ?? null) ? $schema['items'] : [], $under, $names, $other);
+                }
+            }
+
+            return;
+        }
+        $declared = self::declaredIn($schema);
+        foreach ($values as $name => $value) {
+            if (!isset($declared[$name])) {
+                $other++;
+                continue;
+            }
+            $names[$under . $name] = true;
+            if (is_array($value)) {
+                self::collect($value, $declared[$name], $under . $name . '.', $names, $other);
+            }
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $schema
+     * @return array<array-key, array<array-key, mixed>>
+     */
+    private static function declaredIn(array $schema): array
+    {
+        $declared = is_array($schema['properties'] ?? null) ? array_map(static fn (mixed $one): array => is_array($one) ? $one : [], $schema['properties']) : [];
+        foreach (['allOf', 'anyOf', 'oneOf'] as $kind) {
+            foreach (is_array($schema[$kind] ?? null) ? $schema[$kind] : [] as $part) {
+                $declared += is_array($part) ? self::declaredIn($part) : [];
+            }
+        }
+
+        return $declared;
     }
 
     /** Empty, yes and no say nothing secret, and the person has to see them. */

@@ -59,8 +59,25 @@ final class SecretFieldsTest extends TestCase
         ]]));
     }
 
-    public function testNamesNeverCarryAValue(): void
+    public function testTheLogNamesOnlyTheOperationsOwnFieldsAndCountsTheRest(): void
     {
-        self::assertSame(['name', 'address_line_2', 'other'], SecretFields::names(['name' => 1, 'address_line_2' => 1, 'lina@example.test' => 1, '0791234567' => 1, 'a sentence' => 1]));
+        $schema = ['type' => 'object', 'properties' => [
+            'name'  => ['type' => 'string'],
+            'to'    => ['type' => 'array', 'items' => ['type' => 'string']],
+            'lines' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['quantity' => ['type' => 'integer']]]],
+            'where' => ['anyOf' => [['type' => 'string'], ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]]]],
+            'free'  => ['type' => 'object'],
+        ]];
+        $sent = SecretFields::sent([
+            'name' => 'Lina', 'to' => ['lina@example.test'],
+            'lines' => [['quantity' => 1], ['quantity' => 2, 'made_up' => 3]],
+            'where' => ['city' => 'Amman'],
+            'free' => ['lina@example.test' => 1, 'plausible_name' => 1],
+            '0791234567' => 1, 'made_up_too' => ['name' => 'x'],
+        ], $schema);
+
+        self::assertSame(['fields' => ['name', 'to', 'lines', 'lines.quantity', 'where', 'where.city', 'free'], 'other_fields' => 5], $sent);
+        self::assertSame(['fields' => []], SecretFields::sent([], $schema));
+        self::assertSame(['fields' => [], 'other_fields' => 1], SecretFields::sent(['name' => 1], []), 'an operation that declares nothing');
     }
 }

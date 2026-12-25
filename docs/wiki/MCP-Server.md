@@ -428,7 +428,7 @@ Fixed-window semantics: the TTL is set once on the first call in the window and 
 }
 ```
 
-The log keeps which fields were sent, and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). Entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
+The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). Entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
 
 ### Argument errors
 

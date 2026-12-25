@@ -635,7 +635,8 @@ final class ToolsCallHandlerTest extends TestCase
         $kept = $recorded[0]['opts']['metadata'];
         self::assertSame('post_api_things', $kept['tool']);
         self::assertSame(5, $kept['record']);
-        self::assertSame(['id', 'name', 'password', 'credentials', 'other', 'config'], $kept['fields']);
+        self::assertSame(['name'], $kept['fields'], 'only what the operation declares');
+        self::assertSame(5, $kept['other_fields'], 'the rest is counted: a made-up name is the caller\'s text');
     }
 
     public function testAuditContext_setsActorUserId_afterTokenValidation(): void
