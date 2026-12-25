@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: fix/demo-carry-goes-wrong, path: src }
+        with: { ref: tmp/demo-carry-src, path: src }
       - name: Build the branch's web app, on the published server with its texts
         env: { TOKEN: '${{ github.token }}' }
         run: |
@@ -27,19 +27,26 @@ jobs:
           docker compose up -d --wait postgres
           docker compose run --rm -T app php public/index.php migrate run | tail -3
           docker compose run --rm -T app php public/index.php seed | tail -3
-          docker compose exec -T postgres psql -U whity -d whity_core -c "INSERT INTO app_settings (setting_key, value, updated_at) VALUES ('auth.self_registration_enabled','true',NOW()),('auth.registration_approval_required','false',NOW()),('mail.transport','smtp',NOW()),('mail.smtp.host','mail',NOW()),('mail.smtp.port','1025',NOW()),('mail.smtp.encryption','none',NOW()),('mail.from_address','whity@example.test',NOW()) ON CONFLICT (setting_key) DO UPDATE SET value=EXCLUDED.value"
+          docker compose exec -T postgres psql -U whity -d whity_core -c "INSERT INTO app_settings (setting_key, value, updated_at) VALUES ('auth.self_registration_enabled','true',NOW()),('auth.registration_approval_required','false',NOW()),('auth.sso_self_provision_workspace','true',NOW()),('mail.transport','smtp',NOW()),('mail.smtp.host','mail',NOW()),('mail.smtp.port','1025',NOW()),('mail.smtp.encryption','none',NOW()),('mail.from_address','whity@example.test',NOW()) ON CONFLICT (setting_key) DO UPDATE SET value=EXCLUDED.value"
           docker compose up -d
           for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/register && curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
       - run: |
           npm init -y >/dev/null && npm i --no-audit --no-fund @playwright/test@1 >/dev/null
           timeout 300 npx playwright install --with-deps chromium >/dev/null
-      - run: node carry.mjs
+      - run: node carry.mjs || touch BAD
       - name: The same with the address to confirm first
         if: always() && hashFiles('.env') != ''
         run: |
           CONFIRM=1 docker compose up -d app queue
           sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
           node carry.mjs confirm
+      - name: The first ten minutes, three businesses
+        if: always() && hashFiles('.env') != ''
+        run: |
+          docker compose up -d app queue
+          sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
+          node walk.mjs
+      - run: test ! -f BAD
       - if: always()
         run: docker compose logs --tail 60 app | cut -c1-300
       - if: always()
