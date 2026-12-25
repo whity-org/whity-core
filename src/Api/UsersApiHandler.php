@@ -1488,8 +1488,8 @@ class UsersApiHandler
                 'role_changed' => $roleChanged,
                 'ou_changed' => $ouChanged,
                 'account_status_changed' => $accountStatusChanged,
-                // That it changed, never what to.
-                'password_changed' => $passwordChanged,
+                // That a password was set (the trail drops keys that name one), never which.
+                'sign_in_changed' => $passwordChanged,
                 'email_changed' => $emailChanged,
             ];
             if ($displayNameChanged) {

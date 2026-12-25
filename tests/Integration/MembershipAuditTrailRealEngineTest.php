@@ -306,7 +306,7 @@ final class MembershipAuditTrailRealEngineTest extends TestCase
         $this->assertSame(200, $response->getStatusCode(), $response->getBody());
 
         $meta = $this->auditMetadata('user.updated');
-        $this->assertTrue($meta['password_changed']);
+        $this->assertTrue($meta['sign_in_changed']);
         $this->assertFalse($meta['email_changed']);
         $this->assertStringNotContainsString('Correct-horse', (string) json_encode($meta));
     }
