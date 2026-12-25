@@ -14029,7 +14029,7 @@
                 "tags": [
                     "app-messages"
                 ],
-                "description": "Adds one to the message total. No person, device or address is kept. Only a message showing now counts.",
+                "description": "Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.",
                 "parameters": [
                     {
                         "name": "id",
@@ -14064,6 +14064,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many from this address; try again later",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14092,7 +14102,7 @@
                 "tags": [
                     "app-messages"
                 ],
-                "description": "Adds one to the message total. No person, device or address is kept. Only a message showing now counts.",
+                "description": "Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.",
                 "parameters": [
                     {
                         "name": "id",
@@ -14127,6 +14137,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many from this address; try again later",
                         "content": {
                             "application/json": {
                                 "schema": {
