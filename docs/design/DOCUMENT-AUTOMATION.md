@@ -139,7 +139,7 @@ Tables (next migrations after M4c's; tenant-scoped, in `CoreTables.php` and `Cro
 Behaviour:
 
 - `mode: documents` issues one document per item through `DocumentIssuing`, each with its own QR. Each item's origin key is `<batch origin key>:<position>` when the batch has one, so a retried or redelivered job never issues an item twice.
-- `mode: labels` (E.43) renders one label sheet PDF from all items and stores it as one issued document (the sheet), with the CSV kept as a `documentFiles` row so the sheet can be reprinted. Today's synchronous `print-labels` stays for small runs (≤ 500 records) as a preview; anything stored goes through a batch.
+- `mode: labels` (E.43) renders one label sheet PDF from all items and stores it as one issued document (the sheet), with the CSV kept as a `document_files` row so the sheet can be reprinted. Today's synchronous `print-labels` stays for small runs (≤ 500 records) as a preview; anything stored goes through a batch.
 - Validation runs up front for CSV and records: the whole batch is refused with the first 50 problems (as today) unless `skipInvalid: true`, which marks those items `skipped`.
 - The render meter is reserved for `total` units when the batch starts and refunded for failed, skipped and cancelled items. If the reservation fails, 429 before anything runs.
 - The job (`documents:batch`, core) processes items in chunks, writes `done` and `failed` after each chunk, and sets `jobs.progress`. That needs a small addition to the job runtime: `JobContext::progress(int)` exposed to handlers (SDK too).
