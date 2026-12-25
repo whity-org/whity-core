@@ -238968,6 +238968,9 @@
                     },
                     "came_from": {
                         "type": "string"
+                    },
+                    "request_id": {
+                        "type": "string"
                     }
                 },
                 "required": [

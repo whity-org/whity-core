@@ -32,6 +32,7 @@ use Whity\Sdk\Messaging\OutboundMessage;
 final class MessagingService implements HostWiredService
 {
     public const DELIVER_JOB = 'core.messages.deliver';
+    public const NOTICE_JOB = 'core.messages.notice';
     public const AGENT_HOLD_SECONDS = 300;
     public const MAX_DELIVERY_ATTEMPTS = 3;
     private const PAGE = 200;
@@ -317,6 +318,17 @@ final class MessagingService implements HostWiredService
             } catch (\Throwable) {
                 // The customer's message is filed whatever a bot does.
             }
+        }
+        // WHIT-2072: the team is told in the background, after a bot gave the
+        // conversation to somebody. The message is filed whatever happens to it.
+        try {
+            ($this->enqueue)(
+                self::NOTICE_JOB,
+                ['tenant_id' => $tenantId, 'message_id' => (int) ($filed['id'] ?? 0)],
+                ['tenant_id' => $tenantId, 'idempotency_key' => 'message-notice:' . (int) ($filed['id'] ?? 0)],
+            );
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[messages] the notice about a new message could not be queued', $e);
         }
 
         return $filed;

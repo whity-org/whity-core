@@ -53,6 +53,11 @@ use Whity\Sdk\Messaging\InboundMessage;
  * so only a short plain label is kept, and any other value is ignored: it
  * never stops a message.
  *
+ * SENT AGAIN. `request_id` is a random id the page makes for one press of Send
+ * (WHIT-2072). The page may then send the same request again when no answer
+ * came, and it is stored once: a repeat answers 201 like the first. A repeat,
+ * and a request that could not be stored, give their place in the limits back.
+ *
  * WHAT COMES BACK. 201 with no copy of the message (the contract says never
  * send it back), or, for the scripts-off form, a redirect to the contact page
  * with `?sent=1` (or `?sent=0` when it could not be saved).
@@ -71,6 +76,7 @@ final class PublicContactApiHandler
     private const MAX_COMPANY = 200;
     private const MAX_CONTACT = 200;
     private const MAX_MESSAGE = 5000;
+    private const REQUEST_ID = '/^[A-Za-z0-9-]{16,64}$/D';
     private const CAME_FROM = '/^[a-z0-9-]{1,24}$/D';
 
     public function __construct(
@@ -88,11 +94,18 @@ final class PublicContactApiHandler
         $body = JsonBody::parsed($request);
         $lang = ($body['lang'] ?? '') === 'ar' ? 'ar' : 'en';
 
+        $requestId = $body['request_id'] ?? null;
+        $externalId = is_string($requestId) && preg_match(self::REQUEST_ID, $requestId) === 1 ? 'website-form:' . $requestId : null;
+
         $address = ClientIp::limitKey($request);
         $limited = $address === null
             ? $this->limit('contact:ip:', 'unknown', RateLimits::publicContactPerUnknownAddress())
             : $this->limit('contact:ip:', $address, RateLimits::publicContactPerAddress());
         if ($limited !== null) {
+            if ($this->alreadyFiled($externalId)) {
+                return $form ? $this->back($lang, true) : self::saved();
+            }
+
             return $form ? $this->back($lang, false) : $limited;
         }
 
@@ -101,6 +114,9 @@ final class PublicContactApiHandler
             return $form ? $this->back($lang, true) : self::saved();
         }
 
+        if (is_string($body['contact'] ?? null)) {
+            $body['contact'] = self::westernDigits($body['contact']);
+        }
         $checked = self::check($body);
         if (!$checked->ok()) {
             return $form
@@ -111,6 +127,8 @@ final class PublicContactApiHandler
 
         $tenantId = $this->inbox();
         if ($tenantId === null) {
+            $this->giveBack('contact:ip:', $address ?? 'unknown');
+
             return $form
                 ? $this->back($lang, false)
                 : Response::error('Messages can\'t be received here right now.', 503);
@@ -138,6 +156,7 @@ final class PublicContactApiHandler
                     fromName: $fields['name'],
                     body: $text,
                     subject: 'Website: ' . self::TOPIC_LABEL[$fields['topic']],
+                    externalId: $externalId,
                 ),
             );
         } catch (MessagingException $e) {
@@ -148,12 +167,27 @@ final class PublicContactApiHandler
             $saved = null;
         }
         if ($saved === null) {
+            $this->giveBack('contact:ip:', $address ?? 'unknown');
+            $this->giveBack('contact:all:', 'form');
+            if ($this->alreadyFiled($externalId)) {
+                return $form ? $this->back($lang, true) : self::saved();
+            }
+
             return $form
                 ? $this->back($lang, false)
                 : Response::error('The message could not be saved. Please try again.', 500);
         }
 
         return $form ? $this->back($lang, true) : self::saved();
+    }
+
+    /** A phone number typed with Arabic or Persian digits is the same number. */
+    private static function westernDigits(string $contact): string
+    {
+        return strtr($contact, array_combine(
+            mb_str_split('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'),
+            [...range('0', '9'), ...range('0', '9')],
+        ));
     }
 
     /**
@@ -215,6 +249,25 @@ final class PublicContactApiHandler
 
             return null;
         }
+    }
+
+    /** Whether this press of Send is in the inbox already. */
+    private function alreadyFiled(?string $externalId): bool
+    {
+        $tenantId = $externalId !== null ? $this->inbox() : null;
+        if ($externalId === null || $tenantId === null) {
+            return false;
+        }
+        try {
+            return $this->messaging->messages()->hasExternalIdInTenant($tenantId, $externalId);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function giveBack(string $prefix, string $subject): void
+    {
+        $this->store->decrement($prefix . hash('sha256', $subject));
     }
 
     private static function saved(): Response

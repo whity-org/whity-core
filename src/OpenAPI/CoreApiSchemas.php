@@ -9096,6 +9096,8 @@ final class CoreApiSchemas
                 'website' => self::str(),
                 // The label of the link followed, such as post-05; ignored unless ^[a-z0-9-]{1,24}$.
                 'came_from' => self::str(),
+                // Random, 16 to 64 letters, digits or dashes: the same request sent again is stored once.
+                'request_id' => self::str(),
             ], ['name', 'contact', 'message']),
             'PublicContactResponse' => self::dataEnvelope(self::object([
                 'received' => self::bool(),

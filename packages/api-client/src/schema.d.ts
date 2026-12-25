@@ -43047,6 +43047,7 @@ export interface components {
             lang?: "en" | "ar";
             website?: string;
             came_from?: string;
+            request_id?: string;
         };
         PublicContactResponse: {
             data: {
