@@ -81,7 +81,11 @@ export interface LanguageContextValue {
   translations: CachedTranslations
   isLoading: boolean
   error: Error | null
-  setLanguage: (code: string) => Promise<void>
+  /**
+   * Resolves to `'signed-out'` when nobody is signed in, so only this browser
+   * knows the language now.
+   */
+  setLanguage: (code: string) => Promise<'signed-out' | void>
   getTranslation: (domain: string, key: string, fallback?: string) => string
   /**
    * Declare that a domain's bundle is needed. Idempotent and cheap to call on

@@ -77,9 +77,10 @@ final class SourceImports
      * Works out what an import will do. Nothing changes.
      *
      * @param array<string, mixed> $input `mapping` (column index => target), `dates`, `country_code`, `tax`
+     * @param bool $bills whether the person may enter supplier bills; rows that are one are skipped otherwise
      * @return array<string, mixed>
      */
-    public function check(int $tenantId, SourceFile $file, int $id, array $input): array
+    public function check(int $tenantId, SourceFile $file, int $id, array $input, bool $bills = false): array
     {
         $jobs = $this->jobs($file);
         $job = $jobs->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
@@ -87,13 +88,16 @@ final class SourceImports
             throw new SourceImportRejectedException('This import has already run', 409);
         }
         $options = $this->options($file, $job, $input);
-        $jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $file, $job['rows'], $options)));
+        $jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $file, $job['rows'], $options, $bills)));
 
         return $this->show($tenantId, $file, $id);
     }
 
-    /** @return array<string, mixed> */
-    public function run(int $tenantId, SourceFile $file, int $id, ?int $actor): array
+    /**
+     * @param bool $bills asked again here: whoever runs it may not be who checked it
+     * @return array<string, mixed>
+     */
+    public function run(int $tenantId, SourceFile $file, int $id, ?int $actor, bool $bills = false): array
     {
         $jobs = $this->jobs($file);
         $writer = $this->writer($file);
@@ -103,7 +107,7 @@ final class SourceImports
             if ($job['status'] !== 'checked') {
                 throw new SourceImportRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
             }
-            $plan = $this->plan($tenantId, $file, $job['rows'], $job['options']);
+            $plan = $this->plan($tenantId, $file, $job['rows'], $job['options'], $bills);
             foreach ($plan as $row) {
                 if ($row['action'] === 'skip') {
                     continue;
@@ -169,7 +173,7 @@ final class SourceImports
     }
 
     /** The skipped rows as a CSV, each with its reason, to fix and bring in again. */
-    public function skippedCsv(int $tenantId, SourceFile $file, int $id): string
+    public function skippedCsv(int $tenantId, SourceFile $file, int $id, bool $bills = false): string
     {
         $job = $this->jobs($file)->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
         if ($job['options'] === []) {
@@ -177,7 +181,7 @@ final class SourceImports
         }
         $summary = $job['status'] === 'imported' || $job['status'] === 'undone'
             ? $job['summary']
-            : self::summary($this->plan($tenantId, $file, $job['rows'], $job['options']));
+            : self::summary($this->plan($tenantId, $file, $job['rows'], $job['options'], $bills));
         $stream = fopen('php://temp', 'r+');
         if ($stream === false) {
             throw new \RuntimeException('temp stream');
@@ -227,8 +231,10 @@ final class SourceImports
      * @param array<string, mixed> $options
      * @return list<array{row: int, action: string, name: string, reason?: string, external_id: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>}>
      */
-    private function plan(int $tenantId, SourceFile $file, array $rows, array $options): array
+    private function plan(int $tenantId, SourceFile $file, array $rows, array $options, bool $bills): array
     {
+        // Never one of the choices sent in: it says what this person may do.
+        $options['bills'] = $bills;
         $writer = $this->writer($file);
         /** @var array<string, string> $mapping */
         $mapping = is_array($options['mapping'] ?? null) ? $options['mapping'] : [];

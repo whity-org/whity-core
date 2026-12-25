@@ -497,7 +497,7 @@ final class FormSubmissionsApiHandler
             $name = is_array($submission['form_name'] ?? null) ? $submission['form_name'] : [];
             $title = LocalizedText::resolve($name);
 
-            return $this->finalFile->forRoute($tenantId, (int) $finalisation['route_id'], $title !== '' ? $title : 'final-document');
+            return $this->finalFile->forRoute($tenantId, (int) $finalisation['route_id'], $title !== '' ? $title : 'final-document', $request);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] myFinalDocument failed: ' . $e->getMessage());
 

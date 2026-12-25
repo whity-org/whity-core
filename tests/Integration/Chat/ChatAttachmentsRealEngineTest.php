@@ -7,12 +7,17 @@ namespace Tests\Integration\Chat;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\ChatApiHandler;
 use Whity\Core\Chat\ChatAttachmentPolicy;
 use Whity\Core\Chat\ChatAttachments;
 use Whity\Core\Chat\ChatException;
+use Whity\Core\Chat\ChatInbox;
 use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\ChatService;
 use Whity\Core\Chat\ChatViewer;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Storage\LocalStorageDriver;
 
 /**
@@ -109,6 +114,32 @@ final class ChatAttachmentsRealEngineTest extends TestCase
 
         self::assertSame([$pdf['id']], array_column($this->chat->media(self::A, ChatViewer::person(self::AWSS), $this->group, 'files'), 'id'));
         self::assertSame([], $this->chat->media(self::A, ChatViewer::person(self::AWSS), $this->group, 'photos'));
+    }
+
+    public function testACopyOfAFileIsCheckedBeforeEachUse(): void
+    {
+        $amro = ChatViewer::person(self::AMRO);
+        $photo = $this->chat->upload(self::A, $amro, $this->group, self::PNG, 'image/png', 'box.png', []);
+        $this->chat->post(self::A, $amro, $this->group, 'This box', [], 'message', null, null, false, [$photo['id']]);
+        $handler = new ChatApiHandler($this->chat, new ChatInbox($this->pdo, $this->chat));
+        $open = static function (int $profileId, array $headers = []) use ($handler, $photo): Response {
+            $request = new Request('GET', '/x', $headers);
+            $request->user = (object) ['profile_id' => $profileId];
+
+            return $handler->file($request, ['id' => (string) $photo['id']]);
+        };
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+        try {
+            $read = $open(self::AWSS);
+            self::assertSame([200, self::PNG, 'private, no-cache'], [$read->getStatusCode(), $read->getBody(), $read->getHeaders()['cache-control'] ?? null]);
+
+            $copy = ['If-None-Match' => (string) ($read->getHeaders()['etag'] ?? '')];
+            self::assertSame([304, ''], [$open(self::AWSS, $copy)->getStatusCode(), $open(self::AWSS, $copy)->getBody()]);
+            self::assertSame(404, $open(self::EMAD, $copy)->getStatusCode());
+        } finally {
+            TenantContext::reset();
+        }
     }
 
     public function testAVoiceMessageKeepsItsLengthAndWords(): void

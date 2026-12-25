@@ -105,8 +105,7 @@ packages: `ghcr.io/<owner>/<repo>` and `ghcr.io/<owner>/<repo>/web`, tagged with
 the commit and `latest` or the version tag.
 
 To run them, [install Whity](Whity-CLI.md) at the release in `product.json` and
-put a `docker-compose.override.yml` beside its compose file, then run
-`docker compose up -d`:
+put this `docker-compose.override.yml` beside its compose file:
 
 ```yaml
 x-product: &product
@@ -120,6 +119,17 @@ services:
   web:
     image: ghcr.io/acme/learnco/web:v1.2.0
 ```
+
+Then, in that folder, make your product's tables and start it:
+
+```bash
+docker compose pull
+docker compose run --rm frankenphp php bin/whity-cli migrate run
+docker compose up -d
+```
+
+Do the same each time you change the version. Without the second line your
+screens open, but the tables behind them don't exist.
 
 `.github/workflows/whity-update.yml` looks for a newer Whity every day. When the
 product passes the check and its tests there, it opens a pull request that moves

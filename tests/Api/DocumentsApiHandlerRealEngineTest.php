@@ -245,6 +245,32 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         self::assertCount(1, $this->artifactRepo->listForDocument($documentId, self::TENANT));
     }
 
+    public function testAFileIsRefusedWhileADocumentIsInReviewAndOnceItIsApproved(): void
+    {
+        $documentId = $this->issue(self::OWNER, 'Brochure');
+        $insert = function (string $sql, array $values): int {
+            $this->pdo->prepare($sql)->execute($values);
+
+            return (int) $this->pdo->lastInsertId();
+        };
+        $route = $insert('INSERT INTO document_routes (tenant_id, document_id, title, created_by) VALUES (?, ?, ?, ?)', [self::TENANT, $documentId, 'Brochure', self::OWNER]);
+        $step = $insert("INSERT INTO document_route_steps (tenant_id, route_id, position, rule_kind, rule_config) VALUES (?, ?, 1, 'explicit', '{}')", [self::TENANT, $route]);
+        $event = "INSERT INTO document_route_events (tenant_id, document_id, route_id, step_id, actor_profile_id, action, verdict, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)";
+        $sent = $insert($event, [self::TENANT, $documentId, $route, $step, self::OWNER, 'issued', null]);
+        $item = $insert('INSERT INTO document_route_recipients (tenant_id, document_id, route_id, step_id, profile_id, created_by_event_id) VALUES (?, ?, ?, ?, ?, ?)', [self::TENANT, $documentId, $route, $step, self::VIEWER, $sent]);
+
+        $inReview = $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx");
+        self::assertSame([409, 'reviewed'], [$inReview->getStatusCode(), json_decode($inReview->getBody(), true)['details']['code'] ?? null]);
+
+        $decided = $insert($event, [self::TENANT, $documentId, $route, $step, self::VIEWER, 'acknowledged', 'approved']);
+        $this->pdo->prepare('UPDATE document_route_recipients SET closed_by_event_id = ? WHERE id = ?')->execute([$decided, $item]);
+        self::assertSame(409, $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+
+        // Turned down: it goes back to being a draft, so a better file may come.
+        $this->pdo->prepare("UPDATE document_route_events SET verdict = 'rejected' WHERE id = ?")->execute([$decided]);
+        self::assertSame(201, $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+    }
+
     private function addFile(int $actorId, int $documentId, string $bytes, string $type = 'application/pdf', int $tenant = self::TENANT): Response
     {
         TenantContext::reset();
@@ -334,6 +360,43 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         $res = $this->call('content', self::OWNER, ['id' => (string) $documentId]);
         self::assertSame($artifact['checksum_sha256'], hash('sha256', $res->getBody()));
         self::assertSame('"' . $artifact['checksum_sha256'] . '"', $res->getHeaders()['etag'] ?? null);
+    }
+
+    /** The browser may keep a copy, but asks each time, and only a permitted caller is told it still holds. */
+    public function testACopyIsCheckedBeforeEachUseAndOnlyForSomebodyWhoMayOpenIt(): void
+    {
+        $this->fakeRender->pdfBytes = "%PDF-1.4\nfirst issue\n%%EOF";
+        $documentId = $this->issue(self::OWNER, 'Invoice');
+        $artifact = $this->artifactRepo->findLatestForDocument($documentId, self::TENANT);
+        self::assertNotNull($artifact);
+        $params = ['id' => (string) $documentId, 'artifactId' => (string) $artifact['id']];
+        $etag = '"' . $artifact['checksum_sha256'] . '"';
+
+        foreach (['content', 'artifactContent'] as $method) {
+            $first = $this->call($method, self::OWNER, $params);
+            self::assertSame('private, no-cache', $first->getHeaders()['cache-control'] ?? null, $method);
+
+            $again = $this->openWithCopy($method, self::OWNER, $params, $etag);
+            self::assertSame([304, '', $etag], [$again->getStatusCode(), $again->getBody(), $again->getHeaders()['etag'] ?? null]);
+            self::assertSame(404, $this->openWithCopy($method, self::VIEWER, $params, $etag)->getStatusCode());
+        }
+
+        // A corrected document: the old copy no longer stands for it.
+        $this->fakeRender->pdfBytes = "%PDF-1.4\ncorrected\n%%EOF";
+        self::assertSame(201, $this->call('rerender', self::OWNER, ['id' => (string) $documentId])->getStatusCode());
+        $current = $this->openWithCopy('content', self::OWNER, $params, $etag);
+        self::assertSame([200, "%PDF-1.4\ncorrected\n%%EOF"], [$current->getStatusCode(), $current->getBody()]);
+    }
+
+    /** @param array<string, string> $params */
+    private function openWithCopy(string $method, int $actorId, array $params, string $etag): Response
+    {
+        TenantContext::reset();
+        TenantContext::setTenantId(self::TENANT);
+        $req = new Request('GET', '/api/documents', ['If-None-Match' => $etag], '');
+        $req->user = (object) ['profile_id' => $actorId, 'active_tenant_id' => self::TENANT];
+
+        return $method === 'content' ? $this->handler->content($req, $params) : $this->handler->artifactContent($req, $params);
     }
 
     // ── tenant isolation ─────────────────────────────────────────────────────

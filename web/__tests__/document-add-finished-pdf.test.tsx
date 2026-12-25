@@ -42,13 +42,14 @@ it('asks first, then sends the chosen file and reloads the record', async () => 
   expect((init.body as FormData).get('file')).toBe(pdf);
 });
 
-it('says why when the document is signed, and changes nothing', async () => {
-  apiFetch.mockResolvedValue({ ok: false, status: 409, json: async () => ({ details: { code: 'signed' } }) });
+it.each([
+  ['signed', 'This document is signed, so its file cannot be changed.'],
+  ['reviewed', 'This document is in review or already approved, so its file cannot be changed.'],
+])('says why when the document is %s, and changes nothing', async (code, why) => {
+  apiFetch.mockResolvedValue({ ok: false, status: 409, json: async () => ({ details: { code } }) });
   const onFileAdded = choose();
 
   fireEvent.click(await screen.findByRole('button', { name: 'Add PDF' }));
-  await waitFor(() =>
-    expect(addToast).toHaveBeenCalledWith('This document is signed, so its file cannot be changed.', 'error')
-  );
+  await waitFor(() => expect(addToast).toHaveBeenCalledWith(why, 'error'));
   expect(onFileAdded).not.toHaveBeenCalled();
 });
