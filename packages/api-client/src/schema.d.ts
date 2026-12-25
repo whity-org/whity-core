@@ -14656,6 +14656,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say what you want to be called, or that you leave it (WHIT-1980)
+         * @description Your name in every workspace. No current password is needed.
+         */
+        put: operations["put_api_v1_me_name"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/notification-preferences": {
         parameters: {
             query?: never;
@@ -27595,6 +27615,10 @@ export interface components {
             /** @description A booking of several services (WHIT-1173): each, in order, with who does it and when. Empty for one service. `service_id`, `profile_id` and `room_id` are then the first service's, the times span them all and `price_minor` is the total. */
             items?: components["schemas"]["CalendarBookingItem"][];
         };
+        CalendarBookingAcceptRequest: {
+            /** @description The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted. */
+            starts_at?: string;
+        };
         CalendarBookingCancelRequest: {
             /** @description Why, in a few words; shown to the customer. */
             reason?: string;
@@ -37054,6 +37078,8 @@ export interface components {
         InvitationAcceptRequest: {
             token: string;
             password?: string;
+            /** @description What the person wants to be called, up to 100 characters. An account that was there keeps its own. */
+            name?: string;
             /** @description The language the invitation was read in. A new account starts with it; an existing one keeps its own. */
             language?: string;
         };
@@ -37062,11 +37088,17 @@ export interface components {
                 /** @enum {string} */
                 status: "joined" | "already_member";
                 message: string;
+                /** @description True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in. */
+                signed_in: boolean;
+                /** @description Present when the workspace wants a second step set up before anything is shown. */
+                enrollment_token?: string;
             };
         };
         InvitationCreateRequest: {
             /** @description Email address to invite into this tenant. */
             email: string;
+            /** @description What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called. */
+            name?: string;
             /** @description Role to grant on acceptance, by name. Absent means the global `user` role. */
             role?: string;
             /** @description Role to grant on acceptance, by id (see GET /api/roles). */
@@ -37107,6 +37139,7 @@ export interface components {
                 };
                 requires_password: boolean;
                 password_sign_in: boolean;
+                suggested_name?: string | null;
                 inviter_name: string | null;
                 role_name: string | null;
                 customer_account?: boolean;
@@ -38234,6 +38267,15 @@ export interface components {
                 /** @description When you last used this workspace, on any device; null when never. */
                 last_used_at?: string | null;
             }[];
+            /** @description Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask. */
+            name_question?: {
+                /**
+                 * @description `ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name.
+                 * @enum {string}
+                 */
+                kind: "ask" | "confirm";
+                name: string;
+            } | null;
         };
         MeIdentity: {
             id: number;
@@ -38818,6 +38860,17 @@ export interface components {
             contact_id: number;
             course: string;
             lessons?: number;
+        };
+        MyNameRequest: {
+            /** @description One line, up to 100 characters. */
+            name?: string;
+            /** @description True leaves the name as it is; you are not asked again. */
+            skip?: boolean;
+        };
+        MyNameResponse: {
+            data: {
+                name: string;
+            };
         };
         MyOrders: {
             workspaces: {
@@ -43151,6 +43204,7 @@ export interface components {
             /** @enum {string} */
             lang?: "en" | "ar";
             website?: string;
+            came_from?: string;
         };
         PublicContactResponse: {
             data: {
@@ -64680,7 +64734,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description The booking */
             200: {
@@ -64691,6 +64749,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["CalendarBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -64722,6 +64789,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -126827,6 +126903,93 @@ export interface operations {
             };
         };
     };
+    put_api_v1_me_name: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Your name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNameResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This session belongs to one workspace's own sign-in provider */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a usable name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_notification_preferences: {
         parameters: {
             query?: never;
@@ -155878,7 +156041,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description Booked */
             200: {
@@ -155889,6 +156056,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["PublicBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description This link is invalid or has expired */
@@ -155902,6 +156078,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

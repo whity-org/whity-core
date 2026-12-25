@@ -15,6 +15,11 @@ import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { isCustomerAreaPath, rememberCustomerAreaReturn } from '@/lib/customer-area-return';
+import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
+import { downloadBackupCodes } from '@/lib/backup-codes';
+import { useHomePath } from '@/lib/branding-context';
+import { NAME_MAX_LENGTH } from '@/lib/my-name';
+import { openPage } from '@/lib/open-page';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 import { useLinkLanguage } from '@/lib/use-link-language';
 
@@ -33,9 +38,11 @@ import { useLinkLanguage } from '@/lib/use-link-language';
  *                        password must never be asked to invent a second one,
  *                        and accepting does not touch the one they have.
  *
- * Neither branch signs the invitee in. Accepting grants a MEMBERSHIP; proving
- * you are the person still happens at /login, where an existing account's own
- * password, 2FA and tenant-selection prompt all still apply.
+ * WHIT-1980: a new person also says what they want to be called, and is in as
+ * soon as they have chosen a password. The server decides that: only for the
+ * account this emailed link has just made. Everybody else still signs in at
+ * /login, where an existing account's own password, 2FA and tenant-selection
+ * prompt all apply. Where the workspace wants a second step, that comes first.
  *
  * Public + unauthenticated: an invitee has no session, and in the case this
  * feature exists for may have no account at all.
@@ -44,7 +51,7 @@ import { useLinkLanguage } from '@/lib/use-link-language';
  * whole screen mirrors from <html dir> alone (see lib/direction-context.tsx).
  */
 
-type Status = 'loading' | 'form' | 'accepted' | Problem;
+type Status = 'loading' | 'form' | 'secondStep' | 'entering' | 'accepted' | Problem;
 
 /**
  * Why it stopped, each in its own words (WHIT-1749): a link that is wrong, used,
@@ -94,6 +101,9 @@ function AcceptInvitationInner() {
 
   const [status, setStatus] = useState<Status>(token ? 'loading' : 'unknown');
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
+  const [name, setName] = useState('');
+  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const homePath = useHomePath();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -126,6 +136,8 @@ function AcceptInvitationInner() {
           return;
         }
         const data = (body as { data?: Record<string, unknown> } | undefined)?.data;
+        // What the inviter calls them, to start from; theirs to change.
+        setName(typeof data?.suggested_name === 'string' ? data.suggested_name : '');
         setInvitation({
           email: typeof data?.email === 'string' ? data.email : '',
           tenantName: typeof data?.tenant_name === 'string' ? data.tenant_name : '',
@@ -187,6 +199,10 @@ function AcceptInvitationInner() {
     }
 
     if (invitation.requiresPassword) {
+      if (name.trim() === '') {
+        setError(t('acceptInvitation.error.name', 'Write what you want to be called'));
+        return;
+      }
       if (password.length < PASSWORD_MIN_LENGTH) {
         setError(t('acceptInvitation.error.tooShort', 'Password must be at least 12 characters'));
         return;
@@ -200,12 +216,24 @@ function AcceptInvitationInner() {
     setSubmitting(true);
     try {
       // The client sends the CSRF header (WC-160) on state-changing requests.
-      const { error: failure, response } = await api.POST('/api/v1/invitations/accept', {
+      const { data: accepted, error: failure, response } = await api.POST('/api/v1/invitations/accept', {
         // A new account starts in the language this page was read in.
-        body: { token, ...(invitation.requiresPassword ? { password } : {}), ...(readerLanguage ? { language: readerLanguage } : {}) },
+        body: { token, ...(invitation.requiresPassword ? { password, name } : {}), ...(readerLanguage ? { language: readerLanguage } : {}) },
       });
 
       if (response.status === 200) {
+        const answer = (accepted as { data?: { signed_in?: boolean; enrollment_token?: string } } | undefined)?.data;
+        if (answer?.signed_in === true) {
+          // A full load: whoever was signed in here before is gone from every part of the app.
+          setStatus('entering');
+          openPage(areaPath ?? homePath);
+          return;
+        }
+        if (typeof answer?.enrollment_token === 'string') {
+          setEnrollmentToken(answer.enrollment_token);
+          setStatus('secondStep');
+          return;
+        }
         // Signed in already: the new workspace joins the switcher in every tab.
         if (auth?.user) void auth.sessionChanged({ here: false });
         setStatus('accepted');
@@ -240,7 +268,7 @@ function AcceptInvitationInner() {
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;
 
-  const stopped = status !== 'loading' && status !== 'form' && status !== 'accepted';
+  const stopped = status !== 'loading' && status !== 'form' && status !== 'secondStep' && status !== 'entering' && status !== 'accepted';
   const title = stopped
     ? t('acceptInvitation.problem.title', 'Your invitation')
     : customer
@@ -250,7 +278,9 @@ function AcceptInvitationInner() {
       : t('acceptInvitation.title', 'Accept your invitation');
   const description = stopped
     ? undefined
-    : status === 'accepted'
+    : status === 'secondStep'
+      ? t('acceptInvitation.subtitle.secondStep', 'One more step: this workspace asks for a second step when you sign in')
+    : status === 'accepted' || status === 'entering'
       ? t('acceptInvitation.subtitle.accepted', 'You are all set')
       : customer && invitation?.forChats
         ? t('acceptInvitation.customer.subtitleChats', 'Read announcements and get messages in one place.')
@@ -324,6 +354,23 @@ function AcceptInvitationInner() {
           ) : invitation.requiresPassword ? (
             <>
               <div className="space-y-2">
+                <label htmlFor="name" className="text-sm font-medium">
+                  {t('acceptInvitation.name.label', 'What do you want to be called?')}
+                </label>
+                <Input
+                  id="name"
+                  autoComplete="name"
+                  dir="auto"
+                  maxLength={NAME_MAX_LENGTH}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+              <div className="space-y-2">
                 <label htmlFor="password" className="text-sm font-medium">
                   {t('acceptInvitation.password.label', 'Choose a password')}
                 </label>
@@ -385,6 +432,23 @@ function AcceptInvitationInner() {
             </Button>
           )}
         </form>
+      )}
+
+      {status === 'secondStep' && (
+        <TwoFactorSetupWizard
+          bearerToken={enrollmentToken}
+          onComplete={(codes) => {
+            downloadBackupCodes(codes);
+            setStatus('accepted');
+          }}
+          onCancel={() => setStatus('accepted')}
+        />
+      )}
+
+      {status === 'entering' && (
+        <p role="status" className="text-sm text-center text-muted-foreground" data-testid="accept-invitation-entering">
+          {t('acceptInvitation.entering', 'You’re in. Opening…')}
+        </p>
       )}
 
       {status === 'accepted' && (

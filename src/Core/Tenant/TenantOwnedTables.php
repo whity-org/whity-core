@@ -891,7 +891,7 @@ final class TenantOwnedTables
         'external_links' => '425_create_external_links.php',
         'connection_sync_jobs' => '426_create_connection_sync.php',
         'connection_sync_log' => '426_create_connection_sync.php',
-        'connection_sync_sending' => '503_create_connection_sync_sending.php',
+        'connection_sync_sending' => '502_create_connection_sync_sending.php',
         // A vendor's place on a platform and its applications (WHIT-1519, design
         // section 45 §4). Its own `tenant_id`, and the `platform_id` the
         // platform's owner reads it by: see PlatformSharedTables.
