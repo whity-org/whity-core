@@ -1,8 +1,8 @@
 # 57 · Learning
 
-**Status: reviewed 25 December 2026 (WHIT-1661); building on its own branch.** The review's eight changes are in. Migrations 508 to 512 and the routes are read again before they merge. The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
+**Status: reviewed 25 December 2026 (WHIT-1661); building on its own branch.** The review's eight changes are in. Migrations 497 to 501 and the routes are read again before they merge. The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
 
-Reserved for L1: migrations 505 to 512, SDK 1.272.
+Reserved for L1: migrations 494 to 501, SDK 1.272.
 
 ## 1. In short
 
@@ -190,10 +190,10 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 
 | Step | Migrations | What |
 | --- | --- | --- |
-| 1 | 505–507 | content tables, versions and links |
-| 2 | 508–510 | learner tables and indexes |
-| 3 | 511 | permissions, the Teacher role, customer permission, `learn_teachers` |
-| 4 | 512 | settings: on and off, keeping, names for AI apps |
+| 1 | 494–496 | content tables, versions and links |
+| 2 | 497–499 | learner tables and indexes |
+| 3 | 500 | permissions, the Teacher role, customer permission, `learn_teachers` |
+| 4 | 501 | what devices must remove at the next sync; the settings (on and off, keeping, names for AI apps, approving one's own) need no migration |
 | 5 | — | staff routes, import, review flow |
 | 6 | — | learner routes, sync, results |
 | 7 | — | nightly keeping job, forgetting, exports |
