@@ -86,6 +86,7 @@ test('a full plan is seen before sending, and only those with a place go', async
   await user.click(screen.getByRole('button', { name: 'Send the invitations (1)' }));
   await screen.findByRole('button', { name: 'Done' });
   expect(sentTo().map((body) => body.email)).toEqual(['a@example.test']);
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('b@example.test');
 });
 
 test('too many just now stops there, and only the rest is tried again', async () => {

@@ -210,6 +210,9 @@ export function InviteList({
     }
   };
 
+  // Once it is over, whoever still needs something comes first: a long list scrolls.
+  const needs = (line: Line) => [...TO_TRY_AGAIN, "mail", "link"].includes(line.state);
+  const shown = finished && !busy ? [...(lines ?? []).filter(needs), ...(lines ?? []).filter((line) => !needs(line))] : (lines ?? []);
   const count = (states: State[]) => (lines ?? []).filter((line) => states.includes(line.state)).length;
   const toSend = count(TO_SEND);
   const again = count(TO_TRY_AGAIN);
@@ -261,7 +264,7 @@ export function InviteList({
         </>
       ) : (
         <ul className="max-h-72 divide-y overflow-y-auto" aria-label={t("invitations.list.people", "People in the list")}>
-          {lines.map((line) => (
+          {shown.map((line) => (
             <li key={line.email} className="space-y-1 py-2 text-sm" data-state={line.state}>
               <div>
                 <span className="block break-words font-medium">
