@@ -1058,7 +1058,7 @@ final class CustomerAreaApiHandler
             try {
                 $claims = ($this->claims)($request);
                 $profileId = is_array($claims) && is_int($claims['profile_id'] ?? null) ? $claims['profile_id'] : null;
-                $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::fromRequest($request) ?? '');
+                $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::limitKey($request) ?? '');
                 $limited = $rule->take($this->store, 'customer-area:' . $key);
                 if ($limited !== null) {
                     return $limited;
