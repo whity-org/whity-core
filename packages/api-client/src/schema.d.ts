@@ -34710,7 +34710,7 @@ export interface components {
                 en?: string;
             };
             /** @enum {string} */
-            state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
+            state?: "not routed" | "waiting to start" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
