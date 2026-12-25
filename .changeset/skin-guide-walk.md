@@ -1,5 +1,4 @@
 ---
-"@whity/plugin-sdk": patch
 "@whity/cli": patch
 ---
 
