@@ -188,6 +188,6 @@ final class UsualAnswerTime
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 }
