@@ -90551,10 +90551,10 @@
             "post": {
                 "operationId": "post_api_v1_invitations_opened",
                 "summary": "The invitation page was opened in a browser (public, rate-limited)",
-                "description": "Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.",
                 "tags": [
                     "invitations"
                 ],
+                "description": "Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.",
                 "requestBody": {
                     "required": true,
                     "content": {
