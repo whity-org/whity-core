@@ -441,6 +441,37 @@ describe('LoginPage - 2FA Flow', () => {
     });
   });
 
+  // WHIT-1956: what they built in the demo waits; it never takes them off their way.
+  test.each([
+    ['?form=ethics-2027', '/f/ethics-2027', false],
+    ['', '/setup/template', true],
+  ])('signing in at /login%s with a demo waiting goes to %s', async (query, to, asks) => {
+    window.localStorage.setItem('whity.demoSetup', JSON.stringify({ setup: { v: 1, kind: 'bakery' }, at: Date.now() }));
+    window.history.replaceState(null, '', `/login${query}`);
+    let signedIn = false;
+    (global.fetch as jest.Mock).mockReset().mockImplementation(async (url: string) => {
+      if (url === '/api/v1/login') signedIn = true;
+      const ok = signedIn;
+      const body = url === '/api/v1/workspace/templates' ? { data: { offerPicker: true, templates: [] } } : { user: { id: 1, email: 'user@example.com', role: 'user', tenant_id: 1 } };
+      return { ok, status: ok ? 200 : 401, json: async () => body };
+    });
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+        </ToastProvider>
+      </AuthProvider>
+    );
+    fireEvent.change(await screen.findByPlaceholderText('Enter your email'), { target: { value: 'user@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(to));
+    expect((global.fetch as jest.Mock).mock.calls.some(([url]) => url === '/api/v1/workspace/templates')).toBe(asks);
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/login');
+  });
+
   // WHIT-1775: only a value shaped like a form's public link leads to `/f/...`.
   test.each([
     ['a1'.repeat(32), `/f/${'a1'.repeat(32)}`],

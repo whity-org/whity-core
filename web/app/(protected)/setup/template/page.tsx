@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
@@ -48,7 +49,9 @@ export default function TemplatePickerPage() {
   const router = useRouter();
   const homePath = useHomePath();
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: failed } = await api.GET('/api/v1/workspace/templates');
+    const { data: body, error: failed, response } = await api.GET('/api/v1/workspace/templates');
+    // Someone who may not set this workspace up: the server refuses the list and the setup alike.
+    if (response?.status === 403) return null;
     if (failed || !body) throw new Error(t('templates.loadError', 'The templates could not be loaded.'));
     // Only for a workspace that is still being started.
     const waiting = pendingDemoSetup();
@@ -126,8 +129,27 @@ export default function TemplatePickerPage() {
   if (loading) {
     return <LoadingRows label={t('templates.loading', 'Loading the templates')} headers={[t('templates.template', 'Template')]} />;
   }
-  if (error || !data) {
-    return <AreaError message={error ?? ''} retryLabel={t('plugins.tryAgain', 'Try again')} onRetry={() => void refetch()} />;
+  // Always a way on: a sign-in can lead here while the server isn't answering (WHIT-1956).
+  const toHome = (
+    <Button asChild variant="outline">
+      <Link href={homePath}>{t('templates.home', 'Go to the home page')}</Link>
+    </Button>
+  );
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <AreaError message={error} retryLabel={t('plugins.tryAgain', 'Try again')} onRetry={() => void refetch()} />
+        <div className="flex justify-center">{toHome}</div>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 px-4 py-16 text-center" data-testid="template-no-access">
+        <p className="text-foreground">{t('templates.noAccess', 'This workspace is set up by the people who manage its settings. You can start working right away.')}</p>
+        {toHome}
+      </div>
+    );
   }
 
   return (
@@ -160,6 +182,7 @@ export default function TemplatePickerPage() {
           </li>
         ))}
       </ul>
+      {toHome}
 
       <Dialog open={chosen !== null} onOpenChange={(open) => !open && !applying && close()}>
         {chosen ? (

@@ -141,3 +141,35 @@ test('a connection that drops while setting up is said, and it can be done again
   await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
   expect(window.localStorage.getItem('whity.demoSetup')).toBeNull();
 });
+
+// WHIT-1956: a sign-in leads here when the server didn't answer, whoever signed in.
+describe('someone who may not set the workspace up', () => {
+  const answer = (status: number) => {
+    global.fetch = jest.fn(async () => ({ ok: false, status, json: async () => ({ error: 'no' }) })) as never;
+  };
+
+  test('is told so, can go home, and is offered nothing to set up', async () => {
+    remember({ kind: 'bakery', theme: 'desert', limit: 40 });
+    answer(403);
+    await open();
+    expect(await screen.findByTestId('template-no-access')).toHaveTextContent('people who manage its settings');
+    expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls()).toEqual([]);
+  });
+
+  test('can go home while the server still gives no answer', async () => {
+    remember({ kind: 'bakery' });
+    answer(503);
+    await open();
+    expect(await screen.findByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(calls()).toEqual([]);
+  });
+});
+
+test('the ready setups always offer the home page', async () => {
+  await open();
+  expect(await screen.findByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
+});
