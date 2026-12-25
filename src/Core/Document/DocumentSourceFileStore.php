@@ -74,6 +74,16 @@ final class DocumentSourceFileStore
     }
 
     /**
+     * Delete a document, and its files with it.
+     *
+     * @param \Closure(): bool $delete deletes the document, and says whether it went
+     */
+    public function deleteWith(int $tenantId, int $sourceId, \Closure $delete): bool
+    {
+        return StoredFiles::deleteWith($this->db, $this->storage, $tenantId, StoredFiles::DOCUMENT_SOURCE, $sourceId, $delete);
+    }
+
+    /**
      * One file of one document of one tenant. A file id alone is never a
      * capability: it is bound to the document the caller was already allowed
      * to see.

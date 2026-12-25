@@ -7,6 +7,7 @@ namespace Tests\Unit\Core\Tenant;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Storage\StoredFiles;
 use Whity\Core\Tenant\IndirectlyScopedTables;
 use Whity\Core\Tenant\SanctionedGlobalTables;
 use Whity\Core\Tenant\WorkspaceData;
@@ -104,6 +105,23 @@ final class WorkspaceDataTest extends TestCase
         sort($found);
         sort($decided);
         self::assertSame($found, $decided, 'A column holds a workspace\'s id under another name: say in WorkspaceData::NAMED_ELSEWHERE what a deletion does with it.');
+    }
+
+    /** A file no listed column points at is deleted with its document or form, and left out of an export. */
+    public function testEveryColumnThatPointsAtAStoredFileIsListed(): void
+    {
+        $found = [];
+        foreach (WorkspaceData::tables() as $table) {
+            foreach ($this->columns($table) as $column) {
+                if (preg_match('/(^|_)file_id$/', $column) === 1) {
+                    $found[] = "{$table}.{$column}";
+                }
+            }
+        }
+        sort($found);
+        $listed = array_map(static fn (string $table, string $column): string => "{$table}.{$column}", array_keys(StoredFiles::POINTERS), StoredFiles::POINTERS);
+        sort($listed);
+        self::assertSame($found, $listed, 'A column points at a stored file: add it to StoredFiles::POINTERS, or the file can be deleted while it is used.');
     }
 
     public function testWhatStaysAfterADeletionIsAWorkspacesTable(): void

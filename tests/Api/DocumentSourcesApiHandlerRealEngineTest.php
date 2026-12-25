@@ -505,6 +505,52 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->show(self::WRITER, $id)->getStatusCode());
     }
 
+    public function testADeletedDocumentTakesItsFilesWithIt(): void
+    {
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $other = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $this->upload(self::WRITER, $id, self::PNG, 'logo.png', 'image/png');
+        $this->upload(self::WRITER, $id, self::PNG . 'receipt', 'receipt.png', 'image/png');
+        $this->upload(self::WRITER, $other, self::PNG . 'other', 'other.png', 'image/png');
+        $files = $this->pdo->query('SELECT filename, id, storage_key FROM stored_files ORDER BY id');
+        self::assertNotFalse($files);
+        $files = array_column($files->fetchAll(PDO::FETCH_ASSOC), null, 'filename');
+        // An item's picture points at one of the files too.
+        $this->pdo->exec('INSERT INTO inv_units (id, tenant_id, code, name) VALUES (1, ' . self::TENANT . ", 'pc', 'Piece')");
+        $this->pdo->exec('INSERT INTO inv_items (tenant_id, name, base_unit_id, image_file_id) VALUES (' . self::TENANT . ", 'Bread', 1, " . (int) $files['receipt.png']['id'] . ')');
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+
+        $this->handler->delete($this->request('DELETE', '/api/document-sources/' . $id, self::WRITER), ['id' => (string) $id]);
+
+        $storage = new LocalStorageDriver($this->storageRoot);
+        self::assertFalse($storage->exists((string) $files['logo.png']['storage_key']));
+        self::assertTrue($storage->exists((string) $files['receipt.png']['storage_key']), 'another record uses it');
+        self::assertTrue($storage->exists((string) $files['other.png']['storage_key']), 'another document has it');
+        $left = $this->pdo->query('SELECT filename FROM stored_files ORDER BY id');
+        self::assertNotFalse($left);
+        self::assertSame(['receipt.png', 'other.png'], $left->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** The bytes can't be put back, so they never go while the deletion can still be undone. */
+    public function testFilesStayWhenTheDocumentDoes(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $file = $this->data($this->upload(self::WRITER, $id, self::PNG, 'logo.png', 'image/png'));
+        $files = new DocumentSourceFileStore(new LocalStorageDriver($this->storageRoot), $this->pdo);
+
+        self::assertFalse($files->deleteWith(self::TENANT, $id, static fn (): bool => false));
+        $this->pdo->beginTransaction();
+        try {
+            $files->deleteWith(self::TENANT, $id, fn (): bool => (new DocumentSourceRepository($this->pdo))->delete($id, self::TENANT));
+            self::fail('files were deleted inside a transaction');
+        } catch (\LogicException) {
+            $this->pdo->rollBack();
+        }
+
+        self::assertSame(self::PNG, $this->fileContent(self::WRITER, $id, (int) $file['id'])->getBody());
+    }
+
     // ── the public name (#1627) ─────────────────────────────────────────────
 
     /**

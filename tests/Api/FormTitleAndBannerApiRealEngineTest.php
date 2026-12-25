@@ -157,6 +157,17 @@ final class FormTitleAndBannerApiRealEngineTest extends TestCase
         self::assertFalse($this->storage->exists($key));
     }
 
+    public function testDeletingAFormDeletesItsPicture(): void
+    {
+        $key = self::keyOf(self::data($this->upload((string) base64_decode(self::PNG_BASE64, true)))['banner']['image_url']);
+        $this->pdo->exec("UPDATE forms SET status = 'draft' WHERE id = {$this->formId}");
+
+        $response = $this->formsApi->delete(new Request('DELETE', '/x', [], ''), ['id' => (string) $this->formId]);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertFalse($this->storage->exists($key));
+    }
+
     public function testAPictureThatIsNotAPngJpegOrWebpIsRefused(): void
     {
         $svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';

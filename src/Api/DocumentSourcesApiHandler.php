@@ -581,7 +581,12 @@ final class DocumentSourcesApiHandler
         if ($this->visibleRow($id, $tenantId, $callerId) === null) {
             return Response::error('Document not found', 404);
         }
-        $this->repo->delete($id, $tenantId);
+        $delete = fn (): bool => $this->repo->delete($id, $tenantId);
+        if ($this->files === null) {
+            $delete();
+        } else {
+            $this->files->deleteWith($tenantId, $id, $delete);
+        }
 
         return Response::json([], 204);
     }

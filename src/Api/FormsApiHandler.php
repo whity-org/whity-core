@@ -92,8 +92,9 @@ final class FormsApiHandler
         private readonly FormRenderer $renderer,
         private readonly FormSubmissionRepository $submissions,
         private readonly PublicFormLink $links,
-        // Deletes an uploaded banner a PATCH replaces (WHIT-944). Optional so a
-        // handler built without storage still edits everything else.
+        // Deletes an uploaded banner a PATCH replaces (WHIT-944), and a deleted
+        // form's files. Optional so a handler built without storage still edits
+        // everything else.
         private readonly ?StorageDriverInterface $storage = null,
         // WHIT-1762: turns the reminders about unfinished forms on and off.
         private readonly ?\PDO $db = null,
@@ -684,13 +685,16 @@ final class FormsApiHandler
             if ((string) $form['status'] === FormStatus::PUBLISHED) {
                 return Response::error('This form is published. Archive it before deleting it.', 409, ['reason' => 'form_is_published']);
             }
-            if (!$this->forms->deleteUnanswered($tenantId, $id)) {
+            $banner = $this->forms->storedBanner($tenantId, $id);
+            if (!$this->forms->deleteUnanswered($tenantId, $id, $this->storage)) {
                 return Response::error(
                     'People have answered this form, so it can only be archived.',
                     409,
                     ['reason' => 'form_has_submissions']
                 );
             }
+
+            FormBannerApiHandler::forget($this->storage, $tenantId, $banner);
 
             return Response::json(['data' => ['deleted' => true]]);
         } catch (\Exception $e) {

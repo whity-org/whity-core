@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Storage;
 
 use PDO;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
 use Whity\Storage\StorageKey;
@@ -25,6 +26,8 @@ use Whity\Storage\StorageKey;
  *   object, whichever feature owns it, and returns its id for the owner's row
  *   (`stored_file_id`). One place answers "what files does this workspace
  *   hold, how big, since when".
+ * - {@see deleteWith()} deletes a record together with its files, except one
+ *   another record still points at.
  *
  * Each feature keeps its own table for what only it knows (the form, the
  * document, the chat message, a voice note's length).
@@ -48,6 +51,26 @@ final class StoredFiles
     public const CATALOGUE_PHOTO = 'catalogue_photo';
 
     public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO];
+
+    /** Every column that points at a file: a file one of them names is in use. */
+    public const POINTERS = [
+        'acc_invoices' => 'receipt_stored_file_id',
+        'calendar_visit_files' => 'stored_file_id',
+        'cat_media' => 'stored_file_id',
+        'chat_attachments' => 'stored_file_id',
+        'chat_link_previews' => 'picture_file_id',
+        'document_artifacts' => 'stored_file_id',
+        'document_source_files' => 'stored_file_id',
+        'form_uploads' => 'stored_file_id',
+        'inv_items' => 'image_file_id',
+        'prop_phase_quotes' => 'paper_file_id',
+    ];
+
+    /** The files of a record that can be deleted for good: the table that lists them, and its column for the record. */
+    private const FILES_OF = [
+        self::DOCUMENT_SOURCE => ['document_source_files', 'source_id'],
+        self::FORM_UPLOAD => ['form_uploads', 'form_id'],
+    ];
 
     private const KEY_ENTROPY_BYTES = 16;
 
@@ -128,6 +151,61 @@ final class StoredFiles
         \Whity\Core\Usage\StorageUsage::added($db, $tenantId, (int) $file['byte_size']);
 
         return $newId;
+    }
+
+    /**
+     * Delete a record and then its files, bytes and rows. A file another record
+     * points at stays. Nothing happens to the files when the record stays.
+     *
+     * The bytes can't come back, so this refuses to run inside a transaction
+     * that could still bring the record back. Bytes that can't be deleted are
+     * logged and don't fail the request: the record is gone by then.
+     *
+     * @param self::DOCUMENT_SOURCE|self::FORM_UPLOAD $kind
+     * @param \Closure(): bool $delete deletes the record, and says whether it went
+     */
+    public static function deleteWith(PDO $db, StorageDriverInterface $storage, int $tenantId, string $kind, int $recordId, \Closure $delete): bool
+    {
+        if ($db->inTransaction()) {
+            throw new \LogicException('A record goes with its files only once its deletion is final, not inside a transaction.');
+        }
+        [$table, $record] = self::FILES_OF[$kind];
+        $files = $db->prepare("SELECT stored_file_id FROM {$table} WHERE tenant_id = :tenant_id AND {$record} = :record AND stored_file_id IS NOT NULL");
+        $files->execute([':tenant_id' => $tenantId, ':record' => $recordId]);
+        $ids = array_map(intval(...), $files->fetchAll(PDO::FETCH_COLUMN));
+
+        if (!$delete()) {
+            return false;
+        }
+
+        $unused = $db->prepare(
+            'DELETE FROM stored_files WHERE tenant_id = :tenant_id AND id = :id AND NOT (' . self::inUseSql('stored_files') . ')
+             RETURNING storage_key, byte_size'
+        );
+        foreach ($ids as $id) {
+            try {
+                $unused->execute([':tenant_id' => $tenantId, ':id' => $id]);
+                foreach ($unused->fetchAll(PDO::FETCH_ASSOC) as $file) {
+                    \Whity\Core\Usage\StorageUsage::removed($db, $tenantId, (int) $file['byte_size']);
+                    $storage->delete((string) $file['storage_key']);
+                }
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::failure('[StoredFiles] a file of a deleted record could not be deleted', $e);
+            }
+        }
+
+        return true;
+    }
+
+    /** SQL that is true when a record points at the `stored_files` row under this name. */
+    public static function inUseSql(string $file): string
+    {
+        $uses = [];
+        foreach (self::POINTERS as $table => $column) {
+            $uses[] = "EXISTS (SELECT 1 FROM {$table} u WHERE u.tenant_id = {$file}.tenant_id AND u.{$column} = {$file}.id)";
+        }
+
+        return implode(' OR ', $uses);
     }
 
     /** Forget a stored object's row once the owner has deleted the bytes. */

@@ -8,6 +8,8 @@ use Whity\Core\i18n\LocalizedText;
 use PDO;
 use PDOException;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Storage\StoredFiles;
+use Whity\Storage\StorageDriverInterface;
 
 /**
  * Data-access layer for `forms` (migration 127). All SQL touching the table
@@ -272,10 +274,15 @@ final class FormRepository
      * Both conditions are in the one statement, so a submission arriving between a
      * check and the delete can't be taken with it by the cascade.
      *
+     * With `$storage`, the files people attached and never sent go with it.
+     *
      * @return bool Whether a row went.
      */
-    public function deleteUnanswered(int $tenantId, int $id): bool
+    public function deleteUnanswered(int $tenantId, int $id, ?StorageDriverInterface $storage = null): bool
     {
+        if ($storage !== null) {
+            return StoredFiles::deleteWith($this->db, $storage, $tenantId, StoredFiles::FORM_UPLOAD, $id, fn (): bool => $this->deleteUnanswered($tenantId, $id));
+        }
         $stmt = $this->db->prepare(
             'DELETE FROM forms
               WHERE tenant_id = :tenant_id AND id = :id AND status <> :published

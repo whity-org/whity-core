@@ -314,10 +314,18 @@ final class DocumentSourceRepository
         return is_string($name) && trim($name) !== '' ? $name : null;
     }
 
-    public function delete(int $id, int $tenantId): void
+    /**
+     * The row alone. A document somebody may have put files in goes through
+     * {@see DocumentSourceFileStore::deleteWith()}.
+     *
+     * @return bool Whether a row went.
+     */
+    public function delete(int $id, int $tenantId): bool
     {
         $stmt = $this->db->prepare('DELETE FROM document_sources WHERE id = :id AND tenant_id = :tenant_id');
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**
