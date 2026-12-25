@@ -357,6 +357,7 @@ final class CatalogueRealEngineTest extends TestCase
 
         $bytes = $this->call('photo', null, ['id' => $first]);
         self::assertSame([200, 'image/png', base64_decode(self::PNG)], [$bytes->getStatusCode(), $bytes->getHeaders()['content-type'] ?? null, $bytes->getBody()]);
+        self::assertSame('private, no-cache', $bytes->getHeaders()['cache-control'] ?? null, 'a copy is checked before each use');
         $this->refused(422, 'file', $this->photo($id, '<svg xmlns="http://www.w3.org/2000/svg"/>'));
         self::assertSame(2, $this->rows('stored_files'));
 

@@ -88,29 +88,30 @@ final class ConnectionStore
     }
 
     /**
-     * Start an OAuth sign-in: only the hash of `state` is kept, and the PKCE
-     * verifier encrypted.
+     * Start an OAuth sign-in: only the hash of `state`, with who started it, is
+     * kept, and the PKCE verifier encrypted.
      */
-    public function startSignIn(int $tenantId, int $id, string $state, ?string $verifier, string $now): void
+    public function startSignIn(int $tenantId, int $id, int $profileId, string $state, ?string $verifier, string $now): void
     {
         $this->run(
             'UPDATE connections SET oauth_state_hash = :hash, oauth_verifier_encrypted = :verifier, oauth_started_at = :now, updated_at = :now2
               WHERE tenant_id = :tid AND id = :id',
-            [':hash' => self::hash($state), ':verifier' => $verifier === null ? null : ($this->secrets)()->encrypt($verifier), ':now' => $now, ':now2' => $now, ':tid' => $tenantId, ':id' => $id]
+            [':hash' => self::hash($state, $profileId), ':verifier' => $verifier === null ? null : ($this->secrets)()->encrypt($verifier), ':now' => $now, ':now2' => $now, ':tid' => $tenantId, ':id' => $id]
         );
     }
 
     /**
      * The sign-in a `state` belongs to, still fresh, and its verifier. The
-     * `state` is single use: it is cleared here.
+     * `state` is single use: it is cleared here. Only the person who started
+     * the sign-in finishes it; for anyone else there is none.
      *
      * @return array{connection: Connection, verifier: ?string}|null
      */
-    public function finishSignIn(int $tenantId, string $state, string $now): ?array
+    public function finishSignIn(int $tenantId, int $profileId, string $state, string $now): ?array
     {
         // The state's hash is unique across workspaces; the tenant predicate keeps a state from another workspace from matching.
         $stmt = $this->db->prepare('SELECT * FROM connections WHERE tenant_id = :tid AND oauth_state_hash = :hash');
-        $stmt->execute([':tid' => $tenantId, ':hash' => self::hash($state)]);
+        $stmt->execute([':tid' => $tenantId, ':hash' => self::hash($state, $profileId)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return null;
@@ -435,9 +436,9 @@ final class ConnectionStore
         return gmdate('Y-m-d H:i:s', (int) strtotime($at . ' UTC') + $seconds);
     }
 
-    public static function hash(string $state): string
+    public static function hash(string $state, int $profileId): string
     {
-        return hash('sha256', $state);
+        return hash('sha256', $profileId . ':' . $state);
     }
 
     /** @param array<string, mixed> $params */

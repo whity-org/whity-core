@@ -1978,6 +1978,24 @@ $months->name(12);
 
 The date is read in its own zone, so convert it to the workspace's first. In a screen use `dateLocale`, from `useWhityHost()` or `whity.ready()`.
 
+### Today and the workspace's time zone (SDK 1.273)
+
+**Never count "today" in UTC; use `$ctx->dates()->today()`.** At 00:30 in Amman it is already the new day there and still yesterday in UTC, so a "due today" list, a daily total or a date on a paper would be a day off for half an hour or more every night.
+
+```php
+$dates = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates();
+$dates->timeZone();                     // "Asia/Amman": the workspace's Time zone setting, else the installation's, else "UTC"
+$dates->today()->format('Y-m-d');       // the workspace's date now
+$dates->today()->modify('+1 day');      // tomorrow there, still in its zone
+$at->setTimezone(new \DateTimeZone($dates->timeZone()));   // a stored UTC time, shown in the workspace's
+```
+
+Both read the workspace the request or job runs in at each call, so a job that runs for many workspaces gets each one's own day.
+
+- **Read it once per request or job.** Each call reads the workspace's settings. Keep the value in a variable for the request or job; don't call it once per row in a loop. Don't keep it longer than that, or a worker would carry one workspace's day into the next.
+- **Require SDK `^1.273`.** On an older host `timeZone()` and `today()` don't exist and the call is a fatal error. Ask for `^1.273` in `getSdkConstraint()`, or check `method_exists($dates, 'today')` and fall back to your own rule.
+- **"Start of the day", not always midnight.** `today()` is 00:00, except in the few zones whose clocks jump forward at midnight, where that day starts at 01:00. The date is right either way; compare dates with `format('Y-m-d')`.
+
 ---
 
 ## Step 12e — Read the workspace's agents (SDK 1.75)

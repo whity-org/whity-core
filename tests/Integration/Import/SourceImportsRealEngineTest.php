@@ -8,6 +8,8 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\SourceImportApiHandler;
+use Whity\Auth\RoleChecker;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\ChartOfAccounts;
@@ -33,6 +35,8 @@ use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Request;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Contribute\WorkspaceEInvoicing;
 
@@ -296,6 +300,31 @@ final class SourceImportsRealEngineTest extends TestCase
         self::assertSame(2, (int) $this->value("SELECT COUNT(*) FROM acc_invoices WHERE external_ref LIKE 'odoo:%'"), 'nothing is undone halfway');
     }
 
+    /** Entering a supplier bill by hand needs `bills:write`, so bringing one in does too. */
+    public function testBillsAreLeftOutForSomebodyWhoCannotEnterThem(): void
+    {
+        $this->bringIn('odoo', 'contacts', 'odoo-contacts.csv');
+        $import = $this->upload(SourceImports::file('odoo', 'invoices'), 'odoo-invoices.csv');
+        $mapping = ['mapping' => $this->mapping($import)];
+
+        // Checked by somebody who may enter bills, and run by somebody who may not.
+        $both = $this->api(['invoices:write', 'bills:write']);
+        self::assertSame([2, 0, 2], $this->counts($this->ask($both, 'check', $import['id'], $mapping)));
+        $sales = $this->api(['invoices:write']);
+        $ran = $this->ask($sales, 'runImport', $import['id']);
+
+        self::assertSame([1, 0, 3], $this->counts($ran));
+        self::assertContains('You can’t enter supplier bills', $this->reasons($ran));
+        self::assertSame(['sale'], array_column($this->rows("SELECT kind FROM acc_invoices WHERE external_ref LIKE 'odoo:%'"), 'kind'));
+
+        // Somebody who may brings in the bill that was left out.
+        $again = $this->upload(SourceImports::file('odoo', 'invoices'), 'odoo-invoices.csv');
+        self::assertSame([0, 0, 4], $this->counts($this->ask($sales, 'check', $again['id'], $mapping)), 'the check says so too');
+        $this->ask($both, 'check', $again['id'], $mapping);
+        self::assertSame([1, 0, 3], $this->counts($this->ask($both, 'runImport', $again['id'])));
+        self::assertSame(['purchase', 'sale'], array_column($this->rows("SELECT kind FROM acc_invoices WHERE external_ref LIKE 'odoo:%' ORDER BY kind"), 'kind'));
+    }
+
     public function testAnotherWorkspaceSeesNoneOfIt(): void
     {
         $import = $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
@@ -338,6 +367,39 @@ final class SourceImportsRealEngineTest extends TestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    /** @param list<string> $holds */
+    private function api(array $holds): SourceImportApiHandler
+    {
+        return new SourceImportApiHandler($this->imports, new class ($holds) extends RoleChecker {
+            /** @param list<string> $holds */
+            public function __construct(private readonly array $holds)
+            {
+            }
+
+            public function hasPermissionForProfile(int $profileId, string $permission, int $tenantId, ?string $resourceType = null, ?int $resourceId = null): bool
+            {
+                return in_array($permission, $this->holds, true);
+            }
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array<string, mixed> The Odoo invoices import as answered.
+     */
+    private function ask(SourceImportApiHandler $api, string $method, int $id, array $body = []): array
+    {
+        TenantContext::reset();
+        TenantContext::setTenantId(1);
+        $request = new Request('POST', '/x', [], (string) json_encode($body));
+        $request->user = (object) ['profile_id' => self::AMRO];
+        $response = $api->{$method}($request, ['source' => 'odoo', 'file' => 'invoices', 'id' => (string) $id]);
+        TenantContext::reset();
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+
+        return json_decode($response->getBody(), true)['data'];
+    }
 
     /** @return array<string, mixed> */
     private function row(string $sql): array
@@ -390,7 +452,7 @@ final class SourceImportsRealEngineTest extends TestCase
         $export = SourceImports::file($source, $file);
         $import = $this->upload($export, $fixture);
 
-        return $this->imports->check(1, $export, $import['id'], ['mapping' => $this->mapping($import)]);
+        return $this->imports->check(1, $export, $import['id'], ['mapping' => $this->mapping($import)], true);
     }
 
     /** @return array<string, mixed> */
@@ -398,7 +460,7 @@ final class SourceImportsRealEngineTest extends TestCase
     {
         $checked = $this->checked($source, $file, $fixture);
 
-        return $this->imports->run(1, SourceImports::file($source, $file), $checked['id'], self::AMRO);
+        return $this->imports->run(1, SourceImports::file($source, $file), $checked['id'], self::AMRO, true);
     }
 
     /**

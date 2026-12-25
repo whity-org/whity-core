@@ -45,6 +45,7 @@ export interface BilingualInputProps {
   /** Backward-compatibility prop for English label text. */
   enLabel?: string
   disabled?: boolean
+  /** Marks the title. One language is enough, so the boxes themselves are not marked. */
   required?: boolean
   /** The words on the badge beside a language that has text, and one that has none. */
   presentLabel?: string
@@ -133,7 +134,6 @@ export function BilingualInput({
             dir={pLang.dir}
             lang={pLang.code}
             disabled={disabled}
-            required={required}
             value={pVal}
             onChange={(event) => {
               const nextVal = { ...value, [pLang.code]: event.target.value }
@@ -161,7 +161,6 @@ export function BilingualInput({
             dir={sLang.dir}
             lang={sLang.code}
             disabled={disabled}
-            required={required}
             value={sVal}
             onChange={(event) => {
               const nextVal = { ...value, [sLang.code]: event.target.value }

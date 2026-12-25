@@ -148,6 +148,7 @@ describe('arriving from the demo', () => {
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(screen.getByPlaceholderText('Acme Inc')).toHaveValue('');
     expect(screen.queryByTestId('registration-demo')).not.toBeInTheDocument();
+    expect(screen.getByTestId('registration-demo-problem')).toHaveTextContent('This link is incomplete or too old');
   });
 
   test('signed in to a workspace that is already set up: says why nothing changed, once', async () => {
@@ -165,5 +166,84 @@ describe('arriving from the demo', () => {
     arrive('Example Bakery');
     await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/setup/template'));
     expect(addToast).not.toHaveBeenCalled();
+  });
+
+  test('one kept too long is said, and the form still works', async () => {
+    window.localStorage.setItem('whity.demoSetup', JSON.stringify({ setup: { v: 1, kind: 'bakery' }, at: Date.now() - 8 * 86_400_000 }));
+    render(<RegisterPage />);
+    expect(await screen.findByTestId('registration-demo-problem')).toHaveTextContent('kept for 7 days');
+    expect(screen.getByRole('button', { name: /create workspace/i })).toBeEnabled();
+  });
+
+  test('confirming the address: says what they built is kept in this browser', async () => {
+    mockApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ data: { verification_required: true } }), { status: 201 }));
+    arrive('Example Bakery');
+    await screen.findByTestId('registration-demo');
+    fillAndSubmit();
+    expect(await screen.findByTestId('registration-demo-here')).toHaveTextContent('kept in this browser for 7 days');
+  });
+});
+
+// WHIT-1956: what is said, and to whom.
+describe('the language of what is said', () => {
+  const inLanguage = (more: object) => ({
+    currentLanguage: 'ar', availableLanguages: [{ code: 'en' }, { code: 'ar' }], direction: 'rtl', i18nEnabled: true, translations: {}, isLoading: false,
+    error: null, setLanguage: jest.fn(async () => {}), ensureDomain: () => {}, productName: 'Whity',
+    getTranslation: (_d: string, key: string, fallback?: string) => fallback ?? key, ...more,
+  }) as unknown as NonNullable<React.ContextType<typeof LanguageContext>>;
+  const show = (value: NonNullable<React.ContextType<typeof LanguageContext>>) => (
+    <LanguageContext.Provider value={value}><RegisterPage /></LanguageContext.Provider>
+  );
+
+  test('signed in: waits for the texts, and a link never changes the account’s language', async () => {
+    mockSignedIn = true;
+    mockGet.mockResolvedValue({ data: { data: { offerPicker: false, templates: [] } }, response: new Response(null, { status: 200 }) });
+    window.history.replaceState(null, '', `/register#setup=${Buffer.from(JSON.stringify({ v: 1, kind: 'bakery', lang: 'en' })).toString('base64url')}`);
+    const waiting = inLanguage({});
+    const { rerender } = render(show(waiting));
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(addToast).not.toHaveBeenCalled();
+
+    const said = inLanguage({ translations: { auth: {} }, getTranslation: (_d: string, key: string, fallback?: string) => (key === 'register.demo.forNewWorkspace' ? 'بالعربية' : (fallback ?? key)) });
+    rerender(show(said));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/dashboard'));
+    expect(addToast).toHaveBeenCalledWith('بالعربية', 'info', 10000);
+    expect(waiting.setLanguage).not.toHaveBeenCalled();
+    expect(said.setLanguage).not.toHaveBeenCalled();
+    window.localStorage.clear();
+  });
+
+  test('too many tries is said in the page’s words, with the wait', async () => {
+    mockApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Too many attempts. Try again in 52 minutes.' }), { status: 429, headers: { 'Retry-After': '3100' } }));
+    render(<RegisterPage />);
+    fillAndSubmit();
+    expect(await screen.findByText(/You can try again in about 52 min/)).toBeInTheDocument();
+    expect(screen.queryByText(/Too many attempts/)).toBeNull();
+  });
+});
+
+// WHIT-1956: the sign-up may have worked although the answer never came.
+describe('when the connection drops', () => {
+  test('a second try that finds the account offers signing in', async () => {
+    mockApiFetch
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Registration could not be completed with the provided details' }), { status: 409 }));
+    render(<RegisterPage />);
+    fillAndSubmit();
+    expect(await screen.findByText(/don’t know if your workspace was made/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /create workspace/i }));
+    const said = await screen.findByText(/If you signed up a moment ago, it worked/);
+    expect(said.querySelector('a[href="/login"]')).not.toBeNull();
+    expect(screen.queryByText(/could not be completed/)).toBeNull();
+  });
+
+  test('after the workspace was made, it leads to sign-in and not to a failure', async () => {
+    mockApiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ data: {} }), { status: 201 }));
+    mockPost.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<RegisterPage />);
+    fillAndSubmit();
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/login'));
+    expect(addToast).toHaveBeenCalledWith('Account created. Please sign in to continue.', 'success');
   });
 });
