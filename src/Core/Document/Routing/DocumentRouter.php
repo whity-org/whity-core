@@ -3772,7 +3772,14 @@ final class DocumentRouter
             'document_id' => $documentId,
             'tenant_id' => $tenantId,
         ];
+        // A caller that holds its own transaction (a quote, an invoice) isn't
+        // saved yet: nobody is told before it is, or at all when it fails.
+        \Whity\Database\AfterCommit::run($this->db, fn () => $this->send($event, $full));
+    }
 
+    /** @param array<string, mixed> $full */
+    private function send(string $event, array $full): void
+    {
         // THE SYNCHRONOUS HALF, AND WHY IT IS NOT REDUNDANT (#1054).
         //
         // `dispatchAsync()` PERSISTS an event; it does not run listeners. Nothing
