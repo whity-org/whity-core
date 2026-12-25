@@ -158,6 +158,23 @@ final class ConnectorSync
                 $secret = ['access_token' => $tokens['access_token'], 'refresh_token' => $tokens['refresh_token']];
                 $this->store->saveSecret($tenantId, $id, $secret, $tokens['expires_at'], $tokens['scopes'], $this->now());
             }
+        }
+
+        return $this->connectionWith($connection, $secret);
+    }
+
+    /**
+     * A `Connection` for one call with this secret, which need not be saved:
+     * a new sign-in is checked with the product before it replaces the old one.
+     *
+     * @param array<string, mixed> $connection a row of {@see ConnectionStore}
+     * @param array<string, mixed> $secret
+     */
+    public function connectionWith(array $connection, #[\SensitiveParameter] array $secret): HostConnection
+    {
+        $tenantId = (int) $connection['tenant_id'];
+        $id = (int) $connection['id'];
+        if ($connection['auth_kind'] === 'oauth2') {
             $access = $secret['access_token'] ?? null;
 
             return new HostConnection($tenantId, $id, $connection['account_id'] ?? null, is_string($access) && $access !== '' ? $access : null, [], $this->http);
