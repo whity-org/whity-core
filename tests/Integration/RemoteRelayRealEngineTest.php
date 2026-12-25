@@ -22,6 +22,7 @@ use Whity\Core\Remote\RemoteRelay;
 use Whity\Core\Remote\WaitingPlaces;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Store\ArraySharedStore;
 
 /**
  * The remote relay on a real database (whity-desktop ADR 0006, WHIT-1672):
@@ -51,8 +52,10 @@ final class RemoteRelayRealEngineTest extends TestCase
     private array $published = [];
     private bool $hubUp = true;
     private int $slept = 0;
+    private bool $sleepFails = false;
     /** @var (\Closure(RemoteCaller): ((\Closure(): void)|null))|null */
     private ?\Closure $place = null;
+    private ?ArraySharedStore $store = null;
 
     protected function setUp(): void
     {
@@ -183,15 +186,118 @@ final class RemoteRelayRealEngineTest extends TestCase
         }
         $desktop = RemoteCaller::desktop(self::BAKERY, self::AMRO, 1);
         $phone = RemoteCaller::phone(self::BAKERY, self::AMRO, 1);
+        $others = RemoteCaller::desktop(self::BAKERY, 9002, 2);
         $here = new WaitingPlaces($this->otherConnection(), 1);
         $there = new WaitingPlaces($this->otherConnection(), 1);
 
         $giveBack = $here->take($desktop);
         self::assertNotNull($giveBack);
-        self::assertNull($there->take($desktop));
+        self::assertNull($there->take($others));
         self::assertNotNull($there->take($phone));
         $giveBack();
-        self::assertNotNull((new WaitingPlaces($this->otherConnection(), 1))->take($desktop));
+        self::assertNotNull((new WaitingPlaces($this->otherConnection(), 1))->take($others));
+    }
+
+    public function testOnePersonDoesNotTakeAllThePlaces(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('The places are shared between connections of PostgreSQL.');
+        }
+        $places = fn (): WaitingPlaces => new WaitingPlaces($this->otherConnection(), 5);
+        $here = $places();
+        $giveBack = $here->take(RemoteCaller::desktop(self::BAKERY, self::AMRO, 1));
+        self::assertNotNull($giveBack);
+        $there = $places();
+        self::assertNull($there->take(RemoteCaller::desktop(self::BAKERY, self::AMRO, 1)), 'the same computer again');
+        self::assertNull($there->take(RemoteCaller::desktop(self::BAKERY, self::AMRO, 2)), 'a second computer');
+        self::assertNotNull($there->take(RemoteCaller::phone(self::BAKERY, self::AMRO, 1)));
+        self::assertNull($places()->take(RemoteCaller::phone(self::BAKERY, self::AMRO, 2)), 'a second phone');
+        self::assertNotNull($places()->take(RemoteCaller::desktop(self::BAKERY, 9002, 3)), 'somebody else');
+        $giveBack();
+        self::assertNotNull($places()->take(RemoteCaller::desktop(self::BAKERY, self::AMRO, 2)));
+    }
+
+    public function testAWorkerThatEndsGivesItsPlaceBack(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('The places are shared between connections of PostgreSQL.');
+        }
+        $computer = RemoteCaller::desktop(self::BAKERY, self::AMRO, 1);
+        $worker = $this->otherConnection();
+        $id = $worker->query('SELECT pg_backend_pid()');
+        self::assertNotFalse($id);
+        $id = (int) $id->fetchColumn();
+        self::assertNotNull((new WaitingPlaces($worker, 1))->take($computer));
+        $next = new WaitingPlaces($this->otherConnection(), 1);
+        self::assertNull($next->take($computer));
+
+        // Nothing is given back by hand: the connection just ends.
+        $this->pdo->exec("SELECT pg_terminate_backend({$id})");
+        for ($try = 0, $place = null; $place === null && $try < 50; $try++) {
+            usleep(100_000);
+            $place = $next->take($computer);
+        }
+        self::assertNotNull($place);
+    }
+
+    public function testOneWorkerAlwaysStaysFree(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('The places are shared between connections of PostgreSQL.');
+        }
+        foreach ([1 => 0, 2 => 1, 4 => 3] as $workers => $most) {
+            $held = [];
+            for ($i = 1; $i <= 6; $i++) {
+                foreach ([RemoteCaller::desktop(self::BAKERY, 9000 + $i, $i), RemoteCaller::phone(self::BAKERY, 9000 + $i, $i)] as $caller) {
+                    $held[] = WaitingPlaces::fromEnv($this->otherConnection(), ['REMOTE_WAITS' => '50', 'FRANKENPHP_WORKERS' => (string) $workers])->take($caller);
+                }
+            }
+            $held = array_filter($held);
+            self::assertCount($most, $held, "with {$workers} workers");
+            foreach ($held as $giveBack) {
+                $giveBack();
+            }
+        }
+    }
+
+    /** Today's apps ask again at once after an empty answer, and give up after three refusals. */
+    public function testWithoutAPlaceAnAppIsMadeToPauseButNeverRefusedTwiceInARow(): void
+    {
+        $this->activePairing();
+        $phone = $this->lastPhone;
+        $this->store = new ArraySharedStore();
+        $this->place = static fn (): ?\Closure => null;
+        $ask = fn (): int => $this->call('frames', 'GET', '/api/remote/frames?after=0&wait=25', $phone)->getStatusCode();
+
+        $answers = [];
+        for ($i = 0; $i < 6; $i++) {
+            $answers[] = $answer = $ask();
+            if ($answer === 429) {
+                $this->store = new ArraySharedStore(); // the phone app waits two seconds, and the count is over
+            }
+        }
+        self::assertSame([200, 429, 200, 429, 200, 429], $answers);
+        self::assertSame(0, $this->slept);
+    }
+
+    public function testAWaitThatFailsGivesThePlaceBack(): void
+    {
+        [$desktop] = $this->activePairing();
+        $free = 1;
+        $this->place = static function () use (&$free): \Closure {
+            $free--;
+
+            return static function () use (&$free): void {
+                $free++;
+            };
+        };
+        $this->sleepFails = true;
+        try {
+            $this->call('frames', 'GET', '/api/remote/frames?after=0&wait=25', $desktop);
+        } catch (\Throwable) {
+            // The answer itself is not what this is about.
+        }
+        self::assertSame(1, $free);
     }
 
     private function otherConnection(): PDO
@@ -609,10 +715,14 @@ final class RemoteRelayRealEngineTest extends TestCase
             $hub,
             'https://whity.example/.well-known/mercure',
             function (int $seconds): void {
+                if ($this->sleepFails) {
+                    throw new \RuntimeException('The wait was cut short.');
+                }
                 $this->slept += $seconds;
             },
             null,
             $this->place,
+            $this->store,
         );
     }
 

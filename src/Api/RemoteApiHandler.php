@@ -11,11 +11,13 @@ use Whity\Auth\AuthHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Notification\Push\Native\NativePush;
 use Whity\Core\RateLimit\RateLimited;
+use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Remote\RemoteCaller;
 use Whity\Core\Remote\RemoteRelay;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Store\SharedStoreInterface;
 use Whity\Http\JsonBody;
 
 /**
@@ -62,6 +64,7 @@ final class RemoteApiHandler
         ?Closure $sleep = null,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?Closure $place = null,
+        private readonly ?SharedStoreInterface $store = null,
     ) {
         $this->sleep = $sleep ?? static function (int $seconds): void {
             sleep($seconds);
@@ -286,9 +289,12 @@ final class RemoteApiHandler
      * GET /remote/frames?after=&wait= — frames addressed to the caller, long-polled.
      *
      * Whoever waits holds a worker, so only a few do at once (WHIT-2079). A
-     * computer that finds no place is told when to ask again. A phone is used
-     * for minutes and takes a refusal for "offline", so it is answered at once,
-     * and so is a computer while it shows a pairing code.
+     * computer that finds no place is told when to ask again.
+     *
+     * A phone, and a computer that shows a pairing code, are answered at once
+     * instead. Their apps ask again without a pause after an empty answer, and
+     * pause after a refusal, but a phone takes three refusals in a row for
+     * "offline". So they get an empty answer and a refusal in turn.
      *
      * @param array<string, string> $params
      */
@@ -308,8 +314,15 @@ final class RemoteApiHandler
             if ($frames === [] && $wait > 0) {
                 $giveBack = $this->place === null ? static function (): void {
                 } : ($this->place)($caller);
-                if ($giveBack === null && $caller->isDesktop() && $wait > self::SHORT_WAIT_SECONDS) {
-                    return RateLimited::response(self::ASK_AGAIN_SECONDS);
+                if ($giveBack === null) {
+                    if ($caller->isDesktop() && $wait > self::SHORT_WAIT_SECONDS) {
+                        return RateLimited::response(self::ASK_AGAIN_SECONDS);
+                    }
+                    $who = $caller->isDesktop() ? 'computer:' . $caller->deviceId : 'phone:' . $caller->sessionId;
+                    $pause = $this->store === null ? null : RateLimits::remoteWithoutAPlace()->take($this->store, 'remote_no_place:' . $who);
+                    if ($pause !== null) {
+                        return $pause;
+                    }
                 }
                 try {
                     for ($left = $giveBack === null ? 0 : $wait; $frames === [] && $left > 0; $left--) {
