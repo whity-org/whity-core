@@ -219,6 +219,27 @@ test("a child skin's logo replaces its base's whole, with its dark and Arabic fi
   assert.deepEqual(compileSkin(child, { base }).payload.brand.logo, { light: 'assets/own.svg', dark: null });
 });
 
+test('a value of the wrong form is answered with the right one', () => {
+  const wrong = { schemaVersion: 1, id: 'orbit.brand', version: '1.0.0', name: 'Orbit', brand: { loader: 'assets/loader.svg' }, fonts: [{ id: 'a', family: 'A', scripts: ['latin'], files: 'a.woff2', licence: { id: 'OFL-1.1' } }], theme: { colour: { exactSeeds: 'yes' } } };
+  const fix = Object.fromEntries(validateSkin(wrong as unknown as Skin).issues.map((issue) => [issue.path, issue.fix]));
+  assert.match(fix.name, /\{ "en": "…", "ar": "…" \}/);
+  assert.match(fix['brand.loader'], /\{ "light": "assets\/…", "dark": "assets\/…" \}/);
+  assert.match(fix['fonts[0].files'], /\[\{ "path": "assets\/…", "weight": 300, "script": "latin" \}\]/);
+  assert.match(fix['theme.colour.exactSeeds'], /true or false/);
+});
+
+test('the guide lists every choice of every key', () => {
+  const guide = readFileSync(new URL('docs/wiki/Brand-Your-Product.md', root), 'utf8');
+  const schema = JSON.parse(readFileSync(new URL('packages/plugin-sdk/src/skin/skin.schema.json', root), 'utf8'));
+  const real = (node: { $ref?: string }) => (node.$ref ? schema.$defs[node.$ref.slice(8)] : node);
+  for (const group of ['components', 'typography', 'icons', 'shell', 'signIn']) {
+    for (const [key, node] of Object.entries<{ $ref?: string }>(real(schema.properties[group]).properties)) {
+      const choices: unknown[] | undefined = real(node).enum;
+      if (choices) assert.ok(guide.includes(`| \`${group}.${key}\` | ${choices.map((choice) => `\`${choice}\``).join(', ')}`), `${group}.${key}: ${choices.join(', ')}`);
+    }
+  }
+});
+
 test("the app's icon, the standalone logo, a loader and drawings (SDK 1.256)", () => {
   const icon = { app: 'assets/icon.png', maskable: 'assets/icon-maskable.png' };
   const base = defineSkin({
