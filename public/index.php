@@ -10025,7 +10025,11 @@ $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?st
 // list_changed.
 // WHIT-709: where an OAuth client signs in (MCP_OAUTH_ISSUER, else the issuer
 // saved by Connect to Whity ID, WHIT-1623). Off when neither is set.
-$mcpProtectedResource = ProtectedResource::fromEnv(McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')), $mcpOAuthIssuer);
+$mcpProtectedResource = ProtectedResource::fromEnv(
+    McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+    $mcpOAuthIssuer,
+    (new \Whity\Mcp\Auth\OAuth\SsoClient(new \Whity\Core\Identity\IdentityProviderRepository($db->getPdo())))->at(...),
+);
 // ...and accept the access tokens it issues, mapped to a profile through the
 // SSO links (external_identities) and checked against a live membership.
 $mcpOAuthJwks = new \Whity\Auth\Oidc\JwksProvider(

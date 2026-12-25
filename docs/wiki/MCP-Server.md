@@ -262,6 +262,7 @@ Apps such as Claude and ChatGPT connect by pasting the URL and signing in, which
 
 - `MCP_OAUTH_ISSUER` names it (default plan: Whity-Auth). Unset means OAuth is off.
 - With it set (and `APP_URL` known), `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` serve RFC 9728 metadata. Fields: `resource` = `APP_URL/mcp`, `authorization_servers` = the issuer, `scopes_supported` = the MCP capabilities, `bearer_methods_supported` = `header`.
+- The server's own metadata document also carries `sso_client_id` when the operator (never a workspace) set up one single sign-on client at that issuer, so the issuer can match the installation to its entry there. It is not a secret.
 - The 401 challenge names that metadata: `Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="tools:call resources:read prompts:read"`.
 - The web tier forwards both documents when the bundled admin serves the public origin.
 
