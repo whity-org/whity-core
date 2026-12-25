@@ -7,6 +7,7 @@ namespace Tests\Core\Plugin\Workspace;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\FrontendFeaturesApiHandler;
 use Whity\Api\UnpaidFeatureApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
@@ -188,6 +189,39 @@ PHP);
         $helper = $this->told(self::HELPER, 'en');
         $this->assertFalse($helper['mayTurnOn']);
         $this->assertStringEndsWith('Ask an admin of this workspace to buy it in Settings › Plugins.', $helper['message']);
+    }
+
+    /** The screens stay open to read, and each says why nothing can be saved (WHIT-1127). */
+    public function testAnEndedPlanIsToldOnThePluginsOwnScreens(): void
+    {
+        $request = new Request('GET', '/api/frontend/features');
+        $request->user = (object) ['profile_id' => self::OWNER];
+        $access = function () use ($request): ?array {
+            $this->activation->resetRequest();
+            $roles = $this->createStub(RoleChecker::class);
+            $roles->method('hasPermissionForProfile')->willReturn(true);
+            $answer = (new FrontendFeaturesApiHandler($this->loader, $roles, new Router(), new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter()))))
+                ->list($request);
+            $features = array_column(json_decode($answer->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'], null, 'id');
+            $this->assertArrayHasKey('wsstock-count', $features);
+            return $features['wsstock-count']['pluginAccess'] ?? null;
+        };
+        $this->paid = true;
+        $this->activation->setEnabled(self::BAKERY, 'WsStock', true);
+        $this->assertNull($access(), 'nothing to say while it is paid for');
+
+        $this->paid = false;
+        $this->activation->markLapsed(self::BAKERY, 'plugin.ws-stock', true);
+        $grace = $access();
+        $this->assertSame(['on', 'grace'], [$grace['state'], $grace['reason']]);
+        $this->assertNotNull($grace['graceUntil']);
+
+        $this->activation = new CodePluginActivation($this->pdo, static fn (): int => time() + 8 * 86400);
+        $this->activation->usePaidAccess(fn (): array => $this->loader->getPaidAccess());
+        $this->activation->useEntitlements(static fn (): bool => false);
+        $this->loader->setWorkspaceActivation($this->activation);
+        $ended = $access();
+        $this->assertSame(['read_only', 'lapsed'], [$ended['state'], $ended['reason']]);
     }
 
     /** Paying is not enough: the page must open for them, and turning a plugin on must be theirs to do. */

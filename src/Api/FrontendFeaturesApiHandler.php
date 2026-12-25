@@ -534,6 +534,12 @@ final class FrontendFeaturesApiHandler
             ];
         }
 
+        // WHIT-1127: only on a paid plugin's screens in grace or read-only, so
+        // that the screen says it before somebody types what can't be saved.
+        if (is_array($feature['pluginAccess'] ?? null)) {
+            $public['pluginAccess'] = $feature['pluginAccess'];
+        }
+
         return $public;
     }
 
