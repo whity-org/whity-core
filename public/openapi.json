@@ -90329,7 +90329,7 @@
                         }
                     },
                     "409": {
-                        "description": "That address is already an active member of this tenant",
+                        "description": "Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90693,6 +90693,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It had expired, and no staff place is left (`seat_limit`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -217884,6 +217894,10 @@
                     "ou_id": {
                         "type": "integer",
                         "description": "Organizational unit to place the person in on acceptance (see GET /api/ous)."
+                    },
+                    "replaces": {
+                        "type": "integer",
+                        "description": "An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept."
                     }
                 },
                 "required": [
@@ -217968,10 +217982,28 @@
                         "items": {
                             "$ref": "#/components/schemas/InvitationItem"
                         }
+                    },
+                    "places": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used"
+                        ],
+                        "nullable": true,
+                        "description": "How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited."
                     }
                 },
                 "required": [
-                    "data"
+                    "data",
+                    "places"
                 ]
             },
             "InvitationPreviewResponse": {
@@ -218147,6 +218179,26 @@
                     "link": {
                         "type": "string",
                         "description": "The accept link, only when `delivery` is `off`, to pass on by hand. Shown once."
+                    },
+                    "seats": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            },
+                            "message": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used",
+                            "message"
+                        ],
+                        "description": "Present when this invitation goes past the people the plan includes."
                     }
                 },
                 "required": [
@@ -224622,6 +224674,23 @@
                             ]
                         },
                         "description": "On one workspace: the roles the caller may invite somebody into."
+                    },
+                    "invite_places": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used"
+                        ],
+                        "nullable": true,
+                        "description": "How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited."
                     }
                 },
                 "required": [

@@ -1,0 +1,108 @@
+/**
+ * WHIT-2018: an invitation that ran out can be sent again, a wrong address can
+ * be corrected, and the plan's places are said before and after inviting.
+ */
+
+import React from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { InvitationsPanel } from '@/app/(protected)/admin/users/invitations-panel';
+
+const addToast = jest.fn();
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
+let missing: string[] = [];
+jest.mock('@/hooks/useCapabilities', () => ({
+  useCapabilities: () => ({ hasPermission: (permission: string) => !missing.includes(permission) }),
+}));
+jest.mock('@/app/(protected)/admin/users/use-role-options', () => ({
+  useRoleOptions: () => ({ roleOptions: [{ value: 'user', label: 'User' }], isLoadingRoles: false }),
+}));
+
+const row = (id: number, email: string, status: string) => ({
+  id, email, status, role_id: 2, role_name: 'user', kind: 'member',
+  expires_at: '2026-12-28 10:00:00', created_at: '2026-12-21 10:00:00',
+});
+const mockGet = jest.fn();
+const mockPost = jest.fn();
+jest.mock('@/lib/api/client', () => ({
+  api: { GET: (...args: unknown[]) => mockGet(...args), POST: (...args: unknown[]) => mockPost(...args) },
+}));
+const full = { error: { error: 'English only', details: { code: 'seat_limit' } }, response: { ok: false, status: 409 } };
+
+function list(rows: unknown[], places: unknown = null) {
+  mockGet.mockResolvedValue({ data: { data: rows, places } });
+}
+async function choose(email: string, action: string) {
+  const user = userEvent.setup();
+  await screen.findByText(email);
+  const line = screen.getAllByRole('row').find((r) => r.textContent?.includes(email)) as HTMLElement;
+  await user.click(within(line).getByRole('button', { name: 'Invitation actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: action }));
+  return user;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  missing = [];
+});
+
+test('what needs somebody comes first, and the closed ones are a press away', async () => {
+  list([row(1, 'done@example.test', 'accepted'), row(2, 'late@example.test', 'expired'), row(3, 'waits@example.test', 'pending')]);
+  render(<InvitationsPanel />);
+  await screen.findByText('waits@example.test');
+  expect(screen.getAllByText(/@example\.test/).map((e) => e.textContent)).toEqual(['waits@example.test', 'late@example.test']);
+  await userEvent.click(screen.getByRole('button', { name: 'Show the closed ones (1)' }));
+  expect(screen.getByText('done@example.test')).toBeInTheDocument();
+});
+
+test('one that ran out can be sent again; a full plan is said in our words, with Billing', async () => {
+  list([row(2, 'late@example.test', 'expired')]);
+  mockPost.mockResolvedValue(full);
+  render(<InvitationsPanel />);
+  await choose('late@example.test', 'Resend');
+  expect(await screen.findByText(/Every place on the plan is used/)).toBeInTheDocument();
+  expect(screen.queryByText(/English only/)).toBeNull();
+  expect(screen.getByRole('link', { name: 'Open Billing' })).toHaveAttribute('href', '/billing');
+});
+
+test('somebody who may not open Billing gets no button to it', async () => {
+  missing = ['billing:view'];
+  list([row(2, 'late@example.test', 'expired')]);
+  mockPost.mockResolvedValue(full);
+  render(<InvitationsPanel />);
+  await choose('late@example.test', 'Resend');
+  expect(await screen.findByText(/Every place on the plan is used/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Open Billing' })).toBeNull();
+});
+
+test('a wrong address is corrected by naming the invitation it replaces', async () => {
+  list([row(3, 'sara@gmial.example', 'pending')]);
+  mockPost.mockResolvedValue({ data: { data: { ...row(4, 'sara@gmail.example', 'pending'), delivery: 'sent' } }, response: { ok: true } });
+  render(<InvitationsPanel />);
+  const user = await choose('sara@gmial.example', 'Wrong address?');
+  const field = await screen.findByLabelText('The right email address');
+  expect(screen.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
+  await user.clear(field);
+  await user.type(field, 'sara@gmail.example');
+  await user.click(screen.getByRole('button', { name: 'Send invitation' }));
+  await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/v1/invitations', { body: { email: 'sara@gmail.example', replaces: 3 } }));
+  await waitFor(() => expect(screen.queryByLabelText('The right email address')).toBeNull());
+});
+
+test('the window says how many places are used, and an invitation past them says so', async () => {
+  list([], { limit: 5, used: 3 });
+  render(<InvitationsPanel inviteOpen onInviteOpenChange={jest.fn()} />);
+  expect(await screen.findByText(/3 of 5 places on the plan used/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Open Billing' })).toBeNull();
+});
+
+test('going past the plan is said after sending', async () => {
+  list([row(3, 'sara@example.test', 'pending')]);
+  mockPost.mockResolvedValue({
+    data: { data: { ...row(3, 'sara@example.test', 'pending'), delivery: 'sent', seats: { limit: 5, used: 6, message: 'English only' } } },
+    response: { ok: true },
+  });
+  render(<InvitationsPanel />);
+  await choose('sara@example.test', 'Resend');
+  await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('includes 5 places'), 'warning', 8000));
+});
