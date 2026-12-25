@@ -9974,6 +9974,7 @@ $mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManage
 // WHIT-1366 (design section 36, M2): leaving one of my workspaces. Registered
 // here, once agents' assignments exist: the ones working for the person there
 // are switched off with them. No permission slug, so never on MCP or API keys.
+$usersHandler->useDeparture(new \Whity\Core\Tenant\MemberDeparture($db->getPdo(), $agentAssignments));
 $leaveWorkspaceHandler = new \Whity\Api\LeaveWorkspaceApiHandler(
     $workspaceFromPath,
     new \Whity\Core\Tenant\WorkspaceLeaving(
