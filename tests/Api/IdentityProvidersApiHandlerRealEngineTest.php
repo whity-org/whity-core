@@ -187,7 +187,7 @@ final class IdentityProvidersApiHandlerRealEngineTest extends TestCase
     public function testANewAddressAsksForTheSecretAgain(): void
     {
         $id = (int) $this->decode($this->post($this->validBody()))['data']['id'];
-        $change = fn (array $body): Response => $this->handler->update(
+        $change = fn (array $body): \Whity\Core\Response => $this->handler->update(
             new Request('PATCH', '/api/identity-providers/' . $id, [], (string) json_encode($body)),
             ['id' => (string) $id]
         );
