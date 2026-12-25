@@ -227,11 +227,14 @@ final class ChatRepository
     }
 
     /**
-     * @param int $readsAfter 0 to read the whole history; otherwise only the
-     *                        messages after this id ("from now on")
+     * @param int|null $readsAfter 0 to read the whole history; otherwise only the
+     *                             messages after this id ("from now on"). Left out,
+     *                             the chat's own limit holds ({@see self::personHistoryFloor()}),
+     *                             whichever way the person comes in.
      */
-    public function addPerson(int $tenantId, int $chatId, int $profileId, ?int $addedBy, int $readsAfter = 0): int
+    public function addPerson(int $tenantId, int $chatId, int $profileId, ?int $addedBy, ?int $readsAfter = null): int
     {
+        $readsAfter ??= $this->personHistoryFloor($tenantId, $chatId);
         $stmt = $this->db->prepare(
             'INSERT INTO chat_members (tenant_id, conversation_id, profile_id, reads, reads_after_message_id, added_by_profile_id, joined_at)
              VALUES (:tid, :cid, :pid, :reads, :after, :by, NOW()) RETURNING id'
