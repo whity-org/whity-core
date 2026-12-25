@@ -113,6 +113,63 @@ class DatabaseConnectionPoolTest extends TestCase
         $this->assertSame(2, $factoryCalls, 'A dropped connection must trigger exactly one reconnect');
     }
 
+    /** A write is never sent a second time (it may have been saved), and the next statement has a new connection. */
+    public function testAWriteIsNotSentAgainAfterACut(): void
+    {
+        $sent = 0;
+        $dead = $this->createMock(PDO::class);
+        $cut = static function () use (&$sent): never {
+            $sent++;
+            throw new PDOException('SQLSTATE[08006] server closed the connection unexpectedly');
+        };
+        $statement = $this->createMock(PDOStatement::class);
+        $statement->method('execute')->willReturnCallback($cut);
+        $dead->method('prepare')->willReturn($statement);
+        $dead->method('exec')->willReturnCallback($cut);
+        $dead->method('inTransaction')->willReturn(false);
+
+        $writes = [
+            static fn (Database $db) => $db->query('INSERT INTO t (a) VALUES (1) RETURNING id'),
+            static fn (Database $db) => $db->query('WITH x AS (DELETE FROM t RETURNING a) SELECT * FROM x'),
+            static fn (Database $db) => $db->exec('UPDATE t SET a = a + 1'),
+        ];
+        foreach ($writes as $write) {
+            $sent = $calls = 0;
+            $db = Database::withFactory(function () use (&$calls, $dead): PDO {
+                return $calls++ === 0 ? $dead : $this->makeHealthyPdo();
+            });
+            try {
+                $write($db);
+                $this->fail('The caller must hear of it.');
+            } catch (PDOException) {
+                $this->assertSame([1, 1], [$sent, $calls]);
+            }
+            $db->query('SELECT 1');
+            $this->assertSame(2, $calls);
+        }
+    }
+
+    /** Inside a transaction the connection is never swapped, however old it is. */
+    public function testATransactionKeepsItsConnection(): void
+    {
+        $calls = 0;
+        $pdo = $this->createMock(PDO::class);
+        $statement = $this->createMock(PDOStatement::class);
+        $pdo->method('prepare')->willReturn($statement);
+        $pdo->method('inTransaction')->willReturn(true);
+        $pdo->expects($this->never())->method('rollBack');
+        $db = Database::withFactory(static function () use (&$calls, $pdo): PDO {
+            $calls++;
+
+            return $pdo;
+        });
+        $db->setMaxLifetimeSeconds(0);
+        $db->setPingIntervalSeconds(0);
+        $db->query('SELECT 1');
+        $db->query('UPDATE t SET a = 1');
+        $this->assertSame(1, $calls);
+    }
+
     /**
      * A connection error that is NOT a recoverable disconnect (e.g. a SQL syntax
      * error) must propagate and must NOT trigger a reconnect/retry loop.

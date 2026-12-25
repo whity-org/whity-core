@@ -24,9 +24,10 @@ use Throwable;
  *  - Lazy initialisation: the socket is only opened on first use.
  *  - Health-check ping (throttled by {@see $pingIntervalSeconds}) before a query
  *    so a connection that died while the worker was idle is detected proactively.
- *  - Transparent reconnect-and-retry: if a query fails because the server closed
- *    the connection, the connection is rebuilt once and the query retried, so the
- *    failure never reaches the caller.
+ *  - Reconnect after a cut: if the server closed the connection during a
+ *    statement, the connection is rebuilt. A read outside a transaction is then
+ *    sent once more. A write never is: nobody knows whether it was saved, so the
+ *    failure reaches the caller. Nor is anything inside a transaction.
  *  - Max connection lifetime ({@see $maxLifetimeSeconds}): connections are
  *    recycled after a configurable age to bound the impact of server-side
  *    resource creep and to interplay cleanly with FrankenPHP's MAX_REQUESTS
@@ -63,8 +64,8 @@ use Throwable;
  *     timeout can drop it.
  *  4. Self-healing. A connection dropped by the server (deploy, failover, idle
  *     reaper) is detected by the pre-query ping or the mid-query SQLSTATE-08
- *     check and rebuilt transparently, so a long-lived worker survives database
- *     restarts without erroring out the requests it is serving.
+ *     check and rebuilt, so a long-lived worker survives database restarts. A
+ *     write or a transaction that was under way at that moment still fails.
  *
  * Interplay with worker recycling: FrankenPHP tears the worker process down
  * after MAX_REQUESTS, which closes the PDO socket as the process exits; the
@@ -230,9 +231,10 @@ class Database
      * Execute a prepared statement with parameters.
      *
      * The connection is health-checked (and recycled/reconnected if needed)
-     * before the statement runs. If the query fails because the server dropped
-     * the connection, the connection is rebuilt once and the query retried, so
-     * a transient disconnect is invisible to the caller.
+     * before the statement runs, but never inside a transaction. If the server
+     * drops the connection during it, a read (SELECT, SHOW, VALUES) outside a
+     * transaction is sent once more on a new connection. Anything else throws: a
+     * write may have been saved, and sending it again could save it twice.
      *
      * @param string               $sql    SQL statement with placeholders.
      * @param array<mixed>         $params Parameters to bind.
@@ -246,14 +248,13 @@ class Database
             $statement = $pdo->prepare($sql);
             $statement->execute($params);
             return $statement;
-        });
+        }, preg_match('/^\s*(SELECT|SHOW|VALUES)\b/i', $sql) === 1);
     }
 
     /**
      * Execute a raw SQL statement.
      *
-     * Subject to the same health-check and reconnect-and-retry behaviour as
-     * {@see query()}.
+     * Health-checked as {@see query()}, and never sent a second time.
      *
      * @param string $sql SQL statement.
      * @return int Number of affected rows.
@@ -264,7 +265,7 @@ class Database
     {
         return $this->run(static function (PDO $pdo) use ($sql): int {
             return (int) $pdo->exec($sql);
-        });
+        }, false);
     }
 
     /**
@@ -272,7 +273,7 @@ class Database
      *
      * Triggers lazy initialisation and a health-check first, so the returned
      * handle is live. Note that a handle captured by a caller will not benefit
-     * from a later transparent reconnect — long-lived consumers should hold the
+     * from a later reconnect — long-lived consumers should hold the
      * Database wrapper and call {@see query()}/{@see exec()} instead.
      *
      * @return PDO Live PDO instance.
@@ -369,34 +370,39 @@ class Database
     }
 
     /**
-     * Run an operation against the live connection with health-check, transparent
-     * reconnect and single retry on a recoverable disconnect.
+     * Run an operation against the live connection, after a health-check. After a
+     * cut the connection is new, and a read outside a transaction is sent again.
      *
      * @template T
      * @param Closure(PDO): T $operation
+     * @param bool            $isRead    whether a second time changes nothing
      * @return T
      * @throws ConnectionException If the connection cannot be (re-)established.
      * @throws PDOException For non-connection query errors.
      */
-    private function run(Closure $operation)
+    private function run(Closure $operation, bool $isRead)
     {
         $this->ensureHealthyConnection();
 
         /** @var PDO $pdo */
         $pdo = $this->pdo;
+        // Asked before: on Postgres a dead connection always says that it is in one,
+        // and so counts as one when it was dead already.
+        $inTransaction = $this->safelyInTransaction($pdo);
 
         try {
             return $operation($pdo);
         } catch (PDOException $e) {
-            // Only a recoverable disconnect — and only when we are not inside a
-            // transaction (retrying mid-transaction would silently lose prior
-            // statements) — is eligible for a transparent retry.
-            if (!$this->isRecoverable($e) || $this->safelyInTransaction($pdo)) {
+            // Inside a transaction what came before is gone, so nothing goes on alone.
+            if ($inTransaction || !$this->isRecoverable($e)) {
                 throw $e;
             }
 
             error_log('[Database] Connection lost mid-query, reconnecting: ' . $e->getMessage());
             $this->disconnect();
+            if (!$isRead) {
+                throw $e;
+            }
             $this->openConnection();
 
             /** @var PDO $fresh */
@@ -408,6 +414,8 @@ class Database
     /**
      * Ensure a usable connection exists: open lazily, recycle if past max
      * lifetime, and ping (throttled) to detect a connection that died while idle.
+     * Inside a transaction it is left as it is: a new connection would lose what
+     * came before, without a word.
      *
      * @throws ConnectionException If a connection cannot be established.
      */
@@ -415,6 +423,10 @@ class Database
     {
         if (!$this->pdo instanceof PDO) {
             $this->openConnection();
+            return;
+        }
+
+        if ($this->safelyInTransaction($this->pdo) && !$this->isKnownDead($this->pdo)) {
             return;
         }
 
@@ -579,6 +591,21 @@ class Database
         } catch (Throwable $e) {
             return false;
         }
+    }
+
+    /**
+     * Whether an earlier statement already found the connection dead. Asked of
+     * the driver, without a round trip.
+     */
+    private function isKnownDead(PDO $pdo): bool
+    {
+        try {
+            $status = $pdo->getAttribute(PDO::ATTR_CONNECTION_STATUS);
+        } catch (Throwable $e) {
+            return false; // SQLite has none.
+        }
+
+        return is_string($status) && stripos($status, 'bad connection') !== false;
     }
 
     /**
