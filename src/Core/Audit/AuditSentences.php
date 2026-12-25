@@ -247,6 +247,8 @@ final class AuditSentences
      *   audit.sentence.connection_deleted = {actor} deleted connection {target}
      *   audit.sentence.connection_disconnected = {actor} disconnected {target}
      *   audit.sentence.connection_paused = {actor} paused connection {target}
+     *   audit.sentence.connection_record_left = {actor} left a record unsent through connection {target}
+     *   audit.sentence.connection_record_linked = {actor} linked a record through connection {target}
      *   audit.sentence.connection_record_sent_again = {actor} sent a record again through connection {target}
      *   audit.sentence.connection_resumed = {actor} resumed connection {target}
      *   audit.sentence.connection_signed_in = {actor} signed in to connection {target} again
@@ -508,6 +510,8 @@ final class AuditSentences
         'connection.deleted' => '{actor} deleted connection {target}',
         'connection.disconnected' => '{actor} disconnected {target}',
         'connection.paused' => '{actor} paused connection {target}',
+        'connection.record_left' => '{actor} left a record unsent through connection {target}',
+        'connection.record_linked' => '{actor} linked a record through connection {target}',
         'connection.record_sent_again' => '{actor} sent a record again through connection {target}',
         'connection.resumed' => '{actor} resumed connection {target}',
         'connection.signed_in' => '{actor} signed in to connection {target} again',

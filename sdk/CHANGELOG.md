@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.284
+
+IT'S ALREADY THERE (WHIT-2036): when a sync was cut off, a person can link the record that waits with one on the other side that looks the same, instead of sending it again. Core asks first whether that record still exists, so a connector offers this by implementing `Connectors\FindsRecord`: `find()` returns one record by its id, or null when it isn't there. To use it, require `^1.284`.
+
+Additive: a connector without it works as before, and the person can send the record again or leave it.
+
 ## 1.283
 
 NEVER THE SAME RECORD TWICE IN A CONNECTED PRODUCT (WHIT-2036): when a sync is cut off while it makes a record on the other side, nobody knows whether it arrived. `Connectors\OutboundRecord::$reference` is now a random text for each new record, the same on every try, and empty for one that is linked. It says nothing about the workspace, a person or the record. If the other product takes a key against repeats, send it as that key (`Idempotency-Key: <reference>`). If it has only a free field, write it there, look for it before making a new one, and give it back as `Connectors\OutsideRecord::$reference`: then Whity links the record by itself, within the same connection and kind of record. Without it, a person is asked on the connection's page before the record is sent again. A try that gets no answer is repeated at most three times. To use them, require `^1.283`.

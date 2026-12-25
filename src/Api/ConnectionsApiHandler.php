@@ -20,6 +20,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 use Whity\Sdk\Connectors\ApiKeySignIn;
 use Whity\Sdk\Connectors\Connector;
+use Whity\Sdk\Connectors\FindsRecord;
 use Whity\Sdk\Connectors\OAuth2SignIn;
 use Whity\Sdk\Connectors\SyncJob;
 
@@ -37,7 +38,9 @@ use Whity\Sdk\Connectors\SyncJob;
  *   POST   /api/connections/products/{id}/sign-in    sign in again
  *   POST   /api/connections/products/{id}/accept     accept the first sync
  *   POST   /api/connections/products/{id}/sync       sync now
- *   POST   /api/connections/products/{id}/unsure/{record}/send   send a record a cut-off sync was sending
+ *   POST   /api/connections/products/{id}/unsure/{record}/send   send a record a cut-off sync was sending, or a change set aside
+ *   POST   /api/connections/products/{id}/unsure/{record}/link   it's already there: link it
+ *   POST   /api/connections/products/{id}/unsure/{record}/leave  leave it, don't send
  *   POST   /api/connections/products/{id}/pause, /resume, /disconnect
  *   DELETE /api/connections/products/{id}            a disconnected one, with its links and log
  *
@@ -148,7 +151,8 @@ final class ConnectionsApiHandler
             return Response::json(['data' => $this->present($connection) + [
                 'jobs' => $jobs,
                 'links' => $this->links->count($tenantId, $connection['id']),
-                'unsure' => $this->unsure($connection, $profileId, $this->isAgent($request)),
+                'unsure' => $this->waiting($connection, $profileId, $this->isAgent($request), false),
+                'not_sent' => $this->waiting($connection, $profileId, $this->isAgent($request), true),
                 'log' => array_map(self::logLine(...), $this->store->logPage($tenantId, $connection['id'], self::LOG_PAGE)),
             ]]);
         });
@@ -220,6 +224,20 @@ final class ConnectionsApiHandler
     public function sendAgain(Request $request, array $params): Response
     {
         return $this->act($request, $params, fn (array $c, int $p): array => $this->service->sendAgain($c['tenant_id'], $p, $c['id'], (int) ($params['record'] ?? 0)));
+    }
+
+    /** @param array<string, string> $params */
+    public function linkFound(Request $request, array $params): Response
+    {
+        $external = JsonBody::parsed($request)['found'] ?? null;
+
+        return $this->act($request, $params, fn (array $c, int $p): array => $this->service->linkFound($c['tenant_id'], $p, $c['id'], (int) ($params['record'] ?? 0), is_string($external) ? $external : ''));
+    }
+
+    /** @param array<string, string> $params */
+    public function leaveRecord(Request $request, array $params): Response
+    {
+        return $this->act($request, $params, fn (array $c, int $p): array => $this->service->leaveRecord($c['tenant_id'], $p, $c['id'], (int) ($params['record'] ?? 0)));
     }
 
     /** @param array<string, string> $params */
@@ -311,21 +329,22 @@ final class ConnectionsApiHandler
     }
 
     /**
-     * Records that may or may not have reached the other product, for a person
-     * to look at. The name only for somebody who may see that kind of record.
+     * What waits for a person: new records that may or may not have reached the
+     * other product, or changes that didn't. The name only for somebody who may see that kind of record.
      *
      * @param Connection $connection
      * @return list<array<string, mixed>>
      */
-    private function unsure(array $connection, int $profileId, bool $agent): array
+    private function waiting(array $connection, int $profileId, bool $agent, bool $changes): array
     {
         $tenantId = $connection['tenant_id'];
         $names = !$agent && $this->roles->hasPermissionForProfile($profileId, CorePermissions::CONTACTS_READ, $tenantId);
+        $finds = $this->connectors->get($connection['provider']) instanceof FindsRecord;
         $sending = new SendingRecords($this->store->pdo());
         do {
             $found = [];
             $gone = 0;
-            $rows = $sending->unsure($tenantId, $connection['id'], self::UNSURE_MOST);
+            $rows = $changes ? $sending->notSent($tenantId, $connection['id'], self::UNSURE_MOST) : $sending->unsure($tenantId, $connection['id'], self::UNSURE_MOST);
             foreach ($rows as $row) {
                 $type = $this->connectors->recordType($row['record_type']);
                 $record = $type?->find($tenantId, $row['whity_id']);
@@ -342,12 +361,15 @@ final class ConnectionsApiHandler
         $out = [];
         foreach ($found as [$row, $record]) {
             $name = $record['fields']['name'] ?? null;
+            $named = $names && $row['record_type'] === SyncJob::CONTACT;
             $out[] = [
                 'id' => $row['id'],
                 'record_type' => $row['record_type'],
                 'whity_id' => $row['whity_id'],
-                'name' => $names && $row['record_type'] === SyncJob::CONTACT && is_string($name) ? $name : null,
+                'name' => $named && is_string($name) ? $name : null,
                 'twice' => $row['state'] === SendingRecords::TWICE,
+                // Offered only where the product can be asked whether it still has it.
+                'found' => $finds && $row['state'] === SendingRecords::UNSURE && $row['found_id'] !== null ? ['id' => $row['found_id'], 'name' => $named ? $row['found_name'] : null] : null,
                 'since' => self::iso($row['created_at']),
             ];
         }
