@@ -13,16 +13,31 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AgentProposalsApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Accounting\AccountingDb;
+use Whity\Core\Accounting\AccountingWorkspace;
+use Whity\Core\Accounting\Invoices;
+use Whity\Core\Accounting\Ledger;
+use Whity\Core\Accounting\Periods;
+use Whity\Core\Accounting\Taxes;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentRepository;
+use Whity\Core\Agent\DraftVersions;
+use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Inventory\InventoryWorkspace;
+use Whity\Core\Inventory\ItemService;
+use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
 use Whity\Core\Request;
 use Whity\Core\Router;
+use Whity\Core\Sales\QuoteConversions;
+use Whity\Core\Sales\Quotes;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Database\SequenceCounters;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\ToolDeriver;
+use Whity\Mcp\Tools\ToolSurfaceRequest;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\OpenAPI\CoreApiSchemas;
 use Whity\Sdk\Http\Response;
@@ -51,6 +66,12 @@ final class AgentProposalsRealEngineTest extends TestCase
 
     /** @var list<array<string, mixed>> */
     private array $created = [];
+
+    /** @var list<string> the drafts an approved call issued or sent */
+    private array $handedOver = [];
+    private Invoices $invoices;
+    private Quotes $quotes;
+    private ToolDeriver $deriver;
 
     protected function setUp(): void
     {
@@ -331,6 +352,82 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame('approved', $this->stored($id, self::TENANT)['status']);
     }
 
+    /** WHIT-2055: approving issues or sends the draft as it was when the app asked. */
+    public function testADraftNobodyChangedIsIssuedAndThenSent(): void
+    {
+        $this->useDrafts();
+        $invoice = $this->invoiceDraft();
+        $issue   = $this->askFor('/api/accounting/invoices/{id:\d+}/issue', $invoice);
+        $send    = $this->askFor('/api/accounting/invoices/{id:\d+}/send', $invoice);
+        $quote   = $this->askFor('/api/sales/quotes/{id:\d+}/send', $this->quoteDraft());
+
+        self::assertSame($issue, $this->askFor('/api/accounting/invoices/{id:\d+}/issue', $invoice), 'the same draft asked again is the same card');
+        foreach ([$issue, $send, $quote] as $id) {
+            $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id]);
+            self::assertFalse($this->stored($id, self::TENANT)['result']['isError'] ?? false, 'issuing changes nothing the invoice says, so sending it still runs');
+        }
+        self::assertSame(["issue {$invoice}", "send {$invoice}", 'quote'], $this->handedOver);
+        self::assertSame('issued', $this->invoices->get(self::TENANT, $invoice)['status']);
+    }
+
+    /** WHIT-2055 */
+    public function testADraftChangedSinceTheAppAskedIsNotIssuedOrSent(): void
+    {
+        $this->useDrafts();
+        $line    = ['description' => 'Birthday cake', 'quantity' => '1', 'unit_price_minor' => 9000, 'tax_category' => 'exempt', 'account_code' => '4200'];
+        $issue   = '/api/accounting/invoices/{id:\d+}/issue';
+        $changes = [['notes' => 'Deliver on Sunday'], ['lines' => [$line]], ['due_date' => '2027-01-31']];
+        foreach ($changes as $change) {
+            $invoice = $this->invoiceDraft();
+            $asked   = $this->askFor($issue, $invoice);
+            $this->invoices->update(self::TENANT, $invoice, $change);
+
+            $this->inbox->approve($this->as(self::RANA), ['id' => (string) $asked]);
+            $result = $this->stored($asked, self::TENANT)['result'];
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('changed after this was asked for', $result['content'][0]['text']);
+            self::assertSame('draft', $this->invoices->get(self::TENANT, $invoice)['status']);
+        }
+
+        $quote = $this->quoteDraft();
+        $asked = $this->askFor('/api/sales/quotes/{id:\d+}/send', $quote);
+        $this->quotes->update(self::TENANT, $quote, ['terms' => 'Half now, half on delivery']);
+        $again = $this->askFor('/api/sales/quotes/{id:\d+}/send', $quote);
+        self::assertNotSame($asked, $again, 'the changed draft is a new card');
+        $this->inbox->approve($this->as(self::RANA), ['id' => (string) $asked]);
+        self::assertSame([], $this->handedOver);
+
+        $this->inbox->approve($this->as(self::RANA), ['id' => (string) $again]);
+        self::assertSame(['quote'], $this->handedOver, 'asked again as it is now, it goes out');
+    }
+
+    /** WHIT-2055 */
+    public function testInAListOnlyTheChangedDraftIsLeft(): void
+    {
+        $this->useDrafts();
+        [$first, $second, $third] = [$this->invoiceDraft(), $this->invoiceDraft(), $this->invoiceDraft()];
+        $asked = $this->toolsCall->askForList($this->agent(), $this->toolFor('/api/accounting/invoices/{id:\d+}/issue'), [['id' => $first], ['id' => $second], ['id' => $third]], new ToolSurfaceRequest());
+        $id    = (int) json_decode($asked['content'][0]['text'], true)['proposal']['id'];
+        $this->invoices->update(self::TENANT, $second, ['notes' => 'Deliver on Sunday']);
+
+        $done = json_decode($this->inbox->approve($this->as(self::RANA, '{"items":[1,2,3]}'), ['id' => (string) $id])->getBody(), true)['data'];
+        self::assertSame(['done', 'refused', 'done'], array_column($done['items'], 'status'));
+        self::assertSame(["issue {$first}", "issue {$third}"], $this->handedOver);
+    }
+
+    /** WHIT-2055 */
+    public function testOnlyAnOperationThatHandsOverADraftHereHasItsVersion(): void
+    {
+        $this->useDrafts();
+        $invoice  = $this->invoiceDraft();
+        $versions = new DraftVersions($this->invoices->get(...), $this->quotes->get(...));
+
+        self::assertNotNull($versions->for('/api/v1/accounting/invoices/{id:\d+}/issue', ['id' => (string) $invoice], self::TENANT));
+        self::assertNull($versions->for('/api/accounting/invoices/{id:\d+}/issue', ['id' => $invoice], 2), 'another workspace has no such invoice');
+        self::assertNull($versions->for('/api/accounting/invoices/{id:\d+}', ['id' => $invoice], self::TENANT), 'a change to the draft carries its own content');
+        self::assertNull($versions->for('/api/accounting/invoices/{id:\d+}/issue', [], self::TENANT));
+    }
+
     public function testADeclineWithoutAReasonKeepsNone(): void
     {
         $id = $this->ask(['name' => 'Leave request']);
@@ -458,6 +555,93 @@ final class AgentProposalsRealEngineTest extends TestCase
         return $this->goodPurpose === null
             ? str_starts_with($purpose, GatedApproval::AGENT_PROPOSAL . ':')
             : $purpose === $this->goodPurpose;
+    }
+
+    /** The inbox over real invoices and quotes; sending is written down instead of emailed. */
+    private function useDrafts(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'Northwind', 'northwind')");
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer) VALUES (41, 1, 'Sunrise', true)");
+        SchemaFromMigrations::syncSequences($this->pdo);
+
+        $db        = new AccountingDb($this->pdo);
+        $books     = new AccountingWorkspace($db, static fn (int $t): string => 'USD');
+        $stock     = new InventoryDb($this->pdo);
+        $workspace = new InventoryWorkspace($stock);
+        $units     = new UnitCatalog($stock, $workspace);
+        $items     = new ItemService($stock, $workspace, $units, static fn (int $t): string => 'USD');
+        $sequences = new SequenceCounters($this->pdo);
+        $today     = static fn (): \DateTimeImmutable => new \DateTimeImmutable('2026-12-01');
+        $settings  = static fn (int $t): array => [];
+        $ledger    = new Ledger($db, $books, new Periods($db, $books), $sequences);
+        $this->invoices = new Invoices($db, $books, $ledger, new Taxes($db, $books), $items, $units, $sequences, $settings, null, static fn () => null, $today);
+        $this->quotes   = new Quotes($stock, $workspace, $items, $units, $sequences, new QuoteConversions(), $settings, static fn (int $t): string => 'USD', null, null, $today);
+
+        $router       = new Router('');
+        $declarations = [];
+        $routes       = [
+            '/api/accounting/invoices/{id:\d+}/issue' => function (int $id): void {
+                $this->invoices->issue(self::TENANT, $id, self::RANA);
+                $this->handedOver[] = "issue {$id}";
+            },
+            '/api/accounting/invoices/{id:\d+}/send'  => function (int $id): void {
+                $this->handedOver[] = "send {$id}";
+            },
+            '/api/sales/quotes/{id:\d+}/send'         => function (int $id): void {
+                $this->handedOver[] = 'quote';
+            },
+        ];
+        foreach ($routes as $path => $run) {
+            $router->registerUnversioned('POST', $path, static function (Request $request, array $params) use ($run): Response {
+                $run((int) $params['id']);
+
+                return Response::json(['ok' => true]);
+            }, null, null, 'invoices:write');
+            $declarations[] = ['method' => 'POST', 'path' => $path, 'requiredPermission' => 'invoices:write', 'schema' => ['summary' => 'Hand over a draft', 'tags' => ['invoices']]];
+        }
+        ToolDeriver::clearCache();
+        $this->deriver = new ToolDeriver($declarations, [], $router, static fn (string $m): null => null);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $tokens = $this->createStub(TokenValidator::class);
+        $tokens->method('validateBearerForMcp')->willReturn($this->agent());
+        $this->toolsCall = new ToolsCallHandler($this->deriver, $router, $roles, $tokens, proposals: $this->proposals);
+        $this->toolsCall->setRecordVersion((new DraftVersions($this->invoices->get(...), $this->quotes->get(...)))->for(...));
+        $this->inbox = new AgentProposalsApiHandler($this->proposals, $this->toolsCall);
+    }
+
+    private function agent(): McpPrincipal
+    {
+        return new McpPrincipal(self::RANA, self::RANA, self::TENANT, AgentScopeGrant::AGENT_KIND, ['tools:call'], 'jti-billing-assistant');
+    }
+
+    private function toolFor(string $path): string
+    {
+        $tool = $this->deriver->toolNameForRoute('POST', $path);
+        self::assertIsString($tool);
+
+        return $tool;
+    }
+
+    private function askFor(string $path, int $id): int
+    {
+        $result = ($this->toolsCall)(['name' => $this->toolFor($path), 'arguments' => ['id' => $id]], 'bearer');
+
+        return (int) json_decode($result['content'][0]['text'], true)['proposal']['id'];
+    }
+
+    private function invoiceDraft(): int
+    {
+        return (int) $this->invoices->create(self::TENANT, self::RANA, ['contact_id' => 41, 'lines' => [
+            ['description' => 'Birthday cake', 'quantity' => '1', 'unit_price_minor' => 4500, 'tax_category' => 'exempt', 'account_code' => '4200'],
+        ]])['invoice']['id'];
+    }
+
+    private function quoteDraft(): int
+    {
+        return (int) $this->quotes->create(self::TENANT, self::RANA, ['contact_id' => 41, 'lines' => [
+            ['description' => 'Birthday cake', 'quantity' => '1', 'price_minor' => 4500],
+        ]])['quote']['id'];
     }
 
     /** @return array<string, mixed> */
