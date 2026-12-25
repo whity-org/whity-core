@@ -136,7 +136,10 @@ final class SharedProfileSignInFieldsRealEngineTest extends TestCase
             $created = $this->handler()->create($this->req('POST', '/api/users', ['email' => 'new@a.example', 'password' => self::NEW_PASSWORD], self::TENANT_A));
             $this->assertSame(201, $created->getStatusCode(), $created->getBody());
 
-            return (int) $this->pdo->query("SELECT profile_id FROM profile_emails WHERE email = 'new@a.example'")->fetchColumn();
+            $stmt = $this->pdo->prepare('SELECT profile_id FROM profile_emails WHERE email = ?');
+            $stmt->execute(['new@a.example']);
+
+            return (int) $stmt->fetchColumn();
         };
         $id = $add();
         $this->pdo->exec('DELETE FROM memberships WHERE profile_id = ' . $id);
