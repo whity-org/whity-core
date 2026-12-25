@@ -255,7 +255,7 @@ final class RoutingPresenter
     {
         if ($e->decidedBy !== null) {
             // For a client to say in the reader's language.
-            return Response::error($e->clientMessage, 422, ['code' => 'already_decided', 'decided_by' => $e->decidedBy]);
+            return Response::json(['error' => $e->clientMessage, 'code' => 'already_decided', 'decided_by' => $e->decidedBy], 422);
         }
 
         return $e->changedAt === null
