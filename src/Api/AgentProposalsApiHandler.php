@@ -14,6 +14,7 @@ use Whity\Core\Agent\ProposalList;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Plugin\Tenant\ManifestImpact;
 use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
@@ -352,6 +353,14 @@ final class AgentProposalsApiHandler
             return Response::error('You are not in this workspace any more, so nothing can run', 403);
         }
 
+        // WHIT-2052: the person was shown a secret covered; left so, it is the one that was asked for.
+        if ($arguments !== null) {
+            $arguments = SecretFields::restore($arguments, $proposal['arguments'], $proposal['secret_fields'] ?? []);
+            if ($arguments === null) {
+                return Response::error('Nothing ran. We can\'t tell which hidden value the dots stand for. Undo your change to that list or field, or type the hidden value again.', 422, ['reason' => 'hidden_value_moved']);
+            }
+        }
+
         // Atomic: only the caller that moves it from waiting runs it.
         if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $arguments)) {
             return Response::error('This proposal is no longer waiting', 409);
@@ -379,6 +388,9 @@ final class AgentProposalsApiHandler
                 $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
             }
         }
+        // The operation's own words may repeat a secret it was given.
+        $given  = ['asked' => $proposal['arguments'], 'ran' => $arguments ?? []];
+        $result = SecretFields::without($result, $given, $proposal['secret_fields'] ?? []);
         $this->proposals->recordResult($id, $tenantId, $result);
         $this->audit?->record('agent.proposal.approved', [
             'tenant_id'   => $tenantId,
@@ -452,10 +464,12 @@ final class AgentProposalsApiHandler
             }
             $failures = $status === ProposalList::DONE ? 0 : $failures + 1;
             $list['items'][$i]['status']  = $status;
-            $list['items'][$i]['message'] = ProposalList::message($result);
+            // Its words and its links may both repeat a secret it was given.
+            $shown = SecretFields::without($result, (array) $item['arguments'], $proposal['secret_fields'] ?? []);
+            $list['items'][$i]['message'] = ProposalList::message($shown);
             // The message is cut to a length, so the record's number is taken from the whole answer.
             $list['items'][$i]['record']  = $status === ProposalList::DONE ? ApprovedResult::recordOf($result) : null;
-            $list['items'][$i]['links']      = $status === ProposalList::DONE ? AnswerLinks::of($result) : [];
+            $list['items'][$i]['links']      = $status === ProposalList::DONE ? AnswerLinks::of($shown) : [];
             $list['items'][$i]['answerLost'] = ToolsCallHandler::answerLost($result);
             unset($list['items'][$i]['startedAt']);
         }
@@ -741,8 +755,8 @@ final class AgentProposalsApiHandler
             // Example Bakery"; null when core can't say. No words, so the same
             // in both languages.
             'subject'           => $subject,
-            'arguments'         => $proposal['arguments'] === [] ? new \stdClass() : $proposal['arguments'],
-            'diff'              => $proposal['diff'],
+            'arguments'         => SecretFields::cover($proposal['arguments'], $proposal['secret_fields'] ?? []) ?: new \stdClass(),
+            'diff'              => SecretFields::coverRows($proposal['diff'], $proposal['secret_fields'] ?? []),
             // WHIT-1641: it could not be shown, so it can be declined or tried again, not approved.
             'previewFailed'     => ($proposal['preview_failed'] ?? false) === true,
             'permissions'       => $proposal['permissions'],

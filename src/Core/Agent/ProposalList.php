@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Agent;
 
+use Whity\Core\Audit\SecretFields;
+
 /**
  * The rules of one approval for a list of calls (WHIT-1766): one operation, up to
  * 50 items, one card in Approvals, and each item run and undone on its own.
@@ -50,9 +52,6 @@ final class ProposalList
 
     /** How much of an item's answer is kept. */
     private const MAX_MESSAGE = 1000;
-
-    /** Arguments whose value the card never shows; the same words as the audit trail's. */
-    private const HIDDEN = '/password|secret|token|code|hash/i';
 
     /**
      * Whether a call decides on somebody's application, and so can't be in a list.
@@ -136,14 +135,15 @@ final class ProposalList
         foreach ($proposal['item_list']['items'] as $item) {
             $going = $going || ($item['status'] === self::STARTED && time() - (int) ($item['startedAt'] ?? 0) < self::CUT_SHORT_AFTER);
         }
-        $out = [];
+        $marked = $proposal['secret_fields'] ?? [];
+        $out    = [];
         foreach ($proposal['item_list']['items'] as $i => $item) {
             $status = (string) $item['status'];
             $out[]  = [
                 'item'      => $i + 1,
                 'name'      => $names[$i + 1] ?? $item['name'] ?? null,
-                'arguments' => self::readable((array) $item['arguments']) ?: new \stdClass(),
-                'diff'      => $item['diff'] ?? null,
+                'arguments' => SecretFields::cover((array) $item['arguments'], $marked) ?: new \stdClass(),
+                'diff'      => SecretFields::coverRows($item['diff'] ?? null, $marked),
                 'status'    => match (true) {
                     $status === self::STARTED => $going ? self::RUNNING : self::UNSURE,
                     // Approved, and the run has not reached it yet, or stopped before it.
@@ -157,25 +157,5 @@ final class ProposalList
         }
 
         return $out;
-    }
-
-    /**
-     * The arguments with secret-looking values covered. Their names stay, so the
-     * person sees that something is there.
-     *
-     * @param array<array-key, mixed> $arguments
-     * @return array<array-key, mixed>
-     */
-    private static function readable(array $arguments): array
-    {
-        foreach ($arguments as $key => $value) {
-            $arguments[$key] = match (true) {
-                is_string($key) && preg_match(self::HIDDEN, $key) === 1 => '•••',
-                is_array($value) => self::readable($value),
-                default          => $value,
-            };
-        }
-
-        return $arguments;
     }
 }

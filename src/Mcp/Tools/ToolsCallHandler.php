@@ -7,7 +7,9 @@ namespace Whity\Mcp\Tools;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditContext;
+use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\i18n\RequestLanguageResolver;
@@ -706,7 +708,7 @@ final class ToolsCallHandler implements MethodHandler
                     'tenant_id'     => $principal->tenantId,
                     'actor_user_id' => $principal->userId,
                     'target_type'   => 'tool',
-                    'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true, 'args' => $this->redactArgs($arguments)]
+                    'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true] + $this->sent($toolName, $arguments)
                         + $end + self::took($since)
                         + ($split !== null ? ['split' => $split] : []),
                 ]);
@@ -1050,8 +1052,7 @@ final class ToolsCallHandler implements MethodHandler
                             // than dispatching through the router, so "which
                             // route did this hit" has no answer for it.
                             'plugin' => $authored['plugin'],
-                            'args'   => $this->redactArgs($arguments),
-                        ] + $end + self::took($since),
+                        ] + $this->sent($toolName, $arguments) + $end + self::took($since),
                     ]);
                 }
             }
@@ -1096,10 +1097,7 @@ final class ToolsCallHandler implements MethodHandler
                 'tenant_id'    => $principal->tenantId,
                 'actor_user_id' => $principal->userId,
                 'target_type'  => 'tool',
-                // Pre-strip at the call site (defense-in-depth). AuditLogger
-                // also sanitizes metadata before the INSERT, but future
-                // AuditLoggerInterface implementations may not.
-                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'args' => $this->redactArgs($arguments)] + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
+                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind] + $this->sent($toolName, $arguments) + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
             ]);
         }
     }
@@ -1185,7 +1183,7 @@ final class ToolsCallHandler implements MethodHandler
         $plain       = function (mixed $result) use ($principal, $toolName, $arguments, $proposalId, $summary, $permissions): mixed {
             if (is_array($result) && ($result['isError'] ?? false) !== true) {
                 try {
-                    $this->actions->record($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $proposalId, $toolName, $arguments, $summary, $permissions, null, null);
+                    $this->actions->record($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $proposalId, $toolName, SecretFields::cover($arguments), $summary, $permissions, null, null);
                 } catch (\Throwable $e) {
                     error_log("[mcp] recording {$toolName} failed (tenant {$principal->tenantId}): " . $e->getMessage());
                 }
@@ -1299,27 +1297,21 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
-     * Strip keys whose names contain sensitive substrings from a flat argument
-     * map before the map is passed to the audit trail. Matches the same set of
-     * forbidden substrings as {@see \Whity\Core\Audit\AuditLogger}.
+     * What the activity log keeps of a call's arguments: the number of the
+     * record it was about, and which of the operation's own fields were sent
+     * (WHIT-2052). Never a value, nor a name the operation doesn't have: the
+     * log is sealed, so nothing could be taken out of it later.
      *
-     * @param array<string, mixed> $args
-     * @return array<string, mixed>
+     * @param array<string, mixed> $arguments
+     * @return array{record?: int, fields: list<string>, other_fields?: int}
      */
-    private function redactArgs(array $args): array
+    private function sent(string $toolName, array $arguments): array
     {
-        $forbidden = ['password', 'secret', 'token', 'code', 'hash', 'backup_code', 'two_factor_secret'];
-        $clean = [];
-        foreach ($args as $key => $value) {
-            $lower = strtolower((string) $key);
-            foreach ($forbidden as $needle) {
-                if (str_contains($lower, $needle)) {
-                    continue 2;
-                }
-            }
-            $clean[$key] = is_array($value) ? $this->redactArgs($value) : $value;
-        }
-        return $clean;
+        $record = ProposalSubjects::idOf($arguments);
+
+        $schema = $this->toolDeriver->getToolInputSchema($toolName) ?? $this->authoredTool($toolName)['inputSchema'] ?? null;
+
+        return ($record !== null ? ['record' => $record] : []) + SecretFields::sent($arguments, is_array($schema) ? $schema : []);
     }
 
     /**

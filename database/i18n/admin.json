@@ -3293,7 +3293,7 @@
         "invitations.invite.description": "They receive a single-use link and choose their own password. If they already have an account, this workspace is added to it.",
         "invitations.invite.email.label": "Email",
         "invitations.invite.error": "Failed to send the invitation",
-        "invitations.invite.name.hint": "They can change it when they accept.",
+        "invitations.invite.name.hint": "They can change it when they accept, if they are new here.",
         "invitations.invite.name.label": "Name (optional)",
         "invitations.invite.role.label": "Role",
         "invitations.invite.role.loading": "Loading roles…",

@@ -717,6 +717,16 @@ describe('RouteActPanel says where it goes', () => {
     expect(onActed).toHaveBeenCalled();
   });
 
+  it('says which step has nobody, and leaves it where it is', async () => {
+    answer({ next });
+    show(true, { route: { ...ROUTE, state: 41 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Awss Haddad' }));
+    mockApiClient.mockImplementation(() => jsonResponse(422, { error: 'x', code: 'nobody_at_step', step: 'Final review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(/^Nobody can do "Final review" now\. Ask an administrator/)).toBeInTheDocument();
+  });
+
   it('has the note ready again after it was taken back', async () => {
     answer({ next, sent: { ...sent, can_change: false } });
     show();

@@ -847,6 +847,23 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame('/admin/exams/7', $list['items'][1]['links'][0]);
     }
 
+    /** WHIT-2052 covers a secret an answer repeats; an address in the answer is part of it. */
+    public function testALinkNeverShowsASecretTheCallWasGiven(): void
+    {
+        $sent = ['exam' => 7, 'password' => 'open/sesame 9'];
+        $id   = json_decode(($this->toolsCall)(['name' => 'exams_share', 'arguments' => $sent], 'bearer')['content'][0]['text'], true)['proposal']['id'];
+        $card = json_decode($this->approve($id)->getBody(), true)['data'];
+        $this->tool('call_operation_for_list', ['operationId' => 'exams_share', 'items' => [$sent, ['exam' => 8] + $sent]]);
+        $list = json_decode($this->approveList(max([0, ...$this->waiting()]))->getBody(), true)['data'];
+
+        self::assertSame(['exams_share', 'exams_share', 'exams_share'], $this->ran);
+        foreach ([$card['links'], $list['items'][0]['links'], $list['items'][1]['links']] as $links) {
+            self::assertCount(1, $links);
+            self::assertStringStartsWith('https://paper.example/', $links[0]);
+        }
+        self::assertStringNotContainsString('sesame', json_encode([$card, $list, $this->proposal($list['id'])['item_list']['items'][0]['links']], JSON_THROW_ON_ERROR));
+    }
+
     private function divertErrorLog(): string
     {
         $file = (string) tempnam(sys_get_temp_dir(), 'ask-first');
@@ -939,6 +956,17 @@ final class AskBeforeChangesRealEngineTest extends TestCase
                 'requiredPermission' => 'exams:manage',
             ], $plugin));
         }
+
+        self::assertNull($authored->register([
+            'name'               => 'exams_share',
+            'description'        => 'Shares an exam behind a password.',
+            'inputSchema'        => ['type' => 'object', 'properties' => ['exam' => ['type' => 'integer'], 'password' => ['type' => 'string']]],
+            'handler'            => function (array $arguments): array {
+                $this->ran[] = 'exams_share';
+                return ['url' => 'https://paper.example/7?key=' . rawurlencode((string) $arguments['password'])];
+            },
+            'requiredPermission' => 'exams:manage',
+        ], $plugin));
 
         return $authored;
     }

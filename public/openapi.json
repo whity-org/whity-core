@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Whity Core API",
-        "version": "0.2.41",
+        "version": "0.2.42",
         "description": "Request bodies are declared, not implied: where an operation accepts one, it is described here. An operation with no `requestBody` accepts none \u2014 a reviewed contract, not a gap in this document. The exception is an operation marked `x-whity-undocumented: true`: that one carries no authored contract at all, its summary and responses are generated defaults, and it may well take a body. Every CORE operation in the published `public/openapi.json` is authored, so the marker appears there only on plugin routes that declare no schema of their own; a document served live by a running instance may mark core routes too."
     },
     "servers": [
@@ -210878,6 +210878,7 @@
                         "type": "string",
                         "enum": [
                             "not routed",
+                            "waiting to start",
                             "in progress",
                             "sent back",
                             "not approved",
@@ -218405,6 +218406,10 @@
                                 "type": "boolean",
                                 "description": "True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in."
                             },
+                            "password_kept": {
+                                "type": "boolean",
+                                "description": "Present and true when the password sent was not used, because the account already has one."
+                            },
                             "enrollment_token": {
                                 "type": "string",
                                 "description": "Present when the workspace wants a second step set up before anything is shown."
@@ -218560,6 +218565,24 @@
                             "requires_password": {
                                 "type": "boolean"
                             },
+                            "existing_account": {
+                                "type": "boolean",
+                                "description": "The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one."
+                            },
+                            "reader": {
+                                "type": "string",
+                                "enum": [
+                                    "invitee",
+                                    "other"
+                                ],
+                                "nullable": true,
+                                "description": "Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown."
+                            },
+                            "tenant_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The workspace, for the invitee themself once signed in; otherwise null."
+                            },
                             "password_sign_in": {
                                 "type": "boolean"
                             },
@@ -218590,6 +218613,9 @@
                             "email",
                             "tenant_name",
                             "requires_password",
+                            "existing_account",
+                            "reader",
+                            "tenant_id",
                             "password_sign_in",
                             "inviter_name",
                             "role_name"

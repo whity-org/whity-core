@@ -325,7 +325,7 @@ export function InviteModal({
                   <FormDescription>
                     {t(
                       "invitations.invite.name.hint",
-                      "They can change it when they accept.",
+                      "They can change it when they accept, if they are new here.",
                     )}
                   </FormDescription>
                   <FormMessage />
