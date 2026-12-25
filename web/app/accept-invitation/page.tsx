@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { LanguageContext, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { isCustomerAreaPath, rememberCustomerAreaReturn } from '@/lib/customer-area-return';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
@@ -105,6 +106,7 @@ function AcceptInvitationInner() {
   const token = searchParams.get('token');
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const roleWords = useRoleWords();
   const readerLanguage = useLanguageCode();
   useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
@@ -317,7 +319,7 @@ function AcceptInvitationInner() {
               )}
               {invitation.roleName !== null && (
                 <span className="mt-1 block" data-testid="invitation-role">
-                  {t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName })}
+                  {t('acceptInvitation.role', 'Your role: {role}.', { role: roleWords(invitation.roleName) })}
                 </span>
               )}
             </AlertDescription>

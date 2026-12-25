@@ -86,7 +86,7 @@ describe('the invitation page (WHIT-1534)', () => {
     GET.mockResolvedValue(ok({ ...preview, customer_account: false, customer_area_path: null }));
     render(<AcceptInvitationPage />);
 
-    expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: user.');
+    expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: Member.');
     expect(screen.getByText('Accept your invitation')).toBeInTheDocument();
     expect(screen.queryByTestId('public-shell')).toBeNull();
   });
