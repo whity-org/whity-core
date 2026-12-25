@@ -911,7 +911,7 @@ final class InvitationService
                     // WHIT-1534: an invited contact's new account carries the
                     // contact's name, not the part of their address before the @.
                     // WHIT-1749: somebody on a list, the name the plugin gave.
-                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)), $this->linkWasShown($invitation) ? $tenantId : null);
+                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)), $this->linkWasShown($invitation) ? $tenantId : null, $this->linkWasShown($invitation) ? null : ProfileProvisioner::SHOWN_BY_LINK);
                     $this->startLanguage($profileId, $language);
                 } catch (UnconfirmedEmailClaimException) {
                     // #2245: the address is another account's unconfirmed sign-in
@@ -920,15 +920,13 @@ final class InvitationService
                 }
             }
 
-            if ($newPassword) {
-                // Another workspace's administrator made this account, so they may
-                // know its password. The person holds the address: they choose
-                // their own, and every session and linked sign-in from before ends.
-                (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $passwordHash);
-                $this->db->prepare('DELETE FROM external_identities WHERE profile_id = :id')->execute([':id' => $profileId]);
-            }
             if ($onlyProfileId === null && !$this->linkWasShown($invitation)) {
-                $this->profiles->addressShown($profileId, $email);
+                $this->profiles->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_LINK);
+            }
+            if ($newPassword) {
+                // Somebody else typed this account, and what they could sign in
+                // with has just ended: the person chooses their own password.
+                (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $passwordHash);
             }
 
             $statuses = $this->membershipStatuses($profileId, $tenantId);
@@ -1142,8 +1140,7 @@ final class InvitationService
         }
 
         return !$this->linkWasShown($invitation)
-            && $this->profiles->provenOwner((string) $invitation['email'], (int) $invitation['tenant_id']) === null
-            && !(new AuthMethod($this->db))->refusesLocalPassword($profileId);
+            && $this->profiles->provenOwner((string) $invitation['email']) === null;
     }
 
     // ── internals ────────────────────────────────────────────────────────────

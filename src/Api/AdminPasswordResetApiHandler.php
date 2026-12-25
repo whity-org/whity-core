@@ -132,7 +132,7 @@ final class AdminPasswordResetApiHandler
                 );
             }
 
-            $token = $this->service->issue($profileId);
+            $token = $this->service->issue($profileId, email: $email);
             $this->mailer->sendResetLink($email, $token);
 
             $this->audit->record('auth.password_reset.admin_requested', [

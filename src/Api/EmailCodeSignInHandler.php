@@ -228,7 +228,7 @@ final class EmailCodeSignInHandler
             return CredentialRefusal::error(self::WRONG, ['code' => 'invalid']);
         }
         if ($profileId !== null) {
-            $provisioner->addressShown($profileId, $email);
+            $provisioner->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_CODE);
         }
 
         if ($tenantId !== null) {
