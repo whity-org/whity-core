@@ -300,7 +300,7 @@ Returns current language info and language-switching function.
   availableLanguages: Language[]      // List of available languages
   isLoading: boolean                  // True while initializing
   error: Error | null                 // Error if initialization failed
-  setLanguage: (code: string) => Promise<void>  // Switch language
+  setLanguage: (code: string) => Promise<'signed-out' | void>  // Switch language
 }
 ```
 

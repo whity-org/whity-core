@@ -235,6 +235,25 @@ final class FormFieldConditionsApiRealEngineTest extends TestCase
         self::assertSame(422, $response->getStatusCode());
     }
 
+    /**
+     * WHIT-1914 offers a file attached to one question for another. That is right only
+     * while the kinds and the size are the same for every question. If a question gets
+     * limits of its own, the offer (`filesElsewhere`) and the claim
+     * ({@see \Whity\Core\Form\SubmissionIssuer}) must check them too.
+     */
+    public function testAFileQuestionLimitsOnlyHowManyFilesItTakes(): void
+    {
+        $created = $this->handler->create(
+            $this->request('POST', self::body('paper', FieldType::FILE, ['validation' => [
+                'maxFiles' => 2, 'accept' => ['application/pdf'], 'maxBytes' => 1000, 'maxSize' => 1000, 'fileTypes' => ['pdf'],
+            ]])),
+            ['id' => (string) $this->formId],
+        );
+
+        self::assertSame(201, $created->getStatusCode());
+        self::assertSame(['maxFiles' => 2], self::data($created)['validation']);
+    }
+
     public function testASignatureQuestionCanBeAddedAndEditedOnTheMigratedTable(): void
     {
         $created = self::data($this->create('signed', FieldType::SIGNATURE));

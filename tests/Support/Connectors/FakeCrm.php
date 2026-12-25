@@ -43,6 +43,8 @@ final class FakeCrm implements Connector
     public RateLimit $limit;
     /** @var list<string> the access tokens calls came with */
     public array $tokensSeen = [];
+    /** Which account the sign-in belongs to. */
+    public string $accountId = 'portal-7';
 
     public function __construct(private readonly bool $oauth = false)
     {
@@ -85,7 +87,7 @@ final class FakeCrm implements Connector
     {
         $this->check($connection);
 
-        return new Account('portal-7', 'Example Bakery on Fake CRM');
+        return new Account($this->accountId, 'Example Bakery on Fake CRM');
     }
 
     public function pull(Connection $connection, SyncJob $job, ?string $cursor): Page

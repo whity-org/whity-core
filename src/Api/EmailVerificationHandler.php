@@ -73,7 +73,7 @@ final class EmailVerificationHandler
 
         $ip       = ClientIp::fromRequest($request);
         $emailKey = 'emailverify:req:email:' . hash('sha256', $email);
-        $ipKey    = $ip !== null ? 'emailverify:req:ip:' . $ip : null;
+        $ipKey    = $ip !== null ? 'emailverify:req:ip:' . ClientIp::countingKey($ip) : null;
 
         $emailRule = RateLimits::emailVerificationPerEmail();
         $ipRule    = RateLimits::emailVerificationPerAddress();
@@ -127,7 +127,7 @@ final class EmailVerificationHandler
         // limit of its own before the token is looked at.
         $ip = ClientIp::fromRequest($request);
         if ($ip !== null
-            && ($limited = RateLimits::emailVerificationConfirmPerAddress()->take($this->store, 'emailverify:confirm:ip:' . $ip)) !== null
+            && ($limited = RateLimits::emailVerificationConfirmPerAddress()->take($this->store, 'emailverify:confirm:ip:' . ClientIp::countingKey($ip))) !== null
         ) {
             return $limited;
         }
