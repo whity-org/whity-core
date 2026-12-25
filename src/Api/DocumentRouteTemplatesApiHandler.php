@@ -102,6 +102,8 @@ final class DocumentRouteTemplatesApiHandler
         private readonly RouteTemplateGraph $graph,
         private readonly SettingsService $settings,
         ?\Closure $finaliseAvailable = null,
+        // Who may choose which final document template. Without it none can be chosen.
+        private readonly ?DocumentSourcesApiHandler $sources = null,
     ) {
         $this->finaliseAvailable = $finaliseAvailable;
     }
@@ -298,7 +300,7 @@ final class DocumentRouteTemplatesApiHandler
         if ($resolved instanceof Response) {
             return $resolved;
         }
-        [$tenantId, , $template] = $resolved;
+        [$tenantId, $callerId, $template] = $resolved;
 
         $body = JsonBody::parsed($request);
 
@@ -329,6 +331,15 @@ final class DocumentRouteTemplatesApiHandler
         }
 
         $id = (int) $template['id'];
+        // The one already chosen may stay, whoever saves the design.
+        $chosen = array_column($this->templates->stepsFor($id, $tenantId), 'final_template_id');
+        foreach ($validated['steps'] as $step) {
+            $final = $step['final_template_id'] ?? null;
+            if ($final !== null && !in_array($final, $chosen, true)
+                && $this->sources?->mayChooseTemplate($final, $tenantId, $callerId) !== true) {
+                return Response::error("Step {$step['position']}: 'final_template_id' must be a document template you can open.", 422);
+            }
+        }
         $this->templates->replaceGraph($id, $tenantId, $validated['steps'], $validated['edges']);
 
         $saved = $this->templates->findById($id, $tenantId);

@@ -61,7 +61,16 @@ use Whity\Core\Group\GroupResolver;
 use Whity\Core\Group\GroupRuleResolver;
 use Whity\Core\Group\UserGroupRepository;
 use Whity\Core\Hooks\HookManager;
+use Whity\Api\DocumentRoutingApiHandler;
+use Whity\Api\DocumentSourcesApiHandler;
 use Whity\Api\RoutesApiHandler;
+use Whity\Core\Document\DocumentAccessPolicy;
+use Whity\Core\i18n\LanguageRegistry;
+use Whity\Core\i18n\LanguageRepository;
+use Whity\Core\i18n\ServerLabels;
+use Whity\Core\i18n\TranslationRepository;
+use Whity\Core\Tenant\StaticTenantContextAdapter;
+use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\Request;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Hooks\HookVetoException;
@@ -1350,6 +1359,47 @@ final class RouteFinaliseRealEngineTest extends TestCase
         $texts = EditorTemplateFixture::texts($this->render->flowCalls[0]);
         self::assertContains('Supplier: Example Oven', $texts, 'printed with the values it was issued with');
         self::assertContains('Number: SUP-001', $texts);
+    }
+
+    /** The final document is issued by the workspace, so who may use its template is asked when it is chosen. */
+    public function testAHandMadeRouteOnlyTakesAFinalTemplateItsSenderCanOpen(): void
+    {
+        $documentId = $this->plainDocument();
+        $restricted = $this->editor->published(self::TENANT, self::CLERK, 'Certificate');
+        $this->pdo->exec("UPDATE document_sources SET required_permission = 'documents:publish' WHERE id = {$restricted}");
+        $roles = new RoleChecker(Database::withFactory(fn (): PDO => $this->pdo), new PermissionRegistry());
+        $resources = new ResourceRoleAssignmentRepository($this->pdo, new ResourceTypeRegistry());
+        $api = new DocumentRoutingApiHandler(
+            $this->documents,
+            $this->routes,
+            new RouteStepRepository($this->pdo),
+            $this->events,
+            $this->recipients,
+            new RouteEdgeRepository($this->pdo),
+            $this->router,
+            $this->rules,
+            new DocumentVisibilityPolicy($this->recipients, $resources),
+            $roles,
+            $this->routeTemplates,
+            new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter())),
+            null,
+            new DocumentSourcesApiHandler($this->editor->sourceRepo, new DocumentAccessPolicy(), $roles, new OuReachResolver($this->pdo, $resources)),
+        );
+        $send = function (int $templateId) use ($api, $documentId): int {
+            $request = new Request('POST', '/x', [], (string) json_encode(['steps' => [
+                ['rule_kind' => RoutingRuleRegistry::KIND_EXPLICIT, 'rule_config' => ['profile_ids' => [self::CLERK]], 'decision' => true],
+                ['kind' => RouteStepKind::FINALISE, 'final_template_id' => $templateId],
+            ]]));
+            $request->user = (object) ['profile_id' => self::APPLICANT];
+
+            return $api->create($request, ['id' => (string) $documentId])->getStatusCode();
+        };
+
+        self::assertSame(422, $send($restricted));
+        self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM document_routes'));
+        self::assertSame(201, $send($this->letter), 'one they can open');
+        $this->pdo->exec("UPDATE documents SET document_source_id = {$restricted} WHERE id = {$documentId}");
+        self::assertSame(201, $send($restricted), "the document's own");
     }
 
     public function testARejectedSubmissionMakesNoFinalDocument(): void
