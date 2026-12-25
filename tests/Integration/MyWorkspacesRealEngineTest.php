@@ -350,7 +350,7 @@ final class MyWorkspacesRealEngineTest extends TestCase
         self::assertSame(404, $this->answering->acceptMine($this->as($this->omar), ['id' => (string) $id])->getStatusCode());
         self::assertSame(404, $this->answering->declineMine($this->as($this->omar), ['id' => (string) $id])->getStatusCode());
 
-        $this->pdo->exec("UPDATE profile_emails SET verified = true WHERE email = 'ceo@orbit.example'");
+        $this->pdo->exec("UPDATE profile_emails SET verified = true, shown_by = 'link' WHERE email = 'ceo@orbit.example'");
         self::assertSame([$id], array_column($this->data($this->api->list($this->as($this->omar)))['invitations'], 'id'), 'a second address counts once it is confirmed');
     }
 
@@ -610,8 +610,8 @@ final class MyWorkspacesRealEngineTest extends TestCase
     private function address(int $profileId, string $email, bool $confirmed, bool $primary = false): void
     {
         $this->pdo->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (:p, :e, ' . ($confirmed ? 'true' : 'false') . ', ' . ($primary ? 'true' : 'false') . ', NOW())'
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+             VALUES (:p, :e, ' . ($confirmed ? 'true' : 'false') . ', ' . ($primary ? 'true' : 'false') . ', ' . ($confirmed ? "'link'" : 'NULL') . ', NOW())'
         )->execute([':p' => $profileId, ':e' => $email]);
     }
 }

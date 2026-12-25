@@ -44,6 +44,11 @@ final class AssistantTasks
 
     public const KINDS = [self::RESEND_OVERDUE];
 
+    /** What the person needs for each kind: what it reads, and what it does. */
+    private const NEEDS = [
+        self::RESEND_OVERDUE => [CorePermissions::INVOICES_READ, CorePermissions::INVOICES_WRITE],
+    ];
+
     /** At most this many calls per hand-off. */
     private const MAX_STEPS = 50;
 
@@ -74,12 +79,17 @@ final class AssistantTasks
      * Hand `$kind` over and run it now. Answers the task as {@see present()}.
      *
      * @return array<string, mixed>
-     * @throws AssistantRefusedException when it can't start (unknown kind, no assistant)
+     * @throws AssistantRefusedException when it can't start (unknown kind, not theirs to do, no assistant)
      */
     public function start(int $tenantId, int $profileId, string $kind): array
     {
         if (!in_array($kind, self::KINDS, true)) {
             throw new AssistantRefusedException('Whity can\'t do that yet.', 422);
+        }
+        foreach (self::NEEDS[$kind] as $permission) {
+            if (!($this->may)($tenantId, $profileId, $permission)) {
+                throw new AssistantRefusedException('You don\'t have permission to do this in this workspace.', 403);
+            }
         }
         $agent = $this->principal($tenantId, $profileId);
 
@@ -123,12 +133,16 @@ final class AssistantTasks
      * The person's assistant, as an agent principal built from their
      * assignment as it is now. Adds the workspace's assistant from the preset
      * the first time someone who may manage agents uses it, and assigns it to
-     * the person on their first hand-off.
+     * the person on their first hand-off, with the grant they would start with
+     * under My agents. Someone who stopped using it turns it on again there.
      *
      * @throws AssistantRefusedException
      */
     private function principal(int $tenantId, int $profileId): McpPrincipal
     {
+        if (!$this->assignments->areFor($profileId, $tenantId)) {
+            throw new AssistantRefusedException('Whity\'s assistant isn\'t available to you in this workspace.', 409);
+        }
         $agent = $this->workspaceAssistant($tenantId);
         if ($agent === null) {
             if (!($this->may)($tenantId, $profileId, CorePermissions::AGENTS_MANAGE)) {
@@ -138,8 +152,14 @@ final class AssistantTasks
         }
 
         $assignment = $this->assignments->findFor((int) $agent['id'], $profileId, $tenantId);
-        if ($assignment === null || $assignment['revoked_at'] !== null) {
-            $this->assignments->assign((int) $agent['id'], $profileId, $tenantId, $agent['grant']);
+        if ($assignment !== null && $assignment['revoked_at'] !== null) {
+            throw new AssistantRefusedException('You stopped using Whity\'s assistant. Turn it on again in My agents first.', 409);
+        }
+        if ($assignment === null) {
+            $this->assignments->assign((int) $agent['id'], $profileId, $tenantId, AgentDefinition::startingGrant(
+                $agent['grant'],
+                fn (string $permission): bool => ($this->may)($tenantId, $profileId, $permission),
+            ));
         }
         $active = $this->assignments->activeScopeBySlug((string) $agent['slug'], $tenantId, $profileId);
         if ($active === null) {

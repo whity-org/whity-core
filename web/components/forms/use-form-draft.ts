@@ -5,7 +5,8 @@
  * device (migration 210, F.2).
  *
  * A draft is a convenience. Nothing here can stop somebody sending the form: a save
- * that fails says so and tries again on their next change.
+ * that fails says so and is tried again by itself: the site may be away for a minute
+ * while it is updated, and somebody who has stopped typing makes no next change (WHIT-1958).
  *
  * Answers an earlier version kept in this browser move across once, then leave it:
  * a shared computer shouldn't hold them.
@@ -18,6 +19,9 @@ import type { SuggestedMarks } from '@/components/forms/suggestions';
 
 /** A pause after typing before the save, so each keystroke isn't a request. */
 export const DRAFT_SAVE_DELAY_MS = 1500;
+
+/** How long to wait before saving again after each failure in a row; the last one repeats. */
+export const DRAFT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000];
 
 type Answers = Record<string, Answer>;
 
@@ -43,16 +47,33 @@ type StoredDraft = { data?: unknown; suggested?: SuggestedMarks; step?: unknown;
 export function useFormDraft(id: string) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waiting = useRef<{ data: Answers; step: number; suggested?: SuggestedMarks } | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const paused = useRef(false);
+  const failures = useRef(0);
+  /** The form this page is open on, or null once it is left. */
+  const openOn = useRef<string | null>(null);
+  const sendAgain = useRef<() => void>(() => undefined);
 
   const clearTimer = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
   }, []);
+
+  /** Keeps what failed to save, unless they have changed something since, and tries it again. */
+  const retry = useCallback((body: NonNullable<typeof waiting.current>, worthIt: boolean) => {
+    setRetrying(worthIt);
+    if (!worthIt || openOn.current !== id) return;
+    const wait = DRAFT_RETRY_DELAYS_MS[Math.min(failures.current, DRAFT_RETRY_DELAYS_MS.length - 1)];
+    failures.current += 1;
+    // Newer answers are waiting, with a save of their own on the way.
+    if (waiting.current !== null) return;
+    waiting.current = body;
+    if (!paused.current) timer.current = setTimeout(() => sendAgain.current(), wait);
+  }, [id]);
 
   const send = useCallback(
     (keepalive = false): Promise<void> => {
@@ -73,10 +94,18 @@ export function useFormDraft(id: string) {
         .then(({ response }) => {
           setFailed(!response.ok);
           if (response.ok) {
+            failures.current = 0;
+            setRetrying(false);
             setSavedAt(new Date().toISOString());
+            return;
           }
+          // The server's own "no" stays a no; anything else may pass by itself.
+          retry(body, response.status >= 500 || response.status === 429);
         })
-        .catch(() => setFailed(true))
+        .catch(() => {
+          setFailed(true);
+          retry(body, true);
+        })
         .finally(() => {
           if (inFlight.current === run) inFlight.current = null;
         });
@@ -84,11 +113,21 @@ export function useFormDraft(id: string) {
 
       return run;
     },
-    [clearTimer, id]
+    [clearTimer, id, retry]
   );
+  useEffect(() => {
+    sendAgain.current = () => void send();
+  }, [send]);
 
   // Leaving within the pause after typing still keeps what they typed.
-  useEffect(() => () => void send(true), [send]);
+  useEffect(() => {
+    openOn.current = id;
+
+    return () => {
+      void send(true);
+      openOn.current = null;
+    };
+  }, [id, send]);
 
   /** What they had, or null when this is a fresh start. */
   const load = useCallback(async (): Promise<LoadedDraft | null> => {
@@ -139,6 +178,7 @@ export function useFormDraft(id: string) {
     clearTimer();
     paused.current = true;
     await inFlight.current;
+    clearTimer();
   }, [clearTimer]);
 
   /** The send was refused, so they are still working on it. */
@@ -159,6 +199,8 @@ export function useFormDraft(id: string) {
     clearTimer();
     waiting.current = null;
     await inFlight.current;
+    clearTimer();
+    waiting.current = null;
     setSavedAt(null);
     setFailed(false);
     await api
@@ -169,5 +211,5 @@ export function useFormDraft(id: string) {
       .catch(() => undefined);
   }, [clearTimer, id]);
 
-  return { savedAt, failed, load, schedule, pause, resume, forget, discard };
+  return { savedAt, failed, retrying, load, schedule, pause, resume, forget, discard };
 }

@@ -4642,6 +4642,7 @@ final class CoreApiSchemas
                     'tags' => ['languages'],
                     'request' => self::object([
                         'language_code' => self::str(nullable: true),
+                        'only_if_unset' => ['type' => 'boolean', 'description' => 'Save it only when the account has no language yet; the answer is the one the account has.'],
                     ], ['language_code']),
                     'responses' => [
                         200 => self::jsonResponse(
@@ -21357,7 +21358,8 @@ final class CoreApiSchemas
                     'request' => 'AssistantTaskRequest',
                     'responses' => [
                         201 => self::jsonResponse('Where it stands', 'AssistantTaskResponse'),
-                        409 => self::errorResponse('The assistant is not on in this workspace, or is paused'),
+                        403 => self::errorResponse('The caller may not do this kind of work themselves'),
+                        409 => self::errorResponse('The assistant is not on in this workspace, is paused, or the caller stopped using it'),
                         422 => self::errorResponse('An unknown kind'),
                     ] + self::authErrors(),
                 ],
@@ -24344,13 +24346,13 @@ final class CoreApiSchemas
             ]),
             $route('POST', '/api/public/booking/{workspace}/waitlist', [
                 'summary' => 'Join the waitlist on the public page (public, WHIT-1442)',
-                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.',
+                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day\'s ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.',
                 'parameters' => [$workspace],
                 'request' => 'PublicWaitlistRequest',
                 'responses' => [
                     201 => self::jsonResponse('Joined', self::dataEnvelope(SchemaBuilder::ref('PublicWaitlistJoined'))),
                     404 => self::errorResponse('This booking page or service is not available'),
-                    422 => self::errorResponse('Missing details, days in the wrong order, or refused as spam'),
+                    422 => self::errorResponse('Missing details, days in the wrong order, too many open entries, or refused as spam'),
                     503 => self::errorResponse('The bot check could not be reached'),
                 ] + $limits,
             ]),
@@ -26195,13 +26197,14 @@ final class CoreApiSchemas
             'requiredPermission' => null,
             'schema' => [
                 'summary' => 'Count that an app ' . $what . ' an in-app message (public, anonymous)',
-                'description' => 'Adds one to the message total. No person, device or address is kept. Only a message showing now counts.',
+                'description' => 'Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.',
                 'tags' => ['app-messages'],
                 'mcp' => ['expose' => false],
                 'parameters' => $id,
                 'responses' => [
                     204 => ['description' => 'Counted'],
                     404 => self::errorResponse('No such message is showing now'),
+                    429 => self::errorResponse('Too many from this address; try again later'),
                 ],
             ],
         ];

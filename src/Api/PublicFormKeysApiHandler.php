@@ -210,7 +210,7 @@ final class PublicFormKeysApiHandler
     public function config(Request $request, array $params): Response
     {
         $ip = ClientIp::fromRequest($request);
-        $bucket = 'pluginform:read:ip:' . ($ip ?? 'unknown');
+        $bucket = 'pluginform:read:ip:' . (ClientIp::countingKey($ip) ?? 'unknown');
         $limited = RateLimits::pluginFormReadPerAddress()->hit($this->store, $bucket);
         if ($limited !== null) {
             $this->store->decrement($bucket);
