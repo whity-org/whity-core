@@ -100,7 +100,7 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 ## 7. On and off
 
 - **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. The nightly keeping job still runs (section 5), so nothing is kept longer than its time.
-- **Turned on** by an administrator in Settings. Turning it on gives customers the permission `learn:practice` and adds the Teacher role (`learn_courses:manage`, `learn_items:write`, `learn_results:read`), which nobody has until it is given.
+- **Turned on** by an administrator in Settings. Customers practise through the customer area's own rule, as every core customer route does (a customer member, the area on); there is no customer permission. Turning it on adds the Teacher role (`learn_courses:manage`, `learn_items:write`, `learn_results:read`), which nobody has until it is given.
 - **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up.
 - The operator can turn the engine off for the whole installation (`learning.allowed`, System settings).
 
@@ -146,7 +146,7 @@ All under `/api/v1/learn`. Every route has a schema, so it is also an MCP tool w
 | `GET /courses/{id}/results` by group, topic and skill | `learn_results:read` for the courses one teaches, `learn_results:read_all` for every course | read, by code; none under 5 learners (section 4) |
 | `POST /learners/{contact}/forget` | `learn_learners:forget` | refused |
 
-### The learner (customer routes, `learn:practice`)
+### The learner (customer routes)
 
 | Route | What |
 | --- | --- |
@@ -191,8 +191,8 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 | Step | Migrations | What |
 | --- | --- | --- |
 | 1 | 494–496 | content tables, versions and links |
-| 2 | 497–499 | learner tables and indexes |
-| 3 | 500 | permissions, the Teacher role, customer permission, `learn_teachers` |
+| 2 | 497–499 | learners, teachers, tests, answers, states and notes |
+| 3 | 500 | the staff permissions, held by the roles that change settings |
 | 4 | 501 | what devices must remove at the next sync; the settings (on and off, keeping, names for AI apps, approving one's own) need no migration |
 | 5 | — | staff routes, import, review flow |
 | 6 | — | learner routes, sync, results |
