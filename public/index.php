@@ -1879,6 +1879,8 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::live(
     }
 );
 
+$pluginLoader->setFaultsAreCollected($errorTracker->isCollecting(...));
+
 // A 5xx a handler answered itself goes on the same list, so the reference the
 // person was shown can be looked up (WHIT-1761).
 $kernel->recordServerErrors(
@@ -2555,6 +2557,10 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $tenantManifestHost
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
+// WHIT-1960: why a direct link to a screen opens nothing, when it belongs to a
+// paid plugin this workspace could have. For the people who work here; null otherwise.
+$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
+$router->register('GET', '/api/frontend/features/{id}/unpaid', [new \Whity\Api\UnpaidFeatureApiHandler($unpaidPluginNotice, $serverLabels), 'show'], null, null, null, ['mcp' => ['expose' => false]]);
 // WHIT-1608: the business modules the phone and desktop apps show the caller,
 // assembled from the screens the frontend-features gate serves them plus each
 // plugin's jobs and public events. Any signed-in person or device; the handler
@@ -5517,6 +5523,7 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     ),
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
+    new \Whity\Core\Form\UsualAnswerTime($db->getPdo(), $settingsService),
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
 // WHIT-1714: forms already sent, moved to another route: shown first, then moved.
@@ -8536,6 +8543,7 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     new \Whity\Core\Signup\CustomerSignupMailer(
         $brandedEmailSender,
         $frontendUrls->linkOrPath(\Whity\Core\Http\FrontendUrls::SIGNUP_CONFIRM),
+        $db->getPdo(),
     ),
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
@@ -8601,7 +8609,10 @@ $jobsRegistry->register(
 );
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Messaging\MessagesInboxSource::KEY,
-    new \Whity\Core\Messaging\MessagesInboxSource($messagingService->conversations())
+    new \Whity\Core\Messaging\MessagesInboxSource(
+        $messagingService->conversations(),
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
 );
 // Merge map C3: an agent's chat lines held for the person ("Ask first") wait
 // in Waiting for me too, and open their chat, where they are decided.
@@ -9397,6 +9408,9 @@ $meEmailsHandler = new \Whity\Api\MeEmailsApiHandler(
     $emailVerificationProvider,
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
+    $db->getPdo(),
+    $twoFactorProofThrottle,
+    $accountSecurityMailer,
 );
 $router->register('GET',    '/api/me/emails',                              [$meEmailsHandler, 'list'],              null);
 $router->register('POST',   '/api/me/emails',                              [$meEmailsHandler, 'add'],               null);
@@ -9703,6 +9717,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
+$mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
 // The approvals inbox: the person an agent acts for approves, edits or
@@ -10774,6 +10789,20 @@ if ($isWorker) {
                 // stay live. Scope the cache to the request instead; it still
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
+                // WHIT-1994: what broke in a plugin's hooks, brand or menu.
+                // The rollback loses nothing a request wants to keep: the answer is
+                // sent, AfterResponse and the end-of-request hooks above have run,
+                // and resetSessionState() below rolls back whatever is still open.
+                foreach ($pluginLoader->takeFaults() as $fault) {
+                    try {
+                        if ($db->getPdo()->inTransaction()) {
+                            $db->getPdo()->rollBack();
+                        }
+                        $errorTracker->captureException($fault['error'], \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $fault['workspace']));
+                    } catch (\Throwable) {
+                        // Telemetry must never break the next request. The log has it too.
+                    }
+                }
                 // Nothing deferred by a request that failed may leak into the next.
                 \Whity\Core\Http\AfterResponse::reset();
                 // WHIT-760: the workspace-plugin reads are per request too.

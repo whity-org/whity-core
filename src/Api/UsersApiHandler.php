@@ -14,6 +14,7 @@ use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\PersonName;
+use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Http\InputLimits;
@@ -1495,6 +1496,9 @@ class UsersApiHandler
                 'role_changed' => $roleChanged,
                 'ou_changed' => $ouChanged,
                 'account_status_changed' => $accountStatusChanged,
+                // That a password was set (the trail drops keys that name one), never which.
+                'sign_in_changed' => $passwordChanged,
+                'email_changed' => $emailChanged,
             ];
             if ($displayNameChanged) {
                 $payload['display_name_changed'] = true;
@@ -1637,6 +1641,8 @@ class UsersApiHandler
             // truncated list is visibly truncated instead of quietly reporting
             // its own length as the total.
             $removedCount = $deleteStmt->rowCount();
+            // An invitation still waiting would bring them back in.
+            (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $ownerTenantId);
             if ($ownTransaction) {
                 $this->db->commit();
             }

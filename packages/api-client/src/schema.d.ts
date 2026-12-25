@@ -11088,6 +11088,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/frontend/features/{id}/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Say why a screen is missing, when its paid plugin is off here because it is not paid for
+         * @description data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.
+         */
+        get: operations["get_api_v1_frontend_features_id_unpaid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms": {
         parameters: {
             query?: never;
@@ -34138,6 +34158,7 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             sent_back_email?: boolean;
+            usual_answer_days?: number | null;
             draft_reminders?: boolean;
             approved_email?: {
                 ar?: string;
@@ -34714,6 +34735,8 @@ export interface components {
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
+            /** @description In the office's list only: whether it has waited for the office longer than the form says is usual. */
+            late?: boolean;
         };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
@@ -34800,6 +34823,10 @@ export interface components {
                 told_at: string;
                 place: string;
             } | null;
+            /** @description How many working days the office says an answer usually takes; null when it has not said. */
+            usual_answer_days: number | null;
+            /** @description Whether the office has had it for longer than that. Time it waited for the sender is not counted. */
+            longer_than_usual: boolean;
         };
         FormSubmissionResubmitRequest: {
             /** @description The changed answers, keyed by field key. A file question left unanswered keeps the file already attached. */
@@ -34920,6 +34947,8 @@ export interface components {
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing. */
+            usual_answer_days?: number | null;
             /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
             sent_back_email?: boolean;
             /** @description Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default. */
@@ -38088,6 +38117,8 @@ export interface components {
         };
         MeEmailAddRequest: {
             email: string;
+            /** @description The current password, when the account has one. */
+            current_password?: string;
         };
         MeEmailListResponse: {
             data: components["schemas"]["MeEmail"][];
@@ -38367,6 +38398,8 @@ export interface components {
                 en?: string;
             } | null;
             status: string;
+            /** @description How many working days an answer usually takes; null when the office has not said. */
+            usual_answer_days?: number | null;
         };
         MemberFormListResponse: {
             data: components["schemas"]["MemberForm"][];
@@ -43158,6 +43191,8 @@ export interface components {
                 fields: components["schemas"]["PublicFormField"][];
                 sections: components["schemas"]["FormSection"][];
                 accepts_submissions: boolean;
+                /** @description How many working days an answer usually takes; null when the office has not said. */
+                usual_answer_days?: number | null;
                 opens_at?: string | null;
                 closes_at?: string | null;
                 sign_in_required?: boolean;
@@ -43685,6 +43720,8 @@ export interface components {
         PublicSignupConfirmRequest: {
             token: string;
             password?: string;
+            /** @description The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed. */
+            language?: string;
         };
         PublicSignupConfirmResponse: {
             data: {
@@ -43728,6 +43765,8 @@ export interface components {
             referral_code?: string;
             /** @description The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form. */
             form_id?: number;
+            /** @description The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace's language. */
+            language?: string;
         };
         PublicWaitlistJoined: {
             id: number;
@@ -47866,6 +47905,16 @@ export interface components {
         };
         UiKitDemoTasksResponse: {
             data: components["schemas"]["UiKitDemoTask"][];
+        };
+        UnpaidFeatureResponse: {
+            data: {
+                /** @description The plugin's name, in the caller's language */
+                plugin: string;
+                /** @description The sentence to show, in the caller's language */
+                message: string;
+                /** @description The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it */
+                mayTurnOn: boolean;
+            } | null;
         };
         UnreadCountResponse: {
             unread_count: number;
@@ -104592,6 +104641,8 @@ export interface operations {
                 form_id?: number;
                 /** @description Restrict to one submitter. */
                 submitted_by?: number;
+                /** @description 1 for only those that have waited for the office longer than their form says is usual. */
+                late?: number;
                 /** @description Page size (default 50, max 200). */
                 limit?: number;
                 /** @description Rows to skip. */
@@ -107529,6 +107580,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FrontendFeatureListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_frontend_features_id_unpaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to tell the caller, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpaidFeatureResponse"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -123635,7 +123753,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Authentication required */
+            /** @description Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`) */
             401: {
                 headers: {
                     [name: string]: unknown;
