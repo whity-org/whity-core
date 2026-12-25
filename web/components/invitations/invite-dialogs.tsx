@@ -157,6 +157,12 @@ export function InviteLinkDialog({
             />
             <p className="text-sm text-muted-foreground">
               {t(
+                "invitations.link.password",
+                "They choose a password on the page it opens, then sign in with it; anyone who already has an account signs in as usual.",
+              )}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {t(
                 "invitations.link.once",
                 "It works once and is shown only now. Resend makes a new one and stops this one.",
               )}

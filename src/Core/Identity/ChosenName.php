@@ -80,6 +80,14 @@ final class ChosenName
         return $from === null && ($name === '' || $this->isAnAddress($profileId, $name)) ? ['kind' => 'ask', 'name' => ''] : null;
     }
 
+    /** The name they go by already, or null when it is only the start of an address. */
+    public function real(int $profileId): ?string
+    {
+        $name = $this->of($profileId);
+
+        return $name === '' || $this->isAnAddress($profileId, $name) ? null : $name;
+    }
+
     /** @return array{name: string, from: string|null} */
     private function row(int $profileId): array
     {

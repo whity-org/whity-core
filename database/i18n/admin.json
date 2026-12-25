@@ -3267,6 +3267,7 @@
         "invitations.link.description": "This server does not send invitation emails. Copy the link and send it to {email} yourself. Anyone who has it can join in their place, so send it to nobody else.",
         "invitations.link.label": "Invitation link",
         "invitations.link.once": "It works once and is shown only now. Resend makes a new one and stops this one.",
+        "invitations.link.password": "They choose a password on the page it opens, then sign in with it; anyone who already has an account signs in as usual.",
         "invitations.link.title": "No email was sent",
         "invitations.link.unavailable": "This server does not send invitation emails. The invitation for {email} is saved; turn email on, then choose Resend.",
         "invitations.resend.error": "Failed to resend the invitation",

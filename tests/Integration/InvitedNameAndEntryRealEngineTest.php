@@ -235,6 +235,19 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
         self::assertSame('link', $this->value("SELECT shown_by FROM profile_emails WHERE profile_id = {$id}"));
     }
 
+    public function testTheNameTheyGoByElsewhereComesBeforeThisInvitersWord(): void
+    {
+        $provisioner = new ProfileProvisioner($this->pdo);
+        $provisioner->findOrCreate('lina@example.test', password_hash('typed by somebody', PASSWORD_BCRYPT, ['cost' => 4]), 'Lina Haddad', self::OTHER);
+        $provisioner->findOrCreate('rami@example.test', password_hash('typed by somebody', PASSWORD_BCRYPT, ['cost' => 4]), null, self::OTHER);
+        $this->person('omar@example.test', 'Omar');
+
+        $offered = fn (string $email, string $word): ?string => $this->data($this->preview($this->invite($email, $word)))['suggested_name'];
+        self::assertSame('Lina Haddad', $offered('lina@example.test', 'Mrs H'));
+        self::assertSame('Mr R', $offered('rami@example.test', 'Mr R'));
+        self::assertNull($offered('omar@example.test', 'Mr O'), 'nobody is asked for a name, so none is offered');
+    }
+
     /** The inviter has the link in their hands, so opening it says nothing about who holds the address. */
     public function testALinkHandedToTheInviterLeadsToTheSignInPage(): void
     {

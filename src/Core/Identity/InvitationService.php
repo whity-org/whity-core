@@ -813,15 +813,22 @@ final class InvitationService
             return null;
         }
 
+        $profileId = $this->profileIdForEmail((string) $row['email']);
+        $needsPassword = $this->needsPassword($row, $profileId);
+
         return [
             'tenant_id' => (int) $row['tenant_id'],
             'tenant_name' => (string) ($row['tenant_name'] ?? ''),
             // The same name in each language the workspace gave, for the page's reader.
             'tenant_names' => (new WorkspaceName($this->db))->all((int) $row['tenant_id']),
             'email' => (string) $row['email'],
-            'requires_password' => $this->needsPassword($row, $this->profileIdForEmail((string) $row['email'])),
+            'requires_password' => $needsPassword,
             // WHIT-1980: what they may be called, for the name field; theirs to change.
-            'suggested_name' => $this->suggestedName($row),
+            // The name they go by in another workspace comes before this inviter's
+            // word, which would otherwise replace it there too.
+            'suggested_name' => $needsPassword
+                ? ($profileId !== null ? (new ChosenName($this->db))->real($profileId) : null) ?? $this->suggestedName($row)
+                : null,
             // TplAuthInvite: who invited you, to what, as which role.
             'inviter_name' => isset($row['inviter_name']) && $row['inviter_name'] !== '' ? (string) $row['inviter_name'] : null,
             'role_name' => isset($row['role_name']) ? (string) $row['role_name'] : null,
