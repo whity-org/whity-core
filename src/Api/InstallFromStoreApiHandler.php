@@ -1138,12 +1138,14 @@ final class InstallFromStoreApiHandler
     /**
      * The Authorization header for a call to this store: the operator's own token when one was
      * given, else a fresh Whity ID token when this installation is connected to that store.
+     * That connection is the operator's account, so a workspace's call goes without it and
+     * meets what the store shows everyone.
      *
      * @return array<string, string>
      */
     private function authHeaders(string $origin, #[\SensitiveParameter] string $token): array
     {
-        if ($token === '' && $this->connector !== null) {
+        if ($token === '' && $this->connector !== null && PluginOperatorGate::isOperator()) {
             try {
                 $token = $this->connector->accessTokenFor((string) parse_url($origin, PHP_URL_HOST)) ?? '';
             } catch (\Throwable $e) {

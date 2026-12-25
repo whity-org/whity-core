@@ -230,6 +230,34 @@ final class PublicFormsApiRealEngineTest extends TestCase
         );
     }
 
+    /** Such a number can't be stored, and once took every other answer with it. */
+    public function testANumberTooBigToStoreIsRefusedAndNothingIsRecorded(): void
+    {
+        $formId = $this->publishedForm();
+        $this->fields->create(self::TENANT, $formId, 'count', 'number', ['en' => 'Count'], null, false, [], [], null, null, null);
+        $slug = $this->openLink($formId);
+
+        foreach (['1e999', '-1e999'] as $number) {
+            $response = $this->submit($slug, ['full_name' => 'Layla Haddad', 'count' => $number]);
+            self::assertSame(422, $response->getStatusCode(), $number);
+            self::assertStringContainsString('must be a number', $response->getBody());
+        }
+        $stmt = $this->pdo->query('SELECT COUNT(*) FROM form_submissions');
+        self::assertNotFalse($stmt);
+        self::assertSame(0, (int) $stmt->fetchColumn());
+
+        self::assertSame(201, $this->submit($slug, ['full_name' => 'Layla Haddad', 'count' => '1e20'])->getStatusCode());
+        self::assertEquals(1e20, json_decode((string) $this->onlySubmission()['data'], true)['count']);
+    }
+
+    public function testAnswersThatCannotBeWrittenAreAnErrorAndNotAnEmptyResponse(): void
+    {
+        $formId = $this->publishedForm();
+
+        $this->expectException(\JsonException::class);
+        (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $formId, 1, null, null, ['full_name' => 'Layla Haddad', 'count' => INF]);
+    }
+
     public function testAPublicReceiptCarriesTheReferenceAndCountsOn(): void
     {
         $formId = $this->publishedForm();

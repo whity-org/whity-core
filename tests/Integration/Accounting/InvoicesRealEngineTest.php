@@ -389,7 +389,7 @@ final class InvoicesRealEngineTest extends TestCase
     public function testAQuoteTurnsIntoADraftInvoice(): void
     {
         $conversion = new InvoiceQuoteConversion($this->invoices, $this->units, fn (): ?int => $this->workspaceFor('quote'));
-        $quote = new QuoteSnapshot(5, 'QUO-0005', 1, 41, 'Example Cafe', 'JOD', false, 9000, 1440, 10440, '2026-12-01', 'Thanks', '', [
+        $quote = new QuoteSnapshot(5, 'QUO-0005', 1, 41, 'Example Cafe', 'JOD', false, 9000, 1440, 10440, '2026-12-01', 'Ask for the deposit first', '', [
             new QuoteSnapshotLine(1, null, null, 'Catering', '2', null, 4500, 0, 'standard', 1600, 9000),
         ]);
         self::assertTrue($conversion->canConvert($quote, self::AMRO)->possible);
@@ -398,6 +398,7 @@ final class InvoicesRealEngineTest extends TestCase
         self::assertSame('draft', $draft['status']);
         self::assertSame(5, $draft['quote_id']);
         self::assertSame(10440, $draft['total_minor']);
+        self::assertSame('Quote QUO-0005', $draft['notes'], 'the quote\'s notes are for the team');
         self::assertSame($made->id, $conversion->convert($quote, self::AMRO)->id, 'once per quote');
     }
 
