@@ -2588,7 +2588,7 @@ class UsersApiHandler
             return true;
         }
         foreach (['contacts' => 'profile_id', 'calendar_bookings' => 'customer_profile_id', 'customer_signups' => 'profile_id'] as $table => $column) {
-            // @tenant-guard-ignore: asks only whether another workspace has this person as a customer, and returns nothing about it
+            // Asks only whether another workspace has this person as a customer, and returns nothing about it
             $stmt = $this->db->prepare("SELECT 1 FROM {$table} WHERE {$column} = ? AND tenant_id <> ? LIMIT 1");
             $stmt->execute([$profileId, $tenantId]);
             if ($stmt->fetchColumn() !== false) {
