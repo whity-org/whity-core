@@ -200,6 +200,33 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
         return $out;
     }
 
+    /** What is said to one person about their own place reaches them also when they aren't in the workspace (any more). */
+    public function testSomebodyWhoLeftIsStillToldWhatBecameOfTheirOffer(): void
+    {
+        $mailer = new class () implements \Whity\Core\Mail\Mailer {
+            /** @var list<string> */
+            public array $to = [];
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                $this->to[] = $toEmail;
+            }
+        };
+        $settings = new \Whity\Core\Settings\SettingsService(new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo), new \Whity\Core\Settings\TenantSettingsRepository($this->pdo));
+        $notifier = new \Whity\Core\Tenant\OwnershipNotifier(
+            new NotificationDispatcher(new NotificationRepository($this->pdo), CoreTransports::make(), new QueueService(new JobRepository($this->pdo)), emailGate: new \Whity\Core\Mail\EmailGate($settings, $this->pdo)),
+            new \Whity\Core\Mail\BrandedEmailSender($mailer, new \Whity\Core\Mail\EmailLayout(), $settings),
+            new \Whity\Core\Identity\ProfileEmailRepository($this->pdo),
+            new FrontendUrls(['FRONTEND_URL' => 'https://app.example.test']),
+        );
+        $notifier->accepted([
+            'id' => 1, 'kind' => WorkspaceOwnership::KIND_TRANSFER, 'tenant_id' => $this->northwind, 'tenant_name' => 'Northwind',
+            'from_profile_id' => $this->omar, 'from_name' => 'Omar Nasser', 'to_profile_id' => $this->sara, 'to_name' => 'Sara Haddad',
+        ], true);
+
+        self::assertSame(['sara@northwind.example', 'omar@orbit.example'], $mailer->to, 'Omar is not in Northwind');
+    }
+
     public function testTheAdminsAreToldWhatNeedsSomebody(): void
     {
         $this->giveWork($this->northwind, $this->lina);
