@@ -6395,7 +6395,8 @@ $decisionRecorder = new \Whity\Core\Convening\DecisionRecorder(
         $routeRepository,
         $routeStepRepository,
         $routeRecipientRepository
-    )
+    ),
+    $hookManager
 );
 
 $conveningBodiesHandler = new \Whity\Api\ConveningBodiesApiHandler($conveningBodyRepository);

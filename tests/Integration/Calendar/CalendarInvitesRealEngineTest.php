@@ -132,6 +132,19 @@ final class CalendarInvitesRealEngineTest extends TestCase
         self::assertStringContainsString('p11@examplebakery.test', $ics);
     }
 
+    /** WHIT-2032: the person tries again, so nobody may have been invited yet. */
+    public function testNobodyIsInvitedToAnEventWhoseReminderCouldNotBeSaved(): void
+    {
+        \Tests\Support\RefusedStatement::on($this->pdo, 'SET reminder_due_at');
+        try {
+            $this->create([11, 12]);
+            self::fail('The reminder was not saved.');
+        } catch (\PDOException) {
+        }
+
+        self::assertSame([], $this->sent);
+    }
+
     public function testAMoveTellsThoseStillComingWithTheSameUidAndAHigherSequence(): void
     {
         $id = $this->create([11, 12]);
