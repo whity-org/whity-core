@@ -96,6 +96,24 @@ final class NobodyAtStepRealEngineTest extends TestCase
         self::assertSame('same_route', $moves->run(Flow::TENANT, $this->flow->formId, $template, [$id], true, Flow::HEAD)[0]['reason']);
     }
 
+    public function testAdministratorsHearOnceADayAboutOneForm(): void
+    {
+        $this->membership(Flow::COORDINATOR, 'suspended');
+        $this->membership(Flow::COORDINATOR_TWO, 'suspended');
+        $first = (int) $this->submit()['submission']['id'];
+        $once = count($this->told());
+        self::assertGreaterThan(0, $once);
+
+        $second = (int) $this->submit()['submission']['id'];
+        self::assertCount($once, $this->told());
+        self::assertSame([$first, $second], $this->moves()->openSubmissions(Flow::TENANT, $this->flow->formId), 'Both are in the list.');
+
+        // The next day it is said again, for as long as it goes on.
+        $this->flow->pdo->exec("UPDATE form_submissions SET route_waits_since = '2026-01-01 10:00:00'");
+        $this->submit();
+        self::assertCount(2 * $once, $this->told());
+    }
+
     public function testAFormWithNoRouteStaysOutOfIt(): void
     {
         $this->flow->pdo->exec('UPDATE forms SET route_template_id = NULL');
