@@ -105,16 +105,25 @@ final class Courses
         $this->find($tenantId, $courseId);
         self::key($key);
         $nameJson = self::text($name, 'name', true);
-        $facetId = $this->upsert('learn_facets', ['course_id' => $courseId], $tenantId, $key, $nameJson, 'name');
+        // Every value is checked before anything is written, and the writes
+        // are one transaction: a bad value saves neither the group nor the rest.
+        $rows = [];
         foreach (array_values($values) as $i => $v) {
             if (!is_array($v) || !is_string($v['key'] ?? null)) {
                 throw LearningRefused::field('values', 'Each value needs a key and a name');
             }
             self::key($v['key']);
-            $this->upsert('learn_facet_values', ['facet_id' => $facetId], $tenantId, $v['key'], self::text($v['name'] ?? null, 'values', true), 'name', $i);
+            $rows[$i] = [$v['key'], self::text($v['name'] ?? null, 'values', true)];
         }
 
-        return $facetId;
+        return $this->inTransaction(function () use ($tenantId, $courseId, $key, $nameJson, $rows): int {
+            $facetId = $this->upsert('learn_facets', ['course_id' => $courseId], $tenantId, $key, $nameJson, 'name');
+            foreach ($rows as $i => [$valueKey, $valueName]) {
+                $this->upsert('learn_facet_values', ['facet_id' => $facetId], $tenantId, $valueKey, $valueName, 'name', $i);
+            }
+
+            return $facetId;
+        });
     }
 
     /** @param array<string, mixed> $title */
@@ -128,12 +137,42 @@ final class Courses
 
     /**
      * Sets which skills and topic values a question has, by key, within its
-     * course only.
+     * course only. All or nothing: a key that is not text, or not in the
+     * course, changes nothing. Two writers at once on one question go one
+     * after the other (the question's row is locked), so the tags are always
+     * one writer's, never a mix.
      *
-     * @param list<string>                $skills
-     * @param array<string, list<string>> $facets facet key => value keys
+     * @param array<mixed> $skills skill keys
+     * @param array<mixed> $facets facet key => value keys
      */
     public function link(int $tenantId, int $courseId, int $itemId, array $skills, array $facets): void
+    {
+        foreach ($skills as $k) {
+            if (!is_string($k)) {
+                throw LearningRefused::field('skills', 'Each skill is given by its key');
+            }
+        }
+        foreach ($facets as $values) {
+            if (!is_array($values) || array_filter($values, static fn (mixed $v): bool => !is_string($v)) !== []) {
+                throw LearningRefused::field('facets', 'Each topic gives a list of value keys');
+            }
+        }
+        $this->inTransaction(function () use ($tenantId, $courseId, $itemId, $skills, $facets): void {
+            $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
+            $row = $this->db->prepare('SELECT id FROM learn_items WHERE tenant_id = :t AND course_id = :c AND id = :i' . $lock);
+            $row->execute([':t' => $tenantId, ':c' => $courseId, ':i' => $itemId]);
+            if ($row->fetchColumn() === false) {
+                throw LearningRefused::notFound('Question');
+            }
+            $this->relink($tenantId, $courseId, $itemId, $skills, $facets);
+        });
+    }
+
+    /**
+     * @param array<mixed> $skills checked: keys as text
+     * @param array<mixed> $facets checked: lists of keys as text
+     */
+    private function relink(int $tenantId, int $courseId, int $itemId, array $skills, array $facets): void
     {
         $ids = function (string $sql, array $p): array {
             $stmt = $this->db->prepare($sql);
@@ -152,6 +191,7 @@ final class Courses
         $valueIds = [];
         foreach ($facets as $facet => $values) {
             foreach ((array) $values as $v) {
+                // A key made of digits comes back from a PHP array as a number.
                 $valueIds = [...$valueIds, ...$ids(
                     'SELECT v.id FROM learn_facet_values v JOIN learn_facets f ON f.tenant_id = v.tenant_id AND f.id = v.facet_id
                       WHERE v.tenant_id = :t AND f.course_id = :c AND f.key = :f AND v.key = :k',
@@ -174,19 +214,38 @@ final class Courses
     private function upsert(string $table, array $parent, int $tenantId, string $key, string $text, string $column, int $position = 0): int
     {
         $col = array_key_first($parent);
+        // One statement, so two writers with the same new key both succeed:
+        // the second waits for the first and renames what it made.
+        $this->db->prepare(
+            "INSERT INTO {$table} (tenant_id, {$col}, key, {$column}, position) VALUES (:t, :p, :k, :x, :pos)
+             ON CONFLICT (tenant_id, {$col}, key) DO UPDATE SET {$column} = excluded.{$column}, updated_at = CURRENT_TIMESTAMP"
+        )->execute([':t' => $tenantId, ':p' => $parent[$col], ':k' => $key, ':x' => $text, ':pos' => $position]);
         $find = $this->db->prepare("SELECT id FROM {$table} WHERE tenant_id = :t AND {$col} = :p AND key = :k");
         $find->execute([':t' => $tenantId, ':p' => $parent[$col], ':k' => $key]);
-        $id = $find->fetchColumn();
-        if ($id !== false) {
-            $this->db->prepare("UPDATE {$table} SET {$column} = :x, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :t AND id = :i")
-                ->execute([':x' => $text, ':t' => $tenantId, ':i' => (int) $id]);
 
-            return (int) $id;
+        return (int) $find->fetchColumn();
+    }
+
+    /**
+     * @template T
+     * @param \Closure(): T $work
+     * @return T
+     */
+    private function inTransaction(\Closure $work): mixed
+    {
+        if ($this->db->inTransaction()) {
+            return $work();
         }
-        $this->db->prepare("INSERT INTO {$table} (tenant_id, {$col}, key, {$column}, position) VALUES (:t, :p, :k, :x, :pos)")
-            ->execute([':t' => $tenantId, ':p' => $parent[$col], ':k' => $key, ':x' => $text, ':pos' => $position]);
+        $this->db->beginTransaction();
+        try {
+            $out = $work();
+            $this->db->commit();
 
-        return (int) $this->db->lastInsertId();
+            return $out;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     private static function key(string $key): void

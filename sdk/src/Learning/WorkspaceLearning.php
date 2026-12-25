@@ -68,8 +68,8 @@ interface WorkspaceLearning
      * Sets the topics and skills of the question with this `uid`, replacing
      * what it had. Every key must already be in the course (SDK 1.288).
      *
-     * @param array<string, list<string>> $topics topic key => value keys
-     * @param list<string>                $skills skill keys
+     * @param array<array-key, list<string>> $topics topic key => value keys; a key of digits arrives as a number
+     * @param list<string>                   $skills skill keys
      */
     public function tag(int $courseId, string $uid, array $topics, array $skills): void;
 

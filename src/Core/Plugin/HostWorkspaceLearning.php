@@ -112,7 +112,7 @@ final class HostWorkspaceLearning implements WorkspaceLearning
             if ($item === null) {
                 throw new CoreRefused('There is no question with that id in this course', 404);
             }
-            $courses->link($t, $courseId, (int) $item['id'], array_values(array_filter($skills, 'is_string')), $topics);
+            $courses->link($t, $courseId, (int) $item['id'], $skills, $topics);
 
             return true;
         });
