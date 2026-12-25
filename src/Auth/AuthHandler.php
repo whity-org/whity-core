@@ -3054,9 +3054,11 @@ class AuthHandler
         CookieManager::clearRefreshToken();
 
         // Return success response
+        // The browser drops the files and answers it kept, so the next person
+        // to use it starts without them.
         return Response::json([
             'status' => 'logged out'
-        ], 200);
+        ], 200)->withHeaders(['Clear-Site-Data' => '"cache"']);
     }
 
     /**

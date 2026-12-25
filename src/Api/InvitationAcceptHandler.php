@@ -400,7 +400,7 @@ final class InvitationAcceptHandler
             return null;
         }
 
-        return RateLimits::invitationAcceptPerAddress()->take($this->store, 'invite:accept:ip:' . $ip);
+        return RateLimits::invitationAcceptPerAddress()->take($this->store, 'invite:accept:ip:' . ClientIp::countingKey($ip));
     }
 
     /**

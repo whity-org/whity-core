@@ -39,6 +39,9 @@ type WizardError =
   | { kind: 'setup' }
   | { kind: 'fetch' }
   | { kind: 'codeRequired' }
+  | { kind: 'expired' }
+  | { kind: 'expiredBefore' }
+  | { kind: 'tooMany' }
   | { kind: 'verify' };
 
 /** Resolve a {@link WizardError} to the sentence to show. */
@@ -49,13 +52,22 @@ function wizardErrorText(t: TranslateFn, error: WizardError): string {
     case 'backend':
       return error.text;
     case 'setup':
-      return t('twoFactorSetup.error.setup', 'Failed to setup 2FA');
+      return t('twoFactorSetup.error.setup', 'The setup could not start. Try again.');
     case 'fetch':
-      return t('twoFactorSetup.error.fetch', 'Failed to fetch setup data');
+      return t('twoFactorSetup.error.fetch', 'We couldn’t reach the server. Check your connection and try again.');
     case 'codeRequired':
       return t('twoFactorSetup.error.codeRequired', 'Please enter the verification code');
+    case 'expiredBefore':
+      return t('twoFactorSetup.error.expiredBefore', 'Time ran out. Sign in again to start the setup.');
+    case 'expired':
+      return t(
+        'twoFactorSetup.error.expired',
+        'Time ran out. Sign in again to start the setup, and scan the new code. Delete the entry you just added to the app: it will not work.'
+      );
+    case 'tooMany':
+      return t('twoFactorSetup.error.tooMany', 'Too many wrong codes. Wait a few minutes, then try again.');
     case 'verify':
-      return t('twoFactorSetup.error.verify', 'Failed to verify code');
+      return t('twoFactorSetup.error.verify', 'That code did not match. Wait for the next one in the app, and enter it.');
   }
 }
 
@@ -88,6 +100,18 @@ type WizardBody = Record<string, any>;
 interface WizardOutcome {
   ok: boolean;
   body: WizardBody;
+  status?: number;
+  /** The server refused the code itself, not the session it came with. */
+  wrongCode?: boolean;
+}
+
+function outcomeOf(response: Response, body: WizardBody): WizardOutcome {
+  return {
+    ok: response.ok,
+    body,
+    status: response.status,
+    wrongCode: response.headers?.get('X-Auth-Refusal') === 'credentials',
+  };
 }
 
 async function bearerCall(path: string, token: string, init: RequestInit): Promise<WizardOutcome> {
@@ -100,7 +124,7 @@ async function bearerCall(path: string, token: string, init: RequestInit): Promi
     },
   });
   const body = (await response.json().catch(() => ({}))) as WizardBody;
-  return { ok: response.ok, body };
+  return outcomeOf(response, body);
 }
 
 interface TwoFactorSetupWizardProps {
@@ -124,6 +148,8 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
   const [code, setCode] = useState<string>('');
   const [error, setError] = useState<WizardError>({ kind: 'none' });
   const [loading, setLoading] = useState<boolean>(false);
+  const [attempt, setAttempt] = useState(0);
+  const [copied, setCopied] = useState(false);
 
   // The enrollment token is not a session: that call deliberately stays outside
   // the session client (no cookies, no refresh) and carries the bearer instead.
@@ -134,7 +160,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       });
     }
     const { data, error, response } = await api.POST('/api/v1/auth/2fa/setup');
-    return { ok: response.ok, body: ((response.ok ? data : error) ?? {}) as WizardBody };
+    return outcomeOf(response, ((response.ok ? data : error) ?? {}) as WizardBody);
   }, [bearerToken]);
 
   const callConfirm = useCallback(
@@ -151,7 +177,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       const { data, error, response } = await api.POST('/api/v1/auth/2fa/confirm', {
         body: payload as never,
       });
-      return { ok: response.ok, body: ((response.ok ? data : error) ?? {}) as WizardBody };
+      return outcomeOf(response, ((response.ok ? data : error) ?? {}) as WizardBody);
     },
     [bearerToken]
   );
@@ -163,6 +189,11 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
         if (!outcome.ok) {
           const errorData = outcome.body;
+          // The way in from the sign-in page lasts ten minutes; trying again can't renew it.
+          if (bearerToken && outcome.status === 401) {
+            setError({ kind: 'expiredBefore' });
+            return;
+          }
           setError(
             errorData.message ? { kind: 'backend', text: errorData.message } : { kind: 'setup' }
           );
@@ -178,7 +209,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
     };
 
     fetchSetup();
-  }, [callSetup]);
+  }, [callSetup, attempt, bearerToken]);
 
   const handleVerify = async () => {
     if (!code.trim()) {
@@ -193,10 +224,12 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       const outcome = await callConfirm({ code, secret });
 
       if (!outcome.ok) {
-        const errorData = outcome.body;
-        setError(
-          errorData.message ? { kind: 'backend', text: errorData.message } : { kind: 'verify' }
-        );
+        const message = outcome.body.message;
+        // The server's own sentences for these are short and English only.
+        if (outcome.wrongCode) setError({ kind: 'verify' });
+        else if (outcome.status === 401) setError({ kind: 'expired' });
+        else if (outcome.status === 429) setError({ kind: 'tooMany' });
+        else setError(message ? { kind: 'backend', text: message } : { kind: 'verify' });
         setLoading(false);
         return;
       }
@@ -213,7 +246,13 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="sm:w-[90vw] max-w-2xl">
+      {/* Only Cancel and the close button leave: a stray tap would throw the secret away, and
+          the next try makes another one, so what they just scanned would never match. */}
+      <DialogContent
+        className="max-h-[90vh] max-w-2xl overflow-y-auto sm:w-[90vw]"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('twoFactorSetup.title', 'Enable Two-Factor Authentication')}
@@ -223,8 +262,46 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
           </DialogDescription>
         </DialogHeader>
 
-        {step === 'setup' && (
-          <div className="space-y-4">
+        {step === 'setup' && secret === '' && error.kind !== 'none' && (
+          <div className="grid gap-4">
+            <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>
+            {error.kind === 'expiredBefore' ? (
+              <Button onClick={onCancel} className="w-full">
+                {t('twoFactorSetup.signInAgain', 'Sign in again')}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  className="w-full"
+                  onClick={() => {
+                    setError({ kind: 'none' });
+                    setAttempt((count) => count + 1);
+                  }}
+                >
+                  {t('twoFactorSetup.retry', 'Try again')}
+                </Button>
+                <Button variant="outline" onClick={onCancel} className="w-full">
+                  {t('twoFactorSetup.cancel', 'Cancel')}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+
+        {step === 'setup' && (secret !== '' || error.kind === 'none') && (
+          <div className="grid gap-4">
+            <p className="text-sm">
+              {t(
+                'twoFactorSetup.what',
+                'You need a code app on your phone, such as Google Authenticator or Microsoft Authenticator. It shows a new 6-digit code every 30 seconds.'
+              )}
+            </p>
+            {/* On the phone itself there is nothing to scan with. */}
+            {qrCodeUrl.startsWith('otpauth:') && (
+              <Button asChild variant="outline" className="w-full sm:hidden">
+                <a href={qrCodeUrl}>{t('twoFactorSetup.openApp', 'Open my code app')}</a>
+              </Button>
+            )}
             <div>
               <p className="text-sm font-medium mb-2">
                 {t('twoFactorSetup.scan.label', 'Scan with your authenticator app:')}
@@ -250,19 +327,25 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
                   title={secret}>
                   {secret}
                 </code>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={secret === ''}
                   onClick={() => {
-                    navigator.clipboard.writeText(secret);
+                    void navigator.clipboard.writeText(secret).then(() => setCopied(true), () => undefined);
                   }}
-                  className="px-3 py-2 bg-primary hover:bg-primary/80 text-primary-foreground rounded text-sm whitespace-nowrap shrink-0"
                 >
-                  {t('twoFactorSetup.copy', 'Copy')}
-                </button>
+                  {copied ? t('twoFactorSetup.copied', 'Copied') : t('twoFactorSetup.copy', 'Copy')}
+                </Button>
               </div>
             </div>
             <Button
-              onClick={() => setStep('verify')}
+              onClick={() => {
+                setError({ kind: 'none' });
+                setStep('verify');
+              }}
+              disabled={secret === ''}
               className="w-full"
             >
               {t('twoFactorSetup.next', 'Next')}
@@ -278,16 +361,27 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
         )}
 
         {step === 'verify' && (
-          <div className="space-y-4">
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleVerify();
+            }}
+          >
             <div>
-              <label className="block text-sm font-medium mb-2">
+              <label htmlFor="two-step-setup-code" className="block text-sm font-medium mb-2">
                 {t(
                   'twoFactorSetup.code.label',
                   'Enter the 6-digit code from your authenticator app:'
                 )}
               </label>
               <Input
+                id="two-step-setup-code"
                 type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                dir="ltr"
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="000000"
@@ -296,23 +390,31 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
               />
             </div>
             {errorText && <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>}
+            {bearerToken && error.kind === 'expired' && (
+              <Button type="button" onClick={onCancel} className="w-full">
+                {t('twoFactorSetup.signInAgain', 'Sign in again')}
+              </Button>
+            )}
+            {!(bearerToken && error.kind === 'expired') && (
+              <Button
+                type="submit"
+                disabled={loading || code.length !== 6}
+                className="w-full"
+              >
+                {loading
+                  ? t('twoFactorSetup.submit.pending', 'Verifying...')
+                  : t('twoFactorSetup.submit', 'Verify')}
+              </Button>
+            )}
             <Button
-              onClick={handleVerify}
-              disabled={loading || code.length !== 6}
-              className="w-full"
-            >
-              {loading
-                ? t('twoFactorSetup.submit.pending', 'Verifying...')
-                : t('twoFactorSetup.submit', 'Verify')}
-            </Button>
-            <Button
+              type="button"
               variant="outline"
               onClick={() => setStep('setup')}
               className="w-full"
             >
               {t('twoFactorSetup.back', 'Back')}
             </Button>
-          </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>

@@ -2,7 +2,7 @@
  * Tests for i18n React hooks.
  */
 
-import { render, renderHook, screen, act, waitFor } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen, act, waitFor } from '@testing-library/react'
 import { ReactNode } from 'react'
 import {
   LanguageProvider,
@@ -14,6 +14,7 @@ import {
   useLanguageDirection,
 } from '../index'
 import * as api from '../api'
+import { takeLanguageChoice } from '../localStorage'
 
 // Mock the API module
 jest.mock('../api')
@@ -693,6 +694,28 @@ describe('i18n feature flag', () => {
     )
 
     await waitFor(() => expect(screen.getByRole('combobox')).toBeInTheDocument())
+  })
+
+  /** WHIT-1962: only what a person picks from the list may reach their account. */
+  it('keeps a pick from the list for the sign-in, and nothing a page sets by itself', async () => {
+    arrangeInstance(true)
+    mockApi.updateLanguagePreference.mockResolvedValue({ status: 'anonymous' })
+    sessionStorage.clear()
+    let set: (code: string) => Promise<void> = async () => undefined
+    const Page = () => {
+      set = useCurrentLanguage().setLanguage
+      return <LanguageSwitcher variant="dropdown" />
+    }
+    render(<LanguageProvider defaultLanguage="en"><Page /></LanguageProvider>)
+    const list = await screen.findByRole('combobox')
+
+    await act(() => set('ar'))
+    expect(takeLanguageChoice()).toBeNull()
+
+    fireEvent.change(list, { target: { value: 'en' } })
+    await waitFor(() => expect(sessionStorage.length).toBe(1))
+    expect(takeLanguageChoice()).toBe('en')
+    expect(takeLanguageChoice()).toBeNull()
   })
 
   /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Mail;
 
+use Whity\Core\Branding\TenantTheme;
+
 /**
  * Renders transactional email into Whity's email shell (EM.1, built from
  * `docs/design/handoff/emails/`): tables and inline styles, 600px wide, a white
@@ -21,7 +23,6 @@ final class EmailLayout
     private const TEXT = '#18181b';
     private const SOFT = '#52525b';
     private const FOOT = '#71717a';
-    private const FAINT = '#a1a1aa';
     private const LINE = '#e4e4e7';
     private const PANEL = '#f4f4f5';
     private const NOTE = '#fef3c7';
@@ -54,6 +55,10 @@ final class EmailLayout
             ? "'Noto Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif"
             : "'Noto Sans', 'Segoe UI', Arial, Helvetica, sans-serif";
         $brand = self::esc($b->brandColor);
+        // As the pages do it: words on the brand's colour, and links in it, stay readable.
+        $onBrand = TenantTheme::contrast($b->brandColor, '#ffffff') >= 4.5 ? '#ffffff' : self::TEXT;
+        $linkColor = TenantTheme::readableOnWhite($b->brandColor)['color'];
+        $dark = TenantTheme::onDark($b->brandColor);
         $site = self::esc($b->siteName);
         $initial = self::esc($b->initial());
         $heading = self::esc($c->heading);
@@ -122,7 +127,7 @@ final class EmailLayout
 
         if ($c->proposal !== null) {
             // Dashed: an agent's proposal that has not happened yet.
-            $body .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            $body .= '<table role="presentation" class="offer" width="100%" cellpadding="0" cellspacing="0" border="0" '
                 . 'style="margin:4px 0 22px;border:2px dashed ' . $brand . ';border-radius:14px"><tr><td style="padding:16px 18px">'
                 . '<p style="margin:0 0 6px;font-size:14px;color:' . self::SOFT . '">' . self::esc($c->proposal['meta']) . '</p>'
                 . '<p style="margin:0 0 4px;font-size:19px;font-weight:600;color:' . self::TEXT . '">' . self::esc($c->proposal['title']) . '</p>'
@@ -142,10 +147,12 @@ final class EmailLayout
         $ctaUrl = $c->hasCta() ? self::safeUrl((string) $c->ctaUrl) : null;
         if ($ctaUrl !== null) {
             $fill = $c->ctaTone === 'danger' ? self::DANGER : $brand;
+            $label = $c->ctaTone === 'danger' ? '#ffffff' : $onBrand;
             $body .= '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px">'
-                . '<tr><td style="border-radius:12px;background:' . $fill . '">'
+                // Classic Outlook takes padding from the cell only, so it reads its own.
+                . '<tr><td' . ($c->ctaTone === 'danger' ? '' : ' class="main"') . ' bgcolor="' . $fill . '" style="border-radius:12px;background:' . $fill . ';mso-padding-alt:15px 30px">'
                 . '<a href="' . self::esc($ctaUrl) . '" style="display:inline-block;padding:15px 30px;font-size:17px;font-weight:600;'
-                . 'line-height:22px;color:#ffffff;text-decoration:none;border-radius:12px">'
+                . 'line-height:22px;color:' . $label . ';text-decoration:none;border-radius:12px">'
                 . self::esc((string) $c->ctaLabel) . '</a></td></tr></table>';
         }
 
@@ -156,7 +163,7 @@ final class EmailLayout
         $lineUrl = $c->linkLine !== null ? self::safeUrl($c->linkLine['url']) : null;
         if ($c->linkLine !== null) {
             $link = $lineUrl !== null
-                ? '<a href="' . self::esc($lineUrl) . '" style="color:' . $brand . '">' . self::esc($c->linkLine['label']) . '</a>'
+                ? '<a href="' . self::esc($lineUrl) . '" style="color:' . $linkColor . '">' . self::esc($c->linkLine['label']) . '</a>'
                 : self::esc($c->linkLine['label']);
             $body .= '<p class="soft" style="margin:0 0 16px;font-size:17px;line-height:1.6;color:' . self::SOFT . '">'
                 . self::esc($c->linkLine['before']) . $link . self::esc($c->linkLine['after']) . '</p>';
@@ -165,7 +172,7 @@ final class EmailLayout
         $accountUrl = $c->accountLink !== null ? self::safeUrl($c->accountLink['url']) : null;
         if ($c->accountLink !== null && $accountUrl !== null) {
             $body .= '<p class="soft" style="margin:0 0 16px;font-size:17px;line-height:1.6;color:' . self::SOFT . '">'
-                . '<a href="' . self::esc($accountUrl) . '" style="color:' . $brand . '">' . self::esc($c->accountLink['label']) . '</a></p>';
+                . '<a href="' . self::esc($accountUrl) . '" style="color:' . $linkColor . '">' . self::esc($c->accountLink['label']) . '</a></p>';
         }
 
         if ($c->smallNote !== null && $c->smallNote !== '') {
@@ -185,12 +192,12 @@ final class EmailLayout
             $foot .= self::footLine($words['help'] . ' <a href="mailto:' . $support . '" style="color:' . self::FOOT . '">' . $support . '</a>');
         }
         if (!$b->whiteLabel) {
-            $foot .= '<p class="wl" style="margin:12px 0 0;font-size:13px;color:' . self::FAINT . '">' . self::esc($words['sent_with']) . '</p>';
+            $foot .= '<p class="wl" style="margin:12px 0 0;font-size:13px;color:' . self::FOOT . '">' . self::esc($words['sent_with']) . '</p>';
         }
 
         $preheader = '';
         if ($c->preheader !== null && $c->preheader !== '') {
-            $preheader = '<div style="display:none;max-height:0;overflow:hidden;opacity:0">' . self::esc($c->preheader) . '</div>';
+            $preheader = '<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">' . self::esc($c->preheader) . '</div>';
         }
 
         $text = self::TEXT;
@@ -201,27 +208,34 @@ final class EmailLayout
 <html lang="{$lang}" dir="{$dir}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
 <title>{$heading}</title>
+<!--[if mso]><style>body, table, td, p, h1, a { font-family:'Segoe UI', Tahoma, Arial, sans-serif !important; }</style><![endif]-->
 <style>
   body { margin:0; padding:0; background:{$panel}; }
-  a { color:{$brand}; }
+  a { color:{$linkColor}; }
   @media (max-width:620px) { .card { padding:24px 20px !important; border-radius:0 !important; } .outer { padding:0 !important; } }
   @media (prefers-color-scheme: dark) {
     body, .bg { background:#09090b !important; } .card { background:#18181b !important; }
-    .card h1, .card p, .card td { color:#f4f4f5 !important; } .card .soft, .foot p { color:#a1a1aa !important; }
+    .card h1, .card p, .card td { color:#f4f4f5 !important; } .card .soft, .foot p, .foot a { color:#a1a1aa !important; }
+    .card p a { color:{$dark} !important; } .card .tile, .card .main { background:{$dark} !important; }
+    .card .tile, .card .main a { color:#18181b !important; } .offer { border-color:{$dark} !important; }
     .rows, .note td { background:#27272a !important; } .rows td { border-color:#3f3f46 !important; }
   }
 </style></head>
 <body style="margin:0;padding:0;background:{$panel}">
 {$preheader}
 <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{$panel}"><tr><td class="outer" align="center" style="padding:32px 16px">
+<!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:{$font};text-align:{$start}" dir="{$dir}">
 <tr><td class="card" style="background:#ffffff;border-radius:18px;padding:36px 40px">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px"><tr><td style="width:40px;height:40px;border-radius:11px;background:{$brand};color:#ffffff;font-size:20px;font-weight:600;text-align:center;line-height:40px">{$initial}</td><td style="width:12px"></td><td style="font-size:18px;font-weight:600;color:{$text}">{$site}</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px"><tr><td class="tile" width="40" style="width:40px;height:40px;border-radius:11px;background:{$brand};color:{$onBrand};font-size:20px;font-weight:600;text-align:center;line-height:40px">{$initial}</td><td style="width:12px"></td><td style="font-size:18px;font-weight:600;color:{$text}">{$site}</td></tr></table>
 {$h1}{$body}
 </td></tr>
 <tr><td class="foot" style="padding:20px 8px 0;font-size:13px;line-height:1.6;color:#71717a">{$foot}</td></tr>
-</table></td></tr></table>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
 </body></html>
 HTML;
     }

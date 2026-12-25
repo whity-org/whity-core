@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Agent;
 
+use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Tools\CoreToolsets;
 use Whity\Mcp\Tools\ToolSurface;
 use Whity\Sdk\Manifest\AgentPresetValidator;
@@ -190,6 +191,31 @@ final class AgentDefinition
         $slug = trim(substr(trim($slug, '-'), 0, self::SLUG_MAX), '-');
 
         return $slug;
+    }
+
+    /**
+     * The grant a person starts with: the template with only the permissions
+     * they hold, a read at most Allowed and a write at most Ask first (owner
+     * decision Q6).
+     *
+     * @param array<string, string>  $template
+     * @param \Closure(string): bool $holds
+     * @return array<string, string>
+     */
+    public static function startingGrant(array $template, \Closure $holds): array
+    {
+        $grant = [];
+        foreach ($template as $permission => $mode) {
+            if (!$holds($permission)) {
+                continue;
+            }
+            $grant[$permission] = $mode === AgentScopeGrant::ALLOW && !self::isReadPermission($permission)
+                ? AgentScopeGrant::ASK
+                : $mode;
+        }
+        ksort($grant);
+
+        return $grant;
     }
 
     /**
