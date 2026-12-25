@@ -36,6 +36,9 @@ use Whity\Sdk\Http\Response;
  */
 final class PaymentWall
 {
+    /** What an AI app is told instead of a 402. */
+    public const CALL_REFUSED = 'This workspace\'s plan has ended, so this can\'t run. Someone who manages billing can renew it on the website, in Billing.';
+
     private const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     /**
@@ -158,6 +161,22 @@ final class PaymentWall
         $decision = $this->subscriptions->decide($tenantId, $isWrite);
 
         return $decision->allowed ? null : $this->refuse($request, $tenantId, $decision);
+    }
+
+    /**
+     * Whether an AI app's call may go on in this workspace. A call at the MCP
+     * endpoint is one request whose workspace is known only after this
+     * middleware ran, so the tool and resource handlers ask here, per call:
+     * the same decision and the same exempt paths as the website's. `$path` is
+     * null for a tool that has no route.
+     */
+    public function allowsCall(int $tenantId, bool $isWrite, ?string $path = null): bool
+    {
+        if ($path !== null && $this->isExempt(new Request('GET', $path))) {
+            return true;
+        }
+
+        return $this->refusalFor(new Request($isWrite ? 'POST' : 'GET', $path ?? '/mcp'), $tenantId, $isWrite) === null;
     }
 
     private function refuse(Request $request, int $tenantId, SubscriptionDecision $decision): Response
