@@ -43682,6 +43682,8 @@ export interface components {
         PublicSignupConfirmRequest: {
             token: string;
             password?: string;
+            /** @description The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed. */
+            language?: string;
         };
         PublicSignupConfirmResponse: {
             data: {
@@ -43725,6 +43727,8 @@ export interface components {
             referral_code?: string;
             /** @description The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form. */
             form_id?: number;
+            /** @description The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace's language. */
+            language?: string;
         };
         PublicWaitlistJoined: {
             id: number;

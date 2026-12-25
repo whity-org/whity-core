@@ -68,7 +68,7 @@ final class CustomerSignupRealEngineTest extends TestCase
     /** @var list<array{event: string, data: array<string, mixed>}> */
     private array $events = [];
 
-    /** @var list<array{to: string, subject: string, body: string}> */
+    /** @var list<array{to: string, subject: string, body: string, html: string}> */
     private array $sent = [];
 
     private int $adminRole;
@@ -84,8 +84,8 @@ final class CustomerSignupRealEngineTest extends TestCase
 
         $this->pdo = $this->makeSchema();
 
-        $mailer = new class (function (string $to, string $subject, string $body): void {
-            $this->sent[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
+        $mailer = new class (function (string $to, string $subject, string $body, string $html): void {
+            $this->sent[] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'html' => $html];
         }) implements Mailer {
             public function __construct(private readonly \Closure $sink)
             {
@@ -93,7 +93,7 @@ final class CustomerSignupRealEngineTest extends TestCase
 
             public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
             {
-                ($this->sink)($toEmail, $subject, $textBody);
+                ($this->sink)($toEmail, $subject, $textBody, (string) $htmlBody);
             }
         };
 
@@ -123,7 +123,7 @@ final class CustomerSignupRealEngineTest extends TestCase
             $hostRepo,
             new HostResolver($hostRepo, 'whity.test'),
             $bot,
-            new CustomerSignupMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $settingsService), 'https://app.test/join/confirm'),
+            new CustomerSignupMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $settingsService), 'https://app.test/join/confirm', $this->pdo),
             new DatabaseSharedStore($this->pdo),
             $audit,
             null,
@@ -527,6 +527,93 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertCount(5, $this->sent);
     }
 
+    // ==================== the person's language (WHIT-1984) ====================
+
+    public function testTheEmailIsInTheLanguageOfThePageTheyJoinedFrom(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+
+        $this->request('tenant-a', 'nadia@example.test', extra: ['language' => 'ar', 'form_id' => 7]);
+        $this->request('tenant-a', 'nora@example.test', extra: ['language' => 'en']);
+
+        [$arabic, $english] = $this->sent;
+        self::assertSame('أكّد بريدك للانضمام إلى tenant-a', $arabic['subject']);
+        self::assertStringContainsString('dir="rtl"', $arabic['html']);
+        self::assertStringContainsString('أكّد وانضم', $arabic['html']);
+        self::assertStringNotContainsString('Confirm', $arabic['html'] . $arabic['body']);
+        self::assertMatchesRegularExpression('/token=[0-9a-f]{64}&form_id=7&lang=ar/', $arabic['body']);
+
+        self::assertSame('Confirm your email to join tenant-a', $english['subject']);
+        self::assertStringNotContainsString('dir="rtl"', $english['html']);
+        self::assertStringContainsString('&lang=en', $english['body']);
+    }
+
+    /** @return array<string, array{0: mixed}> */
+    public static function languagesNotOffered(): array
+    {
+        return ['none' => [null], 'unknown' => ['xx'], 'a number' => [7], 'a list' => [['ar']], 'markup' => ['ar"><b>']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('languagesNotOffered')]
+    public function testAnythingElseFallsBackToTheWorkspacesLanguageThenEnglish(mixed $language): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+
+        self::assertSame(202, $this->request('tenant-a', 'one@example.test', extra: ['language' => $language])->getStatusCode());
+        self::assertStringStartsWith('Confirm your email', $this->sent[0]['subject']);
+
+        $this->settingsService->setTenant(self::TENANT_A, 'locale', 'ar');
+        self::assertSame(202, $this->request('tenant-a', 'two@example.test', extra: ['language' => $language])->getStatusCode());
+        self::assertStringStartsWith('أكّد بريدك', $this->sent[1]['subject']);
+    }
+
+    public function testALanguageThatIsSwitchedOffIsNotUsed(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+        $this->pdo->exec("UPDATE languages SET enabled = false WHERE code = 'ar'");
+
+        self::assertSame(202, $this->request('tenant-a', 'one@example.test', extra: ['language' => 'ar'])->getStatusCode());
+        self::assertStringStartsWith('Confirm your email', $this->sent[0]['subject']);
+    }
+
+    /** The language somebody chose on their account would tell a stranger that there is one. */
+    public function testTheEmailNeverFollowsTheLanguageOfAnAccountWithThatAddress(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = " . $this->existingProfileId);
+
+        foreach (['', 'ar'] as $i => $language) {
+            $this->sent = [];
+            $nobody = $this->request('tenant-a', "nobody{$i}@example.test", extra: ['language' => $language]);
+            $known = $this->request('tenant-a', 'bob@elsewhere.example', extra: ['language' => $language]);
+
+            self::assertSame([$nobody->getStatusCode(), $nobody->getBody()], [$known->getStatusCode(), $known->getBody()]);
+            self::assertStringStartsWith($language === 'ar' ? 'أكّد' : 'Confirm', $this->sent[1]['subject']);
+            self::assertSame($this->sent[0]['subject'], $this->sent[1]['subject']);
+            self::assertSame($this->stripToken($this->sent[0]['body']), $this->stripToken($this->sent[1]['body']));
+            self::assertSame($this->stripToken($this->sent[0]['html']), $this->stripToken($this->sent[1]['html']));
+        }
+    }
+
+    public function testANewAccountStartsInTheLanguageItWasConfirmedIn(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+        $languageOf = fn (string $email): mixed => $this->scalar("SELECT p.language_code FROM profiles p JOIN profile_emails pe ON pe.profile_id = p.id WHERE pe.email = '{$email}'") ?: null;
+
+        $this->request('tenant-a', 'nadia@example.test');
+        self::assertSame(200, $this->confirm($this->tokenFromMail(0), 'a-long-enough-password', ['language' => 'ar'])->getStatusCode());
+        self::assertSame('ar', $languageOf('nadia@example.test'));
+
+        $this->request('tenant-a', 'nora@example.test');
+        self::assertSame(200, $this->confirm($this->tokenFromMail(1), 'a-long-enough-password', ['language' => ['ar']])->getStatusCode());
+        self::assertNull($languageOf('nora@example.test'));
+
+        // An account that is there already stays as it is, also when nobody chose a language on it.
+        $this->request('tenant-a', 'bob@elsewhere.example');
+        self::assertSame(200, $this->confirm($this->tokenFromMail(2), null, ['language' => 'ar'])->getStatusCode());
+        self::assertNull($languageOf('bob@elsewhere.example'));
+    }
+
     public function testAnExistingProfileJoinsWithItsOwnPasswordUnchanged(): void
     {
         $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
@@ -909,10 +996,11 @@ final class CustomerSignupRealEngineTest extends TestCase
         ));
     }
 
-    private function confirm(string $token, ?string $password): Response
+    /** @param array<string, mixed> $extra */
+    private function confirm(string $token, ?string $password, array $extra = []): Response
     {
         TenantContext::reset();
-        $body = ['token' => $token];
+        $body = ['token' => $token] + $extra;
         if ($password !== null) {
             $body['password'] = $password;
         }
