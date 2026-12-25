@@ -12,7 +12,8 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { proposalChanges, undoWindowWords, type ProposalWords } from '@/components/agents/proposals';
+import { undoWindowWords, type ProposalWords } from '@/components/agents/proposals';
+import { proposalChanges } from '@/components/agents/proposal-changes';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/auth-context', () => ({

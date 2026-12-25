@@ -83,7 +83,7 @@ final class ProposalList
         }
         $name  = is_array($first) && !isset($first['before']) && is_string($first['after'] ?? null) ? trim($first['after']) : '';
 
-        return $name === '' ? null : mb_substr($name, 0, 200);
+        return $name === '' ? null : \Whity\Core\i18n\LocalizedText::shorten($name, 200);
     }
 
     /**

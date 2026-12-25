@@ -49,13 +49,14 @@ import {
   impactPlanOf,
   oldestFirst,
   proposalActivity,
-  proposalChanges,
   undoSecondsLeft,
   undoWindowWords,
   type AgentAction,
   type AgentProposal,
   type ProposalWords,
 } from '@/components/agents/proposals';
+import { cardChanges } from '@/components/agents/other-languages';
+import { proposalChanges } from '@/components/agents/proposal-changes';
 import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
@@ -216,7 +217,7 @@ function Approvals() {
       if (!response.ok) {
         addToast(body?.error ?? t('approvals.error.undo', 'That could not be undone.'), 'error', 8000);
       } else {
-        addToast(t('approvals.toast.undone', 'Undone: {summary}').replace('{summary}', action.summary), 'info');
+        addToast(t('approvals.toast.undone', 'Undone: {summary}').replace('{summary}', plainSummary(action, words)), 'info');
       }
       proposals.refetch();
       actions.refetch();
@@ -237,7 +238,7 @@ function Approvals() {
     // What it is about, under the title, as the Inbox row says it (WHIT-1641).
     summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
     // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
-    changes: proposal.previewFailed ? [] : proposalChanges(proposal),
+    changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language)),
     children: proposal.previewFailed ? <PreviewFailedLine /> : undefined,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
