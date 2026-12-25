@@ -9,6 +9,7 @@
  */
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { Button } from '@whity/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
@@ -17,7 +18,9 @@ import { snoozeAppSwitch, useAppSwitch } from '@/lib/pwa/app-switch';
 
 export function AppSwitchSheet() {
   const t = useTranslation('common');
-  const { offer, name, iconUrl, install } = useAppSwitch();
+  // A workspace being set up has its own dialog and steps: this waits for the page after (WHIT-1890).
+  const settingUp = /^\/(admin\/)?setup(\/|$)/.test(usePathname() ?? '');
+  const { offer, name, iconUrl, install } = useAppSwitch(settingUp);
   const [closed, setClosed] = useState(false);
 
   if (offer === null || closed) return null;

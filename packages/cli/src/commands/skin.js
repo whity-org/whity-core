@@ -29,8 +29,14 @@ export async function skin({ action, args, dir, core, port, colour, logo, feel }
   }
   if (!existsSync(join(folder, 'skin.json')) && !existsSync(join(folder, 'skin.ts'))) throw new CliError(m.skinMissing(folder));
   if (action === 'preview') {
-    const { url } = await tools.previewSkin({ folder, port: Number(port ?? 4400) });
-    deps.log(m.skinPreview(url));
+    const wanted = Number(port ?? 4400);
+    if (!Number.isInteger(wanted) || wanted < 0 || wanted > 65535) throw new CliError(m.badPort('--port'), 2);
+    try {
+      deps.log(m.skinPreview((await tools.previewSkin({ folder, port: wanted })).url));
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      throw new CliError(m.skinPreviewPort(wanted));
+    }
     return;
   }
   const texts = await textsFor(folder, source, deps);
@@ -101,7 +107,7 @@ async function words(looked, source, deps) {
 function make(folder, { product, colour, logo, feel }, deps) {
   if (!colour === !logo) throw new CliError(m.skinColourOrLogo(), 2);
   if (!FEELS.includes(feel)) throw new CliError(m.skinFeels(FEELS), 2);
-  if (existsSync(folder) && readdirSync(folder).length > 0) throw new CliError(m.folderNotEmpty(folder));
+  if (existsSync(folder) && readdirSync(folder).length > 0) throw new CliError(m.skinThere(folder));
   const name = product.name ?? basename(resolve(folder, '../..'));
   const options = { id: `${namesFor(product.plugin ?? name).slug}.brand`, name: { en: name }, personality: feel };
   let made;
@@ -121,5 +127,5 @@ function make(folder, { product, colour, logo, feel }, deps) {
   if (logo) copyFileSync(logo, join(folder, 'assets', 'logo.svg'));
   writeFileSync(join(folder, 'skin.json'), tools.skinJson(tools.defineSkin(made)));
   deps.log(m.done(m.skinMade(folder)));
-  deps.log(m.skinMadeNext(options.id, readFileSync(join(folder, 'skin.json'), 'utf8').includes('"cover"'), Boolean(logo)));
+  deps.log(m.skinMadeNext(options.id, basename(folder), readFileSync(join(folder, 'skin.json'), 'utf8').includes('"cover"'), Boolean(logo)));
 }

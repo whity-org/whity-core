@@ -17,7 +17,7 @@ Related: [Deployment Guide](DEPLOYMENT_GUIDE.md) · [Cron Operations](Cron-Opera
 - [ ] **[BLOCKER] `APP_ENV=production`.** Not `development`. In development the one-shot `db-init` auto-seeds demo accounts and the `Secure` cookie flag is dropped — both wrong for production. Outside development the seeder also refuses to create `admin@example.com` / `user@example.com` / `superuser@example.com` at all, so a production seed cannot materialise a demo credential by accident.
 - [ ] **DB connection vars** correct and pointing at the production database: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. The app reads from `$_ENV` (a `.env` file is loaded by the CLI bootstrap for `migrate`/`seed`).
 - [ ] **Secrets are injected at runtime** (orchestrator secret store / env), **never baked into the image** or committed. Confirm `git grep` finds no real secret in the repo.
-- [ ] **`TRUSTED_PROXY` / client-IP config** set so `X-Forwarded-For` is only trusted from your ingress — audit IPs and rate-limit keys must not be spoofable.
+- [ ] **Client-IP config set:** `TRUSTED_PROXY_HOPS` on the web app and `WHITY_TRUSTED_PROXIES` on the backend, so `X-Forwarded-For` is only trusted from your ingress — audit IPs and rate-limit keys must not be spoofable. `php bin/whity-cli doctor` says which one is missing. See [Deployment Guide](DEPLOYMENT_GUIDE.md#client-ip--trusted-proxies-wc-b19ff21a).
 
 ## 2. Database
 
@@ -25,7 +25,7 @@ Related: [Deployment Guide](DEPLOYMENT_GUIDE.md) · [Cron Operations](Cron-Opera
 - [ ] **Schema matches the release** — no pending/failed migration in `core_schema_migrations`.
 - [ ] **Seed policy decided.** Production does **not** auto-seed (that's a development-only `db-init` behavior). Note that `migrate run` **alone** already creates the bootstrap administrator — `seed` is not required for a working install. If you run `seed` anyway it is idempotent and adds the default tenant and the notification-template baseline; the `*@example.com` demo accounts stay out unless you pass `--with-fixtures`, which production should not. The document demo dataset (an invented faculty, eight demo logins, six fake documents) has a gate of its own, `--with-document-demo`, off by default in every environment — production should not pass that either.
 - [ ] **`shared_store` table present** — the rate-limiter (`DatabaseSharedStore`) INSERTs into it on every request; a missing table 500s the whole app. It's created by migration `032`; confirmed by a clean `migrate run`.
-- [ ] **[BLOCKER] Automated, encrypted, scheduled backups armed** with a tested retention policy and a backup-success alert. **A rehearsed restore has been performed** (restore to a clean stack, migrate/verify) with known RPO/RTO. *(Backup/restore automation is tracked separately — do not go live without it for a sovereign deployment.)*
+- [ ] **[BLOCKER] Automated, encrypted, scheduled backups armed** with a tested retention policy and a backup-success alert. **A rehearsed restore has been performed** (restore to a clean stack, migrate/verify) with known RPO/RTO. Whity does not schedule backups for you: see [Backups and restore](Backups-and-Restore.md).
 - [ ] **Connection pool tuning** reviewed for the worker count (`DB_MAX_LIFETIME` / liveness throttle) — see the performance/capacity guidance.
 
 ## 3. Security hardening
@@ -65,6 +65,7 @@ Verify afterwards that the bootstrap address can no longer authenticate:
 ```bash
 curl -si https://<host>/api/login \
   -H 'Content-Type: application/json' \
+  -H 'X-Requested-With: XMLHttpRequest' \
   -d '{"email":"<bootstrap address>","password":"<INITIAL_SYSTEM_ADMIN_PASSWORD>"}' | head -1
 # HTTP/1.1 401 Unauthorized
 ```
@@ -83,7 +84,7 @@ curl -si https://<host>/api/login \
 - [ ] **Structured request logging on** — one start/end record per request with request-id, method, path, status, latency, and `tenant_id` context; `X-Request-Id` echoed. *(Tracked separately if not yet wired.)*
 - [ ] **Error tracking wired** — uncaught exceptions reach an error tracker tagged with `request_id` / `tenant_id` / `release`. *(Tracked separately.)*
 - [ ] **SLIs/SLOs defined + alerts routed** — availability, p95 latency, error rate, audit-write-failure rate; alert rules fire to a real notification channel. *(Tracked separately.)*
-- [ ] **[BLOCKER] Cron/scheduler running** — the `cron` service (or your scheduler) executes `schedule:run` on its tick so recurring jobs (retention, scheduled tasks) actually run. See [Cron Operations](Cron-Operations.md). Confirm the container is up and ticking, not just present.
+- [ ] **[BLOCKER] Cron/scheduler running** — the `scheduler` service executes `schedule:run` on its tick so recurring jobs actually run (see [Scheduler](SCHEDULER.md)), and the daily clean-ups run from your host's cron or the development stack's `cron` service (see [Cron Operations](Cron-Operations.md)). Confirm both are ticking, not just present.
 - [ ] **Audit trail verified** — a test action produces an audit row with the correct actor and `tenant_id`. See [Audit Trail](AUDIT_TRAIL.md).
 - [ ] **Operator runbook available** — health-degradation triage, worker exhaustion/recycle, DB reconnect, key rotation, token-revocation incident response, log locations, escalation. *(Tracked separately.)*
 

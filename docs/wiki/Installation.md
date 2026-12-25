@@ -9,7 +9,7 @@ people have hit and the fix for each.
 
 ## Requirements
 
-- PHP 8.4 (the platform target — see `Dockerfile`, pinned to `dunglas/frankenphp:1-php8.4`)
+- PHP 8.4 (the platform target — see `Dockerfile`, built on `dunglas/frankenphp`)
 - Composer (run on the **host** before `docker compose up` — see step 2)
 - FrankenPHP (persistent worker mode)
 - PostgreSQL 15 (the only supported database; `Whity\Database\Database` builds a `pgsql:` DSN)
@@ -78,14 +78,16 @@ The app is served on `http://localhost:8000` (mapped from container port 80).
 
 ### 4. Run database migrations
 
-Migrations are run via the CLI entry point in `public/index.php`:
+With `APP_ENV=development` (the default) there is nothing to do: the `db-init` service
+migrates and seeds before the app starts. With any other `APP_ENV` it skips both, so run
+the migrations yourself, also after you pull new code:
 
 ```bash
-docker compose exec -u www-data frankenphp php public/index.php migrate
+docker compose exec frankenphp php public/index.php migrate run
 ```
 
-`-u www-data` because the app runs as `www-data`, and `docker compose exec`
-otherwise runs as root (see "Running commands in the app container" in the
+This development stack runs as root. The release image runs as `www-data`, and there you
+add `-u www-data` (see "Running commands in the app container" in the
 [deployment guide](DEPLOYMENT_GUIDE.md)).
 
 Migrating alone creates the **bootstrap administrator** — the system-tenant (id 0)

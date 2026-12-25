@@ -9,6 +9,8 @@ use Whity\Auth\CookieManager;
 use Whity\Auth\JwtParser;
 use Whity\Core\Identity\FederatedProviderContext;
 use Whity\Core\Identity\IdentityProviderRepository;
+use Whity\Core\Identity\StartLanguage;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -64,6 +66,7 @@ final class SsoWorkspaceSetupHandler
         private readonly FederatedWorkspaceProvisioner $workspaces,
         private readonly AuthHandler $auth,
         private readonly SettingsService $settings,
+        private readonly ?StartLanguage $startLanguage = null,
     ) {
     }
 
@@ -202,6 +205,14 @@ final class SsoWorkspaceSetupHandler
             } catch (\Throwable $e) {
                 error_log('[sso-workspace] could not set ' . $key . ' on tenant ' . $tenantId . ': ' . $e->getMessage());
             }
+        }
+
+        // Theirs too, when they have none yet: the workspace's own language
+        // doesn't decide what the server words for one person (WHIT-1890).
+        try {
+            $this->startLanguage?->set($profileId, $locale);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[sso-workspace] could not set the language of profile ' . $profileId, $e);
         }
 
         CookieManager::clearWorkspaceSetupToken();
