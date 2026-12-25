@@ -109,8 +109,8 @@ final class WhityIdEmails
             }
         }
 
-        // The main one is proved by the same sign-in, so a fresh start doesn't take it.
-        if ($hadMain && $accounts->verifiedOwner($main) === null) {
+        // The main one is proved by the same sign-in: put back if a fresh start took it.
+        if ($hadMain) {
             $this->attach($profileId, $main);
         }
 
