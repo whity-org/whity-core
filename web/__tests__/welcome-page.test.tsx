@@ -178,3 +178,28 @@ test('a dropped connection does not claim that nothing was made (WHIT-1956)', as
   expect(await screen.findByText(/if your workspace was already made, you go straight into it/)).toBeInTheDocument();
   expect(screen.queryByText(/Nothing was saved/)).toBeNull();
 });
+
+test.each([
+  ['signed them in', 200, null],
+  ['did not', 401, /If your workspace was already made, it opens/],
+])('trying again when the lost answer %s', async (_what, me, said) => {
+  let sent = 0;
+  (global.fetch as jest.Mock).mockImplementation(async (url: string, init: { method: string }) => {
+    if (url === '/api/v1/auth/sso/workspace' && init.method === 'POST') {
+      sent += 1;
+      if (sent === 1) throw new TypeError('Failed to fetch');
+      return json(401, { error: 'expired' });
+    }
+    if (url === '/api/v1/auth/sso/workspace') return json(200, { data: { state: 'create', email: 'amro@example.test', suggested_name: 'Amro Saleh' } });
+    return json(me, {});
+  });
+  await renderPage();
+  for (let i = 0; i < 2; i += 1) {
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('welcome-create-submit'));
+    });
+  }
+  if (said === null) await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
+  else expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(screen.queryByText(/nothing was made/)).toBeNull();
+});
