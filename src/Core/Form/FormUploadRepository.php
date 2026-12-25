@@ -323,25 +323,39 @@ final class FormUploadRepository
             'DELETE FROM form_uploads WHERE id = :id AND claimed_at IS NULL'
         );
 
-        $swept = 0;
-        $unreachable = 0;
-        $inARow = 0;
         /** @var array<string, list<string>> $draftKeys */
         $draftKeys = [];
+        $due = [];
         foreach ($select->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if ($swept >= $limit || $inARow >= self::SWEEP_GIVES_UP_AFTER) {
-                break;
-            }
-            $key = (string) $row['storage_key'];
-            if ($row['uploaded_by_profile_id'] !== null && in_array($key, $this->heldByDraft(
+            if ($row['uploaded_by_profile_id'] === null || !in_array((string) $row['storage_key'], $this->heldByDraft(
                 $draftKeys,
                 (int) $row['tenant_id'],
                 (int) $row['form_id'],
                 (int) $row['uploaded_by_profile_id'],
                 $draftCutoff,
             ), true)) {
-                continue;
+                $due[] = $row;
             }
+        }
+        if ($due !== []) {
+            // Said before anything goes, on every pass that has work, so the first
+            // one on an installation shows its operator what is coming.
+            error_log(sprintf(
+                '[form-uploads] about to delete %d of %d file(s) older than %d hour(s) that no submitted form or current draft uses',
+                min($limit, count($due)),
+                count($due),
+                intdiv(max(0, $olderThanSeconds), 3600),
+            ));
+        }
+
+        $swept = 0;
+        $unreachable = 0;
+        $inARow = 0;
+        foreach ($due as $row) {
+            if ($swept >= $limit || $inARow >= self::SWEEP_GIVES_UP_AFTER) {
+                break;
+            }
+            $key = (string) $row['storage_key'];
 
             $this->db->beginTransaction();
             try {

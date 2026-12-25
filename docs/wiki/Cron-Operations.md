@@ -9,6 +9,10 @@ services run the revoked-token clean-up and the form upload sweep below every ho
 starts doing this after `whity update`. If you added the two lines to your server's crontab before,
 you can remove them; running both does no harm.
 
+Before a pass deletes form uploads, the `queue-worker` log says how many:
+`[form-uploads] about to delete 12 of 12 file(s) older than 24 hour(s) ...`. Read it with
+`docker compose logs queue-worker`.
+
 To run them by hand, in the install folder:
 
 ```bash

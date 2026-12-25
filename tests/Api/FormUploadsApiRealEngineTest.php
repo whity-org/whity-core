@@ -871,6 +871,31 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertTrue($this->storage->exists($stuck));
     }
 
+    /** WHIT-1913: an operator can read how many files a pass will delete before the first one goes. */
+    public function testAPassSaysHowManyFilesItWillDeleteBeforeItDeletes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $log = (string) tempnam(sys_get_temp_dir(), 'sweep');
+        $before = ini_set('error_log', $log);
+        try {
+            for ($i = 0; $i < 3; $i++) {
+                $this->upload($formId, self::PAPER . $i);
+            }
+            $this->uploadRows->sweepUnclaimed(static fn () => null, 86400, 2);
+            self::assertStringNotContainsString('about to delete', (string) file_get_contents($log), 'nothing is due yet');
+
+            $this->backdateUploads(2 * 86400);
+            $seen = null;
+            $this->uploadRows->sweepUnclaimed(static function () use (&$seen, $log): void {
+                $seen ??= (string) file_get_contents($log);
+            }, 86400, 2);
+            self::assertStringContainsString('about to delete 2 of 3 file(s) older than 24 hour(s)', (string) $seen);
+        } finally {
+            ini_set('error_log', (string) $before);
+            unlink($log);
+        }
+    }
+
     /** WHIT-1913: a storage that is down ends the pass early; everything waits for the next one. */
     public function testAStorageThatIsDownEndsThePass(): void
     {
