@@ -5,6 +5,7 @@ namespace Whity\Auth;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Api\MeEmailsApiHandler;
+use Whity\Core\Audit\AuditAddress;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\PasswordPolicy;
@@ -232,7 +233,8 @@ class AuthHandler
      * The auth path knows the tenant/actor before the request-scoped context is
      * populated (it runs as a public route), so it passes them explicitly. The
      * client IP is derived from the request's forwarding headers. No credential
-     * material is ever included in the metadata.
+     * material is ever included in the metadata, and no email address either: a
+     * person is their id, an address nobody has is {@see AuditAddress::masked()}.
      *
      * @param string               $action   The audit action key.
      * @param Request               $request  The incoming request (for IP derivation).
@@ -378,7 +380,7 @@ class AuthHandler
             password_verify($password, self::DUMMY_PASSWORD_HASH);
 
             $this->audit('auth.login.failure', $request, null, null, [
-                'email'  => $email,
+                'email'  => AuditAddress::masked($email),
                 'reason' => 'profile_not_found',
             ]);
             $this->recordLoginFailure(null, $ip, $email);
@@ -408,7 +410,6 @@ class AuthHandler
             password_verify($password, self::DUMMY_PASSWORD_HASH);
 
             $this->audit('auth.login.failure', $request, null, $profileId, [
-                'email'  => $email,
                 'reason' => 'email_not_verified',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
@@ -435,7 +436,7 @@ class AuthHandler
         if ($profile === false) {
             // Should not happen: profile_email FK should keep the profile alive.
             $this->audit('auth.login.failure', $request, null, null, [
-                'email'  => $email,
+                'email'  => AuditAddress::masked($email),
                 'reason' => 'profile_row_missing',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
@@ -453,7 +454,6 @@ class AuthHandler
             password_verify($password, self::DUMMY_PASSWORD_HASH);
 
             $this->audit('auth.login.failure', $request, null, $profileId, [
-                'email'  => $email,
                 'reason' => 'profile_inactive',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
@@ -462,7 +462,6 @@ class AuthHandler
 
         if (!password_verify($password, (string) $profile['password_hash'])) {
             $this->audit('auth.login.failure', $request, null, $profileId, [
-                'email'  => $email,
                 'reason' => 'invalid_password',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
@@ -783,7 +782,6 @@ class AuthHandler
         $refusal = $this->sessionRefusalReason($profileId);
         if ($refusal !== null) {
             $this->audit('auth.login.failure', $request, null, $profileId, [
-                'email'  => $email,
                 'reason' => $refusal,
                 'via'    => 'sso',
             ]);
@@ -860,7 +858,7 @@ class AuthHandler
         }
         if ($memberships === []) {
             $this->audit('auth.login.failure', $request, null, $profileId, [
-                'email' => $email, 'reason' => $refusal ?? 'no_active_membership', 'via' => 'email_code',
+                'reason' => $refusal ?? 'no_active_membership', 'via' => 'email_code',
             ]);
 
             return CredentialRefusal::error('Invalid credentials');
