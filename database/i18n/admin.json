@@ -2832,6 +2832,7 @@
         "impactPlan.ack.many": "I understand {n} records stop showing what was entered in the parts marked Deletes data.",
         "impactPlan.ack.one": "I understand 1 record stops showing what was entered in the parts marked Deletes data.",
         "impactPlan.askToFix": "Ask {agent} to fix it",
+        "impactPlan.kind.access": "Changes access",
         "impactPlan.kind.data": "Changes data",
         "impactPlan.kind.destructive": "Deletes data",
         "impactPlan.kind.safe": "Safe",
