@@ -3326,7 +3326,7 @@ function FlowRenderer({ block }: { block: FlowBlock }) {
 
 /** A form block's line of help, under an id of its own: a repeated row draws the same field again. */
 function useFieldHelp(block: { name: string; help?: string }, ctx: FormBlockContextValue | null): FieldHelp {
-  return fieldHelp(React.useId(), block.help, ctx?.errors[block.name]);
+  return fieldHelp(React.useId(), block.help, ctx?.errors[block.name], true);
 }
 
 function InputLabel({ inputId, label, required, error, errorId }: { inputId: string; label: string; required?: boolean; error?: string; errorId?: string }) {

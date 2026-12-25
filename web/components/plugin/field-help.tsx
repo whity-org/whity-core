@@ -18,9 +18,10 @@ const NONE: FieldHelp = { describedBy: undefined, errorId: undefined, line: null
  * escapes it, and nothing reads it as HTML or Markdown. A field without help
  * gets nothing at all, so it is drawn exactly as before.
  *
- * `id` has to be unique on the page.
+ * `id` has to be unique on the page. `spaceBelow` is for block forms, whose
+ * fields can stand close together: without it the line reads as the next field's.
  */
-export function fieldHelp(id: string, help: string | undefined, error: string | undefined): FieldHelp {
+export function fieldHelp(id: string, help: string | undefined, error: string | undefined, spaceBelow = false): FieldHelp {
   if (typeof help !== 'string' || help.trim() === '') {
     return NONE;
   }
@@ -30,7 +31,7 @@ export function fieldHelp(id: string, help: string | undefined, error: string | 
     describedBy: error ? `${helpId} ${errorId}` : helpId,
     errorId,
     line: (
-      <p id={helpId} data-slot="field-help" className="text-xs break-words text-muted-foreground">
+      <p id={helpId} data-slot="field-help" className={`text-xs break-words text-muted-foreground${spaceBelow ? ' mb-3' : ''}`}>
         {help}
       </p>
     ),

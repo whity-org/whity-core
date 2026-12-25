@@ -79,6 +79,8 @@ test('a line stands under its field and is read out with it, and with its error'
   await expect(rent).toHaveAccessibleDescription(RENT_HELP.en);
   const [box, line] = await Promise.all([rent.boundingBox(), form.getByText(RENT_HELP.en).boundingBox()]);
   expect(line!.y).toBeGreaterThanOrEqual(box!.y + box!.height);
+  const next = await form.getByText('Kind', { exact: true }).first().boundingBox();
+  expect(next!.y - (line!.y + line!.height), 'nearer its own field than the next one').toBeGreaterThan(line!.y - (box!.y + box!.height));
   await expect(form.getByRole('textbox', { name: 'Tenant' })).not.toHaveAttribute('aria-describedby');
 
   await form.getByRole('button', { name: 'Save', exact: true }).click();
