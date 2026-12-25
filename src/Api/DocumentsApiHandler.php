@@ -14,6 +14,7 @@ use Whity\Core\Document\DocumentKeyFacts;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentPresenter;
 use Whity\Core\Document\DocumentRepository;
+use Whity\Core\Document\DocumentState;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Organizer\CoreDocumentViews;
@@ -35,6 +36,7 @@ use Whity\Core\Document\Issuing\IssueInput;
 use Whity\Core\Document\Issuing\TemplateIssuing;
 use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormUploadPolicy;
+use Whity\Core\Http\PrivateFile;
 use Whity\Core\Ou\OuSubtree;
 use Whity\Core\Ou\PrimaryMembershipOu;
 use Whity\Core\RBAC\CorePermissions;
@@ -751,7 +753,7 @@ final class DocumentsApiHandler
             );
         }
 
-        return $this->streamArtifact($document, $artifact);
+        return $this->streamArtifact($request, $document, $artifact);
     }
 
     /**
@@ -781,7 +783,7 @@ final class DocumentsApiHandler
             return Response::error('Artifact not found', 404);
         }
 
-        return $this->streamArtifact($document, $artifact);
+        return $this->streamArtifact($request, $document, $artifact);
     }
 
     /**
@@ -898,6 +900,10 @@ final class DocumentsApiHandler
         }
         if (($this->signatures?->listForDocument($tenantId, $documentId) ?? []) !== []) {
             return Response::error('This document is signed, so its file cannot be changed', 409, ['code' => 'signed']);
+        }
+        // An approval stands for the file the reviewers read, as a signature does.
+        if (($document['state'] ?? null) === DocumentState::IN_REVIEW || ($document['approved'] ?? false) === true) {
+            return Response::error('This document is in review or already approved, so its file cannot be changed', 409, ['code' => 'reviewed']);
         }
         if (($this->settings->effective($tenantId)[SettingsRegistry::DOCUMENTS_PERSIST_ENABLED] ?? 'true') !== 'true') {
             return Response::error('Storing documents is switched off on this instance', 503);
@@ -1343,27 +1349,19 @@ final class DocumentsApiHandler
      * @param array<string, mixed> $document
      * @param array<string, mixed> $artifact
      */
-    private function streamArtifact(array $document, array $artifact): Response
+    private function streamArtifact(Request $request, array $document, array $artifact): Response
     {
+        $filename = DocumentPresenter::slugify((string) $document['title']) . '.pdf';
+
         try {
-            $bytes = $this->store->get((string) $artifact['storage_key']);
+            return PrivateFile::respond($request, (string) $artifact['checksum_sha256'], fn (): string => $this->store->get((string) $artifact['storage_key']), [
+                'Content-Type' => (string) $artifact['content_type'],
+                'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            ]);
         } catch (StorageException $e) {
             error_log('[DocumentsApiHandler] reading a stored artifact failed: ' . $e->getMessage());
             return Response::error('Document content is temporarily unavailable', 503);
         }
-
-        $filename = DocumentPresenter::slugify((string) $document['title']) . '.pdf';
-
-        return new Response(200, $bytes, [
-            'Content-Type' => (string) $artifact['content_type'],
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
-            // An artifact is immutable, so its ETag is its content hash and it
-            // can be cached hard. `private` because the bytes are RBAC-gated —
-            // a shared cache must never serve them to the next caller.
-            'ETag' => '"' . $artifact['checksum_sha256'] . '"',
-            'Cache-Control' => 'private, max-age=31536000, immutable',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
     }
 
     /**
