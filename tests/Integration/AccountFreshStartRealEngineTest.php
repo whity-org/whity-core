@@ -444,7 +444,9 @@ final class AccountFreshStartRealEngineTest extends TestCase
         ] as $sql) {
             $stmt = $this->pdo->query($sql . $this->person);
             self::assertNotFalse($stmt);
-            $names = [...$names, ...$stmt->fetchAll(PDO::FETCH_COLUMN)];
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $name) {
+                $names[] = (string) $name;
+            }
         }
 
         return $names;
