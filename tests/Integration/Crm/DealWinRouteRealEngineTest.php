@@ -12,7 +12,10 @@ use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\DealWonRouteSubject;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
+use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Database\SequenceCounters;
 
 /**
@@ -50,6 +53,23 @@ final class DealWinRouteRealEngineTest extends TestCase
     {
         $deal = $this->deal();
         self::assertSame('won', $this->deals->win(1, DealViewer::everyone(), $deal, [], self::AMRO)['status']);
+    }
+
+    public function testAWinIsRefusedWhenItsChosenRouteNoLongerExists(): void
+    {
+        $this->deals->useWinRoutes(DealWonRouteSubject::routes(
+            (new \ReflectionClass(DocumentRouter::class))->newInstanceWithoutConstructor(),
+            new RouteTemplateRepository($this->pdo),
+            static fn (int $t): array => [SettingsRegistry::CRM_WON_ROUTE_TEMPLATE_ID => '987654'],
+        ));
+        $deal = $this->deal();
+        try {
+            $this->deals->win(1, DealViewer::everyone(), $deal, [], self::AMRO);
+            self::fail('the chosen route is gone');
+        } catch (CrmRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('open', $this->deals->get(1, DealViewer::everyone(), $deal)['status']);
     }
 
     public function testARoutedWinWaitsAndApprovalWinsItAtTheValuePutForward(): void
@@ -94,6 +114,27 @@ final class DealWinRouteRealEngineTest extends TestCase
         self::assertTrue($this->subject->isWithdrawn(1, $deal), 'lost meanwhile');
         $this->subject->approved(1, $deal, 78);
         self::assertSame('lost', $this->deals->get(1, DealViewer::everyone(), $deal)['status'], 'a late approval changes nothing');
+    }
+
+    public function testTheValueStaysWhileAWinWaitsAndOnceItIsWon(): void
+    {
+        $everyone = DealViewer::everyone();
+        $deal = $this->deal();
+        $this->deals->update(1, $everyone, $deal, ['value_minor' => 490000], self::AMRO);
+        $refused = function (array $changes) use ($deal, $everyone): int {
+            try {
+                $this->deals->update(1, $everyone, $deal, $changes, self::AMRO);
+            } catch (\Whity\Core\Crm\CrmRejectedException $e) {
+                return $e->status;
+            }
+
+            return 200;
+        };
+        $this->pdo->exec("UPDATE crm_deals SET win_route_id = 77, win_value_minor = 490000 WHERE id = {$deal}");
+        self::assertSame(409, $refused(['currency' => 'JOD']));
+        $this->pdo->exec("UPDATE crm_deals SET win_route_id = NULL, status = 'won' WHERE id = {$deal}");
+        self::assertSame(409, $refused(['value_minor' => 9900000]));
+        self::assertSame(200, $refused(['title' => 'Wedding catering, 80 guests', 'value_minor' => 490000]), 'the rest may still change');
     }
 
     private function deal(): int

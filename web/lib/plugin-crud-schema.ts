@@ -41,6 +41,11 @@ export interface SchemaObject {
    */
   'x-whity-localized-text'?: boolean;
   /**
+   * WHIT-1985: what people call this property (SDK `FieldLabel`): one name, or
+   * one per language. Without it the name is made from the key.
+   */
+  'x-whity-label'?: string | { ar?: string; en?: string };
+  /**
    * Marks an FK/reference property: instead of a bare number/text input, the
    * generic form renders a DROPDOWN populated from the `resource` collection —
    * each row's `valueField` is the submitted value, `labelField` the display
@@ -110,10 +115,15 @@ export type CrudFieldKind =
   | 'localized-text'
   | 'reference';
 
+/** The names a plugin declared for a property, by language. */
+export type DeclaredNames = { ar?: string; en?: string };
+
 /** A single create/edit form field derived from a request-body schema. */
 export interface CrudField {
   name: string;
   label: string;
+  /** Present when the plugin named it: {@link withReaderLabels} picks one. */
+  names?: DeclaredNames;
   kind: CrudFieldKind;
   required: boolean;
   /** Present for `kind: "select"` — the enum values as strings. */
@@ -128,6 +138,8 @@ export interface CrudField {
 export interface CrudColumn {
   key: string;
   label: string;
+  /** Present when the plugin named it: {@link withReaderLabels} picks one. */
+  names?: DeclaredNames;
   /** WC-532: the cell value is a {@link LocalizedTextValue}, not a string. */
   isLocalizedText?: boolean;
   /** Present when the column is an FK — the cell resolves id → label via this. */
@@ -308,6 +320,59 @@ export function humanizeKey(key: string): string {
     .join(' ');
 }
 
+/**
+ * The names declared on a property, or null. Read from the property itself
+ * first: a `$ref` next to a label would otherwise lose it.
+ */
+function declaredNames(
+  raw: SchemaObject | undefined,
+  prop: SchemaObject
+): DeclaredNames | null {
+  const declared: unknown = raw?.['x-whity-label'] ?? prop['x-whity-label'];
+  if (typeof declared === 'string') {
+    return declared.trim() === '' ? null : { en: declared };
+  }
+  if (typeof declared !== 'object' || declared === null) {
+    return null;
+  }
+  const { ar, en } = declared as Record<string, unknown>;
+  const names: DeclaredNames = {};
+  if (typeof ar === 'string' && ar.trim() !== '') {
+    names.ar = ar;
+  }
+  if (typeof en === 'string' && en.trim() !== '') {
+    names.en = en;
+  }
+  return names.ar === undefined && names.en === undefined ? null : names;
+}
+
+/** The declared name for this reader, else the other language's, else `label`. */
+function readerLabel<T extends { label: string; names?: DeclaredNames }>(
+  item: T,
+  dir: 'ltr' | 'rtl'
+): T {
+  const { names } = item;
+  if (names === undefined) {
+    return item;
+  }
+  const label = (dir === 'rtl' ? names.ar ?? names.en : names.en ?? names.ar) ?? item.label;
+  return { ...item, label };
+}
+
+/**
+ * The model with every column and field named for the reader. Applied where the
+ * screens render, so changing the language renames them without a new fetch,
+ * and the list, its filters, a print and the record page can't disagree.
+ */
+export function withReaderLabels(model: CrudModel, dir: 'ltr' | 'rtl'): CrudModel {
+  return {
+    ...model,
+    columns: model.columns.map((column) => readerLabel(column, dir)),
+    createFields: model.createFields.map((field) => readerLabel(field, dir)),
+    editFields: model.editFields.map((field) => readerLabel(field, dir)),
+  };
+}
+
 /** Extract the dereferenced application/json schema from a content map. */
 function jsonSchema(
   spec: OpenApiSpec,
@@ -431,6 +496,10 @@ function fieldsFromOperation(
       kind,
       required: required.includes(name),
     };
+    const names = declaredNames(raw, prop);
+    if (names !== null) {
+      field.names = names;
+    }
     if (kind === 'select' && prop.enum !== undefined) {
       field.options = prop.enum.map((value) => String(value));
     }
@@ -479,6 +548,10 @@ function columnsFrom(
       continue;
     }
     const column: CrudColumn = { key, label: humanizeKey(key) };
+    const names = declaredNames(raw, prop);
+    if (names !== null) {
+      column.names = names;
+    }
     if (isLocalizedTextSchema(prop)) {
       column.isLocalizedText = true;
     }

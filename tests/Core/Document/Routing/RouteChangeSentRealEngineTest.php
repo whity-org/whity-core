@@ -394,6 +394,32 @@ final class RouteChangeSentRealEngineTest extends TestCase
         self::assertStringNotContainsString('Huda', (string) json_encode($asked, JSON_UNESCAPED_UNICODE));
     }
 
+    /** One engine serves many requests, so a person a refused act named is not left out of the next route. */
+    public function testAPersonNamedInARefusedActIsStillAskedOnTheNextRoute(): void
+    {
+        $id = $this->flow->template(['exclude_named_in' => ['supervisor'], 'inputs' => [
+            ['key' => 'supervisor', 'label' => 'Supervisor', 'label_ar' => null, 'type' => 'person', 'required' => false],
+        ]], 'Leaves the supervisor out', ['exclude_named_in' => ['supervisor']]);
+        $this->flow->formId = $this->flow->form($id, 'leaves_out');
+        [, $route] = $this->flow->send();
+        [, $waiting] = $this->flow->send();
+        $refuse = function (int $named) use ($route): void {
+            try {
+                $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::ACKNOWLEDGED, null, values: ['supervisor' => (string) $named]);
+                self::fail('a stage that collects opinions is passed on, not acknowledged');
+            } catch (RoutingRejectedException) {
+            }
+        };
+
+        $refuse(Flow::COORDINATOR_TWO);
+        [, $next] = $this->flow->send();
+        self::assertTrue($this->flow->holds($next, Flow::COORDINATOR_TWO));
+
+        $refuse(Flow::HEAD);
+        $preview = $this->flow->router->previewForward(Flow::TENANT, Flow::COORDINATOR, $waiting);
+        self::assertSame([Flow::HEAD], array_map(static fn ($member): int => $member->profileId, $preview['stops'][0]['members'] ?? []));
+    }
+
     /** @param array<string, mixed> $head */
     private function design(array $head = []): void
     {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useContext, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { WorkspaceBrand } from '@/lib/branding-context';
@@ -10,7 +10,7 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { LanguageContext, useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
@@ -21,6 +21,7 @@ import { useHomePath } from '@/lib/branding-context';
 import { NAME_MAX_LENGTH } from '@/lib/my-name';
 import { openPage } from '@/lib/open-page';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { useLinkLanguage } from '@/lib/use-link-language';
 
 /**
  * Invitation landing page (WHIT-417). This is where the link a tenant
@@ -94,23 +95,6 @@ interface InvitationPreview {
   roleName: string | null;
   /** From a plugin's list for private chats (WHIT-1749). */
   forChats: boolean;
-}
-
-/**
- * The page opens in the email's language (`lang` in its link) for somebody who
- * isn't signed in: this is often their first visit, so nothing else says it.
- * They can still switch, and a person's own setting is never touched.
- */
-function useLinkLanguage(wanted: string | null, signedIn: boolean | null) {
-  const language = useContext(LanguageContext);
-  const applied = useRef(false);
-  useEffect(() => {
-    if (applied.current || !language || language.isLoading || signedIn === null) return;
-    applied.current = true;
-    if (!signedIn && wanted !== null && wanted !== language.currentLanguage && language.availableLanguages.some((l) => l.code === wanted)) {
-      void language.setLanguage(wanted).catch(() => undefined);
-    }
-  }, [language, signedIn, wanted]);
 }
 
 function AcceptInvitationInner() {

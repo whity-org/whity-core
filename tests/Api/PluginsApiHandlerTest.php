@@ -58,33 +58,27 @@ class PluginsApiHandlerTest extends TestCase
 
         $failed = null;
         foreach ($payload['data'] as $plugin) {
-            if (($plugin['state'] ?? null) === 'failed') {
+            if (($plugin['consecutive_errors'] ?? 0) === 3) {
                 $failed = $plugin;
                 break;
             }
         }
-        $this->assertNotNull($failed, 'Failed plugin should appear in the list with its state');
-        $this->assertSame(3, $failed['consecutive_errors']);
+        $this->assertNotNull($failed, 'The faulty plugin should appear in the list with its errors');
+        $this->assertSame('active', $failed['state'], 'Requests never switch it off.');
         $this->assertIsArray($failed['last_error']);
         $this->assertSame('intentional plugin explosion', $failed['last_error']['message']);
     }
 
-    public function testReEnableTransitionsFailedPluginBackToActive(): void
+    public function testReEnableTransitionsADisabledPluginBackToActive(): void
     {
         $this->writeThrowingPlugin('ReEnablePlugin', '/api/reenable/run');
 
         $loader = new PluginLoader($this->tempDir, $this->router);
         $loader->load();
 
-        $match = $this->router->match(new Request('GET', '/api/reenable/run'));
-        $this->assertNotNull($match);
-        $handler = $match['handler'];
-        for ($i = 0; $i < 3; $i++) {
-            $handler(new Request('GET', '/api/reenable/run'), []);
-        }
-
         $key = 'Whity\\Plugins\\ReEnablePlugin';
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $loader->disablePlugin($key);
+        $this->assertSame(PluginState::Disabled, $loader->getLifecycle($key)?->getState());
 
         $apiHandler = new PluginsApiHandler($this->tempDir, $loader);
         $response = $apiHandler->reEnable(new Request('POST', '/api/plugins/x/re-enable'), ['id' => $key]);

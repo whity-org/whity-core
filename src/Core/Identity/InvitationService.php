@@ -764,6 +764,30 @@ final class InvitationService
     }
 
     /**
+     * Withdraw what still waits here for this person, at any of their confirmed
+     * addresses: somebody taken out of a workspace doesn't come back with a link
+     * sent before. Inviting them again is a new decision.
+     */
+    public function revokeWaitingFor(int $profileId, int $tenantId): int
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE invitations
+                SET status = :revoked, revoked_at = NOW(), updated_at = NOW()
+              WHERE tenant_id = :tenant_id AND status IN (:pending, :not_sent)
+                AND LOWER(email) IN (SELECT LOWER(pe.email) FROM profile_emails pe WHERE pe.profile_id = :profile_id AND pe.verified = TRUE)'
+        );
+        $stmt->execute([
+            ':revoked' => self::STATUS_REVOKED,
+            ':tenant_id' => $tenantId,
+            ':pending' => self::STATUS_PENDING,
+            ':not_sent' => self::STATUS_NOT_SENT,
+            ':profile_id' => $profileId,
+        ]);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * The invitations a tenant administrator can see, newest first.
      *
      * Carries NO profile id and no account-existence flag: a tenant
