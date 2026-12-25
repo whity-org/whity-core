@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Database\Migrations\AddProfileNameFrom;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -136,6 +137,47 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
         self::assertSame(200, $changed->getStatusCode(), $changed->getBody());
         self::assertSame('نور', $this->nameOf($unnamed));
         self::assertSame('Omar', $this->nameOf($named), 'only ever their own');
+    }
+
+    public function testWhoeverHadARealNameBeforeTheColumnIsNeverAsked(): void
+    {
+        require_once __DIR__ . '/../../database/migrations/496_add_profile_name_from.php';
+        $db = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
+        $db->forceConnect();
+        AddProfileNameFrom::down($db);
+        $names = [
+            'real@example.test' => 'Sara Haddad',
+            'sara_b@example.test' => 'sara_b',
+            'whole@example.test' => 'whole@example.test',
+            // One sign apart is another name: an underscore is not a wildcard here.
+            'saraxc@example.test' => 'sara_c',
+            'blank@example.test' => ' ',
+        ];
+        foreach ($names as $email => $name) {
+            (new ProfileProvisioner($this->pdo))->findOrCreate($email, 'hash', 'x');
+            $this->pdo->prepare('UPDATE profiles SET display_name = ? WHERE id = ?')->execute([$name, $this->profileOf($email)]);
+        }
+
+        AddProfileNameFrom::up($db);
+        AddProfileNameFrom::up($db);
+
+        $asked = [];
+        foreach (array_keys($names) as $email) {
+            $id = $this->profileOf($email);
+            $from = $this->value('SELECT name_from FROM profiles WHERE id = ' . $id) ?: null;
+            self::assertSame($from === null, (new ChosenName($this->pdo))->question($id) !== null, $email);
+            $asked[$email] = $from;
+        }
+        self::assertSame([
+            'real@example.test' => 'person',
+            'sara_b@example.test' => null,
+            'whole@example.test' => null,
+            'saraxc@example.test' => 'person',
+            'blank@example.test' => null,
+        ], $asked);
+
+        $this->expectException(\PDOException::class);
+        $this->pdo->exec("UPDATE profiles SET name_from = 'somebody'");
     }
 
     public function testOnlyThePersonThemselfChangesIt(): void
