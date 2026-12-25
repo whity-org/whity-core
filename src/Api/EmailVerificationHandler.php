@@ -166,7 +166,7 @@ final class EmailVerificationHandler
         // Whoever confirms in the browser they are signed in with stays signed in there.
         $here = $session !== null && ($session['profile_id'] ?? null) === $result['profile_id'];
         if ($result['started_fresh'] && $here) {
-            $this->auth?->keepBrowserSession($request, $session);
+            $this->auth->keepBrowserSession($request, $session);
         }
 
         // Apply the tenant email-domain policy now that the address is genuinely
