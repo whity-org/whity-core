@@ -64,7 +64,7 @@ export function follow(commands, cwd) {
   for (const command of commands.join('\n').replace(/\\\n/g, '').split('\n')) {
     console.log(`$ ${command}`);
     const run = spawnSync('bash', ['-c', command], { cwd, encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'inherit'] });
-    process.stdout.write(run.stdout ?? '');
+    process.stdout.write((run.stdout ?? '').replace(/[^\n]$/, '$&\n'));
     if (run.status !== 0) throw new Error(`The guide's command failed: ${command}`);
     printed += run.stdout;
   }
@@ -108,6 +108,25 @@ export async function finishSetup(page) {
     await page.waitForTimeout(2000);
   }
   check(!page.url().includes('/onboarding'), 'the setup can be finished with its defaults');
+}
+
+/** Makes the first workspace, as Whity-CLI.md says under "After you sign in". */
+export async function firstWorkspace(page, site, workspace) {
+  const setting = 'People create their own workspaces';
+  await page.goto(`${site}/admin/settings/signup`);
+  const toggle = page.getByRole('switch', { name: setting });
+  await toggle.click();
+  const save = page.getByRole('button', { name: /^Save/ }).first();
+  if (await save.isVisible().catch(() => false)) await save.click();
+  await page.waitForTimeout(2000);
+  await page.reload();
+  await toggle.waitFor();
+  check((await toggle.getAttribute('aria-checked')) === 'true', `"${setting}" is on`);
+
+  await page.goto(`${site}/workspaces/new`);
+  await page.locator('main input:not([type=search])').first().fill(workspace);
+  await page.locator('main').getByRole('button', { name: 'Create workspace' }).last().click();
+  await page.waitForURL((url) => url.pathname !== '/workspaces/new');
 }
 
 /** The first owner's password, from the .env file of an install. */
