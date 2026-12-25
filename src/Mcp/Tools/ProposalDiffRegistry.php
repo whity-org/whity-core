@@ -165,7 +165,9 @@ final class ProposalDiffRegistry implements HostWiredService
 
     /**
      * Only what the approvals card shows: a list of rows with a `label`, an
-     * optional `before` and an `after`, each as short text.
+     * optional `before` and an `after`, each as short text. What is left out is
+     * counted where it was, `… (+400)`, so nobody approves a part of something
+     * as if it were all of it (WHIT-2015).
      *
      * @return list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null
      */
@@ -191,6 +193,10 @@ final class ProposalDiffRegistry implements HostWiredService
             $rows[] = $kept;
         }
 
+        if ($rows !== [] && count($diff) > count($rows)) {
+            $rows[] = ['label' => '…', 'after' => '(+' . (count($diff) - count($rows)) . ')'];
+        }
+
         return $rows === [] ? null : $rows;
     }
 
@@ -204,6 +210,12 @@ final class ProposalDiffRegistry implements HostWiredService
             default                      => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };
 
-        return mb_substr($text, 0, self::MAX_TEXT);
+        $length = mb_strlen($text);
+        if ($length <= self::MAX_TEXT) {
+            return $text;
+        }
+        $kept = self::MAX_TEXT - 20;
+
+        return mb_substr($text, 0, $kept) . '… (+' . ($length - $kept) . ')';
     }
 }

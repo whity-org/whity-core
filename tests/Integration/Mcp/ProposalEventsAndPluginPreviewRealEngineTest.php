@@ -176,9 +176,11 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
 
         $diff = $this->proposals->find($id, self::TENANT)['diff'] ?? null;
         self::assertIsArray($diff);
-        self::assertCount(2, $diff, 'rows without a label, and non-rows, are dropped');
+        self::assertCount(3, $diff, 'rows without a label, and non-rows, are dropped');
+        self::assertEquals(['label' => '…', 'after' => '(+2)'], $diff[2], 'and it says how many');
         self::assertEquals(['label' => 'Count', 'before' => '12', 'after' => '7'], $diff[0], 'only label, before and after, as text');
-        self::assertSame(ProposalDiffRegistry::MAX_TEXT, mb_strlen((string) $diff[1]['after']));
+        self::assertLessThanOrEqual(ProposalDiffRegistry::MAX_TEXT, mb_strlen((string) $diff[1]['after']));
+        self::assertStringEndsWith('x… (+420)', (string) $diff[1]['after'], 'a cut text says how much is missing');
 
         $context = $this->previewContexts[0] ?? null;
         self::assertNotNull($context);
