@@ -2358,14 +2358,18 @@ class AuthHandler
         }
     }
 
-    /** Recoveries of this session's family in the last 24 hours. */
-    private function lostAnswersToday(string $family): int
+    /** Recoveries of this session's family in the last 24 hours, in its own workspace. */
+    private function lostAnswersToday(string $family, ?int $tenantId): int
     {
         try {
+            if ($tenantId === null) {
+                return 0;
+            }
             $stmt = $this->db->prepare(
-                "SELECT metadata FROM audit_log WHERE action = 'auth.refresh_answer_lost' AND created_at > ?"
+                "SELECT metadata FROM audit_log
+                  WHERE tenant_id = ? AND action = 'auth.refresh_answer_lost' AND created_at > ?"
             );
-            $stmt->execute([date('Y-m-d H:i:s', time() - 86400)]);
+            $stmt->execute([$tenantId, date('Y-m-d H:i:s', time() - 86400)]);
             $count = 0;
             foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $metadata) {
                 $m = is_string($metadata) ? json_decode($metadata, true) : null;
@@ -2898,7 +2902,7 @@ class AuthHandler
                 'family'   => $family,
                 'session'  => $recovered['session'],
                 'in_a_row' => $recovered['in_a_row'],
-                'today'    => $this->lostAnswersToday($family) + 1,
+                'today'    => $this->lostAnswersToday($family, $activeTenantId) + 1,
                 'app'      => substr((string) $request->getHeader('User-Agent'), 0, 255),
             ]);
         } else {

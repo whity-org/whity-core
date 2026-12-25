@@ -199,6 +199,8 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         self::assertSame(1, (int) $this->scalar('SELECT lost_answers FROM sessions'));
         self::assertTrue($this->isRevoked($this->jti($lost['refresh_token'])));
         self::assertFalse($this->isRevoked($live));
+        // A line in CI's log, so a reader can see the race really ran there.
+        fwrite(STDERR, "\n[WHIT-1981] 8 processes on PostgreSQL with one old token: 1 recovered, 7 taken.\n");
     }
 
     public function testATokenFromBeforeFamiliesKeepsItsSessionsFamily(): void
@@ -345,7 +347,7 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
     {
         $t1 = $this->signIn();
         $this->refresh($t1);
-        $this->pdo->exec("UPDATE sessions SET expires_at = datetime('now', '-1 minute')");
+        $this->pdo->prepare('UPDATE sessions SET expires_at = ?')->execute([gmdate('Y-m-d H:i:s', time() - 60)]);
         $this->ageLastRotation(60);
         self::assertSame(401, $this->refresh($t1)['status']);
         self::assertNull($this->lastLostAnswerOutcome());
