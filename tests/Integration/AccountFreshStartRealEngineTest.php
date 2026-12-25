@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Database\Migrations\AddAddressAndMembershipOrigin;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +32,7 @@ use Whity\Core\Queue\Jobs\AccountFreshStartEmailJob;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Database\Database;
 use Whity\Sdk\Auth\ExternalIdentity;
 
 /**
@@ -295,6 +297,10 @@ final class AccountFreshStartRealEngineTest extends TestCase
         if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
             // Any other writer that says nothing: the column has no default there.
             $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES ({$this->person}, 'raw@example.test', TRUE, FALSE)");
+            self::assertNull($this->scalar("SELECT shown_by FROM profile_emails WHERE email = 'raw@example.test'"));
+            // Running the migration again doesn't answer for it either.
+            require_once __DIR__ . '/../../database/migrations/492_add_address_and_membership_origin.php';
+            AddAddressAndMembershipOrigin::up(Database::withFactory(fn (): PDO => $this->pdo));
             self::assertNull($this->scalar("SELECT shown_by FROM profile_emails WHERE email = 'raw@example.test'"));
         }
     }
