@@ -7356,6 +7356,8 @@
         "settings.meta.documents.qr_public_detail.label": "ما يعرضه التحقق",
         "settings.meta.documents.qr_public_signer_names.help": "عند الإيقاف يقول التحقق «وقّع بصفته مديرًا». وعند التشغيل يذكر أيضًا من هو.",
         "settings.meta.documents.qr_public_signer_names.label": "عرض أسماء من وقّعوا",
+        "settings.meta.documents.waiting_email.help": "من لديه طلب أو مستند ينتظره منذ ما قبل اليوم تصله رسالة واحدة في أيام العمل: كم ينتظره، ومنذ متى ينتظر أقدمها، مع زر واحد. يستطيع كل شخص إيقافها من تفضيلاته.",
+        "settings.meta.documents.waiting_email.label": "أرسل للناس بريدًا واحدًا في اليوم بما ينتظرهم",
         "settings.meta.easy_mode.ask.help": "يختارون سهل أو كامل كلما سجّلوا الدخول، إلى أن يختاروا «لا تسألني مرة أخرى». لا يُسأل العملاء أبدًا.",
         "settings.meta.easy_mode.ask.label": "سؤال الناس بعد تسجيل الدخول",
         "settings.meta.easy_mode.start.help": "لمن لم يختر بعد. ما يختاره الشخص لنفسه له الأولوية دائمًا.",
