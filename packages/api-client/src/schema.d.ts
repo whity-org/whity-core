@@ -2019,7 +2019,7 @@ export interface paths {
         put?: never;
         /**
          * Count that an app shown an in-app message (public, anonymous)
-         * @description Adds one to the message total. No person, device or address is kept. Only a message showing now counts.
+         * @description Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.
          */
         post: operations["post_api_v1_app_messages_id_shown"];
         delete?: never;
@@ -2039,7 +2039,7 @@ export interface paths {
         put?: never;
         /**
          * Count that an app tapped an in-app message (public, anonymous)
-         * @description Adds one to the message total. No person, device or address is kept. Only a message showing now counts.
+         * @description Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.
          */
         post: operations["post_api_v1_app_messages_id_tapped"];
         delete?: never;
@@ -19866,7 +19866,7 @@ export interface paths {
         put?: never;
         /**
          * Join the waitlist on the public page (public, WHIT-1442)
-         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.
+         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day's ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.
          */
         post: operations["post_api_v1_public_booking_workspace_waitlist"];
         delete?: never;
@@ -59216,6 +59216,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Too many from this address; try again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -59256,6 +59265,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many from this address; try again later */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -122164,7 +122182,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description The caller may not do this kind of work themselves */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -122191,7 +122209,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The assistant is not on in this workspace, or is paused */
+            /** @description The assistant is not on in this workspace, is paused, or the caller stopped using it */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -155204,7 +155222,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing details, days in the wrong order, or refused as spam */
+            /** @description Missing details, days in the wrong order, too many open entries, or refused as spam */
             422: {
                 headers: {
                     [name: string]: unknown;

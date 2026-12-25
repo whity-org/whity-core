@@ -112,13 +112,14 @@ jobs:
         env:
           WATCHDOG_URL: ${{ secrets.WATCHDOG_URL }}
           WATCHDOG_SECRET: ${{ secrets.WATCHDOG_SECRET }}
+          TEST_ALERT: ${{ inputs.test_alert }}
         run: |
           SUMMARY="npm exit=${{ steps.audit.outputs.exit }}, composer exit=${{ steps.composer.outputs.exit }}"
           DETAIL=$(head -c 1500 audit.txt; echo; head -c 800 composer-audit.txt)
 
           # A drill only when nothing is actually wrong. If a real advisory is
           # present the run reports it as a real one, whatever box was ticked.
-          if [ "${{ inputs.test_alert }}" = "true" ] \
+          if [ "$TEST_ALERT" = "true" ] \
              && [ "${{ steps.audit.outputs.exit }}" = "0" ] \
              && [ "${{ steps.composer.outputs.exit }}" = "0" ]; then
             DRILL=yes
