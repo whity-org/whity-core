@@ -114,6 +114,8 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   'notifications.push_show_content',
   // WHIT-1688 (beta): offer the guided way to fill this workspace's forms.
   'forms.guided_mode',
+  // WHIT-1874: one email on work days of what waits for each person.
+  'documents.waiting_email',
 ];
 
 /**
@@ -268,6 +270,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.forms.guided_mode.help',
         'People filling your forms can choose to see one question at a time, with large buttons for choices, and switch back to the normal form at any time. Their answers and drafts stay the same either way.'
+      ),
+    },
+    'documents.waiting_email': {
+      label: t('settings.meta.documents.waiting_email.label', 'Email people once a day about what waits for them'),
+      help: t(
+        'settings.meta.documents.waiting_email.help',
+        'Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.'
       ),
     },
     'easy_mode.start': {
