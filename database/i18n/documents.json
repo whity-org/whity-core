@@ -2308,6 +2308,8 @@
         "verify.trailChanged": "The record of how this was signed has been changed since. Check with {org} before relying on it.",
         "verify.trailChangedNoIssuer": "The record of how this was signed has been changed since. Check with the organisation that issued it before relying on it.",
         "where.acted": "{name} has worked on it since you sent it, so you can’t change it or take it back.",
+        "where.alreadyDecided": "This is already decided. Nothing more is needed from you.",
+        "where.alreadyDecidedBy": "{name} already decided this. Nothing more is needed from you.",
         "where.andMore": "{names} and {count} more",
         "where.approved": "Finished: approved",
         "where.ask": "Ask {name} to return it",

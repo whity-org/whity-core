@@ -143,7 +143,12 @@ export function useChangedSince(): (status: number, body: unknown) => string | n
   const { dateTime } = useDateDisplay();
   return useCallback(
     (status, body) => {
-      const at = (body as { changed_at?: unknown } | null | undefined)?.changed_at;
+      const { changed_at: at, code, decided_by: by } = (body ?? {}) as { changed_at?: unknown; code?: unknown; decided_by?: unknown };
+      if (code === 'already_decided') {
+        return typeof by === 'string' && by !== ''
+          ? t('where.alreadyDecidedBy', '{name} already decided this. Nothing more is needed from you.', { name: by })
+          : t('where.alreadyDecided', 'This is already decided. Nothing more is needed from you.');
+      }
       return status === 409 && typeof at === 'string' ? t('where.changedSince', 'This was changed at {when}. Look at it first.', { when: dateTime(at) ?? '' }) : null;
     },
     [t, dateTime]
