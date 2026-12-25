@@ -31,6 +31,11 @@ Domain logic ships as **plugins** dropped into `/plugins/` — discovered, loade
 
 ## Features
 
+Words used below: a **tenant** is one customer's or team's own workspace. **RBAC** means that what a person may do
+follows from their role. An **organizational unit (OU)** is a department or branch. A **plugin** adds features without
+changing Whity's code. **MCP** is how AI assistants use Whity's API.
+
+
 - **Logical multi-tenancy** — `tenant_id` isolation enforced at middleware, query-trait, and context layers; system tenant for platform operations.
 - **Plugin hot-loading & lifecycle** — drop-in `/plugins/`, discovered via reflection, hot-reloaded on file change, per-plugin error isolation, and `discovered → loaded → active → failed → disabled` lifecycle with a runtime management API (`/api/plugins`).
 - **RBAC permission mesh** — `resource:action` permission registry (core + plugin), role hierarchy with permission inheritance, **organizational-unit role inheritance** (roles flow down the OU parent chain), and route-level enforcement.
@@ -74,24 +79,44 @@ See **[docs/wiki/Architecture.md](docs/wiki/Architecture.md)** for the full requ
 
 ## Quick start
 
-**To run Whity on your own server, use `whity install`:** see [Whity CLI](docs/wiki/Whity-CLI.md). The steps below are for working on the code.
+Pick what you want to do:
 
-Requires Docker (Desktop or Engine) and Node.js for the web UI. **No local PHP is needed** — the backend, tests, and CLI all run inside the `php:8.4`/FrankenPHP containers, and Composer can too.
+| You want to | Start here |
+|---|---|
+| Try Whity, or run it for your team | [Install Whity](docs/wiki/Whity-CLI.md) ([العربية](docs/wiki/Whity-CLI-ar.md)): two commands and two questions, without this repository |
+| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md), also without this repository |
+| Work on Whity's own code | The steps below |
+
+You need [Git](https://git-scm.com/downloads), [Docker](https://docs.docker.com/get-docker/) (open and running)
+and [Node.js](https://nodejs.org/en/download) 22 or newer. **You don't need PHP:** the backend, the tests and the
+CLI run in containers. On Windows, type these commands in Git Bash, which comes with Git. Ports 1025, 3000,
+5432, 8000 and 8025 must be free.
+
+The first time takes 5 to 15 minutes, most of it downloads. The repository alone takes about 660 MB on your disk.
 
 ```bash
 git clone https://github.com/whity-org/whity-core.git
 cd whity-core
 
-# PHP dependencies first: the containers use your checkout's vendor/ and don't start without it
-# (in Git Bash on Windows, put MSYS_NO_PATHCONV=1 in front)
+# PHP libraries first: the containers use the vendor/ folder this makes and don't start without it
+# (on Windows, put MSYS_NO_PATHCONV=1 in front)
 docker run --rm -e COMPOSER_MIRROR_PATH_REPOS=1 -e COMPOSER_PROCESS_TIMEOUT=0 -v "$PWD:/app" composer:2 install --ignore-platform-reqs
 
-# Bring up FrankenPHP + PostgreSQL. In development this also migrates and seeds.
+# The backend and its database. This also makes the tables and the demo accounts.
 docker compose up -d --build
 
-# Frontend (Next.js admin UI) on :3000
+# The web app
 cd web && npm install && npm run dev
 ```
+
+When it says `Ready`, open <http://localhost:3000> and sign in as `admin@example.com` with the password `admin123`.
+The first page takes a few seconds to build. The web app keeps this terminal: open a second one, in the `whity-core`
+folder, for other commands.
+
+To stop, press Ctrl+C there and run `docker compose stop`. To start again, run `docker compose up -d` and
+`cd web && npm run dev`; your data is kept. `docker compose down -v` deletes the data.
+
+npm may change `package-lock.json` and a file or two in `web/`. Leave those out of your commits.
 
 - Backend API: <http://localhost:8000> · Health: <http://localhost:8000/api/health>
 - Web UI: <http://localhost:3000>
@@ -195,9 +220,9 @@ CI runs these same jobs plus Playwright E2E on every PR.
 
 - [Architecture](docs/wiki/Architecture.md) — runtime, request lifecycle, ER diagram, deployment
 - [Permission System](docs/wiki/PERMISSION_SYSTEM.md) · [Tenant Isolation](docs/wiki/TENANT_ISOLATION.md) · [Hook System](docs/wiki/HOOK_SYSTEM.md)
-- [Plugin Development](docs/wiki/Plugin-Development.md) — build a plugin (with the `HelloWorld` example)
+- [Build your product on Whity](docs/wiki/Build-Your-Product.md) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) — how a plugin works inside (with the `HelloWorld` example)
 - [Design System](docs/wiki/Design-System-Overview.md) · [Component Library](docs/wiki/Component-Library.md) · [UI Patterns](docs/wiki/UI-Patterns.md)
-- [Installation](docs/wiki/Installation.md) · [CLI Reference](docs/wiki/CLI_REFERENCE.md) · [Deployment Guide](docs/wiki/DEPLOYMENT_GUIDE.md) · [Go-Live Checklist](docs/wiki/Go-Live-Checklist.md) — the project's own pass/fail gate for what's still outstanding before a production launch
+- [Install Whity](docs/wiki/Whity-CLI.md) · [Installation from source](docs/wiki/Installation.md) · [CLI Reference](docs/wiki/CLI_REFERENCE.md) · [Deployment Guide](docs/wiki/DEPLOYMENT_GUIDE.md) · [Go-Live Checklist](docs/wiki/Go-Live-Checklist.md) — the project's own pass/fail gate for what's still outstanding before a production launch
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
 
 ## Roadmap

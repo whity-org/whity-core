@@ -25,6 +25,7 @@ import {
   ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { filesElsewhere } from '@/components/forms/use-file-again';
 import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
@@ -509,6 +510,9 @@ export function FormFill({
   // What is missing on this step, in the order it is asked.
   const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
   const showSummary = blocked && missingHere.length > 0;
+  // A file they don't have yet mustn't keep them from the other questions (WHIT-1959). Sending
+  // still asks for it. An answer that is wrong, rather than missing, is put right here.
+  const canSkip = stepped && !onReview && missingHere.every((field) => isUnanswered(field, answers[field.field_key]));
   const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
   // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
   const notApplicableHere = onReview
@@ -667,7 +671,11 @@ export function FormFill({
           stepOfLabel={(number, total) => t('step.of', 'Step {number} of {total}', { number, total })}
           current={current}
           steps={[
-            ...steps.map((step, index) => ({ label: stepTitle(step.section, index) })),
+            ...steps.map((step, index) => ({
+              label: stepTitle(step.section, index),
+              // Gone past without an answer it needs (WHIT-1959): no tick yet.
+              unfinished: step.fields.some((field) => field.is_required && isUnanswered(field, answers[field.field_key])),
+            })),
             { label: t('step.review', 'Review') },
           ]}
         />
@@ -749,6 +757,7 @@ export function FormFill({
                 references={references}
                 upload={upload}
                 knownFiles={knownFiles}
+                filesElsewhere={filesElsewhere(fields, answers, knownFiles, field.field_key)}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
               {/* Only on what the guided way filled in before they switched here. */}
@@ -780,8 +789,8 @@ export function FormFill({
         >
           <p className="font-medium text-destructive">
             {missingHere.length === 1
-              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
-              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+              ? t('fill.missingOne', '1 question needs an answer.')
+              : t('fill.missingMany', '{count} questions need an answer.', { count: missingHere.length })}
           </p>
           <ul className="space-y-1">
             {missingHere.map((field) => (
@@ -796,6 +805,14 @@ export function FormFill({
               </li>
             ))}
           </ul>
+          {canSkip && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button type="button" variant="outline" size="sm" onClick={() => goTo(current + 1)}>
+                {t('fill.skipForNow', 'Go on and answer later')}
+              </Button>
+              <span className="text-muted-foreground">{t('fill.skipNote', 'You need it before you can send.')}</span>
+            </div>
+          )}
         </div>
       )}
 
