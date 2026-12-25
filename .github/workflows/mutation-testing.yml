@@ -57,6 +57,7 @@ jobs:
   changes:
     name: Gate on the tip not yet being tested
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
     steps:
@@ -85,6 +86,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.should_run == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 240
 
     steps:
       - name: Checkout code
@@ -147,6 +149,7 @@ jobs:
       - changes
       - mutation-testing
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
 

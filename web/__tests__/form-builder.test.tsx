@@ -376,6 +376,22 @@ describe('FormBuilderScreen', () => {
     expect(calls.filter((c) => c.method === 'PATCH')[1]?.body).toMatchObject({ approved_email: { en: 'Ready to collect.' } });
   });
 
+  it.each([
+    [null, '10', 10],
+    [10, '', null],
+  ])('saves how long an answer usually takes, from %s to "%s" (WHIT-1970)', async (before, typed, after) => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    render(<FormBuilderScreen env={fakeEnv(calls, { ...FORM, usual_answer_days: before })} formId={7} canManage />);
+    await screen.findByText(/Supplier name/);
+    await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+
+    const days = await screen.findByLabelText('Usual time, in working days');
+    await userEvent.clear(days);
+    if (typed !== '') await userEvent.type(days, typed);
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ usual_answer_days: after }));
+  });
+
   it('leaves the emails out for a server that does not have them', async () => {
     const calls: Array<{ method: string; path: string; body?: unknown }> = [];
     render(<FormBuilderScreen env={fakeEnv(calls, { ...FORM, reference_format: 'A' })} formId={7} canManage />);
@@ -496,6 +512,31 @@ describe('FormBuilderScreen', () => {
     await userEvent.click(screen.getByText(/Supplier name/));
     expect(document.getElementById('q-label-ar')).toBeNull();
     expect(document.getElementById('q-label-en')).not.toBeNull();
+  });
+});
+
+describe('Responses that take longer than usual (WHIT-1970)', () => {
+  const row = (id: number, late?: boolean) => ({ id, form_id: 7, form_version: 1, submitted_by_profile_id: 3, submitted_by_name: 'Sam Reed', document_id: null, reference: `R-${id}`, data: {}, submitted_at: '2026-12-01 09:00:00', state: 'in progress', current_step: 'Review', late });
+  const env = (answer: (late: boolean) => object[]) =>
+    ({ notify: jest.fn(), navigate: jest.fn(), transport: { request: async (_method: string, path: string) =>
+      path.startsWith('/api/v1/form-submissions') ? { status: 200, body: { data: answer(path.includes('late=1')) } } : { status: 404, body: {} },
+    } }) as unknown as Parameters<typeof ResponsesTab>[0]['env'];
+
+  it('lists them, also one too old for the page of the newest', async () => {
+    render(<ResponsesTab env={env((late) => (late ? [row(2, true), row(9, true)] : [row(40, false), row(9, true)]))} formId={7} />);
+    expect(await screen.findByText('Taking longer than usual: 2')).toBeInTheDocument();
+    expect(screen.getAllByText('Longer than usual')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Show only these' }));
+    expect(screen.getByText('R-2')).toBeInTheDocument();
+    expect(screen.queryByText('R-40')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all responses' }));
+    expect(screen.getByText('R-40')).toBeInTheDocument();
+  });
+
+  it('says nothing for an older server, which sends every response back', async () => {
+    render(<ResponsesTab env={env(() => [row(40)])} formId={7} />);
+    expect(await screen.findByText('R-40')).toBeInTheDocument();
+    expect(screen.queryByText(/longer than usual/i)).not.toBeInTheDocument();
   });
 });
 
