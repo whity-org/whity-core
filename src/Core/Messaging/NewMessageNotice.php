@@ -55,7 +55,7 @@ final class NewMessageNotice
                       WHERE o.tenant_id = m.tenant_id AND o.conversation_id = m.conversation_id
                         AND o.id < m.id AND o.kind <> 'note') AS before_at
                FROM messages m
-               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
+               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id AND c.kind = 'customer'
               WHERE m.tenant_id = :tid AND m.id = :id AND m.kind = 'inbound'"
         );
         $stmt->execute([':tid' => $tenantId, ':id' => $messageId]);
