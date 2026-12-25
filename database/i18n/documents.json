@@ -1473,6 +1473,7 @@
         "record.addFile.done": "The PDF was added",
         "record.addFile.error": "The PDF could not be added. Please try again.",
         "record.addFile.refused": "Choose a PDF of at most 10 MB.",
+        "record.addFile.reviewed": "This document is in review or already approved, so its file cannot be changed.",
         "record.addFile.revised": "A later revision replaced this document. Add the file to that one.",
         "record.addFile.signed": "This document is signed, so its file cannot be changed.",
         "record.addFile.title": "Add {file}?",

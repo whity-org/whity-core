@@ -14,6 +14,7 @@ use Whity\Core\Document\DocumentKeyFacts;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentPresenter;
 use Whity\Core\Document\DocumentRepository;
+use Whity\Core\Document\DocumentState;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Organizer\CoreDocumentViews;
@@ -898,6 +899,10 @@ final class DocumentsApiHandler
         }
         if (($this->signatures?->listForDocument($tenantId, $documentId) ?? []) !== []) {
             return Response::error('This document is signed, so its file cannot be changed', 409, ['code' => 'signed']);
+        }
+        // An approval stands for the file the reviewers read, as a signature does.
+        if (($document['state'] ?? null) === DocumentState::IN_REVIEW || ($document['approved'] ?? false) === true) {
+            return Response::error('This document is in review or already approved, so its file cannot be changed', 409, ['code' => 'reviewed']);
         }
         if (($this->settings->effective($tenantId)[SettingsRegistry::DOCUMENTS_PERSIST_ENABLED] ?? 'true') !== 'true') {
             return Response::error('Storing documents is switched off on this instance', 503);

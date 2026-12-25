@@ -172,6 +172,8 @@ export function DocumentHeaderActions({ record, onWithdrawn, onFileAdded }: Docu
           ? t('record.addFile.signed', 'This document is signed, so its file cannot be changed.')
           : code === 'revised'
             ? t('record.addFile.revised', 'A later revision replaced this document. Add the file to that one.')
+            : code === 'reviewed'
+              ? t('record.addFile.reviewed', 'This document is in review or already approved, so its file cannot be changed.')
             : response.status === 422
               ? t('record.addFile.refused', 'Choose a PDF of at most 10 MB.')
               : t('record.addFile.error', 'The PDF could not be added. Please try again.'),

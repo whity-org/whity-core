@@ -245,6 +245,32 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         self::assertCount(1, $this->artifactRepo->listForDocument($documentId, self::TENANT));
     }
 
+    public function testAFileIsRefusedWhileADocumentIsInReviewAndOnceItIsApproved(): void
+    {
+        $documentId = $this->issue(self::OWNER, 'Brochure');
+        $insert = function (string $sql, array $values): int {
+            $this->pdo->prepare($sql)->execute($values);
+
+            return (int) $this->pdo->lastInsertId();
+        };
+        $route = $insert('INSERT INTO document_routes (tenant_id, document_id, title, created_by) VALUES (?, ?, ?, ?)', [self::TENANT, $documentId, 'Brochure', self::OWNER]);
+        $step = $insert("INSERT INTO document_route_steps (tenant_id, route_id, position, rule_kind, rule_config) VALUES (?, ?, 1, 'explicit', '{}')", [self::TENANT, $route]);
+        $event = "INSERT INTO document_route_events (tenant_id, document_id, route_id, step_id, actor_profile_id, action, verdict, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)";
+        $sent = $insert($event, [self::TENANT, $documentId, $route, $step, self::OWNER, 'issued', null]);
+        $item = $insert('INSERT INTO document_route_recipients (tenant_id, document_id, route_id, step_id, profile_id, created_by_event_id) VALUES (?, ?, ?, ?, ?, ?)', [self::TENANT, $documentId, $route, $step, self::VIEWER, $sent]);
+
+        $inReview = $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx");
+        self::assertSame([409, 'reviewed'], [$inReview->getStatusCode(), json_decode($inReview->getBody(), true)['details']['code'] ?? null]);
+
+        $decided = $insert($event, [self::TENANT, $documentId, $route, $step, self::VIEWER, 'acknowledged', 'approved']);
+        $this->pdo->prepare('UPDATE document_route_recipients SET closed_by_event_id = ? WHERE id = ?')->execute([$decided, $item]);
+        self::assertSame(409, $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+
+        // Turned down: it goes back to being a draft, so a better file may come.
+        $this->pdo->prepare("UPDATE document_route_events SET verdict = 'rejected' WHERE id = ?")->execute([$decided]);
+        self::assertSame(201, $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+    }
+
     private function addFile(int $actorId, int $documentId, string $bytes, string $type = 'application/pdf', int $tenant = self::TENANT): Response
     {
         TenantContext::reset();
