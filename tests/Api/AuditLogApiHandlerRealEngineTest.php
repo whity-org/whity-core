@@ -511,6 +511,78 @@ final class AuditLogApiHandlerRealEngineTest extends TestCase
     /**
      * Build the handler with a RoleChecker stub that grants (or denies) audit:read.
      */
+    /**
+     * A loyalty correction holds the account's id only (WHIT-2035). The name is
+     * looked up when the entry is shown, for a reader who may see customers.
+     */
+    public function testALoyaltyCorrectionNamesTheCustomerOnlyToWhoeverMaySeeThem(): void
+    {
+        $account = $this->seedCustomerAccount(1, 'Emad Nasser');
+        $this->seedRow(1, 11, 'loyalty.balance.corrected', 'loyalty_account', $account);
+        $this->seedRow(1, 11, 'loyalty.entry.undone', 'loyalty_account', $account);
+
+        TenantContext::setTenantId(1);
+        $named = ['Someone corrected the loyalty balance of Emad Nasser', 'Someone undid a loyalty entry of Emad Nasser'];
+        $plain = ['Someone corrected the loyalty balance of a customer', 'Someone undid a loyalty entry of a customer'];
+        self::assertSame($named, $this->sentences($this->handler()));
+        self::assertSame($plain, $this->sentences($this->handlerWithoutCustomers()), 'a reader of the log who may not see customers');
+
+        $export = fn (AuditLogApiHandler $handler): string => self::bodyOf($handler->export($this->authedRequest('/api/audit-logs/export', 11)));
+        self::assertStringContainsString('Emad Nasser', $export($this->handler()));
+        self::assertStringNotContainsString('Emad Nasser', $export($this->handlerWithoutCustomers()));
+
+        // The customer is gone: the entry still says what happened.
+        $this->pdo->exec('PRAGMA foreign_keys = OFF');
+        $this->pdo->exec('DELETE FROM loy_accounts');
+        $this->pdo->exec('DELETE FROM contacts');
+        self::assertSame($plain, $this->sentences($this->handler()), 'the customer is gone');
+    }
+
+    public function testALoyaltyCorrectionNeverNamesAnotherWorkspacesCustomer(): void
+    {
+        $account = $this->seedCustomerAccount(2, 'Emad Nasser');
+        $this->seedRow(1, 11, 'loyalty.entry.undone', 'loyalty_account', $account);
+        $this->seedRow(2, 20, 'loyalty.entry.undone', 'loyalty_account', $account);
+
+        TenantContext::setTenantId(1);
+        self::assertSame(['Someone undid a loyalty entry of a customer'], $this->sentences($this->handler()));
+        TenantContext::reset();
+        TenantContext::setTenantId(0);
+        self::assertStringNotContainsString('Emad Nasser', implode(' ', $this->sentences($this->handler())));
+    }
+
+    /** @return list<string> oldest first, with whoever did it as "Someone" */
+    private function sentences(AuditLogApiHandler $handler): array
+    {
+        $entries = json_decode($handler->list($this->authedRequest('/api/audit-logs', 11))->getBody(), true)['data'];
+
+        return array_map(
+            static fn (array $entry): string => str_replace((string) $entry['actor']['name'], 'Someone', (string) $entry['sentence']),
+            array_reverse($entries),
+        );
+    }
+
+    /** A customer with a loyalty account; the account's id. */
+    private function seedCustomerAccount(int $tenantId, string $name): int
+    {
+        $this->pdo->prepare("INSERT INTO contacts (tenant_id, kind, name) VALUES (?, 'person', ?)")->execute([$tenantId, $name]);
+        $contact = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO loy_programs (tenant_id, kind, name, names, status, earn_rules) VALUES (?, 'stamps', 'Coffee card', '{}', 'live', '{}')")->execute([$tenantId]);
+        $this->pdo->prepare("INSERT INTO loy_accounts (tenant_id, program_id, contact_id, code) VALUES (?, ?, ?, 'ABCD2345')")
+            ->execute([$tenantId, (int) $this->pdo->lastInsertId(), $contact]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** Whoever reads may read the log and not the customers. */
+    private function handlerWithoutCustomers(): AuditLogApiHandler
+    {
+        $roleChecker = $this->createStub(RoleChecker::class);
+        $roleChecker->method('hasPermissionForProfile')->willReturnCallback(static fn (int $profile, string $permission): bool => $permission !== 'contacts:read');
+
+        return new AuditLogApiHandler($this->pdo, $roleChecker);
+    }
+
     private function handler(bool $grant = true): AuditLogApiHandler
     {
         $roleChecker = $this->createMock(RoleChecker::class);
