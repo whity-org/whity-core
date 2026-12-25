@@ -24334,13 +24334,13 @@ final class CoreApiSchemas
             ]),
             $route('POST', '/api/public/booking/{workspace}/waitlist', [
                 'summary' => 'Join the waitlist on the public page (public, WHIT-1442)',
-                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.',
+                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day\'s ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.',
                 'parameters' => [$workspace],
                 'request' => 'PublicWaitlistRequest',
                 'responses' => [
                     201 => self::jsonResponse('Joined', self::dataEnvelope(SchemaBuilder::ref('PublicWaitlistJoined'))),
                     404 => self::errorResponse('This booking page or service is not available'),
-                    422 => self::errorResponse('Missing details, days in the wrong order, or refused as spam'),
+                    422 => self::errorResponse('Missing details, days in the wrong order, too many open entries, or refused as spam'),
                     503 => self::errorResponse('The bot check could not be reached'),
                 ] + $limits,
             ]),
