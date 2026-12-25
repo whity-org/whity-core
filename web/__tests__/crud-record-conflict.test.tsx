@@ -86,7 +86,7 @@ function serve(opened: Record<string, unknown>, refusal: unknown = REFUSED) {
   mockApiClient.mockImplementation((url: string, init?: RequestInit) => {
     if (init?.method === 'PATCH') {
       const sent = (init.headers as Record<string, string>)['If-Match'];
-      if (sent === '"v1"' && refusals === 0) {
+      if ((sent === '"v1"' || sent === '"1"') && refusals === 0) {
         refusals += 1;
         return answer(refusal, 409);
       }
@@ -145,15 +145,22 @@ describe('the record page', () => {
 
   it('reads the answer of the sync engine too', async () => {
     serve(
-      { ...OPENED, _version: undefined, version: 'v1' },
-      { error: 'Version conflict', serverItem: { ...THEIRS, _version: undefined, version: 'v2' } }
+      { ...OPENED, _version: undefined, version: 1 },
+      { error: 'Version conflict', serverItem: { ...THEIRS, _version: undefined, version: 2 } }
     );
     await typeAndSave();
 
     const notice = await screen.findByRole('alert');
     expect(notice).toHaveTextContent('Someone else');
     fireEvent.click(screen.getByRole('button', { name: 'Save mine' }));
-    await waitFor(() => expect(saves()[1]?.version).toBe('"v2"'));
+    await waitFor(() => expect(saves()[1]?.version).toBe('"2"'));
+  });
+
+  it("does not take a plugin's own version text for one", async () => {
+    serve({ ...OPENED, _version: undefined, version: 'الإصدار 2' });
+    await typeAndSave();
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0].version).toBeUndefined();
   });
 
   it('sends no version when the plugin gives none, and shows any other refusal as before', async () => {
@@ -216,5 +223,22 @@ describe("a plugin screen's edit form", () => {
     await waitFor(() => expect(saves()).toHaveLength(2));
     expect(saves()[1].version).toBe('"v2"');
     expect(saves()[1].body).toMatchObject({ title: 'My title', place: 'Garden' });
+  });
+
+  it('takes theirs, also a field they emptied', async () => {
+    serve(OPENED, { ...REFUSED, current: { ...THEIRS, title: null } });
+    render(
+      <FormProvider block={block}>
+        <Fields />
+      </FormProvider>
+    );
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Closed on Friday'));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use their version' }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(saves()).toHaveLength(1);
   });
 });

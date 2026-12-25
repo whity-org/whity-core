@@ -926,7 +926,12 @@ export function FormProvider({
             onKeepMine={submit}
             onUseTheirs={() => {
               if (opened !== null) {
-                setValues((mine) => ({ ...mine, ...seedableRecord(opened.record) }));
+                const { record } = opened;
+                setValues((mine) => ({
+                  // A field they emptied is empty here too.
+                  ...Object.fromEntries(Object.entries(mine).filter(([name]) => !(name in record))),
+                  ...seedableRecord(record),
+                }));
               }
               setConflict(null);
               // Some inputs hold state of their own: start them again too.

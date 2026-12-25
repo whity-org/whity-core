@@ -30,11 +30,14 @@ function textOrNull(value: unknown): string | null {
 
 /** `If-Match` for a record, or nothing when it carries no version. */
 export function versionHeader(record: Record<string, unknown> | null): Record<string, string> {
-  // `version` is the sync engine's own.
-  const version = record?.[RECORD_VERSION_KEY] ?? record?.['version'];
-  return typeof version === 'string' || typeof version === 'number'
-    ? { 'If-Match': `"${version}"` }
-    : {};
+  const version = record?.[RECORD_VERSION_KEY];
+  if (typeof version === 'string' && /^[\w.:-]+$/.test(version)) {
+    return { 'If-Match': `"${version}"` };
+  }
+  // The sync engine counts in `version`. Text there is a plugin's own field,
+  // such as an app's version, and may hold what a header can't.
+  const count = record?.['version'];
+  return typeof count === 'number' ? { 'If-Match': `"${count}"` } : {};
 }
 
 /** The conflict in a refused save, or null when it was refused for another reason. */
