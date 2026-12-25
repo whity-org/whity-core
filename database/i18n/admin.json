@@ -7355,6 +7355,8 @@
         "settings.meta.documents.qr_public_detail.label": "What the check shows",
         "settings.meta.documents.qr_public_signer_names.help": "Off: the check says “Signed as Director”. On: it also says who that was.",
         "settings.meta.documents.qr_public_signer_names.label": "Show the names of people who signed",
+        "settings.meta.documents.waiting_email.help": "Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.",
+        "settings.meta.documents.waiting_email.label": "Email people once a day about what waits for them",
         "settings.meta.easy_mode.ask.help": "They choose Easy or Full each time they sign in, until they tick “Don’t ask me again”. Customers are never asked.",
         "settings.meta.easy_mode.ask.label": "Ask people after they sign in",
         "settings.meta.easy_mode.start.help": "For people who have not chosen yet. What somebody chooses for themselves always wins.",

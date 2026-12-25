@@ -121,12 +121,18 @@ Each variant is drawn once, in `packages/ui/src/skin.css`, keyed on names the ki
 
 | Family | Variants |
 | --- | --- |
-| Button | `filled`, `tonal`, `poster`, `ruled` |
-| Card | `bordered`, `raised`, `tinted`, `ruled` |
+| Button | `filled`, `tonal`, `poster`, `ruled`, `flat`, `bold` |
+| Card | `bordered`, `raised`, `tinted`, `ruled`, `outlined` |
 | Table | `lines`, `striped`, `cards`, `ledger` |
-| Field | `boxed`, `filled`, `underlined` |
-| Navigation | `tint`, `pill`, `bar`, `underline` |
-| Heading | case `normal` or `upper` (Latin only), scale `standard` or `loud` |
+| Field | `boxed`, `filled`, `underlined`, `soft` |
+| Navigation | `tint`, `pill`, `bar`, `underline`, `raised`, `icon` |
+| Headline number | `boxed`, `circle`, `large`, `strip` |
+| Step | `dots`, `ring`, `pill`, `line` |
+| Tab | `line`, `pill`, `boxed` |
+| Badge | `tint`, `outlined`, `plain` |
+| Avatar | `round`, `square` |
+| Page header | `line`, `rule`, `plain` |
+| Heading | case `normal` or `upper` (Latin only), scale `standard`, `loud` or `poster` |
 
 - **Shell:** `sidebar`, `topbar`, and `rail` (in the file format, not drawn yet). Tone `page`, `ink` or `brand`. A `focused` layout with no menu exists already for single screens and stays the screen's choice. Phones keep the tab bar in every layout, because people know where it is, with the skin's names for Home, Inbox and Chat.
 - **Menus by role:** order, names and which entries come first. The rest is folded under "More" or follows. **A menu never hides something for good and never gives access:** permissions decide that on the server.
