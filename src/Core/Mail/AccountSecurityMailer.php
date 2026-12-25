@@ -245,15 +245,19 @@ final class AccountSecurityMailer
     /**
      * The person showed they hold their address, and what others may have set up
      * on the account ended (WHIT-1910). No button: they may be signed out.
+     *
+     * @param int|null $addedEmailId the address they added and showed, which is told; null: the main one is
      */
-    public function startedFresh(int $profileId, int $tenantId, bool $sinceChange): bool
+    public function startedFresh(int $profileId, int $tenantId, bool $sinceChange, ?int $addedEmailId = null): bool
     {
-        $email = $this->primaryEmail($profileId);
+        $added = $addedEmailId === null ? null : $this->emails->findById($addedEmailId);
+        $email = $addedEmailId === null ? $this->primaryEmail($profileId)
+            : (($added['profile_id'] ?? null) === $profileId ? (string) $added['email'] : null);
         if ($email === null) {
             return false;
         }
         $lang = ReaderLanguage::of($this->db, $profileId) ?? $this->sender->language($tenantId);
-        [$subject, $body] = AccountFreshStart::words($lang === 'ar', $sinceChange);
+        [$subject, $body] = AccountFreshStart::words($lang === 'ar', $sinceChange, $addedEmailId !== null);
 
         return $this->sender->send($tenantId, $email, $subject, new EmailContent(
             heading: $subject,

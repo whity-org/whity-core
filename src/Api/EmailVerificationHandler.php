@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Auth\AuthHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\EmailVerificationService;
@@ -49,6 +50,7 @@ final class EmailVerificationHandler
         private readonly SharedStoreInterface $store,
         private readonly AuditLogger $audit,
         private readonly TenantEmailDomainPolicyService $domainPolicy,
+        private readonly ?AuthHandler $auth = null,
     ) {}
 
     /**
@@ -140,6 +142,8 @@ final class EmailVerificationHandler
         }
         $token = $checked->value('token');
 
+        // Read before the link is used: a fresh start ends the session it is read from.
+        $session = $this->auth?->browserSession();
         $result = $this->service->confirm($token);
 
         if ($result === null) {
@@ -158,6 +162,11 @@ final class EmailVerificationHandler
             'target_id'     => $result['profile_email_id'],
             'ip_address'    => ClientIp::fromRequest($request),
         ]);
+
+        // Whoever confirms in the browser they are signed in with stays signed in there.
+        if ($result['started_fresh'] && $session !== null && ($session['profile_id'] ?? null) === $result['profile_id']) {
+            $this->auth?->keepBrowserSession($request, $session);
+        }
 
         // Apply the tenant email-domain policy now that the address is genuinely
         // verified (WC-9b87): accept a pending invite or auto-provision a

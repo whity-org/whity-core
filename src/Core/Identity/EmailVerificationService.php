@@ -100,7 +100,10 @@ final class EmailVerificationService
      * Returns null (without side effects) for an unknown, expired, or
      * already-consumed token, so the caller can respond generically.
      *
-     * @return array{profile_email_id: int, profile_id: int, email: string}|null
+     * `started_fresh`: it was the first address somebody showed on an account whose own was typed,
+     * so every earlier session ended ({@see AccountFreshStart}).
+     *
+     * @return array{profile_email_id: int, profile_id: int, email: string, started_fresh: bool}|null
      */
     public function confirm(string $rawToken): ?array
     {
@@ -118,7 +121,7 @@ final class EmailVerificationService
 
         try {
             $stmt = $this->db->prepare(
-                'SELECT ev.id AS verification_id, ev.profile_email_id, pe.profile_id, pe.email
+                'SELECT ev.id AS verification_id, ev.profile_email_id, pe.profile_id, pe.email, pe.vouched_by_tenant_id
                  FROM email_verifications ev
                  JOIN profile_emails pe ON pe.id = ev.profile_email_id
                  WHERE ev.token_hash = :hash
@@ -139,7 +142,7 @@ final class EmailVerificationService
             $profileEmailId = (int) $row['profile_email_id'];
 
             $this->db->prepare('UPDATE profile_emails SET verified = true WHERE id = :id AND shown_by IS NOT NULL')->execute([':id' => $profileEmailId]);
-            (new ProfileProvisioner($this->db))->addressShown((int) $row['profile_id'], (string) $row['email'], ProfileProvisioner::SHOWN_BY_LINK);
+            $fresh = (new ProfileProvisioner($this->db))->addressShown((int) $row['profile_id'], (string) $row['email'], ProfileProvisioner::SHOWN_BY_LINK);
 
             // Burn the token (single-use). The `consumed_at IS NULL` guard makes
             // a same-token double-submit race idempotent: the loser's UPDATE
@@ -156,6 +159,8 @@ final class EmailVerificationService
                 'profile_email_id' => $profileEmailId,
                 'profile_id'       => (int) $row['profile_id'],
                 'email'            => (string) $row['email'],
+                // One an administrator typed ends the session of whoever is signed in too.
+                'started_fresh'    => $fresh && $row['vouched_by_tenant_id'] === null,
             ];
         } catch (\Throwable $e) {
             if ($ownTx && $this->db->inTransaction()) {

@@ -2257,6 +2257,46 @@ class AuthHandler
     }
 
     /**
+     * The claims of the browser session this request carries, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function browserSession(): ?array
+    {
+        return $this->tokenValidator->validateAccessToken();
+    }
+
+    /**
+     * Go on in this browser after every session of the account ended because of
+     * something the person signed in here has just done. A new session in place of
+     * the one read before, with the same refusals as any sign-in; never throws.
+     *
+     * @param array<string, mixed> $claims from {@see self::browserSession()}, read before
+     */
+    public function keepBrowserSession(Request $request, array $claims): void
+    {
+        $profileId = $claims['profile_id'] ?? null;
+        $tenantId = $claims['active_tenant_id'] ?? null;
+        if (!is_int($profileId) || $profileId <= 0 || !is_int($tenantId) || $tenantId < 0 || TenantConfinement::of($claims) !== null) {
+            return;
+        }
+        try {
+            $this->issueSessionForProfile(
+                $profileId,
+                $tenantId,
+                is_string($claims['email'] ?? null) ? $claims['email'] : '',
+                $this->currentProfileTokenEpoch($profileId),
+                $request,
+                false,
+                'auth.session.kept',
+                recordNewSession: true
+            );
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[auth] keeping the session after a fresh start failed', $e);
+        }
+    }
+
+    /**
      * Record or rotate the interactive session row for a freshly-minted access +
      * refresh pair (WC-f-sessions-table). Best-effort: it must NEVER throw into
      * the auth path, so any session-table error is logged and swallowed.

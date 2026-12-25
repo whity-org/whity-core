@@ -2051,7 +2051,8 @@ $emailVerificationHandler = new EmailVerificationHandler(
     $emailVerificationProvider,
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
-    $emailDomainPolicy
+    $emailDomainPolicy,
+    $authHandler
 );
 $router->register('POST', '/api/email/request-verification', [$emailVerificationHandler, 'request'], null);
 $router->register('POST', '/api/email/verify', [$emailVerificationHandler, 'confirm'], null);
