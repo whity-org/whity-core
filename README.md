@@ -17,12 +17,12 @@
 
 **Open-source business software for invoices, stock, bookings and approvals, in Arabic and English.**
 
-Whity puts invoices, stock, bookings, documents and approvals in one system, for shops, clinics, salons and offices. It works fully in Arabic and English. AI assistants can prepare work, and a person approves what can't be undone. It is open source: run it on your own server, or let us host it.
+Whity puts invoices, stock, bookings, documents and approvals in one system, for shops, clinics, salons and offices. It works fully in Arabic and English. AI assistants you set up in Whity prepare work, and ask before anything that can't be undone. It is open source: run it on your own server, or let us host it.
 
 - **Invoices and money** — quotes customers accept online, numbered invoices and credit notes, supplier bills, expenses, double-entry books and reports.
 - **Stock** — what you have in each place, batches and expiry dates, stock counts, purchase orders and sales orders.
 - **Bookings** — online booking without an account, email reminders, a waitlist and a front desk screen.
-- **Documents and forms** — ready templates in both languages, review routes, electronic signatures, and a QR code that shows a document is genuine.
+- **Documents and forms** — ready templates in both languages, approval routes, and a QR code that shows a document is genuine.
 - **Approvals and AI assistants** — one inbox for what is waiting for you. An assistant can never do more than the person it works for.
 
 Not there yet: a till, payroll or manufacturing, and sending invoices to national e-invoicing systems. Whity is not yet version 1.0.
