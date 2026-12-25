@@ -201,7 +201,7 @@ final class CustomerAreaApiHandler
             if ($me['state'] === 'customer') {
                 return Response::json(['data' => ['result' => 'joined']]);
             }
-            $email = $this->verifiedEmailFor($me);
+            $email = $this->verifiedEmailFor((int) $ws['id'], $me);
             if ($email === null) {
                 return Response::error('Confirm your email address first, then try again.', 409);
             }
@@ -838,7 +838,7 @@ final class CustomerAreaApiHandler
             return $own[0];
         }
         $contacts = new CustomerContacts($this->db);
-        $made = $contacts->forCustomer($tenantId, self::nameOf($me), $this->verifiedEmailFor($me) ?? '', '', $me['profile_id']);
+        $made = $contacts->forCustomer($tenantId, self::nameOf($me), $this->verifiedEmailFor($tenantId, $me) ?? '', '', $me['profile_id']);
         if ($made === null || !in_array($made, $this->records->contactIds($tenantId, $me['profile_id']), true)) {
             $made = $contacts->forCustomer($tenantId, self::nameOf($me), '', '', $me['profile_id']);
         }
@@ -1058,7 +1058,7 @@ final class CustomerAreaApiHandler
             try {
                 $claims = ($this->claims)($request);
                 $profileId = is_array($claims) && is_int($claims['profile_id'] ?? null) ? $claims['profile_id'] : null;
-                $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::fromRequest($request) ?? '');
+                $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::limitKey($request) ?? '');
                 $limited = $rule->take($this->store, 'customer-area:' . $key);
                 if ($limited !== null) {
                     return $limited;
@@ -1292,9 +1292,9 @@ final class CustomerAreaApiHandler
     }
 
     /** @param array<string, mixed> $me */
-    private function verifiedEmailFor(array $me): ?string
+    private function verifiedEmailFor(int $tenantId, array $me): ?string
     {
-        $verified = $this->records->verifiedEmails($me['profile_id']);
+        $verified = $this->records->verifiedEmails($tenantId, $me['profile_id']);
         if ($me['email'] !== '' && in_array($me['email'], $verified, true)) {
             return $me['email'];
         }

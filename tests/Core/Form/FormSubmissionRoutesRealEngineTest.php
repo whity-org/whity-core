@@ -10,6 +10,7 @@ use Database\Migrations\AddFormSubmissionRouteSubjects;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\FormSubmissionsApiHandler;
 use Whity\Api\RoutesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audience\ExplicitRuleResolver;
@@ -41,6 +42,7 @@ use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Form\FormUploadRepository;
+use Whity\Core\Form\FormUploadSweeper;
 use Whity\Core\Form\SubmissionIssuer;
 use Whity\Core\Form\SubmissionProgress;
 use Whity\Core\Group\GroupResolver;
@@ -53,6 +55,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
+use Whity\Storage\StorageDriverInterface;
 
 /**
  * WHIT-920 (#1724): form submissions as route subjects, with edit and resubmit.
@@ -676,7 +679,73 @@ final class FormSubmissionRoutesRealEngineTest extends TestCase
         self::assertSame('approved', json_decode((string) $acted->getBody(), true)['decided']);
     }
 
+    /**
+     * WHIT-1914: one file answers two questions, the submission is sent back, and one
+     * of the two gets another file. The other keeps the first one: in the answers (which
+     * are what a printout reads), for the sender and the reviewer, and in storage.
+     */
+    public function testReplacingAReusedFileInOneQuestionKeepsItInTheOther(): void
+    {
+        foreach (['paper', 'copy'] as $key) {
+            $this->fields->create(self::TENANT, $this->formId, $key, 'file', ['en' => $key], null, false, [], [], null, null, null);
+        }
+        $uploads = new FormUploadRepository($this->pdo);
+        $first = $this->recordUpload($uploads, 'plan.pdf');
+        $id = (int) $this->send(self::APPLICANT, ['supplier' => 'Example Mill', 'paper' => $first, 'copy' => $first])['id'];
+        $route = $this->routeOf($id);
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        $this->router->act(self::TENANT, self::MEMBER_A, $route, RouteAction::SENT_BACK, 'Another copy, please.', null, RouteResume::SENDER);
+
+        $deleted = [];
+        $storage = $this->createMock(StorageDriverInterface::class);
+        $storage->method('delete')->willReturnCallback(static function (string $key) use (&$deleted): void {
+            $deleted[] = $key;
+        });
+        $storage->method('get')->willReturnCallback(static fn (string $key): string => 'bytes of ' . $key);
+        $api = new FormSubmissionsApiHandler($this->forms, $this->fields, $this->submissions, $this->issuer, $uploads, $storage, $this->progress);
+        $second = $this->recordUpload($uploads, 'plan signed.pdf');
+
+        // As the page sends it: `true` is the file already there.
+        $sent = $api->resubmitMine(
+            $this->request('POST', '/api/v1/me/form-submissions/' . $id . '/resubmit', self::APPLICANT, ['data' => ['supplier' => 'Example Mill', 'paper' => true, 'copy' => $second]]),
+            ['id' => (string) $id],
+        );
+        self::assertSame(200, $sent->getStatusCode(), (string) $sent->getBody());
+
+        $now = $this->submissions->find(self::TENANT, $id);
+        self::assertNotNull($now);
+        self::assertSame([$first, $second], [$now['data']['paper'], $now['data']['copy']]);
+
+        $shown = json_decode((string) $api->showMine($this->request('GET', '/x', self::APPLICANT), ['id' => (string) $id])->getBody(), true);
+        self::assertSame(['paper' => 'plan.pdf', 'copy' => 'plan signed.pdf'], array_column($shown['data']['files'], 'filename', 'field_key'));
+        foreach ($shown['data']['files'] as $file) {
+            self::assertSame(200, $api->fileForReviewer(self::TENANT, $id, $file['id'])->getStatusCode());
+        }
+
+        // Long after, the clean-up still takes neither.
+        $this->pdo->exec("UPDATE form_uploads SET created_at = '2020-01-01 00:00:00'");
+        self::assertSame(0, (new FormUploadSweeper($uploads, $storage))->sweep()['swept']);
+        self::assertSame([], $deleted);
+        self::assertCount(2, $uploads->forSubmission(self::TENANT, $id));
+    }
+
     // -- helpers --------------------------------------------------------------
+
+    private function recordUpload(FormUploadRepository $uploads, string $filename): string
+    {
+        $key = 'tenants/1/form-uploads/' . $this->formId . '/' . md5($filename) . '.pdf';
+        $uploads->record(self::TENANT, [
+            'form_id' => $this->formId,
+            'storage_key' => $key,
+            'content_type' => 'application/pdf',
+            'byte_size' => 9,
+            'checksum_sha256' => hash('sha256', $filename),
+            'client_filename' => $filename,
+            'uploaded_by_profile_id' => self::APPLICANT,
+        ]);
+
+        return $key;
+    }
 
     /**
      * @param array<string, mixed> $answers

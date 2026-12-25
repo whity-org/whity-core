@@ -28,6 +28,12 @@ use Whity\Core\Db\DbBool;
  */
 final class ProfileProvisioner
 {
+    public const SHOWN_BY_LINK = 'link';
+    public const SHOWN_BY_CODE = 'code';
+    public const SHOWN_BY_PROVIDER = 'provider';
+    /** Shown before an administrator changed the sign-in, and the account is its owner's again. */
+    public const SHOWN_BY_EARLIER = 'earlier';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -45,9 +51,13 @@ final class ProfileProvisioner
      * @param string|null $displayName the new profile's name (WHIT-1534: an invited
      *        contact's name); the part of the address before the @ when null or empty.
      *        An existing profile keeps its own name.
+     * @param int|null $vouchedBy the workspace whose administrator typed the address,
+     *        when its owner has not shown they hold it ({@see self::provenOwner()}).
+     *        Never changes an existing profile.
+     * @param string|null $shownBy how the person has just shown they hold it; null: they have not.
      * @return int The profile id, existing or new.
      */
-    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null): int
+    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null, ?int $vouchedBy = null, ?string $shownBy = null): int
     {
         // WHIT-1590: one spelling, whatever the caller typed.
         $email = EmailAddress::normalise($email);
@@ -73,9 +83,9 @@ final class ProfileProvisioner
 
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
-        )->execute([$newId, $email]);
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, vouched_by_tenant_id, created_at)
+             VALUES (?, ?, true, true, ?, ?, NOW())'
+        )->execute([$newId, $email, $shownBy, $vouchedBy]);
 
         return $newId;
     }
@@ -106,6 +116,151 @@ final class ProfileProvisioner
         }
 
         return (int) $row['profile_id'];
+    }
+
+    /**
+     * The profile whose owner has SHOWN they hold `$email`, or null.
+     *
+     * A confirmed address is enough to sign in with. It is not always proof: a
+     * workspace's administrator may have typed it while making the account.
+     * That workspace may rely on its own word (`$tenantId`); anything another
+     * workspace gives on the strength of an address asks here.
+     */
+    public function provenOwner(string $email, ?int $tenantId = null): ?int
+    {
+        $owner = $this->verifiedOwner($email);
+        if ($owner === null) {
+            return null;
+        }
+        $origin = $this->originOf($email);
+
+        return $origin['shown'] || ($tenantId !== null && $origin['by'] === $tenantId) ? $owner : null;
+    }
+
+    /** The workspace that typed this address, while its owner has not shown they hold it; else null. */
+    public function vouchedBy(string $email): ?int
+    {
+        return $this->originOf($email)['by'];
+    }
+
+    /** @return array{shown: bool, by: int|null} */
+    private function originOf(string $email): array
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare(
+            'SELECT shown_by, vouched_by_tenant_id FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
+        );
+        $stmt->execute([EmailAddress::normalise($email)]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return [
+            'shown' => $row !== false && $row['shown_by'] !== null,
+            'by' => $row === false || $row['vouched_by_tenant_id'] === null ? null : (int) $row['vouched_by_tenant_id'],
+        ];
+    }
+
+    /**
+     * An administrator has set how this person signs in, so from now on the
+     * account is their word again: other workspaces wait until the person shows
+     * the address once more. Sign-in itself goes on as before.
+     *
+     * For an address its owner had shown, the moment and the second step of that
+     * moment are kept, so that only what was added since ends later
+     * ({@see AccountFreshStart}). A second change keeps the first moment, and an
+     * address shown between the two is nobody's for certain.
+     *
+     * @param bool $addressToo the address itself was typed: nothing earlier counts
+     */
+    public function typedByAdministrator(int $profileId, int $tenantId, bool $addressToo = false): void
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $typed = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = ? AND shown_by IS NULL AND vouched_by_tenant_id IS NOT NULL LIMIT 1');
+        $typed->execute([$profileId]);
+        $moment = $typed->fetchColumn() === false ? 'CURRENT_TIMESTAMP' : 'NULL';
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $this->db->prepare(
+            "UPDATE profile_emails
+                SET vouched_at = CASE WHEN shown_by IS NOT NULL THEN {$moment} ELSE vouched_at END,
+                    vouched_second_step = CASE WHEN shown_by IS NOT NULL THEN ? ELSE vouched_second_step END,
+                    shown_by = NULL, vouched_by_tenant_id = ?
+              WHERE profile_id = ?"
+        )->execute([$this->secondStepOf($profileId), $tenantId, $profileId]);
+        if ($addressToo) {
+            // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+            $this->db->prepare('UPDATE profile_emails SET vouched_at = NULL, vouched_second_step = NULL WHERE profile_id = ?')
+                ->execute([$profileId]);
+        }
+    }
+
+    /** A hash that stays the same while the person's second step does; null: it is off. */
+    private function secondStepOf(int $profileId): ?string
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT two_factor_secret FROM profiles WHERE id = ? AND two_factor_enabled = TRUE');
+        $stmt->execute([$profileId]);
+        $secret = $stmt->fetchColumn();
+
+        return is_string($secret) && $secret !== '' ? hash('sha256', $secret) : null;
+    }
+
+    /**
+     * This person has just shown they hold the address: a code or link sent to
+     * it, or a trusted provider. The one place that writes it.
+     *
+     * When somebody else could have been using the account until now, because
+     * they typed its address or password, everything they may have left on it
+     * ends in the same step ({@see AccountFreshStart}).
+     *
+     * @param string   $how      one of the SHOWN_BY_ values
+     * @param int|null $keepLink the linked sign-in this person has just used
+     * @return bool whether the account had such a fresh start
+     */
+    public function addressShown(int $profileId, string $email, string $how, ?int $keepLink = null): bool
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+            $stmt = $this->db->prepare(
+                'SELECT id, verified, vouched_by_tenant_id, vouched_at, vouched_second_step FROM profile_emails
+                  WHERE profile_id = ? AND shown_by IS NULL AND ' . EmailAddress::MATCH . ' LIMIT 1'
+            );
+            $stmt->execute([$profileId, EmailAddress::normalise($email)]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $fresh = false;
+            if ($row !== false) {
+                $write = $this->db->prepare(
+                    'UPDATE profile_emails
+                        SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL, vouched_at = NULL, vouched_second_step = NULL
+                      WHERE id = ? AND shown_by IS NULL'
+                );
+                $write->execute([$how, (int) $row['id']]);
+                // An address the person added and had not confirmed yet is only theirs.
+                $fresh = $write->rowCount() === 1
+                    && (DbBool::of($row['verified'] ?? false) || $row['vouched_by_tenant_id'] !== null);
+                if ($fresh) {
+                    (new AccountFreshStart($this->db))->begin(
+                        $profileId,
+                        (int) $row['id'],
+                        $keepLink,
+                        $row['vouched_at'] === null ? null : (string) $row['vouched_at'],
+                        $row['vouched_second_step'] !== null && trim((string) $row['vouched_second_step']) === $this->secondStepOf($profileId),
+                    );
+                }
+            }
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $fresh;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

@@ -23,7 +23,7 @@ An AI principal is a user-scoped MCP token. Tokens are managed via the REST sub-
 ### Issue a token
 
 ```bash
-curl -s -X POST https://your-whity-host/api/mcp/tokens \
+curl -s -X POST https://your-whity-host/api/v1/mcp/tokens \
   -H "Authorization: Bearer <admin-access-token>" \
   -H "Content-Type: application/json" \
   -d '{"name": "automation-agent", "scope": ["tools:call"]}'
@@ -103,7 +103,7 @@ Reissue a token to narrow it; a scope cannot be edited in place.
 ### List active tokens for a user
 
 ```bash
-curl -s https://your-whity-host/api/mcp/tokens \
+curl -s https://your-whity-host/api/v1/mcp/tokens \
   -H "Authorization: Bearer <access-token>"
 ```
 
@@ -112,7 +112,7 @@ Returns all non-expired, non-revoked tokens for the authenticated user. The raw 
 ### Revoke a token
 
 ```bash
-curl -s -X DELETE https://your-whity-host/api/mcp/tokens/<jti> \
+curl -s -X DELETE https://your-whity-host/api/v1/mcp/tokens/<jti> \
   -H "Authorization: Bearer <access-token>"
 ```
 
@@ -146,7 +146,7 @@ Every `tools/call` invocation is recorded in the `audit_log` table under the act
 Query recent MCP activity for a tenant (requires `audit:read` permission):
 
 ```bash
-curl -s "https://your-whity-host/api/audit-log?action=mcp.tools.call" \
+curl -s "https://your-whity-host/api/v1/audit-log?action=mcp.tools.call" \
   -H "Authorization: Bearer <admin-access-token>"
 ```
 

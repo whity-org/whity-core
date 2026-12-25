@@ -179,6 +179,44 @@ final class TenantConfinedSessionTest extends TestCase
         }
     }
 
+    /**
+     * Every route that changes who owns a workspace, or something about the
+     * person, is refused to a confined session or named here as staying inside
+     * the workspace. A new one fails until somebody decides which it is.
+     */
+    public function testEveryPersonalOrOwnershipChangeIsRefusedOrKnownToStayInTheWorkspace(): void
+    {
+        $insideTheWorkspace = [
+            'after-sign-in', 'agent-actions', 'agent-proposals', 'agents', 'assistant', 'away', 'consents',
+            'conversations', 'dashboard', 'display-preferences', 'form-submissions', 'forms', 'home-cards', 'look',
+            'messages', 'notification-preferences', 'notifications', 'permitted-actions', 'private-chats',
+            'push-subscriptions', 'quiet-hours', 'splash',
+        ];
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        preg_match_all('#->register\(\s*\'(POST|PUT|PATCH|DELETE)\'\s*,\s*\'([^\']+)\'\s*,\s*(?:\$\w+\()?\[?\s*(\$\w+)#', $source, $routes, PREG_SET_ORDER);
+
+        $personal = $ownership = 0;
+        $open = [];
+        foreach ($routes as [, $method, $path, $handler]) {
+            $owners = $handler === '$workspaceOwnersHandler';
+            if (!$owners && preg_match('#^/api/me(?:/([a-z-]+)|$)#', $path, $m) !== 1) {
+                continue;
+            }
+            $owners ? $ownership++ : $personal++;
+            if (!$owners && in_array($m[1] ?? '', $insideTheWorkspace, true)) {
+                continue;
+            }
+            $asked = (string) preg_replace('#\{[^}]+\}#', '7', $path);
+            if (TenantConfinement::allows($method, $asked)) {
+                $open[] = $method . ' ' . $path;
+            }
+        }
+
+        self::assertGreaterThan(8, $ownership, 'the ownership routes are read from index.php');
+        self::assertGreaterThan(60, $personal, 'the personal routes are read from index.php');
+        self::assertSame([], $open);
+    }
+
     public function testConfinedClaimForAnotherWorkspaceIsRefused(): void
     {
         $forged = $this->jwt->create([

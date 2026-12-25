@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Identity\StartLanguage;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -258,6 +259,10 @@ final class LanguagesApiHandler
      *
      * Body: { language_code: 'ar' } or { language_code: null }
      *
+     * With `only_if_unset: true` it is the language somebody picked before signing
+     * in (WHIT-1962): saved only when the account has none, in one statement, and
+     * the answer carries the one the account has.
+     *
      * Validates that the language_code exists in the languages table.
      * Returns 422 if language_code is invalid.
      *
@@ -299,6 +304,15 @@ final class LanguagesApiHandler
         }
 
         try {
+            if (($body['only_if_unset'] ?? null) === true) {
+                (new StartLanguage($this->db))->set($profileId, $languageCode);
+                $stmt = $this->db->prepare('SELECT language_code FROM profiles WHERE id = ?');
+                $stmt->execute([$profileId]);
+                $saved = $stmt->fetchColumn();
+
+                return Response::json(['language_code' => is_string($saved) ? $saved : null], 200);
+            }
+
             // Update user's language preference
             $stmt = $this->db->prepare('UPDATE profiles SET language_code = ? WHERE id = ?');
             $stmt->execute([$languageCode, $profileId]);

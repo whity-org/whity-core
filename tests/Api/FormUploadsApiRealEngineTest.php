@@ -391,6 +391,52 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(0, $this->claimedUploads());
     }
 
+    /** A form that asks for the same paper twice takes one upload (WHIT-1914). */
+    public function testOneFileMayAnswerTwoQuestionsOfTheSameSubmission(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $reference = $this->upload($formId, self::PAPER);
+
+        $response = $this->submit($formId, ['title' => 'On sandstone', 'paper' => $reference, 'copy' => $reference]);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(1, $this->claimedUploads());
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $this->onlySubmission()['data'], true);
+        self::assertSame([$reference, $reference], [$data['paper'], $data['copy']]);
+        // It is spent all the same: the next submission can't have it.
+        self::assertSame(422, $this->submit($formId, ['title' => 'Again', 'paper' => $reference, 'copy' => $reference])->getStatusCode());
+        self::assertSame(1, $this->countRows('form_submissions', self::TENANT));
+    }
+
+    /** A file used again counts like any other in a question that takes only so many. */
+    public function testAReusedFileCountsTowardsHowManyAQuestionTakes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'photos', FieldType::FILE, self::TENANT, true, ['maxFiles' => 2]);
+        $paper = $this->upload($formId, self::PAPER);
+        $photos = [$this->upload($formId, self::PAPER . 'a'), $this->upload($formId, self::PAPER . 'b')];
+
+        $tooMany = $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, ...$photos]]);
+        self::assertSame(422, $tooMany->getStatusCode());
+        self::assertSame(0, $this->claimedUploads());
+        self::assertSame(201, $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, $photos[0]]])->getStatusCode());
+        self::assertSame(2, $this->claimedUploads());
+    }
+
+    /** Naming a file twice proves nothing about whose it is. */
+    public function testAFileFromAnotherFormIsRefusedInBothQuestions(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $elsewhere = $this->upload($this->publishedFormWithFileField(), self::PAPER);
+
+        self::assertSame(422, $this->submit($formId, ['title' => 'x', 'paper' => $elsewhere, 'copy' => $elsewhere])->getStatusCode());
+        self::assertSame(0, $this->countRows('form_submissions', self::TENANT));
+        self::assertSame(0, $this->claimedUploads());
+    }
+
     /** An upload is spent once. A replayed submission gets nothing. */
     public function testAnUploadIsSingleUse(): void
     {
@@ -1052,12 +1098,14 @@ final class FormUploadsApiRealEngineTest extends TestCase
         return $id;
     }
 
+    /** @param array<string, mixed> $validation */
     private function addField(
         int $formId,
         string $key,
         string $type,
         int $tenantId,
         bool $required,
+        array $validation = [],
     ): void {
         $this->fields->create(
             $tenantId,
@@ -1068,7 +1116,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             null,
             $required,
             [],
-            [],
+            $validation,
             null,
             null,
             null,

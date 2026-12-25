@@ -143,7 +143,7 @@ export default function WelcomePage() {
     await refreshAuth();
     // A plugin sign-up link (/register?plugin=salons) started this, through
     // the identity provider: start its trial as registering does (WHIT-1168).
-    const plugin = await continueSignupPlugin();
+    const plugin = await continueSignupPlugin({ created: true });
     const demo = plugin === null ? await demoEntry() : null;
     if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
     router.push(plugin ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
