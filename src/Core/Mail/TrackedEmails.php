@@ -117,7 +117,7 @@ final class TrackedEmails implements \Whity\Sdk\Mail\TrackedEmails
     /** @return array{0: int, 1: string, 2: string}|null workspace, plugin, reference */
     private function open(string $messageId): ?array
     {
-        if (preg_match('/^<p\.([A-Za-z0-9_-]{60,400})@[^<>\s]+>$/', $messageId, $m) !== 1) {
+        if (preg_match('/^<p\.([A-Za-z0-9_-]{60,700})@[^<>\s]+>$/', $messageId, $m) !== 1) {
             return null;
         }
         try {

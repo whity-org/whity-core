@@ -14,10 +14,14 @@ use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
 use Whity\Core\Mail\OutgoingEmail;
 use Whity\Core\Mail\SdkWorkspaceEmails;
+use Whity\Core\Mail\SmtpConfig;
+use Whity\Core\Mail\SmtpConnection;
+use Whity\Core\Mail\SmtpMailer;
 use Whity\Core\Mail\ThreadedMailer;
 use Whity\Core\Mail\TrackedEmails;
 use Whity\Core\Messaging\CoreMessaging;
 use Whity\Core\Messaging\Email\EmailChannel;
+use Whity\Core\Messaging\Email\InboundEmailParser;
 use Whity\Core\Messaging\MessageChannelRegistry;
 use Whity\Core\Messaging\MessagingService;
 use Whity\Core\Messaging\MessagingSettings;
@@ -163,6 +167,70 @@ final class TrackedEmailsRealEngineTest extends TestCase
         self::assertSame(2, $this->messages(self::A), 'the plugin is off for this workspace');
     }
 
+    public function testAReportThatArrivesAfterThePluginWasSwitchedOffStaysAMessage(): void
+    {
+        $sales = $this->plugin('Example Sales');
+        foreach (['invoice-42', 'invoice-43'] as $reference) {
+            $this->tracked->send($sales, self::A, 'customer@example.test', 'Invoice', new WorkspaceEmail(heading: 'Hi'), $reference);
+        }
+        $this->report((string) $this->mail[0]->messageId);
+        self::assertCount(1, $sales->heard);
+        self::assertSame(0, $this->messages(self::A));
+
+        // Another plugin stays on: it must not get what was meant for this one.
+        $other = $this->plugin('Example Stock');
+        $this->on = [$other];
+        $this->report((string) $this->mail[1]->messageId);
+        self::assertCount(1, $sales->heard);
+        self::assertSame([], $other->heard);
+        self::assertSame(1, $this->messages(self::A), 'a person reads it in Chat');
+        self::assertStringContainsString('Undelivered Mail', (string) $this->pdo->query('SELECT subject FROM conversations WHERE tenant_id = ' . self::A)->fetchColumn());
+    }
+
+    /** Through the real SMTP mailer: a server may cut a line over 998 characters, and a folded id is not the same id. */
+    public function testTheLongestIdGoesOutOnOneLineAndComesBackWhole(): void
+    {
+        $workspace = PHP_INT_MAX;
+        $reference = str_repeat('r', TrackedEmails::MAX_REFERENCE);
+        $plugin = $this->plugin('P' . str_repeat('l', 254));
+        $host = implode('.', [str_repeat('a', 63), str_repeat('b', 63), str_repeat('c', 63), str_repeat('d', 61)]);
+        $wire = new class implements SmtpConnection {
+            public string $written = '';
+            /** @var list<string> */
+            private array $replies = ['220 hi', '250 ok', '250 ok', '250 ok', '354 go', '250 taken', '221 bye'];
+
+            public function readLine(): string
+            {
+                return (string) array_shift($this->replies);
+            }
+
+            public function write(string $data): void
+            {
+                $this->written .= $data;
+            }
+
+            public function enableCrypto(): void
+            {
+            }
+
+            public function close(): void
+            {
+            }
+        };
+        $mailer = new SmtpMailer(new SmtpConfig('mail.test', 25, 'no-reply@whity.test', 'Whity', 'none'), static fn (): SmtpConnection => $wire);
+        $tracked = new TrackedEmails(new SdkWorkspaceEmails(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings())), 'this instance', $host, fn (int $tenantId): array => $this->on);
+
+        self::assertTrue($tracked->send($plugin, $workspace, 'customer@example.test', 'Hi', new WorkspaceEmail(heading: 'Hi'), $reference));
+        self::assertSame(1, preg_match('/\r\nMessage-ID: (<p\.[^\r\n]+>)\r\n(?![ \t])/', $wire->written, $m), 'one whole line');
+        self::assertStringEndsWith('@' . $host . '>', $m[1]);
+        self::assertLessThanOrEqual(998, strlen('Message-ID: ' . $m[1]), 'the longest line email allows (RFC 5322)');
+
+        $report = InboundEmailParser::returned($this->raw($m[1]));
+        self::assertNotNull($report);
+        self::assertTrue($tracked->returned($workspace, $report));
+        self::assertSame([$workspace, $reference], [$plugin->heard[0][0]->tenantId, $plugin->heard[0][0]->reference]);
+    }
+
     public function testThePluginSaysWhoItIsAndGivesAReference(): void
     {
         $sales = $this->plugin('Example Sales');
@@ -283,8 +351,19 @@ final class TrackedEmailsRealEngineTest extends TestCase
 
     private function report(string $messageId, string $action = 'failed', string $status = '5.1.1', int $tenant = self::A): void
     {
+        $raw = $this->raw($messageId, $action, $status);
+        $slug = $tenant === self::A ? 'bakery' : 'florist';
+        $answer = (new InboundMessagesApiHandler($this->messaging, new TenantHostRepository($this->pdo), new DatabaseSharedStore($this->pdo)))->receive(
+            new Request('POST', '/api/public/messages/inbound/email/' . $slug, ['X-Whity-Signature' => EmailChannel::sign($raw, $this->secrets[$tenant])], $raw),
+            ['channel' => 'email', 'workspace' => $slug]
+        );
+        self::assertSame(202, $answer->getStatusCode());
+    }
+
+    private function raw(string $messageId, string $action = 'failed', string $status = '5.1.1'): string
+    {
         // The long id on a line of its own, as mail servers fold it.
-        $raw = implode("\r\n", [
+        return implode("\r\n", [
             'From: Mail Delivery System <mailer-daemon@mx.example.test>',
             'To: no-reply@whity.test',
             'Subject: Undelivered Mail Returned to Sender',
@@ -299,11 +378,5 @@ final class TrackedEmailsRealEngineTest extends TestCase
             'From: no-reply@whity.test', 'To: customer@example.test', 'Message-ID:', ' ' . $messageId,
             '--b1--', '',
         ]);
-        $slug = $tenant === self::A ? 'bakery' : 'florist';
-        $answer = (new InboundMessagesApiHandler($this->messaging, new TenantHostRepository($this->pdo), new DatabaseSharedStore($this->pdo)))->receive(
-            new Request('POST', '/api/public/messages/inbound/email/' . $slug, ['X-Whity-Signature' => EmailChannel::sign($raw, $this->secrets[$tenant])], $raw),
-            ['channel' => 'email', 'workspace' => $slug]
-        );
-        self::assertSame(202, $answer->getStatusCode());
     }
 }
