@@ -505,8 +505,39 @@ final class MessagingRealEngineTest extends TestCase
         };
 
         self::assertNull($owner('<m1@example.test>'), 'an address nobody confirmed names no customer');
-        $this->pdo->exec("UPDATE profile_emails SET verified = true WHERE email = 'someone@example.test'");
-        self::assertSame(self::CUSTOMER_A, $owner('<m2@example.test>'));
+        // WHIT-2051: an administrator typed it for them, in another workspace.
+        $this->pdo->exec("UPDATE profile_emails SET verified = true, shown_by = NULL, vouched_by_tenant_id = " . self::B . " WHERE email = 'someone@example.test'");
+        self::assertNull($owner('<m2@example.test>'), 'what another workspace typed is not theirs here');
+        $this->pdo->exec("UPDATE profile_emails SET shown_by = 'code', vouched_by_tenant_id = NULL WHERE email = 'someone@example.test'");
+        self::assertSame(self::CUSTOMER_A, $owner('<m3@example.test>'));
+    }
+
+    /** WHIT-2051: a customer copied on somebody's email answers in that thread without it becoming theirs. */
+    public function testAReplyInSomebodyElsesThreadDoesNotTakeItOver(): void
+    {
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+                          VALUES (" . self::CUSTOMER_A . ", 'copied@example.test', true, false, 'code', CURRENT_TIMESTAMP)");
+        $file = fn (string $from, string $id, ?string $replyTo = null): int => (int) ($this->messaging->ingest(
+            self::A,
+            'email',
+            new \Whity\Sdk\Messaging\InboundMessage($from, null, 'Hello', $id, inReplyTo: $replyTo)
+        )['conversation_id'] ?? 0);
+        $owner = fn (int $id): mixed => $this->messaging->conversations()->find(self::A, $id)['customer_profile_id'] ?? null;
+
+        $thread = $file('walkin@example.test', '<w1@example.test>');
+        self::assertSame($thread, $file('copied@example.test', '<c1@example.test>', '<w1@example.test>'), 'the reply is filed in the thread');
+        self::assertNull($owner($thread));
+        self::assertSame($thread, $file('copied@example.test', '<c2@example.test>', '<c1@example.test>'));
+        self::assertNull($owner($thread), 'nor with their next one');
+
+        // Their own thread, begun before the address was theirs, does become theirs.
+        $this->pdo->exec("UPDATE profile_emails SET verified = false WHERE email = 'copied@example.test'");
+        $this->pdo->exec("DELETE FROM conversation_contacts WHERE address_key = 'copied@example.test'");
+        $own = $file('copied@example.test', '<o1@example.test>');
+        self::assertNotSame($thread, $own);
+        $this->pdo->exec("UPDATE profile_emails SET verified = true WHERE email = 'copied@example.test'");
+        self::assertSame($own, $file('copied@example.test', '<o2@example.test>', '<o1@example.test>'));
+        self::assertSame(self::CUSTOMER_A, (int) $owner($own));
     }
 
     public function testACustomerSeesOnlyTheirOwnConversations(): void

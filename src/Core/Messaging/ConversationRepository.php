@@ -297,7 +297,9 @@ final class ConversationRepository
 
     /**
      * The workspace customer who has confirmed this address, if any. An address
-     * nobody confirmed is only a claim (#2245), so it names no one.
+     * nobody confirmed is only a claim (#2245), so it names no one; one that a
+     * workspace's administrator typed counts in that workspace alone (WHIT-2051),
+     * as in {@see \Whity\Core\CustomerArea\CustomerRecords::verifiedEmails()}.
      */
     public function customerByEmail(int $tenantId, string $email): ?int
     {
@@ -305,7 +307,8 @@ final class ConversationRepository
             'SELECT m.profile_id FROM memberships m
                JOIN profile_emails e ON e.profile_id = m.profile_id
               WHERE m.tenant_id = :tid AND m.kind = \'customer\' AND m.status = \'active\'
-                AND e.verified = TRUE AND LOWER(e.email) = LOWER(:email)
+                AND e.verified = TRUE AND (e.shown_by IS NOT NULL OR e.vouched_by_tenant_id = m.tenant_id)
+                AND LOWER(e.email) = LOWER(:email)
               ORDER BY m.profile_id LIMIT 1'
         );
         $stmt->execute([':tid' => $tenantId, ':email' => $email]);

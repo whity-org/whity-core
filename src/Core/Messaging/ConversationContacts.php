@@ -175,6 +175,33 @@ final class ConversationContacts
         return array_values(array_unique($keys));
     }
 
+    /**
+     * Whether anybody but this sender takes part in the conversation: an
+     * address in it that is neither theirs nor one of their contact's.
+     */
+    public function hasSomebodyElse(int $tenantId, int $conversationId, string $address, ?int $contactId): bool
+    {
+        $theirs = [self::key('', $address), ...($contactId === null ? [] : $this->contactKeys($tenantId, $contactId))];
+        if ($contactId !== null) {
+            $mapped = $this->db->prepare('SELECT address_key FROM conversation_contacts WHERE tenant_id = :tid AND contact_id = :contact');
+            $mapped->execute([':tid' => $tenantId, ':contact' => $contactId]);
+            array_push($theirs, ...array_map('strval', $mapped->fetchAll(PDO::FETCH_COLUMN)));
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT contact_address FROM conversations WHERE tenant_id = :tid AND id = :id AND contact_address <> ''
+             UNION SELECT channel_address FROM messages WHERE tenant_id = :tid2 AND conversation_id = :id2 AND channel_address <> ''"
+        );
+        $stmt->execute([':tid' => $tenantId, ':id' => $conversationId, ':tid2' => $tenantId, ':id2' => $conversationId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $other) {
+            if (!in_array(self::key('', (string) $other), $theirs, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Remember that this address on this channel belongs to this conversation (and contact). */
     public function remember(int $tenantId, string $channel, string $address, int $conversationId, ?int $contactId): void
     {

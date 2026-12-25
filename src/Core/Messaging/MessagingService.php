@@ -261,6 +261,7 @@ final class MessagingService implements HostWiredService
             // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
             // on any channel (a conversation closed within 30 days reopens, Q11);
             // then the older per-channel matches.
+            $known = $conversationId !== null;
             $conversationId ??= $this->threadByIds($tenantId, $in)
                 ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
                 ?? $this->threadFor($tenantId, $channelKey, $in);
@@ -275,7 +276,9 @@ final class MessagingService implements HostWiredService
                     $subject !== '' ? $subject : null,
                     $customerProfileId
                 );
-            } elseif ($customerProfileId !== null) {
+            } elseif ($customerProfileId !== null && ($known || !$this->contacts->hasSomebodyElse($tenantId, $conversationId, $in->from, $contactId))) {
+                // WHIT-2051: replying to a thread is not owning it. Somebody it was copied to
+                // may answer in it, and it stays the other person's.
                 $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
             }
 
