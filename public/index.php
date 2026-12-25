@@ -6481,7 +6481,7 @@ $router->register('PUT',    '/api/calendar/my-view',                        [$ca
 $router->register('GET',    '/api/calendar/staff',                          [$calendarHandler, 'listStaff'],       null, null, CorePermissions::CALENDAR_READ);
 $router->register('PUT',    '/api/calendar/staff/{profileId:\d+}',          [$calendarHandler, 'putStaff'],        null, null, CorePermissions::CALENDAR_MANAGE);
 // A person's ICS feed URL: shown once when turned on; turning it on again
-// replaces it. Own feed on calendar:write, anyone's with calendar:manage.
+// replaces it. Each person makes their own; calendar:manage may turn anyone's off.
 $router->register('POST',   '/api/calendar/staff/{profileId:\d+}/feed',     [$calendarHandler, 'enableFeed'],      null, null, CorePermissions::CALENDAR_WRITE);
 $router->register('DELETE', '/api/calendar/staff/{profileId:\d+}/feed',     [$calendarHandler, 'disableFeed'],     null, null, CorePermissions::CALENDAR_WRITE);
 $router->register('GET',    '/api/calendar/staff/{profileId:\d+}/hours',    [$calendarHandler, 'getHours'],        null, null, CorePermissions::CALENDAR_READ);

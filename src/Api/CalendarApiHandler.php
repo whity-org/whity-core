@@ -84,8 +84,9 @@ final class CalendarApiHandler
     }
 
     /**
-     * Turn on a person's ICS feed, or replace its URL (the old one stops
-     * working). The URL is shown once.
+     * Turn on your own ICS feed, or replace its URL (the old one stops
+     * working). The URL is shown once, and only to the person whose calendar
+     * it is: the feed holds what colleagues read as Busy.
      *
      * @param array<string, string> $params
      */
@@ -93,7 +94,9 @@ final class CalendarApiHandler
     {
         return $this->run($request, 'feed', function (int $tenantId, int $actor) use ($params): Response {
             $profileId = $this->staffOr404($tenantId, (int) $params['profileId']);
-            $this->assertOwnOrManage($tenantId, $actor, $profileId);
+            if ($actor !== $profileId) {
+                throw new CalendarRejectedException('Only the person whose calendar this is can make its link.', 403);
+            }
             if ($this->feed === null) {
                 throw new CalendarRejectedException('Calendar feeds are not available here', 503);
             }
@@ -1539,9 +1542,7 @@ final class CalendarApiHandler
     public function updateEvent(Request $request, array $params): Response
     {
         return $this->run($request, 'events', function (int $tenantId, int $actor) use ($request, $params): Response {
-            $existing = $this->calendar->findEvent($tenantId, (int) $params['id']) ?? throw CalendarRejectedException::notFound('Event');
-            self::assertNotAMeeting($existing);
-            $this->assertOwnOrManage($tenantId, $actor, (int) $existing['profile_id']);
+            $existing = $this->eventToChange($tenantId, $actor, (int) $params['id']);
             $body = JsonBody::parsed($request);
             [$title, $notes, $when, $allDay, $busy] = $this->eventValues($body + [
                 'title' => $existing['title'], 'notes' => $existing['notes'],
@@ -1554,7 +1555,7 @@ final class CalendarApiHandler
                 people: $this->eventPeople($tenantId, $body),
             );
 
-            return Response::json(['data' => $result['event'], 'overlapping_bookings' => $result['overlapping_bookings']]);
+            return Response::json(['data' => CalendarItems::redactedFor($result['event'], $actor), 'overlapping_bookings' => $result['overlapping_bookings']]);
         });
     }
 
@@ -1562,9 +1563,7 @@ final class CalendarApiHandler
     public function deleteEvent(Request $request, array $params): Response
     {
         return $this->run($request, 'events', function (int $tenantId, int $actor) use ($params): Response {
-            $existing = $this->calendar->findEvent($tenantId, (int) $params['id']) ?? throw CalendarRejectedException::notFound('Event');
-            self::assertNotAMeeting($existing);
-            $this->assertOwnOrManage($tenantId, $actor, (int) $existing['profile_id']);
+            $existing = $this->eventToChange($tenantId, $actor, (int) $params['id']);
             $this->booking->cancelEvent($tenantId, (int) $existing['id']);
 
             return Response::json(['data' => ['id' => (int) $existing['id'], 'deleted' => true]]);
@@ -1590,11 +1589,30 @@ final class CalendarApiHandler
                 throw CalendarRejectedException::notFound('Invitation');
             }
 
-            return Response::json(['data' => $this->calendar->findEvent($tenantId, (int) $existing['id'])]);
+            return Response::json(['data' => CalendarItems::redactedFor($this->calendar->findEvent($tenantId, (int) $existing['id']) ?? $existing, $actor)]);
         });
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
+
+    /**
+     * The event somebody wants to change or remove: their own, or anyone's
+     * when they manage the calendar. One synced from a person's own calendar
+     * is private to that person (ADR 0018), so nobody else changes it.
+     *
+     * @return array<string, mixed>
+     */
+    private function eventToChange(int $tenantId, int $actor, int $id): array
+    {
+        $event = $this->calendar->findEvent($tenantId, $id) ?? throw CalendarRejectedException::notFound('Event');
+        self::assertNotAMeeting($event);
+        if ($event['kind'] === CalendarRepository::KIND_EXTERNAL && (int) $event['profile_id'] !== $actor) {
+            throw new CalendarRejectedException('This comes from the person\'s own calendar. Only they can change it.', 403, ['code' => 'private_event']);
+        }
+        $this->assertOwnOrManage($tenantId, $actor, (int) $event['profile_id']);
+
+        return $event;
+    }
 
     /**
      * A formal meeting is changed on the meeting (its date, place and guests

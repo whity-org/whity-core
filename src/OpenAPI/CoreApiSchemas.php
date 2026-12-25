@@ -24729,13 +24729,13 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/calendar/staff/{profileId:\d+}/feed', 'calendar:write', [
                 'summary' => 'Turn on a person\'s calendar feed, or replace its address',
-                'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else\'s needs `calendar:manage`.',
+                'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.',
                 'tags' => ['calendar'],
                 // The address is a credential of its own: only a person asks for it.
                 'mcp' => ['expose' => false],
                 'responses' => [
                     201 => self::jsonResponse('The feed address', self::dataEnvelope(self::object(['url' => self::str()], ['url']))),
-                    403 => self::errorResponse('Another person\'s calendar without calendar:manage'),
+                    403 => self::errorResponse('Another person\'s calendar'),
                     404 => self::errorResponse('Not a member of staff here'),
                 ] + self::authErrors(),
             ]),

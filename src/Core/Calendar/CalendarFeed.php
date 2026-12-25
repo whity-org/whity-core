@@ -110,6 +110,8 @@ final class CalendarFeed
             ];
         }
         foreach ($this->calendar->listEvents($tenantId, [$profileId], $from, $to) as $event) {
+            // A colleague's private event they are invited to reads as it does on the calendar.
+            $event = CalendarItems::redactedFor($event, $profileId);
             $events[] = [
                 'uid' => 'event-' . $event['id'] . '-' . $tenantId . '@whity',
                 'start' => Interval::fromApi($event['starts_at']) ?? $now,
