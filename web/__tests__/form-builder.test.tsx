@@ -376,21 +376,20 @@ describe('FormBuilderScreen', () => {
     expect(calls.filter((c) => c.method === 'PATCH')[1]?.body).toMatchObject({ approved_email: { en: 'Ready to collect.' } });
   });
 
-  it('saves how long an answer usually takes, and takes it away again (WHIT-1970)', async () => {
+  it.each([
+    [null, '10', 10],
+    [10, '', null],
+  ])('saves how long an answer usually takes, from %s to "%s" (WHIT-1970)', async (before, typed, after) => {
     const calls: Array<{ method: string; path: string; body?: unknown }> = [];
-    render(<FormBuilderScreen env={fakeEnv(calls, { ...FORM, usual_answer_days: null })} formId={7} canManage />);
+    render(<FormBuilderScreen env={fakeEnv(calls, { ...FORM, usual_answer_days: before })} formId={7} canManage />);
     await screen.findByText(/Supplier name/);
     await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));
-    const patches = () => calls.filter((c) => c.method === 'PATCH');
 
     const days = await screen.findByLabelText('Usual time, in working days');
-    await userEvent.type(days, '10');
-    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(patches()[0]?.body).toMatchObject({ usual_answer_days: 10 }));
-
     await userEvent.clear(days);
+    if (typed !== '') await userEvent.type(days, typed);
     await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(patches()[1]?.body).toMatchObject({ usual_answer_days: null }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ usual_answer_days: after }));
   });
 
   it('leaves the emails out for a server that does not have them', async () => {

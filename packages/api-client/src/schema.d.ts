@@ -34132,6 +34132,7 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             sent_back_email?: boolean;
+            usual_answer_days?: number | null;
             draft_reminders?: boolean;
             approved_email?: {
                 ar?: string;
@@ -34794,6 +34795,8 @@ export interface components {
                 told_at: string;
                 place: string;
             } | null;
+            /** @description How many working days the office says an answer usually takes; null when it has not said. */
+            usual_answer_days: number | null;
         };
         FormSubmissionResubmitRequest: {
             /** @description The changed answers, keyed by field key. A file question left unanswered keeps the file already attached. */
@@ -34914,6 +34917,8 @@ export interface components {
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description How many working days an answer usually takes, 1 to 250. The person who sent the form sees it while they wait. Null says nothing. */
+            usual_answer_days?: number | null;
             /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
             sent_back_email?: boolean;
             /** @description Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default. */

@@ -208326,6 +208326,10 @@
                     "sent_back_email": {
                         "type": "boolean"
                     },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true
+                    },
                     "draft_reminders": {
                         "type": "boolean"
                     },
@@ -210559,6 +210563,11 @@
                         ],
                         "nullable": true,
                         "description": "A certificate signed by hand, once it is ready to be collected."
+                    },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many working days the office says an answer usually takes; null when it has not said."
                     }
                 },
                 "required": [
@@ -210569,7 +210578,8 @@
                     "resume_from",
                     "shows_reviewers",
                     "easy",
-                    "certificate"
+                    "certificate",
+                    "usual_answer_days"
                 ]
             },
             "FormSubmissionResubmitRequest": {
@@ -210910,6 +210920,11 @@
                     "final_document_to_applicant": {
                         "type": "boolean",
                         "description": "Whether the person who sent the form can open its final document from My submissions."
+                    },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many working days an answer usually takes, 1 to 250. The person who sent the form sees it while they wait. Null says nothing."
                     },
                     "sent_back_email": {
                         "type": "boolean",
