@@ -119,7 +119,7 @@ final class SignInStepTokensSingleUseRealEngineTest extends TestCase
         $this->pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) SELECT ?, 1, id, 'active', NOW() FROM roles WHERE name = 'user'")->execute([$other]);
         $temp = $this->tempToken();
 
-        self::assertSame(401, $this->twoStep($temp, TOTP::create($secret)->now())->getStatusCode(), 'their app code');
+        self::assertSame(401, $this->twoStep($temp, TOTP::create($secret !== '' ? $secret : null)->now())->getStatusCode(), 'their app code');
         self::assertSame(401, $this->twoStep($temp, $theirBackupCode)->getStatusCode(), 'their backup code');
         $theirs = $this->jwt->create(['profile_id' => $other, 'email' => 'else@example.test', 'token_epoch' => 0], 300, 'temp');
         self::assertSame(200, $this->twoStep($theirs, $theirBackupCode)->getStatusCode(), 'it was a working code');
