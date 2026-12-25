@@ -902,6 +902,40 @@ class AuthHandler
     }
 
     /**
+     * Mint the session for somebody whose account an emailed invitation has just
+     * made, with the password they chose a moment ago (WHIT-1980).
+     *
+     * WHOSE ACCOUNT IT IS, AND THAT IT IS NEW, IS THE CALLER'S TO KNOW
+     * ({@see \Whity\Core\Identity\InvitationService::accept()}). Checked again
+     * here: a locked account, or one with a second step, never gets in this way,
+     * and the workspace's own rule for a second step answers before any session
+     * does, as at every sign-in. A client that keeps its own tokens signs in
+     * with the password: this is for the page the link opens.
+     */
+    public function completeInvitationEntry(int $profileId, int $tenantId, string $email, Request $request): Response
+    {
+        $reason = $this->sessionRefusalReason($profileId)
+            ?? (self::dbTruthy($this->profileTwoFactorEnabled($profileId)) ? 'second_step_on' : null)
+            ?? (self::isTokenMode($request) ? 'token_client' : null)
+            ?? ($this->hasActiveMembershipInTenant($profileId, $tenantId) ? null : 'no_active_membership');
+        if ($reason !== null) {
+            $this->audit('auth.login.failure', $request, $tenantId, $profileId, ['email' => $email, 'reason' => $reason, 'via' => 'invitation']);
+
+            return CredentialRefusal::error('Invalid credentials');
+        }
+
+        return $this->issueSessionForProfile(
+            $profileId,
+            $tenantId,
+            $email,
+            $this->currentProfileTokenEpoch($profileId),
+            $request,
+            auditMetadata: ['via' => 'invitation'],
+            recordNewSession: true,
+        );
+    }
+
+    /**
      * Whether the workspace's "everyone sets up two-step" policy passes this
      * person over (WHIT-1617): where emailed codes are on, its customers sign
      * in with one each time, so an authenticator app is asked of staff only. A
@@ -1626,6 +1660,9 @@ class AuthHandler
                 'no_password' => (new AuthMethod($this->db))->hasNoWayIn($profileId),
             ],
             'memberships' => $this->withLogoAndLastUse($profileId, $memberships),
+            // WHIT-1980: asked once, of somebody nobody has named or whose name
+            // somebody else brought. Not of a confined session, which may not answer.
+            'name_question' => $confinedTenantId === null ? (new \Whity\Core\Identity\ChosenName($this->db))->question($profileId) : null,
             // The same grace-period reminder sign-in answers with (WC-525), so
             // the app can show it on every page until the authenticator is set
             // up: a Unix time, or null. Read only; sign-in already audits it.
@@ -1866,9 +1903,8 @@ class AuthHandler
      *                 new bcrypt hash; the new password must satisfy
      *                 {@see \Whity\Core\PasswordPolicy::MIN_LENGTH}.
      *
-     * `current_password` is required whenever a change is requested. The display
-     * name is derived from the email local-part (there is no `users.name` column),
-     * so it is read-only and any `name` in the body is ignored.
+     * `current_password` is required whenever a change is requested. The name is
+     * changed at {@see \Whity\Api\MyNameApiHandler}; any `name` here is ignored.
      *
      * On a successful change the session is re-issued with the fresh epoch so the
      * (possibly new) email is reflected immediately by a subsequent `GET /api/me`

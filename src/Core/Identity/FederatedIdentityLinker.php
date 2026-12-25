@@ -337,9 +337,9 @@ final class FederatedIdentityLinker
             $profileId = $this->insertReturningId(
                 "INSERT INTO profiles
                     (display_name, password_hash, auth_method, two_factor_enabled, two_factor_secret,
-                     two_factor_backup_codes_version, token_epoch, created_at, updated_at)
-                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, NOW(), NOW())",
-                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP]
+                     two_factor_backup_codes_version, token_epoch, name_from, created_at, updated_at)
+                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, :name_from, NOW(), NOW())",
+                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP, ':name_from' => ($identity->displayName ?? '') === '' ? null : ChosenName::BY_PROVIDER]
             );
             // The workspace's own provider says so: its word, not proof elsewhere.
             $this->emails->insert($profileId, $email, true, true, vouchedBy: $ctx->tenantId);
@@ -441,9 +441,9 @@ final class FederatedIdentityLinker
             $profileId = $this->insertReturningId(
                 "INSERT INTO profiles
                     (display_name, password_hash, auth_method, two_factor_enabled, two_factor_secret,
-                     two_factor_backup_codes_version, token_epoch, created_at, updated_at)
-                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, NOW(), NOW())",
-                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP]
+                     two_factor_backup_codes_version, token_epoch, name_from, created_at, updated_at)
+                 VALUES (:dn, '', :auth_method, false, NULL, 0, 0, :name_from, NOW(), NOW())",
+                [':dn' => $displayName, ':auth_method' => AuthMethod::IDP, ':name_from' => ($identity->displayName ?? '') === '' ? null : ChosenName::BY_PROVIDER]
             );
             $this->emails->insert($profileId, $email, true, true, shownBy: ProfileProvisioner::SHOWN_BY_PROVIDER);
             // Global-trust provision → global namespace (provider_id NULL).

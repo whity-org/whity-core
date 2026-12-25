@@ -19,9 +19,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { NAME_MAX_LENGTH } from "@/lib/my-name";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -54,6 +56,7 @@ const buildInviteSchema = (t: TranslateFn) =>
     email: z
       .string()
       .email(t("invitations.invite.validation.email", "Invalid email address")),
+    name: z.string(),
     role: z
       .string()
       .min(1, t("invitations.invite.validation.role", "Role is required")),
@@ -184,7 +187,7 @@ interface InviteModalProps {
   roleOptions: RoleOption[];
   isLoadingRoles?: boolean;
   /** Sends the invitation: into the current workspace, or into a named one. */
-  send: (body: { email: string; role: string }) => Promise<{
+  send: (body: { email: string; role: string; name?: string }) => Promise<{
     data?: { data: SentInvitation };
     error?: unknown;
     response: Response;
@@ -214,7 +217,7 @@ export function InviteModal({
   const schema = useMemo(() => buildInviteSchema(t), [t]);
   const form = useForm<InviteFormData>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", role: "" },
+    defaultValues: { email: "", name: "", role: "" },
   });
 
   // Filled in, never sent: the person still chooses a role and presses Invite.
@@ -229,7 +232,11 @@ export function InviteModal({
         data: body,
         error,
         response,
-      } = await send({ email: values.email, role: values.role });
+      } = await send({
+        email: values.email,
+        role: values.role,
+        ...(values.name.trim() !== "" ? { name: values.name.trim() } : {}),
+      });
 
       if (error !== undefined || body === undefined || !response.ok) {
         throw new Error(
@@ -288,6 +295,33 @@ export function InviteModal({
                       {...field}
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    {t("invitations.invite.name.label", "Name (optional)")}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      dir="auto"
+                      autoComplete="off"
+                      maxLength={NAME_MAX_LENGTH}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      "invitations.invite.name.hint",
+                      "They can change it when they accept.",
+                    )}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
