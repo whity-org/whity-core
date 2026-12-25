@@ -2018,13 +2018,6 @@ function MessageRow({
     }
   };
 
-  /** Reads this message again, after its request was answered. */
-  const readAgain = async () => {
-    // The chat's own updates bring it when this read fails.
-    const mine = (await api.after(message.chat_id, message.id - 1).catch((): ChatMessage[] => [])).find((m) => m.id === message.id);
-    if (mine) onMessage(mine);
-  };
-
   // What only some messages carry: an agent's held line, a proposal card. Dashed: not happened yet.
   const extra =
     held || (message.kind === 'proposal' && message.proposal) || message.status === 'declined' ? (
@@ -2053,7 +2046,9 @@ function MessageRow({
         ) : (
           <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} />
         )}
-        {message.kind === 'proposal' && message.proposal && <ProposalCard proposal={message.proposal} onDecided={() => void readAgain()} />}
+        {message.kind === 'proposal' && message.proposal && (
+          <ProposalCard proposal={message.proposal} place={{ chat: message.chat_id, message: message.id, thread: message.in_chat ? null : message.thread_root_id }} />
+        )}
       </div>
     ) : undefined;
 

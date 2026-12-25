@@ -217,6 +217,18 @@ describe('answering an agent', () => {
     expect(await screen.findByRole('heading', { name: 'It is undone.' })).toBeInTheDocument();
   });
 
+  it('says a text also has another language, and opens it (WHIT-1965)', async () => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, arguments: { id: 5, name: { ar: 'خصم صغير', en: 'Small discount' }, note: { en: 'Hello' } } } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByText('Small discount')).toBeInTheDocument();
+    expect(screen.queryByText('5')).toBeNull();
+    expect(screen.getByText('There is no Arabic text.')).toBeInTheDocument();
+    expect(screen.queryByText('خصم صغير')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Also in Arabic' }));
+    expect(screen.getByText('خصم صغير')).toBeInTheDocument();
+  });
+
   it('says what went wrong and keeps the question', async () => {
     mockWaiting = waits(proposalRow);
     mockSearch = 'answer=proposal:31';
@@ -227,13 +239,13 @@ describe('answering an agent', () => {
     expect(screen.getByRole('button', { name: 'Yes, do it' })).toBeEnabled();
   });
 
-  it('shows every change, with the value before, where it offers Yes (WHIT-2039)', async () => {
+  it('shows every change where it offers Yes (WHIT-2039)', async () => {
     mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, arguments: { id: 5, name: 'Northwind', phone: '079 000 0000' }, diff: [{ field: 'name', before: 'North wind', after: 'Northwind' }, { field: 'phone', after: '079 000 0000' }] } });
     mockSearch = 'answer=proposal:31';
     render(<EasyAnswer />);
     expect(await screen.findByRole('button', { name: 'Yes, do it' })).toBeInTheDocument();
     expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['About', 'Name', 'Phone']);
-    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['INV-2026-0142', 'North wind to Northwind', '079 000 0000']);
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['INV-2026-0142', 'Northwind', '079 000 0000']);
   });
 
   it.each([

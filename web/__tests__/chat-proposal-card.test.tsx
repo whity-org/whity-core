@@ -1,22 +1,17 @@
 /**
  * An agent's request in a chat (WHIT-2039): the one who decides it sees what it
- * does, and approves it there only when the card shows all of it, by the same
- * rule as on a row of the Inbox. Everyone else sees that it waits, and for whom.
+ * changes and opens that very request in Approvals, where it is decided. Everyone
+ * else sees that it waits, and for whom.
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 const mockPush = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }), useSearchParams: () => new URLSearchParams('c=4&k=team') }));
 const mockApiFetch = jest.fn();
-const mockPost = jest.fn();
-jest.mock('@/lib/api/client', () => ({
-  apiFetch: (...args: unknown[]) => mockApiFetch(...args),
-  api: { POST: (...args: unknown[]) => mockPost(...args) },
-}));
-jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
+jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args) }));
 
 import { ProposalCard } from '@/components/chat/proposal-card';
 import type { ChatProposal } from '@/lib/chat-wire';
@@ -31,52 +26,71 @@ const request = {
   items: null, agentPaused: false, previewFailed: false,
 };
 const answers = (...rows: unknown[]) => mockApiFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: rows }) });
+const show = (over: Partial<ChatProposal> = {}, thread: number | null = null) => render(<ProposalCard proposal={{ ...card, ...over }} place={{ chat: 4, message: 20, thread }} />);
+const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
+const whole = 'Open it to see everything it does.';
 
 beforeEach(() => {
   mockPush.mockReset();
-  mockPost.mockReset();
   mockApiFetch.mockReset();
   answers({ ...request, id: 30, subject: 'Another one' }, request);
+  window.history.replaceState(null, '', '/chat?c=4&k=team');
 });
 
-it('shows the record and every change beside Approve', async () => {
-  const onDecided = jest.fn();
-  mockPost.mockResolvedValue({ response: { ok: true }, data: { data: { action: null } } });
-  render(<ProposalCard proposal={card} onDecided={onDecided} />);
-  const approve = await screen.findByRole('button', { name: 'Approve' });
-  expect(screen.getByText('Example Bakery')).toBeInTheDocument();
+it('shows the record and what changes, and is not approved here', async () => {
+  show();
+  expect(await screen.findByText('Example Bakery')).toBeInTheDocument();
   expect(screen.getByText('Northwind')).toBeInTheDocument();
   expect(screen.queryByText('Another one')).toBeNull();
-  await userEvent.click(approve);
-  expect(mockPost).toHaveBeenCalledWith('/api/v1/me/agent-proposals/{id}/approve', expect.objectContaining({ params: { path: { id: 31 } } }));
-  await waitFor(() => expect(onDecided).toHaveBeenCalled());
+  expect(screen.queryByText(whole)).toBeNull();
+  expect(buttons()).toEqual(['View']);
+});
+
+it('shows the value before, when the request says it', async () => {
+  answers({ ...request, diff: [{ field: 'name', before: 'Orbit', after: 'Northwind' }] });
+  show();
+  expect(await screen.findByText('Orbit')).toBeInTheDocument();
+  expect(screen.getByText('Northwind')).toBeInTheDocument();
 });
 
 it.each([
-  ['a request to check first', { tier: 2 }],
-  ['a record the card can’t name', { subject: null }],
-  ['a change it has no word for', { arguments: { id: 5, credit_limit: 500 } }],
-  ['a change that could not be shown', { previewFailed: true }],
-  ['a list of requests', { items: [] }],
-])('only opens %s', async (_what, over) => {
-  answers({ ...request, ...over });
-  render(<ProposalCard proposal={card} onDecided={jest.fn()} />);
-  expect(await screen.findByText('Open it to see everything it does.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  ['in the chat', null, ''],
+  ['in a thread', 18, '&t=18'],
+])('opens that very request, and Back returns to the message (%s)', async (_where, thread, more) => {
+  show({}, thread);
+  await screen.findByText('Example Bakery');
   await userEvent.click(screen.getByRole('button', { name: 'View' }));
-  expect(mockPush).toHaveBeenCalledWith('/admin/approvals?proposal=31');
+  expect(mockPush).toHaveBeenCalledWith(`/admin/approvals?proposal=31&answer=proposal%3A31&chat=4&m=20${more}`);
+  expect(window.location.search).toBe(`?c=4&k=team&m=20${more}`);
 });
 
-it('has no Approve when the request could not be read', async () => {
+it.each([
+  ['a change that could not be shown', { previewFailed: true }],
+  ['a list of requests', { items: [] }],
+  ['a long list of changes', { arguments: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 } }],
+])('says there is more to read for %s', async (_what, over) => {
+  answers({ ...request, ...over });
+  show();
+  expect(await screen.findByText(whole)).toBeInTheDocument();
+  expect(buttons()).toEqual(['View']);
+});
+
+it('says so when the request could not be read', async () => {
   mockApiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
-  render(<ProposalCard proposal={card} onDecided={jest.fn()} />);
-  expect(await screen.findByText('Open it to see everything it does.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  show();
+  expect(await screen.findByText(whole)).toBeInTheDocument();
+  expect(buttons()).toEqual(['View']);
 });
 
 it('says only that it waits to someone who does not decide it, and asks for nothing more', () => {
-  render(<ProposalCard proposal={{ ...card, can_decide: false }} onDecided={jest.fn()} />);
+  show({ can_decide: false });
   expect(screen.getByText('Waiting for Amro')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  expect(buttons()).toEqual([]);
   expect(mockApiFetch).not.toHaveBeenCalled();
+});
+
+it('says what became of it once it is decided', () => {
+  show({ status: 'approved' });
+  expect(screen.getByText('Approved')).toBeInTheDocument();
+  expect(buttons()).toEqual([]);
 });

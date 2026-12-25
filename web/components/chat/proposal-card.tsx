@@ -3,31 +3,38 @@
 /**
  * What an agent asks to do, put in a chat: a dashed card, because it has not
  * happened yet. Everyone in the chat sees which kind of request it is and what
- * became of it. What it does comes from the person's own list of requests, so
- * only the one who decides it sees that here, and Approve is offered by the same
- * rule as on a row of the Inbox: when the card shows all of it (WHIT-2039).
+ * became of it. What it changes comes from the person's own list of requests,
+ * so only the one who decides it sees that here. It is decided in Approvals,
+ * where all of it is shown; View opens that very request (WHIT-2039).
  */
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { useFormattingLocale, useTranslation, type TranslateFn } from '@whity/features/i18n';
-import { RowChanges, changesInRow } from '@/components/agents/decide-in-row';
+import { proposalChanges, type ReadableChange } from '@/components/agents/proposal-changes';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
 import { SubjectParts } from '@/components/agents/proposal-subject';
-import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch } from '@/lib/api/client';
 import type { ChatProposal } from '@/lib/chat-wire';
 
-export function ProposalCard({ proposal, onDecided }: { proposal: ChatProposal; onDecided: () => void }) {
+/** More than this is read in Approvals: a chat is not the place for a long list. */
+const SHOWN = 6;
+
+/** What it changes, as Approvals and easy mode word it; none for a list, a plan or a preview that failed. */
+function changesOf(asked: AgentProposal, language: string | undefined): ReadableChange[] {
+  if (asked.previewFailed || asked.items) return [];
+  // The record is named by its subject, not by its number.
+  const { id, ...args } = (asked.arguments ?? {}) as Record<string, unknown>;
+  return proposalChanges({ ...asked, arguments: id !== undefined && !asked.subject ? { id, ...args } : args }, language);
+}
+
+export function ProposalCard({ proposal, place }: { proposal: ChatProposal; place: { chat: number; message: number; thread: number | null } }) {
   const t = useTranslation('chat');
-  const tc = useTranslation('common');
-  const arabic = useFormattingLocale() === 'ar';
+  const language = useFormattingLocale();
   const router = useRouter();
-  const decide = useDecideProposal(onDecided);
-  const [busy, setBusy] = useState(false);
+  const params = useSearchParams();
   const mine = proposal.can_decide && proposal.status === 'waiting';
 
   const read = useFetch<AgentProposal | null>(async () => {
@@ -37,40 +44,61 @@ export function ProposalCard({ proposal, onDecided }: { proposal: ChatProposal; 
     return ((await response.json()) as { data: AgentProposal[] }).data.find((one) => one.id === proposal.id) ?? null;
   }, [mine, proposal.id]);
   const asked = mine ? read.data : null;
-  const changes = asked === null ? null : changesInRow(asked);
+  const changes = asked === null ? [] : changesOf(asked, language);
 
-  const approve = async (request: AgentProposal) => {
-    setBusy(true);
-    await decide(request, 'approve');
-    setBusy(false);
+  const open = () => {
+    const here = new URLSearchParams(params?.toString() ?? '');
+    // `answer` is the same request in easy mode.
+    const to = new URLSearchParams({ proposal: String(proposal.id), answer: `proposal:${proposal.id}`, chat: String(place.chat), m: String(place.message) });
+    here.set('m', String(place.message));
+    here.delete('t');
+    if (place.thread !== null) {
+      here.set('t', String(place.thread));
+      to.set('t', String(place.thread));
+    }
+    // The browser's Back then returns to this message, not to the end of the chat.
+    window.history.replaceState(window.history.state, '', `/chat?${here.toString()}`);
+    router.push(`/admin/approvals?${to.toString()}`);
   };
 
   return (
     <div className="mt-2 grid max-w-[32.5rem] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
-      <b className="text-sm font-semibold">{asked === null ? proposal.summary : plainSummary(asked, { arabic })}</b>
+      <b className="text-sm font-semibold">
+        <bdi>{asked === null ? proposal.summary : plainSummary(asked, { arabic: language?.startsWith('ar') ?? false })}</bdi>
+      </b>
       {asked?.subject && (
         <p className="text-sm break-words">
           <SubjectParts subject={asked.subject} />
         </p>
       )}
-      {changes !== null && <RowChanges changes={changes} />}
-      {mine && !read.loading && changes === null && <p className="text-sm text-muted-foreground">{t('msg.openToSee', 'Open it to see everything it does.')}</p>}
+      {changes.slice(0, SHOWN).map((change, index) => (
+        <p key={index} className="text-sm break-words text-muted-foreground">
+          {change.label}:{' '}
+          {change.before !== undefined && (
+            <>
+              <bdi className="line-through">{change.before}</bdi>{' '}
+            </>
+          )}
+          <bdi className="text-foreground">{change.after}</bdi>
+        </p>
+      ))}
+      {mine && !read.loading && (changes.length === 0 || changes.length > SHOWN) && (
+        <p className="text-sm text-muted-foreground">{t('msg.openToSee', 'Open it to see everything it does.')}</p>
+      )}
       <footer className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {proposal.status === 'waiting' ? (
           <Badge variant="warning">{t('msg.waiting', 'Waiting for {name}', { name: proposal.waiting_for.name.split(' ')[0] })}</Badge>
         ) : (
           <Badge variant={proposal.status === 'approved' ? 'success' : 'outline'}>{proposalStatus(proposal.status, t)}</Badge>
         )}
-        <span className="ms-auto flex gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => router.push(mine ? `/admin/approvals?proposal=${proposal.id}` : '/admin/approvals')}>
-            {t('msg.view', 'View')}
-          </Button>
-          {asked !== null && changes !== null && (
-            <Button size="sm" icon="check" loading={busy} onClick={() => void approve(asked)}>
-              {tc('dashboard.waiting.approve', 'Approve')}
+        {/* Approvals has it only for the person it waits for. */}
+        {mine && (
+          <span className="ms-auto">
+            <Button variant="outline" size="sm" className="max-sm:min-h-11" onClick={open}>
+              {t('msg.view', 'View')}
             </Button>
-          )}
-        </span>
+          </span>
+        )}
       </footer>
     </div>
   );

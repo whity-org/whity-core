@@ -17,7 +17,7 @@ const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 3
 const row = (item: number, over: Record<string, unknown> = {}) => ({
   item,
   name: `Question ${item}`,
-  arguments: { question: item },
+  arguments: { id: item },
   diff: null,
   status: 'waiting',
   message: null,
@@ -99,6 +99,46 @@ it('shows what an item carries when nothing names it, and needs one tick to appr
   expect(screen.getByText('12').closest('span')).toHaveTextContent('Question: 12');
   await userEvent.click(screen.getByRole('button', { name: 'Untick all' }));
   expect(screen.getByRole('button', { name: 'Approve 0' })).toBeDisabled();
+});
+
+describe('what each one will do (WHIT-2008)', () => {
+  const only = async () => within(await screen.findByRole('list', { name: 'What is in this list' })).getByRole('listitem');
+
+  it('says all a named item sends when its tool gives no preview', async () => {
+    const sends = { id: 7, to: ['bakery@example.com', 'second@example.com'], lines: [{ description: 'Cake', quantity: 3 }], access_code: '•••' };
+    proposals = [list({ items: [row(1, { name: 'INV-2026-0002 · Example Bakery', arguments: sends })] })];
+    render(<ApprovalsPage />);
+
+    const item = await only();
+    expect(item).toHaveTextContent('To: bakery@example.com, second@example.com');
+    expect(item).toHaveTextContent('Lines: Description: Cake, Quantity: 3');
+    expect(item).toHaveTextContent('Access code: •••');
+    expect(item).not.toHaveTextContent('Id: 7');
+  });
+
+  it('keeps the preview and opens everything else the item sends', async () => {
+    const diff = [{ label: 'Due date', before: '1 May', after: '1 June' }];
+    proposals = [list({ items: [row(1, { name: 'INV-2026-0002', diff, arguments: { id: 7, due_date: '2027-06-01', copy_to: 'second@example.com' } })] })];
+    render(<ApprovalsPage />);
+
+    const item = await only();
+    expect(item).toHaveTextContent('Due date: 1 May → 1 June');
+    expect(item).not.toHaveTextContent('second@example.com');
+    await userEvent.click(within(item).getByRole('button', { name: /^Everything it sends \(3\)/ }));
+    expect(item).toHaveTextContent('Copy to: second@example.com');
+    expect(within(item).getByRole('checkbox')).toBeChecked();
+  });
+
+  it('does the same for one request, with its secrets covered', async () => {
+    const diff = [{ label: 'Due date', before: '1 May', after: '1 June' }];
+    proposals = [list({ items: null, summary: 'Change an invoice', diff, arguments: { id: 7, due_date: '2027-06-01', copy_to: 'second@example.com', api_token: 'abc' } })];
+    render(<ApprovalsPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Everything it sends \(4\)/ }));
+    expect(screen.getByText('second@example.com')).toBeInTheDocument();
+    expect(screen.getByText('•••')).toBeInTheDocument();
+    expect(screen.queryByText('abc')).not.toBeInTheDocument();
+  });
 });
 
 it('is opened on its own from the list view, even when it can be undone', async () => {

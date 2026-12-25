@@ -17,6 +17,8 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { cn } from '@whity/ui/utils';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { OtherLanguages } from './other-languages';
+import { otherTexts } from './proposal-changes';
 import { impactPlanBlocks, recordsLost, type ImpactChange, type ImpactPlan } from './proposals';
 
 export interface ImpactPlanCardState {
@@ -71,8 +73,10 @@ export function useImpactPlanCard() {
       tests && tests.failed > tests.failures.length ? ` and ${tests.failed - tests.failures.length} more` : ''
     }.`;
 
+    const nameOthers = plan.label && plan.label.ar !== plan.label.en ? otherTexts({ after: plan.label }, arabic ? 'ar' : 'en') : undefined;
     const body = (
       <div className="grid gap-2.5">
+        <OtherLanguages others={nameOthers} />
         {plan.changes.map((change, index) => (
           <div
             key={`${change.path}-${index}`}

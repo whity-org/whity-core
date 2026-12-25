@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * What a person may approve from a row, on Home and in the Inbox, from a card in
- * a chat and in easy mode, and what is shown of it there (WHIT-1816, WHIT-2039).
+ * What a person may approve from a row, on Home and in the Inbox, and what the
+ * row shows of it (WHIT-1816). Easy mode offers Yes by the same rule (WHIT-2039).
  * One place, so they never differ.
  *
  * A row decides only what stays inside the workspace, can be undone, and is
@@ -11,6 +11,7 @@
  */
 
 import { useTranslation } from '@whity/features/i18n';
+import { otherTexts } from './proposal-changes';
 import { impactPlanOf, opensAlone, type AgentProposal } from './proposals';
 
 /**
@@ -36,6 +37,8 @@ export interface RowChange {
 
 /** A value in plain sight, or null when a row can't show all of it. */
 function shown(value: unknown): string | null {
+  // Written by language, a row could show only one of them: it is opened.
+  if (otherTexts({ after: value }) !== undefined) return null;
   const text = Array.isArray(value) && value.every((one) => typeof one === 'string') ? value.join(', ') : value;
   return (typeof text === 'string' || typeof text === 'number') && String(text).length <= LONGEST ? String(text) : null;
 }
@@ -55,6 +58,8 @@ export function changesInFull(proposal: AgentProposal): RowChange[] | null {
   const rows = Array.isArray(previewed)
     ? previewed.map((row: { field?: unknown; label?: unknown; before?: unknown; after?: unknown }) => ({ field: String(row?.field ?? row?.label ?? ''), before: row?.before, after: row?.after }))
     : Object.entries(args).map(([field, after]) => ({ field, before: undefined, after }));
+  // The preview may leave out something the call sends: that is read on its own page.
+  if (Object.keys(args).some((key) => !rows.some((row) => row.field === key))) return null;
   if (rows.length > MOST_CHANGES || (rows.length === 0 && !proposal.subject)) return null;
 
   const changes: RowChange[] = [];
@@ -76,10 +81,10 @@ export function changesInRow(proposal: AgentProposal): RowChange[] | null {
   return changesInFull(proposal);
 }
 
-/** What a person calls each field a row can show. */
-export function useRowFieldNames(): Record<Field, string> {
+/** The changes under a row's title, every one in full. */
+export function RowChanges({ changes }: { changes: RowChange[] }) {
   const t = useTranslation('common');
-  return {
+  const names: Record<Field, string> = {
     name: t('agents.row.field.name', 'Name'),
     contact_person: t('agents.row.field.contactPerson', 'Contact person'),
     email: t('agents.row.field.email', 'Email'),
@@ -92,29 +97,15 @@ export function useRowFieldNames(): Record<Field, string> {
     description: t('agents.row.field.description', 'Description'),
     tags: t('agents.row.field.tags', 'Tags'),
   };
-}
-
-/** One change: the value before, when it is known, and the value after. */
-export function RowChangeValue({ change }: { change: RowChange }) {
-  const t = useTranslation('common');
-  return (
-    <>
+  return changes.map((change) => (
+    <p key={change.field} className="text-sm break-words text-muted-foreground">
+      {names[change.field]}:{' '}
       {change.before !== undefined && (
         <>
           <bdi>{change.before}</bdi> {t('agents.row.to', 'to')}{' '}
         </>
       )}
       <bdi className="text-foreground">{change.after}</bdi>
-    </>
-  );
-}
-
-/** The changes under a row's title, every one in full. */
-export function RowChanges({ changes }: { changes: RowChange[] }) {
-  const names = useRowFieldNames();
-  return changes.map((change) => (
-    <p key={change.field} className="text-sm break-words text-muted-foreground">
-      {names[change.field]}: <RowChangeValue change={change} />
     </p>
   ));
 }
