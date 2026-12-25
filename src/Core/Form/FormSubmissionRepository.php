@@ -506,13 +506,13 @@ final class FormSubmissionRepository
     }
 
     /**
+     * Answers that can't be written are an error, never an empty response.
+     *
      * @param array<string, mixed> $values
      */
     private static function encode(array $values): string
     {
-        $json = json_encode($values, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        return $json === false ? '{}' : $json;
+        return json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
