@@ -19863,7 +19863,7 @@ export interface paths {
         put?: never;
         /**
          * Join the waitlist on the public page (public, WHIT-1442)
-         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.
+         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day's ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.
          */
         post: operations["post_api_v1_public_booking_workspace_waitlist"];
         delete?: never;
@@ -155157,7 +155157,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing details, days in the wrong order, or refused as spam */
+            /** @description Missing details, days in the wrong order, too many open entries, or refused as spam */
             422: {
                 headers: {
                     [name: string]: unknown;
