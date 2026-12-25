@@ -1969,7 +1969,8 @@ $kernel->use(new \Whity\Http\Middleware\ApiKeyCalls(
 // no-op (email is best-effort) rather than taking down the process.
 $mailer = new \Whity\Core\Mail\LazyMailer(
     static fn(): \Whity\Core\Mail\Mailer =>
-        MailerFactory::fromSettings($settingsService, $globalSettingsRepository, $secretStore, $logger)
+        MailerFactory::fromSettings($settingsService, $globalSettingsRepository, $secretStore, $logger),
+    new \Whity\Core\Mail\MailFailures($globalSettingsRepository)
 );
 $emailVerificationService = new EmailVerificationService($db->getPdo());
 $profileEmailRepository = new ProfileEmailRepository($db->getPdo());

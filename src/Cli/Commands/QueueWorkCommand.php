@@ -212,7 +212,7 @@ final class QueueWorkCommand implements CliCommand
                 new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
                 $workerSecrets,
                 $workerLogger
-            ));
+            ), new \Whity\Core\Mail\MailFailures(new \Whity\Core\Settings\GlobalSettingsRepository($pdo)));
             // E2: the customer's email is the workspace's HTML card, in its brand.
             $workerSender = new \Whity\Core\Mail\BrandedEmailSender($workerMailer, new \Whity\Core\Mail\EmailLayout(), $workerSettings, $workerLogger);
             $workerSender->useGate(new \Whity\Core\Mail\EmailGate($workerSettings, $pdo));

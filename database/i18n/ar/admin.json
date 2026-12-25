@@ -7112,6 +7112,7 @@
         "settings.email.error.load": "تعذّر تحميل الإعدادات",
         "settings.email.error.save": "تعذّر حفظ إعدادات البريد",
         "settings.email.error.unavailable": "البريد غير متاح على هذا الخادم بعد.",
+        "settings.email.failures": "رسائل لم تُرسل خلال آخر 24 ساعة: {count}. آخرها: {when}. أرسل رسالة اختبار أدناه للتحقق من الإعدادات.",
         "settings.email.goBack": "رجوع",
         "settings.email.notifications.description": "أي رسائل المعاملات يرسلها هذا النظام.",
         "settings.email.notifications.description.noTransport": "أي رسائل المعاملات يرسلها هذا النظام (يتطلّب وسيلة نقل أعلاه).",

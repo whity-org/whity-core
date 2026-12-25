@@ -72,6 +72,17 @@ describe('Email settings: OAuth', () => {
     expect(screen.queryByTestId('email-oauth-fields')).not.toBeInTheDocument();
   });
 
+  it('says when emails could not be sent', async () => {
+    mockGlobal = { 'mail.transport': 'smtp', 'mail.smtp.auth_mode': 'password' };
+    mockApiClient.mockImplementation(async () =>
+      respond({ data: { has_smtp_password: true, failures: { count: 3, last_at: '2026-12-25T09:30:00Z' } } })
+    );
+
+    render(<EmailSettingsPage />);
+
+    expect(await screen.findByTestId('email-failures')).toHaveTextContent('in the last 24 hours: 3.');
+  });
+
   it('replaces the password with the OAuth fields', async () => {
     stubStatus({ has_client_secret: false, has_refresh_token: false, state: 'not_connected' });
 
