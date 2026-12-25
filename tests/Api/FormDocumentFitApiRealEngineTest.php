@@ -279,6 +279,7 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
     /** A final document is issued by the workspace, so who may use a template is asked when it is chosen. */
     public function testAFormOnlyTakesATemplateItsEditorCanOpen(): void
     {
+        $id = 0;
         foreach ($this->restricted() as $why => $id) {
             $refused = $this->patchForm(['final_template_id' => $id], self::AUTHOR);
             self::assertSame(422, $refused->getStatusCode(), $why);
@@ -309,6 +310,7 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
         };
         $stored = fn (): array => array_column((new RouteTemplateRepository($this->pdo))->stepsFor($design, self::TENANT), 'final_template_id');
 
+        $id = 0;
         foreach ($this->restricted() as $why => $id) {
             self::assertSame(422, $save($id, self::AUTHOR), $why);
             self::assertSame([], $stored(), $why);

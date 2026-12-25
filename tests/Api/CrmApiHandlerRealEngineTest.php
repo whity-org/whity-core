@@ -248,6 +248,7 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         }
         $made = $this->pdo->query('SELECT id FROM crm_deals');
         self::assertNotFalse($made);
+        self::assertNotNull($first);
         self::assertSame([$first['deal_id']], array_map(intval(...), $made->fetchAll(PDO::FETCH_COLUMN)));
         self::assertSame($first['deal_id'], $leads->get(1, DealViewer::everyone(), $id)['deal_id']);
     }
