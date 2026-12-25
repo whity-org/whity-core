@@ -141,6 +141,7 @@ final class WorkspaceData
         'loy_entries' => ['funded_by_tenant_id' => 'The customer keeps the points; the link to who paid for them is cleared.'],
         'native_sign_in_codes' => ['provider_tenant_id' => 'A code that works for minutes; deleted.'],
         'platforms' => ['owner_tenant_id' => 'A workspace that runs a platform must close it first.'],
+        'profile_emails' => ['vouched_by_tenant_id' => "The person keeps their address; it still waits until they show it is theirs."],
         'referral_attributions' => ['funded_by_tenant_id' => 'The referral stays; the link to who paid for it is cleared.'],
         'two_factor_recovery_requests' => ['first_approver_tenant_id' => "Belongs to a person's account; the link is cleared."],
     ];
