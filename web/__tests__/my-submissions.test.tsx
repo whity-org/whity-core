@@ -243,6 +243,26 @@ describe('where it is (WHIT-1873)', () => {
     expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually');
   });
 
+  it('puts what is asked now, and the way to do it, before a long form', async () => {
+    const asked = (note: string) => ({ kind: 'sent_back', stage: 'Clerk check', from: null, note, at: '2026-12-14 08:00:00' });
+    const where = await openIt({
+      state: 'sent back',
+      can_resubmit: true,
+      stages: [stage(1, 'Clerk check', 'sent_back', '2026-12-14 08:00:00')],
+      notes: [asked('Add the licence.'), asked('1. Sign it.\n2. Name the driver.')],
+    });
+    const heading = screen.getByRole('heading', { name: 'What to change' });
+    const note = heading.nextElementSibling as HTMLElement;
+    expect(note.textContent).toBe('1. Sign it.\n2. Name the driver.');
+    expect(note.className).toContain('whitespace-pre-line');
+    const edit = screen.getAllByRole('button', { name: 'Edit and send again' });
+    expect(edit).toHaveLength(1);
+    expect(edit[0].compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The time before is still there; what is asked now isn't said twice.
+    expect(where).toHaveTextContent('Add the licence.');
+    expect(where).not.toHaveTextContent('Name the driver.');
+  });
+
   it('says nothing of the kind once something is needed from them, or it ended', async () => {
     await openIt({ state: 'sent back', can_resubmit: true, stages: [stage(1, 'Clerk check', 'sent_back', '2026-12-14 08:00:00'), stage(2, 'Committee', 'waiting')] });
     expect(screen.queryByTestId('progress-now')).not.toBeInTheDocument();

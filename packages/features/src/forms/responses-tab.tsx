@@ -227,6 +227,9 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
   // hidden question, so "No answer" would blame the person for something they never saw.
   const asked = (detail?.fields ?? []).filter((field) => field.visible_when === null || field.visible_when === undefined || !isBlank(answers[field.field_key]))
 
+  // It waits for its sender: what is asked now comes first, not under every answer of a long form.
+  const toChange = mine && detail?.progress?.can_resubmit === true ? (detail.progress.notes.findLast((note) => note.kind === "sent_back") ?? null) : undefined
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -242,7 +245,16 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
           </DialogDescription>
         </DialogHeader>
         {/* Before the answers: it is what they came back to see, and a long form hides it below. */}
-        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
+        {toChange !== undefined && (
+          <section className="space-y-3 border-b border-border pb-4 text-sm">
+            <h3 className="font-semibold">{t("mine.change", "What to change")}</h3>
+            {toChange !== null && <p dir="auto" className="break-words whitespace-pre-line">{toChange.note}</p>}
+            <Button onClick={() => detail !== null && env.navigate(`/forms/${detail.form_id}?edit=${detail.id}`)}>{t("mine.edit", "Edit and send again")}</Button>
+          </section>
+        )}
+        {mine && detail?.progress && (
+          <SubmissionProgressView progress={{ ...detail.progress, notes: detail.progress.notes.filter((note) => note !== toChange).reverse() }} submissionId={submissionId} />
+        )}
         {error !== null ? (
           <AreaError message={error} retryLabel={t("builder.retry", "Try again")} onRetry={() => void load()} />
         ) : detail === null ? (
@@ -271,9 +283,6 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
           <Button variant="outline" onClick={onClose}>
             {t("builder.close", "Close")}
           </Button>
-          {mine && detail?.progress?.can_resubmit === true && (
-            <Button onClick={() => env.navigate(`/forms/${detail.form_id}?edit=${detail.id}`)}>{t("mine.edit", "Edit and send again")}</Button>
-          )}
           {mine && detail?.state === "not approved" && (
             <Button variant="outline" onClick={() => env.navigate(`/forms/${detail.form_id}?from=${detail.id}`)}>
               {t("mine.startAgain", "Start a new one from this")}
@@ -392,7 +401,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
                   {note.from ? ` · ${note.from}` : ""}
                   {` · ${dateTime(note.at) ?? ""}`}
                 </p>
-                <p className="whitespace-pre-wrap">{note.note}</p>
+                <p dir="auto" className="whitespace-pre-wrap">{note.note}</p>
               </li>
             ))}
           </ul>
