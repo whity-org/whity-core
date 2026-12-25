@@ -1053,6 +1053,10 @@ final class DocumentRouter
                 $this->db->rollBack();
             }
             throw $e;
+        } finally {
+            // One router serves many requests: whoever a refused act named must
+            // not be left out of the next route.
+            $this->namingNow = [];
         }
 
         if ($event === null) {
