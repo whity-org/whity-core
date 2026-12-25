@@ -1226,6 +1226,7 @@
         "myApplication.open": "افتح مستندك",
         "myApplication.reading": "طلبك قيد القراءة",
         "myApplication.reading.line": "لا شيء مطلوب منك الآن. يبلغك Whity عند وجود جديد.",
+        "myApplication.reading.longer": "يستغرق هذا وقتًا أطول من المعتاد.",
         "myApplication.reading.since": "وصل إلى «{stage}» منذ {date}.",
         "myApplication.reading.sinceHere": "وصل إلى هذه الخطوة منذ {date}.",
         "myApplication.refused": "لم تتم الموافقة",

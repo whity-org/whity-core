@@ -89,6 +89,8 @@ class HttpKernel
             AuditContext::reset(...),
             // The API key this request came with, and its scopes (WHIT-1497).
             \Whity\Core\ApiKeys\ActiveApiKey::reset(...),
+            // The person whose own sign-in it came with (WHIT-1988).
+            \Whity\Auth\SignedInPerson::reset(...),
             // Effective permissions, cached per process (WC-15). A role, grant or
             // membership changed by a request on ANOTHER worker cannot clear this
             // worker's copy, so it is dropped after every request here, in the

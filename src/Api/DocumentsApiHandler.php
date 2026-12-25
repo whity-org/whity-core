@@ -818,6 +818,11 @@ final class DocumentsApiHandler
         if (($document['superseded_by'] ?? null) !== null) {
             return Response::error('A later revision replaced this document, so correct that one', 409);
         }
+        // One that never got its PDF still gets it: nobody has read another.
+        if ($this->artifacts->listForDocument((int) $document['id'], $tenantId) !== []
+            && ($fixed = $this->refuseWhenFixed($tenantId, $document, 'printed again')) !== null) {
+            return $fixed;
+        }
 
         $effective = $this->settings->effective($tenantId);
         $unavailable = $this->issuing->renderUnavailable($tenantId);
@@ -868,6 +873,24 @@ final class DocumentsApiHandler
     }
 
     /**
+     * A signature or an approval stands for the file that was read, so a
+     * document that has one, or is being read for one, keeps its file.
+     *
+     * @param array<string, mixed> $document
+     */
+    private function refuseWhenFixed(int $tenantId, array $document, string $what): ?Response
+    {
+        if (($this->signatures?->listForDocument($tenantId, (int) $document['id']) ?? []) !== []) {
+            return Response::error("This document is signed, so its file cannot be {$what}", 409, ['code' => 'signed']);
+        }
+        if (($document['state'] ?? null) === DocumentState::IN_REVIEW || ($document['approved'] ?? false) === true) {
+            return Response::error("This document is in review or already approved, so its file cannot be {$what}", 409, ['code' => 'reviewed']);
+        }
+
+        return null;
+    }
+
+    /**
      * POST /api/documents/{id}/files: add a PDF made outside Whity as the
      * document's newest version (WHIT-1610), so the public "Check a file"
      * recognises it. Multipart, one `file` part, a PDF of at most 10 MiB.
@@ -898,12 +921,8 @@ final class DocumentsApiHandler
         if (($document['superseded_by'] ?? null) !== null) {
             return Response::error('A later revision replaced this document, so add the file to that one', 409, ['code' => 'revised']);
         }
-        if (($this->signatures?->listForDocument($tenantId, $documentId) ?? []) !== []) {
-            return Response::error('This document is signed, so its file cannot be changed', 409, ['code' => 'signed']);
-        }
-        // An approval stands for the file the reviewers read, as a signature does.
-        if (($document['state'] ?? null) === DocumentState::IN_REVIEW || ($document['approved'] ?? false) === true) {
-            return Response::error('This document is in review or already approved, so its file cannot be changed', 409, ['code' => 'reviewed']);
+        if (($fixed = $this->refuseWhenFixed($tenantId, $document, 'changed')) !== null) {
+            return $fixed;
         }
         if (($this->settings->effective($tenantId)[SettingsRegistry::DOCUMENTS_PERSIST_ENABLED] ?? 'true') !== 'true') {
             return Response::error('Storing documents is switched off on this instance', 503);

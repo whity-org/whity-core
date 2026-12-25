@@ -121,7 +121,7 @@ export default defineConfig({
     // in the admin's workspace.
     {
       name: 'templates-locked',
-      testMatch: /template-locked-card\.spec\.ts/,
+      testMatch: /(template-locked-card|plugin-unpaid-link)\.spec\.ts/,
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], storageState: adminStatePath },
     },

@@ -12,6 +12,14 @@ A LINE OF HELP UNDER A FORM FIELD (WHIT-1995): a form had no place to explain a 
 
 Additive: a field without help is drawn exactly as before, and an older host shows the form without the line.
 
+## 1.278
+
+WHOSE CARD IS IT (WHIT-1988): a customer's code shows whose card it is, not who holds it. Before a reward, someone now asks the customer their name. In code that hands rewards over, show the person at the counter "Ask for their name", then `$account->contactName` and `$account->mobileEnd` (the last 3 digits of the mobile), and after they say it matches call `redeem($account->id, $rewardId, $ref, $profileId, checked: Accounts::CHECKED_NAME)`. Without `checked` it is refused with `LoyaltyRefused::NEEDS_CHECK` and nothing is handed over. `$account->needsCheck` is false where the workspace turned the check off. Ask an open question, and never pass `checked` when nobody asked. **Only a person can check a name:** `$profileId` must be the person signed in to Whity whose request it is, and core keeps who it was. A job, a schedule, an event listener told later, a public address, an API key and an AI app get `LoyaltyRefused::PERSON_ONLY`. Earning never needs it. `FakeLoyaltyAccounts` does the same; `needsCheck: false` turns it off `names:` and `mobileEnds:` say whose cards they are, and `personIsHere: false` acts as a job or an app.
+
+**Change your plugin if it calls `redeem()`:** the check is on by default, so a reward handed over without `checked` is refused on a host with 1.278. Require `^1.278`: an older host doesn't know the argument.
+
+Additive in the types: one optional last argument on `Loyalty\Accounts::redeem()`, three optional ones on `Account`, three constants. Only the host implements `Accounts`; a test double of your own that implements it needs the new argument too, or use `FakeLoyaltyAccounts`.
+
 ## 1.276
 
 NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.

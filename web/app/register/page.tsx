@@ -15,6 +15,8 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
 import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom, signupPluginIsFor } from '@/lib/signup-plugin';
+import { arriveWithSignupPlan, forgetSignupPlan, signupPlanEntry, signupPlanIsFor } from '@/lib/signup-plan';
+import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { arriveWithDemoSetup, DEMO_SETUP_DAYS, demoEntry, takeDemoProblem, type DemoNotice, type DemoSetup } from '@/lib/demo-setup';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
@@ -37,6 +39,7 @@ export default function RegisterPage() {
   const { isAuthenticated, isLoading, refreshAuth } = useAuth();
   const { addToast } = useToast();
   const demoText = useDemoNotice();
+  const sayPlanNotHere = useSignupPlanNotice();
   const branding = useBranding();
   const language = useLanguageCode();
   const t = useTranslation('auth');
@@ -115,6 +118,7 @@ export default function RegisterPage() {
         rememberSignupPlugin(plugin);
         setSignupPlugin(plugin);
       }
+      arriveWithSignupPlan(window.location.search);
       const built = arriveWithDemoSetup();
       if (built !== null) {
         setDemo(built);
@@ -144,14 +148,19 @@ export default function RegisterPage() {
       if (!leaving.current && (textsReady || (demo === null && demoProblem === null))) {
         // Once: the texts arriving run this again.
         leaving.current = true;
-        void demoEntry().then(({ path, notice }) => {
+        // A plan's button on the website opens Billing for somebody signed in (WHIT-1983).
+        void signupPlanEntry({ here: true }).then(async (plan) => {
+          if (plan.notHere !== null) sayPlanNotHere(plan.notHere);
+
+          return plan.path !== null ? { path: plan.path, notice: null } : demoEntry();
+        }).then(({ path, notice }) => {
           const say = notice ?? demoProblem;
           if (say !== null) addToast(demoText(say), 'info', 10000);
           router.push(path ?? homePath);
         });
       }
     }
-  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, demo, demoProblem, textsReady]);
+  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, sayPlanNotHere, demo, demoProblem, textsReady]);
 
   // The demo's language, once: they were reading the website in it. Their own
   // choice on this page afterwards stays. Somebody signed in keeps their
@@ -262,8 +271,11 @@ export default function RegisterPage() {
         // 'invited' (pending), so a login would be refused. Show a pending
         // confirmation instead of chaining login.
         const created = await response.json().catch(() => ({}));
-        // The plugin from the link is for this workspace, whenever its owner first signs in.
-        if (typeof created?.data?.tenant_id === 'number') signupPluginIsFor(created.data.tenant_id);
+        // The plugin or plan from the link is for this workspace, whenever its owner first signs in.
+        if (typeof created?.data?.tenant_id === 'number') {
+          signupPluginIsFor(created.data.tenant_id);
+          signupPlanIsFor(created.data.tenant_id);
+        }
         if (created?.data?.approval_required === true) {
           setPendingApproval(true);
           addToast(
@@ -300,9 +312,15 @@ export default function RegisterPage() {
         );
 
         if (signedIn) {
+          // Where to go is decided below, not by the already-signed-in check above.
+          leaving.current = true;
           await refreshAuth();
           addToast(t('register.toast.welcome', 'Welcome! Your workspace is ready.'), 'success');
-          router.push((await continueSignupPlugin({ created: true })) ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
+          const plugin = await continueSignupPlugin({ created: true });
+          if (plugin !== null) forgetSignupPlan();
+          const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;
+          if (plan?.notHere) sayPlanNotHere(plan.notHere);
+          router.push(plugin ?? plan?.path ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
         } else {
           // Account exists but auto-login did not complete (unexpected for a
           // fresh single-membership owner) — send them to the login page.

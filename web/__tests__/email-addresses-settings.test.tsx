@@ -147,6 +147,39 @@ describe('EmailAddressesSettings — actions', () => {
     await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('Verification'), 'success'));
   });
 
+  it('asks for the current password when the server needs it, and sends it', async () => {
+    const sent: unknown[] = [];
+    mockApiClient.mockImplementation((url: string, opts?: { method?: string; body?: string }) => {
+      if (opts?.method === 'POST' && url === '/api/v1/me/emails') {
+        const body = JSON.parse(opts.body ?? '{}') as { current_password?: string };
+        sent.push(body);
+        if (body.current_password === undefined) {
+          return jsonResponse(401, { error: 'x', details: { reason: 'password_needed' } });
+        }
+        return body.current_password === 'right'
+          ? jsonResponse(201, { data: { ...SECONDARY_UNVERIFIED } })
+          : jsonResponse(401, { error: 'x', details: { reason: 'password_wrong' } });
+      }
+      return jsonResponse(200, { data: [PRIMARY] });
+    });
+
+    render(<EmailAddressesSettings />);
+    fireEvent.change(await screen.findByTestId('email-add-input'), { target: { value: 'new@example.com' } });
+    expect(screen.queryByTestId('email-add-password')).toBeNull();
+    fireEvent.click(screen.getByTestId('email-add-submit'));
+
+    fireEvent.change(await screen.findByLabelText(/current password/), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByTestId('email-add-submit'));
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('That is not your current password.', 'error'));
+    expect(screen.getByTestId('email-add-submit')).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('email-add-password'), { target: { value: 'right' } });
+    fireEvent.click(screen.getByTestId('email-add-submit'));
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('Verification'), 'success'));
+    expect(sent[2]).toEqual({ email: 'new@example.com', current_password: 'right' });
+    expect(screen.queryByTestId('email-add-password')).toBeNull();
+  });
+
   it('resends verification for an unverified email', async () => {
     mockApiClient.mockImplementation((url: string, opts?: { method?: string }) => {
       if (opts?.method === 'POST' && url === '/api/v1/me/emails/2/resend-verification') {

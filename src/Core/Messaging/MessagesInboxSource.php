@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace Whity\Core\Messaging;
 
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Inbox\InboxCursor;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Sdk\Inbox\KeysetInboxSource;
 
 /**
  * Open conversations assigned to the person, in their inbox and Waiting for
- * you (ADR 0016 §6). Newest activity first; seeks by position.
+ * you (ADR 0016 §6), while they may read messages. Newest activity first;
+ * seeks by position.
  */
 final class MessagesInboxSource implements KeysetInboxSource
 {
     public const KEY = 'messages';
 
-    public function __construct(private readonly ConversationRepository $conversations)
+    /** @param \Closure(int, string, int): bool $hasPermission profile, permission, workspace */
+    public function __construct(private readonly ConversationRepository $conversations, private readonly \Closure $hasPermission)
     {
     }
 
@@ -35,6 +38,9 @@ final class MessagesInboxSource implements KeysetInboxSource
 
     public function listAfter(int $tenantId, int $profileId, bool $openOnly, ?InboxCursor $after, int $limit): array
     {
+        if (!($this->hasPermission)($profileId, CorePermissions::MESSAGES_READ, $tenantId)) {
+            return [];
+        }
         $keyset = null;
         if ($after !== null && $after->source === self::KEY && ctype_digit($after->id)) {
             $keyset = [$after->timestamp, (int) $after->id];
@@ -62,6 +68,10 @@ final class MessagesInboxSource implements KeysetInboxSource
 
     public function count(int $tenantId, int $profileId, bool $openOnly): int
     {
+        if (!($this->hasPermission)($profileId, CorePermissions::MESSAGES_READ, $tenantId)) {
+            return 0;
+        }
+
         return $this->conversations->count($tenantId, ['assignee' => $profileId, 'status' => $openOnly ? 'open' : null]);
     }
 }
