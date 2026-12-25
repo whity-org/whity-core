@@ -13,6 +13,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteResume;
 use Whity\Core\Document\Routing\RouteVerdict;
+use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Form\SubmissionRouteMoves;
 use Whity\Core\Tenant\TenantContext;
@@ -248,6 +249,45 @@ final class SubmissionRouteMovesRealEngineTest extends TestCase
         self::assertSame(['same_route'], array_column($call(['submission_ids' => [$two]])[1]['items'], 'reason'));
     }
 
+    /** WHIT-1957: one message for the whole move, to whoever it now waits for. */
+    public function testEachNewHolderGetsOneMessageForTheWholeMove(): void
+    {
+        [$first] = $this->flow->send();
+        [$second] = $this->flow->send();
+        [$back, $backRoute] = $this->flow->send();
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $backRoute, RouteAction::SENT_BACK, 'Add the budget.');
+        $before = count($this->flow->notices());
+
+        // Looking tells nobody.
+        $this->telling()->run(Flow::TENANT, $this->flow->formId, $this->target, [$first, $second, $back], false, Flow::COORDINATOR_TWO);
+        self::assertCount($before, $this->flow->notices());
+
+        $items = $this->telling()->run(Flow::TENANT, $this->flow->formId, $this->target, [$first, $second, $back, 999999], true, Flow::COORDINATOR_TWO);
+        self::assertSame([true, true, true, false], array_column($items, 'can_move'));
+
+        // Not the one who moved them, not the senders, and not about the one that waits for its sender.
+        $new = array_slice($this->flow->notices(), $before);
+        self::assertSame([Flow::COORDINATOR], array_column($new, 'to'));
+        self::assertSame(RoutingNotifications::TYPE_MOVED, $new[0]['type']);
+        self::assertSame('2 requests were moved to you', $new[0]['subject']);
+        self::assertStringContainsString('/admin/inbox', (string) json_encode($new[0]['data'], JSON_UNESCAPED_SLASHES));
+    }
+
+    public function testAMessageThatCannotBeSentStopsNoMove(): void
+    {
+        [$submission] = $this->flow->send();
+        $log = ini_set('error_log', '/dev/null');
+        try {
+            $items = $this->telling(static fn () => throw new \RuntimeException('No mail today.'))
+                ->run(Flow::TENANT, $this->flow->formId, $this->target, [$submission], true, null);
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+
+        self::assertTrue($items[0]['can_move']);
+        self::assertSame($this->target, $this->flow->routeOf($submission)['template_id']);
+    }
+
     public function testTheCommandOnlyShowsUntilToldToApply(): void
     {
         [$submission, $route] = $this->flow->send();
@@ -288,6 +328,24 @@ final class SubmissionRouteMovesRealEngineTest extends TestCase
         AddSupersededRoutes::up($db);
         [$submission] = $this->flow->send();
         self::assertNull($this->flow->routeOf($submission)['superseded_by_route_id']);
+    }
+
+    /** The moves as the site makes them, with the message to the new holders. */
+    private function telling(?\Closure $tell = null): SubmissionRouteMoves
+    {
+        return new SubmissionRouteMoves(
+            $this->flow->pdo,
+            $this->flow->submissions,
+            $this->flow->templates,
+            $this->flow->router,
+            $this->flow->routes,
+            $this->flow->steps,
+            $this->flow->events,
+            $this->flow->recipients,
+            $this->flow->settings,
+            null,
+            $tell ?? (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings))->movedTo(...),
+        );
     }
 
     /**

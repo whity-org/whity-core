@@ -1059,6 +1059,15 @@ describe('LoginPage - 2FA Flow', () => {
       ([url]) => url === '/api/v1/auth/2fa/setup'
     );
     expect(setupCall?.[1]?.headers?.Authorization).toBe('Bearer enroll.jwt.token');
+
+    // Afterwards the sign-in form has the address already, and says what is next (WHIT-1923).
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ backup_codes: ['AAAA'] }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.change(screen.getByLabelText(/Enter the 6-digit code/), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByTestId('login-just-enrolled')).toHaveTextContent('sign in once more');
+    expect(screen.getByPlaceholderText('Enter your email')).toHaveValue('locked-out@example.com');
+    expect(screen.getByPlaceholderText('Enter your password')).toHaveValue('');
   });
 });
 

@@ -71,8 +71,8 @@ final class InvitationServiceRealEngineTest extends TestCase
         );
         $this->existingProfileId = (int) $this->pdo->lastInsertId();
         $this->pdo->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+             VALUES (?, ?, true, true, \'link\', NOW())'
         )->execute([$this->existingProfileId, 'bob@elsewhere.example']);
         $this->memberships->insert($this->existingProfileId, self::TENANT_B, self::ROLE_USER);
 
@@ -292,6 +292,48 @@ final class InvitationServiceRealEngineTest extends TestCase
         $after = $this->credentialOf($this->existingProfileId);
 
         self::assertSame($before, $after, 'Joining a tenant is not a credential change.');
+    }
+
+    /**
+     * Tenant B's administrator typed Carla's address when they made her account.
+     * That lets her sign in; what tenant A gives waits for the address itself.
+     */
+    public function testAnAddressAnAdministratorTypedIsShownByTheEmailedLink(): void
+    {
+        $accounts = new ProfileProvisioner($this->pdo);
+        $carla = $accounts->findOrCreate('carla@elsewhere.example', password_hash('typed by b', PASSWORD_BCRYPT, ['cost' => 4]), null, self::TENANT_B);
+        self::assertSame($carla, $accounts->verifiedOwner('carla@elsewhere.example'));
+        self::assertNull($accounts->provenOwner('carla@elsewhere.example', self::TENANT_A));
+        self::assertSame($carla, $accounts->provenOwner('carla@elsewhere.example', self::TENANT_B));
+
+        $invite = $this->service->invite(self::TENANT_A, 'carla@elsewhere.example', self::ROLE_USER);
+        self::assertSame([], $this->service->waitingFor($carla));
+        self::assertSame(InvitationService::ACCEPT_INVALID, $this->service->acceptAsPerson($invite['id'], $carla)['result']);
+
+        // The emailed link reaches her: she chooses her own password.
+        self::assertTrue($this->service->preview($invite['token'])['requires_password'] ?? null);
+        self::assertSame(InvitationService::ACCEPT_PASSWORD_REQUIRED, $this->service->accept($invite['token'], null)['result']);
+        $before = $this->credentialOf($carla);
+        $joined = $this->service->accept($invite['token'], password_hash('her own', PASSWORD_BCRYPT, ['cost' => 4]));
+        self::assertSame([InvitationService::ACCEPT_JOINED, $carla], [$joined['result'], $joined['profile_id']]);
+        self::assertNotSame($before, $this->credentialOf($carla));
+        self::assertSame($carla, $accounts->provenOwner('carla@elsewhere.example', self::TENANT_A));
+    }
+
+    public function testALinkHandedToTheInviterSaysNothingAboutTheAddress(): void
+    {
+        $accounts = new ProfileProvisioner($this->pdo);
+        $invite = $this->service->invite(self::TENANT_A, 'dana@elsewhere.example', self::ROLE_USER);
+        $this->service->markLinkShown(self::TENANT_A, $invite['token']);
+        $dana = $this->service->accept($invite['token'], password_hash('chosen', PASSWORD_BCRYPT, ['cost' => 4]))['profile_id'];
+
+        self::assertSame($dana, $accounts->verifiedOwner('dana@elsewhere.example'));
+        self::assertNull($accounts->provenOwner('dana@elsewhere.example', self::TENANT_B));
+
+        // One that was emailed does.
+        $emailed = $this->service->invite(self::TENANT_A, 'eli@elsewhere.example', self::ROLE_USER);
+        $eli = $this->service->accept($emailed['token'], password_hash('chosen', PASSWORD_BCRYPT, ['cost' => 4]))['profile_id'];
+        self::assertSame($eli, $accounts->provenOwner('eli@elsewhere.example', self::TENANT_B));
     }
 
     public function testAcceptingWhenAlreadyAMemberIsReportedAndAddsNoSecondRow(): void

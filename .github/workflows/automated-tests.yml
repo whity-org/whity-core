@@ -799,6 +799,27 @@ jobs:
       - name: Changelog fragment guard
         run: php scripts/changelog-assemble.php --check
 
+  # WHIT-1972: a branch built on files copied from an older develop brings back
+  # old versions and deletes what landed since, tests included, so the suite
+  # stays green. The deleted changelog.d fragments are the reliable trace. This
+  # runs on every PR into develop, with no path filter: such a branch can touch
+  # any area. Release and back-merge branches are exempt inside the script.
+  change-notes:
+    name: No change notes deleted that the pull request did not add
+    if: github.event_name == 'pull_request' && github.base_ref == 'develop'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code with full history
+        uses: actions/checkout@v7
+        with:
+          # The merge base with develop must be present; the script refuses a
+          # shallow checkout rather than answer wrongly.
+          fetch-depth: 0
+
+      - name: Deleted change notes guard
+        run: bash scripts/ci-deleted-change-notes.sh origin/develop HEAD
+
   # whity-org/whity-core#2386: web/routes.json must describe web/app exactly,
   # and every nav and settings id the server or the settings area declares
   # must be in web/lib/routes/stable-ids.json (and none dropped silently).
@@ -2294,6 +2315,7 @@ jobs:
       - coverage
       - static-analysis
       - history-guards
+      - change-notes
       - route-manifest
       - sdk-coverage
       - i18n-catalogue
