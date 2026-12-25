@@ -150,6 +150,10 @@ final class FeedKeysRealEngineTest extends TestCase
         $this->assertRefused(401, $gate->admit($this->request($auth), []), 'its person was suspended');
 
         $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = 11 AND tenant_id = 1");
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = 11");
+        $this->assertRefused(401, $gate->admit($this->request($auth), []), 'its person\'s account was switched off');
+
+        $this->pdo->exec("UPDATE profiles SET status = 'active' WHERE id = 11");
         $this->feedOn = false;
         $this->assertRefused(403, $gate->admit($this->request($auth), []), 'the workspace turned its feed off');
     }
