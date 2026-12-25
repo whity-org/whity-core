@@ -970,6 +970,30 @@ describe('LoginPage - 2FA Flow', () => {
   });
 
   // WC-75: the requires_2fa (202) path must NOT fire an error toast.
+  // WHIT-2094: the offer must not say who has an account. The page draws the same
+  // refusal whatever the address, and even if the two answers ever read differently.
+  test('a refusal and its offer are the same for an address with an account and one without', async () => {
+    const refusalFor = async (email: string, message: string) => {
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({ ok: false, status: 401 }) // /me
+        .mockResolvedValueOnce({ ok: false, status: 401 }) // refresh
+        .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message }) });
+      const page = render(<AuthProvider><ToastProvider><LoginPage /></ToastProvider></AuthProvider>);
+      fireEvent.change(await screen.findByPlaceholderText('Enter your email'), { target: { value: email } });
+      fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'wrong-password' } });
+      fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+      expect(await screen.findByTestId('login-refused-new-password')).toBeInTheDocument();
+      const html = page.container.innerHTML.replaceAll(email, '').replace(/(id|for|aria-[a-z]+)="[^"]*"/g, '');
+      page.unmount();
+      return html;
+    };
+
+    const known = await refusalFor('known@example.com', 'Invalid credentials');
+    const unknown = await refusalFor('nobody@example.com', 'No such account');
+    expect(unknown).toBe(known);
+    expect(known).not.toContain('No such account');
+  });
+
   test('test202DoesNotFireErrorToast', async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: false,

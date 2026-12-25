@@ -88,6 +88,24 @@ final class AuthHandlerAccountStatusRealEngineTest extends TestCase
         $this->assertSame($wrongPasswordBody['error'] ?? null, $inactiveBody['error'] ?? null);
     }
 
+    /**
+     * The sign-in page offers a new password after any 401 (WHIT-2094), so the
+     * answer for an address with no account must be the very one a wrong
+     * password gets: same status, body and headers.
+     */
+    public function testAnAddressWithoutAnAccountIsAnsweredLikeAWrongPassword(): void
+    {
+        $this->seedProfile('known@example.com', 1, 'active');
+
+        $known = $this->login('known@example.com', 'totally-wrong-password');
+        $unknown = $this->login('nobody@example.com', 'totally-wrong-password');
+
+        $this->assertSame(401, $known->getStatusCode());
+        $this->assertSame($known->getStatusCode(), $unknown->getStatusCode());
+        $this->assertSame($known->getBody(), $unknown->getBody());
+        $this->assertSame($known->getHeaders(), $unknown->getHeaders());
+    }
+
     // ==================== Helpers ====================
 
     private function login(string $email, ?string $password = null): \Whity\Core\Response
