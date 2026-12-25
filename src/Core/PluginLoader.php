@@ -2395,6 +2395,42 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return false;
     }
 
+    /**
+     * The loaded plugin a toolset belongs to, by name (WHIT-1960). Null for a
+     * core toolset, and for a plugin the operator disabled or that failed.
+     */
+    public function pluginOfToolset(?string $toolset): ?string
+    {
+        if ($toolset === null || $toolset === '') {
+            return null;
+        }
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $root = \Whity\Mcp\Tools\CoreToolsets::pluginToolsetId($info['plugin']->getName());
+            if ($root !== '' && \Whity\Mcp\Tools\ToolSurface::isWithin($toolset, $root)) {
+                return $this->runs($pluginKey) ? $info['plugin']->getName() : null;
+            }
+        }
+
+        return null;
+    }
+
+    /** The loaded plugin a screen belongs to, by name (WHIT-1960), as {@see pluginOfToolset()}. */
+    public function pluginOfFeature(string $featureId): ?string
+    {
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            if ($this->runs($pluginKey) && in_array($featureId, array_column($info['frontendFeatures'], 'id'), true)) {
+                return $info['plugin']->getName();
+            }
+        }
+
+        return null;
+    }
+
+    private function runs(string $pluginKey): bool
+    {
+        return !isset($this->administrativelyDisabled[$pluginKey]) && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true;
+    }
+
     public function isClassOffForWorkspace(string $class, ?int $tenantId = null): bool
     {
         if ($this->workspaceActivation === null) {
@@ -7930,7 +7966,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // anonymous caller must not be able to switch a plugin off by
                 // sending it input it throws on (WHIT-671).
                 $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken, listed: true);
-                return Response::error('Internal plugin error', 500);
+                return $this->pluginFault($request);
             }
         };
     }
@@ -8087,6 +8123,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         } else {
             error_log($message);
         }
+    }
+
+    /** @var (\Closure(): bool)|null Whether a failed page reaches the operator's error list. */
+    private ?\Closure $faultsAreCollected = null;
+
+    /** @param \Closure(): bool $collected Asked only when a plugin page fails. */
+    public function setFaultsAreCollected(\Closure $collected): void
+    {
+        $this->faultsAreCollected = $collected;
+    }
+
+    /** What the person sees when a plugin page breaks (WHIT-1999). "We've been told" only where it's true. */
+    private function pluginFault(\Whity\Sdk\Http\Request $request): Response
+    {
+        $told = $this->faultsAreCollected !== null && ($this->faultsAreCollected)();
+        $words = $request->getLanguage() === 'ar'
+            ? ['في هذه الصفحة مشكلة.', 'وصلنا إشعار بها.', 'حاول مجددًا بعد قليل.']
+            : ['This page has a problem.', "We've been told.", 'Try again in a moment.'];
+        if (!$told) {
+            unset($words[1]);
+        }
+
+        return Response::error(implode(' ', $words), 500, ['reason' => \Whity\Core\Observability\ErrorReference::PLUGIN_FAULT]);
     }
 
     /** How many different faults this process remembers having reported. */

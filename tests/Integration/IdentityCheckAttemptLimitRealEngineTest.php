@@ -109,6 +109,20 @@ final class IdentityCheckAttemptLimitRealEngineTest extends TestCase
         self::assertSame('900', $throttled->getHeaders()['retry-after'] ?? null);
     }
 
+    public function testAnotherPersonsRightCodeConfirmsNothing(): void
+    {
+        $secret = (string) $this->totp->generateSecret();
+        self::assertNotSame('', $secret);
+        $this->pdo->prepare(
+            "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_secret,
+                two_factor_backup_codes_version, token_epoch, status, created_at, updated_at)
+             VALUES (?, 'somebody else', 'x', true, ?, 0, 0, 'active', NOW(), NOW())"
+        )->execute([self::PROFILE + 1, $this->totp->encryptSecret($secret)]);
+
+        self::assertNull($this->check()->verify(self::TENANT, self::PROFILE + 1, 'password-reset:1', $this->code()));
+        self::assertSame(IdentityCheck::TOTP, $this->check()->verify(self::TENANT, self::PROFILE, 'password-reset:1', $this->code()));
+    }
+
     private function check(): IdentityCheck
     {
         return new IdentityCheck($this->pdo, new SigningChallengeRepository($this->pdo), $this->totp, null, $this->limiter);

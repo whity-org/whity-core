@@ -2439,6 +2439,7 @@ final class CoreApiSchemas
                 'parameters' => [
                     self::queryParam('form_id', 'integer', 'Restrict to one form.'),
                     self::queryParam('submitted_by', 'integer', 'Restrict to one submitter.'),
+                    self::queryParam('late', 'integer', '1 for only those that have waited for the office longer than their form says is usual.'),
                     self::queryParam('limit', 'integer', 'Page size (default 50, max 200).'),
                     self::queryParam('offset', 'integer', 'Rows to skip.'),
                 ],
@@ -3369,6 +3370,24 @@ final class CoreApiSchemas
                             'The features whose requiredPermission the caller holds (server-side filtered; empty data is valid)',
                             'FrontendFeatureListResponse'
                         ),
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-1960: a direct link to a paid plugin's screen that is off here.
+            [
+                'method' => 'GET',
+                'path' => '/api/frontend/features/{id}/unpaid',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Say why a screen is missing, when its paid plugin is off here because it is not paid for',
+                    'description' => 'data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.',
+                    'tags' => ['frontend'],
+                    'parameters' => [
+                        ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('What to tell the caller, or null', 'UnpaidFeatureResponse'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -6391,6 +6410,7 @@ final class CoreApiSchemas
             'MeEmailResponse' => self::dataEnvelope(SchemaBuilder::ref('MeEmail')),
             'MeEmailAddRequest' => self::object([
                 'email' => self::str(),
+                'current_password' => self::str() + ['description' => 'The current password, when the account has one.'],
             ], ['email']),
 
             // Tenant email-domain policy admin surface (WC-9b87 / WC-628738f5).
@@ -7908,7 +7928,7 @@ final class CoreApiSchemas
                         'stamp_id' => self::int(true) + ['description' => "On a stamp step: one of the company stamps of the workspace (GET /api/document-stamps)."],
                         'sign_capacity' => self::str(true) + ['description' => 'On a signing step: the capacity the signer signs in, such as "Director". At most 200 characters.'],
                         'sign_on_behalf_of' => self::str(true) + ['description' => 'On a signing step: whom the signer signs for, such as the workspace. At most 200 characters.'],
-                        'final_template_id' => self::int(true) + ['description' => 'On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document.'],
+                        'final_template_id' => self::int(true) + ['description' => 'On a `finalise` step: the document template to render with. It must be one you can open, or the document\'s own. Absent uses the template the subject names: the final document template of a form, or the template of a document.'],
                     ], []),
                     'description' => 'Ordered steps, at least one. Each names a `rule_kind` (see GET /api/routing-rules) and its `rule_config`, deciding who receives the document at that step. A step with `decision: true` is an approval gate whose `on_approved`/`on_rejected` name 1-based step positions.',
                 ],
@@ -11432,6 +11452,7 @@ final class CoreApiSchemas
                 'final_document_to_applicant' => self::bool(),
                 // WHIT-1713: what the form writes to the person who sent it.
                 'sent_back_email' => self::bool(),
+                'usual_answer_days' => self::int(true),
                 'draft_reminders' => self::bool(),
                 'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -11753,8 +11774,9 @@ final class CoreApiSchemas
                 'reference_format' => ['type' => 'string', 'maxLength' => 160, 'nullable' => true, 'description' => 'The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none.'],
                 'reference_assign' => ['type' => 'string', 'enum' => ['submit', 'approval'], 'description' => 'When the reference is given: `submit` (default) when the form is sent, or `approval` when its route finishes approved, before the final document is made.'],
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
-                'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
+                'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
                 'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
                 'remind_started' => self::bool() + ['description' => 'With `draft_reminders` true: also remind, once, the people who already have an unfinished form.'],
@@ -11898,6 +11920,7 @@ final class CoreApiSchemas
                 'fields' => ['type' => 'array', 'items' => SchemaBuilder::ref('PublicFormField')],
                 'sections' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSection')],
                 'accepts_submissions' => self::bool(),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes; null when the office has not said.'],
                 'opens_at' => self::str(true),
                 'closes_at' => self::str(true),
                 // WHIT-920: sign in first, then fill it in at /forms/{form_id}.
@@ -12141,6 +12164,7 @@ final class CoreApiSchemas
                 'banner' => SchemaBuilder::ref('FormBanner') + ['nullable' => true],
                 'submit_label' => self::localizedText() + ['nullable' => true],
                 'status' => self::str(),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes; null when the office has not said.'],
             ], ['id', 'name', 'status']),
             'MemberFormListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('MemberForm')]),
             'MemberFormRenderResponse' => self::dataEnvelope(self::object([
@@ -12192,6 +12216,7 @@ final class CoreApiSchemas
                 'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
+                'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],
             ], ['id', 'tenant_id', 'form_id', 'form_version', 'data', 'submitted_at']),
             'FormSubmissionListResponse' => self::listEnvelope('FormSubmission'),
             'FormSubmissionDetailResponse' => self::dataEnvelope([
@@ -12256,7 +12281,9 @@ final class CoreApiSchemas
                 'easy' => self::bool() + ['description' => 'Read on the applicant\'s easy page; nobody is named there.'],
                 'certificate' => self::object(['told_at' => self::str(), 'place' => self::str()], ['told_at', 'place'])
                     + ['nullable' => true, 'description' => 'A certificate signed by hand, once it is ready to be collected.'],
-            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate']),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days the office says an answer usually takes; null when it has not said.'],
+                'longer_than_usual' => self::bool() + ['description' => 'Whether the office has had it for longer than that. Time it waited for the sender is not counted.'],
+            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate', 'usual_answer_days', 'longer_than_usual']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],
@@ -14262,6 +14289,19 @@ final class CoreApiSchemas
                     'expiresIn' => self::int(),
                 ], ['token', 'expiresIn']),
             ], ['data']),
+            // WHIT-1960: GET /api/frontend/features/{id}/unpaid.
+            'UnpaidFeatureResponse' => self::object([
+                'data' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'properties' => [
+                        'plugin' => self::str() + ['description' => 'The plugin\'s name, in the caller\'s language'],
+                        'message' => self::str() + ['description' => 'The sentence to show, in the caller\'s language'],
+                        'mayTurnOn' => self::bool() + ['description' => 'The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it'],
+                    ],
+                    'required' => ['plugin', 'message', 'mayTurnOn'],
+                ],
+            ], ['data']),
             // WHIT-1608: GET /api/app-modules.
             'AppModuleDestination' => self::object([
                 'id' => self::str(),
@@ -15524,6 +15564,7 @@ final class CoreApiSchemas
                 'bot_token' => self::str(),
                 'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
                 'form_id' => self::int() + ['description' => 'The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form.'],
+                'language' => self::str() + ['description' => 'The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace\'s language.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],
@@ -15538,6 +15579,7 @@ final class CoreApiSchemas
             'PublicSignupConfirmRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'language' => self::str() + ['description' => 'The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed.'],
             ], ['token']),
             'PublicSignupConfirmResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['joined', 'pending_approval', 'already_member']],
@@ -16895,7 +16937,7 @@ final class CoreApiSchemas
                     'request' => 'MeEmailAddRequest',
                     'responses' => [
                         201 => self::jsonResponse('The newly added address', 'MeEmailResponse'),
-                        401 => self::errorResponse('Authentication required'),
+                        401 => self::errorResponse('Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`)'),
                         409 => self::errorResponse('This email address is already registered'),
                         422 => self::errorResponse('Invalid address, or the maximum number of addresses was reached'),
                     ],
@@ -21200,10 +21242,12 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('DELETE', '/api/document-route-templates/{id:\\d+}', 'route_templates:write', [
                 'summary' => 'Discard a design. Routes already issued from it are untouched — they carry their own steps',
+                'description' => 'Refused (409) while the workspace\'s settings choose it for approvals: choose another one there first.',
                 'tags' => ['document-route-templates'],
                 'responses' => [
                     200 => self::jsonResponse('The deleted template id', 'RouteTemplateDeleteResponse'),
                     404 => self::errorResponse('Route template not found in this tenant'),
+                    409 => self::errorResponse('Chosen for approvals in the settings'),
                 ] + self::authErrors(),
             ]),
         ];

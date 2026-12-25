@@ -13,7 +13,8 @@ use Whity\Core\Settings\SettingsRegistry;
  * The route an invoice travels before it is issued, when the workspace chose
  * one (`accounting.invoice_route_template_id`, WHIT-1318 A2a): conditions such
  * as "total above JOD 1,000.000" live in the template's own rules (FL.1).
- * With none chosen there is nothing to approve.
+ * With none chosen there is nothing to approve; a chosen one that was deleted
+ * refuses until another is picked.
  */
 final class InvoiceRoutes implements InvoiceApprovals
 {
@@ -30,9 +31,13 @@ final class InvoiceRoutes implements InvoiceApprovals
     public function issue(int $tenantId, ?int $actor, array $invoice): ?int
     {
         $templateId = (int) (($this->settings)($tenantId)[$this->settingKey] ?? 0);
-        $template = $templateId > 0 ? $this->templates->findById($templateId, $tenantId) : null;
-        if ($template === null) {
+        if ($templateId <= 0) {
             return null;
+        }
+        $template = $this->templates->findById($templateId, $tenantId);
+        if ($template === null) {
+            // Chosen but no longer there is not "none chosen": it waits until another is picked, as for quotes.
+            throw new AccountingRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']);
         }
         $steps = RouteTemplateInstantiation::toRouteSteps(
             $this->templates->stepsFor((int) $template['id'], $tenantId),

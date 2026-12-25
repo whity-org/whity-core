@@ -104,9 +104,25 @@ PHP));
         $kernel->recordServerErrors(static function (HandledServerError $error) use (&$seen): void {
             $seen[] = [$error->getMessage(), $error->getPrevious()?->getMessage()];
         });
-        $kernel->handle(new Request('GET', '/api/faulty', [], 'break'));
+        foreach (['en', 'ar'] as $language) {
+            $request = new Request('GET', '/api/faulty', [], 'break');
+            $request->setAttribute(Request::ATTR_LANGUAGE, $language);
+            $kernel->handle($request);
+        }
 
-        self::assertSame([['GET /api/faulty answered 500: Internal plugin error', 'broken input']], $seen);
+        $entry = ['GET /api/faulty answered 500: Internal plugin error', 'broken input'];
+        self::assertSame([$entry, $entry], $seen, 'the same entry in both languages');
+    }
+
+    public function testAFailedPageSaysSoInPlainWords(): void
+    {
+        $loader = $this->load();
+        $says = fn (string $language): string => json_decode($this->call(1, 'break', $language)->getBody(), true)['error'];
+
+        self::assertSame('This page has a problem. Try again in a moment.', $says('en'));
+        $loader->setFaultsAreCollected(static fn (): bool => true);
+        self::assertSame("This page has a problem. We've been told. Try again in a moment.", $says('en'));
+        self::assertSame('في هذه الصفحة مشكلة. وصلنا إشعار بها. حاول مجددًا بعد قليل.', $says('ar'));
     }
 
     public function testAFailingHookIsSkippedAndReportedOnce(): void
