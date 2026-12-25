@@ -334,9 +334,9 @@ final class InvitationsApiRealEngineTest extends TestCase
         $right = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmail.example', 'replaces' => $wrong['id']]);
         self::assertSame(201, $right->getStatusCode(), $right->getBody());
         self::assertSame($wrong['role_id'], $this->decode($right)['data']['role_id']);
-        $status = $this->pdo->query('SELECT email, status FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $status = $this->ask('SELECT email, status FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
         self::assertSame(['sara@gmial.example' => 'revoked', 'sara@gmail.example' => 'pending'], $status);
-        $kept = (string) $this->pdo->query("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn();
+        $kept = (string) $this->ask("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn();
         self::assertStringContainsString('Sara', $kept);
         self::assertStringContainsString('Read three exams', $kept);
 
@@ -363,11 +363,11 @@ final class InvitationsApiRealEngineTest extends TestCase
         $id = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'role' => 'user']))['data']['id'];
         $member = $this->memberAddress();
         self::assertSame(409, $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $member, 'replaces' => $id])->getStatusCode());
-        self::assertSame('pending', $this->pdo->query('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
+        self::assertSame('pending', $this->ask('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
 
         $elsewhere = $this->create(self::TENANT_B, self::ADMIN_B, ['email' => 'x@example.test', 'replaces' => $id]);
         self::assertSame(409, $elsewhere->getStatusCode(), 'another workspace cannot touch it');
-        self::assertSame('pending', $this->pdo->query('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
+        self::assertSame('pending', $this->ask('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
     }
 
     /** WHIT-2019: what is known HERE about each address, before anything is sent. */
@@ -417,9 +417,9 @@ final class InvitationsApiRealEngineTest extends TestCase
         }
         self::assertSame(429, $this->check(self::TENANT_A, self::ADMIN_A, ['secret-person@example.test'])->getStatusCode());
         $kept = json_encode([
-            $this->pdo->query('SELECT * FROM shared_store')->fetchAll(PDO::FETCH_ASSOC),
-            $this->pdo->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC),
-            $this->pdo->query('SELECT * FROM invitations')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM shared_store')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM invitations')->fetchAll(PDO::FETCH_ASSOC),
         ]);
         self::assertStringNotContainsString('secret-person', (string) $kept);
     }
@@ -555,7 +555,7 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame(200, $this->accept($this->tokenFromMail(0), 'a-long-enough-password')->getStatusCode());
         self::assertSame(200, $this->revoke(self::TENANT_A, self::ADMIN_A, $ids[1])->getStatusCode());
         $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'expired@example.test'");
-        $rows = fn (): array => ($this->pdo->query("SELECT * FROM invitations ORDER BY id") ?: throw new \RuntimeException())->fetchAll(PDO::FETCH_ASSOC);
+        $rows = fn (): array => ($this->ask("SELECT * FROM invitations ORDER BY id") ?: throw new \RuntimeException())->fetchAll(PDO::FETCH_ASSOC);
         $before = $rows();
 
         $answers = [];
@@ -914,6 +914,14 @@ final class InvitationsApiRealEngineTest extends TestCase
             $this->req($tenantId, $actorId, 'POST', '/api/invitations/' . $id . '/resend'),
             ['id' => $id]
         );
+    }
+
+    private function ask(string $sql): \PDOStatement
+    {
+        $rows = $this->pdo->query($sql);
+        self::assertNotFalse($rows);
+
+        return $rows;
     }
 
     private function preview(string $token): Response

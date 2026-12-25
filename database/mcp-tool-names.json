@@ -2430,6 +2430,10 @@
     "en": "Invite someone to your workspace by email",
     "ar": "دعوة شخص إلى مساحة العمل"
   },
+  "post_api_invitations_check": {
+    "en": "Check a list of addresses before inviting them",
+    "ar": "فحص قائمة عناوين قبل دعوتها"
+  },
   "post_api_invitations_id_resend": {
     "en": "Resend an invitation; the old link stops working",
     "ar": "إعادة إرسال دعوة"
