@@ -203,6 +203,53 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->call('showOperation', 'GET', '/api/inventory/operations/' . $id, null, ['id' => $id])['status']);
     }
 
+    public function testUndoAndOpeningStockKeepToTheApprovalValue(): void
+    {
+        TenantContext::setTenantId(1);
+        $variant = $this->call('createItem', 'POST', '/api/inventory/items', ['name' => 'Butter', 'unit' => 'kg', 'purchase_price_minor' => 4000])['body']['data']['variants'][0]['id'];
+        $abdoun = $this->call('createLocation', 'POST', '/api/inventory/locations', ['name' => 'Abdoun'])['body']['data']['id'];
+        $opening = fn (string $kg, ?string $key = null): array => $this->call('adjust', 'POST', '/api/inventory/stock/adjustments', array_filter([
+            'kind' => 'opening', 'idempotency_key' => $key, 'lines' => [['variant_id' => $variant, 'location_id' => $abdoun, 'change' => $kg]],
+        ]));
+        $undo = fn (string $batch): array => $this->call('undo', 'POST', '/api/inventory/stock/batches/' . $batch . '/undo', [], ['key' => $batch]);
+        $onHand = fn (): string => $this->call('levels', 'GET', '/api/inventory/stock')['body']['data'][0]['on_hand'];
+
+        // JOD 40.000 is above the value of 25: opening stock is free the first time only.
+        $first = $opening('10', 'open-1');
+        self::assertSame(201, $first['status']);
+        self::assertSame(200, $opening('10', 'open-1')['status'], 'the same key answers the first result');
+        self::assertSame(409, $opening('10')['status']);
+        self::assertSame(409, $undo($first['body']['data']['batch_key'])['status']);
+        self::assertSame('10.000', $onHand());
+
+        // JOD 4.000 is under it.
+        $small = $opening('1');
+        self::assertSame(201, $small['status']);
+        self::assertSame(201, $undo($small['body']['data']['batch_key'])['status']);
+        self::assertSame('10.000', $onHand());
+    }
+
+    public function testReceivedGoodsAndOldChangesAreNotUndone(): void
+    {
+        TenantContext::setTenantId(1);
+        $variant = $this->call('createItem', 'POST', '/api/inventory/items', ['name' => 'Butter', 'unit' => 'kg'])['body']['data']['variants'][0]['id'];
+        $abdoun = $this->call('createLocation', 'POST', '/api/inventory/locations', ['name' => 'Abdoun'])['body']['data']['id'];
+        $this->call('adjust', 'POST', '/api/inventory/stock/adjustments', ['kind' => 'opening', 'lines' => [['variant_id' => $variant, 'location_id' => $abdoun, 'change' => '1']]]);
+        $batch = function (string $role, string $key, string $postedAt) use ($variant, $abdoun): void {
+            $this->pdo->exec(
+                "INSERT INTO inv_moves (tenant_id, variant_id, from_location_id, to_location_id, quantity, source_type, reason_code, note, batch_key, occurred_at, posted_at)
+                 SELECT 1, {$variant}, id, {$abdoun}, 1000, 'test', '', '', '{$key}', '{$postedAt}', '{$postedAt}' FROM inv_locations WHERE tenant_id = 1 AND virtual_role = '{$role}'"
+            );
+        };
+        $batch('supplier', 'aa01', gmdate('Y-m-d H:i:s'));
+        $batch('found', 'aa02', gmdate('Y-m-d H:i:s', time() - 25 * 3600));
+
+        foreach (['aa01', 'aa02'] as $key) {
+            self::assertSame(409, $this->call('undo', 'POST', '/api/inventory/stock/batches/' . $key . '/undo', [], ['key' => $key])['status'], $key);
+        }
+        self::assertSame('1.000', $this->call('levels', 'GET', '/api/inventory/stock')['body']['data'][0]['on_hand']);
+    }
+
     public function testAPurchaseOrderIsDraftedSentAndReceivedThroughTheRoutes(): void
     {
         TenantContext::setTenantId(1);

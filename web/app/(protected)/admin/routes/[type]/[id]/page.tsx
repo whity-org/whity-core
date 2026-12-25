@@ -403,10 +403,14 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                       route.finalisation.status !== 'done' && route.finalisation.reason !== null
                         ? finalReason(t, route.finalisation.reason)
                         : route.finalisation.subject_version !== null && route.finalisation.content_hash !== null
-                        ? t('subject.final.version', 'From version {version} · SHA-256 {hash}', {
-                            version: String(route.finalisation.subject_version),
-                            hash: route.finalisation.content_hash,
-                          })
+                        ? (
+                            <span className="wrap-anywhere">
+                              {t('subject.final.version', 'From version {version} · SHA-256 {hash}', {
+                                version: String(route.finalisation.subject_version),
+                                hash: route.finalisation.content_hash,
+                              })}
+                            </span>
+                          )
                         : undefined
                     }
                   />
