@@ -427,10 +427,12 @@ final class StockOperationsRealEngineTest extends TestCase
         $locks = 0;
         $this->hooks->listen(Events::INVENTORY_COUNT_DIFFERENCES, function (array $data) use (&$locks): array {
             // The row lock names the table with the RowShareLock that FOR UPDATE takes.
-            $locks = (int) $this->pdo->query(
+            $found = $this->pdo->query(
                 "SELECT COUNT(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
                   WHERE l.pid = pg_backend_pid() AND c.relname = 'inv_operations' AND l.mode = 'RowShareLock'"
-            )->fetchColumn();
+            );
+            self::assertNotFalse($found);
+            $locks = (int) $found->fetchColumn();
 
             return $data;
         });
