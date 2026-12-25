@@ -7,7 +7,11 @@
  * Nothing here chooses a plan or pays for one. The key is only kept in this
  * browser, for the workspace that sign-up creates, until its first sign-in or
  * for a week. It is then used only if it is one of the plans the workspace can
- * buy ({@link planToChoose}); anything else in the link is dropped.
+ * buy ({@link planToChoose}). A plan of ours that can't be bought here is said
+ * once ({@link PlanNotHere}); anything else in the link is dropped in silence.
+ *
+ * Known limit: somebody who first signs in from another browser or device goes
+ * to the usual page, without the plan marked.
  */
 import { api } from '@/lib/api/client';
 
@@ -35,6 +39,25 @@ interface OnSale {
   is_addon: boolean;
   is_current?: boolean;
   unit_amount: number;
+  name?: string;
+}
+
+/** The plans the website has buttons for. Only these are ever named back to the person. */
+const OURS = ['team', 'business', 'enterprise'] as const;
+export type OurPlan = (typeof OURS)[number];
+
+/** They picked one of our plans, and this workspace can't buy it. */
+export interface PlanNotHere {
+  plan: OurPlan;
+  /** The plan the workspace is on, when the server says. */
+  current: { key: string; name: string } | null;
+  /** The address for help, when the installation has one. */
+  contact: string | null;
+}
+
+export interface SignupPlanEntry {
+  path: string | null;
+  notHere: PlanNotHere | null;
 }
 
 /** The plan key in an address, or null when there is none or it is malformed. */
@@ -113,29 +136,57 @@ async function currentWorkspace(): Promise<number | null> {
   return typeof id === 'number' ? id : null;
 }
 
+/** The installation's address for help, or null: none is set, or this person can't read it. */
+async function helpAddress(): Promise<string | null> {
+  try {
+    const { data, response } = await api.GET('/api/v1/settings');
+    const address = (data as { data?: { effective?: { support_email?: unknown } } } | undefined)?.data?.effective?.support_email;
+
+    return response.ok && typeof address === 'string' && address.trim() !== '' ? address.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Right after the owner's first sign-in: Billing, with the plan from the link
- * marked. Null when there is none, when it isn't for this workspace, or when
- * the workspace can't buy it, so the caller goes where it always did. Nothing
+ * marked. No path when there is none, when it isn't for this workspace, or when
+ * the workspace can't buy it, so the caller goes where it always did, and says
+ * `notHere` if one of our plans was picked and isn't sold here. Nothing
  * waiting asks the server nothing. Forgotten once it was looked up, so a later
  * sign-in never opens Billing again.
  *
  * `here`: this session is in the workspace the link is for, because the caller
  * has just created it, or because the link was opened while signed in to it.
  */
-export async function signupPlanPath({ here = false }: { here?: boolean } = {}): Promise<string | null> {
+export async function signupPlanEntry({ here = false }: { here?: boolean } = {}): Promise<SignupPlanEntry> {
+  const nothing: SignupPlanEntry = { path: null, notHere: null };
   const pending = pendingSignupPlan();
-  if (pending === null) return null;
+  if (pending === null) return nothing;
 
   try {
-    if (!here && (pending.workspace === null || pending.workspace !== (await currentWorkspace()))) return null;
+    if (!here && (pending.workspace === null || pending.workspace !== (await currentWorkspace()))) return nothing;
     forgetSignupPlan();
     const { data, response } = await api.GET('/api/v1/billing/plans');
-    const onSale = response.ok ? (((data as { data?: OnSale[] } | undefined)?.data ?? []) as OnSale[]) : [];
+    // Somebody who may not see Billing, or no answer: nothing is known about the plan.
+    if (!response.ok) return nothing;
+    const onSale = ((data as { data?: OnSale[] } | undefined)?.data ?? []) as OnSale[];
     const plan = planToChoose(pending.plan, onSale);
+    if (plan !== null) return { path: `/billing?${SIGNUP_PLAN_PARAM}=${encodeURIComponent(plan)}`, notHere: null };
 
-    return plan === null ? null : `/billing?${SIGNUP_PLAN_PARAM}=${encodeURIComponent(plan)}`;
+    const ours = OURS.find((key) => key === pending.plan);
+    const current = onSale.find((p) => p.is_current === true);
+    if (ours === undefined || current?.plan_key === ours) return nothing;
+
+    return {
+      path: null,
+      notHere: {
+        plan: ours,
+        current: current === undefined ? null : { key: current.plan_key, name: current.name ?? current.plan_key },
+        contact: await helpAddress(),
+      },
+    };
   } catch {
-    return null;
+    return nothing;
   }
 }

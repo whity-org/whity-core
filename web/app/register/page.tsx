@@ -15,7 +15,8 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
 import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
-import { arriveWithSignupPlan, forgetSignupPlan, signupPlanIsFor, signupPlanPath } from '@/lib/signup-plan';
+import { arriveWithSignupPlan, forgetSignupPlan, signupPlanEntry, signupPlanIsFor } from '@/lib/signup-plan';
+import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { arriveWithDemoSetup, DEMO_SETUP_DAYS, demoEntry, takeDemoProblem, type DemoNotice, type DemoSetup } from '@/lib/demo-setup';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
@@ -38,6 +39,7 @@ export default function RegisterPage() {
   const { isAuthenticated, isLoading, refreshAuth } = useAuth();
   const { addToast } = useToast();
   const demoText = useDemoNotice();
+  const sayPlanNotHere = useSignupPlanNotice();
   const branding = useBranding();
   const language = useLanguageCode();
   const t = useTranslation('auth');
@@ -147,14 +149,18 @@ export default function RegisterPage() {
         // Once: the texts arriving run this again.
         leaving.current = true;
         // A plan's button on the website opens Billing for somebody signed in (WHIT-1983).
-        void signupPlanPath({ here: true }).then(async (plan) => plan !== null ? { path: plan, notice: null } : demoEntry()).then(({ path, notice }) => {
+        void signupPlanEntry({ here: true }).then(async (plan) => {
+          if (plan.notHere !== null) sayPlanNotHere(plan.notHere);
+
+          return plan.path !== null ? { path: plan.path, notice: null } : demoEntry();
+        }).then(({ path, notice }) => {
           const say = notice ?? demoProblem;
           if (say !== null) addToast(demoText(say), 'info', 10000);
           router.push(path ?? homePath);
         });
       }
     }
-  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, demo, demoProblem, textsReady]);
+  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, sayPlanNotHere, demo, demoProblem, textsReady]);
 
   // The demo's language, once: they were reading the website in it. Their own
   // choice on this page afterwards stays. Somebody signed in keeps their
@@ -309,7 +315,9 @@ export default function RegisterPage() {
           addToast(t('register.toast.welcome', 'Welcome! Your workspace is ready.'), 'success');
           const plugin = await continueSignupPlugin();
           if (plugin !== null) forgetSignupPlan();
-          router.push(plugin ?? (await signupPlanPath({ here: true })) ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
+          const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;
+          if (plan?.notHere) sayPlanNotHere(plan.notHere);
+          router.push(plugin ?? plan?.path ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
         } else {
           // Account exists but auto-login did not complete (unexpected for a
           // fresh single-membership owner) — send them to the login page.

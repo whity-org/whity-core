@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
-import { forgetSignupPlan, signupPlanPath } from '@/lib/signup-plan';
+import { forgetSignupPlan, signupPlanEntry } from '@/lib/signup-plan';
+import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { demoEntry, pendingDemoSetup } from '@/lib/demo-setup';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
 import { useToast } from '@/lib/toast-context';
@@ -84,6 +85,7 @@ export default function WelcomePage() {
   const { refreshAuth } = useAuth();
   const { addToast } = useToast();
   const demoText = useDemoNotice();
+  const sayPlanNotHere = useSignupPlanNotice();
   const [demoKept, setDemoKept] = useState(false);
 
   const [status, setStatus] = useState<Status>('loading');
@@ -147,10 +149,11 @@ export default function WelcomePage() {
     const plugin = await continueSignupPlugin();
     if (plugin !== null) forgetSignupPlan();
     // Then the plan picked on the website (WHIT-1983), on Billing.
-    const plan = plugin === null ? await signupPlanPath({ here: true }) : null;
-    const demo = plugin === null && plan === null ? await demoEntry() : null;
+    const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;
+    if (plan?.notHere) sayPlanNotHere(plan.notHere);
+    const demo = plugin === null && !plan?.path ? await demoEntry() : null;
     if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
-    router.push(plugin ?? plan ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
+    router.push(plugin ?? plan?.path ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {

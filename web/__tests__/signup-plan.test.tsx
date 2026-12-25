@@ -34,11 +34,12 @@ jest.mock('@/lib/branding-context', () => ({
 }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => true }) }));
 const mockLeave = jest.fn();
-jest.mock('@/lib/external-navigate', () => ({ navigateExternal: (url: string) => mockLeave(url) }));
+const mockWriteTo = jest.fn();
+jest.mock('@/lib/external-navigate', () => ({ navigateExternal: (url: string) => mockLeave(url), writeTo: (address: string) => mockWriteTo(address) }));
 
 import RegisterPage from '@/app/register/page';
 import { AvailablePlans } from '@/app/(protected)/billing/available-plans';
-import { arriveWithSignupPlan, pendingSignupPlan, planFrom, planToChoose, SIGNUP_PLAN_DAYS, signupPlanIsFor, signupPlanPath } from '@/lib/signup-plan';
+import { arriveWithSignupPlan, pendingSignupPlan, planFrom, planToChoose, SIGNUP_PLAN_DAYS, signupPlanEntry, signupPlanIsFor } from '@/lib/signup-plan';
 
 const row = (plan_key: string, unit_amount: number, more: object = {}) => ({
   plan_key, name: plan_key, description: null, is_addon: false, is_current: false, unit_amount,
@@ -51,11 +52,13 @@ const ON_SALE = [
   row('plugin.salons.monthly', 2100, { is_addon: true }),
 ];
 
+const NOTHING = { path: null, notHere: null };
 /** Signed in to this workspace, which can buy these plans. */
-const signedInTo = (workspace: number, plans: object[] = ON_SALE, status = 200) =>
+const signedInTo = (workspace: number, plans: object[] = ON_SALE, status = 200, help = '') =>
   mockGet.mockImplementation(async (path: string) => {
     if (path === '/api/v1/me') return { data: { user: { tenant_id: workspace } }, response: new Response(null) };
     if (path === '/api/v1/billing/plans') return { data: { data: plans }, response: new Response(null, { status }) };
+    if (path === '/api/v1/settings' && help !== '') return { data: { data: { effective: { support_email: help } } }, response: new Response(null) };
 
     return { data: undefined, response: new Response(null, { status: 404 }) };
   });
@@ -95,30 +98,31 @@ describe('the plan in a sign-up link', () => {
     signupPlanIsFor(9);
 
     signedInTo(4);
-    await expect(signupPlanPath()).resolves.toBeNull();
+    await expect(signupPlanEntry()).resolves.toEqual(NOTHING);
     signedInTo(9);
-    await expect(signupPlanPath()).resolves.toBe('/billing?plan=team');
-    await expect(signupPlanPath()).resolves.toBeNull();
+    await expect(signupPlanEntry()).resolves.toEqual({ path: '/billing?plan=team', notHere: null });
+    await expect(signupPlanEntry()).resolves.toEqual(NOTHING);
     expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it('is dropped when it is not on sale, the list is refused, or the server does not answer', async () => {
+  it('is dropped in silence when it is unknown, the list is refused, or the server does not answer', async () => {
     for (const [plan, prepare] of [
       ['gold', () => signedInTo(9)],
-      ['team', () => signedInTo(9, [])],
+      ['free', () => signedInTo(9)],
+      ['team', () => signedInTo(9, [row('team', 6900, { is_current: true })])],
       ['team', () => signedInTo(9, ON_SALE, 403)],
       ['team', () => mockGet.mockRejectedValue(new Error('offline'))],
     ] as const) {
       arriveWithSignupPlan(`?plan=${plan}`);
       prepare();
-      await expect(signupPlanPath({ here: true })).resolves.toBeNull();
+      await expect(signupPlanEntry({ here: true })).resolves.toEqual(NOTHING);
     }
   });
 
   it('asks the server nothing without one, and forgets one after a week', async () => {
-    await expect(signupPlanPath({ here: true })).resolves.toBeNull();
+    await expect(signupPlanEntry({ here: true })).resolves.toEqual(NOTHING);
     arriveWithSignupPlan('?plan=team', Date.now() - (SIGNUP_PLAN_DAYS * 86_400_000 + 1000));
-    await expect(signupPlanPath({ here: true })).resolves.toBeNull();
+    await expect(signupPlanEntry({ here: true })).resolves.toEqual(NOTHING);
     expect(mockGet).not.toHaveBeenCalled();
   });
 
@@ -161,7 +165,7 @@ describe('signing up from a plan link', () => {
     await signUp({ verification_required: true });
     await waitFor(() => expect(pendingSignupPlan()?.workspace).toBe(9));
     expect(mockPush).not.toHaveBeenCalled();
-    await expect(signupPlanPath()).resolves.toBe('/billing?plan=team');
+    await expect(signupPlanEntry()).resolves.toEqual({ path: '/billing?plan=team', notHere: null });
   });
 
   it('opens Billing for somebody already signed in', async () => {
@@ -171,6 +175,41 @@ describe('signing up from a plan link', () => {
     render(<RegisterPage />);
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/billing?plan=business'));
     expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a picked plan that can’t be bought here', () => {
+  const FREE_ONLY = [row('free', 0, { name: 'Free', is_current: true })];
+
+  const arrive = async (link: string) => {
+    mockSignedIn = true;
+    window.history.replaceState(null, '', link);
+    render(<RegisterPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
+  };
+
+  it('is said once, stays until it is closed, and offers the address for help', async () => {
+    signedInTo(9, FREE_ONLY, 200, 'help@example.test');
+    await arrive('/register?plan=business');
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    const [said, kind, stays, action] = mockToast.mock.calls[0];
+    expect([said, kind, stays]).toEqual(['You picked Business. It can’t be bought here yet. You are on Free.', 'info', 0]);
+    expect(action.label).toBe('Contact us');
+    action.onClick();
+    expect(mockWriteTo).toHaveBeenCalledWith('help@example.test');
+    await expect(signupPlanEntry({ here: true })).resolves.toEqual(NOTHING);
+  });
+
+  it('offers no contact without an address, and names no plan the server did not', async () => {
+    signedInTo(9, []);
+    await arrive('/register?plan=team');
+    expect(mockToast.mock.calls).toEqual([['You picked Team. It can’t be bought here yet.', 'info', 0, undefined]]);
+  });
+
+  it.each(['gold', 'free', '%3Cb%3Eteam', 'plugin.salons.monthly'])('says nothing for "%s"', async (plan) => {
+    signedInTo(9, FREE_ONLY);
+    await arrive(`/register?plan=${plan}`);
+    expect(mockToast).not.toHaveBeenCalled();
   });
 });
 
