@@ -7,11 +7,18 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Unit\Core\Mail\CapturingMailer;
 use Whity\Api\MeEmailsApiHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Mail\AccountSecurityMailer;
+use Whity\Core\Mail\BrandedEmailSender;
+use Whity\Core\Mail\EmailLayout;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Request;
 use Whity\Core\Store\SharedStoreInterface;
 
@@ -122,7 +129,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         };
     }
 
-    private function handlerFor(?int $profileId, ?EmailVerificationProvider $provider = null): MeEmailsApiHandler
+    private function handlerFor(?int $profileId, ?EmailVerificationProvider $provider = null, ?AccountSecurityMailer $mailer = null): MeEmailsApiHandler
     {
         $tv = $this->createMock(TokenValidator::class);
         $tv->method('validateAccessToken')->willReturn($profileId === null ? null : ['profile_id' => $profileId]);
@@ -135,6 +142,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             $this->fakeStore(),
             new AuditLogger($this->pdo),
             $this->pdo,
+            mailer: $mailer,
         );
     }
 
@@ -345,6 +353,28 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         $primary = $this->emails->findPrimaryForProfile($this->profileId);
         self::assertNotNull($primary);
         self::assertSame('b@example.com', $primary['email']);
+    }
+
+    /** The address it was before is the one place the owner still reads, so taking it away right after changes nothing. */
+    public function testTheOldMainAddressIsToldEvenWhenItIsRemovedRightAfter(): void
+    {
+        $old = $this->emails->insert($this->profileId, 'before@example.com', verified: true, isPrimary: true);
+        $new = $this->emails->insert($this->profileId, 'after@example.com', verified: true);
+        $mail = new CapturingMailer();
+        $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $handler = $this->handlerFor($this->profileId, mailer: new AccountSecurityMailer(
+            new BrandedEmailSender($mail, new EmailLayout(), $settings),
+            $this->emails,
+            $this->pdo,
+            'https://app.example.test/settings',
+        ));
+
+        self::assertSame(200, $handler->setPrimary(new Request('POST', "/api/me/emails/{$new}/set-primary", [], ''), ['id' => (string) $new])->getStatusCode());
+        self::assertSame(204, $handler->remove(new Request('DELETE', "/api/me/emails/{$old}", [], ''), ['id' => (string) $old])->getStatusCode());
+
+        self::assertSame(['before@example.com'], array_column($mail->sent, 0));
+        self::assertStringContainsString('after@example.com', (string) $mail->sent[0][2]);
+        self::assertNull($this->emails->findById($old));
     }
 
     public function testSetPrimaryRejectsUnverifiedEmail(): void
