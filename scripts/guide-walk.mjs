@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [previous, latest] = process.argv.slice(2);
-if (!previous || !latest) throw new Error('Usage: guide-walk.mjs <previous release> <latest release>');
+if (![previous, latest].every((v) => /^v\d+(\.\d+)+$/.test(v ?? ''))) throw new Error('Usage: guide-walk.mjs <previous release> <latest release>');
 
 const wiki = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'wiki');
 const work = process.cwd();
@@ -62,6 +62,12 @@ function follow(commands, cwd) {
   }
 }
 
+/** The tool itself, without a shell: the versions come from outside. */
+function whity(...args) {
+  console.log(`$ whity ${args.join(' ')}`);
+  if (spawnSync('whity', args, { cwd: work, stdio: ['ignore', 'inherit', 'inherit'] }).status !== 0) throw new Error(`whity ${args[0]} failed`);
+}
+
 const compose = (cwd, ...args) =>
   execFileSync('docker', ['compose', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sql = (cwd, query) => compose(cwd, 'exec', '-T', 'postgres', 'psql', '-U', 'whity', '-d', 'whity_core', '-Atc', query);
@@ -99,7 +105,7 @@ async function inBrowser(cwd, open, steps) {
 }
 
 step(`Install ${previous}`);
-follow([`whity install ${previous} --dir ./whity --url ${site} --email ${owner}`], work);
+whity('install', previous, '--dir', './whity', '--url', site, '--email', owner);
 check((await health()) === 200, 'the API answers');
 
 step('First sign-in and setup');
@@ -132,7 +138,7 @@ const ownsWorkspace = (cwd) => sql(cwd, `SELECT count(*) FROM tenants WHERE name
 check(ownsWorkspace(first), 'the workspace was made');
 
 step(`Update to ${latest}`);
-follow([`whity update ${latest} --dir ./whity`], work);
+whity('update', latest, '--dir', './whity');
 check((await health()) === 200, 'the API answers after the update');
 check(ownsWorkspace(first), 'the workspace is still there');
 
