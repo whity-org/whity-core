@@ -189,9 +189,9 @@ export function FilesAtOnce({
           {picked.map((one) => (
             <li key={one.id} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
               <p className="min-w-0 text-sm">
-                <bdi className="block truncate" title={one.file.name}>
-                  {one.file.name}
-                </bdi>
+                <span className="block truncate" title={one.file.name}>
+                  <bdi>{one.file.name}</bdi>
+                </span>
                 <bdi className="text-xs text-muted-foreground">{humanSize(one.file.size)}</bdi>
               </p>
               <Select

@@ -706,6 +706,17 @@ describe('RouteActPanel says where it goes', () => {
     expect(onActed).toHaveBeenCalled();
   });
 
+  it('says in the reader’s words who decided first, and reads it again', async () => {
+    answer({ next });
+    const onActed = show(true, { route: { ...ROUTE, state: 41 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Awss Haddad' }));
+    mockApiClient.mockImplementation(() => jsonResponse(422, { error: 'x', code: 'already_decided', decided_by: 'Ibrahim Mansour' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Ibrahim Mansour already decided this. Nothing more is needed from you.')).toBeInTheDocument();
+    expect(onActed).toHaveBeenCalled();
+  });
+
   it('has the note ready again after it was taken back', async () => {
     answer({ next, sent: { ...sent, can_change: false } });
     show();

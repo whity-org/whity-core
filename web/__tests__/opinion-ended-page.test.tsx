@@ -3,9 +3,10 @@ import React, { Suspense } from 'react';
 import { act, render, screen } from '@testing-library/react';
 
 let mockSearch = '';
+let mockDir = 'ltr';
 jest.mock('next/navigation', () => ({ usePathname: () => '/admin/routes/form_submission/14', useSearchParams: () => new URLSearchParams(mockSearch), useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 30 } }) }));
-jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: mockDir }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/components/chat/discuss-in-chat', () => ({ DiscussInChat: () => null, recordLink: () => '' }));
 const mockFetch = jest.fn();
@@ -55,5 +56,25 @@ describe('a request for an opinion that ended', () => {
     answer({ error: 'Not found' }, 404);
     await open();
     expect(await screen.findByText('This could not be found')).toBeInTheDocument();
+  });
+});
+
+describe('the name at the top of a request', () => {
+  const names = { en: 'Research application', ar: 'طلب بحث' };
+  const view = (more: object) => ({ data: { subject: { type: 'form_submission', id: 14, title: 'Research application', document_id: null, version: 1, can_send_back: false, form: null, ...more }, routes: [], people: {}, my_opinions: [] } });
+  afterEach(() => {
+    mockDir = 'ltr';
+  });
+
+  it.each([
+    ['rtl', { names }, 'طلب بحث'],
+    ['ltr', { names }, 'Research application'],
+    ['rtl', {}, 'Research application'],
+  ])('%s: is the form’s name in the reader’s language', async (dir, more, name) => {
+    mockSearch = '';
+    mockDir = dir;
+    answer(view(more), 200);
+    await open();
+    expect(await screen.findByRole('heading', { name })).toBeInTheDocument();
   });
 });

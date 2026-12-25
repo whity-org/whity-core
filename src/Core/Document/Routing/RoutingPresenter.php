@@ -253,6 +253,11 @@ final class RoutingPresenter
      */
     public static function refused(RoutingRejectedException $e): Response
     {
+        if ($e->decidedBy !== null) {
+            // For a client to say in the reader's language.
+            return Response::json(['error' => $e->clientMessage, 'code' => 'already_decided', 'decided_by' => $e->decidedBy], 422);
+        }
+
         return $e->changedAt === null
             ? Response::error($e->clientMessage, 422)
             : Response::json(['error' => $e->clientMessage, 'changed_at' => $e->changedAt], 409);

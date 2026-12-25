@@ -200,12 +200,27 @@ function scopedFor(url: string): ScopedAuthorization | null {
   return null;
 }
 
+/**
+ * Whether an address holds a `.` or `..` step, written plainly or escaped. The
+ * browser resolves both before sending, so the request would reach another route
+ * than the one the caller wrote. No screen needs one: a step like that can only
+ * come from a value filled into a path, or from a plugin's screen.
+ */
+export function hasDotStep(url: string): boolean {
+  // As the URL parser reads it: tabs and line breaks dropped, `\\` as `/`.
+  const path = (url.replace(/[\t\n\r]/g, '').split(/[?#]/)[0] ?? '').replace(/\\/g, '/');
+  return path.split('/').some((step) => /^(\.|%2e){1,2}$/i.test(step));
+}
+
 /** {@link apiFetch} over an injected transport (tests). */
 export async function requestWith(
   transport: Transport,
   url: string,
   init: RequestInit = {}
 ): Promise<Response> {
+  if (hasDotStep(url)) {
+    return Response.json({ error: 'This address is not allowed.' }, { status: 400 });
+  }
   const send = appFetch(transport);
   const scoped = scopedFor(url);
   if (scoped !== null) {

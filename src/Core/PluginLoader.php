@@ -2662,10 +2662,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return;
         }
 
-        // The human-readable name without executing the plugin: the namespace
-        // root of the FQCN is the on-disk directory name (PSR-4 convention),
-        // which is also the name the installer enforces equals getName().
-        $displayName = explode('\\', $fqcn)[0];
+        // The human-readable name without executing the plugin: the name on
+        // disk, which is also the name the installer enforces equals getName().
+        $displayName = self::installedName($fqcn);
 
         $lifecycle = new PluginLifecycle($fqcn, $displayName);
         $lifecycle->markLoaded();
@@ -2903,7 +2902,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                         continue;
                     }
                     // A killed plugin is listed the same way and never run (WHIT-1338).
-                    if ($this->isKilledName(self::pluginNameFromFqcn($fqcn))) {
+                    if ($this->isKilledName(self::installedName($fqcn))) {
                         $this->disabledDirectoryPlugins[$fqcn] = $filePath;
                         $this->killedPlugins[$fqcn] = true;
                         continue;
@@ -3066,6 +3065,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // This is a file directly under plugins/
                 if (pathinfo($item, PATHINFO_EXTENSION) === 'php') {
                     $fqcn = $this->resolveClassFromFile($itemPath);
+                    // A killed plugin of one file is listed, never executed, as a
+                    // folder is above. Its file name is the plugin's name.
+                    if ($fqcn !== null && $this->isKilledName(self::installedName($fqcn))) {
+                        $this->disabledDirectoryPlugins[$fqcn] = $itemPath;
+                        $this->killedPlugins[$fqcn] = true;
+                        continue;
+                    }
                     if ($fqcn !== null && $this->requirePluginFile($itemPath, $fqcn)) {
                         if (class_exists($fqcn)) {
                             try {
@@ -4099,10 +4105,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
             $metadata[] = [
                 'id' => $fqcn,
-                // Name without executing the plugin: the FQCN's namespace root is
-                // the on-disk directory name (PSR-4), which the installer
-                // enforces equals the declared getName().
-                'name' => explode('\\', $fqcn)[0],
+                // Name without executing the plugin: the name on disk, which the
+                // installer enforces equals the declared getName().
+                'name' => self::installedName($fqcn),
                 'version' => '',
                 'status' => $lifecycle?->getState()->value ?? PluginState::Disabled->value,
                 'routes_count' => 0,

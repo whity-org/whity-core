@@ -120,34 +120,52 @@ final class PurchaseOrders
      */
     public function update(int $tenantId, int $id, array $changes): array
     {
-        $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
-        if ($order['status'] !== 'draft') {
-            throw new InventoryRejectedException('Only a draft can be changed; this one has been sent', 409);
-        }
-        $head = $this->head($tenantId, $changes + [
-            'contact_id' => (int) $order['contact_id'], 'location_id' => (int) $order['location_id'],
-            'expected_on' => $order['expected_on'], 'currency' => $order['currency'], 'notes' => $order['notes'], 'external_ref' => $order['external_ref'],
-        ], $order);
-        $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines'], $head['contact_id']) : null;
-
-        $this->db->transaction(function () use ($tenantId, $id, $head, $lines): void {
-            $this->db->run(
-                'UPDATE inv_orders SET contact_id = :contact_id, location_id = :location_id, expected_on = :expected_on, currency = :currency,
+        return $this->db->transaction(function () use ($tenantId, $id, $changes): array {
+            // Locked before the draft check, so a send and a change take turns.
+            $order = $this->lockedDraft($tenantId, $id, 'Only a draft can be changed; this one has been sent');
+            $head = $this->head($tenantId, $changes + [
+                'contact_id' => (int) $order['contact_id'], 'location_id' => (int) $order['location_id'],
+                'expected_on' => $order['expected_on'], 'currency' => $order['currency'], 'notes' => $order['notes'], 'external_ref' => $order['external_ref'],
+            ], $order);
+            $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines'], $head['contact_id']) : null;
+            $updated = $this->db->run(
+                "UPDATE inv_orders SET contact_id = :contact_id, location_id = :location_id, expected_on = :expected_on, currency = :currency,
                         notes = :notes, external_ref = :external_ref, updated_at = CURRENT_TIMESTAMP
-                  WHERE tenant_id = :tenant_id AND id = :id',
+                  WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
                 [
                     ':contact_id' => $head['contact_id'], ':location_id' => $head['location_id'], ':expected_on' => $head['expected_on'],
                     ':currency' => $head['currency'], ':notes' => $head['notes'], ':external_ref' => $head['external_ref'],
                     ':tenant_id' => $tenantId, ':id' => $id,
                 ]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new InventoryRejectedException('Only a draft can be changed; this one has been sent', 409);
+            }
             if ($lines !== null) {
                 $this->db->run('DELETE FROM inv_order_lines WHERE tenant_id = :tenant_id AND order_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
                 $this->writeLines($tenantId, $id, $lines);
             }
-        });
 
-        return $this->get($tenantId, $id);
+            return $this->get($tenantId, $id);
+        });
+    }
+
+    /**
+     * The order's row, held until the transaction ends, when it is a draft.
+     *
+     * @return array<string, mixed>
+     */
+    private function lockedDraft(int $tenantId, int $id, string $refusal): array
+    {
+        if ($this->db->isPostgres()) {
+            $this->db->one('SELECT id FROM inv_orders WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+        }
+        $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
+        if ($order['status'] !== 'draft') {
+            throw new InventoryRejectedException($refusal, 409);
+        }
+
+        return $order;
     }
 
     // ── sending and approval ─────────────────────────────────────────────
@@ -160,31 +178,31 @@ final class PurchaseOrders
      */
     public function submit(int $tenantId, int $id, ?int $actor): array
     {
-        $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
-        if ($order['status'] !== 'draft') {
-            throw new InventoryRejectedException('Only a draft can be sent', 409);
-        }
-        $view = $this->get($tenantId, $id);
-        try {
-            $this->hooks?->dispatch(Events::INVENTORY_ORDER_SUBMITTING, [
-                'tenant_id' => $tenantId, 'order_id' => $id, 'kind' => 'purchase', 'number' => $view['number'],
-                'contact_id' => $view['contact_id'], 'location_id' => $view['location_id'], 'currency' => $view['currency'],
-                'total_minor' => $view['total_minor'], 'acting_profile_id' => $actor,
-                'lines' => array_map(static fn (array $l): array => [
-                    'variant_id' => $l['variant_id'], 'quantity' => $l['base_quantity'], 'price_minor' => $l['price_minor'],
-                    'line_total_minor' => $l['line_total_minor'],
-                ], $view['lines']),
-            ]);
-        } catch (HookVetoException $e) {
-            throw new InventoryRejectedException($e->reason(), 409, ['code' => 'vetoed']);
-        }
-
-        return $this->db->transaction(function () use ($tenantId, $id, $actor, $view): array {
-            $this->db->run(
+        return $this->db->transaction(function () use ($tenantId, $id, $actor): array {
+            // Locked first: what the listeners see is what is sent.
+            $this->lockedDraft($tenantId, $id, 'Only a draft can be sent');
+            $view = $this->get($tenantId, $id);
+            try {
+                $this->hooks?->dispatch(Events::INVENTORY_ORDER_SUBMITTING, [
+                    'tenant_id' => $tenantId, 'order_id' => $id, 'kind' => 'purchase', 'number' => $view['number'],
+                    'contact_id' => $view['contact_id'], 'location_id' => $view['location_id'], 'currency' => $view['currency'],
+                    'total_minor' => $view['total_minor'], 'acting_profile_id' => $actor,
+                    'lines' => array_map(static fn (array $l): array => [
+                        'variant_id' => $l['variant_id'], 'quantity' => $l['base_quantity'], 'price_minor' => $l['price_minor'],
+                        'line_total_minor' => $l['line_total_minor'],
+                    ], $view['lines']),
+                ]);
+            } catch (HookVetoException $e) {
+                throw new InventoryRejectedException($e->reason(), 409, ['code' => 'vetoed']);
+            }
+            $updated = $this->db->run(
                 "UPDATE inv_orders SET status = 'waiting_approval', submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
                   WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
                 [':tenant_id' => $tenantId, ':id' => $id]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new InventoryRejectedException('Only a draft can be sent', 409);
+            }
             $routeId = $this->approvals?->issue($tenantId, $actor, ['id' => $id, 'kind' => 'purchase', 'number' => $view['number']]);
             if ($routeId === null) {
                 $this->approve($tenantId, $id, $actor);

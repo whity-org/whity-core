@@ -326,9 +326,10 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertSame(RouteStepKind::FINALISE, $last['kind']);
         self::assertSame('done', $last['status']);
         $file = (new RouteFinalDocumentFile($this->finalisations, $this->artifacts, $this->store))
-            ->forRoute(self::TENANT, (int) $route['id'], 'Supplier request');
+            ->forRoute(self::TENANT, (int) $route['id'], 'Supplier request', new Request('GET', '/x'));
         self::assertSame(200, $file->getStatusCode());
         self::assertSame($this->render->pdfBytes, $file->getBody());
+        self::assertSame('private, no-cache', $file->getHeaders()['cache-control'] ?? null, 'a copy is checked before each use');
 
         // A form that keeps the final document in the office says so.
         $this->forms->update(self::TENANT, $formId, ['final_document_to_applicant' => false]);
