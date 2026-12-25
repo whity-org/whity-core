@@ -588,6 +588,24 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         return (array) json_decode(trim($json), true);
     }
 
+    /**
+     * A provider a workspace set up itself confirms its staff's everyday
+     * approvals, never who owns, exports or deletes a workspace.
+     */
+    public function testAWorkspacesOwnProviderDoesNotConfirmAnOwnersAct(): void
+    {
+        $everyday = 'password-reset:12';
+        $result = $this->gateRoundTrip($everyday, ['auth_time' => time()], self::SUBJECT, $this->tenantProviderId);
+        self::assertStringEndsWith('?identity_check=signed_in', $result['location']);
+        self::assertNotNull($result['verify']($everyday));
+
+        foreach (['workspace-ownership:offer-' . $this->tenantId . '-9-co_owner', 'workspace-export:' . $this->tenantId, 'workspace-deletion:77'] as $purpose) {
+            $result = $this->gateRoundTrip($purpose, ['auth_time' => time()], self::SUBJECT, $this->tenantProviderId);
+            self::assertStringEndsWith('?identity_check=sign_in_mismatch', $result['location'], $purpose);
+            self::assertNull($result['verify']($purpose), $purpose);
+        }
+    }
+
     /** Someone else signing in at the provider never confirms this approver. */
     public function testADifferentPersonsSignInConfirmsNothing(): void
     {
@@ -618,9 +636,13 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
      * @param array<string, mixed> $claims
      * @return array{location: string, verify: \Closure(string): ?string}
      */
-    private function gateRoundTrip(string $purpose, array $claims, string $sub = self::SUBJECT): array
+    private function gateRoundTrip(string $purpose, array $claims, string $sub = self::SUBJECT, ?int $workspaceProviderId = null): array
     {
+        $this->exec('DELETE FROM external_identities WHERE profile_id = ' . $this->profileId);
         $this->linkIdentity();
+        if ($workspaceProviderId !== null) {
+            (new ExternalIdentityRepository($this->pdo))->link($this->profileId, 'google', self::ISSUER, self::SUBJECT, 'alice@acme.test', $workspaceProviderId);
+        }
         $this->exec("UPDATE profiles SET auth_method = 'idp' WHERE id = " . $this->profileId);
         $handler = new SsoAuthHandler(...$this->handlerArgsWithReauth());
         $challenges = new \Whity\Core\Document\Signing\SigningChallengeRepository($this->pdo);
@@ -644,7 +666,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         // The flow cookie start() set (headers can't be read back under the CLI).
         $_COOKIE['sso_flow_token'] = $this->jwtParser->create([
             'state' => $q['state'], 'nonce' => $q['nonce'], 'code_verifier' => 'v',
-            'provider_id' => $this->providerId, 'tenant_id' => 0, 'provider_key' => 'google',
+            'provider_id' => $workspaceProviderId ?? $this->providerId, 'tenant_id' => $workspaceProviderId === null ? 0 : $this->tenantId, 'provider_key' => 'google',
             'reauth_profile_id' => $this->profileId, 'reauth_tenant_id' => $this->tenantId,
             'reauth_return_to' => '/admin/settings/owners', 'reauth_route_id' => null,
             'reauth_purpose' => $purpose,
