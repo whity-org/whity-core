@@ -1,0 +1,58 @@
+# Throwaway copy for testing the demo-to-sign-up handoff. This PC only, invented data.
+name: carry
+x-app: &app
+  image: carry-app
+  mem_limit: 600m
+  environment:
+    APP_ENV: development
+    RATE_LIMIT_ENABLED: "0"
+    EMAIL_VERIFICATION_ENFORCED: "${CONFIRM:-0}"
+    APP_URL: http://localhost:3960
+    FRONTEND_URL: http://localhost:3960
+    WHITY_REFERENCE_PLUGINS: "off"
+    WHITY_BREACHED_PASSWORDS: "off"
+    DB_USER: whity
+    DB_PASSWORD: ${DB_PASSWORD}
+    DB_NAME: whity_core
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    JWT_SECRET: ${JWT_SECRET}
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+    INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD}
+    INITIAL_USER_PASSWORD: ${INITIAL_USER_PASSWORD}
+    INITIAL_SYSTEM_ADMIN_PASSWORD: ${INITIAL_SYSTEM_ADMIN_PASSWORD}
+    INITIAL_SUPERUSER_PASSWORD: ${INITIAL_SUPERUSER_PASSWORD}
+    CORS_ALLOWED_ORIGINS: http://localhost:3960
+    CADDY_GLOBAL_OPTIONS: "auto_https off"
+    SERVER_NAME: ":80"
+    SERVER_ROOT: "public/"
+    FRANKENPHP_CONFIG: "worker /app/public/index.php 2"
+  volumes:
+    - storage:/app/storage
+services:
+  postgres:
+    image: pgvector/pgvector:pg15
+    mem_limit: 400m
+    environment: { POSTGRES_USER: whity, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: whity_core }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U whity -d whity_core"], interval: 3s, retries: 20 }
+  app:
+    <<: *app
+    depends_on: { postgres: { condition: service_healthy } }
+  queue:
+    <<: *app
+    command: ["php", "public/index.php", "queue:work"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck: { disable: true }
+  web:
+    image: carry-web
+    init: true
+    mem_limit: 500m
+    ports: ["127.0.0.1:3960:3000"]
+    environment: { WHITY_BACKEND_URL: http://app }
+  mail:
+    image: axllent/mailpit:latest
+    mem_limit: 100m
+    ports: ["127.0.0.1:3961:8025"]
+volumes: { db: {}, storage: {} }
+networks: { default: { ipam: { config: [{ subnet: 10.77.96.0/24 }] } } }
