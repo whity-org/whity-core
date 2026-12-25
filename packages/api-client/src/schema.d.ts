@@ -30299,6 +30299,8 @@ export interface components {
                 id?: number;
                 display_name?: string;
             } | null;
+            /** @description The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it. */
+            link_waits?: boolean;
             /**
              * @description A person or a company (WHIT-1451).
              * @enum {string}
@@ -30453,8 +30455,10 @@ export interface components {
             is_customer?: boolean;
             /** @description The workspace buys from them. A contact can be both. */
             is_supplier?: boolean;
-            /** @description Link to a person in the workspace; null unlinks. */
+            /** @description Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all. */
             profile_id?: number | null;
+            /** @description True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills. */
+            link_confirmed?: boolean;
             /** @description `person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.) */
             kind?: string;
             /** @description For a person: the company (a contact of kind company) they work at; null for none. */
