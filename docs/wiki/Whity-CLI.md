@@ -63,6 +63,18 @@ again, and finishes the rest.
 The password stays in `.env`, as `INITIAL_SYSTEM_ADMIN_PASSWORD`, so it doesn't end up in your
 terminal history. Change it after you sign in.
 
+### After you sign in
+
+1. The first sign-in opens a short setup: the site's name, who may sign up, single sign-on, email
+   and storage. You can keep the defaults and change them later in **Settings**.
+2. **Email is off until you set it up.** Without it, invitations, password resets and notices aren't
+   sent. Enter your SMTP server in the setup or in Settings.
+3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
+   workspaces". Then open the workspace switcher and choose "Create workspace". You become its owner.
+   Turn the setting off again if only you should make workspaces.
+4. **Back it up.** Nothing makes a daily backup for you. See
+   [Backups of a `whity install`](Backups-and-Restore.md#backups-of-a-whity-install).
+
 | Option | Default | |
 |---|---|---|
 | `--domain <name>` | asked | The web address. The installer puts Caddy in front and gets its certificate. |

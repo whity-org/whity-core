@@ -18,7 +18,7 @@ cleanup() {
     echo ""
     echo -e "${YELLOW}Stopping servers...${NC}"
     kill $FRONTEND_PID 2>/dev/null
-    docker-compose down 2>/dev/null
+    docker compose down 2>/dev/null
     wait $FRONTEND_PID 2>/dev/null
     echo -e "${GREEN}✓ All servers stopped${NC}"
     exit 0
@@ -29,7 +29,7 @@ trap cleanup SIGINT SIGTERM
 
 # Start Docker services (FrankenPHP + PostgreSQL)
 echo -e "${GREEN}Starting backend services...${NC}"
-docker-compose up &
+docker compose up &
 DOCKER_PID=$!
 
 # Wait a moment for backend to be ready
