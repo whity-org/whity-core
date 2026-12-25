@@ -157,6 +157,23 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         }
     }
 
+    /** Nobody is asked to approve something that can't happen. */
+    public function testACallForATypeOrActionThatDoesNotExistIsRefused(): void
+    {
+        foreach ([
+            ['delete_api_data_types_type_id', ['type' => 'acme:unknown', 'id' => '5']],
+            ['post_api_data_types_type_bulk', ['type' => 'acme:record', 'action' => 'vanish', 'ids' => ['5']]],
+        ] as [$tool, $arguments]) {
+            try {
+                ($this->toolsCall)(['name' => $tool, 'arguments' => $arguments], 'bearer');
+                self::fail($tool . ' was let through');
+            } catch (McpException $e) {
+                self::assertSame(ErrorCode::INVALID_PARAMS, $e->errorCode);
+            }
+        }
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_proposals')->fetchColumn());
+    }
+
     public function testTheGrantScreenOffersThePermissionTheRouteChecks(): void
     {
         $tool = $this->deriver->toolFor('get_api_users');

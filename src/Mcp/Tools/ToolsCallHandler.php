@@ -116,7 +116,8 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * The permission of a route that has none of its own because its handler
      * decides by the arguments (a data type's records): asked for with the
-     * route's method and path and the call's arguments. The handler still checks.
+     * route's method and path and the call's arguments. An empty answer refuses
+     * the call: the arguments name nothing that exists. The handler still checks.
      *
      * @param \Closure(string, string, array<string, mixed>): ?string $permission
      */
@@ -738,6 +739,9 @@ final class ToolsCallHandler implements MethodHandler
     {
         if ($access['requiredPermission'] === null && $access['requiredRole'] === null && $this->argumentPermission !== null) {
             $access['requiredPermission'] = ($this->argumentPermission)(strtoupper((string) ($declaration['method'] ?? 'GET')), (string) ($declaration['path'] ?? ''), $arguments);
+            if ($access['requiredPermission'] === '') {
+                throw new McpException(ErrorCode::INVALID_PARAMS, 'There is no such record type or action here.');
+            }
         }
 
         return $access;
