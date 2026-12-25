@@ -73,9 +73,13 @@ final class PluginRoleGrantsRealEngineTest extends TestCase
         $seeder->seed($update, self::TENANT);
         self::assertSame([self::OTHER], $this->grants($role), 'an update brings only what is new in it');
 
+        // Switched off (twice does no harm) and on. An uninstall comes the same way and
+        // can't be told apart here, so it keeps the memory too.
         $seeder->removeGrants($update, self::TENANT);
+        $seeder->removeGrants($update, self::TENANT);
+        self::assertSame([], $this->grants($role));
         $seeder->seed($update, self::TENANT);
-        self::assertEqualsCanonicalizing([self::OWN, self::OTHER], $this->grants($role), 'installed again after an uninstall, it starts afresh');
+        self::assertSame([self::OTHER], $this->grants($role), 'the right taken away stays away, the other is back');
     }
 
     public function testAWellBehavedPluginWorksInAWorkspace(): void

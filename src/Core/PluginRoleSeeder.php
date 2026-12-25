@@ -376,14 +376,20 @@ final class PluginRoleSeeder
         }
 
         $pluginName = $plugin->getName();
-        foreach (array_keys($plugin->getRolePermissions()) as $roleName) {
-            $roleId = $this->findRoleId((string) $roleName, $tenantId);
-            if ($roleId !== null) {
-                $this->rememberGrants($pluginName, $roleId, []);
-            }
-        }
-
         try {
+            foreach (array_keys($plugin->getRolePermissions()) as $roleName) {
+                $roleId = $this->findRoleId((string) $roleName, $tenantId);
+                if ($roleId !== null) {
+                    // WHIT-2010: switching off and uninstalling both come here. What an
+                    // administrator took away stays remembered through either; the rest
+                    // is given again when the plugin comes back.
+                    $this->rememberGrants($pluginName, $roleId, array_values(array_filter(
+                        $this->grantsMade($pluginName, $roleId),
+                        fn (string $slug): bool => !$this->holds($roleId, $slug)
+                    )));
+                }
+            }
+
             if ($tenantId === self::SYSTEM_TENANT_ID) {
                 $stmt = $this->pdo->prepare(
                     'DELETE FROM role_permissions
@@ -714,7 +720,19 @@ final class PluginRoleSeeder
         return is_array($made) ? array_values(array_filter($made, 'is_string')) : [];
     }
 
-    /** @param list<string> $slugs an empty list forgets them, so an install after an uninstall grants again */
+    /** @throws PDOException */
+    private function holds(int $roleId, string $slug): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+              WHERE rp.role_id = :role_id AND p.name = :slug'
+        );
+        $stmt->execute([':role_id' => $roleId, ':slug' => $slug]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** @param list<string> $slugs an empty list forgets them */
     private function rememberGrants(string $pluginName, int $roleId, array $slugs): void
     {
         try {
@@ -757,13 +775,8 @@ final class PluginRoleSeeder
             );
 
             $stmt->execute([':role_id' => $roleId, ':slug' => $slug, ':plugin' => $pluginName]);
-            $held = $this->pdo->prepare(
-                'SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
-                  WHERE rp.role_id = :role_id AND p.name = :slug'
-            );
-            $held->execute([':role_id' => $roleId, ':slug' => $slug]);
 
-            return $held->fetchColumn() !== false;
+            return $this->holds($roleId, $slug);
         } catch (PDOException $e) {
             $this->log(
                 'error',
