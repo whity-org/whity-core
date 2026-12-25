@@ -217,6 +217,9 @@ export default function LoginPage() {
   // that lets TwoFactorSetupWizard call setup()/confirm() without a session.
   const [requiresEnrollment, setRequiresEnrollment] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState<string | null>(null);
+  // The address that was sent to set up two-step, put back for the sign-in after it.
+  const enrolling = useRef('');
+  const [justEnrolled, setJustEnrolled] = useState(false);
   // Multi-membership tenant selection (ADR 0005 §6): when login resolves to a
   // profile with 2+ active memberships, the backend returns
   // { requires_tenant_selection: true, memberships: [...] } WITHOUT minting a
@@ -366,6 +369,7 @@ export default function LoginPage() {
           // code to enter — the user must set up an authenticator now.
           setRequiresEnrollment(true);
           setEnrollmentToken(typeof data.enrollment_token === 'string' ? data.enrollment_token : null);
+          enrolling.current = email;
           setEmail('');
           setPassword('');
           setFieldErrors({});
@@ -557,17 +561,21 @@ export default function LoginPage() {
 
     // confirm() enables 2FA but does not mint a session (WC-525) — the user
     // must sign in again, this time completing the normal requires_2fa
-    // challenge with the device they just enrolled.
-    addToast(
-      t(
-        'twoFactor.enrolled',
-        'Two-factor authentication is now set up. Please sign in again with your authenticator code.'
-      ),
-      'success'
-    );
+    // challenge with the device they just enrolled. Said on the page, not in a
+    // toast: it is the next thing to do.
+    setJustEnrolled(true);
+    setLoginError(null);
     setRequiresEnrollment(false);
     setEnrollmentToken(null);
-    setTimeout(() => emailInputRef.current?.focus(), 0);
+    backToSignIn();
+  };
+
+  /** The sign-in form with the address already in it, so only the password is left to type. */
+  const backToSignIn = () => {
+    const address = enrolling.current;
+    enrolling.current = '';
+    setEmail(address);
+    setTimeout(() => (address === '' ? emailInputRef.current : document.getElementById('password'))?.focus(), 0);
   };
 
   const handleEnrollmentCancel = () => {
@@ -575,7 +583,7 @@ export default function LoginPage() {
     // the same requires_2fa_enrollment response. Just return to the login form.
     setRequiresEnrollment(false);
     setEnrollmentToken(null);
-    setTimeout(() => emailInputRef.current?.focus(), 0);
+    backToSignIn();
   };
 
   // On server, always render as enabled to match client hydration
@@ -688,6 +696,13 @@ export default function LoginPage() {
           email and password. */}
       {!requiresEnrollment && !requires2fa && !pendingMemberships && (
         <div className="space-y-4">
+          {justEnrolled && loginError === null && (
+            <Alert role="status" data-testid="login-just-enrolled">
+              <AlertDescription>
+                {t('twoFactor.enrolled', 'Two-step sign-in is set up. Now sign in once more, and enter the code your app shows.')}
+              </AlertDescription>
+            </Alert>
+          )}
           {left !== null && (
             <Alert role="status" data-testid="login-left-workspace">
               <AlertDescription>{t('login.leftWorkspace', 'You left {workspace}.', { workspace: left })}</AlertDescription>

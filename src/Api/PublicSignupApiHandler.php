@@ -117,7 +117,7 @@ final class PublicSignupApiHandler
     /** @param array<string, mixed> $params */
     public function info(Request $request, array $params = []): Response
     {
-        if (($limited = $this->limit('signup:info:ip:', ClientIp::fromRequest($request), RateLimits::publicSignupInfoPerAddress())) !== null) {
+        if (($limited = $this->limit('signup:info:ip:', ClientIp::limitKey($request), RateLimits::publicSignupInfoPerAddress())) !== null) {
             return $limited;
         }
 
@@ -149,7 +149,7 @@ final class PublicSignupApiHandler
     public function request(Request $request, array $params = []): Response
     {
         $ip = ClientIp::fromRequest($request);
-        if (($limited = $this->limit('signup:request:ip:', $ip, RateLimits::publicSignupRequestPerAddress())) !== null) {
+        if (($limited = $this->limit('signup:request:ip:', ClientIp::countingKey($ip), RateLimits::publicSignupRequestPerAddress())) !== null) {
             return $limited;
         }
 
@@ -250,7 +250,7 @@ final class PublicSignupApiHandler
 
     public function preview(Request $request): Response
     {
-        if (($limited = $this->limit('signup:confirm:ip:', ClientIp::fromRequest($request), RateLimits::publicSignupConfirmPerAddress())) !== null) {
+        if (($limited = $this->limit('signup:confirm:ip:', ClientIp::limitKey($request), RateLimits::publicSignupConfirmPerAddress())) !== null) {
             return $limited;
         }
 
@@ -277,7 +277,7 @@ final class PublicSignupApiHandler
     public function confirm(Request $request): Response
     {
         $ip = ClientIp::fromRequest($request);
-        if (($limited = $this->limit('signup:confirm:ip:', $ip, RateLimits::publicSignupConfirmPerAddress())) !== null) {
+        if (($limited = $this->limit('signup:confirm:ip:', ClientIp::countingKey($ip), RateLimits::publicSignupConfirmPerAddress())) !== null) {
             return $limited;
         }
 

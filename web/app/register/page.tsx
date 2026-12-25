@@ -14,7 +14,7 @@ import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
-import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
+import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom, signupPluginIsFor } from '@/lib/signup-plugin';
 import { arriveWithSignupPlan, forgetSignupPlan, signupPlanEntry, signupPlanIsFor } from '@/lib/signup-plan';
 import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { templatePickerPath } from '@/lib/workspace-template';
@@ -271,8 +271,11 @@ export default function RegisterPage() {
         // 'invited' (pending), so a login would be refused. Show a pending
         // confirmation instead of chaining login.
         const created = await response.json().catch(() => ({}));
-        // The plan from the link is for this workspace, whenever its owner first signs in.
-        if (typeof created?.data?.tenant_id === 'number') signupPlanIsFor(created.data.tenant_id);
+        // The plugin or plan from the link is for this workspace, whenever its owner first signs in.
+        if (typeof created?.data?.tenant_id === 'number') {
+          signupPluginIsFor(created.data.tenant_id);
+          signupPlanIsFor(created.data.tenant_id);
+        }
         if (created?.data?.approval_required === true) {
           setPendingApproval(true);
           addToast(
@@ -313,7 +316,7 @@ export default function RegisterPage() {
           leaving.current = true;
           await refreshAuth();
           addToast(t('register.toast.welcome', 'Welcome! Your workspace is ready.'), 'success');
-          const plugin = await continueSignupPlugin();
+          const plugin = await continueSignupPlugin({ created: true });
           if (plugin !== null) forgetSignupPlan();
           const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;
           if (plan?.notHere) sayPlanNotHere(plan.notHere);

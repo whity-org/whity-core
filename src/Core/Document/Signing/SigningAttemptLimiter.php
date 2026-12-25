@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Signing;
 
+use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\Store\SharedStoreInterface;
 
 /**
@@ -69,6 +70,6 @@ final class SigningAttemptLimiter
 
     private static function ipKey(string $ip): string
     {
-        return 'signing_proof:ip:' . $ip;
+        return 'signing_proof:ip:' . ClientIp::countingKey($ip);
     }
 }

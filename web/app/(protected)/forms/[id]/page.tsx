@@ -605,7 +605,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                     ) : undefined
                   }
                   footer={
-                    draft.failed ? (
+                    draft.failed && draft.retrying ? (
+                      t('fill.draftRetrying', 'Your last changes could not be saved yet. We keep trying, so leave this page open.')
+                    ) : draft.failed ? (
                       t('fill.draftFailed', 'Your draft could not be saved. You can still send the form.')
                     ) : draft.savedAt !== null ? (
                       <span className="inline-flex items-center gap-1.5">

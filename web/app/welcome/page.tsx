@@ -146,7 +146,7 @@ export default function WelcomePage() {
     await refreshAuth();
     // A plugin sign-up link (/register?plugin=salons) started this, through
     // the identity provider: start its trial as registering does (WHIT-1168).
-    const plugin = await continueSignupPlugin();
+    const plugin = await continueSignupPlugin({ created: true });
     if (plugin !== null) forgetSignupPlan();
     // Then the plan picked on the website (WHIT-1983), on Billing.
     const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;

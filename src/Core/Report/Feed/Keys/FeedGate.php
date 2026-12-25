@@ -65,7 +65,7 @@ final class FeedGate
         if (FeedAccess::keyInAddress($query)) {
             return new FeedRefusal(400, 'KeyInAddress', 'Never put a feed key in the address. Send it as the password with the user name "key" (Basic), or as a Bearer token.');
         }
-        $ipHash = $this->access->ipHash(ClientIp::fromRequest($request));
+        $ipHash = $this->access->ipHash(ClientIp::limitKey($request));
         $locked = $this->access->lockedFor($ipHash);
         if ($locked !== null) {
             return new FeedRefusal(429, 'TooManyAttempts', 'Too many wrong keys from this address. Try again in 15 minutes.', $locked);

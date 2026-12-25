@@ -31,7 +31,7 @@ final class CalendarFeed
     {
         $this->calendar->ensureStaff($tenantId, $profileId);
         $raw = PublicToken::make(32);
-        $this->db->prepare('UPDATE calendar_staff SET feed_token_hash = :hash WHERE tenant_id = :tenant_id AND profile_id = :profile_id')
+        $this->db->prepare('UPDATE calendar_staff SET feed_token_hash = :hash, updated_at = NOW() WHERE tenant_id = :tenant_id AND profile_id = :profile_id')
             ->execute([':hash' => PublicToken::hash($raw), ':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 
         return $raw;
