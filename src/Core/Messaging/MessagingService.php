@@ -262,7 +262,11 @@ final class MessagingService implements HostWiredService
             // on any channel (a conversation closed within 30 days reopens, Q11);
             // then the older per-channel matches.
             $known = $conversationId !== null;
-            $conversationId ??= $this->threadByIds($tenantId, $in)
+            $byReply = $known ? null : $this->threadByIds($tenantId, $in);
+            // WHIT-2051: answering a thread is not owning it. Somebody it was copied to is filed
+            // there under their own address; the thread, and the team's answers, stay the other person's.
+            $copied = $byReply !== null && !$this->contacts->isTheirs($tenantId, $byReply, $in->from, $contactId, $customerProfileId);
+            $conversationId ??= $byReply
                 ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
                 ?? $this->threadFor($tenantId, $channelKey, $in);
             $isNew = $conversationId === null;
@@ -276,9 +280,7 @@ final class MessagingService implements HostWiredService
                     $subject !== '' ? $subject : null,
                     $customerProfileId
                 );
-            } elseif ($customerProfileId !== null && ($known || !$this->contacts->hasSomebodyElse($tenantId, $conversationId, $in->from, $contactId))) {
-                // WHIT-2051: replying to a thread is not owning it. Somebody it was copied to
-                // may answer in it, and it stays the other person's.
+            } elseif ($customerProfileId !== null && !$copied && ($known || $this->contacts->isOnlyTheirs($tenantId, $conversationId, $in->from, $contactId))) {
                 $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
             }
 
@@ -286,8 +288,10 @@ final class MessagingService implements HostWiredService
                 return null;
             }
 
-            $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
-            $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+            if (!$copied) {
+                $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
+                $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+            }
 
             $id = $this->messages->insert($tenantId, $conversationId, [
                 'channel' => $channelKey,
@@ -299,7 +303,7 @@ final class MessagingService implements HostWiredService
                 'external_id' => $in->externalId,
                 'in_reply_to' => $in->inReplyTo,
                 'attachments_not_shown' => max(0, $in->attachmentsNotShown),
-                'source' => 'customer',
+                'source' => $copied ? MessageRepository::SOURCE_COPIED : 'customer',
             ]);
             $this->conversations->touch($tenantId, $conversationId, true);
 

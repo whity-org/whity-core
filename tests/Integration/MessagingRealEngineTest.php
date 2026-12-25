@@ -22,6 +22,7 @@ use Whity\Core\Messaging\HostCustomerMessages;
 use Whity\Core\Messaging\Email\EmailChannel;
 use Whity\Core\Messaging\MessageChannelRegistry;
 use Whity\Core\Messaging\MessagesInboxSource;
+use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
 use Whity\Core\Messaging\MessagingSettings;
@@ -512,32 +513,131 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame(self::CUSTOMER_A, $owner('<m3@example.test>'));
     }
 
-    /** WHIT-2051: a customer copied on somebody's email answers in that thread without it becoming theirs. */
+    /** WHIT-2051: a customer copied on somebody's email answers in that thread; it stays the other person's. */
     public function testAReplyInSomebodyElsesThreadDoesNotTakeItOver(): void
     {
-        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
-                          VALUES (" . self::CUSTOMER_A . ", 'copied@example.test', true, false, 'code', CURRENT_TIMESTAMP)");
-        $file = fn (string $from, string $id, ?string $replyTo = null): int => (int) ($this->messaging->ingest(
-            self::A,
-            'email',
-            new \Whity\Sdk\Messaging\InboundMessage($from, null, 'Hello', $id, inReplyTo: $replyTo)
-        )['conversation_id'] ?? 0);
-        $owner = fn (int $id): mixed => $this->messaging->conversations()->find(self::A, $id)['customer_profile_id'] ?? null;
+        $this->confirmed('copied@example.test');
 
-        $thread = $file('walkin@example.test', '<w1@example.test>');
-        self::assertSame($thread, $file('copied@example.test', '<c1@example.test>', '<w1@example.test>'), 'the reply is filed in the thread');
-        self::assertNull($owner($thread));
-        self::assertSame($thread, $file('copied@example.test', '<c2@example.test>', '<c1@example.test>'));
-        self::assertNull($owner($thread), 'nor with their next one');
+        $thread = $this->file('email', 'walkin@example.test', '<w1@example.test>');
+        self::assertSame($thread, $this->file('email', 'copied@example.test', '<c1@example.test>', '<w1@example.test>'), 'the answer is filed in the thread');
+        self::assertNull($this->ownerOf($thread));
+        self::assertSame($thread, $this->file('email', 'copied@example.test', '<c2@example.test>', '<c1@example.test>'));
+        self::assertNull($this->ownerOf($thread), 'nor with their next one');
 
-        // Their own thread, begun before the address was theirs, does become theirs.
-        $this->pdo->exec("UPDATE profile_emails SET verified = false WHERE email = 'copied@example.test'");
-        $this->pdo->exec("DELETE FROM conversation_contacts WHERE address_key = 'copied@example.test'");
-        $own = $file('copied@example.test', '<o1@example.test>');
+        // Shown as theirs, to the team and to the customer.
+        $rows = $this->messaging->messages()->forConversation(self::A, $thread, null, 50);
+        self::assertSame([null, 'copied@example.test', 'copied@example.test'], array_map(static fn (array $r): ?string => MessagesPresenter::message($r)['copied_from'], $rows));
+        self::assertSame(['you', 'workspace', 'workspace'], array_map(static fn (array $r): string => MessagesPresenter::customerMessage($r)['from'], $rows));
+        self::assertSame('copied@example.test', MessagesPresenter::customerMessage($rows[1])['author_name']);
+
+        // The team's answer goes to the person the conversation is with.
+        $answer = $this->messaging->reply(self::A, $thread, self::STAFF_A, 'It is ready.');
+        $this->messaging->deliver(self::A, (int) $answer['id']);
+        self::assertSame('walkin@example.test', end($this->mail)->to);
+
+        // A new email of their own starts their own conversation.
+        $own = $this->file('email', 'copied@example.test', '<n1@example.test>');
         self::assertNotSame($thread, $own);
-        $this->pdo->exec("UPDATE profile_emails SET verified = true WHERE email = 'copied@example.test'");
-        self::assertSame($own, $file('copied@example.test', '<o2@example.test>', '<o1@example.test>'));
-        self::assertSame(self::CUSTOMER_A, (int) $owner($own));
+        self::assertSame(self::CUSTOMER_A, $this->ownerOf($own));
+    }
+
+    /** WHIT-2051: a conversation somebody began alone becomes their account's once they confirm the address. */
+    public function testAThreadOfTheirOwnBecomesTheirsOnceTheyConfirmTheAddress(): void
+    {
+        $own = $this->file('email', 'later@example.test', '<o1@example.test>');
+        self::assertNull($this->ownerOf($own));
+        $this->confirmed('later@example.test');
+        self::assertSame($own, $this->file('email', 'later@example.test', '<o2@example.test>', '<o1@example.test>'));
+        self::assertSame(self::CUSTOMER_A, $this->ownerOf($own));
+    }
+
+    /** WHIT-2051: a customer who has a conversation keeps it, whoever answers in it. */
+    public function testAnOwnerIsNeverReplacedByAReply(): void
+    {
+        $this->pdo->exec("UPDATE profile_emails SET shown_by = 'code' WHERE profile_id = " . self::STAFF_B);
+        $this->pdo->exec('UPDATE memberships SET tenant_id = ' . self::A . ", kind = 'customer' WHERE profile_id = " . self::STAFF_B);
+        $this->confirmed('first@example.test');
+        $thread = $this->file('email', 'first@example.test', '<f1@example.test>');
+        self::assertSame(self::CUSTOMER_A, $this->ownerOf($thread));
+
+        self::assertSame($thread, $this->file('email', 'staff-b@example.test', '<s1@example.test>', '<f1@example.test>'));
+        self::assertSame(self::CUSTOMER_A, $this->ownerOf($thread));
+    }
+
+    /**
+     * WHIT-2051: a phone number typed into a public form does not put its
+     * owner's messages with the person who typed it, in either direction.
+     */
+    public function testATypedPhoneNumberDoesNotJoinTwoPeoplesMessages(): void
+    {
+        $channel = $this->phoneChannel();
+        $this->confirmed('typed@example.test');
+        $this->contact('typed@example.test', '+962790000001', null);
+        $theirs = $this->file('email', 'typed@example.test', '<t1@example.test>');
+        self::assertSame(self::CUSTOMER_A, $this->ownerOf($theirs));
+
+        $phone = $this->file($channel, '+962790000001', 'wa-1');
+        self::assertNotSame($theirs, $phone, 'the number\'s owner is somebody else');
+        self::assertNull($this->ownerOf($phone));
+
+        // And the other way round: the phone wrote first.
+        $this->contact('second@example.test', '+962790000002', null);
+        $first = $this->file($channel, '+962790000002', 'wa-2');
+        $this->confirmed('second@example.test');
+        self::assertNotSame($first, $this->file('email', 'second@example.test', '<t2@example.test>'));
+        self::assertNull($this->ownerOf($first));
+    }
+
+    /** WHIT-2051: a contact a colleague entered is still one customer on every channel. */
+    public function testAContactAColleagueEnteredIsOneCustomerOnEveryChannel(): void
+    {
+        $channel = $this->phoneChannel();
+        $this->confirmed('regular@example.test');
+        $this->contact('regular@example.test', '0790000003', self::STAFF_A);
+
+        $phone = $this->file($channel, '+962790000003', 'wa-3');
+        self::assertSame($phone, $this->file('email', 'regular@example.test', '<r1@example.test>'));
+        self::assertSame(self::CUSTOMER_A, $this->ownerOf($phone));
+
+        // Another country's number that ends the same is another person.
+        $this->contact('abroad@example.test', '+966790000004', self::STAFF_A);
+        $known = $this->file('email', 'abroad@example.test', '<b1@example.test>');
+        self::assertNotSame($known, $this->file($channel, '+962790000004', 'wa-4'));
+    }
+
+    /** WHIT-2051: web chat has no address to match, so a visitor's chat is nobody's account. */
+    public function testAVisitorsWebChatIsNobodysAccount(): void
+    {
+        $chat = $this->file('webchat', 'visitor:example', 'chat-1');
+        self::assertNull($this->ownerOf($chat));
+        self::assertSame($chat, $this->file('webchat', 'visitor:example', 'chat-2'));
+        self::assertNull($this->ownerOf($chat));
+    }
+
+    private function confirmed(string $email): void
+    {
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+                          VALUES (" . self::CUSTOMER_A . ", '{$email}', true, false, 'code', CURRENT_TIMESTAMP)");
+    }
+
+    private function contact(string $email, string $mobile, ?int $enteredBy): void
+    {
+        (new \Whity\Core\Contacts\ContactRepository($this->pdo))->create(self::A, ['name' => $email, 'email' => $email, 'mobile' => $mobile], $enteredBy);
+    }
+
+    private function file(string $channel, string $from, string $id, ?string $replyTo = null): int
+    {
+        $filed = $this->messaging->ingest(self::A, $channel, new \Whity\Sdk\Messaging\InboundMessage($from, null, 'Hello', $id, inReplyTo: $replyTo));
+        self::assertNotNull($filed);
+
+        return (int) $filed['conversation_id'];
+    }
+
+    private function ownerOf(int $conversationId): ?int
+    {
+        $owner = $this->messaging->conversations()->find(self::A, $conversationId)['customer_profile_id'] ?? null;
+
+        return $owner === null ? null : (int) $owner;
     }
 
     public function testACustomerSeesOnlyTheirOwnConversations(): void
@@ -605,6 +705,35 @@ final class MessagingRealEngineTest extends TestCase
      */
     public function testCustomerMessagesUseWhatsAppOnlyWhenItCanReachThemAndFallBackToEmail(): void
     {
+        $key = $this->phoneChannel();
+        $host = new HostCustomerMessages(fn (): MessagingService => $this->messaging);
+        $plugin = $this->createStub(PluginInterface::class);
+        $plugin->method('getName')->willReturn('WhityPay');
+
+        // No WhatsApp conversation: no address we know reaches them there.
+        $first = $host->send($plugin, self::A, self::CUSTOMER_A, 'Your payment did not go through.', ['whatsapp', 'email'], 'Payment failed');
+        self::assertSame('email', $first);
+
+        // They wrote on WhatsApp two days ago: outside the window only a template may go.
+        $conversation = $this->messaging->conversations()->create(self::A, $key, '+962790000000', 'Customer A', null, self::CUSTOMER_A);
+        $this->pdo->exec("UPDATE conversations SET last_inbound_at = '" . gmdate('Y-m-d H:i:s', time() - 2 * 86400) . "' WHERE id = {$conversation}");
+        self::assertSame('email', $host->send($plugin, self::A, self::CUSTOMER_A, 'Your payment did not go through.', ['whatsapp', 'email'], 'Payment failed'));
+
+        // They wrote an hour ago: free text is allowed, in their conversation, marked as the plugin's.
+        $this->pdo->exec("UPDATE conversations SET last_inbound_at = '" . gmdate('Y-m-d H:i:s', time() - 3600) . "' WHERE id = {$conversation}");
+        self::assertSame($key, $host->send($plugin, self::A, self::CUSTOMER_A, 'Your payment did not go through.', ['whatsapp', 'email'], 'Payment failed'));
+        $statement = $this->pdo->prepare('SELECT source FROM messages WHERE conversation_id = :c ORDER BY id DESC LIMIT 1');
+        $statement->execute([':c' => $conversation]);
+        $source = $statement->fetchColumn();
+        self::assertSame('plugin.whitypay', $source);
+
+        // Another workspace's person is never reached.
+        self::assertNull($host->send($plugin, self::B, self::CUSTOMER_A, 'x', ['whatsapp', 'email']));
+    }
+
+    /** A WhatsApp-style channel; returns its key. */
+    private function phoneChannel(): string
+    {
         $this->messaging->channels()->register('Whity WhatsApp', [new class implements MessageChannel {
             public function key(): string
             {
@@ -641,30 +770,7 @@ final class MessagingRealEngineTest extends TestCase
                 return [];
             }
         }]);
-        $key = (string) array_values(array_filter($this->messaging->channels()->keys(), static fn (string $k): bool => str_ends_with($k, ':whatsapp')))[0];
-        $host = new HostCustomerMessages(fn (): MessagingService => $this->messaging);
-        $plugin = $this->createStub(PluginInterface::class);
-        $plugin->method('getName')->willReturn('WhityPay');
-
-        // No WhatsApp conversation: no address we know reaches them there.
-        $first = $host->send($plugin, self::A, self::CUSTOMER_A, 'Your payment did not go through.', ['whatsapp', 'email'], 'Payment failed');
-        self::assertSame('email', $first);
-
-        // They wrote on WhatsApp two days ago: outside the window only a template may go.
-        $conversation = $this->messaging->conversations()->create(self::A, $key, '+962790000000', 'Customer A', null, self::CUSTOMER_A);
-        $this->pdo->exec("UPDATE conversations SET last_inbound_at = '" . gmdate('Y-m-d H:i:s', time() - 2 * 86400) . "' WHERE id = {$conversation}");
-        self::assertSame('email', $host->send($plugin, self::A, self::CUSTOMER_A, 'Your payment did not go through.', ['whatsapp', 'email'], 'Payment failed'));
-
-        // They wrote an hour ago: free text is allowed, in their conversation, marked as the plugin's.
-        $this->pdo->exec("UPDATE conversations SET last_inbound_at = '" . gmdate('Y-m-d H:i:s', time() - 3600) . "' WHERE id = {$conversation}");
-        self::assertSame($key, $host->send($plugin, self::A, self::CUSTOMER_A, 'Your payment did not go through.', ['whatsapp', 'email'], 'Payment failed'));
-        $statement = $this->pdo->prepare('SELECT source FROM messages WHERE conversation_id = :c ORDER BY id DESC LIMIT 1');
-        $statement->execute([':c' => $conversation]);
-        $source = $statement->fetchColumn();
-        self::assertSame('plugin.whitypay', $source);
-
-        // Another workspace's person is never reached.
-        self::assertNull($host->send($plugin, self::B, self::CUSTOMER_A, 'x', ['whatsapp', 'email']));
+        return (string) array_values(array_filter($this->messaging->channels()->keys(), static fn (string $k): bool => str_ends_with($k, ':whatsapp')))[0];
     }
 
     private function seed(): void

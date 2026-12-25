@@ -113,7 +113,13 @@ final class ConversationContacts
         return null;
     }
 
-    /** The workspace contact with this email address or phone number, if any. */
+    /**
+     * The workspace contact with this email address or phone number, if any. A
+     * number counts when a colleague entered the contact, or when the contact
+     * has no email address: one typed into a public form proves nothing, and
+     * would put the number's owner in somebody else's conversation (WHIT-2051;
+     * the same rule as {@see \Whity\Core\Contacts\CustomerContacts}).
+     */
     public function contactFor(int $tenantId, string $address): ?int
     {
         $key = self::key('', $address);
@@ -126,12 +132,15 @@ final class ConversationContacts
                 return null;
             }
             // Phone numbers are stored as typed; compare their last digits so +962 79… and 079… meet.
-            $stmt = $this->db->prepare("SELECT id, mobile, phone FROM contacts WHERE tenant_id = :tid AND (mobile <> '' OR phone <> '') ORDER BY id");
+            $stmt = $this->db->prepare("SELECT id, mobile, phone FROM contacts WHERE tenant_id = :tid AND (mobile <> '' OR phone <> '')
+                AND (created_by_profile_id IS NOT NULL OR COALESCE(email, '') = '') ORDER BY id");
             $stmt->execute([':tid' => $tenantId]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 foreach ([$row['mobile'], $row['phone']] as $number) {
                     $theirs = (string) preg_replace('/\D+/', '', (string) $number);
-                    if (strlen($theirs) >= 6 && substr($theirs, -9) === substr($digits, -9)) {
+                    // Two whole international numbers are compared whole: another country's may end the same.
+                    $whole = str_starts_with($key, '+') && str_starts_with(trim((string) $number), '+');
+                    if (strlen($theirs) >= 6 && ($whole ? $theirs === $digits : substr($theirs, -9) === substr($digits, -9))) {
                         return (int) $row['id'];
                     }
                 }
@@ -146,20 +155,21 @@ final class ConversationContacts
 
     /**
      * The contact's addresses as they are matched: email, and each phone number
-     * in its stored form and as +digits.
+     * a colleague entered, in its stored form and as +digits.
      *
      * @return list<string>
      */
     private function contactKeys(int $tenantId, int $contactId): array
     {
-        $stmt = $this->db->prepare('SELECT email, mobile, phone FROM contacts WHERE tenant_id = :tid AND id = :id');
+        $stmt = $this->db->prepare('SELECT email, mobile, phone, created_by_profile_id FROM contacts WHERE tenant_id = :tid AND id = :id');
         $stmt->execute([':tid' => $tenantId, ':id' => $contactId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return [];
         }
         $keys = [];
-        foreach ([$row['email'], $row['mobile'], $row['phone']] as $address) {
+        $entered = $row['created_by_profile_id'] !== null;
+        foreach ([$row['email'], $entered ? $row['mobile'] : '', $entered ? $row['phone'] : ''] as $address) {
             $address = trim((string) $address);
             if ($address === '') {
                 continue;
@@ -176,30 +186,51 @@ final class ConversationContacts
     }
 
     /**
-     * Whether anybody but this sender takes part in the conversation: an
-     * address in it that is neither theirs nor one of their contact's.
+     * Whether this sender is the person the conversation is with: its own
+     * customer, or somebody writing from its address or from another of the
+     * same contact's.
      */
-    public function hasSomebodyElse(int $tenantId, int $conversationId, string $address, ?int $contactId): bool
+    public function isTheirs(int $tenantId, int $conversationId, string $address, ?int $contactId, ?int $customerProfileId): bool
     {
-        $theirs = [self::key('', $address), ...($contactId === null ? [] : $this->contactKeys($tenantId, $contactId))];
-        if ($contactId !== null) {
-            $mapped = $this->db->prepare('SELECT address_key FROM conversation_contacts WHERE tenant_id = :tid AND contact_id = :contact');
-            $mapped->execute([':tid' => $tenantId, ':contact' => $contactId]);
-            array_push($theirs, ...array_map('strval', $mapped->fetchAll(PDO::FETCH_COLUMN)));
+        $stmt = $this->db->prepare('SELECT customer_profile_id, contact_address FROM conversations WHERE tenant_id = :tid AND id = :id');
+        $stmt->execute([':tid' => $tenantId, ':id' => $conversationId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return false;
+        }
+        if ($customerProfileId !== null && $row['customer_profile_id'] !== null && (int) $row['customer_profile_id'] === $customerProfileId) {
+            return true;
         }
 
+        return in_array(self::key('', (string) $row['contact_address']), $this->keysOf($tenantId, $address, $contactId), true);
+    }
+
+    /**
+     * Whether nobody but this sender ever took part in the conversation, so it
+     * may become their account's. Answers filed as copied people's don't count.
+     */
+    public function isOnlyTheirs(int $tenantId, int $conversationId, string $address, ?int $contactId): bool
+    {
+        $theirs = $this->keysOf($tenantId, $address, $contactId);
         $stmt = $this->db->prepare(
             "SELECT contact_address FROM conversations WHERE tenant_id = :tid AND id = :id AND contact_address <> ''
-             UNION SELECT channel_address FROM messages WHERE tenant_id = :tid2 AND conversation_id = :id2 AND channel_address <> ''"
+             UNION SELECT channel_address FROM messages
+              WHERE tenant_id = :tid2 AND conversation_id = :id2 AND channel_address <> '' AND COALESCE(source, '') <> :copied"
         );
-        $stmt->execute([':tid' => $tenantId, ':id' => $conversationId, ':tid2' => $tenantId, ':id2' => $conversationId]);
+        $stmt->execute([':tid' => $tenantId, ':id' => $conversationId, ':tid2' => $tenantId, ':id2' => $conversationId, ':copied' => MessageRepository::SOURCE_COPIED]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $other) {
             if (!in_array(self::key('', (string) $other), $theirs, true)) {
-                return true;
+                return false;
             }
         }
 
-        return false;
+        return true;
+    }
+
+    /** @return list<string> the sender's address and their contact's others, as they are matched */
+    private function keysOf(int $tenantId, string $address, ?int $contactId): array
+    {
+        return [self::key('', $address), ...($contactId === null ? [] : $this->contactKeys($tenantId, $contactId))];
     }
 
     /** Remember that this address on this channel belongs to this conversation (and contact). */
@@ -245,9 +276,10 @@ final class ConversationContacts
         $stmt = $this->db->prepare(
             "SELECT channel, channel_address FROM messages
               WHERE tenant_id = :tid AND conversation_id = :cid AND kind = 'inbound' AND channel IS NOT NULL AND channel_address IS NOT NULL
+                AND COALESCE(source, '') <> :copied
               ORDER BY id DESC"
         );
-        $stmt->execute([':tid' => $tenantId, ':cid' => $conversationId]);
+        $stmt->execute([':tid' => $tenantId, ':cid' => $conversationId, ':copied' => MessageRepository::SOURCE_COPIED]);
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $out[(string) $row['channel']] ??= (string) $row['channel_address'];

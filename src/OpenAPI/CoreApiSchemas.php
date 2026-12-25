@@ -8970,6 +8970,7 @@ final class CoreApiSchemas
                 'sent_at' => self::str(true),
                 'created_at' => self::str(),
                 'channel' => self::str(true) + ['description' => 'The channel this message came or went on; one conversation can span channels (C5).'],
+                'copied_from' => self::str(true) + ['description' => 'Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer\'s.'],
             ], ['id', 'conversation_id', 'kind', 'body', 'status', 'created_at']),
             'MessagingConversationListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('MessagingConversation')],
