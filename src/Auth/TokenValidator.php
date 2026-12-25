@@ -418,13 +418,13 @@ class TokenValidator
      * session access token (type='access'), then, when configured, an access
      * token from the OAuth authorization server (WHIT-709).
      *
-     * @param string $token Raw bearer token string.
      * A request acts in one workspace from start to end. Each handler validates
      * the token again, and an all-workspaces connection may have chosen another
      * workspace since the request began (in the same batch, or from the person's
      * other computer), so a caller of another workspace than the request's is
      * refused here, for every handler at once.
      *
+     * @param string $token Raw bearer token string.
      * @return McpPrincipal|null Validated principal, or null on any failure.
      * @throws OAuthTokenRefusedException When an OAuth token is valid but cannot be used here.
      * @throws McpException When the connection moved to another workspace since the request began.
