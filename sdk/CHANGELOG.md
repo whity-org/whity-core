@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.279
+
+A LINE OF HELP UNDER A FORM FIELD (WHIT-1995): a form had no place to explain a field, so a plugin put a paragraph above the form. On a block screen every input now takes `help`, plain text or `{en, ar}` like its `label`. On a `screen: 'crud'` form add `I18n\FieldLabel::help('Printed on the label.', 'يُطبع على الملصق.')` to the property in the request body; it is the OpenAPI marker `x-whity-help`. The line stands under the field and is linked to it, together with the field's error, so a screen reader reads both. It is shown as written, never as HTML or Markdown, with at most 200 characters in each language (`FieldLabel::HELP_MAX_LENGTH`): a longer one is refused.
+
+Additive: a field without help is drawn exactly as before, and an older host shows the form without the line.
+
 ## 1.276
 
 NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.
