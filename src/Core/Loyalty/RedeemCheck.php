@@ -62,7 +62,7 @@ final class RedeemCheck
         }
         $audit?->record('loyalty.name_check.done', [
             'tenant_id' => $tenantId, 'actor_user_id' => $actor, 'target_type' => 'loyalty_account', 'target_id' => $written['account']['id'],
-            'metadata' => ['name' => $written['account']['contact']['name'], 'entry_id' => $written['entry']['id'], 'points' => $written['entry']['points']],
+            'metadata' => ['entry_id' => $written['entry']['id'], 'points' => $written['entry']['points']],
         ]);
     }
 

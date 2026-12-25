@@ -154,7 +154,7 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
         self::assertSame(9, $this->loyalty()->get($account->id)?->balance);
 
         self::assertSame([0, 0], [$redeem(), $redeem()], 'once per reference');
-        self::assertSame([['loyalty.name_check.done', 11, 'Emad Nasser']], array_map(static fn (array $a): array => [$a[0], $a[1], $a[2]['name']], $this->audited));
+        self::assertSame([['loyalty.name_check.done', 11, ['entry_id', 'points']]], array_map(static fn (array $a): array => [$a[0], $a[1], array_keys($a[2])], $this->audited));
     }
 
     public function testEveryWriteIsToldOnceWithWhatItDid(): void

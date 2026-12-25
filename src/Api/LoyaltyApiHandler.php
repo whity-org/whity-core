@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Auth\SignedInPerson;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Loyalty\LoyaltyAccounts;
@@ -53,7 +54,7 @@ final class LoyaltyApiHandler
     public function updateSettings(Request $request): Response
     {
         // Only a person turns it off or on: not an AI app or an API key that may manage loyalty.
-        if (!GivenPermissionsApiHandler::isSignedInPerson($request)) {
+        if (!SignedInPerson::made($request)) {
             return Response::error(self::PERSON_CHANGES_CHECK, 403, ['code' => 'person_only']);
         }
 
@@ -192,7 +193,7 @@ final class LoyaltyApiHandler
     {
         return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
             $data = JsonBody::parsed($request);
-            $result = $this->accounts->redeem($tenantId, $data, $actor, GivenPermissionsApiHandler::isSignedInPerson($request));
+            $result = $this->accounts->redeem($tenantId, $data, $actor, SignedInPerson::made($request));
             RedeemCheck::record($this->audit, $tenantId, $actor, $data['checked'] ?? null, $result);
 
             return self::written($result);

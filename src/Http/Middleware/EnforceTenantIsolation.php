@@ -744,7 +744,7 @@ class EnforceTenantIsolation
         AuditContext::set($this->userIdFromPayload($payload), $this->clientIp($request));
         // WHIT-1988: only a person's own sign-in, never an API key's, an agent's or an app's token.
         \Whity\Auth\SignedInPerson::set(
-            ($payload['type'] ?? null) === 'access' && !isset($payload['principal_kind']) ? $this->userIdFromPayload($payload) : null
+            \Whity\Auth\SignedInPerson::ownsToken((object) $payload) ? $this->userIdFromPayload($payload) : null
         );
 
         // Determine the tenant the request *declares* it is addressing, if any.

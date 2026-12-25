@@ -127,7 +127,7 @@ final class LoyaltyApiSchemas
                 'description' => 'Turning the name check on or off is for a person signed in to Whity, and is kept in the activity log. An AI app or an API key is refused with `person_only`.',
                 'request' => 'LoyaltySettings',
                 'responses' => [200 => self::json('The settings', self::data(SchemaBuilder::ref('LoyaltySettings'))), 422 => $refused[422]],
-            ]) + ['peopleOnly' => \Whity\Api\LoyaltyApiHandler::PERSON_CHANGES_CHECK],
+            ]) + ['personOnlyReason' => \Whity\Api\LoyaltyApiHandler::PERSON_CHANGES_CHECK],
             self::route('POST', '/api/loyalty/earn', 'loyalty:write', [
                 'summary' => 'Add stamps or points at the counter',
                 'description' => 'So many (`points`), or what a purchase earns (`amount_minor`) where the programme counts what customers spend.',

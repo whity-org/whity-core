@@ -953,9 +953,9 @@ final class ToolsCallHandler implements MethodHandler
         try {
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
             // WHIT-1988: something only a person does is refused now, not held for one to approve.
-            if (is_string($declaration['peopleOnly'] ?? null)) {
+            if (is_string($declaration['personOnlyReason'] ?? null)) {
                 $end = ['outcome' => 'refused'];
-                return self::notAsked($declaration['peopleOnly']);
+                return self::notAsked($declaration['personOnlyReason']);
             }
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
             $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPlugin === null ? null : ($this->recordPlugin)((string) ($declaration['path'] ?? ''), $arguments));
@@ -1425,8 +1425,8 @@ final class ToolsCallHandler implements MethodHandler
         if (AgentScopeGrant::appliesTo($principal) && ToolsListHandler::agentModeFor($tool, $access, $principal) === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
-        if (is_string($declaration['peopleOnly'] ?? null)) {
-            return self::notAsked($declaration['peopleOnly']);
+        if (is_string($declaration['personOnlyReason'] ?? null)) {
+            return self::notAsked($declaration['personOnlyReason']);
         }
         if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
             return self::notAsked("{$toolName} only reads, so it needs no approval. Call it directly.");

@@ -67,7 +67,7 @@ final class LoyaltyRealEngineTest extends TestCase
     /** @var list<string> */
     private array $audited = [];
     /** @var array<string, string> what the caller's token says beyond the person */
-    private array $as = [];
+    private array $as = ['type' => 'access'];
 
     protected function setUp(): void
     {
@@ -143,7 +143,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $member = $this->ok('account', [], ['id' => $given['account']['id']]);
         self::assertSame([['en' => 'A free coffee'], null, null], array_column($member['entries'], 'reward_names'));
         self::assertFalse($member['more']);
-        self::assertSame(['loyalty.program.created Coffee card', 'loyalty.reward.created A free coffee', 'loyalty.name_check.done Emad Nasser', 'loyalty.reward.changed A large coffee'], $this->audited);
+        self::assertSame(['loyalty.program.created Coffee card', 'loyalty.reward.created A free coffee', 'loyalty.name_check.done ', 'loyalty.reward.changed A large coffee'], $this->audited);
     }
 
     public function testASecondTapOrARetryCountsOnce(): void
@@ -213,7 +213,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9]);
         $redeem = ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD];
         $this->audited = [];
-        foreach ([['type' => 'mcp'], ['type' => 'mcp', 'principal_kind' => 'agent'], ['type' => 'api_key']] as $machine) {
+        foreach ([['type' => 'mcp'], ['type' => 'mcp', 'principal_kind' => 'agent'], ['type' => 'api_key'], ['type' => 'access', 'principal_kind' => 'app'], []] as $machine) {
             $this->as = $machine;
             foreach ([$redeem, $redeem + ['checked' => 'name']] as $data) {
                 self::assertArrayNotHasKey('name', $this->refused(403, 'person_only', 'redeem', $data));
@@ -223,13 +223,13 @@ final class LoyaltyRealEngineTest extends TestCase
                 self::assertSame([403, 'person_only', LoyaltyApiHandler::PERSON_CHANGES_CHECK], [$answer['status'], $answer['body']['details']['code'], $answer['body']['error']]);
             }
         }
-        $this->as = [];
+        $this->as = ['type' => 'access'];
         self::assertSame(['redeem_check' => 'name'], $this->ok('settings'));
         self::assertSame([], $this->audited);
 
         $this->did('redeem', $redeem + ['checked' => 'name', 'external_ref' => 'till-9']);
         self::assertSame(200, $this->call('redeem', $redeem + ['checked' => 'name', 'external_ref' => 'till-9'])['status']);
-        self::assertSame(['loyalty.name_check.done Emad Nasser'], $this->audited, 'who checked is kept, once');
+        self::assertSame(['loyalty.name_check.done '], $this->audited, 'who checked is kept, once, without the customer\'s name');
 
         // Where a person turned the check off, an app hands over a reward without claiming that anyone asked.
         $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9]);
