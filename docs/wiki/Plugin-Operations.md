@@ -27,7 +27,7 @@ carries a typed indicator of this:
   "data": [ /* … plugin entries … */ ],
   "meta": {
     "worker_local": true,
-    "note": "Plugin lifecycle state is per-worker. Admin enable/disable/uninstall persist to disk and converge across workers on reload or worker restart; auto-fail (consecutive-error) state is per-worker until the shared store lands."
+    "note": "Plugin lifecycle state is per-worker. Admin enable/disable/uninstall persist to disk and converge across workers on reload or worker restart; the failed state and the error counts are per-worker."
   }
 }
 ```
@@ -87,19 +87,22 @@ so a freshly-booted worker never serves a stale map left behind by a previous
 worker or deploy. A manifest written before WC-213 (no `fingerprint` key) is
 treated as a miss and rebuilt.
 
-## Auto-fail is deliberately worker-local
+## When a plugin fails
 
-A plugin that throws repeatedly is auto-failed by the error boundary after
-`PluginLifecycle::MAX_CONSECUTIVE_ERRORS` consecutive errors (`recordError()`
-flips it to `Failed`). This is **intentionally not persisted to disk**: a single
-flaky worker must not be able to disable a plugin fleet-wide. Auto-fail therefore
-remains per-worker and transient — a fresh worker loads the plugin as `Active`.
+A fault on one plugin page affects that request only (WHIT-1994). Each error is caught where it happens,
+and no number of requests switches a plugin off, for the workspace or for anyone else.
 
-Sharing auto-fail (and lifecycle state generally) across the pool requires a
-shared store and is deferred to the **Phase-F** work. Until then, to clear an
-auto-failed plugin everywhere, either re-enable it (which converges via the disk
-signal if it had also been administratively disabled) or restart the worker
-pool.
+- **A route** that throws answers `500` with a reference. The error list gets one entry for that route
+  and fault, with the cause and a count, and an alert the first time.
+- **A hook** that throws is skipped for that event and the data passes on unchanged. The same goes for
+  the brand, the menu and other declarations. The error list gets each such fault once an hour from
+  each worker. A long-running command such as the queue worker writes it to the log only.
+- **A plugin that asks for a workspace's records in System**, which has none, is not at fault. Its route
+  answers `409` with the reason `workspace_needed`, and its screen says to open it in a workspace.
+- **Only a plugin that fails while it loads** is off for everyone in that worker. Fix it and
+  restart.
+
+`GET /api/plugins` still shows `consecutive_errors` and `last_error`, for the worker that answers.
 
 ## Agent context: prompts and resources (WHIT-993)
 

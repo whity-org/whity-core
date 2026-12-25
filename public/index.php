@@ -1879,6 +1879,8 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::live(
     }
 );
 
+$pluginLoader->setFaultsAreCollected($errorTracker->isCollecting(...));
+
 // A 5xx a handler answered itself goes on the same list, so the reference the
 // person was shown can be looked up (WHIT-1761).
 $kernel->recordServerErrors(
@@ -5521,6 +5523,7 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     ),
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
+    new \Whity\Core\Form\UsualAnswerTime($db->getPdo(), $settingsService),
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
 // WHIT-1714: forms already sent, moved to another route: shown first, then moved.
@@ -6464,7 +6467,12 @@ $calendarPlugins->setDeposits($bookingDeposits);
 // reads who is away and who stands in for them.
 \Whity\register_service(\Whity\Sdk\Calendar\TimeOff::class, new \Whity\Core\Calendar\HostTimeOff($calendarBookingService, $calendarRepository, $roleChecker));
 \Whity\register_service(\Whity\Sdk\Delegation\Away::class, new \Whity\Core\Delegation\HostAway(new \Whity\Core\Delegation\AwayService($db->getPdo()), $calendarRepository));
-$calendarFeed = new \Whity\Core\Calendar\CalendarFeed($db->getPdo(), $calendarRepository, $calendarBookingRepository);
+$calendarFeed = new \Whity\Core\Calendar\CalendarFeed(
+    $db->getPdo(),
+    $calendarRepository,
+    $calendarBookingRepository,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+);
 $calendarHandler = new \Whity\Api\CalendarApiHandler(
     $calendarRepository,
     $calendarServiceRepository,
@@ -8535,6 +8543,7 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     new \Whity\Core\Signup\CustomerSignupMailer(
         $brandedEmailSender,
         $frontendUrls->linkOrPath(\Whity\Core\Http\FrontendUrls::SIGNUP_CONFIRM),
+        $db->getPdo(),
     ),
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
@@ -10776,6 +10785,20 @@ if ($isWorker) {
                 // stay live. Scope the cache to the request instead; it still
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
+                // WHIT-1994: what broke in a plugin's hooks, brand or menu.
+                // The rollback loses nothing a request wants to keep: the answer is
+                // sent, AfterResponse and the end-of-request hooks above have run,
+                // and resetSessionState() below rolls back whatever is still open.
+                foreach ($pluginLoader->takeFaults() as $fault) {
+                    try {
+                        if ($db->getPdo()->inTransaction()) {
+                            $db->getPdo()->rollBack();
+                        }
+                        $errorTracker->captureException($fault['error'], \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $fault['workspace']));
+                    } catch (\Throwable) {
+                        // Telemetry must never break the next request. The log has it too.
+                    }
+                }
                 // Nothing deferred by a request that failed may leak into the next.
                 \Whity\Core\Http\AfterResponse::reset();
                 // WHIT-760: the workspace-plugin reads are per request too.
