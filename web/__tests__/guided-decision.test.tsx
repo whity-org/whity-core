@@ -118,6 +118,19 @@ describe('the decision', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
+  it('says who decided first, and keeps saying it once the decision has left', async () => {
+    answers['/actions'] = () => json({ error: 'x', code: 'already_decided', decided_by: 'Omar Zaki' }, 422);
+    answers['/certificate'] = () => json({ data: { ...certificate, document: 'waiting' } });
+    mockSearch = 'at=approve';
+    const { rerender } = render(element());
+    await screen.findByRole('button', { name: 'Yes, approve' });
+    await press('Yes, approve');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Omar Zaki already decided this. Nothing more is needed from you.');
+    rerender(element(approved(), jest.fn(), 1));
+    expect(await screen.findByRole('heading', { level: 1, name: 'The certificate is being made' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Omar Zaki already decided this. Nothing more is needed from you.');
+  });
+
   it('returns it with a question', async () => {
     mockSearch = 'at=return';
     render(element());

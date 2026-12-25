@@ -56,6 +56,8 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const [question, setQuestion] = useState('');
   const [reason, setReason] = useState('');
   const [decided, setDecided] = useState<{ what: Decided; who: string | null } | null>(null);
+  // Why a decision here did not count: somebody else's came first.
+  const [late, setLate] = useState<string | null>(null);
   const [signed, setSigned] = useState(false);
   const [place, setPlace] = useState<string | null>(null);
   const [told, setTold] = useState(false);
@@ -128,7 +130,10 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         onQuestion={setQuestion}
         onReason={setReason}
         last={page(`read.${sections.length}`)}
-        onRefused={onChanged}
+        onRefused={(why) => {
+          setLate(why);
+          onChanged();
+        }}
         onDecided={(what, who) => {
           setDecided({ what, who });
           onChanged();
@@ -309,6 +314,11 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         <EasyNote icon="user">{t('easyReview.standIn', '{name} is away, so this waits for you.', { name: mine.on_behalf_of })}</EasyNote>
       )}
       {mine !== null && (open !== 'read' || read === null || read[1] === '1') && <RouteNews where={where.data} steps={route.steps} />}
+      {late !== null && mine === null && (
+        <div role="status">
+          <EasyNote icon="user">{late}</EasyNote>
+        </div>
+      )}
       {body}
       <nav aria-label={t('easyReview.more', 'More')} className="flex flex-wrap gap-x-8 border-t border-border pt-2 text-base">
         <EasyLink href={REVIEWS_PATH} label={t('easyReview.toList', 'Back to the list')} />

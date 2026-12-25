@@ -97,6 +97,8 @@ final class FormsApiHandler
         private readonly ?StorageDriverInterface $storage = null,
         // WHIT-1762: turns the reminders about unfinished forms on and off.
         private readonly ?\PDO $db = null,
+        // Who may choose which final document template. Without it none can be chosen.
+        private readonly ?DocumentSourcesApiHandler $templates = null,
     ) {
     }
 
@@ -370,9 +372,11 @@ final class FormsApiHandler
             // stage uses when it names none.
             if (array_key_exists('final_template_id', $body)) {
                 $finalTemplateId = $body['final_template_id'];
-                if ($finalTemplateId !== null
-                    && (!is_int($finalTemplateId) || !$this->forms->documentTemplateExists($tenantId, $finalTemplateId))) {
-                    return Response::error('final_template_id must be a document template of this workspace, or null', 422);
+                // The one already chosen may stay, whoever saves the form.
+                if ($finalTemplateId !== null && $finalTemplateId !== $form['final_template_id']
+                    && (!is_int($finalTemplateId)
+                        || $this->templates?->mayChooseTemplate($finalTemplateId, $tenantId, self::actorProfileId($request) ?? 0) !== true)) {
+                    return Response::error('final_template_id must be a document template you can open, or null', 422);
                 }
                 $changes['final_template_id'] = $finalTemplateId;
                 // Leaving a question out was a choice about the template it was made for.
