@@ -11,6 +11,7 @@ use Whity\Core\Agent\ProposalList;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Text\SearchText;
 use Whity\Mcp\Auth\ConnectedApps;
+use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
