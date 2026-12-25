@@ -2157,10 +2157,13 @@ export interface paths {
         put?: never;
         /**
          * Keep the licence file of an air-gapped installation
-         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.
+         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.
          */
         post: operations["post_api_v1_apps_licence_file"];
-        /** Remove the licence file, so the licence is fetched from Whity ID again */
+        /**
+         * Remove the licence file, so the licence is fetched from Whity ID again
+         * @description For the platform operator only.
+         */
         delete: operations["delete_api_v1_apps_licence_file"];
         options?: never;
         head?: never;
