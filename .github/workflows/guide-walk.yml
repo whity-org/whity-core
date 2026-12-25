@@ -1,0 +1,60 @@
+# Follows the public install, update and backup guides on a clean machine, the way
+# someone who has never seen Whity would (WHIT-1912). The backup, restore and
+# clean-up commands are read from docs/wiki, so a guide that no longer works
+# fails here. It uses the published `@whity/cli` and the two newest releases.
+# About 7 minutes. This repository is public, so GitHub's own runners only.
+name: Guide walk
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 6 * * 1'   # weekly, after the backup drill
+  pull_request:
+    paths:
+      - 'scripts/guide-walk.mjs'
+      - 'docs/wiki/Backups-and-Restore.md'
+      - 'docs/wiki/Cron-Operations.md'
+      - '.github/workflows/guide-walk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    name: Install, first workspace, update, backup, restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install the tool as the guide says
+        run: npm install -g @whity/cli
+      - name: Follow the guides
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mapfile -t tags < <(gh release list --exclude-drafts --exclude-pre-releases --limit 30 --json tagName --jq '.[].tagName | select(test("^v[0-9.]+$"))' | sort -rV | head -2)
+          mkdir "$RUNNER_TEMP/walk" && cd "$RUNNER_TEMP/walk"
+          npm install --no-save --no-package-lock playwright-core@1.66.0
+          node "$GITHUB_WORKSPACE/scripts/guide-walk.mjs" "${tags[1]}" "${tags[0]}"
+      - name: Keep the picture of a failed screen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-screen
+          path: ${{ runner.temp }}/walk/failed.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Service logs
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP/walk"
+          for d in whity new-server; do [ -f "$d/docker-compose.yml" ] && (cd "$d" && docker compose ps -a) || true; done
