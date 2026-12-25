@@ -20,6 +20,7 @@ use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RouteVerdict;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Group\GroupResolver;
@@ -412,6 +413,102 @@ final class StockOperationsRealEngineTest extends TestCase
         self::assertSame('4.500', $this->onHand($butter, $abdoun));
         $lost = array_values(array_filter($this->ledger->batch($this->tenant, (string) $received['batch_key']), static fn (array $m): bool => $m['reason_code'] === 'lost_in_transit'));
         self::assertSame('0.500', $lost[0]['quantity']);
+    }
+
+    public function testATransferMissingMoreThanTheValueWaitsForApproval(): void
+    {
+        [$butter, $kitchen] = $this->butterInAbdoun('20');
+        $shop = $this->locations->create($this->tenant, ['name' => 'Sweifieh'])['id'];
+        $sent = $this->operations->transfer($this->tenant, self::IBRAHIM, [
+            'from_location_id' => $kitchen, 'to_location_id' => $shop, 'lines' => [['variant_id' => $butter, 'quantity' => '10']],
+        ])['operation'];
+        $arrived = fn (string $kg): array => $this->operations->receive($this->tenant, $sent['id'], self::IBRAHIM, [['line_id' => $sent['lines'][0]['id'], 'received' => $kg]]);
+
+        $op = $arrived('2');
+
+        self::assertSame('waiting_approval', $op['status'], '8 kg missing is $32.00, above $25 a line');
+        self::assertSame(3200, $op['value_minor']);
+        self::assertNull($op['batch_key'], 'nothing posts before approval');
+        self::assertSame('0.000', $this->onHand($butter, $shop));
+
+        // Turned down, it is on the way again and can be received as it really arrived.
+        $route = $this->routes->findById((int) $op['route_id'], $this->tenant);
+        self::assertNotNull($route);
+        $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, 'Look in the van', RouteVerdict::REJECTED);
+        self::assertSame('in_transit', $this->operations->get($this->tenant, $sent['id'])['status']);
+
+        $again = $arrived('3');
+        self::assertSame('waiting_approval', $again['status']);
+        self::assertNotSame($op['route_id'], $again['route_id'], 'a second receipt starts a new approval');
+        $route = $this->routes->findById((int) $again['route_id'], $this->tenant);
+        self::assertNotNull($route);
+        $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+
+        $done = $this->operations->get($this->tenant, $sent['id']);
+        self::assertSame('done', $done['status']);
+        self::assertSame('3.000', $this->onHand($butter, $shop));
+        $lost = array_values(array_filter($this->ledger->batch($this->tenant, (string) $done['batch_key']), static fn (array $m): bool => $m['reason_code'] === 'lost_in_transit'));
+        self::assertSame('7.000', $lost[0]['quantity']);
+    }
+
+    public function testCancellingATransferEndsItsApproval(): void
+    {
+        [$butter, $kitchen] = $this->butterInAbdoun('20');
+        $shop = $this->locations->create($this->tenant, ['name' => 'Sweifieh'])['id'];
+        $sent = $this->operations->transfer($this->tenant, self::IBRAHIM, [
+            'from_location_id' => $kitchen, 'to_location_id' => $shop, 'lines' => [['variant_id' => $butter, 'quantity' => '10']],
+        ])['operation'];
+        $op = $this->operations->receive($this->tenant, $sent['id'], self::IBRAHIM, [['line_id' => $sent['lines'][0]['id'], 'received' => '2']]);
+        $route = $this->routes->findById((int) $op['route_id'], $this->tenant);
+        self::assertNotNull($route);
+
+        $this->operations->cancel($this->tenant, $sent['id'], self::IBRAHIM);
+        try {
+            $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+            self::fail('there is nothing left to approve');
+        } catch (RoutingRejectedException) {
+        }
+
+        self::assertSame('cancelled', $this->operations->get($this->tenant, $sent['id'])['status']);
+        self::assertSame(['20.000', '0.000'], [$this->onHand($butter, $kitchen), $this->onHand($butter, $shop)]);
+    }
+
+    public function testSentAgainWithNobodyToApproveItCanStillBeReceived(): void
+    {
+        [$butter, $kitchen] = $this->butterInAbdoun('20');
+        $shop = $this->locations->create($this->tenant, ['name' => 'Sweifieh'])['id'];
+        $sent = $this->operations->transfer($this->tenant, self::IBRAHIM, [
+            'from_location_id' => $kitchen, 'to_location_id' => $shop, 'lines' => [['variant_id' => $butter, 'quantity' => '10']],
+        ])['operation'];
+        $line = $sent['lines'][0]['id'];
+        $op = $this->operations->receive($this->tenant, $sent['id'], self::IBRAHIM, [['line_id' => $line, 'received' => '2']]);
+        $route = $this->routes->findById((int) $op['route_id'], $this->tenant);
+        self::assertNotNull($route);
+        $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, 'Count it again', RouteVerdict::REJECTED);
+
+        // Amro receives it now, and nobody else may approve: it says so instead of pointing at the route turned down.
+        $op = $this->operations->receive($this->tenant, $sent['id'], self::AMRO, [['line_id' => $line, 'received' => '2']]);
+        self::assertNull($op['route_id']);
+        self::assertTrue($op['nobody_can_approve']);
+        self::assertSame('done', $this->operations->receive($this->tenant, $sent['id'], self::AMRO)['status'], 'it all arrived after all');
+    }
+
+    public function testATransferWaitingForApprovalCanStillGoBack(): void
+    {
+        [$butter, $kitchen] = $this->butterInAbdoun('20');
+        $shop = $this->locations->create($this->tenant, ['name' => 'Sweifieh'])['id'];
+        $sent = $this->operations->transfer($this->tenant, self::AMRO, [
+            'from_location_id' => $kitchen, 'to_location_id' => $shop, 'lines' => [['variant_id' => $butter, 'quantity' => '10']],
+        ])['operation'];
+
+        // Amro is the only one who could approve, so it waits with no route.
+        $op = $this->operations->receive($this->tenant, $sent['id'], self::AMRO, [['line_id' => $sent['lines'][0]['id'], 'received' => '0']]);
+        self::assertSame('waiting_approval', $op['status']);
+        self::assertTrue($op['nobody_can_approve']);
+        self::assertSame('0.000', $this->onHand($butter, $shop));
+
+        self::assertSame('cancelled', $this->operations->cancel($this->tenant, $sent['id'], self::AMRO)['status']);
+        self::assertSame('20.000', $this->onHand($butter, $kitchen));
     }
 
     public function testCancellingATransferOnTheWayBringsTheStockBackAndOneStepSkipsTheWay(): void
