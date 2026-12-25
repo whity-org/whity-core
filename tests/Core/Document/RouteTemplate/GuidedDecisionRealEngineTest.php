@@ -219,6 +219,24 @@ final class GuidedDecisionRealEngineTest extends TestCase
         self::assertSame(200, $this->ready($route, Flow::MEMBER, self::PLACE, null, true)->getStatusCode());
     }
 
+    /** A stand-in on the project, whom the step leaves out, neither decides it nor hands out its certificate. */
+    public function testAStandInTheStepLeavesOutIsNotShownTheDecisionOrTheCertificate(): void
+    {
+        $this->flow->fields->create(Flow::TENANT, $this->flow->formId, 'lead', 'profile_ref', ['en' => 'Lead'], null, false, [], [], null, null, null);
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::HEAD, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        [$submission, $route] = $this->passedOn();
+        self::assertSame(200, $this->decide($route, Flow::MEMBER)->getStatusCode(), 'He decides for the head.');
+
+        $this->flow->pdo->exec("UPDATE form_submissions SET data = '{\"lead\":" . Flow::MEMBER . "}' WHERE tenant_id = 1 AND id = {$submission}");
+        $this->flow->pdo->exec("UPDATE document_route_steps SET exclude_named_in = '[\"lead\"]' WHERE tenant_id = 1 AND position = 2 AND route_id = " . (int) $route['id']);
+        self::assertSame(404, $this->decide($route, Flow::MEMBER)->getStatusCode());
+        $this->approve($route);
+        self::assertSame(404, $this->certificate($route, Flow::MEMBER)->getStatusCode());
+        self::assertSame(200, $this->certificate($route, Flow::HEAD)->getStatusCode());
+    }
+
     public function testARefusalGoesAtOnceWithItsReason(): void
     {
         [$submission, $route] = $this->passedOn();

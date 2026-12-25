@@ -321,7 +321,10 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         // Messages (ADR 0016): open conversations assigned to the person.
         $inboxSourceRegistry->registerCoreSource(
             \Whity\Core\Messaging\MessagesInboxSource::KEY,
-            new \Whity\Core\Messaging\MessagesInboxSource(new \Whity\Core\Messaging\ConversationRepository($db->getPdo()))
+            new \Whity\Core\Messaging\MessagesInboxSource(
+                new \Whity\Core\Messaging\ConversationRepository($db->getPdo()),
+                static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+            )
         );
         \Whity\register_service(\Whity\Core\Inbox\InboxSourceRegistry::class, $inboxSourceRegistry);
 

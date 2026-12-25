@@ -207,6 +207,34 @@ final class LocalizedText
     }
 
     /**
+     * Shorten text that may be one of these kept as JSON. A plain cut would leave
+     * half an object, which every screen shows as code; here each language is cut
+     * on its own, and the result is still read by {@see decode()}.
+     */
+    public static function shorten(string $text, int $length): string
+    {
+        if (mb_strlen($text) <= $length || !str_starts_with(ltrim($text), '{')) {
+            return mb_substr($text, 0, $length);
+        }
+        $languages = json_decode($text, true);
+        if (!is_array($languages) || $languages === [] || (!isset($languages['ar']) && !isset($languages['en']))) {
+            return mb_substr($text, 0, $length);
+        }
+        foreach ($languages as $language => $one) {
+            if (!is_string($language) || !self::isLanguageCode($language) || ($one !== null && !is_string($one))) {
+                return mb_substr($text, 0, $length);
+            }
+        }
+        $each = max(1, intdiv($length, count($languages)) - 12);
+        do {
+            $short = self::encode(array_map(static fn (?string $one): string => mb_substr((string) $one, 0, $each), $languages));
+            $each  = intdiv($each, 2);
+        } while (mb_strlen($short) > $length && $each > 0);
+
+        return mb_strlen($short) <= $length ? $short : mb_substr($text, 0, $length);
+    }
+
+    /**
      * One string for a reader of `$language`, by the rule in the class
      * docblock. A bare string is returned as it is, trimmed.
      *

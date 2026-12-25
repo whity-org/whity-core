@@ -717,6 +717,30 @@ final class InvitationService
     }
 
     /**
+     * Withdraw what still waits here for this person, at any of their confirmed
+     * addresses: somebody taken out of a workspace doesn't come back with a link
+     * sent before. Inviting them again is a new decision.
+     */
+    public function revokeWaitingFor(int $profileId, int $tenantId): int
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE invitations
+                SET status = :revoked, revoked_at = NOW(), updated_at = NOW()
+              WHERE tenant_id = :tenant_id AND status IN (:pending, :not_sent)
+                AND LOWER(email) IN (SELECT LOWER(pe.email) FROM profile_emails pe WHERE pe.profile_id = :profile_id AND pe.verified = TRUE)'
+        );
+        $stmt->execute([
+            ':revoked' => self::STATUS_REVOKED,
+            ':tenant_id' => $tenantId,
+            ':pending' => self::STATUS_PENDING,
+            ':not_sent' => self::STATUS_NOT_SENT,
+            ':profile_id' => $profileId,
+        ]);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * The invitations a tenant administrator can see, newest first.
      *
      * Carries NO profile id and no account-existence flag: a tenant
@@ -871,7 +895,7 @@ final class InvitationService
      * HERE and only here — the caller holds a valid single-use token, which is
      * the same proof of mailbox control a password-reset link demands.
      *
-     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
+     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, profile_id: int|null, invitee_id: int|null, existing_account: bool, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
      *         null for an unknown, expired, revoked, superseded or already-used
      *         token; {@see self::whyNot()} says which.
      */
@@ -898,6 +922,12 @@ final class InvitationService
             // WHIT-1980: what they may be called, for the name field; theirs to change.
             // The name they go by in another workspace comes before this inviter's
             // word, which would otherwise replace it there too.
+            'profile_id' => $profileId,
+            // Whoever has shown they hold the address: one an administrator typed
+            // is not enough, not even for that administrator's own workspace.
+            'invitee_id' => $this->profiles->provenOwner((string) $row['email']),
+            // Said only to somebody the link was emailed to.
+            'existing_account' => $profileId !== null && !$this->linkWasShown($row),
             'suggested_name' => $needsPassword
                 ? ($profileId !== null ? (new ChosenName($this->db))->real($profileId) : null) ?? $this->suggestedName($row)
                 : null,
@@ -926,7 +956,7 @@ final class InvitationService
      * @param string|null $name What the person says they are called, already
      *        cleaned ({@see ChosenName::clean()}); only for an account this link
      *        makes or gives its password.
-     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string}
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true}
      *         `enter_as` is the address of an account this very link has just
      *         made, when the link was emailed: the one case where whoever holds
      *         it may be signed in without a sign-in page (WHIT-1980).
@@ -968,7 +998,7 @@ final class InvitationService
     /**
      * @param \Closure(): (array<string, mixed>|null) $find The live invitation, read inside the transaction.
      * @param int|null $onlyProfileId When set, the invitation is only ever accepted for this person.
-     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string}
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true}
      */
     private function consume(\Closure $find, ?string $passwordHash, ?int $onlyProfileId, ?string $language = null, ?string $name = null): array
     {
@@ -1184,7 +1214,9 @@ final class InvitationService
                 'result' => $outcome,
                 'tenant_id' => $tenantId,
                 'profile_id' => $profileId,
-            ] + ($made && !$this->linkWasShown($invitation) ? ['enter_as' => $email] : []));
+            ] + ($made && !$this->linkWasShown($invitation) ? ['enter_as' => $email] : [])
+                // The page asked for a password, and meanwhile the account got one elsewhere.
+                + (!$made && !$newPassword && (string) $passwordHash !== '' && !$this->hasPassword($profileId, '') ? ['password_kept' => true] : []));
 
             // AFTER the commit, never inside it. An audit row is a claim that
             // something happened; dispatched from inside a transaction that can
@@ -1349,8 +1381,8 @@ final class InvitationService
     /**
      * Commit (when we opened the transaction) and hand the outcome back.
      *
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string} $outcome
-     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string}
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $outcome
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true}
      */
     private function finish(bool $ownTx, array $outcome): array
     {

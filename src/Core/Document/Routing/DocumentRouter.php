@@ -8,7 +8,6 @@ use InvalidArgumentException;
 use PDO;
 use Throwable;
 use Whity\Core\Audience\ActiveMemberFilter;
-use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Opinion\RouteOpinionRepository;
 use Whity\Core\Document\Numbering\DocumentNumbering;
 use Whity\Core\Hooks\HookManager;
@@ -196,9 +195,6 @@ final class DocumentRouter
     /** WHIT-1712: requests for an opinion end with the step they were made at. */
     private readonly RouteOpinionRepository $opinions;
 
-    /** Merge map A2: who decides route items for a person while they are away. */
-    private readonly AwayService $away;
-
     public function __construct(
         private readonly PDO $db,
         private readonly RouteRepository $routes,
@@ -222,7 +218,6 @@ final class DocumentRouter
         $this->finalisations = new RouteFinalisationRepository($db);
         $this->stepValues = new RouteStepValueRepository($db);
         $this->opinions = new RouteOpinionRepository($db);
-        $this->away = new AwayService($db);
     }
 
     /**
@@ -1054,6 +1049,10 @@ final class DocumentRouter
                 $this->db->rollBack();
             }
             throw $e;
+        } finally {
+            // One router serves many requests: whoever a refused act named must
+            // not be left out of the next route.
+            $this->namingNow = [];
         }
 
         if ($event === null) {
@@ -2154,21 +2153,14 @@ final class DocumentRouter
 
     /**
      * Merge map A2: an open step item on this route held by someone the actor
-     * decides approvals for today, or null. Items sent back to an author stay
-     * with the author.
+     * decides approvals for today, or null. Never one at a step that leaves the
+     * actor out ({@see RouteRecipientRepository::coveredItems()}).
      *
      * @return array<string, mixed>|null
      */
     private function coveredItem(int $tenantId, int $routeId, int $actorId): ?array
     {
-        foreach ($this->away->coveredBy($tenantId, $actorId, AwayService::FLOWS) as $awayId) {
-            $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $awayId);
-            if ($item !== null && $item['role'] !== RouteRecipientRepository::ROLE_AUTHOR) {
-                return $item;
-            }
-        }
-
-        return null;
+        return $this->recipients->coveredItems($tenantId, $routeId, $actorId)[0] ?? null;
     }
 
     /**

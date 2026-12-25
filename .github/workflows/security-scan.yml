@@ -45,6 +45,7 @@ jobs:
   codeql:
     name: CodeQL (JavaScript/TypeScript)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -66,6 +67,7 @@ jobs:
   semgrep:
     name: Semgrep SAST (PHP + JS/TS)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -127,6 +129,7 @@ jobs:
     # This re-checks the CURRENT lockfiles against freshly-disclosed advisories.
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
