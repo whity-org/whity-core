@@ -177,31 +177,11 @@ if ($isCli && isset($argv[1])) {
     // the same TenantRoutingStorageDriver the writes used.
     if ($command === 'form-uploads:sweep') {
         $db = \Whity\Database\Database::connect();
-        $sweepPdo = $db->getPdo();
-        $sweepSettings = new \Whity\Core\Settings\SettingsService(
-            new \Whity\Core\Settings\GlobalSettingsRepository($sweepPdo),
-            new \Whity\Core\Settings\TenantSettingsRepository($sweepPdo)
-        );
-        $sweepDefaultDriver = \Whity\Storage\StorageDriverFactory::fromSettings(
-            $sweepSettings,
-            $_ENV,
-            getenv('STORAGE_ROOT') ?: (dirname(__DIR__) . '/storage')
-        );
-        $sweepDriver = new \Whity\Storage\TenantRoutingStorageDriver(
-            $sweepDefaultDriver,
-            new \Whity\Storage\TenantStorageResolver(
-                $sweepDefaultDriver,
-                new \Whity\Storage\TenantStorageConfigRepository($sweepPdo),
-                new \Whity\Core\Entitlement\EntitlementService(
-                    new \Whity\Core\Entitlement\TenantEntitlementRepository($sweepPdo)
-                ),
-                \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV)
-            )
-        );
         $sweepCommand = new \Whity\Commands\FormUploadsSweepCommand(
-            new \Whity\Core\Form\FormUploadSweeper(
-                new \Whity\Core\Form\FormUploadRepository($sweepPdo),
-                $sweepDriver
+            \Whity\Core\Form\FormUploadSweeper::forInstallation(
+                $db->getPdo(),
+                $_ENV,
+                getenv('STORAGE_ROOT') ?: (dirname(__DIR__) . '/storage')
             )
         );
         array_shift($argv); // Remove script name

@@ -800,6 +800,59 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertTrue($this->storage->exists($reference));
     }
 
+    /**
+     * WHIT-1913: the pass the scheduler queues. A submitted form's attachment is
+     * never deleted however old it is, an abandoned one only after a whole day,
+     * and nothing in the job's payload can shorten that.
+     */
+    public function testTheScheduledSweepKeepsSubmittedFilesAndWaitsAWholeDay(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $submitted = $this->upload($formId, self::PAPER);
+        $this->submit($formId, ['title' => 'Kept', 'paper' => $submitted]);
+        $abandoned = $this->upload($formId, self::PAPER . 'second');
+        $job = new \Whity\Core\Form\FormUploadsSweepJob(
+            fn (): FormUploadSweeper => FormUploadSweeper::forInstallation($this->pdo, [], $this->storageRoot)
+        );
+
+        $this->backdateUploads(86400 - 600);
+        self::assertSame(['swept' => 0, 'unreachable' => 0], $job->handle(['ttl' => 0, 'older_than' => 0]));
+        self::assertTrue($this->storage->exists($abandoned), 'a day is not over yet');
+
+        // Ten years: age alone must never reach a submitted file.
+        $this->backdateUploads(10 * 365 * 86400);
+        self::assertSame(['swept' => 1, 'unreachable' => 0], $job->handle([]));
+        self::assertFalse($this->storage->exists($abandoned));
+        self::assertTrue($this->storage->exists($submitted), 'the submitted file must survive');
+        self::assertSame(self::PAPER, $this->storage->get($submitted));
+        self::assertSame(1, $this->claimedUploads());
+    }
+
+    /** WHIT-1913: PHP and the database in different time zones must not shorten the day. */
+    public function testTheSweepCountsTheDayOnTheDatabasesClock(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $reference = $this->upload($formId, self::PAPER);
+        $zone = date_default_timezone_get();
+        $sqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        if ($sqlite) {
+            // The test database's NOW() is PHP's; pin it to UTC, as a server's is.
+            $this->pdo->sqliteCreateFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'), 0);
+        }
+        $this->pdo->exec('UPDATE form_uploads SET created_at = NOW()');
+
+        try {
+            // Fourteen hours ahead: PHP's own clock would call a 12-hour-old limit passed.
+            date_default_timezone_set('Pacific/Kiritimati');
+            $result = (new FormUploadSweeper($this->uploadRows, $this->storage))->sweep(12 * 3600);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+
+        self::assertSame(0, $result['swept']);
+        self::assertTrue($this->storage->exists($reference));
+    }
+
     // ── files held by a draft (WHIT-1684) ────────────────────────────────────
 
     /** @param array<string, mixed> $answers */

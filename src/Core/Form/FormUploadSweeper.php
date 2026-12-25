@@ -78,6 +78,36 @@ final class FormUploadSweeper
     }
 
     /**
+     * The sweeper for this installation. It deletes through the same per-workspace
+     * driver the uploads were written through: with the default one alone, the rows
+     * of a workspace with its own bucket would go and its files stay.
+     *
+     * @param array<string, mixed> $env
+     * @throws StorageException when the storage settings are incomplete, so nothing is deleted
+     */
+    public static function forInstallation(\PDO $pdo, array $env, string $defaultLocalRoot): self
+    {
+        $default = \Whity\Storage\StorageDriverFactory::fromSettings(
+            new \Whity\Core\Settings\SettingsService(
+                new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo)
+            ),
+            $env,
+            $defaultLocalRoot
+        );
+
+        return new self(new FormUploadRepository($pdo), new \Whity\Storage\TenantRoutingStorageDriver(
+            $default,
+            new \Whity\Storage\TenantStorageResolver(
+                $default,
+                new \Whity\Storage\TenantStorageConfigRepository($pdo),
+                new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+                \Whity\Core\Security\EncryptedSecretStore::fromEnv($env)
+            )
+        ));
+    }
+
+    /**
      * Run one pass.
      *
      * @return array{swept: int, unreachable: int} `swept` counts rows removed;

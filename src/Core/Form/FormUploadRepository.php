@@ -289,8 +289,14 @@ final class FormUploadRepository
      */
     public function sweepUnclaimed(int $olderThanSeconds, int $limit = 500, ?int $draftTtlSeconds = null): array
     {
-        $cutoff = date('Y-m-d H:i:s', time() - max(0, $olderThanSeconds));
-        $draftCutoff = date('Y-m-d H:i:s', time() - max(0, $draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS));
+        // The database's own clock (WHIT-1913): NOW() wrote both columns, without a
+        // time zone. PHP's clock can be in another zone, and hours apart would
+        // delete a file hours before its day is over.
+        $now = substr((string) $this->db->query('SELECT CAST(NOW() AS VARCHAR(19))')->fetchColumn(), 0, 19);
+        $before = static fn (int $seconds): string => (new \DateTimeImmutable($now, new \DateTimeZone('UTC')))
+            ->modify('-' . max(0, $seconds) . ' seconds')->format('Y-m-d H:i:s');
+        $cutoff = $before($olderThanSeconds);
+        $draftCutoff = $before($draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS);
         $limit = max(1, $limit);
 
         // A retention sweep, and deliberately cross-tenant: an operator job with
