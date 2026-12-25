@@ -17,10 +17,12 @@ use Whity\Database\Database;
  *    a key against repeats, or keeps our reference, makes it once. It says
  *    nothing about the workspace, a person or the record.
  *  - `whity_version`: which state of the record was sent.
- *  - `state`: `sending`; `unsure` (cut off: a person decides); `again` (no
+ *  - `tries`: how often no answer came. After the third a person decides.
+ *  - `state`: `sending`; `unsure` (cut off, or no answer: a person decides); `again` (no
  *    answer came, or a person asked: it goes out at the next run); `linked`
  *    (settled, but it took more than one try, so a second one with the same
- *    reference is still recognised); `twice` (two came back with it).
+ *    reference is still recognised); `twice` (two came back with it); `gone`
+ *    (archived in Whity meanwhile: not shown, and `unsure` again if it returns).
  *
  * Tenant-owned. Idempotent and reversible.
  */
@@ -40,6 +42,7 @@ final class CreateConnectionSyncSending
                 whity_version VARCHAR(255),
                 reference     VARCHAR(64)   NOT NULL,
                 state         VARCHAR(10)   NOT NULL DEFAULT \'sending\',
+                tries         INTEGER       NOT NULL DEFAULT 0,
                 created_at    TIMESTAMP     NOT NULL DEFAULT NOW(),
                 updated_at    TIMESTAMP     NOT NULL DEFAULT NOW()
             )

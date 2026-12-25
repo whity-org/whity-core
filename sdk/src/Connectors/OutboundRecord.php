@@ -27,7 +27,7 @@ namespace Whity\Sdk\Connectors;
  *        // in pull():
  *        new OutsideRecord($id, $version, $fields, reference: $row['whity_reference'] ?? null);
  *
- * With neither, ignore it. After a sync was cut off, core then asks a person
+ * With neither, ignore it. After a sync was cut off, or no answer came three times, core then asks a person
  * before it sends that record again.
  */
 final class OutboundRecord

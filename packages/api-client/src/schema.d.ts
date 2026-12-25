@@ -81417,7 +81417,7 @@ export interface operations {
                             jobs: components["schemas"]["ProductSyncJob"][];
                             /** @description How many records are linked. */
                             links: number;
-                            /** @description Records a stopped sync was sending. They may be on the other side already. */
+                            /** @description Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already. */
                             unsure: components["schemas"]["ProductUnsureRecord"][];
                             log: components["schemas"]["ProductSyncLogLine"][];
                         };

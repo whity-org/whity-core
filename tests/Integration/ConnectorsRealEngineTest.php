@@ -511,6 +511,87 @@ final class ConnectorsRealEngineTest extends TestCase
         self::assertSame('linked', $this->value('SELECT state FROM connection_sync_sending'));
     }
 
+    /** One that never gets an answer: three tries, then a person, and the ones behind it go out. */
+    public function testAfterThreeTriesWithoutAnAnswerTheOthersGoOn(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->newContact('Emad Nasser', 'emad@example.com');
+        $this->crm->onPush = function (string $when): void {
+            if ($when === 'after' && end($this->crm->pushed)['fields']['email_address'] === 'amro@example.com') {
+                throw ConnectorException::temporary('Fake CRM broke.');
+            }
+        };
+        for ($try = 1; $try <= 2; $try++) {
+            self::assertArrayHasKey('retry_in', $this->sync->run(1, $id, 'people-out'));
+            self::assertSame([], $this->unsure($id), "try {$try}");
+            $this->time += 3601;
+        }
+        self::assertSame(['amro@example.com', 'amro@example.com'], $this->sent());
+
+        $result = $this->sync->run(1, $id, 'people-out');
+        self::assertSame([1, 1], [$result['failed'], $result['created']]);
+        self::assertSame(['amro@example.com', 'amro@example.com', 'amro@example.com', 'emad@example.com'], $this->sent());
+        self::assertCount(1, array_unique(array_slice($this->crm->references, 0, 3)));
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+        self::assertNotSame([], array_filter($this->store->logPage(1, $id, 50), static fn (array $l): bool => str_contains((string) $l['message'], 'No answer came three times')));
+
+        // Neither the next runs nor an edit send it; a person does, and then it has three tries again.
+        $this->edit($amro, 'Amro H. Saleh');
+        $this->time += 3601;
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(4, $this->crm->pushed);
+        $this->ok(200, $this->as(self::OWNER, 'sendAgain', null, ['id' => (string) $id, 'record' => (string) $this->unsure($id)[0]['id']]));
+        self::assertArrayHasKey('retry_in', $this->sync->run(1, $id, 'people-out'));
+        self::assertSame([], $this->unsure($id));
+        self::assertSame(1, (int) $this->value('SELECT tries FROM connection_sync_sending'));
+    }
+
+    /** A rate limit is an answer: it made nothing, so it doesn't use up a try. */
+    public function testARateLimitIsNotATryWithoutAnAnswer(): void
+    {
+        [$id] = $this->oneToSend();
+        $calls = 0;
+        $this->crm->onPush = function (string $when) use (&$calls): void {
+            if ($when === 'before' && ++$calls <= 5) {
+                throw $calls === 1 ? ConnectorException::temporary('Fake CRM broke.') : ConnectorException::rateLimited(5);
+            }
+        };
+        for ($run = 1; $run <= 5; $run++) {
+            $this->sync->run(1, $id, 'people-out');
+            $this->time += 3601;
+        }
+        self::assertSame([], $this->unsure($id));
+        self::assertSame(1, $this->sync->run(1, $id, 'people-out')['created']);
+    }
+
+    /** Archived ones leave the list, never hide the others, and are unsure again when they return. */
+    public function testArchivedRecordsDontHideTheOnesThatWait(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->onPush = $this->cutWhen('before');
+        $this->cutOff($id);
+        $this->sync->run(1, $id, 'people-out');
+        $archived = [];
+        for ($i = 0; $i < 101; $i++) {
+            $archived[] = $this->newContact("Old {$i}", "old{$i}@example.com");
+        }
+        $this->pdo->exec('DELETE FROM connection_sync_sending');
+        $add = $this->pdo->prepare("INSERT INTO connection_sync_sending (tenant_id, connection_id, job, record_type, whity_id, reference, state) VALUES (1, ?, 'people-out', 'contact', ?, ?, 'unsure')");
+        foreach ([...$archived, $amro] as $contact) {
+            $add->execute([$id, $contact, 'r' . $contact]);
+        }
+        $this->pdo->exec("UPDATE contacts SET archived_at = NOW() WHERE email LIKE 'old%'");
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+        self::assertSame(101, (int) $this->value("SELECT COUNT(*) FROM connection_sync_sending WHERE state = 'gone'"));
+
+        $this->pdo->exec("UPDATE contacts SET archived_at = NULL WHERE id = {$archived[0]}");
+        $this->edit($archived[0], 'Old again');
+        $before = count($this->crm->pushed);
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount($before, $this->crm->pushed, 'it may be there, so it isn\'t sent');
+        self::assertEqualsCanonicalizing([$amro, $archived[0]], array_column($this->unsure($id), 'whity_id'));
+    }
+
     /** @return array{0: int, 1: int} a running connection, and a new contact it has not sent */
     private function oneToSend(): array
     {

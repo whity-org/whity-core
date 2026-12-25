@@ -16,7 +16,7 @@ use PDO;
 final class SendingRecords
 {
     public const SENDING = 'sending';
-    /** Cut off on its way: only a person, or our own reference coming back, settles it. */
+    /** Cut off on its way, or no answer three times: only a person, or our own reference coming back, settles it. */
     public const UNSURE = 'unsure';
     /** To be sent at the next run, under the same reference. */
     public const AGAIN = 'again';
@@ -24,6 +24,12 @@ final class SendingRecords
     public const LINKED = 'linked';
     /** Two came back with the same reference: neither is linked, a person keeps one. */
     public const TWICE = 'twice';
+    /** Archived in Whity while nobody knew: not shown, and unsure again when it returns. */
+    public const GONE = 'gone';
+    /** It may be there already: nothing but a person or our own reference moves it. */
+    public const HELD = [self::SENDING, self::UNSURE, self::TWICE, self::GONE];
+    /** After this many tries without an answer a person decides. */
+    public const MOST_TRIES = 3;
 
     public function __construct(private readonly PDO $db)
     {
@@ -91,7 +97,16 @@ final class SendingRecords
         return $this->rows("state IN ('unsure', 'twice')", [':tid' => $tenantId, ':cid' => $connectionId], $limit);
     }
 
-    /** @param self::AGAIN|self::LINKED|self::TWICE $state */
+    /** One more try without an answer. Returns how many there were. */
+    public function noAnswer(int $tenantId, int $id, string $now): int
+    {
+        $stmt = $this->db->prepare('UPDATE connection_sync_sending SET tries = tries + 1, updated_at = :now WHERE tenant_id = :tid AND id = :id RETURNING tries');
+        $stmt->execute([':now' => $now, ':tid' => $tenantId, ':id' => $id]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** @param self::AGAIN|self::LINKED|self::TWICE|self::UNSURE|self::GONE $state */
     public function become(int $tenantId, int $id, string $state, string $now): void
     {
         $this->db->prepare('UPDATE connection_sync_sending SET state = :state, updated_at = :now WHERE tenant_id = :tid AND id = :id')
@@ -106,7 +121,7 @@ final class SendingRecords
     public function askedAgain(int $tenantId, int $connectionId, int $id, string $now): ?int
     {
         $stmt = $this->db->prepare(
-            "UPDATE connection_sync_sending SET state = 'again', updated_at = :now
+            "UPDATE connection_sync_sending SET state = 'again', tries = 0, updated_at = :now
               WHERE tenant_id = :tid AND connection_id = :cid AND id = :id AND state = 'unsure' RETURNING whity_id"
         );
         $stmt->execute([':now' => $now, ':tid' => $tenantId, ':cid' => $connectionId, ':id' => $id]);

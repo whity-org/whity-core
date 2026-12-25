@@ -5290,7 +5290,7 @@
         "products.unsure.description": "إن كان موجودًا في {product} من قبل، فسيظهر هناك مرتين.",
         "products.unsure.done": "جارٍ إرساله الآن",
         "products.unsure.failed": "تعذّر الإرسال. حاول مرة أخرى.",
-        "products.unsure.note": "توقفت المزامنة أثناء إرسال هذه السجلات، فقد تكون موجودة في {product}. تحقق هناك أولًا. لن تُرسل مجددًا من تلقاء نفسها.",
+        "products.unsure.note": "لا نعرف هل وصلت هذه السجلات إلى {product}. تحقق هناك أولًا. لن تُرسل مجددًا من تلقاء نفسها.",
         "products.unsure.send": "أرسله مجددًا",
         "products.unsure.title": "إرسال {name} مجددًا؟",
         "products.unsure.twice": "هذا السجل موجود أكثر من مرة في {product}. أبقِ واحدًا هناك وعدّل فيه أي شيء ليصل مجددًا.",

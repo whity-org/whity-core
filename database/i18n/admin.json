@@ -5289,7 +5289,7 @@
         "products.unsure.description": "If {product} has it already, it will be there twice.",
         "products.unsure.done": "Sending it now",
         "products.unsure.failed": "It could not be sent. Try again.",
-        "products.unsure.note": "The sync was stopped while it sent these, so they may be in {product} already. Look there first. They are not sent again by themselves.",
+        "products.unsure.note": "We don’t know whether these reached {product}. Look there first. They are not sent again by themselves.",
         "products.unsure.send": "Send it again",
         "products.unsure.title": "Send {name} again?",
         "products.unsure.twice": "{product} has this more than once. Keep one there, and change something in it so it comes in again.",

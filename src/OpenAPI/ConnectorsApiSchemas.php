@@ -43,7 +43,7 @@ final class ConnectorsApiSchemas
                 'responses' => [200 => self::json('The connection', self::data(['allOf' => [$connection, self::object([
                     'jobs' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductSyncJob')],
                     'links' => ['type' => 'integer', 'description' => 'How many records are linked.'],
-                    'unsure' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductUnsureRecord'), 'description' => 'Records a stopped sync was sending. They may be on the other side already.'],
+                    'unsure' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductUnsureRecord'), 'description' => 'Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already.'],
                     'log' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductSyncLogLine')],
                 ], ['jobs', 'links', 'unsure', 'log'])]]))] + $notFound,
             ]),

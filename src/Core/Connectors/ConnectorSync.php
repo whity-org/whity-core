@@ -343,7 +343,7 @@ final class ConnectorSync
             }
             $match = $records->match($tenantId, $fields, $job->mapper->matchFields());
             $held = $match === null ? null : $this->sending->of($tenantId, $id, $job->recordType, $match);
-            if ($match !== null && $held !== null && in_array($held['state'], [SendingRecords::SENDING, SendingRecords::UNSURE, SendingRecords::TWICE], true)) {
+            if ($match !== null && $held !== null && in_array($held['state'], SendingRecords::HELD, true)) {
                 // The same email isn't proof that this is the one we sent.
                 $counts['failed']++;
                 $this->store->log($tenantId, $id, $job->key, 'record', 'error', 'This looks like the record Whity was sending when the sync was stopped. It wasn\'t linked, because only its details match. Check it.', $now, null, $job->recordType, $match, $record->id);
@@ -430,7 +430,7 @@ final class ConnectorSync
             $current = $records->find($tenantId, $held['whity_id']);
             $link = $this->links->byWhity($tenantId, $id, $job->recordType, $held['whity_id']);
             if ($current === null) {
-                $this->sending->settled($tenantId, $id, $job->recordType, $held['whity_id']);
+                $this->sending->become($tenantId, $held['id'], SendingRecords::GONE, $this->now());
                 continue;
             }
             if ($link !== null && ($leads === SyncJob::LEADS_OUTSIDE || $link['whity_version'] === $current['version'])) {
@@ -447,7 +447,11 @@ final class ConnectorSync
             $link = $this->links->byWhity($tenantId, $id, $job->recordType, $record['id']);
             $echo = $link !== null && $link['whity_version'] === $record['version'];
             // It may be there already: an edit never makes it a second time, a person decides.
-            $unsure = $link === null && in_array($this->sending->of($tenantId, $id, $job->recordType, $record['id'])['state'] ?? null, [SendingRecords::UNSURE, SendingRecords::TWICE], true);
+            $held = $link === null ? $this->sending->of($tenantId, $id, $job->recordType, $record['id']) : null;
+            $unsure = $held !== null && in_array($held['state'], SendingRecords::HELD, true);
+            if ($held !== null && $held['state'] === SendingRecords::GONE) {
+                $this->sending->become($tenantId, $held['id'], SendingRecords::UNSURE, $now);
+            }
             if ($echo || $unsure || ($leads === SyncJob::LEADS_OUTSIDE && $link !== null)) {
                 $counts['skipped']++;
                 $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $now);
@@ -482,18 +486,27 @@ final class ConnectorSync
             $refused = $e instanceof ConnectorException && $e->reason === ConnectorException::REFUSED;
             $nothingMade = $e instanceof ConnectorException && $e->reason !== ConnectorException::TEMPORARY;
             $held = $this->sending->of($tenantId, $id, $job->recordType, $record['id']);
+            $enough = $held !== null && !$nothingMade && $this->sending->noAnswer($tenantId, $held['id'], $this->now()) >= SendingRecords::MOST_TRIES;
             if ($link === null && ($refused || ($nothingMade && $before === null))) {
                 $this->sending->settled($tenantId, $id, $job->recordType, $record['id']);
+            } elseif ($enough) {
+                // Not without end: each try may have made one there, and the records behind it wait.
+                $this->sending->become($tenantId, $held['id'], $link === null ? SendingRecords::UNSURE : SendingRecords::LINKED, $this->now());
             } elseif ($held !== null && ($link === null || !$refused)) {
                 $this->sending->become($tenantId, $held['id'], SendingRecords::AGAIN, $this->now());
             } elseif ($held !== null) {
                 $this->sending->become($tenantId, $held['id'], SendingRecords::LINKED, $this->now());
             }
-            if (!$refused) {
+            if (!$refused && !$enough) {
                 throw $e;
             }
             $counts['failed']++;
-            $this->store->log($tenantId, $id, $job->key, 'record', 'error', $e->getMessage(), $this->now(), null, $job->recordType, $record['id'], $link['external_id'] ?? null);
+            $message = match (true) {
+                !$enough => $e->getMessage(),
+                $link === null => 'No answer came three times, so this record isn\'t sent again by itself. Check whether the other system has it.',
+                default => 'No answer came three times, so the last change to this record wasn\'t sent. Change it again to send it.',
+            };
+            $this->store->log($tenantId, $id, $job->key, 'record', 'error', $message, $this->now(), null, $job->recordType, $record['id'], $link['external_id'] ?? null);
             if ($record['cursor'] !== null) {
                 $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $this->now());
             }

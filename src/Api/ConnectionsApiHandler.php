@@ -321,12 +321,26 @@ final class ConnectionsApiHandler
     {
         $tenantId = $connection['tenant_id'];
         $names = !$agent && $this->roles->hasPermissionForProfile($profileId, CorePermissions::CONTACTS_READ, $tenantId);
-        $out = [];
-        foreach ((new SendingRecords($this->store->pdo()))->unsure($tenantId, $connection['id'], self::UNSURE_MOST) as $row) {
-            $record = $this->connectors->recordType($row['record_type'])?->find($tenantId, $row['whity_id']);
-            if ($record === null) {
-                continue; // Archived in Whity since: nothing to send.
+        $sending = new SendingRecords($this->store->pdo());
+        do {
+            $found = [];
+            $gone = 0;
+            $rows = $sending->unsure($tenantId, $connection['id'], self::UNSURE_MOST);
+            foreach ($rows as $row) {
+                $type = $this->connectors->recordType($row['record_type']);
+                $record = $type?->find($tenantId, $row['whity_id']);
+                if ($type !== null && $record === null) {
+                    // Archived in Whity since: nothing to send, and it mustn't hide the others.
+                    $sending->become($tenantId, $row['id'], SendingRecords::GONE, gmdate('Y-m-d H:i:s'));
+                    $gone++;
+                    continue;
+                }
+                $found[] = [$row, $record];
             }
+        } while ($gone > 0 && count($rows) === self::UNSURE_MOST);
+
+        $out = [];
+        foreach ($found as [$row, $record]) {
             $name = $record['fields']['name'] ?? null;
             $out[] = [
                 'id' => $row['id'],

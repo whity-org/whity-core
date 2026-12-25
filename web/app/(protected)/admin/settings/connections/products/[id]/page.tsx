@@ -219,7 +219,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
             <section aria-labelledby="product-unsure" className="space-y-3">
               <h2 id="product-unsure" className="text-lg font-semibold">{t('products.unsure', 'Please check these')}</h2>
               <p className="text-sm text-muted-foreground">
-                {t('products.unsure.note', 'The sync was stopped while it sent these, so they may be in {product} already. Look there first. They are not sent again by themselves.', { product: words(data.product, language, data.provider) })}
+                {t('products.unsure.note', 'We don’t know whether these reached {product}. Look there first. They are not sent again by themselves.', { product: words(data.product, language, data.provider) })}
               </p>
               <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-unsure">
                 {data.unsure.map((record) => (
