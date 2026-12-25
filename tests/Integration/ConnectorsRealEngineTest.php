@@ -609,7 +609,10 @@ final class ConnectorsRealEngineTest extends TestCase
         self::assertSame(404, $this->as(self::OWNER, 'linkFound', ['found' => $there], $params, 2)->getStatusCode(), 'never another workspace');
         self::assertSame(409, $this->as(self::OWNER, 'linkFound', ['found' => 'p999'], $params)->getStatusCode(), 'only the one that was shown');
         $this->crm->fail = ConnectorException::temporary('Fake CRM is down.');
-        self::assertSame(502, $this->as(self::OWNER, 'linkFound', ['found' => $there], $params)->getStatusCode());
+        $unchecked = $this->as(self::OWNER, 'linkFound', ['found' => $there], $params);
+        self::assertSame(502, $unchecked->getStatusCode());
+        self::assertStringContainsString("couldn't check", (string) json_decode($unchecked->getBody(), true)['error']);
+        self::assertSame($there, $this->unsure($id)[0]['found']['id'] ?? null, 'still offered');
         self::assertCount(1, $this->unsure($id), 'no answer decides nothing');
 
         $this->edit($amro, 'Amro H. Saleh');

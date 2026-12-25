@@ -220,12 +220,13 @@ final class ConnectionService
             $this->sync->take($connector, $id);
             $there = $connector->find($this->sync->connection($connection, $connector), $job, $externalId);
         } catch (Waiting) {
-            throw new ConnectionRefused('The other product is busy. Try again in a minute.', 409);
+            throw new ConnectionRefused('Whity couldn\'t check: the other product is busy. Try again in a minute.', 409);
         } catch (ConnectorException $e) {
-            throw new ConnectionRefused($e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502);
+            // No answer never means that it is gone: the line stays as it is.
+            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. ' . $e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502);
         } catch (\Throwable) {
             // No detail: a message can carry a token.
-            throw new ConnectionRefused('The other product\'s answer couldn\'t be read. Try again.', 502);
+            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. Try again.', 502);
         }
         if ($there === null || $there->gone || $there->id !== $externalId) {
             $sending->notFound($tenantId, $id, $held['record_type'], $externalId);
