@@ -222,7 +222,7 @@ A person's own client acts as that person. An **agent** (principal kind `ai-agen
 
 For each permission a grant says Off, Ask first or Allowed. New grants start with reads Allowed and writes Ask first, and an agent can never do more than its person.
 
-- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`, which says that it is done and gives a reference, not what the operation answered (WHIT-1844). An operation whose answer never holds anything about a person can answer in full: `'mcp' => ['resultAfterApproval' => 'full']` in the route's schema, or `resultAfterApproval` on a plugin's tool (SDK 1.261).
+- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`, which says that it is done and gives a reference, not what the operation answered (WHIT-1844). An operation whose answer never holds anything about a person can answer in full: `'mcp' => ['resultAfterApproval' => 'full']` in the route's schema, or `resultAfterApproval` on a plugin's tool (SDK 1.261). An operation that says `answersPrivately` (SDK 1.274) is refused instead of asked for: nobody could be given its answer afterwards.
 - **A write with no undo is always Ask first**, whatever the grant says. An operation that declares an undo may be Allowed.
 - **Undo.** An operation declares `undo` (`windowSeconds`, the reversing `operation`, its `arguments` as JSON Pointers into `{arguments, result, before}`, and optionally a `read`). What the agent runs is recorded, and its person can undo it inside the window with `POST /api/me/agent-actions/{id}/undo`, as themselves. It is refused if what it changed has changed since. So far: creating and editing tags, tag groups and forms, for 30 minutes.
 
@@ -241,6 +241,26 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
+
+### A person's own app asks first (WHIT-1892)
+
+An app connected in a person's own name, with a key from the wizard or by signing in, asks before it changes anything. The call becomes a proposal like an agent's, in that person's Approvals. Reading never asks. `AskFirst` decides:
+
+| Who calls | Does a change ask? |
+| --- | --- |
+| Signed-in person in a browser (`session`) | No: it is the person, not an app |
+| App with a personal key (`user`) | As the key says (`mcp_tokens.asks_first`) |
+| App that signs in (`oauth`) | As the app's row says (`mcp_connected_apps.asks_first`); without a row it asks |
+| Agent (`ai-agent`) | As its grant says |
+| Any app or agent, when the workspace requires it | Yes |
+
+- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asksFirst": bool}`. It applies from the next call. Connections made before migration 493 don't ask until their person turns it on.
+- An app that signs in again after its access was removed is a new connection, so it asks. So is one that enters another workspace for the first time.
+- People with `mcp:tokens:manage` can require it for every app and agent: `PUT /api/admin/mcp/ask-first` with `{"required": bool}`. While it is required, turning it off for one app answers 409.
+- Only a signed-in person approves, declines or changes any of this. An AI app, an agent or an API key gets 403, also when it is another app of the same person.
+- An approved call runs once, with the rights the person has at that moment. It doesn't run when the connection was removed, its key was revoked or expired, the person left the workspace or they lost the permission. An app that signs in may have signed in again with less since it asked: the smaller of the two scopes counts (`McpScope::narrower()`). Core knows the newer scope from the app's first call with it (`mcp_connected_apps.scope`).
+- A plugin's tool in an area with `writesNeedApproval` asks once, for the area, and runs as it did before. Its other tools follow the connection. A change is any tool that doesn't declare `readOnlyHint: true`, so a tool that only reads must say so. Core's own POST routes that only check or preview say it with `mcp_annotations`; a plugin's POST route can't.
+- For the same change to several items, an app asks once with `call_operation_for_list` (up to 50 items on one card, and the person can leave some out). Separate proposals for changes that can be undone can be approved together; the others are opened one by one.
 
 The connect wizard hands out the plain `/mcp`. Loading every action at once (`?tools=full`) is an opt-in, and it warns when the access chosen exposes more tools than the app is reported to handle (40 for Cursor) or more than about 60 for any app.
 

@@ -28,7 +28,7 @@ export function RevokeAiPrincipalModal({
   const handleRevoke = async () => {
     try {
       const response = await apiFetch(
-        `/api/v1/${own ? '' : 'admin/'}mcp/tokens/${principal.jti}`,
+        `/api/v1/${own ? '' : 'admin/'}mcp/${principal.appId !== undefined ? `apps/${principal.appId}` : `tokens/${principal.jti}`}`,
         { method: 'DELETE' }
       );
 

@@ -183551,6 +183551,17 @@
                         "nullable": true,
                         "description": "What the operation answered when it ran"
                     },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The web addresses in what it answered. Let a person press only one in the workspace's own origin"
+                    },
+                    "answerLost": {
+                        "type": "boolean",
+                        "description": "It ran, but its answer is private and could not be passed on to anybody"
+                    },
                     "decidedAt": {
                         "type": "string",
                         "nullable": true
@@ -183696,6 +183707,17 @@
                         "type": "string",
                         "nullable": true,
                         "description": "What the operation answered when it ran"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The web addresses in what it answered. Let a person press only one in the workspace's own origin"
+                    },
+                    "answerLost": {
+                        "type": "boolean",
+                        "description": "It ran, but its answer is private and could not be passed on to anybody"
                     }
                 },
                 "required": [

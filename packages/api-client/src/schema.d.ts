@@ -26564,6 +26564,10 @@ export interface components {
             undoWindowSeconds: number | null;
             /** @description What the operation answered when it ran */
             result: unknown;
+            /** @description The web addresses in what it answered. Let a person press only one in the workspace's own origin */
+            links?: string[];
+            /** @description It ran, but its answer is private and could not be passed on to anybody */
+            answerLost?: boolean;
             decidedAt: string | null;
             expiresAt: string;
             createdAt: string;
@@ -26600,6 +26604,10 @@ export interface components {
             status: "waiting" | "done" | "refused" | "failed" | "not_run" | "left_out" | "running" | "unsure";
             /** @description What the operation answered when it ran */
             message: string | null;
+            /** @description The web addresses in what it answered. Let a person press only one in the workspace's own origin */
+            links?: string[];
+            /** @description It ran, but its answer is private and could not be passed on to anybody */
+            answerLost?: boolean;
         };
         AgentProposalListResponse: {
             data: components["schemas"]["AgentProposal"][];

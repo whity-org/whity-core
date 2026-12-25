@@ -171,6 +171,7 @@ POST /api/devices
 DELETE /api/devices/{id}
 GET /api/mcp/apps
 DELETE /api/mcp/apps/{id}
+PATCH /api/mcp/apps/{id}
 GET /api/mcp/connect
 POST /api/mcp/connect/preview
 GET /api/mcp/connect/sign-ins/{app:[a-z]+}
@@ -179,6 +180,7 @@ GET /api/mcp/tokens
 POST /api/mcp/tokens
 GET /api/mcp/tokens/starting-grant
 DELETE /api/mcp/tokens/{jti}
+PATCH /api/mcp/tokens/{jti}/ask-first
 GET /api/mcp/tokens/{jti}/grant
 PATCH /api/mcp/tokens/{jti}/grant
 GET /api/me

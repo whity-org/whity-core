@@ -22,6 +22,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { FilterMenu } from '@/components/admin/filter-menu';
 import { ListItems } from './list-items';
+import { AnswerLinks, AnswerLost } from '@/components/agents/answer-links';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, plainSummary, undoSecondsLeft, type AgentAction, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { decidedCsv, filterDecided, groupByDay, settledAt, type DecidedFilters, type DecidedOutcome } from './list-helpers';
@@ -81,6 +82,7 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
     if (proposal.status === 'approved' && (proposal.result as { isError?: boolean } | null)?.isError) {
       return t('approvals.decided.failedDetail', 'approved, but it did not run');
     }
+    if (proposal.answerLost) return t('approvals.decided.lostDetail', 'its answer was lost');
     return t('approvals.list.forYou', 'for you');
   };
   const when = (proposal: AgentProposal, today: boolean): string => {
@@ -198,6 +200,8 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                       <div className="truncate text-sm text-muted-foreground">
                         {agentOf(proposal)} · {detail(proposal)}
                       </div>
+                      <AnswerLost lost={proposal.answerLost} />
+                      <AnswerLinks links={proposal.links} />
                     </div>
                     <div className="col-start-2 flex flex-wrap items-center gap-2 md:col-start-auto">
                       <Badge

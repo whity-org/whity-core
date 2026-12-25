@@ -7,6 +7,7 @@ import { Button } from '@whity/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { Icon } from '@whity/ui/icon';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { AccessDeniedPanel, AreaError, EmptyFirstTime, LoadingRows } from '@whity/ui/page-states';
 import { SearchField } from '@whity/ui/search-field';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
@@ -17,6 +18,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api, apiFetch } from '@/lib/api/client';
 import { isReadPermission } from '@/components/agents/workspace-agents';
 import { useFetch } from '@/hooks/useFetch';
+import { useToast } from '@/lib/toast-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { MCP_TOKENS_MANAGE } from '@/lib/capabilities';
 import { fetchAllPagesTyped } from '@/lib/api/fetch-all-pages';
@@ -24,7 +26,31 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ConnectWizard } from './connect-wizard';
 import { RevokeAiPrincipalModal } from './revoke-modal';
-import type { AiPrincipal, AiPrincipalListResponse, OwnMcpTokenRow } from './types';
+import { AskFirstRequirement, AsksFirst, setAsksFirst } from './ask-first';
+import type { AiPrincipal, AiPrincipalListResponse, ConnectedApp, OwnMcpTokenRow } from './types';
+
+const asRow = (app: ConnectedApp): AiPrincipal => ({
+  id: -app.id,
+  appId: app.id,
+  jti: `app-${app.id}`,
+  userId: app.personId,
+  tenantId: 0,
+  name: app.name,
+  principalKind: app.kind,
+  scope: [],
+  expiresAt: null,
+  createdAt: app.firstUsedAt,
+  lastUsedAt: app.lastUsedAt,
+  asksFirst: app.asksFirst,
+});
+
+/** The apps that sign in; one with a key is in the list of keys. */
+async function signedInApps(path: string): Promise<AiPrincipal[] | null> {
+  const response = await apiFetch(path);
+  if (!response.ok) return null;
+  const { apps } = (await response.json()) as { apps: ConnectedApp[] };
+  return apps.filter((app) => app.kind === 'oauth' && app.revokedAt === null).map(asRow);
+}
 
 /** Scope entries that don't narrow what an app reaches: capabilities and the agent's grant. */
 const NOT_NARROWING = ['tools:call', 'resources:read', 'prompts:read', 'grant:'];
@@ -51,6 +77,9 @@ export default function AiPrincipalsPage() {
   const [isWizardOpen, setIsWizardOpen] = useState(linkedApp !== null);
   const [renewing, setRenewing] = useState<AiPrincipal | null>(null);
   const [revoking, setRevoking] = useState<AiPrincipal | null>(null);
+  const { addToast } = useToast();
+  /** The app about to stop asking first, once the person confirms. */
+  const [loosening, setLoosening] = useState<AiPrincipal | null>(null);
   const [query, setQuery] = useState('');
   // Everyone may see and manage their own connections; the list of everyone's is for `mcp:tokens:manage`.
   const [chosenView, setChosenView] = useState<'mine' | 'everyone'>('mine');
@@ -59,12 +88,13 @@ export default function AiPrincipalsPage() {
   // Sort and search run on the client over one fetch of the server's largest
   // page; `GET /api/v1/admin/mcp/tokens` also accepts `sort`, `dir` and `q`
   // (#1102) when this table is wired for server-side paging.
-  const { data, loading, error, refetch } = useFetch(async () => {
+  const { data: loaded, loading, error, refetch } = useFetch(async () => {
+    const apps = await signedInApps(view === 'mine' ? '/api/v1/mcp/apps' : '/api/v1/admin/mcp/apps');
     if (view === 'mine') {
       const response = await apiFetch('/api/v1/mcp/tokens');
       if (!response.ok) throw new Error(t('aiPrincipals.error.load', 'The connected apps could not be loaded.'));
-      const body = (await response.json()) as { tokens?: OwnMcpTokenRow[] };
-      return (body.tokens ?? []).map(
+      const body = (await response.json()) as { tokens?: OwnMcpTokenRow[]; ask_first_required?: boolean };
+      const keys = (body.tokens ?? []).map(
         (row, index): AiPrincipal => ({
           id: index,
           jti: row.jti,
@@ -76,14 +106,23 @@ export default function AiPrincipalsPage() {
           expiresAt: row.expires_at,
           createdAt: row.created_at,
           lastUsedAt: row.last_used_at,
+          asksFirst: row.asks_first,
         }),
       );
+      return { rows: [...(apps ?? []), ...keys], required: body.ask_first_required === true, partial: apps === null };
     }
     const response = await apiFetch('/api/v1/admin/mcp/tokens?per_page=100');
     if (response.status === 403) throw new Error('forbidden');
     if (!response.ok) throw new Error(t('aiPrincipals.error.load', 'The connected apps could not be loaded.'));
-    return ((await response.json()) as AiPrincipalListResponse).data ?? [];
+    const rule = await apiFetch('/api/v1/admin/mcp/ask-first');
+    const required = rule.ok && ((await rule.json()) as { required?: boolean }).required === true;
+    return {
+      rows: [...(apps ?? []), ...(((await response.json()) as AiPrincipalListResponse).data ?? [])],
+      required,
+      partial: apps === null,
+    };
   }, [view, user?.id]);
+  const required = loaded?.required === true;
 
   // Names, never ids: the people the apps are for. Only the list of everyone's
   // shows them, and only someone who may read users can resolve them.
@@ -97,14 +136,16 @@ export default function AiPrincipalsPage() {
     return names;
   }, [view]);
 
-  const principals = useMemo(() => data ?? [], [data]);
+  const principals = useMemo(() => loaded?.rows ?? [], [loaded]);
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return needle === '' ? principals : principals.filter((principal) => principal.name.toLowerCase().includes(needle));
   }, [principals, query]);
 
+  const isMine = (principal: AiPrincipal): boolean => user !== null && principal.userId === user.id;
+
   const whoFor = (principal: AiPrincipal): string => {
-    if (user !== null && principal.userId === user.id) return t('aiPrincipals.for.you', 'You');
+    if (isMine(principal)) return t('aiPrincipals.for.you', 'You');
     return people.data?.[principal.userId] || t('aiPrincipals.for.other', 'Another person');
   };
 
@@ -114,13 +155,37 @@ export default function AiPrincipalsPage() {
    * whichever it is, so this says what it reaches, not what it runs alone.
    */
   const mayDo = (principal: AiPrincipal): string => {
+    if (principal.appId !== undefined) {
+      return isMine(principal)
+        ? t('aiPrincipals.mayDo.signInYou', 'What you agreed to when signing in')
+        : t('aiPrincipals.mayDo.signIn', 'What this person agreed to when signing in');
+    }
     const narrowing = principal.scope.filter((entry) => !NOT_NARROWING.some((prefix) => entry === prefix || entry.startsWith(prefix)));
     if (narrowing.length === 0) {
+      if (isMine(principal)) {
+        return principal.principalKind === 'ai-agent'
+          ? t('aiPrincipals.mayDo.agentYou', 'What you allow it')
+          : t('aiPrincipals.mayDo.everythingYou', 'Everything you can do');
+      }
       return principal.principalKind === 'ai-agent'
         ? t('aiPrincipals.mayDo.agent', 'What this person allows it')
         : t('aiPrincipals.mayDo.everything', 'Everything this person can do');
     }
     return narrowing.every(isReadPermission) ? t('aiPrincipals.mayDo.readOnly', 'Only looks things up') : t('aiPrincipals.mayDo.some', 'Some areas only');
+  };
+
+  const change = async (principal: AiPrincipal, asks: boolean) => {
+    if (await setAsksFirst(principal, asks)) {
+      addToast(
+        asks
+          ? t('aiPrincipals.ask.on', '{name} now asks before it changes anything.', { name: principal.name })
+          : t('aiPrincipals.ask.off', '{name} now changes things without asking.', { name: principal.name }),
+        'success'
+      );
+      refetch();
+    } else {
+      addToast(t('aiPrincipals.ask.error', 'That could not be saved. Try again.'), 'error');
+    }
   };
 
   const allColumns: DataTableColumn<AiPrincipal>[] = [
@@ -169,6 +234,13 @@ export default function AiPrincipalsPage() {
       header: t('aiPrincipals.table.mayDo', 'May do'),
       cell: (row: AiPrincipal) => <span className="text-sm">{mayDo(row)}</span>,
     },
+    {
+      id: 'asksFirst',
+      header: t('aiPrincipals.table.changes', 'Changes'),
+      cell: (row: AiPrincipal) => (
+        <AsksFirst principal={row} required={required} onAskFirst={isMine(row) ? () => change(row, true) : undefined} />
+      ),
+    },
     // #1068: dates go together when this tenant hides them.
     ...dates.dateColumns<AiPrincipal>([
       {
@@ -203,8 +275,13 @@ export default function AiPrincipalsPage() {
           {/* Renewing issues a new token as the caller, so it is offered only
               on the caller's own connections: renewing a colleague's would
               silently move their app onto the admin's account. */}
-          {user !== null && principal.userId === user.id && (
+          {isMine(principal) && principal.appId === undefined && (
             <DropdownMenuItem onClick={() => setRenewing(principal)}>{t('aiPrincipals.action.renew', 'Renew')}</DropdownMenuItem>
+          )}
+          {isMine(principal) && principal.asksFirst === true && !required && (
+            <DropdownMenuItem onClick={() => setLoosening(principal)}>
+              {t('aiPrincipals.action.dontAsk', 'Stop asking me first')}
+            </DropdownMenuItem>
           )}
           <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setRevoking(principal)}>
             {t('aiPrincipals.action.disconnect', 'Disconnect')}
@@ -247,6 +324,15 @@ export default function AiPrincipalsPage() {
             <TabsTrigger value="everyone">{t('aiPrincipals.tabs.everyone', 'Everyone’s apps')}</TabsTrigger>
           </TabsList>
         </Tabs>
+      )}
+
+      {view === 'everyone' && loaded !== null && error === null && <AskFirstRequirement required={required} onChanged={refetch} />}
+      {loaded?.partial === true && (
+        <AreaError
+          message={t('aiPrincipals.error.signedIn', 'The apps that sign in could not be loaded, so they are missing from this list.')}
+          retryLabel={t('agents.retry', 'Try again')}
+          onRetry={refetch}
+        />
       )}
 
       {error === 'forbidden' ? (
@@ -303,8 +389,30 @@ export default function AiPrincipalsPage() {
         }}
         onConnected={refetch}
         initialApp={linkedApp}
-        renew={renewing === null ? null : { jti: renewing.jti, name: renewing.name, scope: renewing.scope }}
+        renew={
+          renewing === null
+            ? null
+            : { jti: renewing.jti, name: renewing.name, scope: renewing.scope, asksFirst: renewing.asksFirst ?? true }
+        }
       />
+
+      {loosening !== null && (
+        <ConfirmAction
+          open
+          onOpenChange={(open) => !open && setLoosening(null)}
+          title={t('aiPrincipals.ask.confirm.title', 'Let {name} change things without asking?', { name: loosening.name })}
+          description={t(
+            'aiPrincipals.ask.confirm.description',
+            'It will create, change and delete at once, in your name, wherever your account can.'
+          )}
+          confirmLabel={t('aiPrincipals.ask.confirm.yes', 'Stop asking me')}
+          cancelLabel={t('aiPrincipals.ask.confirm.no', 'Keep asking me')}
+          onConfirm={async () => {
+            await change(loosening, false);
+            setLoosening(null);
+          }}
+        />
+      )}
 
       {revoking !== null && (
         <RevokeAiPrincipalModal

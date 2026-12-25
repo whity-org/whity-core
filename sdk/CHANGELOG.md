@@ -6,6 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.275
+
+A LIMIT SAYS NO BEFORE A PERSON IS ASKED (WHIT-1991): an AI app could ask for thirteen records where one fits, and a person approved what was then refused. Name a check under `limitCheck`, on a tool in `getMcpTools()` or under `mcp` in a route's schema: `fn(array $calls, int $waiting, McpToolContext $context): ?array`. It gets every call asked for together, and how many more already wait for the same person. Answer null, or `['say' => …, 'sayAr' => …, 'left' => 1]`. The host asks it before the request is stored, and then nothing reaches the person and the app is told why; and once more when the person says yes, and then nothing runs and the request keeps waiting with the reason on it. It runs like a `preview`: read-only, two seconds at most, as the app that asks.
+
+Additive: one optional key. It helps and guards nothing: when it fails the call goes on, so keep the check in your handler. An older host ignores the key.
+
+## 1.274
+
+A PRIVATE ANSWER IS REFUSED BEFORE IT RUNS (WHIT-1892): the host keeps no copy of a `PrivateAnswer`, so once a person approved an AI app's call there was nobody to give it to: the call ran and its answer was lost. Say `'answersPrivately' => true`, on a tool in `getMcpTools()` or under `mcp` in a route's schema, and a call that would have to be asked for first is refused before it runs, with the reason. An app that does not ask first is given the answer as before. For one that does, offer a read of its own that hands the answer over; reads are not asked about. It can't be used together with `resultAfterApproval`.
+
+Additive: one optional key. Without it such a call still runs and its answer is lost; the host then writes a line naming the tool to the log, and the person reads in Approvals that the answer could not be passed on. An older host ignores the key.
+
 ## 1.273
 
 THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.

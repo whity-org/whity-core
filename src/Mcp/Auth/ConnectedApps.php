@@ -56,15 +56,17 @@ final class ConnectedApps
         if ($key === null || $kind === null) {
             return true;
         }
-        $row = $this->find($principal->tenantId, $principal->profileId, $key);
+        $row   = $this->find($principal->tenantId, $principal->profileId, $key);
+        $scope = json_encode($principal->scope, JSON_THROW_ON_ERROR);
         if ($row !== null && $row['revoked_at'] !== null) {
             $revokedAt = strtotime((string) $row['revoked_at'] . ' UTC');
             if ($principal->issuedAt === null || $revokedAt === false || $principal->issuedAt <= $revokedAt) {
                 return false;
             }
-            // Signed in again since access was removed: the app is back.
-            $this->db->prepare('UPDATE mcp_connected_apps SET revoked_at = NULL, last_used_at = ? WHERE id = ? AND tenant_id = ?')
-                ->execute([self::now(), $row['id'], $principal->tenantId]);
+            // Signed in again since access was removed: the app is back, as a new
+            // connection, so it asks before it changes anything (WHIT-1892).
+            $this->db->prepare('UPDATE mcp_connected_apps SET revoked_at = NULL, last_used_at = ?, asks_first = TRUE, scope = ?, scope_issued_at = ? WHERE id = ? AND tenant_id = ?')
+                ->execute([self::now(), $scope, $principal->issuedAt, $row['id'], $principal->tenantId]);
             $this->announce(Events::MCP_APP_CONNECTED, $principal->tenantId, (int) $row['id'], $principal->profileId, (string) $row['name'], $kind);
             return true;
         }
@@ -72,12 +74,12 @@ final class ConnectedApps
         $name = self::nameOf($principal, $clientName);
         if ($row === null) {
             $insert = $this->db->prepare('
-                INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind, address, first_used_at, last_used_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind, address, first_used_at, last_used_at, asks_first, scope, scope_issued_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?)
                 ON CONFLICT (tenant_id, profile_id, app_key) DO NOTHING
             ');
             $now = self::now();
-            $insert->execute([$principal->tenantId, $principal->profileId, $key, $name, $kind, $address, $now, $now]);
+            $insert->execute([$principal->tenantId, $principal->profileId, $key, $name, $kind, $address, $now, $now, $scope, $principal->issuedAt]);
             if ($insert->rowCount() > 0) {
                 $created = $this->find($principal->tenantId, $principal->profileId, $key);
                 if ($created !== null) {
@@ -85,6 +87,12 @@ final class ConnectedApps
                 }
             }
             return true;
+        }
+
+        // What its newest sign-in allows. An older token, still in use, changes nothing.
+        if ($row['scope'] !== $scope && ($principal->issuedAt ?? 0) >= (int) $row['scope_issued_at']) {
+            $this->db->prepare('UPDATE mcp_connected_apps SET scope = ?, scope_issued_at = ? WHERE id = ? AND tenant_id = ?')
+                ->execute([$scope, $principal->issuedAt, $row['id'], $principal->tenantId]);
         }
 
         // A handshake may bring a better name; otherwise only a stale row is touched.
@@ -99,13 +107,14 @@ final class ConnectedApps
 
     /**
      * The workspace's apps, last used first: one person's ($profileId), or
-     * everyone's (null, for people who manage AI connections).
+     * everyone's (null, for people who manage AI connections). `asksFirst` is the
+     * person's choice for an app that signs in; null for one whose key or grant says it.
      *
-     * @return list<array{id: int, name: string, kind: string, personId: int, address: string|null, firstUsedAt: string, lastUsedAt: string, revokedAt: string|null}>
+     * @return list<array{id: int, name: string, kind: string, personId: int, address: string|null, firstUsedAt: string, lastUsedAt: string, revokedAt: string|null, asksFirst: bool|null}>
      */
     public function list(int $tenantId, ?int $profileId): array
     {
-        $sql    = 'SELECT id, profile_id, name, kind, address, first_used_at, last_used_at, revoked_at FROM mcp_connected_apps WHERE tenant_id = ?';
+        $sql    = 'SELECT id, profile_id, name, kind, address, first_used_at, last_used_at, revoked_at, asks_first FROM mcp_connected_apps WHERE tenant_id = ?';
         $params = [$tenantId];
         if ($profileId !== null) {
             $sql     .= ' AND profile_id = ?';
@@ -125,6 +134,7 @@ final class ConnectedApps
                 'firstUsedAt' => self::utc((string) $row['first_used_at']),
                 'lastUsedAt'  => self::utc((string) $row['last_used_at']),
                 'revokedAt'   => $row['revoked_at'] === null ? null : self::utc((string) $row['revoked_at']),
+                'asksFirst'   => $row['kind'] === 'oauth' ? (bool) $row['asks_first'] : null,
             ];
         }
         return $apps;
@@ -160,6 +170,85 @@ final class ConnectedApps
         return true;
     }
 
+    /**
+     * Sets whether a person's app that signs in asks before it changes anything
+     * (WHIT-1892). Null when they have no such app here.
+     *
+     * @return array{name: string, before: bool}|null
+     */
+    public function setAsksFirst(int $id, int $tenantId, int $profileId, bool $asksFirst): ?array
+    {
+        $found = $this->db->prepare("SELECT name, asks_first FROM mcp_connected_apps WHERE id = ? AND tenant_id = ? AND profile_id = ? AND kind = 'oauth' AND revoked_at IS NULL");
+        $found->execute([$id, $tenantId, $profileId]);
+        $row = $found->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $this->db->prepare('UPDATE mcp_connected_apps SET asks_first = ' . ($asksFirst ? 'TRUE' : 'FALSE') . ' WHERE id = ? AND tenant_id = ? AND profile_id = ?')
+            ->execute([$id, $tenantId, $profileId]);
+
+        return ['name' => (string) $row['name'], 'before' => (bool) $row['asks_first']];
+    }
+
+    /**
+     * Whether a person removed the app behind $asker, a proposal's principal id
+     * or a list's app key, so what it asked for must not run any more. False for
+     * an app that was never recorded.
+     */
+    public function isRemoved(int $tenantId, int $profileId, string $asker): bool
+    {
+        $row = $this->find($tenantId, $profileId, self::recordedKeyOf($asker));
+
+        return $row !== null && $row['revoked_at'] !== null;
+    }
+
+    /**
+     * What the newest sign-in of the app behind $asker allows, or null when it
+     * was never recorded: what it asked for must not run with more than that.
+     *
+     * @return list<string>|null
+     */
+    public function scopeNow(int $tenantId, int $profileId, string $asker): ?array
+    {
+        $scope = json_decode((string) ($this->find($tenantId, $profileId, self::recordedKeyOf($asker))['scope'] ?? ''), true);
+
+        return is_array($scope) ? array_values(array_filter($scope, 'is_string')) : null;
+    }
+
+    /** The app key of a proposal's principal id, or of a list's app key, which is one already. */
+    private static function recordedKeyOf(string $asker): string
+    {
+        if (preg_match('/^(client|key|agent):/', $asker) === 1) {
+            return $asker;
+        }
+        if (str_starts_with($asker, OAuthAccessTokenVerifier::AGENT_ID_PREFIX)) {
+            return 'agent:' . substr($asker, strlen(OAuthAccessTokenVerifier::AGENT_ID_PREFIX), 40);
+        }
+
+        return self::keyOfAsker($asker) ?? 'key:' . substr(hash('sha256', $asker), 0, 40);
+    }
+
+    /** What a proposal of a signed-in app is kept under, before its hash. */
+    private const ASKER_PREFIX = 'oauth-app:';
+
+    /**
+     * Who a proposal of a person's own app is kept under (WHIT-1892). An app
+     * that signs in gets a new token id every time, so it goes by the app: it
+     * finds its proposal again later, and asking twice stays one question.
+     */
+    public static function askerOf(McpPrincipal $principal): string
+    {
+        $key = self::namedKeyOf($principal);
+
+        return $key !== null && str_starts_with($key, 'client:') ? self::ASKER_PREFIX . substr($key, strlen('client:')) : $principal->agentPrincipalId();
+    }
+
+    /** The app key behind {@see self::askerOf()}'s id, or null when it names no signed-in app. */
+    public static function keyOfAsker(string $asker): ?string
+    {
+        return str_starts_with($asker, self::ASKER_PREFIX) ? 'client:' . substr($asker, strlen(self::ASKER_PREFIX)) : null;
+    }
+
     /** The app $principal is calling from (WHIT-1729), or null when it is no app or was never recorded. */
     public function callingApp(McpPrincipal $principal): ?CallingApp
     {
@@ -182,6 +271,11 @@ final class ConnectedApps
     /** What names the app, hashed; null for a principal that is no app (a browser session). */
     public static function keyOf(McpPrincipal $principal): ?string
     {
+        // An approved call goes by the app that asked, not by a token.
+        $asker = self::keyOfAsker($principal->jti);
+        if ($asker !== null) {
+            return $asker;
+        }
         if ($principal->principalKind === 'oauth') {
             return 'client:' . substr(hash('sha256', $principal->clientId ?? $principal->clientKey ?? ''), 0, 40);
         }
@@ -210,13 +304,13 @@ final class ConnectedApps
         return 'AI app';
     }
 
-    /** @return array{id: int|string, name: string, last_used_at: string, revoked_at: string|null}|null */
+    /** @return array{id: int|string, name: string, last_used_at: string, revoked_at: string|null, scope: string|null, scope_issued_at: int|string|null}|null */
     private function find(int $tenantId, int $profileId, string $key): ?array
     {
-        $statement = $this->db->prepare('SELECT id, name, last_used_at, revoked_at FROM mcp_connected_apps WHERE tenant_id = ? AND profile_id = ? AND app_key = ?');
+        $statement = $this->db->prepare('SELECT id, name, last_used_at, revoked_at, scope, scope_issued_at FROM mcp_connected_apps WHERE tenant_id = ? AND profile_id = ? AND app_key = ?');
         $statement->execute([$tenantId, $profileId, $key]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        /** @var array{id: int|string, name: string, last_used_at: string, revoked_at: string|null}|false $row */
+        /** @var array{id: int|string, name: string, last_used_at: string, revoked_at: string|null, scope: string|null, scope_issued_at: int|string|null}|false $row */
         return $row === false ? null : $row;
     }
 

@@ -14,6 +14,7 @@ import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
 import { useTranslation } from '@whity/features/i18n';
+import { AnswerLinks, AnswerLost } from '@/components/agents/answer-links';
 import { proposalChanges, type AgentProposal } from '@/components/agents/proposals';
 
 export interface ListItemsProps {
@@ -103,6 +104,8 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                   <bdi>{change.after}</bdi>
                 </span>
               ))}
+              <AnswerLost lost={row.answerLost} />
+              <AnswerLinks links={row.links} />
               {row.status === 'unsure' && (
                 <span className="text-sm">{t('approvals.items.unsureWhy', 'Not sure it was done. Check before asking again.')}</span>
               )}
@@ -125,10 +128,10 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                   {body}
                   {row.status in outcome && (
                     <Badge
-                      variant={row.status === 'done' ? 'success' : undefined}
-                      className={row.status === 'done' ? undefined : 'bg-muted text-muted-foreground'}
+                      variant={row.status === 'done' && !row.answerLost ? 'success' : undefined}
+                      className={row.status === 'done' && !row.answerLost ? undefined : 'bg-muted text-muted-foreground'}
                     >
-                      {outcome[row.status]}
+                      {row.answerLost ? t('approvals.items.lost', 'Answer lost') : outcome[row.status]}
                     </Badge>
                   )}
                 </>
