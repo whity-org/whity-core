@@ -48,7 +48,7 @@ A code shows whose card it is, not who holds it. So before a reward is handed ov
 - **On unless turned off**, under Sales › Loyalty › Programmes. Turning it off or on needs `loyalty:manage` and is kept in the activity log.
 - **Adding stamps and points never needs it.**
 - **The customer is told in the app** each time a reward is used on their card, if they have a sign-in. No email, text message or push.
-- **What it doesn't stop:** someone who knows the customer's name. It works because staff ask.
+- **It works because staff ask.** Whity can't hear the answer, so show new staff how it goes.
 
 ## The screens
 
