@@ -15498,6 +15498,7 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
+                'makes_owner' => self::bool() + ['description' => 'Whoever accepts it becomes the owner. Sent by the setup command on the server: it can be revoked here, not sent again.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::listEnvelope('InvitationItem'),
             // Create and resend: the row, and what became of its email.
@@ -15549,6 +15550,8 @@ final class CoreApiSchemas
                 'customer_area_path' => self::str(true),
                 // WHIT-1749: from a plugin's list for private chats.
                 'for_chats' => self::bool(),
+                // WHIT-2100: whoever accepts it owns the workspace.
+                'makes_owner' => self::bool(),
             ], ['email', 'tenant_name', 'requires_password', 'existing_account', 'reader', 'tenant_id', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an

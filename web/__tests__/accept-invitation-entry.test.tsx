@@ -115,4 +115,12 @@ describe('an invited person’s name and way in', () => {
     expect(await screen.findByRole('button', { name: 'Accept invitation' })).toBeInTheDocument();
     expect(screen.queryByLabelText('What do you want to be called?')).toBeNull();
   });
+
+  it('tells the first owner what they get, and no role name', async () => {
+    GET.mockResolvedValue(ok({ ...preview, inviter_name: null, role_name: 'admin', makes_owner: true }));
+    render(<AcceptInvitationPage />);
+    expect(await screen.findByText(/Nour Clinic was set up for sara\.h@example\.test, and you will be its owner\./)).toBeInTheDocument();
+    expect(screen.getByTestId('invitation-owner')).toBeInTheDocument();
+    expect(screen.queryByTestId('invitation-role')).toBeNull();
+  });
 });

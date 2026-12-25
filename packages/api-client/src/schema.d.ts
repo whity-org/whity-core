@@ -37104,6 +37104,8 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /** @description Whoever accepts it becomes the owner. Sent by the setup command on the server: it can be revoked here, not sent again. */
+            makes_owner?: boolean;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];
@@ -37136,6 +37138,7 @@ export interface components {
                 customer_account?: boolean;
                 customer_area_path?: string | null;
                 for_chats?: boolean;
+                makes_owner?: boolean;
             };
         };
         InvitationRevokedResponse: {

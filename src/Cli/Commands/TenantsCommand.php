@@ -47,6 +47,8 @@ class TenantsCommand extends BaseCommand implements CliCommand
             'create' => $this->create($argv),
             'update' => $this->update($argv),
             'delete' => $this->delete($argv),
+            'invite-owner' => FirstOwnerInvitation::forServer(\Whity\Database\Database::connect()->getPdo())->invite(array_values($argv)),
+            'owner-invitation' => FirstOwnerInvitation::forServer(\Whity\Database\Database::connect()->getPdo())->status(array_values($argv)),
             '--help', '-h', 'help' => $this->showHelp(),
             default => $this->unknownAction($action),
         };
@@ -195,6 +197,10 @@ class TenantsCommand extends BaseCommand implements CliCommand
         echo "  create <name> [--slug=s]    Create a new tenant\n";
         echo "  update <id> [--name=n] ...  Update a tenant\n";
         echo "  delete <id>                 Delete a tenant\n";
+        echo "  invite-owner <id|slug> <email> [--json]\n";
+        echo "                              Email the first owner a link: once, 7 days, only while there is no owner\n";
+        echo "  owner-invitation <id|slug> [--json]\n";
+        echo "                              Say whether that invitation is waiting, accepted or ended\n";
         return 0;
     }
 

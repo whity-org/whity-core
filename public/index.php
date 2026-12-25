@@ -9351,6 +9351,7 @@ $workspaceOwnership = new \Whity\Core\Tenant\WorkspaceOwnership(
     $hookManager,
     new \Whity\Core\Tenant\OwnershipNotifier($notificationDispatcher, $brandedEmailSender, $profileEmailRepository, $frontendUrls, $settingsService),
 );
+$invitationService->useOwnership($workspaceOwnership);
 // WHIT-1365: the workspace a /api/me/workspaces/{workspaceId}/… route names,
 // with that workspace's own membership, two-step and payment checks.
 $workspaceFromPath = new \Whity\Api\WorkspaceFromPath(

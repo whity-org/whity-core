@@ -218478,6 +218478,10 @@
                             "customer"
                         ],
                         "description": "`customer` when a customer invited a colleague (team invitations)."
+                    },
+                    "makes_owner": {
+                        "type": "boolean",
+                        "description": "Whoever accepts it becomes the owner. Sent by the setup command on the server: it can be revoked here, not sent again."
                     }
                 },
                 "required": [
@@ -218583,6 +218587,9 @@
                                 "nullable": true
                             },
                             "for_chats": {
+                                "type": "boolean"
+                            },
+                            "makes_owner": {
                                 "type": "boolean"
                             }
                         },

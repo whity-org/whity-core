@@ -95,6 +95,8 @@ interface InvitationPreview {
   roleName: string | null;
   /** From a plugin's list for private chats (WHIT-1749). */
   forChats: boolean;
+  /** Whoever accepts it owns the workspace (WHIT-2100). */
+  makesOwner: boolean;
 }
 
 function AcceptInvitationInner() {
@@ -157,6 +159,7 @@ function AcceptInvitationInner() {
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
           roleName: typeof data?.role_name === 'string' ? data.role_name : null,
           forChats: data?.for_chats === true,
+          makesOwner: data?.makes_owner === true,
         });
         // WHIT-1428: an invitation to a customer's account lands on its Home,
         // also after a sign-in provider's round trip.
@@ -305,6 +308,8 @@ function AcceptInvitationInner() {
         ? t('acceptInvitation.customer.subtitleChats', 'Read announcements and get messages in one place.')
       : customer
         ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
+        : invitation?.makesOwner
+          ? t('acceptInvitation.owner.subtitle', 'Your workspace is ready')
         : workspace !== ''
           ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
           : t('acceptInvitation.subtitle', 'Join the workspace you were invited to');
@@ -335,7 +340,9 @@ function AcceptInvitationInner() {
           ) : (
           <Alert>
             <AlertDescription>
-              {workspace !== ''
+              {invitation.makesOwner
+                ? t('acceptInvitation.owner.summary', '{workspace} was set up for {email}, and you will be its owner.', { workspace, email: invitation.email })
+                : workspace !== ''
                 ? t('acceptInvitation.summary.workspace', 'You have been invited to join {workspace} as {email}.', {
                     workspace,
                     email: invitation.email,
@@ -348,7 +355,12 @@ function AcceptInvitationInner() {
                   {t('acceptInvitation.invitedBy', 'Invited by {name}.', { name: invitation.inviterName })}
                 </span>
               )}
-              {(ownRole !== null || invitation.roleName !== null) && (
+              {invitation.makesOwner && (
+                <span className="mt-1 block" data-testid="invitation-owner">
+                  {t('acceptInvitation.owner.means', 'You decide who gets in, and the plan and the bills are in your hands.')}
+                </span>
+              )}
+              {!invitation.makesOwner && (ownRole !== null || invitation.roleName !== null) && (
                 <span className="mt-1 block" data-testid="invitation-role">
                   {ownRole !== null
                     ? t('acceptInvitation.alreadyIn', 'You are in this workspace already. Your role: {role}. Accepting changes nothing.', { role: ownRole })
@@ -497,7 +509,7 @@ function AcceptInvitationInner() {
               ? t('acceptInvitation.customer.ready', 'Your account is ready.')
               : t('acceptInvitation.joined', 'You’ve joined {workspace}.', { workspace })
           }
-          role={customer ? null : ownRole}
+          role={customer || invitation?.makesOwner ? null : ownRole}
           open={customer ? t('acceptInvitation.customer.submit', 'Open my account') : t('acceptInvitation.open', 'Open {workspace}', { workspace })}
           onOpen={async () => {
             await auth?.switchTenant(joinedHere, { land: false });

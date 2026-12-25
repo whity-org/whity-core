@@ -275,7 +275,7 @@ class CliRunner
         echo "  migrate    Manage database migrations (status, run, rollback)\n";
         echo "  seed       Seed default tenant/roles/accounts (--with-fixtures for the demo logins)\n";
         echo "  plugin     Manage plugins (list, enable, disable, reload)\n";
-        echo "  tenant     Manage tenants (list, create, update, delete)\n";
+        echo "  tenant     Manage tenants (list, create, update, delete, invite-owner, owner-invitation)\n";
         echo "  handles:check List what migration 356 does to each workspace's @handle, without writing\n";
         echo "  identity:duplicate-emails List addresses held by more than one account (merges nothing)\n";
         echo "  totp       TOTP secret maintenance (reencrypt legacy secrets)\n";

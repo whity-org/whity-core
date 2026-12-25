@@ -65,10 +65,12 @@ final class InvitationMailer
      * @param int    $ttlDays    How long the link stays usable — stated in the
      *        mail so "it stopped working" is an expectation, not a support ticket.
      *
+     * @param bool   $asOwner   Whoever accepts owns the workspace (WHIT-2100).
+     *
      * @return self::SENT|self::OFF
      * @throws \Throwable when the mail server refuses it; the caller reports {@see FAILED}
      */
-    public function sendInvitation(string $email, int $tenantId, string $rawToken, int $ttlDays): string
+    public function sendInvitation(string $email, int $tenantId, string $rawToken, int $ttlDays, bool $asOwner = false): string
     {
         if (!$this->canSend()) {
             return self::OFF;
@@ -87,27 +89,45 @@ final class InvitationMailer
             default => $ttlDays . ' يومًا',
         };
 
+        $words = $asOwner
+            ? [
+                'subject' => $ar ? $workspace . ' جاهزة لك على Whity' : 'Your workspace ' . $workspace . ' is ready',
+                'heading' => $ar ? $workspace . ' جاهزة لك' : $workspace . ' is ready for you',
+                'body' => $ar
+                    ? 'ندعوك لتكون مالك مساحة العمل هذه: أنت من يقرر من يدخلها، والخطة والفواتير بين يديك. إن لم يكن لديك حساب بعد فستختار كلمة مرورك؛ يستغرق ذلك دقيقة.'
+                    : 'You are invited to be its owner: you decide who gets in, and the plan and the bills are in your hands. If you have no account yet, you choose your own password; it takes a minute.',
+                'preheader' => $ar ? 'اقبل الدعوة لتصبح مالكها. يعمل الرابط ' . $expiry . '.' : 'Accept to become its owner. The link works for ' . $expiry . '.',
+                'notice' => $ar
+                    ? 'أُرسلت لأن ' . $workspace . ' أُعدّت لصاحب هذا العنوان.'
+                    : 'Sent because ' . $workspace . ' was set up for the person at this address.',
+            ]
+            : [
+                'subject' => $ar ? 'دعوة إلى ' . $workspace : 'You have been invited to ' . $workspace,
+                'heading' => $ar ? 'ندعوك إلى ' . $workspace : 'You are invited to ' . $workspace,
+                'body' => $ar ? 'اختر كلمة مرورك وستدخل مباشرة؛ يستغرق ذلك دقيقة.' : "Set your password and you're in; it takes a minute.",
+                'preheader' => $ar
+                    ? 'انضم إلى الفريق في ' . $workspace . '. يعمل الرابط ' . $expiry . '.'
+                    : 'Join the team in ' . $workspace . '. The link works for ' . $expiry . '.',
+                'notice' => $ar
+                    ? 'أرسلتها ' . $workspace . ' لأن أحدًا دعا هذا العنوان.'
+                    : 'Sent by ' . $workspace . ' because someone invited this address.',
+            ];
+
         // EM.1 `invitation`: sent by the workspace, so its name heads the email.
         $this->sender->deliver(
             0,
             $email,
-            $ar ? 'دعوة إلى ' . $workspace : 'You have been invited to ' . $workspace,
+            $words['subject'],
             new EmailContent(
-                heading: $ar ? 'ندعوك إلى ' . $workspace : 'You are invited to ' . $workspace,
-                paragraphs: [
-                    $ar ? 'اختر كلمة مرورك وستدخل مباشرة؛ يستغرق ذلك دقيقة.' : "Set your password and you're in; it takes a minute.",
-                ],
+                heading: $words['heading'],
+                paragraphs: [$words['body']],
                 ctaLabel: $ar ? 'اقبل الدعوة' : 'Accept the invitation',
                 ctaUrl: $link,
                 footnote: $ar
                     ? 'يعمل الرابط ' . $expiry . ' ولمرة واحدة. إن لم تكن تتوقع هذه الدعوة فتجاهلها، فلن يُنشأ شيء قبل قبولها.'
                     : 'The link works for ' . $expiry . " and only once. If you weren't expecting this, you can ignore it: nothing is created until you accept.",
-                preheader: $ar
-                    ? 'انضم إلى الفريق في ' . $workspace . '. يعمل الرابط ' . $expiry . '.'
-                    : 'Join the team in ' . $workspace . '. The link works for ' . $expiry . '.',
-                notice: $ar
-                    ? 'أرسلتها ' . $workspace . ' لأن أحدًا دعا هذا العنوان.'
-                    : 'Sent by ' . $workspace . ' because someone invited this address.',
+                preheader: $words['preheader'],
+                notice: $words['notice'],
                 language: $language,
             ),
             new EmailOptions(branding: new EmailBranding($workspace, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),

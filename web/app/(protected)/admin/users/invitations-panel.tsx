@@ -277,9 +277,12 @@ export function InvitationsPanel({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => void handleResend(invitation)}>
-            {t("invitations.rowActions.resend", "Resend")}
-          </DropdownMenuItem>
+          {/* The first owner's is sent from the server only (WHIT-2100). */}
+          {invitation.makes_owner !== true && (
+            <DropdownMenuItem onClick={() => void handleResend(invitation)}>
+              {t("invitations.rowActions.resend", "Resend")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => setRevoking(invitation)}

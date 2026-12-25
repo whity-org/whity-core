@@ -147,6 +147,8 @@ final class InvitationAcceptHandler
             'customer_account' => $preview['customer_account'],
             'customer_area_path' => $preview['customer_area_path'],
             'for_chats' => $preview['for_chats'],
+            // WHIT-2100: whoever accepts it owns the workspace.
+            'makes_owner' => $preview['makes_owner'],
         ]], 200);
     }
 

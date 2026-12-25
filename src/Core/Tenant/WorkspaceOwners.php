@@ -45,6 +45,18 @@ final class WorkspaceOwners
         return $stmt->fetchColumn() !== false;
     }
 
+    /**
+     * Hold the workspace itself for the rest of the transaction. With no owner
+     * there is no owner row to lock, so two people becoming its first would
+     * otherwise both find it without one.
+     */
+    public function lockWorkspace(int $tenantId): void
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->db->prepare('SELECT id FROM tenants WHERE id = :t FOR UPDATE')->execute([':t' => $tenantId]);
+        }
+    }
+
     public function count(int $tenantId): int
     {
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM workspace_owners WHERE tenant_id = :t');

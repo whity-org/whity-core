@@ -12,6 +12,9 @@ use Whity\Core\Platform\InWorkspace;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\Security\PublicToken;
+use Whity\Core\Tenant\WorkspaceFounder;
+use Whity\Core\Tenant\WorkspaceLifecycle;
+use Whity\Core\Tenant\WorkspaceOwnership;
 
 /**
  * Issues and consumes tenant invitations (WHIT-417 / #797 item 3) — the path by
@@ -94,6 +97,14 @@ final class InvitationService
      */
     public const INVITE_NOT_SENT = 'not_sent';
 
+    /** {@see self::inviteFirstOwner()} refusals. */
+    public const INVITE_HAS_OWNER = 'has_owner';
+    public const INVITE_NOT_OPEN = 'not_open';
+
+    /** `invitations.ownership` (migration 510): makes the first owner of a workspace that has none. */
+    public const OWNERSHIP_FIRST = 'first';
+    public const FIRST_OWNER_DAYS = 7;
+
     /** `invitations.kind` (migration 266). */
     public const KIND_MEMBER = 'member';
     public const KIND_CUSTOMER = 'customer';
@@ -134,6 +145,8 @@ final class InvitationService
 
     private ?RoleChecker $roles = null;
 
+    private ?WorkspaceOwnership $ownership = null;
+
     /**
      * @param HookManager|null $hooks Optional; announces the membership an
      *        accepted invitation creates or completes (#889). Null-tolerant so
@@ -155,6 +168,130 @@ final class InvitationService
     public function useRoles(RoleChecker $roles): void
     {
         $this->roles = $roles;
+    }
+
+    /** Who makes the invited person an owner. Without it such an invitation is refused. */
+    public function useOwnership(WorkspaceOwnership $ownership): void
+    {
+        $this->ownership = $ownership;
+    }
+
+    /**
+     * Invite the first owner of a workspace that has none (WHIT-2100). For the
+     * setup command on the server only: no route, API key or agent tool calls it.
+     *
+     * An earlier one, to whatever address, stops working. Somebody who is here
+     * already may be invited too: they become the owner.
+     *
+     * @param string $email Already validated and lowercased by the caller.
+     * @return array{result: string, id: int, token: string, replaced: bool} The raw
+     *         token is for the email and nothing else.
+     */
+    public function inviteFirstOwner(int $tenantId, string $email): array
+    {
+        if ($this->db->inTransaction()) {
+            throw new \LogicException('InvitationService::inviteFirstOwner() must own its transaction.');
+        }
+        $refused = static fn (string $why): array => ['result' => $why, 'id' => 0, 'token' => '', 'replaced' => false];
+        $roleId = (new WorkspaceFounder($this->db))->ownerRoleId();
+        if ($this->ownership === null || $roleId === null || $tenantId === 0) {
+            return $refused(self::INVITE_NOT_OPEN);
+        }
+        $rawToken = PublicToken::make(self::TOKEN_BYTES);
+
+        $this->db->beginTransaction();
+        try {
+            // The invitation first and the workspace after it, as accepting does:
+            // the other way round the two could wait for each other for ever.
+            $replaced = $this->endFirstOwnerInvitations($tenantId);
+            $this->ownership->owners()->lockWorkspace($tenantId);
+            $refusal = match (true) {
+                !(new WorkspaceLifecycle($this->db))->isOpen($tenantId) => self::INVITE_NOT_OPEN,
+                $this->ownership->owners()->hasOwners($tenantId) => self::INVITE_HAS_OWNER,
+                default => null,
+            };
+            if ($refusal !== null) {
+                $this->db->rollBack();
+
+                return $refused($refusal);
+            }
+            // One made by a second run of the command while this one waited.
+            $replaced = $this->endFirstOwnerInvitations($tenantId) || $replaced;
+            $this->supersedeOutstanding($tenantId, $email);
+            $this->db->prepare(
+                'INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, ownership, expires_at, created_at, updated_at)
+                 VALUES (:tenant_id, :email, :role_id, :hash, :status, :ownership, :expires_at, NOW(), NOW())'
+            )->execute([
+                ':tenant_id' => $tenantId,
+                ':email' => $email,
+                ':role_id' => $roleId,
+                ':hash' => PublicToken::hash($rawToken),
+                ':status' => self::STATUS_PENDING,
+                ':ownership' => self::OWNERSHIP_FIRST,
+                ':expires_at' => gmdate('Y-m-d H:i:s', time() + self::FIRST_OWNER_DAYS * 86400),
+            ]);
+            $id = (int) $this->db->lastInsertId();
+            $this->db->commit();
+
+            return ['result' => self::INVITE_CREATED, 'id' => $id, 'token' => $rawToken, 'replaced' => $replaced];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * What became of the last invitation to be this workspace's first owner.
+     *
+     * @return array{id: int, email: string, status: string, expires_at: string, accepted_at: ?string}|null
+     *         `status` is `expired` for an open one past its date.
+     */
+    public function lastFirstOwnerInvitation(int $tenantId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, email, status, expires_at, accepted_at FROM invitations
+              WHERE tenant_id = :tenant_id AND ownership = :ownership ORDER BY id DESC LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':ownership' => self::OWNERSHIP_FIRST]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        $expired = $row['status'] === self::STATUS_PENDING && (string) $row['expires_at'] <= gmdate('Y-m-d H:i:s');
+
+        return [
+            'id' => (int) $row['id'],
+            'email' => (string) $row['email'],
+            'status' => $expired ? 'expired' : (string) $row['status'],
+            'expires_at' => (string) $row['expires_at'],
+            'accepted_at' => $row['accepted_at'] !== null ? (string) $row['accepted_at'] : null,
+        ];
+    }
+
+    private function endFirstOwnerInvitations(int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE invitations SET status = :superseded, updated_at = NOW()
+              WHERE tenant_id = :tenant_id AND ownership = :ownership AND status = :pending'
+        );
+        $stmt->execute([':superseded' => self::STATUS_SUPERSEDED, ':tenant_id' => $tenantId, ':ownership' => self::OWNERSHIP_FIRST, ':pending' => self::STATUS_PENDING]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * Whether an invitation that brings ownership could still make this person
+     * an owner; true for every other one.
+     *
+     * @param array<string, mixed> $invitation
+     */
+    private function ownershipStillOpen(array $invitation): bool
+    {
+        return ($invitation['ownership'] ?? null) === null
+            || ($invitation['ownership'] === self::OWNERSHIP_FIRST && $this->ownership !== null
+                && !$this->ownership->owners()->hasOwners((int) $invitation['tenant_id']));
     }
 
     /**
@@ -635,8 +772,9 @@ final class InvitationService
         try {
             $stmt = $this->db->prepare(
                 // One from a plugin's list has its own limits and its own email (WHIT-1749).
+                // One that makes an owner is only ever sent by the setup command (WHIT-2100).
                 'SELECT id, email FROM invitations
-                  WHERE id = :id AND tenant_id = :tenant_id AND status = :status AND chat_list_id IS NULL
+                  WHERE id = :id AND tenant_id = :tenant_id AND status = :status AND chat_list_id IS NULL AND ownership IS NULL
                   LIMIT 1'
             );
             $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':status' => self::STATUS_PENDING]);
@@ -743,13 +881,13 @@ final class InvitationService
      * reported as `expired` here rather than in every caller.
      *
      * @return list<array{id: int, email: string, role_id: int, role_name: string, ou_id: int|null,
-     *                    status: string, expires_at: string, created_at: string, invited_by: int|null, kind: string}>
+     *                    status: string, expires_at: string, created_at: string, invited_by: int|null, kind: string, makes_owner: bool}>
      */
     public function listForTenant(int $tenantId): array
     {
         $stmt = $this->db->prepare(
             'SELECT i.id, i.email, i.role_id, i.ou_id, i.status, i.expires_at, i.created_at, i.invited_by,
-                    i.kind, r.name AS role_name
+                    i.kind, i.ownership, r.name AS role_name
                FROM invitations i
                LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
               WHERE i.tenant_id = :tenant_id AND i.status <> :not_sent'
@@ -780,6 +918,8 @@ final class InvitationService
                 'invited_by' => $row['invited_by'] !== null ? (int) $row['invited_by'] : null,
                 // `customer` when a customer invited a colleague (#1872).
                 'kind' => (string) ($row['kind'] ?? self::KIND_MEMBER),
+                // Sent from the server's setup command: it can be cancelled here, not sent again.
+                'makes_owner' => ($row['ownership'] ?? null) !== null,
             ];
         }
 
@@ -823,7 +963,7 @@ final class InvitationService
      * HERE and only here — the caller holds a valid single-use token, which is
      * the same proof of mailbox control a password-reset link demands.
      *
-     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, profile_id: int|null, invitee_id: int|null, existing_account: bool, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
+     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, profile_id: int|null, invitee_id: int|null, existing_account: bool, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool, makes_owner: bool}|null
      *         null for an unknown, expired, revoked, superseded or already-used
      *         token; {@see self::whyNot()} says which.
      */
@@ -832,6 +972,7 @@ final class InvitationService
         $row = $this->findLiveByToken($rawToken);
         if ($row === null
             || !$this->inviterMayStillGive($row)
+            || !$this->ownershipStillOpen($row)
             || ($row['chat_list_id'] !== null && !$this->customerLinkWorks($row))
         ) {
             return null;
@@ -869,6 +1010,7 @@ final class InvitationService
             'customer_area_path' => $isAccount && is_string($row['tenant_slug'] ?? null) && $row['tenant_slug'] !== '' ? '/@' . $row['tenant_slug'] . '/home' : null,
             // WHIT-1749: from a plugin's list for private chats, so the page speaks of messages.
             'for_chats' => $row['chat_list_id'] !== null,
+            'makes_owner' => ($row['ownership'] ?? null) !== null,
         ];
     }
 
@@ -944,6 +1086,14 @@ final class InvitationService
             }
 
             $tenantId = (int) $invitation['tenant_id'];
+            $makesOwner = ($invitation['ownership'] ?? null) !== null;
+            if ($makesOwner) {
+                // Nobody else becomes its first owner while this one is decided.
+                $this->ownership?->owners()->lockWorkspace($tenantId);
+                if (!$this->ownershipStillOpen($invitation)) {
+                    return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
+                }
+            }
             $email = (string) $invitation['email'];
             $profileId = $this->profileIdForEmail($email);
             if ($onlyProfileId !== null && ($profileId !== $onlyProfileId || $this->profiles->provenOwner($email, $tenantId) !== $onlyProfileId)) {
@@ -1012,7 +1162,7 @@ final class InvitationService
             // only after the transaction commits (#889).
             $granted = null;
 
-            if ($statuses['active']) {
+            if ($statuses['active'] && !($makesOwner && $statuses['suspended'])) {
                 // Already here — burn the invitation so the link cannot be
                 // replayed, but add nothing.
                 $outcome = self::ACCEPT_ALREADY_MEMBER;
@@ -1128,6 +1278,14 @@ final class InvitationService
                 }
             }
 
+            if ($makesOwner) {
+                $this->ownership?->takeFirst($tenantId, $profileId, (int) $invitation['role_id']);
+                if ($granted !== null) {
+                    // A place kept for them may have had another role until now.
+                    $granted = $this->membershipGrantPayload($profileId, $tenantId);
+                }
+            }
+
             // WHIT-1428: the contact the invitation named is now this person,
             // so their bookings and bills show in their account at once. Never
             // over a contact already linked to someone else.
@@ -1152,6 +1310,9 @@ final class InvitationService
             // concurrent double-accept — the trail would assert a grant the
             // database then discarded, and an append-only trail has no way to
             // take it back.
+            if ($makesOwner) {
+                $this->ownership?->announceFirst($tenantId, $profileId, (int) $invitation['id']);
+            }
             if ($granted !== null) {
                 if ($isCustomer) {
                     $granted['kind'] = self::KIND_CUSTOMER;
@@ -1234,6 +1395,10 @@ final class InvitationService
      */
     private function inviterMayStillGive(array $invitation): bool
     {
+        // Nobody here invited the first owner: whoever runs the server did (WHIT-2100).
+        if (($invitation['ownership'] ?? null) === self::OWNERSHIP_FIRST) {
+            return true;
+        }
         $confirmed = ($invitation['kind'] ?? self::KIND_MEMBER) !== self::KIND_CUSTOMER
             && ($this->decodeAnnotations($invitation['annotations'] ?? null)[self::CONFIRMED] ?? false) === true;
         if ($this->roles === null) {
@@ -1338,7 +1503,7 @@ final class InvitationService
 
         // Reached from the PUBLIC accept endpoint, which has no tenant context by construction — the 256-bit single-use token is the authority, and the row's own tenant_id is what the membership is then created in
         $stmt = $this->db->prepare(
-            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id, i.link_shown,
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id, i.link_shown, i.ownership,
                     t.name AS tenant_name, t.slug AS tenant_slug,
                     p.display_name AS inviter_name, r.name AS role_name
                FROM invitations i
@@ -1367,8 +1532,8 @@ final class InvitationService
      * added to their account is a claim (#2245), and showing what was sent to it
      * would tell them about another person's invitations. An invitation that
      * accepting would refuse anyway is left out, as is one for a workspace they
-     * are already in. The System workspace's are only ever accepted from the
-     * emailed link.
+     * are already in. The System workspace's, and one that makes an owner, are
+     * only ever accepted from the emailed link.
      *
      * @return list<array{id: int, tenant_id: int, workspace_name: string, email: string, role_name: ?string,
      *     inviter_name: ?string, kind: string, expires_at: string, created_at: string}>
@@ -1385,7 +1550,7 @@ final class InvitationService
                    JOIN tenants t ON t.id = i.tenant_id
                    LEFT JOIN profiles p ON p.id = i.invited_by
                    LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
-                  WHERE LOWER(i.email) = :email AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
+                  WHERE LOWER(i.email) = :email AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0 AND i.ownership IS NULL
                     AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('i.tenant_id') . '
                   ORDER BY i.created_at DESC, i.id DESC
                   LIMIT 50'
@@ -1455,9 +1620,9 @@ final class InvitationService
     {
         // The person's OWN invitation from any workspace; returned only when its address is one their account has confirmed (WHIT-1365)
         $stmt = $this->db->prepare(
-            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id, i.link_shown
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id, i.link_shown, i.ownership
                FROM invitations i
-              WHERE i.id = :id AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
+              WHERE i.id = :id AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0 AND i.ownership IS NULL
                 AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('i.tenant_id') . '
               LIMIT 1'
         );
