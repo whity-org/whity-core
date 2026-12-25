@@ -383,7 +383,7 @@ final class RegisterApiHandler
                 try {
                     $this->settings->setTenant($tenantId, SettingsRegistry::LOCALE, $startsIn);
                 } catch (\Throwable $e) {
-                    error_log('[register] could not set the language of tenant ' . $tenantId . ': ' . $e->getMessage());
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[register] could not set the language of tenant ' . $tenantId, $e);
                 }
             }
 
