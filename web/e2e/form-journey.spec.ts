@@ -59,6 +59,7 @@ test.describe('a form with files, from filling in to waiting', () => {
     for (const [key, en, ar] of [['budget', 'The budget', 'الميزانية'], ['plan', 'The research plan', 'خطة البحث'], ['room', 'A picture of the room', 'صورة القاعة']]) {
       await made(await api.post(`/api/v1/forms/${formId}/fields`, { data: { field_key: key, field_type: 'file', required: true, label: { en, ar } } }));
     }
+    await made(await api.patch(`/api/v1/forms/${formId}`, { data: { usual_answer_days: 10 } }));
     await made(await api.post(`/api/v1/forms/${formId}/publish`));
     await made(await api.post(`/api/v1/forms/${formId}/member-access`));
     await api.dispose();
@@ -114,6 +115,8 @@ test.describe('a form with files, from filling in to waiting', () => {
     const sent = page.waitForResponse((r) => r.url().endsWith(`/me/forms/${formId}/submissions`) && r.request().method() === 'POST');
     await page.locator('main form button[type="submit"]').click();
     expect((await sent).status()).toBe(201);
+    await expect(page.getByText('An answer usually takes 10 working days.')).toBeVisible();
+    if (PICTURES) await picture(page, testInfo, 'form-sent-en-phone');
     await context.close();
   });
 
@@ -128,11 +131,49 @@ test.describe('a form with files, from filling in to waiting', () => {
       await expect(now).toContainText('Coordination');
       await expect(now).toContainText('Final decision');
       await expect(now).toContainText(/20\d\d|٢٠/);
-      if (language === 'en') await expect(now).toContainText(/With Coordination since .+Next: Final decision.*Nothing is needed from you now/);
-      else await expect(now).not.toContainText(/With|Next|Nothing/);
+      if (language === 'en') await expect(now).toContainText(/With Coordination since .+Next: Final decision.*An answer usually takes 10 working days\..*Nothing is needed from you now/);
+      else {
+        await expect(now).not.toContainText(/With|Next|Nothing/);
+        await expect(now).toContainText('يستغرق الرد عادةً 10 أيام عمل.');
+      }
       await expectNothingSideways(page);
       if (PICTURES) await picture(page, testInfo, `form-status-${language}-${phone ? 'phone' : 'computer'}`);
       await context.close();
+    });
+  }
+
+  for (const language of ['en', 'ar'] as const) {
+    test(`the office sets the usual time and lists what took longer, ${language} @pictures`, async ({ browser, baseURL }, testInfo) => {
+      const context = await browser.newContext({ baseURL, ...(language === 'ar' ? PHONE : {}) });
+      const page = await context.newPage();
+      try {
+        expect((await speak(page, language)).ok()).toBe(true);
+        // Nothing can be late minutes after it was sent, so only the mark is made up.
+        await page.route(/\/api\/v1\/form-submissions\?/, async (route) => {
+          const response = await route.fetch();
+          const body = (await response.json()) as { data: object[] };
+          if (new URL(route.request().url()).searchParams.get('late') !== '1') {
+            await route.fulfill({ response, json: { ...body, data: body.data.map((row) => ({ ...row, late: true })) } });
+            return;
+          }
+          expect(body.data, 'the server calls nothing late yet').toEqual([]);
+          const all = (await (await page.request.get(`/api/v1/form-submissions?form_id=${formId}`)).json()) as { data: object[] };
+          await route.fulfill({ response, json: { ...body, data: all.data.map((row) => ({ ...row, late: true })) } });
+        });
+        await page.goto(`/admin/x/forms-builder/${formId}`);
+        await page.getByRole('tab', { name: language === 'ar' ? 'الإعدادات' : 'Settings' }).click();
+        const days = page.locator('#form-usual-answer');
+        await expect(days).toHaveValue('10');
+        await days.scrollIntoViewIfNeeded();
+        if (PICTURES) await picture(page, testInfo, `form-usual-setting-${language}`);
+        await page.getByRole('tab', { name: language === 'ar' ? 'الردود' : 'Responses' }).click();
+        await expect(page.getByText(language === 'ar' ? 'تستغرق وقتًا أطول من المعتاد: 1' : 'Taking longer than usual: 1')).toBeVisible();
+        await expectNothingSideways(page);
+        if (PICTURES) await picture(page, testInfo, `form-late-${language}`);
+      } finally {
+        await speak(page, 'en');
+        await context.close();
+      }
     });
   }
 });
