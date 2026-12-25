@@ -84,7 +84,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             );
         }
         foreach ([31 => 'ahmad@example.test', 32 => 'ibrahim@example.test', 41 => 'emad@example.test'] as $id => $email) {
-            $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES ({$id}, '{$email}', true, true)");
+            $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES ({$id}, '{$email}', true, true, 'link')");
         }
         // Awss's address was never confirmed.
         $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES (51, 'awss@example.test', false, true)");

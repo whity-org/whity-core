@@ -18,6 +18,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalTier;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Sdk\Http\PrivateAnswer;
@@ -117,7 +118,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             ['method' => 'POST', 'path' => '/api/records/{id:\d+}', 'schema' => [
                 'summary' => 'Act on a record', 'tags' => ['forms'], 'mcp' => true,
                 'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
-                'request' => ['type' => 'object', 'properties' => ['action' => ['type' => 'string']]],
+                'request' => ['type' => 'object', 'properties' => ['action' => ['type' => 'string'], 'of' => ['type' => 'string']]],
             ]],
             ['method' => 'GET', 'path' => '/api/forms', 'requiredPermission' => 'forms:read', 'schema' => ['summary' => 'List forms', 'tags' => ['forms']]],
             ['method' => 'POST', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage', 'schema' => [
@@ -158,6 +159,8 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             askFirst: $this->askFirst,
         );
         $this->toolsCall->setArgumentPermission(static fn (string $method, string $path, array $arguments): ?string => str_starts_with($path, '/api/records/') ? 'records:' . ($arguments['action'] ?? 'read') : null);
+        // A plugin's records, changed through core's own tools (WHIT-1968).
+        $this->toolsCall->setRecordPlugin(static fn (string $path, array $arguments): ?string => str_starts_with($path, '/api/records/') ? ($arguments['of'] ?? null) : null);
         $this->discovery = new DiscoveryTools($this->toolsList, $this->toolsCall, $tokens, proposals: $this->proposals);
         $this->inbox     = new AgentProposalsApiHandler(
             $this->proposals,
@@ -666,6 +669,52 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame([], $this->waiting());
     }
 
+    /** @return iterable<string, array{0: string, 1: bool}> */
+    public static function changesToRecords(): iterable
+    {
+        foreach (['trash', 'restore', 'delete', 'tag', 'bulk'] as $action) {
+            yield "{$action}, both rules on" => [$action, true];
+            yield "{$action}, only the plugin's" => [$action, false];
+        }
+    }
+
+    /** The plugin holds changes to its records, and the connection asks first too: one question all the same (WHIT-1968). */
+    #[DataProvider('changesToRecords')]
+    public function testAChangeToAPluginsRecordsIsOneQuestion(string $action, bool $appAsks): void
+    {
+        $this->setApp($appAsks);
+        $change = fn (): array => ($this->toolsCall)(['name' => 'post_api_records_id', 'arguments' => ['id' => 7, 'action' => $action, 'of' => 'Exams']], 'bearer');
+        $id     = json_decode($change()['content'][0]['text'], true)['proposal']['id'];
+        $change();
+        self::assertSame([$id], $this->waiting());
+        self::assertNull($this->proposal($id)['principal_kind'], 'the plugin\'s rule decides how it runs, whichever else is on');
+        self::assertSame([], $this->ran);
+
+        if ($action === 'delete') {
+            // Its one yes also takes the check that it is really them.
+            self::assertSame(ProposalTier::NEEDS_VERIFYING, ProposalTier::of($this->proposal($id)['permissions'], null));
+            return;
+        }
+        self::assertSame(200, $this->approve($id)->getStatusCode());
+        self::assertSame(['record'], $this->ran);
+        self::assertSame([], $this->waiting(), 'approving asks nothing more');
+        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame(['record'], $this->ran, 'done once');
+    }
+
+    public function testAListOfAPluginsRecordsIsOneQuestion(): void
+    {
+        $items = [['id' => 1, 'action' => 'trash', 'of' => 'Exams'], ['id' => 2, 'action' => 'trash', 'of' => 'Exams']];
+        $this->tool('call_operation_for_list', ['operationId' => 'post_api_records_id', 'items' => $items]);
+        $waiting = $this->waiting();
+        self::assertCount(1, $waiting);
+        self::assertNull($this->proposal($waiting[0])['principal_kind']);
+
+        self::assertSame(200, $this->approveList($waiting[0])->getStatusCode());
+        self::assertSame(['record', 'record'], $this->ran, 'each once');
+        self::assertSame([], $this->waiting());
+    }
+
     public function testAPluginsOtherToolsFollowTheConnection(): void
     {
         ($this->toolsCall)(['name' => 'exams_list', 'arguments' => ['exam' => 7]], 'bearer');
@@ -810,7 +859,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame([], $authored->registerToolsets([
             ['id' => '', 'title' => 'Exams', 'description' => 'Exams and their questions.', 'guided' => true],
             ['id' => 'grading', 'title' => 'Grading', 'description' => 'Grade exams.', 'writesNeedApproval' => true],
-        ], $plugin));
+        ], $plugin, 'Exams'));
         foreach ([['exams_grade', 'grading', false], ['exams_rename', 'exams', false], ['exams_list', 'exams', true]] as [$name, $toolset, $readOnly]) {
             self::assertNull($authored->register([
                 'name'               => $name,
@@ -906,19 +955,6 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         return json_decode($this->createForm($name)['content'][0]['text'], true)['proposal']['id'];
     }
 
-    private function approveList(int $id): Response
-    {
-        return $this->inbox->approve($this->http('POST', ['items' => [1, 2]]), ['id' => (string) $id]);
-    }
-
-    private function listAskedFor(): int
-    {
-        $answer = $this->tool('call_operation_for_list', ['operationId' => 'post_api_forms', 'items' => [['name' => 'Menu'], ['name' => 'Rota']]]);
-        self::assertFalse($answer['isError'] ?? false, $answer['content'][0]['text']);
-
-        return (int) array_key_last(array_flip($this->waiting()));
-    }
-
     /**
      * @param \Closure(): array<string, mixed> $ask
      * @return string why it was refused
@@ -934,6 +970,20 @@ final class AskBeforeChangesRealEngineTest extends TestCase
 
         return (string) json_encode($answer, JSON_UNESCAPED_SLASHES);
     }
+
+    private function approveList(int $id): Response
+    {
+        return $this->inbox->approve($this->http('POST', ['items' => [1, 2]]), ['id' => (string) $id]);
+    }
+
+    private function listAskedFor(): int
+    {
+        $answer = $this->tool('call_operation_for_list', ['operationId' => 'post_api_forms', 'items' => [['name' => 'Menu'], ['name' => 'Rota']]]);
+        self::assertFalse($answer['isError'] ?? false, $answer['content'][0]['text']);
+
+        return (int) array_key_last(array_flip($this->waiting()));
+    }
+
     private function rows(string $table): int
     {
         $rows = $this->pdo->query("SELECT COUNT(*) FROM {$table}");
