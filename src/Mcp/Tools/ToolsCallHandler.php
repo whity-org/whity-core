@@ -32,6 +32,7 @@ use Whity\Core\Agent\AgentActionRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpScope;
+use Whity\Http\Middleware\PaymentWall;
 
 /**
  * MCP tools/call handler (WC-2e6944d5, WC-b570dccd).
@@ -108,6 +109,22 @@ final class ToolsCallHandler implements MethodHandler
     public function setWorkspaceGate(\Whity\Core\Plugin\Workspace\PluginWorkspaceGate $gate): void
     {
         $this->workspaceGate = $gate;
+    }
+
+    /** The payment wall, asked on every call as the website is on every request. */
+    private ?PaymentWall $paymentWall = null;
+
+    public function setPaymentWall(PaymentWall $wall): void
+    {
+        $this->paymentWall = $wall;
+    }
+
+    /** @throws McpException */
+    private function assertPaid(int $tenantId, bool $isWrite, ?string $path = null): void
+    {
+        if ($this->paymentWall?->allowsCall($tenantId, $isWrite, $path) === false) {
+            throw new McpException(ErrorCode::FORBIDDEN, PaymentWall::CALL_REFUSED);
+        }
     }
 
     /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
@@ -330,7 +347,7 @@ final class ToolsCallHandler implements MethodHandler
      * deliberately marked open.
      *
      * @param array<string, mixed> $arguments
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string} $tool
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string, annotations: ?array<string, bool|string>} $tool
      * @return array{content: list<array{type: string, text: string}>, isError?: bool}
      * @throws McpException On RBAC failure.
      */
@@ -370,6 +387,8 @@ final class ToolsCallHandler implements MethodHandler
         // BOTH are checked when both are set — an `elseif` here would silently
         // ignore the role whenever a permission was also declared, which reads
         // as "belt and braces" in the descriptor and would be one of them.
+
+        $this->assertPaid($tenantId, ($tool['annotations']['readOnlyHint'] ?? false) !== true);
 
         // The tenant the gate above was checked in, and the caller, handed to
         // the tool explicitly (SDK 1.46, #1419): without it a plugin's tool
@@ -1779,6 +1798,8 @@ final class ToolsCallHandler implements MethodHandler
                 throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
             }
         }
+
+        $this->assertPaid($tenantId, !in_array($method, ['GET', 'HEAD'], true), $versionedPath);
 
         // 7. Synthesize the HTTP Request from the tool arguments.
         $httpRequest = $this->buildRequest(
