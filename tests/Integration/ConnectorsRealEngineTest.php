@@ -357,7 +357,7 @@ final class ConnectorsRealEngineTest extends TestCase
         $started = $this->oauthConnection();
         $this->oauthCrm->accountId = 'portal-9';
         $again = $this->service->startOAuth(1, self::OWNER, 'fake-crm-oauth', $started, null);
-        $this->http->on('POST', FakeCrm::TOKEN_URL, ['access_token' => 'other-access', 'refresh_token' => 'other-refresh', 'expires_in' => 3600]);
+        $this->http->on('POST', FakeCrm::TOKEN_URL, ['access_token' => 'access-9', 'refresh_token' => 'other-refresh', 'expires_in' => 3600]);
         self::assertSame(409, $this->as(self::OWNER, 'finishOAuth', ['state' => self::stateOf($again['url']), 'code' => 'code-2'])->getStatusCode());
         self::assertSame(['access_token' => 'access-1', 'refresh_token' => 'refresh-1'], $this->store->secret(1, $started), 'the sign-in it had is kept');
     }
