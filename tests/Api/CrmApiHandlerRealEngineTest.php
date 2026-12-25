@@ -9,10 +9,13 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\CrmApiHandler;
 use Whity\Core\Crm\Activities;
+use Whity\Core\Crm\CrmRejectedException;
 use Whity\Core\Crm\Deals;
+use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Leads;
 use Whity\Core\Crm\PipelineReports;
 use Whity\Core\Crm\Pipelines;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -21,6 +24,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
 use Whity\OpenAPI\CrmApiSchemas;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * The sales pipeline's routes (WHIT-1451, design section 42 §10.1, CR.16-CR.17):
@@ -187,6 +191,36 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         self::assertSame('converted', $converted['body']['data']['lead']['status']);
         self::assertSame(1, $this->call('leadsList', 'GET', '/api/crm/leads?status=converted')['body']['total']);
         self::assertSame(409, $this->call('disqualifyLead', 'POST', '/api/crm/leads/' . $lead['id'] . '/disqualify', ['reason' => 'Late'], $id)['status']);
+    }
+
+    public function testALeadConvertsOnceWhenTwoPeopleDoItTogether(): void
+    {
+        $db = new InventoryDb($this->pdo);
+        $deals = new Deals($db, new Pipelines($db), new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
+        $hooks = new HookManager();
+        $leads = new Leads($db, $deals, static fn (int $t): string => 'USD', $hooks);
+        $id = $leads->capture(1, DealViewer::everyone(), 11, ['name' => 'Emad Nasser'])['lead']['id'];
+        $first = null;
+        // The other person's conversion lands between this one's check and its save.
+        $hooks->listen(Events::CRM_LEAD_CONVERTING, static function (array $data) use ($leads, $id, &$first): array {
+            if ($first === null) {
+                $first = [];
+                $first = $leads->convert(1, DealViewer::everyone(), $id, [], 13);
+            }
+
+            return $data;
+        });
+
+        try {
+            $leads->convert(1, DealViewer::everyone(), $id, [], 11);
+            self::fail('the lead was converted twice');
+        } catch (CrmRejectedException $e) {
+            self::assertSame([409, 'closed'], [$e->status, $e->extra['code'] ?? null]);
+        }
+        $made = $this->pdo->query('SELECT id FROM crm_deals');
+        self::assertNotFalse($made);
+        self::assertSame([$first['deal_id']], array_map(intval(...), $made->fetchAll(PDO::FETCH_COLUMN)));
+        self::assertSame($first['deal_id'], $leads->get(1, DealViewer::everyone(), $id)['deal_id']);
     }
 
     public function testReportsShowYourOwnFiguresWithoutDealsReports(): void
