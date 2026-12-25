@@ -112,7 +112,7 @@ final class ImportApiSchemas
         $params = [
             ['name' => 'source', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['hubspot', 'odoo', 'quickbooks']], 'description' => 'The tool the export comes from.'],
             ['name' => 'file', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. '
-                . 'Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`.'],
+                . 'Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it.'],
         ];
         $import = self::object(['data' => SchemaBuilder::ref('SourceImport')], ['data']);
         $notFound = [404 => self::error('Not found')];

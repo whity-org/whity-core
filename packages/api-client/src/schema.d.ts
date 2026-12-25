@@ -101782,7 +101782,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description details.code is `withdrawn`, `revised` or `signed` */
+            /** @description details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -109203,7 +109203,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
             };
             cookie?: never;
@@ -109275,7 +109275,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
             };
             cookie?: never;
@@ -109378,7 +109378,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109451,7 +109451,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109555,7 +109555,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109646,7 +109646,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109735,7 +109735,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
