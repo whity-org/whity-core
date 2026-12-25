@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: fix/demo-carry-goes-wrong, path: src }
+        with: { ref: fix/last-english-new-owner, path: src }
       - name: Build the branch's web app, on the published server with its texts
         env: { TOKEN: '${{ github.token }}' }
         run: |
@@ -31,21 +31,13 @@ jobs:
       - run: |
           npm init -y >/dev/null && npm i --no-audit --no-fund @playwright/test@1 >/dev/null
           timeout 300 npx playwright install --with-deps chromium >/dev/null
-      - run: node carry.mjs || touch BAD
-      - name: The same with the address to confirm first
-        if: always() && hashFiles('.env') != ''
-        run: |
-          CONFIRM=1 docker compose up -d app queue
-          sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
-          node carry.mjs confirm
       - name: The first ten minutes, three businesses
         if: always() && hashFiles('.env') != ''
         run: |
           docker compose up -d app queue
           sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
           docker compose exec -T postgres psql -U whity -d whity_core -c "DELETE FROM shared_store WHERE store_key LIKE '%register%'"
-          node walk.mjs
-      - run: test ! -f BAD
+          node walk.mjs; node invited.mjs
       - if: always()
         run: docker compose logs --tail 60 app | cut -c1-300
       - if: always()
