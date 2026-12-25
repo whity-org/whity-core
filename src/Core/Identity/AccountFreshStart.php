@@ -106,6 +106,20 @@ final class AccountFreshStart
         return (string) $stmt->fetchColumn();
     }
 
+    /** A moment from the database's clock, in UTC, whatever time zone the connection is in. */
+    private function inUtc(string $moment): string
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return $moment;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT to_char((CAST(? AS TIMESTAMP) AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
+        );
+        $stmt->execute([$moment]);
+
+        return (string) $stmt->fetchColumn();
+    }
+
     /**
      * An address added since the account was typed may be the typist's, and it
      * can sign in, so it goes. One the person had shown before that is theirs

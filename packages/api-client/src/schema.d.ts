@@ -8886,7 +8886,10 @@ export interface paths {
         get: operations["get_api_v1_document_route_templates_id"];
         put?: never;
         post?: never;
-        /** Discard a design. Routes already issued from it are untouched — they carry their own steps */
+        /**
+         * Discard a design. Routes already issued from it are untouched — they carry their own steps
+         * @description Refused (409) while the workspace's settings choose it for approvals: choose another one there first.
+         */
         delete: operations["delete_api_v1_document_route_templates_id"];
         options?: never;
         head?: never;
@@ -12322,7 +12325,7 @@ export interface paths {
         put?: never;
         /**
          * Set opening stock, or adjust stock with a reason
-         * @description `kind: opening` adds stock to a place. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
+         * @description `kind: opening` adds stock to a place; for an item that already moved there, a line worth more than the workspace's value is refused (409, code `needs_approval`): send an adjustment. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
          */
         post: operations["post_api_v1_inventory_stock_adjustments"];
         delete?: never;
@@ -12342,7 +12345,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a stock change
-         * @description Posts the same moves the other way, linked to the originals. A change can be undone once.
+         * @description Posts the same moves the other way, linked to the originals. A change can be undone once, within 24 hours. Goods received or delivered are not undone here (409, code `not_undoable`), nor is a change that puts on or takes off more than the workspace's value a line (409, code `needs_approval`): send an adjustment.
          */
         post: operations["post_api_v1_inventory_stock_batches_key_undo"];
         delete?: never;
@@ -12460,7 +12463,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a transfer on the way
-         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way.
+         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way. When a line is missing more than the workspace's value, nothing posts yet: `status` is `waiting_approval` until someone approves it; turned down, the transfer is on the way again.
          */
         post: operations["post_api_v1_inventory_transfers_id_receive"];
         delete?: never;
@@ -32801,7 +32804,7 @@ export interface components {
                 sign_capacity?: string | null;
                 /** @description On a signing step: whom the signer signs for, such as the workspace. At most 200 characters. */
                 sign_on_behalf_of?: string | null;
-                /** @description On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
+                /** @description On a `finalise` step: the document template to render with. It must be one you can open, or the document's own. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
                 final_template_id?: number | null;
             }[];
         };
@@ -34913,7 +34916,7 @@ export interface components {
             reference_assign?: "submit" | "approval";
             /** @description The public link asks visitors to sign in: only the workspace's members and customers can send it, under their own name, so it can be sent back to them for changes. */
             public_requires_sign_in?: boolean;
-            /** @description The document template a route's final document stage uses when it names none; null for none. */
+            /** @description The document template a route's final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen. */
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
@@ -85724,7 +85727,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The same external_ref was sent before */
+            /** @description The same external_ref was sent before; only its id, with `repeated`, when the caller can't see that deal */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -87080,7 +87083,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The lead made before with this external_ref */
+            /** @description The lead made before with this external_ref; only its id, with `repeated`, when the caller can't see that lead */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -95939,6 +95942,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chosen for approvals in the settings */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -114788,7 +114800,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already undone */
+            /** @description Already undone, older than 24 hours, or not undoable here */
             409: {
                 headers: {
                     [name: string]: unknown;

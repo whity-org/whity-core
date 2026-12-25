@@ -7,12 +7,16 @@ namespace Tests\Integration\Inventory;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\RoleChecker;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\LocationService;
+use Whity\Core\Inventory\OperationRoutes;
 use Whity\Core\Inventory\OrderRouteSubject;
 use Whity\Core\Inventory\PurchaseOrders;
 use Whity\Core\Inventory\ReasonCatalog;
@@ -225,6 +229,28 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         } catch (InventoryRejectedException $e) {
             self::assertSame('Over this month\'s flour budget', $e->clientMessage);
         }
+    }
+
+    public function testAnOrderIsNotApprovedWhenItsChosenRouteNoLongerExists(): void
+    {
+        $this->orders->useApprovals(new OperationRoutes(
+            new InventoryDb($this->pdo),
+            (new \ReflectionClass(DocumentRouter::class))->newInstanceWithoutConstructor(),
+            new RouteTemplateRepository($this->pdo),
+            (new \ReflectionClass(RoleChecker::class))->newInstanceWithoutConstructor(),
+            fn (int $t): array => $this->settings->effective($t),
+        ));
+        self::assertSame('approved', $this->orders->submit(1, $this->draft('5')['id'], self::AMRO)['status'], 'no route chosen');
+
+        $this->settings->setTenant(1, SettingsRegistry::INVENTORY_PURCHASE_ROUTE_TEMPLATE_ID, '987654');
+        $order = $this->draft('5');
+        try {
+            $this->orders->submit(1, $order['id'], self::AMRO);
+            self::fail('the chosen route is gone');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('draft', $this->orders->get(1, $order['id'])['status']);
     }
 
     public function testOnlyASupplierADraftCanChangeAndAnotherWorkspaceSeesNothing(): void

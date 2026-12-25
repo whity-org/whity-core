@@ -119,9 +119,10 @@ final class StockLedger
      * from `found`, negative to `loss`, with a reason.
      *
      * @param list<mixed> $rawLines each `variant_id`, `location_id`, `change` (signed decimal), `unit`, `note`
+     * @param (\Closure(list<array{variant_id: int, to_location_id: int, steps: int}>): void)|null $check sees the lines before they post, and may refuse them
      * @return array{batch_key: string, moves: list<array<string, mixed>>, repeated: bool}
      */
-    public function adjust(int $tenantId, ?int $actor, string $kind, array $rawLines, string $reason, string $note, ?string $occurredAt, ?string $idempotencyKey, ?int $agentId = null, ?int $onBehalfOf = null): array
+    public function adjust(int $tenantId, ?int $actor, string $kind, array $rawLines, string $reason, string $note, ?string $occurredAt, ?string $idempotencyKey, ?int $agentId = null, ?int $onBehalfOf = null, ?\Closure $check = null): array
     {
         if (!in_array($kind, ['opening', 'adjustment'], true)) {
             throw InventoryRejectedException::field('kind', 'kind must be opening or adjustment');
@@ -168,6 +169,9 @@ final class StockLedger
         $key = $this->idempotencyKey($idempotencyKey);
         if ($key !== null && ($done = $this->batchByKey($tenantId, $key)) !== null) {
             return ['batch_key' => $done, 'moves' => $this->batch($tenantId, $done), 'repeated' => true];
+        }
+        if ($check !== null) {
+            $check($lines);
         }
 
         return $this->write($tenantId, $actor, $lines, [
