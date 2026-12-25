@@ -6,6 +6,12 @@ import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
 
 const SECRET = 'JBSWY3DPEHPK3PXP';
 const started = { ok: true, status: 200, json: async () => ({ secret: SECRET, qrCodeUrl: `otpauth://totp/Whity:awss?secret=${SECRET}` }) };
+const refusal = (status: number, message: string, wrongCode = false) => ({
+  ok: false,
+  status,
+  headers: { get: (name: string) => (wrongCode && name === 'X-Auth-Refusal' ? 'credentials' : null) },
+  json: async () => ({ message }),
+});
 const onComplete = jest.fn();
 const onCancel = jest.fn();
 let answers: unknown[];
@@ -56,7 +62,7 @@ test('a setup that cannot start says so and can be tried again', async () => {
 });
 
 test('Enter sends the code, and a wrong one says what to do', async () => {
-  answers = [started, { ok: false, status: 401, json: async () => ({}) }, { ok: true, status: 200, json: async () => ({ backup_codes: ['AAAA'] }) }];
+  answers = [started, refusal(401, 'Invalid authentication code', true), { ok: true, status: 200, json: async () => ({ backup_codes: ['AAAA'] }) }];
   open();
   await screen.findByText(SECRET);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -68,4 +74,19 @@ test('Enter sends the code, and a wrong one says what to do', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('That code did not match.');
   fireEvent.submit(code.closest('form')!);
   await waitFor(() => expect(onComplete).toHaveBeenCalledWith(['AAAA']));
+});
+
+test.each([
+  [401, 'Unauthorized', 'This setup is no longer open.'],
+  [429, 'Too many attempts', 'Too many wrong codes.'],
+  [409, '2FA is already enabled for this user', '2FA is already enabled for this user'],
+])('a %s after the code says what happened', async (status, message, shown) => {
+  answers = [started, refusal(status, message)];
+  open();
+  await screen.findByText(SECRET);
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  const code = screen.getByLabelText(/Enter the 6-digit code/);
+  fireEvent.change(code, { target: { value: '123456' } });
+  fireEvent.submit(code.closest('form')!);
+  expect(await screen.findByRole('alert')).toHaveTextContent(shown);
 });

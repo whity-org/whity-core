@@ -39,6 +39,8 @@ type WizardError =
   | { kind: 'setup' }
   | { kind: 'fetch' }
   | { kind: 'codeRequired' }
+  | { kind: 'expired' }
+  | { kind: 'tooMany' }
   | { kind: 'verify' };
 
 /** Resolve a {@link WizardError} to the sentence to show. */
@@ -54,6 +56,13 @@ function wizardErrorText(t: TranslateFn, error: WizardError): string {
       return t('twoFactorSetup.error.fetch', 'We couldn’t reach the server. Check your connection and try again.');
     case 'codeRequired':
       return t('twoFactorSetup.error.codeRequired', 'Please enter the verification code');
+    case 'expired':
+      return t(
+        'twoFactorSetup.error.expired',
+        'This setup is no longer open. Cancel, sign in again, and scan the new code. Delete the entry you just added to the app: it will not work.'
+      );
+    case 'tooMany':
+      return t('twoFactorSetup.error.tooMany', 'Too many wrong codes. Wait a few minutes, then try again.');
     case 'verify':
       return t('twoFactorSetup.error.verify', 'That code did not match. Wait for the next one in the app, and enter it.');
   }
@@ -88,6 +97,18 @@ type WizardBody = Record<string, any>;
 interface WizardOutcome {
   ok: boolean;
   body: WizardBody;
+  status?: number;
+  /** The server refused the code itself, not the session it came with. */
+  wrongCode?: boolean;
+}
+
+function outcomeOf(response: Response, body: WizardBody): WizardOutcome {
+  return {
+    ok: response.ok,
+    body,
+    status: response.status,
+    wrongCode: response.headers?.get('X-Auth-Refusal') === 'credentials',
+  };
 }
 
 async function bearerCall(path: string, token: string, init: RequestInit): Promise<WizardOutcome> {
@@ -100,7 +121,7 @@ async function bearerCall(path: string, token: string, init: RequestInit): Promi
     },
   });
   const body = (await response.json().catch(() => ({}))) as WizardBody;
-  return { ok: response.ok, body };
+  return outcomeOf(response, body);
 }
 
 interface TwoFactorSetupWizardProps {
@@ -136,7 +157,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       });
     }
     const { data, error, response } = await api.POST('/api/v1/auth/2fa/setup');
-    return { ok: response.ok, body: ((response.ok ? data : error) ?? {}) as WizardBody };
+    return outcomeOf(response, ((response.ok ? data : error) ?? {}) as WizardBody);
   }, [bearerToken]);
 
   const callConfirm = useCallback(
@@ -153,7 +174,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       const { data, error, response } = await api.POST('/api/v1/auth/2fa/confirm', {
         body: payload as never,
       });
-      return { ok: response.ok, body: ((response.ok ? data : error) ?? {}) as WizardBody };
+      return outcomeOf(response, ((response.ok ? data : error) ?? {}) as WizardBody);
     },
     [bearerToken]
   );
@@ -195,10 +216,12 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       const outcome = await callConfirm({ code, secret });
 
       if (!outcome.ok) {
-        const errorData = outcome.body;
-        setError(
-          errorData.message ? { kind: 'backend', text: errorData.message } : { kind: 'verify' }
-        );
+        const message = outcome.body.message;
+        // The server's own sentences for these are short and English only.
+        if (outcome.wrongCode) setError({ kind: 'verify' });
+        else if (outcome.status === 401) setError({ kind: 'expired' });
+        else if (outcome.status === 429) setError({ kind: 'tooMany' });
+        else setError(message ? { kind: 'backend', text: message } : { kind: 'verify' });
         setLoading(false);
         return;
       }
