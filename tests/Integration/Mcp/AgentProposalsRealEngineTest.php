@@ -300,6 +300,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         $id = $this->ask(['name' => 'made-up-name', 'password' => 'made-up-1', 'door' => 'made-up-2']);
         self::assertSame('Create a form', $this->stored($id, self::TENANT)['summary']);
 
+        /** @var \ArrayObject<int, string> $mails */
         $mails  = new \ArrayObject();
         $mailer = new class ($mails) implements \Whity\Core\Mail\Mailer {
             /** @param \ArrayObject<int, string> $mails */
