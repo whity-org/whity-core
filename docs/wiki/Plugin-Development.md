@@ -1483,8 +1483,10 @@ connection recycling.
 [`JobInterface`](../../sdk/src/JobInterface.php) is the full contract; the two
 obligations that bite hardest:
 
-- **Be idempotent.** Delivery is at-least-once. A worker killed after your side
-  effect but before the completion write re-runs your handler.
+- **Be idempotent.** Your handler runs again after it threw. A job whose worker
+  was killed in the middle is not run again by itself: it stays stopped until
+  whoever runs the installation chooses Run again, and then your handler gets
+  the same payload a second time.
 - **Signal failure by throwing.** A return value is the job's result; an
   exception is a retry (then a dead-letter).
 

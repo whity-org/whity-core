@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration\Queue;
+
+use PDO;
+use PHPUnit\Framework\TestCase;
+use Database\Migrations\AddStoppedToJobs;
+use Tests\Support\JobsTestSeed;
+use Tests\Support\SchemaFromMigrations;
+use Whity\Api\StoppedJobsApiHandler;
+use Whity\Auth\RoleChecker;
+use Whity\Cli\Commands\QueueWorkCommand;
+use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Connectors\ConnectorSyncJob;
+use Whity\Core\Queue\CoreJobs;
+use Whity\Core\Queue\JobRegistry;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\JobRunner;
+use Whity\Core\Queue\StoppedJobs;
+use Whity\Core\Queue\StoppedJobsInboxSource;
+use Whity\Core\Queue\StoppedJobWords;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Tenant\Deletion\WorkspacePurgeJob;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\JobInterface;
+
+/** A job that was cut off stays stopped, is seen by the operator, and only they run it again (WHIT-2033). */
+final class StoppedJobsRealEngineTest extends TestCase
+{
+    private const OPERATOR = 9;
+    private const EMAIL = 'core.documents.waiting_email';
+
+    private PDO $pdo;
+    private JobRepository $repo;
+    private JobRegistry $registry;
+    private StoppedJobs $stopped;
+    /** @var list<string> */
+    private array $ran = [];
+
+    protected function setUp(): void
+    {
+        TenantContext::reset();
+        $this->pdo = SchemaFromMigrations::make(true);
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'bakery'), (2, 'Example Garage', 'garage')");
+        $this->repo = new JobRepository($this->pdo);
+        $this->registry = new JobRegistry();
+        foreach ([self::EMAIL, 'core.goals.daily', WorkspacePurgeJob::NAME] as $name) {
+            $this->registry->register($name, new class (function () use ($name): void {
+                $this->ran[] = $name;
+            }) implements JobInterface {
+                public function __construct(private readonly \Closure $ran)
+                {
+                }
+
+                public function handle(array $payload): array
+                {
+                    ($this->ran)();
+
+                    return [];
+                }
+            });
+        }
+        $this->stopped = new StoppedJobs($this->pdo, fn (string $name): bool => $this->registry->get($name) !== null, new AuditLogger($this->pdo));
+    }
+
+    protected function tearDown(): void
+    {
+        TenantContext::reset();
+    }
+
+    /** The stop took longer than the container's stop time: the worker is killed in the middle, and a new one starts. */
+    public function testAJobCutOffAfterTheStopTimeIsShownAndTheNextOneRuns(): void
+    {
+        $id = $this->cutOff(1, self::EMAIL, 'waiting-2026122522');
+        $this->repo->enqueue(2, 'core.goals.daily', []);
+
+        $this->work();
+        self::assertSame(['core.goals.daily'], $this->ran, 'the next customer\'s job runs, the cut-off one doesn\'t');
+        $this->repo->enqueue(1, self::EMAIL, [], ['idempotency_key' => 'waiting-2026122522']);
+        $this->work();
+        self::assertSame(['core.goals.daily'], $this->ran, 'nor when the scheduler asks again in the same hour');
+        $this->repo->enqueue(1, self::EMAIL, [], ['idempotency_key' => 'waiting-2026122523']);
+        $this->work();
+        self::assertSame(['core.goals.daily', self::EMAIL], $this->ran, 'the next hour\'s runs');
+
+        $line = $this->lines()[0];
+        self::assertSame([$id, 'Example Bakery', 1, true], [$line['id'], $line['workspace'], $line['times'], $line['can_run']]);
+        self::assertSame('Email about documents that wait', $line['label']['en']);
+        self::assertStringContainsString('may get it twice', $line['done']['en']);
+        self::assertNotNull($line['started_at']);
+
+        self::assertSame(200, $this->as('run', $id)->getStatusCode());
+        self::assertSame(409, $this->as('run', $id)->getStatusCode(), 'pressed twice, run once');
+        self::assertSame([], $this->lines());
+        $this->work();
+        $this->work();
+        self::assertSame(['core.goals.daily', self::EMAIL, self::EMAIL], $this->ran);
+        self::assertSame(['job.run_again'], $this->audited());
+    }
+
+    public function testTheSameKindInAWorkspaceIsOneLineAndLeavingItEndsIt(): void
+    {
+        $this->cutOff(1, self::EMAIL, 'a');
+        $last = $this->cutOff(1, self::EMAIL, 'b');
+        $other = $this->cutOff(2, self::EMAIL, 'a');
+        self::assertSame([[$other, 1], [$last, 2]], array_map(static fn (array $l): array => [$l['id'], $l['times']], $this->lines()));
+
+        $inbox = new StoppedJobsInboxSource($this->stopped, static fn (int $profile, string $permission, int $tenant): bool => $profile === self::OPERATOR);
+        self::assertSame(2, $inbox->count(0, self::OPERATOR, true));
+        self::assertSame(0, $inbox->count(1, self::OPERATOR, true), 'in the operator\'s workspace only');
+        self::assertSame(0, $inbox->count(0, 5, true));
+        $item = $inbox->list(0, self::OPERATOR, true, 10, 0)[1];
+        self::assertSame(['Example Bakery', 2], [$item->meta['workspace'], $item->meta['times']]);
+
+        // One more stops while the operator looks: leaving the line they saw doesn't take it along.
+        $later = $this->cutOff(1, self::EMAIL, 'c');
+        self::assertSame(200, $this->as('leave', $last)->getStatusCode());
+        self::assertSame([$later, $other], array_column($this->lines(), 'id'));
+        $this->work();
+        self::assertSame([], $this->ran);
+        self::assertSame(['job.left'], $this->audited());
+    }
+
+    public function testOnlyTheOperatorInPerson(): void
+    {
+        $id = $this->cutOff(1, self::EMAIL, 'a');
+        self::assertSame(403, $this->as('list', null, profile: 5)->getStatusCode(), 'without the permission');
+        foreach (['mcp', 'api_key'] as $program) {
+            foreach (['list', 'run', 'leave'] as $what) {
+                self::assertSame(403, $this->as($what, $id, type: $program)->getStatusCode(), "{$what} by {$program}");
+            }
+        }
+        self::assertSame(403, $this->as('run', $id, tenant: 1)->getStatusCode(), 'from another workspace');
+        self::assertCount(1, $this->lines());
+    }
+
+    public function testADeletionIsNotOfferedAgainAndASyncGoesOnByItself(): void
+    {
+        $purge = $this->cutOff(1, WorkspacePurgeJob::NAME, 'purge');
+        $this->cutOff(1, 'gone:sync', 'x');
+        $sync = $this->cutOff(1, ConnectorSyncJob::NAME, 'sync');
+        self::assertSame([false, false], array_column($this->lines(), 'can_run'), 'half a deletion, and an app that is gone');
+        self::assertSame('A job of the app gone', $this->lines()[0]['label']['en']);
+        self::assertSame(409, $this->as('run', $purge)->getStatusCode());
+        self::assertSame(409, $this->as('leave', $sync)->getStatusCode());
+        self::assertSame(200, $this->as('leave', $purge)->getStatusCode());
+    }
+
+    public function testGoingBackAVersionRunsNothing(): void
+    {
+        $id = $this->cutOff(1, self::EMAIL, 'a');
+        $waiting = $this->repo->enqueue(1, 'core.goals.daily', []);
+        require_once dirname(__DIR__, 3) . '/database/migrations/502_add_stopped_to_jobs.php';
+        $db = JobsTestSeed::wrap($this->pdo);
+        AddStoppedToJobs::down($db);
+        AddStoppedToJobs::up($db);
+        self::assertSame('dead', $this->repo->find(1, $id)['status'] ?? null);
+        self::assertSame($waiting, $this->repo->reserve()['id'] ?? null, 'the others are still there');
+        $this->cutOff(1, self::EMAIL, 'b');
+    }
+
+    public function testEveryJobOfCoreHasWords(): void
+    {
+        $registry = new JobRegistry();
+        CoreJobs::register($registry, $this->pdo);
+        $names = array_keys((new \ReflectionProperty($registry, 'handlers'))->getValue($registry));
+        self::assertGreaterThan(40, count($names));
+        self::assertSame([], array_values(array_filter($names, static fn (string $name): bool => !StoppedJobWords::knows($name))));
+    }
+
+    private function cutOff(int $tenantId, string $name, string $key): int
+    {
+        $id = (int) $this->repo->enqueue($tenantId, $name, [], ['idempotency_key' => $key, 'priority' => -1]);
+        self::assertSame($id, $this->repo->reserve()['id'] ?? null);
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2026-12-25 20:00:00' WHERE id = {$id}");
+        self::assertSame([['id' => $id, 'name' => $name]], $this->repo->stopAbandoned(300));
+
+        return $id;
+    }
+
+    private function work(): void
+    {
+        (new QueueWorkCommand(new JobRunner($this->repo, $this->registry), $this->repo, null, static fn (int $s): null => null))->execute(['--once']);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function lines(): array
+    {
+        $response = $this->as('list');
+        self::assertSame(200, $response->getStatusCode());
+
+        return json_decode($response->getBody(), true)['data'];
+    }
+
+    private function as(string $what, ?int $id = null, int $profile = self::OPERATOR, string $type = 'access', int $tenant = 0): Response
+    {
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $p, string $permission, ?int $t = null): bool => $p === self::OPERATOR && $permission === 'settings:manage');
+        $handler = new StoppedJobsApiHandler($this->stopped, $roles);
+        TenantContext::setTenantId($tenant);
+        $request = new Request($what === 'list' ? 'GET' : 'POST', '/api/platform/stopped-jobs');
+        $request->user = (object) ['profile_id' => $profile, 'type' => $type];
+        try {
+            return $id === null || $what === 'list' ? $handler->list($request) : $handler->{$what}($request, ['id' => (string) $id]);
+        } finally {
+            TenantContext::reset();
+        }
+    }
+
+    /** @return list<string> */
+    private function audited(): array
+    {
+        $stmt = $this->pdo->query("SELECT action FROM audit_log WHERE action LIKE 'job.%' ORDER BY id");
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+}

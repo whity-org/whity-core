@@ -32,7 +32,7 @@ use Whity\Database\Database;
  * `--max-runtime`, or the `--memory` ceiling — so a supervisor (docker
  * `restart: unless-stopped`) starts a fresh process, bounding memory growth in
  * the persistent worker. After a HARD kill mid-job the job's lease expires and
- * the reaper (`reclaimExpired`) returns it to `pending` for another attempt.
+ * the job is `stopped` ({@see JobRepository::stopAbandoned()}): the operator decides.
  * While its worker lives, a job is never given to another one, however long it
  * takes ({@see JobRepository::hold()}).
  *
@@ -533,11 +533,10 @@ final class QueueWorkCommand implements CliCommand
         $this->logger->info('[queue:work] started', ['queue' => $opts['queue'], 'once' => $opts['once']]);
 
         while (true) {
-            // Periodically return lease-expired jobs (crashed workers) to pending.
+            // Periodically mark the jobs whose worker is gone: the operator decides about them.
             if (time() - $lastReclaim >= $opts['reclaim']) {
-                $reclaimed = $this->repo->reclaimExpired($opts['visibility']);
-                if ($reclaimed > 0) {
-                    $this->logger->info('[queue:work] reclaimed stuck jobs', ['count' => $reclaimed]);
+                foreach ($this->repo->stopAbandoned($opts['visibility']) as $stopped) {
+                    $this->logger->warning('[queue:work] a job was cut off and stays stopped', ['job' => $stopped['name'], 'id' => $stopped['id']]);
                 }
                 $lastReclaim = time();
             }

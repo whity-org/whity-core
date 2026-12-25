@@ -8263,6 +8263,33 @@ $jobsHandler = new \Whity\Api\JobsApiHandler(
 $router->register('POST', '/api/jobs',          [$jobsHandler, 'create'], null, null, CorePermissions::JOBS_SUBMIT);
 $router->register('GET',  '/api/jobs',          [$jobsHandler, 'list'],   null, null, CorePermissions::JOBS_READ);
 $router->register('GET',  '/api/jobs/{id:\d+}', [$jobsHandler, 'show'],   null, null, CorePermissions::JOBS_READ);
+// WHIT-2033: jobs that were cut off, for the operator (the system workspace, checked in the handler).
+// A plugin's job is known by its name's prefix: whether the plugin is still there, the loader says.
+$stoppedJobs = new \Whity\Core\Queue\StoppedJobs(
+    $db->getPdo(),
+    static function (string $name) use ($jobsRegistry, $pluginLoader): bool {
+        $plugin = strstr($name, \Whity\Core\Queue\JobRegistry::NAMESPACE_SEPARATOR, true);
+        if ($plugin === false) {
+            return $jobsRegistry->get($name) !== null;
+        }
+        foreach ($pluginLoader->getPlugins() as $loaded) {
+            if (\Whity\Core\Support\SourceSlug::from($loaded->getName()) === $plugin) {
+                return true;
+            }
+        }
+
+        return false;
+    },
+    $auditLogger,
+);
+$stoppedJobsHandler = new \Whity\Api\StoppedJobsApiHandler($stoppedJobs, $roleChecker);
+$router->register('GET',  '/api/platform/stopped-jobs',                [$stoppedJobsHandler, 'list'],  null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('POST', '/api/platform/stopped-jobs/{id:\d+}/run',   [$stoppedJobsHandler, 'run'],   null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('POST', '/api/platform/stopped-jobs/{id:\d+}/leave', [$stoppedJobsHandler, 'leave'], null, null, CorePermissions::SETTINGS_MANAGE);
+$inboxSourceRegistry->registerCoreSource(\Whity\Core\Queue\StoppedJobsInboxSource::KEY, new \Whity\Core\Queue\StoppedJobsInboxSource(
+    $stoppedJobs,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
 
 // 13b-bis. Email settings API (WC-email): the operator-only mail surface. The
 // plaintext mail.* config is edited via /api/settings/global above; these add the

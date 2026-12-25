@@ -3989,6 +3989,30 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('What to change', 'PlatformChecksResponse'),
                 ] + self::authErrors(),
             ]),
+            // WHIT-2033: jobs that were cut off. The operator only, and never an agent or an API key.
+            self::permissionRoute('GET', '/api/platform/stopped-jobs', 'settings:manage', [
+                'summary' => 'Background jobs that were cut off and stay stopped, one line for each workspace and kind of job (system tenant only)',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('The stopped jobs, newest first', 'StoppedJobsResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:\d+}/run', 'settings:manage', [
+                'summary' => 'Run a line of stopped jobs again (system tenant only)',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('They wait in the queue again', 'StoppedJobSettledResponse'),
+                    409 => self::errorResponse('Not waiting any more, or may not run again'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:\d+}/leave', 'settings:manage', [
+                'summary' => 'Leave a line of stopped jobs: they never run (system tenant only)',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('They are left', 'StoppedJobSettledResponse'),
+                    409 => self::errorResponse('Not waiting any more'),
+                ] + self::authErrors(),
+            ]),
             // WHIT-587: the update pre-flight. Read-only; nothing is applied.
             self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
                 'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
@@ -14692,6 +14716,21 @@ final class CoreApiSchemas
                 'fix' => self::str(),
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => ['string', 'integer']]],
             ], ['key', 'problem', 'fix', 'values']),
+            'StoppedJob' => self::object([
+                'id' => self::int(),
+                'label' => ['type' => 'object', 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar'], 'description' => 'What kind of job it is.'],
+                'done' => ['type' => 'object', 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar'], 'description' => 'What it may have done before it was cut off.'],
+                'workspace' => self::str(),
+                'times' => self::int() + ['description' => 'How many of this kind stopped in this workspace.'],
+                'started_at' => self::str(true) + ['description' => 'When the last one started.'],
+                'can_run' => self::bool() + ['description' => 'Whether it may run again.'],
+            ], ['id', 'label', 'done', 'workspace', 'times', 'started_at', 'can_run']),
+            'StoppedJobsResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/StoppedJob']],
+            ], ['data']),
+            'StoppedJobSettledResponse' => self::object([
+                'data' => self::object(['id' => self::int()], ['id']),
+            ], ['data']),
             'PlatformChecksResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformCheck']],
             ], ['data']),

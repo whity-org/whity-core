@@ -38,6 +38,7 @@ final class AuditPresenter
         'payment' => ['audit.target.payment', 'a payment'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
         'connection' => ['audit.target.connection', 'a connection'],
+        'job' => ['audit.target.job', 'a background job'],
         'platform' => ['audit.target.platform', 'the platform'],
         'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],
         'platform_plan' => ['audit.target.platform_plan', 'a plan'],
