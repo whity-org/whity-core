@@ -57,6 +57,27 @@ final class PluginRoleGrantsRealEngineTest extends TestCase
         self::assertSame([], $this->grants($role));
     }
 
+    /** WHIT-2010: seeding runs on every start, and a right an administrator took away stays away. */
+    public function testAPermissionAnAdministratorTookAwayDoesNotComeBack(): void
+    {
+        $seeder = new PluginRoleSeeder($this->pdo);
+        $plugin = $this->plugin('AcmeStock', [self::OWN], ['stock_keeper' => []], ['stock_keeper' => [self::OWN]]);
+        $seeder->seed($plugin, self::TENANT);
+        $role = $this->roleId('stock_keeper', self::TENANT);
+        $this->pdo->exec("DELETE FROM role_permissions WHERE role_id = {$role}");
+
+        $seeder->seed($plugin, self::TENANT);
+        self::assertSame([], $this->grants($role), 'the next start');
+
+        $update = $this->plugin('AcmeStock', [self::OWN, self::OTHER], ['stock_keeper' => []], ['stock_keeper' => [self::OWN, self::OTHER]]);
+        $seeder->seed($update, self::TENANT);
+        self::assertSame([self::OTHER], $this->grants($role), 'an update brings only what is new in it');
+
+        $seeder->removeGrants($update, self::TENANT);
+        $seeder->seed($update, self::TENANT);
+        self::assertEqualsCanonicalizing([self::OWN, self::OTHER], $this->grants($role), 'installed again after an uninstall, it starts afresh');
+    }
+
     public function testAWellBehavedPluginWorksInAWorkspace(): void
     {
         $seeder = new PluginRoleSeeder($this->pdo);
