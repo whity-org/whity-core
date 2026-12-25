@@ -87,19 +87,22 @@ so a freshly-booted worker never serves a stale map left behind by a previous
 worker or deploy. A manifest written before WC-213 (no `fingerprint` key) is
 treated as a miss and rebuilt.
 
-## Auto-fail is deliberately worker-local
+## When a plugin keeps failing
 
-A plugin that throws repeatedly is auto-failed by the error boundary after
-`PluginLifecycle::MAX_CONSECUTIVE_ERRORS` consecutive errors (`recordError()`
-flips it to `Failed`). This is **intentionally not persisted to disk**: a single
-flaky worker must not be able to disable a plugin fleet-wide. Auto-fail therefore
-remains per-worker and transient — a fresh worker loads the plugin as `Active`.
+Faults are counted for each workspace on its own (WHIT-1994). After
+`PluginLifecycle::MAX_CONSECUTIVE_ERRORS` (3) in a row in one workspace, the plugin is **on hold for
+that workspace** for `HOLD_SECONDS` (60): its routes answer `503` with `Retry-After`, and its hooks
+don't run there. Every other workspace keeps it. Then it is tried again: one success clears the count,
+one more fault starts a new hold.
 
-Sharing auto-fail (and lifecycle state generally) across the pool requires a
-shared store and is deferred to the **Phase-F** work. Until then, to clear an
-auto-failed plugin everywhere, either re-enable it (which converges via the disk
-signal if it had also been administratively disabled) or restart the worker
-pool.
+- Each hold is written to the log and to the error list, which can send an alert. A long-running
+  command such as the queue worker writes it to the log only.
+- A hold is kept in the worker's memory, not on disk, so it is gone after a restart. Turning the
+  plugin on again (`POST /api/plugins/{id}/re-enable`) ends it at once in the worker that answers.
+- Work outside a workspace is counted apart, and faults of a public route are never counted.
+- A plugin that asks for a workspace's records in System, which has none, is not at fault. Its route
+  answers `409` with the reason `workspace_needed`, and its screen says to open it in a workspace.
+- Only a plugin that fails **while it loads** becomes `failed`, which is off for everyone in that worker.
 
 ## Agent context: prompts and resources (WHIT-993)
 

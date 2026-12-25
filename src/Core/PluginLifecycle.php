@@ -15,10 +15,11 @@ use Whity\Core\Exception\InvalidPluginStateTransitionException;
  * a counter of consecutive errors, and details of the most recent error so the
  * admin surface can report failures.
  *
- * When a plugin accumulates {@see self::MAX_CONSECUTIVE_ERRORS} consecutive
- * errors it is automatically transitioned to the {@see PluginState::Failed}
- * state, which the error boundary uses to short-circuit further invocations. A
- * successful invocation resets the consecutive-error counter.
+ * Faults of a running plugin are counted per workspace (WHIT-1994): after
+ * {@see self::MAX_CONSECUTIVE_ERRORS} in a row there, the plugin is on hold for
+ * that workspace for {@see self::HOLD_SECONDS}, then tried again. Every other
+ * workspace keeps it. Only a plugin that fails while it loads becomes
+ * {@see PluginState::Failed}, which is off for everyone.
  *
  * This is worker-level (not request-level) state: it is acceptable to persist it
  * across requests within a single FrankenPHP worker, and it composes with
@@ -28,9 +29,16 @@ use Whity\Core\Exception\InvalidPluginStateTransitionException;
 class PluginLifecycle
 {
     /**
-     * Number of consecutive errors that trips a plugin into the failed state.
+     * Number of consecutive errors that puts a plugin on hold for a workspace,
+     * or fails it when they happen while it loads.
      */
     public const int MAX_CONSECUTIVE_ERRORS = 3;
+
+    /** How long a hold lasts before the plugin is tried again there. */
+    public const int HOLD_SECONDS = 60;
+
+    /** @var array<int|string, array{count: int, until: int}> Faults in a row by workspace; '' is work outside one. */
+    private array $faults = [];
 
     /**
      * @var PluginState Current lifecycle state.
@@ -93,13 +101,14 @@ class PluginLifecycle
     }
 
     /**
-     * Get the count of consecutive errors since the last success or reset.
+     * Get the count of consecutive errors since the last success or reset,
+     * of the workspace with the most.
      *
      * @return int
      */
     public function getConsecutiveErrors(): int
     {
-        return $this->consecutiveErrors;
+        return max([$this->consecutiveErrors, ...array_column($this->faults, 'count')]);
     }
 
     /**
@@ -202,6 +211,50 @@ class PluginLifecycle
     }
 
     /**
+     * Record a fault of the running plugin in one workspace.
+     *
+     * @param int|null $workspace Null for work outside a workspace.
+     * @return bool True when this fault put the plugin on hold there.
+     */
+    public function recordFault(Throwable $error, ?int $workspace, ?int $now = null): bool
+    {
+        if ($this->state !== PluginState::Active) {
+            $this->recordError($error);
+
+            return false;
+        }
+        $now ??= time();
+        $this->lastError = [
+            'message' => $error->getMessage(),
+            'type' => $error::class,
+            'trace' => $error->getTraceAsString(),
+            'at' => $now,
+        ];
+        // The count stays at the limit after a hold, so one more fault renews it.
+        $count = min(self::MAX_CONSECUTIVE_ERRORS, ($this->faults[$workspace ?? '']['count'] ?? 0) + 1);
+        $holds = $count >= self::MAX_CONSECUTIVE_ERRORS && !$this->isOnHold($workspace, $now);
+        $this->faults[$workspace ?? ''] = [
+            'count' => $count,
+            'until' => $holds ? $now + self::HOLD_SECONDS : ($this->faults[$workspace ?? '']['until'] ?? 0),
+        ];
+
+        return $holds;
+    }
+
+    /** The plugin worked in this workspace: its faults there are forgotten. */
+    public function recordSuccessIn(?int $workspace): void
+    {
+        unset($this->faults[$workspace ?? '']);
+        $this->recordSuccess();
+    }
+
+    /** Is the plugin resting for this workspace after repeated faults there? */
+    public function isOnHold(?int $workspace, ?int $now = null): bool
+    {
+        return ($this->faults[$workspace ?? '']['until'] ?? 0) > ($now ?? time());
+    }
+
+    /**
      * Quarantine the plugin: transition straight to Failed with a reason.
      *
      * Used by the WC-165 SDK/version compatibility gate when a plugin's
@@ -261,12 +314,13 @@ class PluginLifecycle
      * Re-enable a failed or disabled plugin, clearing its error history.
      *
      * Returns the plugin to the active state with a clean error counter so it can
-     * serve requests again.
+     * serve requests again. For an active plugin it ends every workspace's hold.
      *
      * @return void
      */
     public function reEnable(): void
     {
+        $this->faults = [];
         if ($this->state !== PluginState::Failed && $this->state !== PluginState::Disabled) {
             return;
         }
@@ -287,7 +341,7 @@ class PluginLifecycle
             'id' => $this->id,
             'name' => $this->name ?? $this->id,
             'state' => $this->state->value,
-            'consecutive_errors' => $this->consecutiveErrors,
+            'consecutive_errors' => $this->getConsecutiveErrors(),
             'last_error' => $this->lastError,
         ];
     }

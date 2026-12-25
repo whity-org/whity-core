@@ -155,16 +155,15 @@ stateDiagram-v2
     [*] --> discovered
     discovered --> loaded: markLoaded()
     loaded --> active: markActive()
-    active --> failed: 3 consecutive errors
+    loaded --> failed: errors while loading
     active --> disabled: admin disable
-    loaded --> failed
     loaded --> disabled
     failed --> active: re-enable
     failed --> disabled
     disabled --> active: re-enable
 ```
 
-Error isolation lives in `PluginLoader::wrapHandler()` / `wrapHookCallback()`: every plugin route handler and hook callback runs inside a `try/catch`. A throwing handler is logged (with stack trace and `tenant_id`), recorded against the plugin's lifecycle, and returns a safe `500` (`503` if the plugin is already failed) — it can never crash the host or other plugins. After `MAX_CONSECUTIVE_ERRORS` (3) the plugin transitions to `failed` and its handlers short-circuit. A successful invocation resets the counter.
+Error isolation lives in `PluginLoader::wrapHandler()` / `wrapHookCallback()`: every plugin route handler and hook callback runs inside a `try/catch`. A throwing handler is logged (with stack trace and `tenant_id`), counted for that workspace, and returns a safe `500` (`503` if the plugin is already failed or on hold there) — it can never crash the host or other plugins. After `MAX_CONSECUTIVE_ERRORS` (3) in a row the plugin is on hold for that workspace for a minute; other workspaces keep it. A successful invocation resets the counter. See [Plugin-Operations.md](./Plugin-Operations.md#when-a-plugin-keeps-failing).
 
 ### Plugin management API
 

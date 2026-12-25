@@ -10757,6 +10757,17 @@ if ($isWorker) {
                 // stay live. Scope the cache to the request instead; it still
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
+                // WHIT-1994: a plugin put on hold goes on the operator's error list.
+                foreach ($pluginLoader->takeHolds() as $hold) {
+                    try {
+                        if ($db->getPdo()->inTransaction()) {
+                            $db->getPdo()->rollBack();
+                        }
+                        $errorTracker->captureException($hold, \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $hold->workspace));
+                    } catch (\Throwable) {
+                        // Telemetry must never break the next request. The log has it too.
+                    }
+                }
                 // Nothing deferred by a request that failed may leak into the next.
                 \Whity\Core\Http\AfterResponse::reset();
                 // WHIT-760: the workspace-plugin reads are per request too.

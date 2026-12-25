@@ -81,7 +81,7 @@ class PluginIsolationTest extends TestCase
      * AC #2: After 3 consecutive errors the plugin transitions to 'failed', the
      * status surface reflects it with error details, and it can be re-enabled.
      */
-    public function testPluginFailsAfterThreeConsecutiveErrorsAndCanBeReEnabled(): void
+    public function testPluginIsOnHoldAfterThreeConsecutiveErrorsAndCanBeReEnabled(): void
     {
         $this->writeThrowingPlugin('FlakyPlugin', '/api/flaky/run');
 
@@ -95,15 +95,15 @@ class PluginIsolationTest extends TestCase
         $this->assertNotNull($match);
         $handler = $match['handler'];
 
-        // Three failed invocations push the plugin into the failed state.
+        // Three failed invocations put the plugin on hold where they happened.
         for ($i = 0; $i < 3; $i++) {
             $response = $handler(new Request('GET', '/api/flaky/run'), []);
             $this->assertSame(500, $response->getStatusCode());
         }
 
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $this->assertTrue($loader->getLifecycle($key)?->isOnHold(null));
 
-        // Admin status surface shows the failed plugin with error details.
+        // Admin status surface shows the plugin's errors.
         $statuses = $loader->getPluginStatuses();
         $flaky = null;
         foreach ($statuses as $status) {
@@ -113,21 +113,22 @@ class PluginIsolationTest extends TestCase
             }
         }
         $this->assertNotNull($flaky);
-        $this->assertSame('failed', $flaky['state']);
+        $this->assertSame('active', $flaky['state']);
+        $this->assertSame(3, $flaky['consecutive_errors']);
         $this->assertIsArray($flaky['last_error']);
         $this->assertSame('intentional plugin explosion', $flaky['last_error']['message']);
 
-        // Manual re-enable returns the plugin to the active state.
+        // Turning it on by hand ends the hold at once.
         $this->assertTrue($loader->reEnablePlugin($key));
-        $this->assertSame(PluginState::Active, $loader->getLifecycle($key)?->getState());
+        $this->assertFalse($loader->getLifecycle($key)?->isOnHold(null));
         $this->assertSame(0, $loader->getLifecycle($key)?->getConsecutiveErrors());
     }
 
     /**
-     * A failed plugin short-circuits to a safe 503 without invoking the plugin
+     * A plugin on hold short-circuits to a safe 503 without invoking the plugin
      * code again (the error boundary refuses to run a disabled handler).
      */
-    public function testFailedPluginHandlerShortCircuits(): void
+    public function testHandlerOfAPluginOnHoldShortCircuits(): void
     {
         $this->writeThrowingPlugin('DeadPlugin', '/api/dead/run');
 
@@ -143,7 +144,7 @@ class PluginIsolationTest extends TestCase
         }
 
         $key = 'Whity\\Plugins\\DeadPlugin';
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $this->assertTrue($loader->getLifecycle($key)?->isOnHold(null));
 
         // Subsequent calls are short-circuited with a service-unavailable response.
         $response = $handler(new Request('GET', '/api/dead/run'), []);
@@ -257,7 +258,7 @@ class PluginIsolationTest extends TestCase
         for ($i = 0; $i < 3; $i++) {
             $handler(new Request('GET', '/api/reload/run'), []);
         }
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $this->assertTrue($loader->getLifecycle($key)?->isOnHold(null));
 
         // Modify the plugin file on disk and reload.
         file_put_contents($file, $this->throwingNamespacedPluginSource('ReloadPlugin', '/api/reload/run', '2.0.0'));

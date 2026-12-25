@@ -17,7 +17,7 @@ trait PinnedWorkspace
     {
         $workspace = ($this->workspace)();
         if ($workspace === null) {
-            throw new \RuntimeException(self::SERVICE . ' needs a workspace, and this call has none.');
+            throw new NoWorkspaceInScope(self::SERVICE . ' needs a workspace, and this call has none.');
         }
 
         return $workspace;

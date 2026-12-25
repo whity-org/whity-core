@@ -7882,6 +7882,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             if ($lifecycle !== null && $lifecycle->isFailed()) {
                 return Response::error('Plugin temporarily unavailable', 503);
             }
+            // Resting after repeated faults in this workspace; the others keep it.
+            if ($lifecycle !== null && $lifecycle->isOnHold(TenantContext::getTenantId())) {
+                return Response::error('Plugin temporarily unavailable', 503)
+                    ->withHeaders(['Retry-After' => (string) PluginLifecycle::HOLD_SECONDS]);
+            }
 
             // Off for this workspace (WHIT-1122): it isn't there at all. The
             // answer is the same as for a route that doesn't exist, so a
@@ -7911,10 +7916,17 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     );
                 }
 
-                $lifecycle?->recordSuccess();
+                $lifecycle?->recordSuccessIn(TenantContext::getTenantId());
 
                 return $result;
             } catch (Throwable $e) {
+                if (self::needsWorkspace($e, TenantContext::getTenantId())) {
+                    return Response::error(
+                        $request->getLanguage() === 'ar' ? 'افتح هذا في مساحة عمل.' : 'Open this in a workspace.',
+                        409,
+                        ['reason' => 'workspace_needed']
+                    )->withHeaders(['X-Whity-Workspace-Needed' => '1']);
+                }
                 // A PUBLIC route's failures do not count toward quarantine: an
                 // anonymous caller must not be able to switch a plugin off by
                 // sending it input it throws on (WHIT-671).
@@ -7957,27 +7969,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse): array {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
-            if ($lifecycle !== null && $lifecycle->isFailed() && !$this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+            $workspace = self::hookTenant($context);
+
+            if ($lifecycle !== null && ($lifecycle->isFailed() || $lifecycle->isOnHold($workspace)) && !$this->isPausedForWorkspace($pluginKey, $workspace)) {
                 return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
 
             // Off for the workspace this event belongs to (WHIT-1123): the
             // listener doesn't run, and the data passes through unchanged.
-            if ($this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+            if ($this->isPausedForWorkspace($pluginKey, $workspace)) {
                 return $data;
             }
 
             try {
                 $result = $callback($data, $context);
-                $lifecycle?->recordSuccess();
+                $lifecycle?->recordSuccessIn($workspace);
                 return is_array($result) ? $result : $data;
             } catch (HookVetoException $e) {
                 // A successful, intentional objection — the plugin ran fine.
-                $lifecycle?->recordSuccess();
+                $lifecycle?->recordSuccessIn($workspace);
                 $this->logVeto($pluginKey, $e);
                 throw $e;
             } catch (Throwable $e) {
-                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null);
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null, workspace: $workspace);
                 return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
         };
@@ -8007,26 +8021,28 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return function (array $data, array $context = []) use ($pluginKey, $callback): void {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
-            if ($lifecycle !== null && $lifecycle->isFailed()) {
+            $workspace = self::hookTenant($context);
+
+            if ($lifecycle !== null && ($lifecycle->isFailed() || $lifecycle->isOnHold($workspace))) {
                 return;
             }
 
-            if ($this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+            if ($this->isPausedForWorkspace($pluginKey, $workspace)) {
                 return;
             }
 
             try {
                 $callback($data, $context);
-                $lifecycle?->recordSuccess();
+                $lifecycle?->recordSuccessIn($workspace);
             } catch (HookVetoException $e) {
-                $lifecycle?->recordSuccess();
+                $lifecycle?->recordSuccessIn($workspace);
                 $this->logWarning(sprintf(
                     'Plugin "%s" threw a veto from an observe-only listener on "%s"; it was ignored.',
                     $pluginKey,
                     $e->eventName()
                 ));
             } catch (Throwable $e) {
-                $this->handlePluginThrowable($pluginKey, $e, 'hook callback');
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', workspace: $workspace);
             }
         };
     }
@@ -8078,16 +8094,46 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
     }
 
+    /** @var list<\Whity\Core\Plugin\PluginOnHold> */
+    private array $holds = [];
+
+    /**
+     * The holds since the last call, for the operator's error list. Taken once
+     * the request is over, when no transaction of the host's is open.
+     *
+     * @return list<\Whity\Core\Plugin\PluginOnHold>
+     */
+    public function takeHolds(): array
+    {
+        [$holds, $this->holds] = [$this->holds, []];
+
+        return $holds;
+    }
+
+    /**
+     * Did the plugin fail only because this call has no workspace? The System
+     * workspace (0) is for running Whity and holds no plugin's records, so it is
+     * the wrong place to be, not a fault of the plugin (WHIT-1994).
+     */
+    private static function needsWorkspace(Throwable $e, ?int $workspace): bool
+    {
+        return ($workspace === null || $workspace <= 0)
+            && ($e instanceof \Whity\Core\Plugin\NeedsWorkspace
+                || ($e instanceof \Whity\Sdk\SdkException && property_exists($e, 'reason') && $e->reason === 'no_workspace'));
+    }
+
     /**
      * Log and record a Throwable raised by a plugin invocation.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param Throwable $e The throwable raised by the plugin.
      * @param string $boundary Human-readable description of the boundary that caught it.
+     * @param int|false|null $workspace Where it happened; false for the request's own.
      * @return void
      */
-    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false): void
+    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false, int|false|null $workspace = false): void
     {
+        $workspace = $workspace === false ? TenantContext::getTenantId() : $workspace;
         $lifecycle = $this->lifecycles[$pluginKey] ?? null;
         // A sign-in exchange (WHIT-1810): the message and the trace's arguments
         // can hold the one-time code or the token, so only where it broke is kept.
@@ -8097,13 +8143,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return;
         }
         if ($countsTowardQuarantine) {
-            $lifecycle?->recordError($e);
+            if (!self::needsWorkspace($e, $workspace) && $lifecycle?->recordFault($e, $workspace) === true) {
+                $hold = new \Whity\Core\Plugin\PluginOnHold($pluginKey, $workspace, PluginLifecycle::HOLD_SECONDS, $e);
+                $this->logWarning($hold->getMessage());
+                // Kept small: a long-running process without a request loop never takes them.
+                $this->holds = [...array_slice($this->holds, -19), $hold];
+            }
         }
 
         $context = [
             'plugin' => $pluginKey,
             'boundary' => $boundary,
-            'tenant_id' => TenantContext::getTenantId(),
+            'tenant_id' => $workspace,
             'exception' => $e::class,
             'trace' => $e->getTraceAsString(),
             'consecutive_errors' => $lifecycle?->getConsecutiveErrors() ?? 0,
