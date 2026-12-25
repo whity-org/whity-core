@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { NAME_MAX_LENGTH } from '@/lib/my-name';
@@ -11,15 +12,16 @@ import { Input } from '@/components/ui/input';
 import { useTranslation } from '@whity/features/i18n';
 
 /**
- * One quiet question, on any page, until it is answered or skipped (WHIT-1980):
+ * One quiet question, where the day starts (`on`), until it is answered or skipped (WHIT-1980):
  * what somebody nobody has named wants to be called, or whether the name their
- * sign-in or their inviter brought is right. Never in the way: the page under it
- * works as always, and either answer ends it on every device.
+ * sign-in or their inviter brought is right. Nowhere else: above a chat or a form
+ * it would push somebody's work down. Either answer ends it on every device.
  */
-export function NameQuestion() {
+export function NameQuestion({ on }: { on: string }) {
+  const pathname = usePathname();
   const { nameQuestion } = useAuth();
   // Keyed, so another account's question never opens with this one's words.
-  return nameQuestion === null ? null : <Question key={`${nameQuestion.kind}:${nameQuestion.name}`} {...nameQuestion} />;
+  return nameQuestion === null || pathname !== on ? null : <Question key={`${nameQuestion.kind}:${nameQuestion.name}`} {...nameQuestion} />;
 }
 
 function Question({ kind, name }: { kind: 'ask' | 'confirm'; name: string }) {
