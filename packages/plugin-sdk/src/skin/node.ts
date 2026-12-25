@@ -114,12 +114,13 @@ export async function previewSkin({ folder, port = 4400, ...options }: PreviewOp
       response.end(previewPage(report, variants));
     })().catch((error: unknown) => response.writeHead(500).end(String(error)));
   });
+  // Before the watcher, which would keep the command running when the port is taken.
+  await new Promise<void>((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
   let timer: NodeJS.Timeout | undefined;
   const watcher = watch(root, { recursive: true }, () => {
     clearTimeout(timer);
     timer = setTimeout(() => open.forEach((client) => client.write('data: changed\n\n')), 80);
   });
-  await new Promise<void>((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
   const address = server.address();
   return {
     url: `http://127.0.0.1:${typeof address === 'object' && address !== null ? address.port : port}/`,

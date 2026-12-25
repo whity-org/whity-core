@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -45,6 +47,32 @@ function change(dir, edit) {
   edit(skin);
   writeFileSync(join(dir, 'plugin/skin/skin.json'), JSON.stringify(skin));
 }
+
+test('a skin that is there stays, and one beside it is made and named', async (t) => {
+  const dir = product(t);
+  const d = deps();
+  await main(['skin', 'make', '--colour', '#1b5e8c', '--dir', dir], d);
+  const before = read(dir);
+  assert.equal(await main(['skin', 'make', '--colour', '#c2410c', '--dir', dir], d), 1);
+  assert.deepEqual(read(dir), before);
+  assert.match(d.said(), /There is a skin in .* already/);
+  assert.equal(await main(['skin', 'make', 'plugin/skin-2', '--colour', '#c2410c', '--dir', dir], d), 0);
+  assert.match(d.said(), /"skins": \["skin-2"\]/);
+  assert.match(d.said(), /whity skin preview plugin\/skin-2/);
+});
+
+test('a preview says when its port is wrong or taken', async (t) => {
+  const dir = product(t);
+  const d = deps();
+  await main(['skin', 'make', '--colour', '#1b5e8c', '--dir', dir], d);
+  assert.equal(await main(['skin', 'preview', '--port', 'abc', '--dir', dir], d), 2);
+  const taken = createServer().listen(0, '127.0.0.1');
+  t.after(() => taken.close());
+  await once(taken, 'listening');
+  const { port } = taken.address();
+  assert.equal(await main(['skin', 'preview', '--port', String(port), '--dir', dir], d), 1);
+  assert.match(d.said(), new RegExp(`Port ${port} is in use`));
+});
 
 test('a colour makes a skin that passes its own check', async (t) => {
   const dir = product(t);

@@ -7,13 +7,13 @@ and files, never CSS or scripts. When Whity changes a screen, your brand is
 still on it.
 
 A product's plugin ships the skin, and `product.json` chooses it. Skins need
-plugin SDK 1.238, in the first Whity release after 0.2.40. The full format and
-its reasons are in [50-skins](../design/50-skins.md).
+plugin SDK 1.238, which came with Whity 0.2.41. The full format and its reasons are in [50-skins](../design/50-skins.md).
 
 ## Start
 
 `whity new` makes a product with a skin already in `plugin/skin/`. For a
-product you already have, start from one colour or a logo:
+product you already have, start from one colour or a logo. To start again,
+delete the folder first, or name another one, such as `plugin/skin-2`:
 
 ```bash
 npx @whity/cli skin make --colour "#0f766e"
@@ -49,8 +49,9 @@ Three things make the app use it:
 
 ## What you can set
 
-Everything is optional except `id`, `version` and `name`. An editor that reads
-`$schema` completes and checks each key.
+Everything is optional except `id`, `version` and `name`. You can edit
+`skin.json` by hand. When a value has the wrong form, `whity skin check` shows
+the right one.
 
 | Key | What it does |
 |---|---|
@@ -64,6 +65,40 @@ Everything is optional except `id`, `version` and `name`. An editor that reads
 | `art` | The drawing on empty lists and error pages |
 | `words` | Your words for Whity's texts: "Patients" for "Contacts" |
 
+The keys that take one of a few names:
+
+| Key | Choices |
+|---|---|
+| `components.button` | `filled`, `tonal`, `poster`, `ruled`, `flat`, `bold` |
+| `components.card` | `bordered`, `raised`, `tinted`, `ruled`, `outlined` |
+| `components.table` | `lines`, `striped`, `cards`, `ledger` |
+| `components.field` | `boxed`, `filled`, `underlined`, `soft` |
+| `components.navigation` | `tint`, `pill`, `bar`, `underline`, `raised`, `icon` |
+| `components.stat` | `boxed`, `circle`, `large`, `strip` |
+| `components.step` | `dots`, `ring`, `pill`, `line` |
+| `components.tab` | `line`, `pill`, `boxed` |
+| `components.badge` | `tint`, `outlined`, `plain` |
+| `components.avatar` | `round`, `square` |
+| `components.header` | `line`, `rule`, `plain` |
+| `typography.headingCase` | `normal`, `upper` |
+| `typography.headingScale` | `standard`, `loud`, `poster` |
+| `typography.headingWeight` | `300`, `400`, `500`, `600`, `700`, `800`, `900` |
+| `typography.headingMark` | `none`, `marker`, `block` |
+| `typography.labelWeight` | `500`, `600`, `700`, `800` |
+| `typography.textLine` | `standard`, `open` |
+| `typography.numbers` | `mono`, `text`, `heading` |
+| `icons.weight` | `standard`, `light`, `bold` |
+| `icons.ends` | `round`, `square` |
+| `icons.fill` | `outline`, `two-tone` |
+| `icons.container` | `none`, `tile`, `circle` |
+| `icons.open` | `plain`, `filled` |
+| `shell.layout` | `sidebar`, `topbar`, `rail` (drawn as `sidebar` for now) |
+| `shell.tone` | `page`, `ink`, `brand` |
+| `signIn.layout` | `split`, `cover`, `centred`, `letterhead` |
+
+The key goes inside its group: `"components": { "button": "tonal" }`. Leave a
+key out for Whity's own look.
+
 Good to know:
 
 - **Whity keeps text readable.** When a label can't be read on your colour, it
@@ -72,6 +107,8 @@ Good to know:
 - **Give every text in English and Arabic.** Without `ar`, Arabic readers see
   the English. A font needs Arabic letters too; name another face for Arabic if
   yours has none.
+- **Give the logo a dark version** when its letters are dark. With only
+  `light`, the same file is used on a dark page, where they can't be read.
 - **Give a wordmark in both alphabets.** `logo`, `mark`, `artwork` and `empty`
   take a version for a language, and every other language shows the default
   (SDK 1.248):
@@ -114,7 +151,9 @@ Good to know:
   the menu, tabs and badges alone.
 - **A highlighter behind a page's title** (SDK 1.257): `headingMark`, in the
   colour `highlighter`. `marker` runs along the foot of the letters, and in the
-  dark it is a thin line under the last row. Where your letters can't be read on it, the
+  dark it is a thin line under the last row. Set the colour yourself, in
+  `theme.colour.overrides.light.highlighter` and the same under `dark`: without
+  it the mark is a very pale tint of your colour. Where your letters can't be read on it, the
   whole line is marked, as with `block`. It is for a few words: a title that
   takes more than two lines has none, and is set smaller.
 - **Quiet places.** Tables, forms and long text get no thick lines or marks,
