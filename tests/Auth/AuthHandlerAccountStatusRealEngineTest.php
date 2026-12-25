@@ -171,6 +171,21 @@ final class AuthHandlerAccountStatusRealEngineTest extends TestCase
         $this->assertSame($answers['sara'], $answers['lina'], 'the same limits as for anybody');
     }
 
+    /** The limit answers first, so guessing on never learns that the last guess was right. */
+    public function testAfterTooManyWrongTriesTheRightPasswordSaysNothing(): void
+    {
+        $lina = $this->seedProfile('lina@example.com', 1, 'active');
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$lina}");
+        for ($i = 0; $i < 10; $i++) {
+            $this->assertSame(401, $this->login('lina@example.com', 'wrong')->getStatusCode());
+        }
+
+        $right = $this->login('lina@example.com');
+        $this->assertSame(429, $right->getStatusCode());
+        $this->assertStringNotContainsString('paused', $right->getBody());
+        $this->assertSame($this->login('lina@example.com', 'wrong')->getBody(), $right->getBody());
+    }
+
     // ==================== Helpers ====================
 
     /** @return array{0: int, 1: mixed, 2: mixed} */
