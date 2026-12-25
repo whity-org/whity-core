@@ -20917,6 +20917,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "The booking",
@@ -20932,6 +20942,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -20968,6 +20988,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29645,7 +29675,7 @@
                 "tags": [
                     "calendar"
                 ],
-                "description": "Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.",
+                "description": "Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.",
                 "parameters": [
                     {
                         "name": "profileId",
@@ -29694,7 +29724,7 @@
                         }
                     },
                     "403": {
-                        "description": "Another person's calendar without calendar:manage",
+                        "description": "Another person's calendar",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -104138,6 +104168,108 @@
                 }
             }
         },
+        "/api/v1/me/name": {
+            "put": {
+                "operationId": "put_api_v1_me_name",
+                "summary": "Say what you want to be called, or that you leave it (WHIT-1980)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Your name in every workspace. No current password is needed.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MyNameRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Your name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyNameResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "This session belongs to one workspace's own sign-in provider",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a usable name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/notification-preferences": {
             "get": {
                 "operationId": "get_api_v1_me_notification_preferences",
@@ -141857,6 +141989,16 @@
                         "description": "The 64-character token from the customer's email."
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Booked",
@@ -141876,6 +142018,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "This link is invalid or has expired",
                         "content": {
@@ -141888,6 +142040,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -187271,6 +187433,15 @@
                     "source"
                 ]
             },
+            "CalendarBookingAcceptRequest": {
+                "type": "object",
+                "properties": {
+                    "starts_at": {
+                        "type": "string",
+                        "description": "The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted."
+                    }
+                }
+            },
             "CalendarBookingCancelRequest": {
                 "type": "object",
                 "properties": {
@@ -218179,6 +218350,10 @@
                     "password": {
                         "type": "string"
                     },
+                    "name": {
+                        "type": "string",
+                        "description": "What the person wants to be called, up to 100 characters. An account that was there keeps its own."
+                    },
                     "language": {
                         "type": "string",
                         "description": "The language the invitation was read in. A new account starts with it; an existing one keeps its own."
@@ -218203,11 +218378,24 @@
                             },
                             "message": {
                                 "type": "string"
+                            },
+                            "signed_in": {
+                                "type": "boolean",
+                                "description": "True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in."
+                            },
+                            "password_kept": {
+                                "type": "boolean",
+                                "description": "Present and true when the password sent was not used, because the account already has one."
+                            },
+                            "enrollment_token": {
+                                "type": "string",
+                                "description": "Present when the workspace wants a second step set up before anything is shown."
                             }
                         },
                         "required": [
                             "status",
-                            "message"
+                            "message",
+                            "signed_in"
                         ]
                     }
                 },
@@ -218221,6 +218409,10 @@
                     "email": {
                         "type": "string",
                         "description": "Email address to invite into this tenant."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called."
                     },
                     "role": {
                         "type": "string",
@@ -218350,8 +218542,30 @@
                             "requires_password": {
                                 "type": "boolean"
                             },
+                            "existing_account": {
+                                "type": "boolean",
+                                "description": "The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one."
+                            },
+                            "reader": {
+                                "type": "string",
+                                "enum": [
+                                    "invitee",
+                                    "other"
+                                ],
+                                "nullable": true,
+                                "description": "Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown."
+                            },
+                            "tenant_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The workspace, for the invitee themself once signed in; otherwise null."
+                            },
                             "password_sign_in": {
                                 "type": "boolean"
+                            },
+                            "suggested_name": {
+                                "type": "string",
+                                "nullable": true
                             },
                             "inviter_name": {
                                 "type": "string",
@@ -218376,6 +218590,9 @@
                             "email",
                             "tenant_name",
                             "requires_password",
+                            "existing_account",
+                            "reader",
+                            "tenant_id",
                             "password_sign_in",
                             "inviter_name",
                             "role_name"
@@ -222240,6 +222457,28 @@
                                 "role"
                             ]
                         }
+                    },
+                    "name_question": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "ask",
+                                    "confirm"
+                                ],
+                                "description": "`ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name."
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "name"
+                        ],
+                        "nullable": true,
+                        "description": "Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask."
                     }
                 },
                 "required": [
@@ -224492,6 +224731,38 @@
                         "maximum": 200
                     }
                 }
+            },
+            "MyNameRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "One line, up to 100 characters."
+                    },
+                    "skip": {
+                        "type": "boolean",
+                        "description": "True leaves the name as it is; you are not asked again."
+                    }
+                }
+            },
+            "MyNameResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "MyOrders": {
                 "type": "object",
@@ -239352,6 +239623,9 @@
                         ]
                     },
                     "website": {
+                        "type": "string"
+                    },
+                    "came_from": {
                         "type": "string"
                     }
                 },
