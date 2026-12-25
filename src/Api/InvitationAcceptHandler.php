@@ -81,6 +81,15 @@ final class InvitationAcceptHandler
         $this->enter = $enter;
     }
 
+    /** @var (\Closure(Request): ?int)|null {@see \Whity\Auth\AuthHandler::signedInProfile()} */
+    private ?\Closure $reader = null;
+
+    /** @param \Closure(Request): ?int $reader */
+    public function useReader(\Closure $reader): void
+    {
+        $this->reader = $reader;
+    }
+
     /**
      * GET /api/v1/invitations/accept?token=… — describe the invitation without
      * consuming it, so the page can render the right form on first paint.
@@ -106,11 +115,19 @@ final class InvitationAcceptHandler
             return $this->linkError($token, 404);
         }
 
+        $signedIn = $this->reader === null ? null : ($this->reader)($request);
+        $isInvitee = $signedIn !== null && $signedIn === $preview['profile_id'];
+
         return Response::json(['data' => [
             'email' => $preview['email'],
             'tenant_name' => $preview['tenant_name'],
             'tenant_names' => $preview['tenant_names'] === [] ? new \stdClass() : $preview['tenant_names'],
             'requires_password' => $preview['requires_password'],
+            'existing_account' => $preview['profile_id'] !== null,
+            // Whether whoever is signed in on this browser is the person invited.
+            // Only they learn which workspace to open, and see their own role there.
+            'reader' => $signedIn === null ? null : ($isInvitee ? 'invitee' : 'other'),
+            'tenant_id' => $isInvitee ? $preview['tenant_id'] : null,
             // WHIT-1168: off means a new invitee accepts by signing in with the
             // identity provider, never by choosing a password.
             'password_sign_in' => PasswordSignIn::allowed($this->settings),
@@ -257,7 +274,7 @@ final class InvitationAcceptHandler
     }
 
     /**
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string} $result
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $result
      */
     private function outcome(Request $request, array $result, bool $passwordAllowed, string $token): Response
     {
@@ -295,7 +312,7 @@ final class InvitationAcceptHandler
     // ── internals ────────────────────────────────────────────────────────────
 
     /**
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string} $result
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $result
      */
     private function accepted(Request $request, array $result): Response
     {
@@ -312,7 +329,7 @@ final class InvitationAcceptHandler
             'message' => $result['result'] === InvitationService::ACCEPT_ALREADY_MEMBER
                 ? 'You already have access to this workspace. Sign in to continue.'
                 : 'Your invitation has been accepted. Sign in to continue.',
-        ] + $this->entry($request, $result)], 200);
+        ] + $this->entry($request, $result) + (isset($result['password_kept']) ? ['password_kept' => true] : [])], 200);
     }
 
     /**
@@ -320,7 +337,7 @@ final class InvitationAcceptHandler
      * sign in themselves. The invitation is already accepted, so nothing that
      * goes wrong here may look like a failure of it.
      *
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string} $result
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $result
      * @return array{signed_in: bool, enrollment_token?: string}
      */
     private function entry(Request $request, array $result): array

@@ -248,6 +248,45 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
         self::assertNull($offered('omar@example.test', 'Mr O'), 'nobody is asked for a name, so none is offered');
     }
 
+    /** What the page may say about the account and about who is signed in here. */
+    public function testThePageKnowsTheAccountAndWhetherTheReaderIsTheInvitee(): void
+    {
+        $omar = $this->person('omar@example.test', 'Omar');
+        $other = $this->person('other@example.test', 'Other');
+        (new ProfileProvisioner($this->pdo))->findOrCreate('lina@example.test', password_hash('typed by somebody', PASSWORD_BCRYPT, ['cost' => 4]), 'Lina', self::OTHER);
+        $signedIn = null;
+        $this->accept->useReader(static function () use (&$signedIn): ?int {
+            return $signedIn;
+        });
+
+        $token = $this->invite('omar@example.test');
+        $seen = [];
+        foreach ([null, $other, $omar] as $signedIn) {
+            $data = $this->data($this->preview($token));
+            $seen[] = [$data['reader'], $data['tenant_id']];
+        }
+        self::assertSame([[null, null], ['other', null], ['invitee', self::WORKSPACE]], $seen, 'only the invitee learns which workspace to open');
+
+        $signedIn = null;
+        $account = fn (string $email): array => array_intersect_key($this->data($this->preview($this->invite($email))), ['requires_password' => 1, 'existing_account' => 1]);
+        self::assertSame(['requires_password' => true, 'existing_account' => false], $account('new@example.test'));
+        self::assertSame(['requires_password' => true, 'existing_account' => true], $account('lina@example.test'));
+        self::assertSame(['requires_password' => false, 'existing_account' => true], $account('omar@example.test'));
+    }
+
+    public function testATypedPasswordThatIsNotUsedIsNeverPassedOverInSilence(): void
+    {
+        $this->person('omar@example.test', 'Omar');
+        $provider = $this->person('provider@example.test', 'Provider');
+        $this->pdo->exec("UPDATE profiles SET password_hash = '' WHERE id = {$provider}");
+
+        self::assertTrue($this->data($this->accept($this->invite('omar@example.test')))['password_kept']);
+        self::assertArrayNotHasKey('password_kept', $this->data($this->accept($this->invite('provider@example.test'))), 'it has none to sign in with');
+        self::assertArrayNotHasKey('password_kept', $this->data($this->accept($this->invite('new@example.test'))));
+        $this->person('again@example.test', 'Again');
+        self::assertArrayNotHasKey('password_kept', $this->data($this->accept($this->invite('again@example.test'), ['password' => null])));
+    }
+
     /** The inviter has the link in their hands, so opening it says nothing about who holds the address. */
     public function testALinkHandedToTheInviterLeadsToTheSignInPage(): void
     {
