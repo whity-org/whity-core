@@ -94,7 +94,8 @@ function Avatar({
         "relative inline-grid shrink-0 place-items-center rounded-full leading-none font-semibold",
         kind === "agent" && "bg-primary-tint text-primary-tint-foreground",
         kind === "system" && "bg-card shadow-[inset_0_0_0_1px_var(--border)]",
-        kind === "person" && "bg-muted text-foreground",
+        // In the dark a skin's quiet fill can be the card's own colour: the line keeps the circle.
+        kind === "person" && "bg-muted text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]",
         className
       )}
     >
