@@ -622,7 +622,7 @@ final class MessagingRealEngineTest extends TestCase
 
     private function contact(string $email, string $mobile, ?int $enteredBy): void
     {
-        (new \Whity\Core\Contacts\ContactRepository($this->pdo))->create(self::A, ['name' => $email, 'email' => $email, 'mobile' => $mobile], $enteredBy);
+        (new \Whity\Core\Contacts\ContactRepository($this->pdo))->insert(self::A, ['name' => $email, 'email' => $email, 'mobile' => $mobile], $enteredBy);
     }
 
     private function file(string $channel, string $from, string $id, ?string $replyTo = null): int
