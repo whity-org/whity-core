@@ -13,11 +13,31 @@
   <a href="https://brand.whity.dev">brand</a>
 </p>
 
+# Whity
+
+**Open-source business software for invoices, stock, bookings and approvals, in Arabic and English.**
+
+Whity puts invoices, stock, bookings, documents and approvals in one system, for shops, clinics, salons and offices. It works fully in Arabic and English. AI assistants can prepare work, and a person approves what can't be undone. It is open source: run it on your own server, or let us host it.
+
+- **Invoices and money** — quotes customers accept online, numbered invoices and credit notes, supplier bills, expenses, double-entry books and reports.
+- **Stock** — what you have in each place, batches and expiry dates, stock counts, purchase orders and sales orders.
+- **Bookings** — online booking without an account, email reminders, a waitlist and a front desk screen.
+- **Documents and forms** — ready templates in both languages, review routes, electronic signatures, and a QR code that shows a document is genuine.
+- **Approvals and AI assistants** — one inbox for what is waiting for you. An assistant can never do more than the person it works for.
+
+Not there yet: a till, payroll or manufacturing, and sending invoices to national e-invoicing systems. Whity is not yet version 1.0.
+
+**Try it:** [whity.dev](https://whity.dev) · [Install it on your own server](https://whity.dev/install) · [Create a workspace](https://app.whity.dev/register)
+
+The rest of this page is for developers.
+
+---
+
 # Whity Core
 
-**Open-source, white-labelable multi-tenant platform framework**
+**The open-source, white-labelable multi-tenant platform Whity is built on**
 
-Whity Core is a foundation for building data-driven, multi-tenant applications. It pairs a [FrankenPHP](https://frankenphp.dev/) worker runtime with a logical multi-tenant data model, a hot-loadable plugin system, and a permission-mesh RBAC layer — plus a token-driven design system and a Next.js admin UI.
+Whity Core is this repository: the business software above, and a foundation for building your own data-driven, multi-tenant applications. It pairs a [FrankenPHP](https://frankenphp.dev/) worker runtime with a logical multi-tenant data model, a hot-loadable plugin system, and a permission-mesh RBAC layer — plus a token-driven design system and a Next.js web app.
 
 > **License:** AGPL for everyone, or a commercial licence: contact us. Whity Core is AGPL-3.0-only with the [Whity Plugin Exception](LICENSE): free software, commercial use permitted, and plugins are yours to license as you wish. If the AGPL doesn't fit your business, a commercial licence is available from **amro@whity.dev**. See [License](#license).
 
