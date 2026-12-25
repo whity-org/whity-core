@@ -239,7 +239,20 @@ final class HostPluginScope implements PluginScope
             $built = $this->factory(HostWorkspaceLearning::class);
             assert($built instanceof HostWorkspaceLearning);
 
-            return $built->pinnedTo($this->workspaceId(...));
+            $grants = $this->factory(PluginCoreGrants::class);
+            assert($grants instanceof PluginCoreGrants);
+            $plugin = $this->plugin;
+
+            // Only what an operator approved for this plugin's roles, in that workspace.
+            return $built->pinnedTo($this->workspaceId(...), static function (string $permission, int $tenantId) use ($grants, $plugin): bool {
+                foreach ($grants->status($plugin, $tenantId) as $role) {
+                    if (in_array($permission, $role['granted'], true)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
         });
     }
 

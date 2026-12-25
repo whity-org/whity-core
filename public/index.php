@@ -7358,6 +7358,8 @@ $learningHandler = new \Whity\Api\LearningApiHandler(
     static fn (): ?int => null,
     $learningEvents,
 ));
+// The plugin's approved core permissions, which $ctx->learning() checks per call.
+\Whity\register_service(\Whity\Core\Plugin\PluginCoreGrants::class, new \Whity\Core\Plugin\PluginCoreGrants($db->getPdo())); // @phpstan-ignore-line
 $router->register('GET', '/api/learn/courses', [$learningHandler, 'courses'], null, null, CorePermissions::LEARN_COURSES_READ);
 $router->register('POST', '/api/learn/courses', [$learningHandler, 'createCourse'], null, null, CorePermissions::LEARN_COURSES_MANAGE);
 $router->register('GET', '/api/learn/courses/{id:\d+}', [$learningHandler, 'course'], null, null, CorePermissions::LEARN_COURSES_READ);

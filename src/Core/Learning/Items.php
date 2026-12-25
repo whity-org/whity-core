@@ -166,7 +166,7 @@ final class Items
      *
      * @return list<array<string, mixed>>
      */
-    public function forStaff(int $tenantId, int $courseId, ?string $status = null): array
+    public function forStaff(int $tenantId, int $courseId, ?string $status = null, int $limit = 100000, int $offset = 0): array
     {
         $sql = 'SELECT i.id, i.uid, i.type_key, i.status, i.source, i.current_version_id,
                        v.id AS version_id, v.version_no, v.stem, v.origin, v.created_by_profile_id, v.approved_by_profile_id
@@ -179,8 +179,13 @@ final class Items
             $sql .= ' AND i.status = :s';
             $p[':s'] = $status;
         }
-        $stmt = $this->db->prepare($sql . ' ORDER BY i.id');
-        $stmt->execute($p);
+        $stmt = $this->db->prepare($sql . ' ORDER BY i.id LIMIT :limit OFFSET :offset');
+        foreach ($p as $k => $v) {
+            $stmt->bindValue($k, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
 
         return array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
@@ -229,6 +234,19 @@ final class Items
         $stmt->execute([':t' => $tenantId, ':c' => $courseId]);
 
         return array_map(static fn (array $row): array => self::forLearner($row, $withKeys), $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** How many questions {@see self::forStaff()} has for these filters. */
+    public function countForStaff(int $tenantId, int $courseId, ?string $status = null): int
+    {
+        $sql = 'SELECT COUNT(*) FROM learn_items WHERE tenant_id = :t AND course_id = :c';
+        $p = [':t' => $tenantId, ':c' => $courseId];
+        if ($status !== null) {
+            $sql .= ' AND status = :s';
+            $p[':s'] = $status;
+        }
+
+        return (int) $this->scalar($sql, $p);
     }
 
     /**

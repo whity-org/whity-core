@@ -36,8 +36,8 @@ final class LearningKeepCommand
         $now = $this->now !== null ? ($this->now)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $failed = 0;
         $totals = ['responses' => 0, 'sessions' => 0, 'states' => 0, 'notes' => 0, 'removals' => 0];
-        // @tenant-guard-ignore: the keeping job visits every workspace that has learners; each is then handled on its own.
-        $tenants = $this->db->query('SELECT DISTINCT tenant_id FROM learn_enrolments ORDER BY tenant_id');
+        // @tenant-guard-ignore: the keeping job visits every workspace that holds learning data (enrolments, answers, tests or removal notes); each is then handled on its own.
+        $tenants = $this->db->query('SELECT tenant_id FROM learn_enrolments UNION SELECT tenant_id FROM learn_responses UNION SELECT tenant_id FROM learn_sessions UNION SELECT tenant_id FROM learn_sync_removals ORDER BY tenant_id');
         foreach ($tenants === false ? [] : $tenants->fetchAll(PDO::FETCH_COLUMN) as $tenantId) {
             $tenantId = (int) $tenantId;
             try {

@@ -76,9 +76,21 @@ final class LearningApiHandlerRealEngineTest extends TestCase
             new Enrolments($this->pdo),
             new Results($this->pdo, 'test-secret'),
             new LearnerData($this->pdo),
+            $this->audit = new class implements \Whity\Core\Audit\AuditLoggerInterface {
+                /** @var list<string> */
+                public array $actions = [];
+
+                public function record(string $action, array $options = []): void
+                {
+                    $this->actions[] = $action;
+                }
+            },
         );
         TenantContext::setTenantId(1);
     }
+
+    /** @var \Whity\Core\Audit\AuditLoggerInterface&object{actions: list<string>} */
+    private object $audit;
 
     protected function tearDown(): void
     {
@@ -208,7 +220,7 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         }
         $wide = self::data($this->call('results', '', self::AWSS, $p, [], true));
         self::assertTrue($wide['shown'], 'five and seven');
-        self::assertMatchesRegularExpression('/^L-[A-Z2-9]{4}$/', $wide['rows'][0]['learner']);
+        self::assertMatchesRegularExpression('/^L-[A-Z2-9]{8}$/', $wide['rows'][0]['learner']);
         self::assertNull($wide['rows'][0]['contact_id']);
         $this->tenantSettings->set(1, SettingsRegistry::LEARNING_AI_NAMES, 'true');
         self::assertSame('Learner 1', self::data($this->call('results', '', self::AWSS, $p, [], true))['rows'][0]['learner']);
@@ -226,5 +238,109 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         self::assertSame(12, $now['keep_months']);
         self::assertTrue($now['self_approve']);
         self::assertTrue($now['enabled']);
+    }
+
+    /** A published question of `$course`, linked to a skill. */
+    private function published(int $course, string $uid, string $skill): array
+    {
+        $items = new Items($this->pdo);
+        $saved = $items->saveDraft(1, $course, $uid, 'true_false', ['stem' => ['en' => 'The heart has four chambers'], 'options' => [['id' => 'true', 'text' => ['en' => 'True']], ['id' => 'false', 'text' => ['en' => 'False']]], 'answer_key' => ['correct' => ['true']]], self::AMRO);
+        $items->submit(1, $saved['item_id']);
+        $items->approve(1, $saved['item_id'], self::AWSS, false, $saved['version_id']);
+        $items->publish(1, $saved['item_id']);
+        (new Courses($this->pdo))->saveSkill(1, $course, $skill, ['en' => ucfirst($skill)]);
+        (new Courses($this->pdo))->link(1, $course, $saved['item_id'], [$skill], []);
+
+        return $saved;
+    }
+
+    public function testASkillAnsweredByFewerThanFiveLearnersIsLeftOutForMachines(): void
+    {
+        $course = $this->course();
+        $enrol = new Enrolments($this->pdo);
+        $practice = new \Whity\Core\Learning\Practice($this->pdo, new Items($this->pdo));
+        $wide = $this->published($course, 'q-wide', 'wide');
+        $narrow = $this->published($course, 'q-narrow', 'narrow');
+        for ($i = 1; $i <= 6; $i++) {
+            $enrol->enrol(1, $course, 100 + $i);
+            $practice->answer(1, $course, 100 + $i, sprintf('8a1f0c52-4e7b-4c55-9e7e-%012d', $i), null, $wide['item_id'], $wide['version_id'], ['choices' => ['true']], null, 5, false, new \DateTimeImmutable());
+        }
+        foreach ([1, 2] as $i) {
+            $practice->answer(1, $course, 100 + $i, sprintf('8a1f0c52-4e7b-4c55-9e7e-%012d', 50 + $i), null, $narrow['item_id'], $narrow['version_id'], ['choices' => ['false']], null, 5, false, new \DateTimeImmutable());
+        }
+        $p = ['id' => (string) $course];
+        self::assertCount(2, self::data($this->call('results', '', self::AWSS, $p))['by_skill'], 'a person sees both');
+        $byAi = self::data($this->call('results', '', self::AWSS, $p, [], true));
+        self::assertTrue($byAi['shown']);
+        self::assertCount(1, $byAi['by_skill'], 'two learners on the narrow skill');
+        self::assertSame(6, $byAi['by_skill'][0]['total']);
+    }
+
+    public function testCodesAreLongAndDifferentInOneCourse(): void
+    {
+        $results = new Results($this->pdo, 'test-secret');
+        $seen = [];
+        for ($i = 1; $i <= 3000; $i++) {
+            $code = $results->code(1, 1, $i);
+            self::assertMatchesRegularExpression('/^L-[A-Z2-9]{7,}$/', $code);
+            $seen[$code] = true;
+        }
+        self::assertCount(3000, $seen);
+    }
+
+    public function testOnlyAPersonAddsOrRemovesATeacher(): void
+    {
+        $course = $this->course();
+        $p = ['id' => (string) $course, 'profile' => (string) self::AHMAD];
+        self::assertSame(403, $this->call('addTeacher', '', self::AWSS, $p, [], true)->getStatusCode(), 'an assistant adding a teacher');
+        self::assertSame(200, $this->call('addTeacher', '', self::AWSS, $p)->getStatusCode());
+        self::assertSame(403, $this->call('removeTeacher', '', self::AWSS, $p, [], true)->getStatusCode(), 'an assistant removing one');
+        self::assertSame(204, $this->call('removeTeacher', '', self::AWSS, $p)->getStatusCode());
+    }
+
+    public function testDifficultyIsAWord(): void
+    {
+        $course = $this->course();
+        $saved = $this->published($course, 'q-d', 'basics');
+        self::assertSame('medium', self::data($this->call('item', '', self::AWSS, ['id' => (string) $saved['item_id']]))['versions'][0]['difficulty']);
+    }
+
+    public function testTheQuestionListComesInPages(): void
+    {
+        $course = $this->course();
+        $items = new Items($this->pdo);
+        for ($i = 1; $i <= 30; $i++) {
+            $items->saveDraft(1, $course, 'q' . $i, 'true_false', ['stem' => ['en' => 'Question ' . $i], 'options' => [['id' => 'true', 'text' => ['en' => 'True']], ['id' => 'false', 'text' => ['en' => 'False']]], 'answer_key' => ['correct' => ['true']]], self::AMRO);
+        }
+        $page = json_decode($this->call('items', '/api/learn/courses/' . $course . '/items?page=2&per_page=10', self::AWSS, ['id' => (string) $course])->getBody(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertCount(10, $page['data']);
+        self::assertSame('q11', $page['data'][0]['uid']);
+        self::assertSame(30, $page['pagination']['total']);
+        $first = json_decode($this->call('items', '/api/learn/courses/' . $course . '/items', self::AWSS, ['id' => (string) $course])->getBody(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertCount(25, $first['data'], 'core lists default to 25');
+    }
+
+    public function testTopicsSkillsAndLinksLeaveATrace(): void
+    {
+        $course = $this->course();
+        $saved = (new Items($this->pdo))->saveDraft(1, $course, 'q1', 'true_false', ['stem' => ['en' => 'Question'], 'options' => [['id' => 'true', 'text' => ['en' => 'True']], ['id' => 'false', 'text' => ['en' => 'False']]], 'answer_key' => ['correct' => ['true']]], self::AMRO);
+        self::assertSame(200, $this->call('saveFacet', '', self::AWSS, ['id' => (string) $course, 'key' => 'system'], ['name' => ['en' => 'System'], 'values' => [['key' => 'cardio', 'name' => ['en' => 'Heart']]]])->getStatusCode());
+        self::assertSame(200, $this->call('saveSkill', '', self::AWSS, ['id' => (string) $course, 'key' => 'recall'], ['title' => ['en' => 'Recall']])->getStatusCode());
+        self::assertSame(200, $this->call('linkItem', '', self::AWSS, ['id' => (string) $saved['item_id']], ['skills' => ['recall'], 'facets' => ['system' => ['cardio']]])->getStatusCode());
+        foreach (['learn.facet_saved', 'learn.skill_saved', 'learn.item_linked'] as $action) {
+            self::assertContains($action, $this->audit->actions);
+        }
+    }
+
+    public function testWithLearningOffOnlyTheSettingsAndForgettingWork(): void
+    {
+        $course = $this->course();
+        $this->tenantSettings->set(1, SettingsRegistry::LEARNING_ENABLED, 'false');
+        self::assertSame(404, $this->call('courses', '', self::AWSS)->getStatusCode());
+        self::assertSame(404, $this->call('createCourse', '', self::AMRO, [], ['handle' => 'renal', 'title' => ['en' => 'Kidneys']])->getStatusCode());
+        self::assertSame(404, $this->call('enrol', '', self::AWSS, ['id' => (string) $course, 'contact' => '101'])->getStatusCode());
+        self::assertSame(404, $this->call('results', '', self::AWSS, ['id' => (string) $course])->getStatusCode());
+        self::assertSame(200, $this->call('getSettings', '', self::AWSS)->getStatusCode(), 'to turn it on');
+        self::assertSame(200, $this->call('forget', '', self::AWSS, ['contact' => '101'])->getStatusCode(), 'forgetting works while off');
     }
 }

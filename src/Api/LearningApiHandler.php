@@ -101,9 +101,11 @@ final class LearningApiHandler
     /** @param array<string, string> $params */
     public function saveFacet(Request $request, array $params): Response
     {
-        return $this->run($request, function (int $t) use ($request, $params): Response {
+        return $this->run($request, function (int $t, ?int $me) use ($request, $params): Response {
             $in = JsonBody::parsed($request);
-            $id = $this->courses->saveFacet($t, self::id($params['id'] ?? ''), (string) ($params['key'] ?? ''), is_array($in['name'] ?? null) ? $in['name'] : [], array_values(is_array($in['values'] ?? null) ? $in['values'] : []));
+            $course = self::id($params['id'] ?? '');
+            $id = $this->courses->saveFacet($t, $course, (string) ($params['key'] ?? ''), is_array($in['name'] ?? null) ? $in['name'] : [], array_values(is_array($in['values'] ?? null) ? $in['values'] : []));
+            $this->record($t, $me, 'learn.facet_saved', 'learn_facet', $id, ['course_id' => $course]);
 
             return Response::json(['data' => ['id' => $id]]);
         });
@@ -112,9 +114,11 @@ final class LearningApiHandler
     /** @param array<string, string> $params */
     public function saveSkill(Request $request, array $params): Response
     {
-        return $this->run($request, function (int $t) use ($request, $params): Response {
+        return $this->run($request, function (int $t, ?int $me) use ($request, $params): Response {
             $in = JsonBody::parsed($request);
-            $id = $this->courses->saveSkill($t, self::id($params['id'] ?? ''), (string) ($params['key'] ?? ''), is_array($in['title'] ?? null) ? $in['title'] : []);
+            $course = self::id($params['id'] ?? '');
+            $id = $this->courses->saveSkill($t, $course, (string) ($params['key'] ?? ''), is_array($in['title'] ?? null) ? $in['title'] : []);
+            $this->record($t, $me, 'learn.skill_saved', 'learn_skill', $id, ['course_id' => $course]);
 
             return Response::json(['data' => ['id' => $id]]);
         });
@@ -133,7 +137,12 @@ final class LearningApiHandler
                 throw LearningRefused::field('status', 'A status is draft, in_review, approved, published or retired');
             }
 
-            return Response::json(['data' => $this->items->forStaff($t, $course, $status)]);
+            $page = \Whity\Http\PaginationParams::fromPath($request->getPath());
+
+            return Response::json([
+                'data' => $this->items->forStaff($t, $course, $status, $page->perPage, $page->offset),
+                'pagination' => $page->meta($this->items->countForStaff($t, $course, $status)),
+            ]);
         });
     }
 
@@ -168,7 +177,7 @@ final class LearningApiHandler
                     $out[$k] = json_decode((string) $v[$k], true, 16, JSON_THROW_ON_ERROR);
                 }
 
-                return $out + ['difficulty' => $v['difficulty'] === null ? null : (float) $v['difficulty'], 'est_seconds' => $v['est_seconds'] === null ? null : (int) $v['est_seconds']];
+                return $out + ['difficulty' => (string) $v['difficulty'], 'est_seconds' => $v['est_seconds'] === null ? null : (int) $v['est_seconds']];
             }, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
             return Response::json(['data' => [
@@ -222,12 +231,13 @@ final class LearningApiHandler
     /** @param array<string, string> $params */
     public function linkItem(Request $request, array $params): Response
     {
-        return $this->run($request, function (int $t) use ($request, $params): Response {
+        return $this->run($request, function (int $t, ?int $me) use ($request, $params): Response {
             $item = $this->items->find($t, self::id($params['id'] ?? ''));
             $in = JsonBody::parsed($request);
             $skills = array_values(array_filter(is_array($in['skills'] ?? null) ? $in['skills'] : [], 'is_string'));
             $facets = is_array($in['facets'] ?? null) ? $in['facets'] : [];
             $this->courses->link($t, (int) $item['course_id'], (int) $item['id'], $skills, $facets);
+            $this->record($t, $me, 'learn.item_linked', 'learn_item', (int) $item['id'], ['skills' => $skills, 'facets' => array_keys($facets)]);
 
             return Response::json(['data' => ['id' => (int) $item['id']]]);
         });
@@ -269,6 +279,10 @@ final class LearningApiHandler
     public function addTeacher(Request $request, array $params): Response
     {
         return $this->run($request, function (int $t, ?int $me) use ($request, $params): Response {
+            // A teacher reads learners' results: only a person gives that.
+            if (self::byMachine($request) || $me === null) {
+                return Response::error(self::PERSON_ONLY, 403);
+            }
             $course = self::id($params['id'] ?? '');
             $this->courses->find($t, $course);
             $profile = self::id($params['profile'] ?? '');
@@ -283,7 +297,10 @@ final class LearningApiHandler
     /** @param array<string, string> $params */
     public function removeTeacher(Request $request, array $params): Response
     {
-        return $this->run($request, function (int $t, ?int $me) use ($params): Response {
+        return $this->run($request, function (int $t, ?int $me) use ($request, $params): Response {
+            if (self::byMachine($request) || $me === null) {
+                return Response::error(self::PERSON_ONLY, 403);
+            }
             $course = self::id($params['id'] ?? '');
             $profile = self::id($params['profile'] ?? '');
             $this->enrolments->removeTeacher($t, $course, $profile);
@@ -330,7 +347,7 @@ final class LearningApiHandler
             $this->record($t, $me, 'learn.learner_forgotten', 'contact', $contact, ['counts' => $counts]);
 
             return Response::json(['data' => ['removed' => $counts]]);
-        });
+        }, true);
     }
 
     // ── settings ─────────────────────────────────────────────────────────
@@ -338,7 +355,7 @@ final class LearningApiHandler
     /** @param array<string, string> $params */
     public function getSettings(Request $request, array $params = []): Response
     {
-        return $this->run($request, fn (int $t): Response => Response::json(['data' => $this->settingsOf($t)]));
+        return $this->run($request, fn (int $t): Response => Response::json(['data' => $this->settingsOf($t)]), true);
     }
 
     /** @param array<string, string> $params */
@@ -371,7 +388,7 @@ final class LearningApiHandler
             }
 
             return Response::json(['data' => $this->settingsOf($t)]);
-        });
+        }, true);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
@@ -473,12 +490,19 @@ final class LearningApiHandler
     }
 
     /** @param callable(int, ?int): Response $work */
-    private function run(Request $request, callable $work): Response
+    /**
+     * @param bool $whileOff only the settings and forgetting a learner work
+     *                       while learning is off (design 57, section 7)
+     */
+    private function run(Request $request, callable $work, bool $whileOff = false): Response
     {
         try {
             $tenantId = TenantContext::getTenantId();
             if ($tenantId === null || $tenantId === 0) {
                 return Response::error('A workspace is needed for learning', 403);
+            }
+            if (!$whileOff && !$this->switches($tenantId)['enabled']) {
+                return Response::error('Learning is off in this workspace', 404);
             }
             $user = $request->user ?? null;
             $me = is_object($user) && isset($user->profile_id) && is_numeric($user->profile_id) ? (int) $user->profile_id : null;

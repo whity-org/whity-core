@@ -66,8 +66,8 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 | **A plugin** | through the SDK, its workspace only | totals only, and none for a group of fewer than 5 learners | no | never |
 | **Other learners** | — | nothing, not even a rank | — | — |
 
-- **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3K`: the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log. Totals for a group of fewer than 5 learners are not given to AI apps or plugins at all, by code or otherwise.
-- **Only a person changes these.** The setting for names and the keeping time (section 5) are changed by a signed-in person in Settings, never by an AI app, agent, API key or service account. The routes refuse those callers.
+- **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3KQ9MA` (eight letters, so codes in a large course don't clash; a rare clash in one answer gets a longer code): the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log. Totals for a group of fewer than 5 learners are not given to AI apps or plugins at all, by code or otherwise: nothing is shown unless every group in the answer has at least 5, and a topic or skill answered by fewer than 5 learners is left out.
+- **Only a person changes these.** The setting for names and the keeping time (section 5) are changed by a signed-in person in Settings, never by an AI app, agent, API key or service account. The routes refuse those callers. The same for adding or removing a teacher, since a teacher reads learners' results, and for approving, publishing and forgetting.
 - **Notes are private.** No staff screen, route, export of the workspace, data feed or AI tool reads them. Search doesn't find them.
 - **Results are not marks.** Practice results never feed outcomes or marks elsewhere in Whity.
 - **The audit log** records turning learning on or off, enrolments, publishing and retiring questions, changing who sees names, and every deletion of a learner's data. Never an answer or a note.
@@ -99,7 +99,7 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 
 ## 7. On and off
 
-- **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. The nightly keeping job still runs (section 5), so nothing is kept longer than its time.
+- **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. This holds for staff too: a course can't be prepared before learning is turned on, so nothing about learners can be gathered in a workspace that never chose it. Three things still work while off: reading and changing these settings (to turn it on), forgetting a learner, and the nightly keeping job (section 5), so nothing is kept longer than its time.
 - **Turned on** by an administrator in Settings. Customers practise through the customer area's own rule, as every core customer route does (a customer member, the area on); there is no customer permission. Turning it on adds the Teacher role (`learn_courses:manage`, `learn_items:write`, `learn_results:read`), which nobody has until it is given.
 - **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up.
 - The operator can turn the engine off for the whole installation (`learning.allowed`, System settings).
@@ -121,7 +121,7 @@ A practice bank gives an enrolled learner its published answer keys, so the phon
 - **Timed mode** gets no keys: `/me/courses/{id}/content?mode=timed` leaves them out, and the answers and reasons of a timed test come from `GET /me/sessions/{id}/review` only after it is submitted.
 - **A timed test is practice, never an exam.** The same learner can open tutor mode and read every key, so a timed test proves nothing about what they know. Never use it for marks, certificates or admission. What it does guarantee: while it is open, an answer's reply says nothing about right or wrong and nothing counts in results; it holds only published questions of its course; an answer to a question it doesn't hold is refused; the review gives keys only for the questions answered; an answer that arrives after the review was opened is kept, marked late, and never counts. An exam needs its own questions with no tutor mode, and is not part of this section.
 - **Fetching a whole bank is limited** for each learner: content with keys at most 20 times an hour and 100 a day for a course, and the ETag answers 304 without counting. More answers 429 with the time to wait.
-- **The SDK** works in the calling plugin's workspace only.
+- **The SDK** works in the calling plugin's workspace only. Declaring the service is not enough: each kind of call needs a core permission an operator approved for one of the plugin's roles in that workspace (`learn_courses:read`, `learn_items:read`, `learn_items:write`, `learn_enrolments:manage`, `learn_results:read_all`).
 
 ## 9. Routes
 

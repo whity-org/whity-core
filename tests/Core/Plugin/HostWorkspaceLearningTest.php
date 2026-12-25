@@ -23,8 +23,10 @@ final class HostWorkspaceLearningTest extends TestCase
         $pdo->exec("INSERT INTO contacts (id, tenant_id, name) VALUES (61, 1, 'Ahmad Khalil'), (62, 1, 'Ibrahim Mansour'), (71, 2, 'Northwind learner')");
         $pdo->exec("INSERT INTO learn_courses (id, tenant_id, handle, title, status) VALUES (1, 1, 'bp-basics', '{\"en\":\"Blood pressure basics\"}', 'published'), (2, 2, 'theirs', '{\"en\":\"Theirs\"}', 'published')");
         SchemaFromMigrations::syncSequences($pdo);
+        (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set(1, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
+        (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set(2, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
         $registered = new HostWorkspaceLearning($pdo, new Results($pdo, 'test-secret'), static fn (): ?int => null);
-        $learning = $registered->pinnedTo(static fn (): ?int => 1);
+        $learning = $registered->pinnedTo(static fn (): ?int => 1, static fn (string $permission, int $t): bool => true);
 
         self::assertSame([1], array_column($learning->courses(), 'id'));
         $saved = $learning->saveDraft(1, 'q1', 'true_false', [
@@ -54,5 +56,68 @@ final class HostWorkspaceLearningTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $registered->courses();
+    }
+
+    /** @return array{\PDO, HostWorkspaceLearning} */
+    private static function workspace(): array
+    {
+        $pdo = SchemaFromMigrations::make(true);
+        $pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        $pdo->exec("INSERT INTO contacts (id, tenant_id, name) VALUES (61, 1, 'Ahmad Khalil')");
+        $pdo->exec("INSERT INTO learn_courses (id, tenant_id, handle, title, status) VALUES (1, 1, 'bp-basics', '{\"en\":\"Blood pressure basics\"}', 'published')");
+        SchemaFromMigrations::syncSequences($pdo);
+
+        return [$pdo, new HostWorkspaceLearning($pdo, new Results($pdo, 'test-secret'), static fn (): ?int => null)];
+    }
+
+    /** @param array<string, \Closure(): mixed> $calls */
+    private static function allRefused(array $calls, int $status): void
+    {
+        foreach ($calls as $what => $call) {
+            try {
+                $call();
+                self::fail($what . ' was allowed');
+            } catch (LearningRefused $e) {
+                self::assertSame($status, $e->status, $what);
+            }
+        }
+    }
+
+    public function testWithLearningOffAPluginGetsNothing(): void
+    {
+        [, $registered] = self::workspace();
+        $learning = $registered->pinnedTo(static fn (): ?int => 1, static fn (string $permission, int $t): bool => true);
+        self::allRefused([
+            'courses' => static fn () => $learning->courses(),
+            'items' => static fn () => $learning->items(1),
+            'enrol' => static fn () => $learning->enrol(1, 61),
+            'totals' => static fn () => $learning->totals(1),
+        ], 404);
+    }
+
+    public function testAPluginNeedsTheApprovedPermissionForEachKindOfCall(): void
+    {
+        [$pdo, $registered] = self::workspace();
+        (new \Whity\Core\Settings\TenantSettingsRepository($pdo))->set(1, \Whity\Core\Settings\SettingsRegistry::LEARNING_ENABLED, 'true');
+        $asked = [];
+        $none = $registered->pinnedTo(static fn (): ?int => 1, static function (string $permission, int $t) use (&$asked): bool {
+            $asked[] = $permission;
+
+            return false;
+        });
+        self::allRefused([
+            'courses' => static fn () => $none->courses(),
+            'items' => static fn () => $none->items(1),
+            'saveDraft' => static fn () => $none->saveDraft(1, 'q1', 'true_false', []),
+            'enrol' => static fn () => $none->enrol(1, 61),
+            'endEnrolment' => static fn () => $none->endEnrolment(1, 61),
+            'totals' => static fn () => $none->totals(1),
+        ], 403);
+        self::assertSame(['learn_courses:read', 'learn_items:read', 'learn_items:write', 'learn_enrolments:manage', 'learn_enrolments:manage', 'learn_results:read_all'], $asked);
+        self::assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM learn_enrolments')->fetchColumn());
+
+        $reader = $registered->pinnedTo(static fn (): ?int => 1, static fn (string $permission, int $t): bool => $permission === 'learn_courses:read' && $t === 1);
+        self::assertSame([1], array_column($reader->courses(), 'id'));
+        self::allRefused(['enrol' => static fn () => $reader->enrol(1, 61)], 403);
     }
 }
