@@ -4119,5 +4119,21 @@
   "delete_api_whity_id_connection": {
     "en": "Disconnect from Whity ID",
     "ar": "فصل الربط بـ Whity ID"
+  },
+  "post_api_users_bulk_role": {
+    "en": "Change the main role of several people at once",
+    "ar": "تغيير الدور الأساسي لعدة أشخاص دفعة واحدة"
+  },
+  "post_api_users_bulk_require_two_step": {
+    "en": "Require two-step sign-in for several people",
+    "ar": "إلزام عدة أشخاص بالتحقق بخطوتين"
+  },
+  "put_api_users_id_two_step_requirement": {
+    "en": "Require two-step sign-in for one person",
+    "ar": "إلزام شخص واحد بالتحقق بخطوتين"
+  },
+  "delete_api_users_id_two_step_requirement": {
+    "en": "Stop requiring two-step sign-in for one person",
+    "ar": "إلغاء إلزام شخص واحد بالتحقق بخطوتين"
   }
 }

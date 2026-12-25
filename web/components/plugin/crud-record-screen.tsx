@@ -114,9 +114,8 @@ const crudRecordFacts: RecordFactsFn<CrudRecordFields> = (fields, t) => ({
   // The same sentence the feature's own header carries, so a record page and
   // the screen it came from attribute the data to the same plugin in the same
   // words.
-  subtitle: t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-    plugin: fields.plugin,
-  }),
+  subtitle:
+    fields.plugin === 'core' ? undefined : t('feature.providedBy', 'Provided by the {plugin} plugin.', { plugin: fields.plugin }),
 });
 
 /** How the record fetch ended. */

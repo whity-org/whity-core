@@ -21,6 +21,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { Skeleton } from '@whity/ui/skeleton';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { IconPuzzle } from '@tabler/icons-react';
+import { useProvidedBy } from '@/hooks/use-provided-by';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 
@@ -98,6 +99,7 @@ function PluginAccessBanner() {
  */
 function BlocksScreen({ feature, urlQuery }: { feature: PluginFeature; urlQuery: string }) {
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
   // One collector per screen, kept across renders.
   const [collector] = useState(() => new PrintCollector());
   const printable = feature.print?.printable !== false;
@@ -106,9 +108,7 @@ function BlocksScreen({ feature, urlQuery }: { feature: PluginFeature; urlQuery:
     <div className="space-y-8">
       <AdminHeader
         title={feature.label}
-        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-          plugin: feature.plugin,
-        })}
+        description={providedBy(feature.plugin)}
         action={printable ? <PrintScreenButton featureId={feature.id} collector={collector} /> : undefined}
       />
       {printable ? <PrintCollectorProvider collector={collector}>{renderer}</PrintCollectorProvider> : renderer}
@@ -133,6 +133,7 @@ function PluginFeatureScreen() {
   // feature renders inside, and its header shares `feature.providedBy` with
   // ActionScreen/EmbedScreen — one key, one English string, translated once.
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
 
   if (isLoading) {
     return (
@@ -199,9 +200,7 @@ function PluginFeatureScreen() {
     <div className="space-y-8">
       <AdminHeader
         title={feature.label}
-        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-          plugin: feature.plugin,
-        })}
+        description={providedBy(feature.plugin)}
       />
       <div className="rounded-lg border border-dashed border-border bg-card p-10 text-center">
         <IconPuzzle size={32} className="mx-auto mb-3 text-muted-foreground" />
