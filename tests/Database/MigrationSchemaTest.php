@@ -235,6 +235,8 @@ final class MigrationSchemaTest extends TestCase
             456 => 'reserved 20 Dec 2026 and never used',
             457 => 'reserved 20 Dec 2026 and never used',
             462 => 'reserved 19-20 Dec 2026 and never used',
+            // Confirmed by the orchestrator (2026-12-26): its draft takes a new number when it is ready.
+            493 => 'held by a draft (#3225) while newer ones landed; never used',
         ];
 
         // Numbers an open pull request still holds after newer ones have landed past the

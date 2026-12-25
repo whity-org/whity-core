@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\Connectors\FakeCrm;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Support\TwoConnections;
 use Whity\Api\ConnectionsApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\ApiKeys\ApiKeyGate;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Connectors\ConnectionService;
 use Whity\Core\Connectors\ConnectionsInboxSource;
@@ -48,6 +51,8 @@ use Whity\Sdk\Testing\RecordedHttpClient;
  */
 final class ConnectorsRealEngineTest extends TestCase
 {
+    use TwoConnections;
+
     private const OWNER = 11;
     private const SALES = 12;
 
@@ -100,16 +105,26 @@ final class ConnectorsRealEngineTest extends TestCase
 
         $this->secrets = new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1');
         $secrets = $this->secrets;
-        $this->store = new ConnectionStore($this->pdo, static fn (): EncryptedSecretStore => $secrets);
-        $this->links = new ExternalLinks($this->pdo);
-        $this->connectors = new Connectors();
-        $this->connectors->addRecordType(new ContactRecords($this->pdo, new ContactService(new ContactRepository($this->pdo), new ContactTags($this->pdo))));
         $this->crm = new FakeCrm();
         $this->oauthCrm = new FakeCrm(true);
-        self::assertNull($this->connectors->offer('FakeCrmPlugin', $this->crm));
-        self::assertNull($this->connectors->offer('FakeCrmPlugin', $this->oauthCrm));
-
         $this->http = new RecordedHttpClient();
+        ['store' => $this->store, 'links' => $this->links, 'connectors' => $this->connectors, 'sync' => $this->sync, 'service' => $this->service, 'api' => $this->api] = $this->person($this->pdo);
+    }
+
+    /**
+     * Everything a person's request uses, on their own connection.
+     *
+     * @return array{store: ConnectionStore, links: ExternalLinks, connectors: Connectors, sync: ConnectorSync, service: ConnectionService, api: ConnectionsApiHandler}
+     */
+    private function person(PDO $pdo): array
+    {
+        $secrets = $this->secrets;
+        $store = new ConnectionStore($pdo, static fn (): EncryptedSecretStore => $secrets);
+        $links = new ExternalLinks($pdo);
+        $connectors = new Connectors();
+        $connectors->addRecordType(new ContactRecords($pdo, new ContactService(new ContactRepository($pdo), new ContactTags($pdo))));
+        self::assertNull($connectors->offer('FakeCrmPlugin', $this->crm));
+        self::assertNull($connectors->offer('FakeCrmPlugin', $this->oauthCrm));
         $clock = function (): int {
             if ($this->cutInTransaction && $this->pdo->inTransaction() && \Fiber::getCurrent() !== null) {
                 \Fiber::suspend('in the transaction');
@@ -118,11 +133,11 @@ final class ConnectorsRealEngineTest extends TestCase
             return $this->time;
         };
         $oauth = new OAuth($this->http);
-        $this->sync = new ConnectorSync($this->store, $this->links, $this->connectors, $oauth, $this->http, new SharedStoreRateLimitStore(new ArraySharedStore()), null, $clock);
-        $this->service = new ConnectionService(
-            $this->store,
-            $this->connectors,
-            $this->sync,
+        $sync = new ConnectorSync($store, $links, $connectors, $oauth, $this->http, new SharedStoreRateLimitStore(new ArraySharedStore()), null, $clock);
+        $service = new ConnectionService(
+            $store,
+            $connectors,
+            $sync,
             $oauth,
             'https://bakery.test/admin/settings/connections/oauth',
             function (int $tenantId, int $connectionId, string $job): void {
@@ -131,7 +146,9 @@ final class ConnectorsRealEngineTest extends TestCase
             $this->audit(),
             $clock,
         );
-        $this->api = new ConnectionsApiHandler($this->service, $this->store, $this->connectors, $this->links, $this->roles);
+        $api = new ConnectionsApiHandler($service, $store, $connectors, $links, $this->roles);
+
+        return compact('store', 'links', 'connectors', 'sync', 'service', 'api');
     }
 
     protected function tearDown(): void
@@ -627,6 +644,101 @@ final class ConnectorsRealEngineTest extends TestCase
         self::assertCount(1, $this->crm->people);
     }
 
+    /** Linking and leaving follow the same rule as sending again: a person who may, never an app, whatever it may do. */
+    public function testNoAppDecidesAboutAnUnsureRecord(): void
+    {
+        [$id, $params, $there] = $this->oneFound();
+        $before = $this->value("SELECT state || ' ' || found_id || ' ' || found_name FROM connection_sync_sending");
+        foreach (['sendAgain' => null, 'linkFound' => ['found' => $there], 'leaveRecord' => null] as $action => $body) {
+            $who = [
+                'an AI app of an owner' => fn (): Response => $this->as(self::OWNER, $action, $body, $params, 1, 'mcp'),
+                'an AI app of somebody without the right' => fn (): Response => $this->as(self::SALES, $action, $body, $params, 1, 'mcp'),
+                'an API key' => fn (): Response => $this->as(self::OWNER, $action, $body, $params, 1, ApiKeyGate::CLAIM_TYPE),
+                'a person without the right' => fn (): Response => $this->as(self::SALES, $action, $body, $params),
+            ];
+            foreach ($who as $name => $ask) {
+                $answer = $ask();
+                self::assertSame(403, $answer->getStatusCode(), "{$action}: {$name}");
+                self::assertSame(['error' => 'Forbidden'], array_intersect_key((array) json_decode($answer->getBody(), true), ['error' => 1, 'data' => 1]), "{$action}: {$name}");
+            }
+        }
+        self::assertSame($before, $this->value("SELECT state || ' ' || found_id || ' ' || found_name FROM connection_sync_sending"));
+        self::assertSame(403, $this->as(self::SALES, 'show', null, ['id' => (string) $id], 1, 'mcp')->getStatusCode());
+        // An app that may look sees that something waits, and no names.
+        $seen = $this->ok(200, $this->as(self::OWNER, 'show', null, ['id' => (string) $id], 1, 'mcp'))['unsure'][0];
+        self::assertNull($seen['name']);
+        self::assertSame(['id' => $there, 'name' => null], $seen['found']);
+    }
+
+    /** The name that was found is a person's: it goes with the line, however that goes. */
+    #[DataProvider('waysALineGoes')]
+    public function testTheNameThatWasFoundGoesWithTheLine(string $way): void
+    {
+        $contacts = new ContactRepository($this->pdo);
+        $ways = [
+            'sent again' => fn (int $id, array $params) => $this->ok(200, $this->as(self::OWNER, 'sendAgain', null, $params)),
+            'left' => fn (int $id, array $params) => $this->ok(200, $this->as(self::OWNER, 'leaveRecord', null, $params)),
+            'linked' => fn (int $id, array $params, string $there) => $this->ok(200, $this->as(self::OWNER, 'linkFound', ['found' => $there], $params)),
+            'disconnected' => fn (int $id) => $this->ok(200, $this->as(self::OWNER, 'disconnect', null, ['id' => (string) $id])),
+            'the connection deleted' => function (int $id): void {
+                foreach (['disconnect', 'delete'] as $step) {
+                    $this->ok(200, $this->as(self::OWNER, $step, null, ['id' => (string) $id]));
+                }
+                self::assertSame(0, $this->rows('connection_sync_sending'));
+            },
+            'the contact archived' => fn (int $id, array $params, string $there, int $contact) => $contacts->setArchived(1, $contact, true),
+            'the contact deleted' => fn (int $id, array $params, string $there, int $contact) => $contacts->delete(1, $contact),
+            'the contact made anonymous' => fn (int $id, array $params, string $there, int $contact) => $contacts->update(1, $contact, ['name' => 'Deleted person', 'email' => null]),
+        ];
+        [$id, $params, $there, $contact] = $this->oneFound();
+        self::assertSame('Amro Saleh', $this->value('SELECT found_name FROM connection_sync_sending'));
+        $ways[$way]($id, $params, $there, $contact);
+        self::assertSame(0, (int) $this->value('SELECT COUNT(found_name) FROM connection_sync_sending'));
+        if ($way === 'the contact made anonymous') {
+            self::assertSame(['id' => $there, 'name' => null], $this->unsure($id)[0]['found'], 'it can still be linked');
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function waysALineGoes(): iterable
+    {
+        foreach (['sent again', 'left', 'linked', 'disconnected', 'the connection deleted', 'the contact archived', 'the contact deleted', 'the contact made anonymous'] as $way) {
+            yield $way => [$way];
+        }
+    }
+
+    /** Two people press at the same moment: whoever is first decides, the other is told. */
+    #[DataProvider('whoIsFirst')]
+    public function testLinkingAndSendingAgainAtTheSameMomentOneWins(string $first, string $second): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Needs two Postgres connections.');
+        }
+        [$id, $params, $there, $contact] = $this->oneFound();
+        $body = ['found' => $there];
+        $other = $this->secondConnection($this->pdo);
+        $theirs = $this->person($other)['api'];
+
+        $this->pdo->beginTransaction();
+        $this->ok(200, $this->as(self::OWNER, $first, $body, $params));
+        $this->api = $theirs;
+        $this->waits($other, fn () => $this->as(self::OWNER, $second, $body, $params));
+        $this->pdo->commit();
+        self::assertSame(409, $this->as(self::OWNER, $second, $body, $params)->getStatusCode(), 'the second one is told');
+
+        self::assertSame($first === 'linkFound' ? 'linked' : 'again', $this->value('SELECT state FROM connection_sync_sending'));
+        self::assertSame($first === 'linkFound', $this->links->byWhity(1, $id, 'contact', $contact) !== null);
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount($first === 'linkFound' ? 1 : 2, $this->crm->pushed, 'never both linked and sent');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function whoIsFirst(): iterable
+    {
+        yield 'linked first' => ['linkFound', 'sendAgain'];
+        yield 'sent again first' => ['sendAgain', 'linkFound'];
+    }
+
     public function testOneThatIsGoneThereIsNotLinked(): void
     {
         [$id, $amro] = $this->oneToSend();
@@ -751,6 +863,24 @@ final class ConnectorsRealEngineTest extends TestCase
                 \Fiber::suspend($when);
             }
         };
+    }
+
+    /**
+     * One that was cut off after it arrived, and came back in with only its email to go by.
+     *
+     * @return array{0: int, 1: array{id: string, record: string}, 2: string, 3: int} the connection, the line, its id there, the contact
+     */
+    private function oneFound(): array
+    {
+        [$id, $contact] = $this->oneToSend();
+        $this->crm->onPush = $this->cutWhen('after');
+        $this->cutOff($id);
+        $this->sync->run(1, $id, 'people-out');
+        $this->sync->run(1, $id, 'people-in');
+        $row = $this->unsure($id)[0];
+        $this->crm->onPush = null;
+
+        return [$id, ['id' => (string) $id, 'record' => (string) $row['id']], (string) ($row['found']['id'] ?? ''), $contact];
     }
 
     private function newContact(string $name, string $email): int

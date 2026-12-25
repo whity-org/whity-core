@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Contacts;
 
 use PDO;
+use Whity\Core\Connectors\SendingRecords;
 use Whity\Core\Db\DbBool;
 
 /**
@@ -85,6 +86,9 @@ final class ContactRepository
         $stmt = $this->db->prepare('UPDATE contacts SET ' . implode(', ', $sets) . ' WHERE tenant_id = :tenant_id AND id = :id');
         $this->bind($stmt, $params);
         $stmt->execute();
+        if (array_key_exists(':name', $params) || array_key_exists(':email', $params)) {
+            SendingRecords::contactChanged($this->db, $tenantId, $id);
+        }
 
         return $stmt->rowCount() > 0;
     }
@@ -176,6 +180,9 @@ final class ContactRepository
               WHERE tenant_id = :tenant_id AND id = :id'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $id]);
+        if ($archived) {
+            SendingRecords::contactArchived($this->db, $tenantId, $id);
+        }
 
         return $stmt->rowCount() > 0;
     }
@@ -192,6 +199,7 @@ final class ContactRepository
         if ($stmt->rowCount() === 0) {
             return false;
         }
+        SendingRecords::contactDeleted($this->db, $tenantId, $id);
         // The data feed answers it as deleted for 90 days (WHIT-1469).
         \Whity\Core\Report\Feed\FeedDeletions::record($this->db, $tenantId, \Whity\Core\Report\Feed\FeedDeletions::CONTACTS, [$id]);
 

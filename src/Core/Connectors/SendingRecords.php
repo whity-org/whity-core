@@ -133,11 +133,45 @@ final class SendingRecords
         return $id;
     }
 
-    /** A record there looks like this one. */
+    /**
+     * A record there looks like this one. Its name is a person's, kept only
+     * while a person is asked about it ({@see forgetFound()}).
+     */
     public function found(int $tenantId, int $id, string $externalId, ?string $name, string $now): void
     {
-        $this->db->prepare('UPDATE connection_sync_sending SET found_id = :xid, found_name = :name, updated_at = :now WHERE tenant_id = :tid AND id = :id')
+        $this->db->prepare("UPDATE connection_sync_sending SET found_id = :xid, found_name = :name, updated_at = :now WHERE tenant_id = :tid AND id = :id AND state IN ('sending', 'unsure')")
             ->execute([':xid' => $externalId, ':name' => $name === null ? null : mb_substr($name, 0, 255), ':now' => $now, ':tid' => $tenantId, ':id' => $id]);
+    }
+
+    /**
+     * A contact changed its name or email, so the name found for it may not be
+     * the right one to show, or to keep: what was found stays, by its id. One
+     * that was archived isn't asked about any more, and one that is gone for
+     * good leaves nothing.
+     */
+    public static function contactChanged(PDO $db, int $tenantId, int $contactId): void
+    {
+        $db->prepare("UPDATE connection_sync_sending SET found_name = NULL WHERE tenant_id = :tid AND record_type = 'contact' AND whity_id = :wid AND found_name IS NOT NULL")
+            ->execute([':tid' => $tenantId, ':wid' => $contactId]);
+    }
+
+    public static function contactArchived(PDO $db, int $tenantId, int $contactId): void
+    {
+        $db->prepare("UPDATE connection_sync_sending SET found_id = NULL, found_name = NULL WHERE tenant_id = :tid AND record_type = 'contact' AND whity_id = :wid")
+            ->execute([':tid' => $tenantId, ':wid' => $contactId]);
+    }
+
+    public static function contactDeleted(PDO $db, int $tenantId, int $contactId): void
+    {
+        $db->prepare("DELETE FROM connection_sync_sending WHERE tenant_id = :tid AND record_type = 'contact' AND whity_id = :wid")
+            ->execute([':tid' => $tenantId, ':wid' => $contactId]);
+    }
+
+    /** Nothing is linked for this connection any more. */
+    public static function forgetFound(PDO $db, int $tenantId, int $connectionId): void
+    {
+        $db->prepare('UPDATE connection_sync_sending SET found_id = NULL, found_name = NULL WHERE tenant_id = :tid AND connection_id = :cid')
+            ->execute([':tid' => $tenantId, ':cid' => $connectionId]);
     }
 
     /** That record isn't there any more. */
@@ -191,7 +225,8 @@ final class SendingRecords
     /** @param self::AGAIN|self::LINKED|self::TWICE|self::UNSURE|self::GONE|self::NOT_SENT $state */
     public function become(int $tenantId, int $id, string $state, string $now): void
     {
-        $this->db->prepare('UPDATE connection_sync_sending SET state = :state, updated_at = :now WHERE tenant_id = :tid AND id = :id')
+        $found = $state === self::UNSURE ? '' : ', found_id = NULL, found_name = NULL';
+        $this->db->prepare("UPDATE connection_sync_sending SET state = :state{$found}, updated_at = :now WHERE tenant_id = :tid AND id = :id")
             ->execute([':state' => $state, ':now' => $now, ':tid' => $tenantId, ':id' => $id]);
     }
 
