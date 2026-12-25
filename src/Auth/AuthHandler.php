@@ -768,6 +768,8 @@ class AuthHandler
      * @param int|null $restrictToTenantId When non-null, confine the session to this
      *                                     tenant (tenant-trust); when null, use the
      *                                     profile's own memberships (global-trust).
+     * @param bool     $cookiesOnly        For a step that goes on from a browser's cookie: the
+     *                                     session comes back in cookies, whatever the request asks.
      */
     public function completeFederatedLogin(
         int $profileId,
@@ -775,6 +777,7 @@ class AuthHandler
         Request $request,
         ?int $restrictToTenantId,
         bool $tenantTrust,
+        bool $cookiesOnly = false,
     ): Response {
         // A deactivated account (profiles.status = 'inactive') must never get a
         // session, whichever door it uses. Password login and refresh already
@@ -797,6 +800,8 @@ class AuthHandler
             return Response::error('No active membership', 403);
         }
 
+        $tokenMode = !$cookiesOnly && self::isTokenMode($request);
+
         if ($restrictToTenantId !== null) {
             // The session may ONLY target this tenant. For tenant-trust it is
             // also CONFINED there for its whole life (#2249): the confinement
@@ -811,7 +816,7 @@ class AuthHandler
                 $email,
                 $this->currentProfileTokenEpoch($profileId),
                 $request,
-                self::isTokenMode($request),
+                $tokenMode,
                 auditAction: 'auth.login.sso',
                 recordNewSession: true,
                 confinedTenantId: $tenantTrust ? $restrictToTenantId : null,
@@ -826,7 +831,6 @@ class AuthHandler
         }
 
         $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
-        $tokenMode = self::isTokenMode($request);
 
         if (count($memberships) > 1) {
             return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode);
