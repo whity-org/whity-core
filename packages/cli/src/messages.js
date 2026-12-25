@@ -74,7 +74,7 @@ Options for new:
 
   --core <path>              With a Whity checkout: use its plugin SDK.
 
-Options for skin (check, preview and build also take a folder; default: plugin/skin):
+Options for skin (each but words also takes a folder; default: plugin/skin):
   --colour <#rrggbb>         For make: the brand colour.
   --logo <file.svg>          For make: take the colours from this logo, and use it.
   --feel <name>              For make: calm, bold, formal or friendly. Default: calm
@@ -249,6 +249,8 @@ Whity is now on ${to}.
   skinActions: () => 'Say what to do with the skin: whity skin make, check, preview, build or words. See whity --help.',
   skinMissing: (folder) => `There is no skin.json or skin.ts in ${folder}. Start one with: whity skin make --colour "#0f766e"`,
   skinPreview: (url) => `${url}\n  It follows each save. Ctrl+C stops it.`,
+  skinPreviewPort: (port) => `Port ${port} is in use, perhaps by another preview. Choose another: whity skin preview --port ${port === 65535 ? port - 1 : port + 1}`,
+  skinThere: (folder) => `There is a skin in ${folder} already. Change its skin.json, or delete the folder to start again.\n  To compare, make one beside it: whity skin make plugin/skin-2 --colour "#0f766e"\n  Nothing was changed.`,
   skinRefused: () => 'Whity won\'t use this skin until the errors above are fixed. Until then it shows its own look.',
   skinTextsUnchecked: (reason) => `${MARK.warn} The keys in "words" weren't checked. ${reason}`,
   skinFixedColours: (count, files, list) => `${MARK.warn} ${count} colours in ${files} of the plugin's screen files are written in place, so they won't follow the skin:\n`
@@ -266,10 +268,10 @@ Whity is now on ${to}.
   skinLogoNoColour: (path) => `There is no plain colour in ${path}. Give the brand colour with --colour instead.`,
   skinBadColour: (colour) => `"${colour}" isn't a colour like #0f766e. In most shells it needs quotes.`,
   skinMade: (folder) => `Made ${folder}`,
-  skinMadeNext: (id, cover, logo) => '\nNext:\n  1. Have the plugin ship it. With a plugin.json: "skins": ["skin"]. With a PHP class: implement\n'
-    + '     PluginSkinsInterface and return [__DIR__ . \'/skin\'] from getSkins().\n'
-    + `  2. In product.json, put "skin": "${id}" in place of "theme".\n`
-    + `  3. whity skin preview${cover ? '\n  This look has a picture behind the sign-in: add signIn.artwork.' : ''}${logo ? '\n  The logo shows in English and in Arabic. If it has letters in it, add the other wordmark as brand.logo.ar or brand.logo.en.' : ''}`,
+  skinMadeNext: (id, folder, cover, logo) => `\nNext:\n  1. Have the plugin ship it. With a plugin.json: "skins": ["${folder}"]. With a PHP class: implement\n`
+    + `     PluginSkinsInterface and return [__DIR__ . '/${folder}'] from getSkins().\n`
+    + `  2. In product.json, put "skin": "${id}". It replaces "theme", if there is one.\n`
+    + `  3. whity skin preview${folder === 'skin' ? '' : ` plugin/${folder}`}${cover ? '\n  This look has a picture behind the sign-in: add signIn.artwork.' : ''}${logo ? '\n  The logo shows in English and in Arabic. If it has letters in it, add the other wordmark as brand.logo.ar or brand.logo.en.' : ''}`,
 
   saveNeedsVersion: () => '--save moves the product to a release, so name one: whity check --whity v0.2.41 --save',
   checkSource: () => 'Getting Whity\'s source',
