@@ -80,6 +80,14 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         TenantContext::reset();
     }
 
+    private function stored(string $sql): int
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     public function testEveryRouteDeclaresTheDesignsPermission(): void
     {
         $byRoute = [];
@@ -215,7 +223,7 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertSame('done', $waste['body']['data']['operation']['status'], 'JOD 4.000 is under 25');
         self::assertCount(1, $waste['body']['data']['moves']);
         // What it is worth over how much gives what it cost, so it needs purchases:read too.
-        self::assertSame(4000, (int) $this->pdo->query("SELECT value_minor FROM inv_operations WHERE number = 'ADJ-0001'")->fetchColumn());
+        self::assertSame(4000, $this->stored("SELECT value_minor FROM inv_operations WHERE number = 'ADJ-0001'"));
         $shown = $this->call('showOperation', 'GET', '/api/inventory/operations/1', null, ['id' => (string) $waste['body']['data']['operation']['id']])['body']['data'];
         $listed = $this->call('listOperations', 'GET', '/api/inventory/operations')['body']['data'][0];
         foreach ([$waste['body']['data']['operation'], $shown, $listed] as $operation) {
@@ -338,7 +346,7 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertSame('GRN-0001', $got['body']['receipt']['number']);
         $move = $this->call('moves', 'GET', '/api/inventory/stock/moves')['body']['data'][0];
         self::assertNull($move['unit_cost_minor'], 'what it cost needs purchases:read');
-        self::assertSame(4200, (int) $this->pdo->query('SELECT unit_cost_minor FROM inv_moves WHERE id = ' . (int) $move['id'])->fetchColumn());
+        self::assertSame(4200, $this->stored('SELECT unit_cost_minor FROM inv_moves WHERE id = ' . (int) $move['id']));
 
         TenantContext::reset();
         TenantContext::setTenantId(2);
