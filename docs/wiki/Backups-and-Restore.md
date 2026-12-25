@@ -4,10 +4,72 @@ Automated, encrypted, retained PostgreSQL backups for a sovereign deployment,
 plus a rehearsed restore procedure. The scripts are **activate-by-config**: they
 do nothing until you set the environment below.
 
+**Did you install with `whity install`?** The scripts below don't fit that install: they aren't in
+the install folder, its database isn't reachable from the host, and the images have no backup job.
+Use [Backups of a `whity install`](#backups-of-a-whity-install) instead.
+
+## Backups of a `whity install`
+
+`whity update` backs up the database before each update. Nothing makes a daily backup for you, and
+no backup includes uploaded files. Run these in the install folder. They work the same in bash, zsh
+and PowerShell, and Whity keeps running.
+
+```bash
+mkdir manual-backup
+docker compose exec -T postgres pg_dump -U whity -Fc -f /tmp/whity.dump whity_core
+docker compose cp postgres:/tmp/whity.dump manual-backup/whity_core.dump
+docker compose exec -T postgres rm /tmp/whity.dump
+docker compose exec -T frankenphp tar -czf /tmp/storage.tgz -C /app storage
+docker compose cp frankenphp:/tmp/storage.tgz manual-backup/storage.tgz
+docker compose exec -T frankenphp rm /tmp/storage.tgz
+cp .env manual-backup/.env
+cp docker-compose.yml manual-backup/docker-compose.yml
+```
+
+Also copy `docker-compose.override.yml` and `Caddyfile` if you have them. Then move the folder to
+another machine: a backup on the same server is lost with the server. It isn't encrypted, and
+`.env` holds every secret, so keep it somewhere private. Skip the three `storage` lines if your
+uploads are in a bucket.
+
+To do this every night, put the commands in a script that names the folder by date and run it from
+the server's own scheduler.
+
+### Put it back
+
+This replaces the database with the backup. **Run the lines one at a time**: `docker compose exec`
+reads its input, so it would swallow the lines after it.
+
+On the same server, start in the install folder. On a new one, make a folder, put the backed-up `.env`, `docker-compose.yml` and, if you had them, `docker-compose.override.yml`
+and `Caddyfile` in it, and the backup under `manual-backup`. Don't run `whity install` there first:
+it would make a database with other secrets.
+
+```bash
+docker compose down
+docker compose up -d --wait postgres
+docker compose cp manual-backup/whity_core.dump postgres:/tmp/restore.dump
+docker compose exec -T postgres dropdb -U whity --force whity_core
+docker compose exec -T postgres createdb -U whity whity_core
+docker compose exec -T postgres pg_restore -U whity -d whity_core --no-owner --exit-on-error /tmp/restore.dump
+docker compose exec -T postgres rm /tmp/restore.dump
+docker compose up -d --wait
+```
+
+If the uploaded files are gone too, put them back. On the same server skip this, so files added
+since the backup stay:
+
+```bash
+docker compose cp manual-backup/storage.tgz frankenphp:/tmp/storage.tgz
+docker compose exec -T frankenphp tar -xzf /tmp/storage.tgz -C /app
+docker compose exec -T frankenphp rm /tmp/storage.tgz
+```
+
+Then sign in and open a document with an attachment. If a workspace had been deleted since the
+backup, delete it again as described [below](#restore--scriptsrestore-dbsh---check-backup-file).
+
 ## Backup — `scripts/backup-db.sh`
 
 Runs **on the deployment host** (where the DB lives), scheduled by the host's
-cron / the compose `cron` service — *not* in CI (GitHub can't reach a sovereign
+cron — *not* by the compose `cron` service, which only runs the daily clean-ups, and *not* in CI (GitHub can't reach a sovereign
 DB). It runs `pg_dump | gzip`, encrypts the result at rest (AES-256), optionally
 uploads to S3-compatible storage, prunes old local copies, and writes
 `${BACKUP_DIR}/.last-success` for a freshness metric/alert.

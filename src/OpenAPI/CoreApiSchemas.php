@@ -12234,7 +12234,8 @@ final class CoreApiSchemas
                     'reviewers' => ['type' => 'array', 'items' => ['type' => 'string']],
                     // WHIT-921: `finalise` on the stage that makes the final document.
                     'kind' => ['type' => 'string', 'enum' => ['finalise']],
-                ], ['position', 'label', 'status', 'outcome'])],
+                    'since' => self::str(true) + ['description' => 'When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document.'],
+                ], ['position', 'label', 'status', 'outcome', 'since'])],
                 'notes' => ['type' => 'array', 'items' => self::object([
                     'kind' => ['type' => 'string', 'enum' => ['sent_back', 'not_approved', 'note']],
                     'note' => self::str(),

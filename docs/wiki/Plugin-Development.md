@@ -3,18 +3,24 @@
 This is a step-by-step tutorial for building a complete Whity Core plugin from
 scratch. By the end you will have a working plugin, `HelloWorld`, that:
 
-- exposes a public endpoint `GET /api/hello`,
+- exposes an endpoint for everyone who is signed in, `GET /api/hello`,
 - exposes an admin-only endpoint `GET /api/hello/admin`,
 - declares permissions in the mandated `resource:action` notation,
 - runs custom logic **before a user is created** via the real `user.creating`
   hook, and
 - ships a database migration.
 
+**Making a product of your own? Start with [Build your product on Whity](Build-Your-Product.md)
+instead.** `npx @whity/cli new` writes a working plugin with a table, an API, a screen and tests, and
+`npx @whity/cli dev` runs it, without a checkout of Whity. This tutorial explains the parts, inside a
+checkout of whity-core started as in the [README](../../README.md#quick-start).
+
 The finished reference implementation lives in
 [`plugins/HelloWorld/`](../../plugins/HelloWorld) and its test in
 [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php).
 Every code sample below is copy-paste accurate against the real
-[`PluginInterface`](../../sdk/src/PluginInterface.php).
+[`PluginInterface`](../../sdk/src/PluginInterface.php). The checkout already has the finished plugin, so
+to write it yourself, first move `plugins/HelloWorld` somewhere outside `plugins/`.
 
 For the bigger picture of how plugins fit into the framework (the "Plugins, Not
 Forks" principle and the request runtime flow), see
@@ -224,7 +230,7 @@ The full reference file (with PHPDoc on every method) is
 | `method`       | `string`  | HTTP method, e.g. `GET`, `POST`.                                          |
 | `path`         | `string`  | Request path **without** the API version segment, e.g. `/api/hello` — served at `/api/v1/hello`. See below. |
 | `handler`      | `callable`| `function(Request $request): Response`. A `[$this, 'method']` pair works. |
-| `requiredRole` | `?string` | Optional. `null` = public; `'admin'` = only the `admin` role.             |
+| `requiredRole` | `?string` | Optional. `null` = everyone signed in to a workspace; `'admin'` = only the `admin` role. For people who aren't signed in, see [Step 12c](#step-12c--take-a-form-from-an-anonymous-visitor-sdk-167) and [12d](#step-12d--answer-a-public-get-sdk-169). |
 
 Handlers receive a [`Request`](../../src/Core/Request.php) and **must return** a
 [`Response`](../../src/Core/Response.php). Use `Response::json($data)` for JSON
@@ -697,6 +703,25 @@ final class CreateHelloGreetingsTable implements MigrationInterface
 Keep statements idempotent (`IF NOT EXISTS` / `IF EXISTS`) so the migration is
 safe to re-run, and always scope tenant data with a `tenant_id` column.
 
+### See it work
+
+Restart Whity so it loads the new plugin, and run the migration:
+
+```bash
+docker compose restart frankenphp
+docker compose exec -T frankenphp php public/index.php migrate run
+```
+
+Sign in as the development administrator and call your endpoint. Note the `/v1` in the address:
+
+```bash
+curl -c cookies.txt -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"admin123"}' http://localhost:8000/api/v1/login
+curl -b cookies.txt http://localhost:8000/api/v1/hello
+```
+
+It answers `Hello, World!`. Without the cookie it answers `401`, because a plugin's routes need a
+signed-in person unless the route is declared public.
+
 ### Adding a column later — don't hand-write the driver branch
 
 `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` parse on both
@@ -904,7 +929,7 @@ final class HelloWorldPluginTest extends TestCase
         // so the test tolerates other plugins being present.
         $loader = new PluginLoader(
             dirname(__DIR__, 2) . '/plugins',
-            $router = new Router(),
+            $router = new Router(''), // no /v1, so the paths are the ones you declared
             $permissions = new PermissionRegistry(),
             $hooks = new HookManager()
         );
@@ -945,6 +970,10 @@ per-action permission (WC-218); the constants live on
 [`CorePermissions`](../../src/Core/RBAC/CorePermissions.php). The seeded `admin`
 role holds all six out of the box (migration 013).
 
+A plugin runs for every workspace, so everything except the list also needs the **platform
+operator**: someone signed in to the System workspace. An administrator of any other workspace gets
+`403`, whatever their permissions.
+
 | Method & path                       | Required permission  | Action                                               |
 | ----------------------------------- | -------------------- | ---------------------------------------------------- |
 | `GET  /api/plugins`                 | `plugins:read`       | List plugins with name, version, status, and counts. |
@@ -956,22 +985,19 @@ role holds all six out of the box (migration 013).
 
 > `plugins:upload` is also defined and seeded; its upload route lands in a later slice.
 
-List the plugins (the bearer token must belong to a role granted
-`plugins:read`):
+Sign in to System. The development stack makes this account; the values are `INITIAL_SYSTEM_ADMIN_EMAIL`
+and `INITIAL_SYSTEM_ADMIN_PASSWORD`:
 
 ```bash
-curl -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins
+curl -c operator.txt -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"email":"system@whity.local","password":"systemadmin123"}' http://localhost:8000/api/v1/login
 ```
 
-Disable, then re-enable HelloWorld:
+List the plugins, then disable and re-enable HelloWorld:
 
 ```bash
-curl -X POST -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins/HelloWorld/disable
-
-curl -X POST -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins/HelloWorld/enable
+curl -b operator.txt http://localhost:8000/api/v1/plugins
+curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/disable
+curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/enable
 ```
 
 Disabling unregisters the plugin's routes (so `GET /api/hello` stops matching)

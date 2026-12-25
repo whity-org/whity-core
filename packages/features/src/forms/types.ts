@@ -288,6 +288,8 @@ export interface SubmissionProgress {
     outcome: "approved" | "rejected" | null
     /** WHIT-921: the stage that makes the final document. */
     kind?: "finalise"
+    /** WHIT-1873: when it came to this stage, or when a finished one was dealt with. */
+    since?: string | null
     /** Only when the workspace shows who reviewed it. */
     reviewers?: string[]
   }>

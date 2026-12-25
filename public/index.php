@@ -9281,6 +9281,7 @@ $ssoWorkspaceSetupHandler = new \Whity\Api\SsoWorkspaceSetupHandler(
     new \Whity\Core\Tenant\FederatedWorkspaceProvisioner($db->getPdo(), $settingsService, $hookManager),
     $authHandler,
     $settingsService,
+    new \Whity\Core\Identity\StartLanguage($db->getPdo()),
 );
 $router->register('GET', '/api/auth/sso/workspace', [$ssoWorkspaceSetupHandler, 'show'], null);
 $router->register('POST', '/api/auth/sso/workspace', [$ssoWorkspaceSetupHandler, 'create'], null);

@@ -28,16 +28,16 @@ function answerForThisPackage(): void {
 }
 if (bundledCss !== null) answerForThisPackage();
 
+/** The file a skin is written in, when that isn't `skin.json` itself. */
+const sourceOf = (folder: string): string | undefined => ['skin.ts', 'skin.mjs', 'skin.js'].find((name) => existsSync(join(folder, name)));
+
 /** Reads `skin.ts` (or `.mjs`, `.js`) when there is one, else `skin.json`. Always fresh, so a watcher sees each save. */
 export async function loadSkin(folder: string): Promise<Skin> {
-  for (const name of ['skin.ts', 'skin.mjs', 'skin.js']) {
-    const file = join(resolve(folder), name);
-    if (!existsSync(file)) continue;
-    const module = (await import(`${pathToFileURL(file).href}?at=${Date.now()}`)) as { default?: Skin };
-    if (!module.default) throw new Error(`${name} has no default export. End it with: export default defineSkin({ … })`);
-    return module.default;
-  }
-  return JSON.parse(readFileSync(join(folder, 'skin.json'), 'utf8')) as Skin;
+  const name = sourceOf(folder);
+  if (!name) return JSON.parse(readFileSync(join(folder, 'skin.json'), 'utf8')) as Skin;
+  const module = (await import(`${pathToFileURL(join(resolve(folder), name)).href}?at=${Date.now()}`)) as { default?: Skin };
+  if (!module.default) throw new Error(`${name} has no default export. End it with: export default defineSkin({ … })`);
+  return module.default;
 }
 
 export interface FolderOptions {
@@ -53,8 +53,10 @@ export async function validateSkinFolder(folder: string, options: FolderOptions 
     const base = options.baseFolder ? await loadSkin(options.baseFolder) : undefined;
     const report = validateSkin(skin, { hasAsset: (path) => existsSync(join(folder, path)), base, texts: options.texts });
     const json = join(folder, 'skin.json');
-    if (report.ok && existsSync(json) && readFileSync(json, 'utf8').replaceAll('\r\n', '\n') !== skinJson(skin)) {
-      report.issues.push({ level: 'warning', code: 'stale-build', path: 'skin.json', message: 'skin.json is older than skin.ts.', fix: 'Run whity-skin build.' });
+    // Only a skin.json built from another file can fall behind it. Edited by hand, it is the skin.
+    const source = sourceOf(folder);
+    if (report.ok && source && existsSync(json) && readFileSync(json, 'utf8').replaceAll('\r\n', '\n') !== skinJson(skin)) {
+      report.issues.push({ level: 'warning', code: 'stale-build', path: 'skin.json', message: `skin.json is older than ${source}.`, fix: `Run ${bundledCss === null ? 'whity-skin' : 'whity skin'} build.` });
     }
     return report;
   } catch (error) {
@@ -112,12 +114,13 @@ export async function previewSkin({ folder, port = 4400, ...options }: PreviewOp
       response.end(previewPage(report, variants));
     })().catch((error: unknown) => response.writeHead(500).end(String(error)));
   });
+  // Before the watcher, which would keep the command running when the port is taken.
+  await new Promise<void>((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
   let timer: NodeJS.Timeout | undefined;
   const watcher = watch(root, { recursive: true }, () => {
     clearTimeout(timer);
     timer = setTimeout(() => open.forEach((client) => client.write('data: changed\n\n')), 80);
   });
-  await new Promise<void>((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
   const address = server.address();
   return {
     url: `http://127.0.0.1:${typeof address === 'object' && address !== null ? address.port : port}/`,
@@ -142,6 +145,9 @@ function kitCss(): string {
 export function formatReport(report: SkinReport): string {
   const word = { error: 'ERROR  ', warning: 'warning', changed: 'changed' };
   const lines = report.issues.flatMap((issue) => [`${word[issue.level]}  ${issue.message}`, `         ${issue.path ? `${issue.path}: ` : ''}${issue.fix}`]);
-  const count = (level: SkinIssue['level']) => report.issues.filter((issue) => issue.level === level).length;
-  return [...lines, `${report.ok ? 'The skin is good to use' : 'The skin can’t be used yet'}: ${count('error')} errors, ${count('warning')} warnings, ${count('changed')} colours adjusted.`].join('\n');
+  const count = (level: SkinIssue['level'], thing: string) => {
+    const found = report.issues.filter((issue) => issue.level === level).length;
+    return `${found} ${thing}${found === 1 ? '' : 's'}`;
+  };
+  return [...lines, `${report.ok ? 'The skin is good to use' : 'The skin can’t be used yet'}: ${count('error', 'error')}, ${count('warning', 'warning')}, ${count('changed', 'colour')} adjusted.`].join('\n');
 }
