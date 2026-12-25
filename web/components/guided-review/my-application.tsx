@@ -187,6 +187,13 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
             : t('myApplication.reading.sinceHere', 'It has been at this step since {date}.', { date: since })}
         </p>
       )}
+      {progress.usual_answer_days != null && (
+        <p>
+          {progress.usual_answer_days === 1
+            ? t('myApplication.reading.usualOne', 'An answer usually takes 1 working day from when you send it.')
+            : t('myApplication.reading.usual', 'An answer usually takes {count} working days from when you send it.', { count: progress.usual_answer_days })}
+        </p>
+      )}
       <p>{t('myApplication.reading.line', 'Nothing is needed from you now. Whity tells you when there is news.')}</p>
       {notes}
       <EasyButtons>{see}</EasyButtons>

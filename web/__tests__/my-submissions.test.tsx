@@ -229,6 +229,15 @@ describe('where it is (WHIT-1873)', () => {
     expect(now).toHaveTextContent('Nothing is needed from you now. We tell you when there is news.');
   });
 
+  it('says how long an answer usually takes, only when the office said so (WHIT-1970)', async () => {
+    const at = { stages: [stage(1, 'Committee', 'current', '2026-12-14 08:00:00')] };
+    await openIt({ ...at, usual_answer_days: 10 });
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('An answer usually takes 10 working days from when you send it.');
+    cleanup();
+    await openIt({ ...at, usual_answer_days: null });
+    expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually');
+  });
+
   it('says nothing of the kind once something is needed from them, or it ended', async () => {
     await openIt({ state: 'sent back', can_resubmit: true, stages: [stage(1, 'Clerk check', 'sent_back', '2026-12-14 08:00:00'), stage(2, 'Committee', 'waiting')] });
     expect(screen.queryByTestId('progress-now')).not.toBeInTheDocument();

@@ -177,7 +177,7 @@ final class WorkspaceExportColumns
         'forms' => 'id form_key name description status version route_template_id created_by_profile_id created_at updated_at public_enabled public_slug '
             . 'public_opens_at public_closes_at public_enabled_at public_enabled_by_profile_id sections submit_label reference_format open_to_members '
             . 'members_opened_at members_opened_by_profile_id title banner public_requires_sign_in final_template_id final_document_to_applicant '
-            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since',
+            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since usual_answer_days',
         'goal_snapshots' => 'id goal_id on_date progress verdict created_at',
         'goal_updates' => 'id goal_id kind author_profile_id person_view body hand_progress counted_verdict field old_value new_value created_at',
         'goals' => 'id title reason level ou_id person_profile_id owner_profile_id parent_id period_from period_to progress_from kpi_id start_amount '

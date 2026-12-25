@@ -83,6 +83,9 @@ final class FormsApiHandler
     /** The heading a person filling in the form reads (WHIT-944). */
     private const TITLE_MAX = 200;
 
+    /** About a year of working days. */
+    public const USUAL_ANSWER_DAYS_MAX = 250;
+
     /** Bounds `forms.sections`: more steps than this is not a form anyone finishes. */
     private const SECTIONS_MAX = 100;
 
@@ -393,6 +396,15 @@ final class FormsApiHandler
                     return Response::error('final_document_to_applicant must be true or false', 422);
                 }
                 $changes['final_document_to_applicant'] = $body['final_document_to_applicant'];
+            }
+
+            // WHIT-1970: what the sender reads while they wait.
+            if (array_key_exists('usual_answer_days', $body)) {
+                $days = $body['usual_answer_days'];
+                if ($days !== null && (!is_int($days) || $days < 1 || $days > self::USUAL_ANSWER_DAYS_MAX)) {
+                    return Response::error('usual_answer_days must be a whole number from 1 to ' . self::USUAL_ANSWER_DAYS_MAX . ', or null', 422);
+                }
+                $changes['usual_answer_days'] = $days;
             }
 
             // WHIT-1713: what the form writes to the person who sent it.

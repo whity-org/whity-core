@@ -309,6 +309,13 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
               : t("progress.now", "With {stage}", { stage: nameOf(here) })}
           </p>
           {next !== undefined && <p>{t("progress.next", "Next: {stage}", { stage: nameOf(next) })}</p>}
+          {progress.usual_answer_days != null && (
+            <p>
+              {progress.usual_answer_days === 1
+                ? t("progress.usual.one", "An answer usually takes 1 working day from when you send it.")
+                : t("progress.usual", "An answer usually takes {count} working days from when you send it.", { count: progress.usual_answer_days })}
+            </p>
+          )}
           <p>{t("progress.nothingNeeded", "Nothing is needed from you now. We tell you when there is news.")}</p>
         </div>
       )}

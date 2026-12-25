@@ -36,6 +36,8 @@ export interface FormSettings {
   sections: FormSectionDef[]
   /** WHIT-1713: the workspace's own words in the approval email. */
   approved_email: LocalizedMap
+  /** WHIT-1970: as typed; empty says nothing. */
+  usual_answer_days: string
 }
 
 export function FormSettingsTab({
@@ -412,6 +414,38 @@ export function FormSettingsTab({
                 </p>
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {form.usual_answer_days !== undefined && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("builder.settings.usual", "How long an answer takes")}</CardTitle>
+            <CardDescription>
+              {t("builder.settings.usual.body", "The person who sent it sees this while they wait, so they know when to expect news.")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <label htmlFor="form-usual-answer" className="text-sm font-medium">
+              {t("builder.settings.usual.days", "Usual time, in working days")}
+            </label>
+            <Input
+              id="form-usual-answer"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={250}
+              step={1}
+              className="w-32"
+              value={settings.usual_answer_days}
+              disabled={readOnly}
+              onChange={(event) => onChange({ ...settings, usual_answer_days: event.target.value })}
+              aria-describedby="form-usual-answer-hint"
+            />
+            <p id="form-usual-answer-hint" className="text-xs text-muted-foreground">
+              {t("builder.settings.usual.hint", "Up to 250. Leave it empty to say nothing.")}
+            </p>
           </CardContent>
         </Card>
       )}

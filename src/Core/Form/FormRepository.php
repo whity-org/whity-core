@@ -60,7 +60,7 @@ final class FormRepository
                              public_enabled, public_slug, public_alias, public_opens_at, public_closes_at,
                              public_enabled_at, public_enabled_by_profile_id, public_requires_sign_in,
                              final_template_id, final_document_to_applicant, document_left_out,
-                             guided_fill, guided_share, sent_back_email, approved_email, draft_reminders_since,
+                             guided_fill, guided_share, sent_back_email, approved_email, draft_reminders_since, usual_answer_days,
                              ' . self::WINDOW_OPEN_SQL . ' AS public_window_open';
 
     /**
@@ -598,6 +598,11 @@ final class FormRepository
             $sets[] = 'approved_email = :approved_email';
             $params[':approved_email'] = $changes['approved_email'];
         }
+        // WHIT-1970: how many working days an answer usually takes; null says nothing.
+        if (array_key_exists('usual_answer_days', $changes)) {
+            $sets[] = 'usual_answer_days = :usual_answer_days';
+            $params[':usual_answer_days'] = $changes['usual_answer_days'];
+        }
         // WHIT-1707: the guided way on this form, and the share that starts in it during a test.
         foreach (['guided_fill', 'guided_share'] as $column) {
             if (array_key_exists($column, $changes)) {
@@ -817,6 +822,8 @@ final class FormRepository
             'approved_email' => isset($row['approved_email']) ? (LocalizedText::decode((string) $row['approved_email'], languages: LocalizedText::BILINGUAL) ?: null) : null,
             // WHIT-1762: reminders to people who started it and did not send it.
             'draft_reminders' => ($row['draft_reminders_since'] ?? null) !== null,
+            // WHIT-1970: how many working days an answer usually takes, for the person who sent it.
+            'usual_answer_days' => ($row['usual_answer_days'] ?? null) === null ? null : (int) $row['usual_answer_days'],
             // The questions a person chose to keep out of that document.
             'document_left_out' => self::decodeLeftOut($row['document_left_out'] ?? null),
             // WHIT-1707: off, offered or test on this form; null follows the workspace.
