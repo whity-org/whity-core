@@ -101782,7 +101782,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description details.code is `withdrawn`, `revised` or `signed` */
+            /** @description details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved) */
             409: {
                 headers: {
                     [name: string]: unknown;
