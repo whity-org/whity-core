@@ -56,6 +56,7 @@ POST /api/identity/account-events
 GET /api/instance/status
 GET /api/invitations/accept
 POST /api/invitations/accept
+POST /api/invitations/opened
 GET /api/languages
 POST /api/login
 POST /api/login/2fa
