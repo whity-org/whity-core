@@ -4277,7 +4277,7 @@ export interface paths {
         put?: never;
         /**
          * Turn on a person's calendar feed, or replace its address
-         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.
+         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.
          */
         post: operations["post_api_v1_calendar_staff_profileid_feed"];
         /** Turn off a person's calendar feed */
@@ -34856,7 +34856,7 @@ export interface components {
                 en?: string;
             };
             /** @enum {string} */
-            state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
+            state?: "not routed" | "waiting to start" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
@@ -37130,6 +37130,8 @@ export interface components {
                 message: string;
                 /** @description True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in. */
                 signed_in: boolean;
+                /** @description Present and true when the password sent was not used, because the account already has one. */
+                password_kept?: boolean;
                 /** @description Present when the workspace wants a second step set up before anything is shown. */
                 enrollment_token?: string;
             };
@@ -37145,6 +37147,8 @@ export interface components {
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            replaces?: number;
         };
         InvitationItem: {
             id: number;
@@ -37168,6 +37172,11 @@ export interface components {
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            places: {
+                limit: number;
+                used: number;
+            } | null;
         };
         InvitationPreviewResponse: {
             data: {
@@ -37178,6 +37187,15 @@ export interface components {
                     en?: string;
                 };
                 requires_password: boolean;
+                /** @description The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one. */
+                existing_account: boolean;
+                /**
+                 * @description Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.
+                 * @enum {string|null}
+                 */
+                reader: "invitee" | "other" | null;
+                /** @description The workspace, for the invitee themself once signed in; otherwise null. */
+                tenant_id: number | null;
                 password_sign_in: boolean;
                 suggested_name?: string | null;
                 inviter_name: string | null;
@@ -37214,6 +37232,12 @@ export interface components {
             delivery: "sent" | "off" | "failed";
             /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
             link?: string;
+            /** @description Present when this invitation goes past the people the plan includes. */
+            seats?: {
+                limit: number;
+                used: number;
+                message: string;
+            };
         };
         Invoice: {
             id: number;
@@ -39040,6 +39064,11 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            invite_places?: {
+                limit: number;
+                used: number;
+            } | null;
         };
         MyWorkspaceResponse: {
             data: components["schemas"]["MyWorkspace"];
@@ -71208,7 +71237,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Another person's calendar without calendar:manage */
+            /** @description Another person's calendar */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -116532,7 +116561,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description That address is already an active member of this tenant */
+            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116832,6 +116861,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It had expired, and no staff place is left (`seat_limit`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

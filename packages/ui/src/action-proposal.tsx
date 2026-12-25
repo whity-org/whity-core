@@ -33,6 +33,8 @@ export interface ActionProposalChange {
   /** The value now; omitted for something new. */
   before?: React.ReactNode
   after: React.ReactNode
+  /** Under the value, such as what it says in another language. */
+  note?: React.ReactNode
 }
 
 export interface ActionProposalLabels {
@@ -272,6 +274,7 @@ function ActionProposal({
                   {change.before != null && <span className="sr-only">{L.after}: </span>}
                   {change.after}
                 </span>
+                {change.note != null && <div className="w-full min-w-0">{change.note}</div>}
               </dd>
             </div>
           ))}

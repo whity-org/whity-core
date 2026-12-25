@@ -53,6 +53,8 @@ test.describe('Records that may have arrived, on a phone', () => {
       const list = await open(page, language);
       const [found, plain, twice] = [0, 1, 2].map((i) => list.getByRole('listitem').nth(i));
       await expect(found).toContainText('Ibrahim K. Mansour');
+      // The sentence reads in the page's direction, whatever letters the name above it has.
+      await expect(found.getByText('Ibrahim K. Mansour')).toHaveCSS('direction', language === 'ar' ? 'rtl' : 'ltr');
       await expect(plain.getByRole('button', { name: say.link })).toHaveCount(0);
       await expect(twice.getByRole('button', { name: say.send })).toHaveCount(0);
       await expect(twice.getByRole('button', { name: say.leave })).toBeVisible();
@@ -84,7 +86,7 @@ test.describe('Pictures of records that may have arrived', { tag: '@pictures' },
     for (const language of ['en', 'ar'] as const) {
       test(language, async ({ page }, testInfo) => {
         const list = await open(page, language);
-        await list.evaluate((part) => window.scrollTo(0, part.getBoundingClientRect().top + window.scrollY - 220));
+        await list.evaluate((part) => part.scrollIntoView({ block: 'start' }));
         await still(page);
         await picture(page, testInfo, `unsure-${language}-${colorScheme}-${width}-1`);
         await page.getByRole('button', { name: WORDS[language].link }).click();

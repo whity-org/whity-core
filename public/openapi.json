@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Whity Core API",
-        "version": "0.2.41",
+        "version": "0.2.42",
         "description": "Request bodies are declared, not implied: where an operation accepts one, it is described here. An operation with no `requestBody` accepts none \u2014 a reviewed contract, not a gap in this document. The exception is an operation marked `x-whity-undocumented: true`: that one carries no authored contract at all, its summary and responses are generated defaults, and it may well take a body. Every CORE operation in the published `public/openapi.json` is authored, so the marker appears there only on plugin routes that declare no schema of their own; a document served live by a running instance may mark core routes too."
     },
     "servers": [
@@ -29675,7 +29675,7 @@
                 "tags": [
                     "calendar"
                 ],
-                "description": "Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.",
+                "description": "Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.",
                 "parameters": [
                     {
                         "name": "profileId",
@@ -29724,7 +29724,7 @@
                         }
                     },
                     "403": {
-                        "description": "Another person's calendar without calendar:manage",
+                        "description": "Another person's calendar",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -91001,7 +91001,7 @@
                         }
                     },
                     "409": {
-                        "description": "That address is already an active member of this tenant",
+                        "description": "Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -91365,6 +91365,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It had expired, and no staff place is left (`seat_limit`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -211271,6 +211281,7 @@
                         "type": "string",
                         "enum": [
                             "not routed",
+                            "waiting to start",
                             "in progress",
                             "sent back",
                             "not approved",
@@ -218798,6 +218809,10 @@
                                 "type": "boolean",
                                 "description": "True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in."
                             },
+                            "password_kept": {
+                                "type": "boolean",
+                                "description": "Present and true when the password sent was not used, because the account already has one."
+                            },
                             "enrollment_token": {
                                 "type": "string",
                                 "description": "Present when the workspace wants a second step set up before anything is shown."
@@ -218836,6 +218851,10 @@
                     "ou_id": {
                         "type": "integer",
                         "description": "Organizational unit to place the person in on acceptance (see GET /api/ous)."
+                    },
+                    "replaces": {
+                        "type": "integer",
+                        "description": "An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept."
                     }
                 },
                 "required": [
@@ -218920,10 +218939,28 @@
                         "items": {
                             "$ref": "#/components/schemas/InvitationItem"
                         }
+                    },
+                    "places": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used"
+                        ],
+                        "nullable": true,
+                        "description": "How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited."
                     }
                 },
                 "required": [
-                    "data"
+                    "data",
+                    "places"
                 ]
             },
             "InvitationPreviewResponse": {
@@ -218952,6 +218989,24 @@
                             },
                             "requires_password": {
                                 "type": "boolean"
+                            },
+                            "existing_account": {
+                                "type": "boolean",
+                                "description": "The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one."
+                            },
+                            "reader": {
+                                "type": "string",
+                                "enum": [
+                                    "invitee",
+                                    "other"
+                                ],
+                                "nullable": true,
+                                "description": "Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown."
+                            },
+                            "tenant_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The workspace, for the invitee themself once signed in; otherwise null."
                             },
                             "password_sign_in": {
                                 "type": "boolean"
@@ -218983,6 +219038,9 @@
                             "email",
                             "tenant_name",
                             "requires_password",
+                            "existing_account",
+                            "reader",
+                            "tenant_id",
                             "password_sign_in",
                             "inviter_name",
                             "role_name"
@@ -219078,6 +219136,26 @@
                     "link": {
                         "type": "string",
                         "description": "The accept link, only when `delivery` is `off`, to pass on by hand. Shown once."
+                    },
+                    "seats": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            },
+                            "message": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used",
+                            "message"
+                        ],
+                        "description": "Present when this invitation goes past the people the plan includes."
                     }
                 },
                 "required": [
@@ -225594,6 +225672,23 @@
                             ]
                         },
                         "description": "On one workspace: the roles the caller may invite somebody into."
+                    },
+                    "invite_places": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used"
+                        ],
+                        "nullable": true,
+                        "description": "How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited."
                     }
                 },
                 "required": [

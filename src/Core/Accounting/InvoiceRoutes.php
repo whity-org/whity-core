@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Accounting;
 
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Settings\SettingsRegistry;
@@ -47,17 +48,22 @@ final class InvoiceRoutes implements InvoiceApprovals
         $title = $this->subjectType === InvoiceRouteSubject::BILL
             ? 'Bill from ' . ($name !== '' ? $name : 'a supplier')
             : 'Invoice for ' . ($name !== '' ? $name : 'a customer');
-        $issued = $this->router->issueOnSubject(
-            $tenantId,
-            $actor,
-            $this->subjectType,
-            (int) $invoice['id'],
-            null,
-            trim(preg_replace('/\s+/', ' ', $title) ?? $title),
-            $steps,
-            (int) $template['id'],
-            (string) $template['name'],
-        );
+        try {
+            $issued = $this->router->issueOnSubject(
+                $tenantId,
+                $actor,
+                $this->subjectType,
+                (int) $invoice['id'],
+                null,
+                trim(preg_replace('/\s+/', ' ', $title) ?? $title),
+                $steps,
+                (int) $template['id'],
+                (string) $template['name'],
+            );
+        } catch (RoutingRejectedException $e) {
+            // Said to whoever sends it, who can then ask for somebody to be put there (WHIT-1373).
+            throw new AccountingRejectedException($e->clientMessage, 422, $e->nobodyAt === null ? [] : ['code' => 'nobody_at_step', 'step' => $e->nobodyAt]);
+        }
 
         return (int) $issued['route']['id'];
     }

@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\JwtParser;
+use Whity\Auth\RoleChecker;
+use Whity\Auth\TokenValidator;
+use Whity\Core\Router;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -16,6 +20,13 @@ use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\Middleware\EnforceTenantIsolation;
 use Whity\Http\Middleware\PaymentWall;
+use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Mcp\Auth\McpScope;
+use Whity\Mcp\JsonRpc\Dispatcher;
+use Whity\Mcp\Resources\ResourcesReadHandler;
+use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Mcp\Tools\ToolDeriver;
+use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
@@ -52,6 +63,7 @@ final class PaymentWallRealEngineTest extends TestCase
 
     protected function tearDown(): void
     {
+        ToolDeriver::clearCache();
         TenantContext::reset();
     }
 
@@ -309,6 +321,168 @@ final class PaymentWallRealEngineTest extends TestCase
         $res = $this->dispatch('POST', '/api/v1/things', self::TENANT);
         self::assertSame(200, $res->getStatusCode());
         self::assertArrayNotHasKey('x-subscription-status', $res->getHeaders());
+    }
+
+    // ── AI apps ─────────────────────────────────────────────────────────────
+
+    /** A call at the MCP endpoint meets the same wall as the website's requests. */
+    public function testAnAiAppsCallsMeetTheSameWall(): void
+    {
+        $ran = [];
+        $call = $this->mcp($ran);
+
+        $this->lapse(SubscriptionService::MODE_BLOCK_WRITES);
+        self::assertArrayHasKey('result', $call('tools/call', ['name' => 'notes_list']));
+        self::assertArrayHasKey('result', $call('tools/call', ['name' => 'stock_count']));
+        self::assertSame(PaymentWall::CALL_REFUSED, $call('tools/call', ['name' => 'notes_create'])['error']['message'] ?? null);
+        self::assertSame(PaymentWall::CALL_REFUSED, $call('tools/call', ['name' => 'stock_recount'])['error']['message'] ?? null);
+        self::assertSame(['notes read', 'stock read'], $ran);
+
+        $ran = [];
+        $this->lapse(SubscriptionService::MODE_BLOCK_ALL);
+        foreach (['notes_list', 'notes_create', 'stock_count', 'stock_recount'] as $tool) {
+            self::assertSame(PaymentWall::CALL_REFUSED, $call('tools/call', ['name' => $tool])['error']['message'] ?? null, $tool);
+        }
+        self::assertSame(PaymentWall::CALL_REFUSED, $call('resources/read', ['uri' => 'whity-api:///api/v1/notes'])['error']['message'] ?? null);
+        self::assertSame([], $ran);
+
+        self::assertArrayHasKey('result', $call('tools/call', ['name' => 'plan_show']), 'a locked workspace can still see its plan');
+        self::assertSame(['plan read'], $ran);
+    }
+
+    public function testAnAiAppsCallsRunWhileThePlanIsPaid(): void
+    {
+        $ran = [];
+        $call = $this->mcp($ran);
+        $call('tools/call', ['name' => 'notes_create']);
+        $call('resources/read', ['uri' => 'whity-api:///api/v1/notes']);
+
+        self::assertSame(['notes write', 'notes read'], $ran);
+    }
+
+    /** @return iterable<string, array{0: array{status: string, current_period_end?: string, grace_until?: string, enforcement_mode: string}|null, 1: list<string>}> the plan, and what is refused */
+    public static function plans(): iterable
+    {
+        $changes = ['notes_create', 'notes_check', 'payment_start'];
+        $expired = static fn (string $mode): array => ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => $mode];
+        yield 'free: no plan at all' => [null, []];
+        yield 'paid' => [['status' => SubscriptionService::STATUS_ACTIVE, 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
+        yield 'trial still running' => [['status' => SubscriptionService::STATUS_TRIALING, 'current_period_end' => '2999-01-01 00:00:00', 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
+        yield 'trial over' => [['status' => SubscriptionService::STATUS_TRIALING, 'current_period_end' => '2020-01-01 00:00:00', 'enforcement_mode' => SubscriptionService::MODE_BLOCK_WRITES], $changes];
+        yield 'late, still allowed' => [['status' => SubscriptionService::STATUS_PAST_DUE, 'grace_until' => '2999-01-01 00:00:00', 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
+        yield 'ended, only told' => [$expired(SubscriptionService::MODE_WARN), []];
+        yield 'ended, limited to reading' => [$expired(SubscriptionService::MODE_BLOCK_WRITES), $changes];
+        yield 'ended, locked' => [$expired(SubscriptionService::MODE_BLOCK_ALL), ['notes_list', ...$changes]];
+    }
+
+    /**
+     * What the website refuses is refused to an AI app, and what it allows runs.
+     *
+     * @param array{status: string, current_period_end?: string, grace_until?: string, enforcement_mode: string}|null $plan
+     * @param list<string> $refused
+     */
+    #[DataProvider('plans')]
+    public function testAnAiAppGetsTheAnswerOfTheSamePressOnTheScreen(?array $plan, array $refused): void
+    {
+        if ($plan !== null) {
+            $this->subscriptions->setSubscription(self::TENANT, $plan);
+        }
+        $ran  = [];
+        $call = $this->mcp($ran);
+        $wall = new PaymentWall($this->subscriptions, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES);
+
+        $web = $app = [];
+        foreach ([
+            'notes_list'      => ['GET', '/api/v1/notes'],
+            'notes_create'    => ['POST', '/api/v1/notes'],
+            // Labelled read-only, but the website counts every POST as a change.
+            'notes_check'     => ['POST', '/api/v1/notes/check'],
+            'plan_show'       => ['GET', '/api/v1/subscription'],
+            'plan_renew'      => ['POST', '/api/v1/subscription/renew'],
+            'payment_list'    => ['GET', '/api/v1/payments/intents'],
+            'payment_start'   => ['POST', '/api/v1/payments/intents'],
+            'payment_capture' => ['POST', '/api/v1/payments/intents/7/capture'],
+        ] as $tool => [$method, $path]) {
+            TenantContext::reset();
+            TenantContext::setTenantId(self::TENANT);
+            if ($wall->handle(new Request($method, $path), $this->next)->getStatusCode() === 402) {
+                $web[] = $tool;
+            }
+            $ran    = [];
+            $answer = $call('tools/call', ['name' => $tool, 'arguments' => $tool === 'payment_capture' ? ['id' => 7] : []]);
+            if (($answer['error']['message'] ?? null) === PaymentWall::CALL_REFUSED) {
+                $app[] = $tool;
+                self::assertSame([], $ran, $tool);
+            } else {
+                self::assertArrayHasKey('result', $answer, $tool);
+                self::assertCount(1, $ran, $tool);
+            }
+        }
+
+        self::assertSame($refused, $web, 'the website');
+        self::assertSame($web, $app, 'the AI app');
+    }
+
+    /**
+     * The MCP endpoint as the application wires it, with a few tools.
+     *
+     * @param list<string> $ran what the handlers ran
+     * @return \Closure(string, array<string, mixed>): array<string, mixed>
+     */
+    private function mcp(array &$ran): \Closure
+    {
+        ToolDeriver::clearCache();
+        $does = static function (string $what) use (&$ran): \Closure {
+            return static function () use (&$ran, $what): Response {
+                $ran[] = $what;
+
+                return Response::json(['data' => $what]);
+            };
+        };
+        $router = new Router('/v1');
+        $router->register('GET', '/api/notes', $does('notes read'), null, null, 'notes:read', ['operationId' => 'notes_list', 'summary' => 'List notes']);
+        $router->register('POST', '/api/notes', $does('notes write'), null, null, 'notes:write', ['operationId' => 'notes_create', 'summary' => 'Add a note']);
+        $router->register('GET', '/api/subscription', $does('plan read'), null, null, 'billing:view', ['operationId' => 'plan_show', 'summary' => 'The plan']);
+
+        $router->register('POST', '/api/notes/check', $does('notes checked'), null, null, 'notes:read', ['operationId' => 'notes_check', 'summary' => 'Check the notes', 'mcp_annotations' => ['readOnlyHint' => true]]);
+        $router->register('POST', '/api/subscription/renew', $does('plan renewed'), null, null, 'billing:manage', ['operationId' => 'plan_renew', 'summary' => 'Renew the plan']);
+        $router->register('GET', '/api/payments/intents', $does('payments read'), null, null, 'payments:view', ['operationId' => 'payment_list', 'summary' => 'List payments']);
+        $router->register('POST', '/api/payments/intents', $does('payment started'), null, null, 'payments:manage', ['operationId' => 'payment_start', 'summary' => 'Start a payment']);
+        $router->register('POST', '/api/payments/intents/{id:\d+}/capture', $does('payment captured'), null, null, 'payments:manage', [
+            'operationId' => 'payment_capture', 'summary' => 'Capture a payment',
+            'parameters'  => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
+        ]);
+
+        $authored = new AuthoredToolRegistry();
+        foreach (['stock_count' => 'stock read', 'stock_recount' => 'stock write'] as $name => $what) {
+            self::assertNull($authored->register([
+                'name' => $name, 'description' => 'Count a shelf.', 'inputSchema' => ['type' => 'object', 'properties' => []],
+                'handler' => static function () use (&$ran, $what): array {
+                    $ran[] = $what;
+
+                    return ['ran' => $what];
+                },
+                'requiredPermission' => 'stock:read', 'annotations' => ['readOnlyHint' => $name === 'stock_count'],
+            ], 'Stock'));
+        }
+
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $tokens = $this->createStub(TokenValidator::class);
+        $tokens->method('validateBearerForMcp')->willReturn(new McpPrincipal(101, 101, self::TENANT, 'session', McpScope::CAPABILITIES, 'jti-app'));
+        $wall  = new PaymentWall($this->subscriptions, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES);
+        $tools = new ToolsCallHandler(new ToolDeriver([], [], $router, static fn (string $m): null => null), $router, $roles, $tokens, authoredTools: $authored);
+        $tools->setPaymentWall($wall);
+        $dispatcher = new Dispatcher([
+            'tools/call'     => $tools,
+            'resources/read' => new ResourcesReadHandler($router, $roles, $tokens, paymentWall: $wall),
+        ], $tokens);
+
+        return static function (string $method, array $params) use ($dispatcher): array {
+            TenantContext::reset();
+
+            return (array) json_decode($dispatcher->handle((string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params]), 'bearer'), true);
+        };
     }
 
     public function testDisabledWallPassesEverything(): void

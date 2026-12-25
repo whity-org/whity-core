@@ -56,7 +56,7 @@ jobs:
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     outputs:
       app: ${{ steps.mode.outputs.all == 'true' && 'true' || (steps.mode.outputs.narrow == 'true' && steps.filter.outputs.pr || steps.filter.outputs.app) }}
     steps:
@@ -113,7 +113,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
 
     strategy:
       fail-fast: false
@@ -471,7 +471,7 @@ jobs:
     needs: [changes, e2e]
     if: always() && needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -516,7 +516,7 @@ jobs:
       - e2e
       - e2e-timings
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 

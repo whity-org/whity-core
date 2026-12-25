@@ -239,11 +239,11 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
               <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-unsure">
                 {data.unsure.map((record) => (
                   <li key={record.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                    <span dir="auto">
+                    <span>
                       {record.name !== null && record.record_type === 'contact' ? (
-                        <Link href={`/contacts/${record.whity_id}`} className="text-link hover:underline">{record.name}</Link>
+                        <Link href={`/contacts/${record.whity_id}`} dir="auto" className="text-link hover:underline">{record.name}</Link>
                       ) : (
-                        unsureName(record)
+                        <span dir="auto">{unsureName(record)}</span>
                       )}
                       {record.found !== null && (
                         <span className="block text-muted-foreground">
@@ -280,11 +280,11 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
               <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-not-sent">
                 {data.not_sent.map((record) => (
                   <li key={record.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                    <span dir="auto">
+                    <span>
                       {record.name !== null && record.record_type === 'contact' ? (
-                        <Link href={`/contacts/${record.whity_id}`} className="text-link hover:underline">{record.name}</Link>
+                        <Link href={`/contacts/${record.whity_id}`} dir="auto" className="text-link hover:underline">{record.name}</Link>
                       ) : (
-                        unsureName(record)
+                        <span dir="auto">{unsureName(record)}</span>
                       )}
                     </span>
                     <span className="flex flex-wrap gap-2">
@@ -380,6 +380,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
         onOpenChange={() => setLinking(null)}
         title={t('products.unsure.linkTitle', 'Link {name} with this one?', { name: linking === null ? '' : unsureName(linking) })}
         description={t('products.unsure.linkDescription', 'In {product}: {name}. From now on, changes to one go to the other.', { product: data === null ? '' : words(data.product, language, data.provider), name: linking?.found?.name ?? linking?.found?.id ?? '' })}
+        variant="default"
         confirmLabel={t('products.unsure.linkConfirm', 'Link them')}
         cancelLabel={t('connections.cancel', 'Cancel')}
         onConfirm={() => (linking === null ? undefined : linkFound(linking))}

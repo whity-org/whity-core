@@ -11,7 +11,8 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { impactPlanBlocks, impactPlanOf, proposalChanges, recordsLost } from '@/components/agents/proposals';
+import { impactPlanBlocks, impactPlanOf, recordsLost } from '@/components/agents/proposals';
+import { proposalChanges } from '@/components/agents/proposal-changes';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7 } }) }));

@@ -6235,6 +6235,7 @@ final class CoreApiSchemas
                 'closes_at' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise.'],
                 'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
+                'invite_places' => self::object(['limit' => self::int(), 'used' => self::int()], ['limit', 'used']) + ['nullable' => true, 'description' => 'How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited.'],
             ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite', 'closes_at']),
             'MyWorkspaceResponse' => self::dataEnvelope(SchemaBuilder::ref('MyWorkspace')),
             'WaitingInvitation' => self::object([
@@ -12242,8 +12243,9 @@ final class CoreApiSchemas
                 'form_name' => self::localizedText(),
                 // Where it is, from its route. WHIT-920 adds `sent back` (waiting
                 // for its author's changes) and `not approved` (the route ended
-                // on a rejection).
-                'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
+                // on a rejection). `waiting to start`: nobody could do the first
+                // step when it was sent (WHIT-1373).
+                'state' => ['type' => 'string', 'enum' => ['not routed', 'waiting to start', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
                 'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],
@@ -15477,6 +15479,7 @@ final class CoreApiSchemas
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
+                'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept.'],
             ], ['email']),
             // One invitation as an administrator sees it. Deliberately carries
             // NO profile id and no account-existence flag: a tenant admin may
@@ -15499,7 +15502,10 @@ final class CoreApiSchemas
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
-            'InvitationListResponse' => self::listEnvelope('InvitationItem'),
+            'InvitationListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InvitationItem')],
+                'places' => self::object(['limit' => self::int(), 'used' => self::int()], ['limit', 'used']) + ['nullable' => true, 'description' => 'How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited.'],
+            ], ['data', 'places']),
             // Create and resend: the row, and what became of its email.
             'InvitationSentItem' => self::object([
                 'id' => self::int(),
@@ -15517,6 +15523,11 @@ final class CoreApiSchemas
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
                 'delivery' => ['type' => 'string', 'enum' => ['sent', 'off', 'failed'], 'description' => '`sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend.'],
                 'link' => self::str() + ['description' => 'The accept link, only when `delivery` is `off`, to pass on by hand. Shown once.'],
+                'seats' => self::object([
+                    'limit' => self::int(),
+                    'used' => self::int(),
+                    'message' => self::str(),
+                ], ['limit', 'used', 'message']) + ['description' => 'Present when this invitation goes past the people the plan includes.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at', 'delivery']),
             'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
             'InvitationRevokedResponse' => self::dataEnvelope(self::object([
@@ -15534,6 +15545,9 @@ final class CoreApiSchemas
                 // The name in each language the workspace gave it.
                 'tenant_names' => self::localizedText(),
                 'requires_password' => self::bool(),
+                'existing_account' => self::bool() + ['description' => 'The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one.'],
+                'reader' => ['type' => 'string', 'enum' => ['invitee', 'other'], 'nullable' => true, 'description' => 'Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.'],
+                'tenant_id' => self::int(true) + ['description' => 'The workspace, for the invitee themself once signed in; otherwise null.'],
                 // WHIT-1168: false when the server signs people in only through
                 // its identity provider; the invitee then accepts by signing in.
                 'password_sign_in' => self::bool(),
@@ -15546,7 +15560,7 @@ final class CoreApiSchemas
                 'customer_area_path' => self::str(true),
                 // WHIT-1749: from a plugin's list for private chats.
                 'for_chats' => self::bool(),
-            ], ['email', 'tenant_name', 'requires_password', 'password_sign_in', 'inviter_name', 'role_name'])),
+            ], ['email', 'tenant_name', 'requires_password', 'existing_account', 'reader', 'tenant_id', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
             // account it is ignored, never applied.
@@ -15563,6 +15577,7 @@ final class CoreApiSchemas
                 'status' => ['type' => 'string', 'enum' => ['joined', 'already_member']],
                 'message' => self::str(),
                 'signed_in' => self::bool() + ['description' => 'True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in.'],
+                'password_kept' => self::bool() + ['description' => 'Present and true when the password sent was not used, because the account already has one.'],
                 'enrollment_token' => self::str() + ['description' => 'Present when the workspace wants a second step set up before anything is shown.'],
             ], ['status', 'message', 'signed_in'])),
             // ── Workspace customer sign-up (WHIT-915) ─────────────────────────
@@ -19035,7 +19050,7 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('That address is already an active member of this tenant'),
+                    409 => self::errorResponse('Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),
@@ -19045,6 +19060,7 @@ final class CoreApiSchemas
                 'tags' => ['invitations'],
                 'responses' => [
                     200 => self::jsonResponse('The re-issued invitation', 'InvitationItemResponse'),
+                    409 => self::errorResponse('It had expired, and no staff place is left (`seat_limit`)'),
                     404 => self::errorResponse('No pending invitation found for that id'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),
@@ -24812,13 +24828,13 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/calendar/staff/{profileId:\d+}/feed', 'calendar:write', [
                 'summary' => 'Turn on a person\'s calendar feed, or replace its address',
-                'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else\'s needs `calendar:manage`.',
+                'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.',
                 'tags' => ['calendar'],
                 // The address is a credential of its own: only a person asks for it.
                 'mcp' => ['expose' => false],
                 'responses' => [
                     201 => self::jsonResponse('The feed address', self::dataEnvelope(self::object(['url' => self::str()], ['url']))),
-                    403 => self::errorResponse('Another person\'s calendar without calendar:manage'),
+                    403 => self::errorResponse('Another person\'s calendar'),
                     404 => self::errorResponse('Not a member of staff here'),
                 ] + self::authErrors(),
             ]),
