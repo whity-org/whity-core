@@ -391,6 +391,37 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(0, $this->claimedUploads());
     }
 
+    /** A form that asks for the same paper twice takes one upload (WHIT-1914). */
+    public function testOneFileMayAnswerTwoQuestionsOfTheSameSubmission(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $reference = $this->upload($formId, self::PAPER);
+
+        $response = $this->submit($formId, ['title' => 'On sandstone', 'paper' => $reference, 'copy' => $reference]);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(1, $this->claimedUploads());
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $this->onlySubmission()['data'], true);
+        self::assertSame([$reference, $reference], [$data['paper'], $data['copy']]);
+        // It is spent all the same: the next submission can't have it.
+        self::assertSame(422, $this->submit($formId, ['title' => 'Again', 'paper' => $reference, 'copy' => $reference])->getStatusCode());
+        self::assertSame(1, $this->countRows('form_submissions', self::TENANT));
+    }
+
+    /** Naming a file twice proves nothing about whose it is. */
+    public function testAFileFromAnotherFormIsRefusedInBothQuestions(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $elsewhere = $this->upload($this->publishedFormWithFileField(), self::PAPER);
+
+        self::assertSame(422, $this->submit($formId, ['title' => 'x', 'paper' => $elsewhere, 'copy' => $elsewhere])->getStatusCode());
+        self::assertSame(0, $this->countRows('form_submissions', self::TENANT));
+        self::assertSame(0, $this->claimedUploads());
+    }
+
     /** An upload is spent once. A replayed submission gets nothing. */
     public function testAnUploadIsSingleUse(): void
     {

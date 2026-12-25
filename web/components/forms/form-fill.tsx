@@ -25,6 +25,7 @@ import {
   ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { filesElsewhere } from '@/components/forms/use-file-again';
 import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
@@ -739,6 +740,7 @@ export function FormFill({
                 references={references}
                 upload={upload}
                 knownFiles={knownFiles}
+                filesElsewhere={filesElsewhere(fields, answers, knownFiles, field.field_key)}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
               {/* Only on what the guided way filled in before they switched here. */}
