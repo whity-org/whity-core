@@ -35,7 +35,9 @@ describe('the booking widget page', () => {
   it('knows its address and nothing else', () => {
     expect(embedWorkspace('/book/example-bakery/embed')).toBe('example-bakery');
     expect(embedWorkspace('/book/example-bakery')).toBeNull();
-    expect(embedWorkspace('/book/Example/embed')).toBeNull();
+    expect(embedWorkspace('/book/Example-Bakery/embed')).toBe('example-bakery');
+    expect(embedWorkspace('/book/%65xample-bakery/embed')).toBe('example-bakery');
+    expect(embedWorkspace('/book/example_bakery/embed')).toBeNull();
     expect(embedWorkspace('/book/example-bakery/embed/x')).toBeNull();
   });
 
@@ -51,6 +53,17 @@ describe('the booking widget page', () => {
     backend('https://example-bakery.com');
     const response = await proxy(new NextRequest(new URL('/book/example-bakery/embed', 'http://whity.test')));
     expect(response.headers.get('Content-Security-Policy')).toBe('frame-ancestors https://example-bakery.com');
+  });
+
+  it('has the same list however its address is written, and nobody for a name no workspace can have', async () => {
+    backend('https://example-bakery.com');
+    const policy = async (path: string) => (await proxy(new NextRequest(new URL(path, 'http://whity.test')))).headers.get('Content-Security-Policy');
+    for (const path of ['/book/Example-Bakery/embed', '/book/%65xample-bakery/embed', '/book/EXAMPLE-BAKERY/embed/']) {
+      expect(await policy(path)).toBe('frame-ancestors https://example-bakery.com');
+    }
+    for (const path of ['/book/example_bakery/embed', '/book/-/embed', '/book/%E0%A4%A/embed', '/book/a%2Fb/embed']) {
+      expect(await policy(path)).toBe("frame-ancestors 'none'");
+    }
   });
 
   it('is framed by nobody when the backend fails or sends something odd', async () => {

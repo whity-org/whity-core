@@ -22,10 +22,32 @@ const ORIGIN = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[
 
 const cache = new Map<string, { value: string; at: number }>();
 
-/** `/book/example-bakery/embed` → `example-bakery`; null for any other path. */
+/** The path with its percent-escapes read, or as it is when they can't be. */
+function decoded(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
+/**
+ * Whether a path is a booking widget's page, whatever stands for the
+ * workspace: every address next.config.ts leaves its framing headers off.
+ */
+export function isEmbedPage(pathname: string): boolean {
+  const page = /^\/book\/[^/]+\/embed\/?$/i;
+  return page.test(pathname) || page.test(decoded(pathname));
+}
+
+/**
+ * `/book/example-bakery/embed` → `example-bakery`; null for any other path.
+ * The name is read as the backend reads it, so `/book/Example-Bakery/embed`
+ * is the same workspace's page and has the same list.
+ */
 export function embedWorkspace(pathname: string): string | null {
-  const match = /^\/book\/([a-z0-9][a-z0-9-]{0,254})\/embed\/?$/.exec(pathname);
-  return match === null ? null : match[1];
+  const match = /^\/book\/([a-z0-9][a-z0-9-]{0,254})\/embed\/?$/i.exec(decoded(pathname));
+  return match === null ? null : match[1].toLowerCase();
 }
 
 /**
