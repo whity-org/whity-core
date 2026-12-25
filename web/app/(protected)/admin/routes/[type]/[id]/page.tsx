@@ -36,7 +36,7 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
-import { RecordedContentCard, type RecordedContent } from '@/components/documents/recorded-content';
+import { RecordedContentCard, RecordedValue, type RecordedContent, type RecordedKind } from '@/components/documents/recorded-content';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
@@ -79,6 +79,15 @@ interface RouteFinalisation {
   can_retry?: boolean;
 }
 
+interface ChangedValue {
+  key: string;
+  /** WHIT-2039: on anything but a form, what it is called and how it is written. */
+  label?: string;
+  kind?: RecordedKind;
+  before: unknown;
+  after: unknown;
+}
+
 interface SubjectRoute extends DocumentRoute {
   /** Whether this route can send it back to anybody (absent on an older server). */
   can_send_back?: boolean;
@@ -89,7 +98,7 @@ interface SubjectRoute extends DocumentRoute {
   changes: {
     seen_version: number | null;
     current_version: number | null;
-    changes: Array<{ key: string; before: unknown; after: unknown }>;
+    changes: ChangedValue[];
   };
 }
 
@@ -246,6 +255,12 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
       '—'
     );
 
+  // A form's answer is worded by its question; anything else comes worded from the server.
+  const changed = (change: ChangedValue, value: unknown) =>
+    change.kind === undefined ? answerOf(change.key, value) : typeof value === 'string' ? <RecordedValue kind={change.kind} value={value} /> : '—';
+  const changedSince = ({ changes }: SubjectRoute) =>
+    changes.changes.length > 0 || (form === null && changes.seen_version !== null && changes.current_version !== null && changes.seen_version < changes.current_version);
+
   return (
     <div className="space-y-6">
       {(easyRoute !== null || asked !== null) && (
@@ -322,24 +337,22 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
             )}
           </CardHeader>
           <CardContent className="space-y-6">
-            {form === null && route.changes.changes.length > 0 && (
-              <p className="rounded-control border border-border p-3 text-sm">
-                {t('subject.changes.since', 'It was changed after version {seen}, the last one you saw. Read it again before you decide.', { seen: route.changes.seen_version ?? 0 })}
-              </p>
-            )}
-            {form !== null && route.changes.changes.length > 0 && (
+            {changedSince(route) && (
               <section className="space-y-2 rounded-control border border-border p-3" aria-label={t('subject.changes', 'What changed since you last saw it')}>
                 <h3 className="text-sm font-medium">
                   {t('subject.changes.title', 'Changed since version {seen}', { seen: route.changes.seen_version ?? 0 })}
                 </h3>
+                {route.changes.changes.length === 0 && (
+                  <p className="text-sm">{t('subject.changes.since', 'What changed can’t be shown here. Read all of it again.')}</p>
+                )}
                 <ul className="space-y-1 text-sm">
                   {route.changes.changes.map((change) => (
-                    <li key={change.key}>
-                      <span className="font-medium">{labelOf(change.key)}</span>
+                    <li key={change.key} className="break-words">
+                      <span className="font-medium">{change.label ?? labelOf(change.key)}</span>
                       {': '}
-                      <span className="text-muted-foreground line-through">{answerOf(change.key, change.before)}</span>
+                      <span className="text-muted-foreground line-through">{changed(change, change.before)}</span>
                       {' → '}
-                      <span>{answerOf(change.key, change.after)}</span>
+                      <span>{changed(change, change.after)}</span>
                     </li>
                   ))}
                 </ul>

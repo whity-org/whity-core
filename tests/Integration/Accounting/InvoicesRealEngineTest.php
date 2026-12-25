@@ -6,6 +6,7 @@ namespace Tests\Integration\Accounting;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
@@ -51,6 +52,8 @@ use Whity\Sdk\Sales\QuoteSnapshotLine;
  */
 final class InvoicesRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -494,6 +497,8 @@ final class InvoicesRealEngineTest extends TestCase
         self::assertSame(['Description', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'), 'nothing is discounted, so there is no discount column');
         $decorating = $content['table']['rows'][1] ?? [];
         self::assertSame(['Decorating', 'JOD 4.000', 'JOD 10.000'], [$decorating[0] ?? null, $decorating[2] ?? null, $decorating[3] ?? null]);
+
+        self::assertSame(['lines.variant_id', 'lines.tax_code'], self::leftOutOf($subject, 1, $id));
 
         $bill = new RouteContentSheet();
         (new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices, InvoiceRouteSubject::BILL))->describe(1, ['customer' => 'Jordan Flour Mills'], $bill);

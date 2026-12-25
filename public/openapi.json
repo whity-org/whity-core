@@ -245480,11 +245480,24 @@
                                                     "rows"
                                                 ],
                                                 "nullable": true
+                                            },
+                                            "unshown": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "What was recorded but cannot be written here, by its label"
+                                            },
+                                            "value_withheld": {
+                                                "type": "boolean",
+                                                "description": "The caller has not the right to see the amounts of this record, so they are left out"
                                             }
                                         },
                                         "required": [
                                             "rows",
-                                            "table"
+                                            "table",
+                                            "unshown",
+                                            "value_withheld"
                                         ],
                                         "nullable": true,
                                         "description": "On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show."
@@ -245595,6 +245608,20 @@
                                                                 "properties": {
                                                                     "key": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string",
+                                                                        "description": "On anything but a form: what the value is called, in the caller's language"
+                                                                    },
+                                                                    "kind": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "text",
+                                                                            "number",
+                                                                            "money",
+                                                                            "date",
+                                                                            "time"
+                                                                        ]
                                                                     },
                                                                     "before": {
                                                                         "nullable": true

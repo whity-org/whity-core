@@ -68,6 +68,11 @@ final class QuoteRouteSubject implements RouteSubjectProviderInterface, RouteSub
         ];
     }
 
+    public function valuePermission(): ?string
+    {
+        return null;
+    }
+
     public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
     {
         $currency = $recorded['currency'] ?? null;

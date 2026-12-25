@@ -155,7 +155,7 @@ final class RoutesApiHandler
                     'content_hash' => null,
                     'can_send_back' => false,
                     'form' => $this->submissions?->contentForReviewer($tenantId, $subjectId),
-                    'content' => $this->recordedContent($tenantId, $type, $subjectId, $version),
+                    'content' => $this->recordedContent($tenantId, $type, $subjectId, $version, $this->showsValue($tenantId, $type, $subjectId, $callerId, true))?->present(),
                 ],
                 'routes' => [],
                 'people' => new \stdClass(),
@@ -166,6 +166,7 @@ final class RoutesApiHandler
         $provider = $this->subjects->get($type);
         $defaultQuorum = $this->router->defaultQuorum($tenantId);
         $changes = new RouteSubjectChanges($this->versions, $this->events);
+        $showsValue = $this->showsValue($tenantId, $type, $subjectId, $callerId, false);
         $people = [];
 
         $routes = [];
@@ -214,7 +215,7 @@ final class RoutesApiHandler
                 // WHIT-1016: what people entered at the steps that ask for values.
                 'values' => RoutingPresenter::values($entered),
                 // What changed since the version the caller last acted on.
-                'changes' => $changes->since($tenantId, $route, $callerId),
+                'changes' => $this->changedSince($changes, $tenantId, $type, $subjectId, $route, $callerId, $showsValue),
                 // Whether this route can send it back to anybody: a route with a
                 // document sends back to the document's author, one without to
                 // the subject's (nobody, for an anonymous submission).
@@ -247,7 +248,7 @@ final class RoutesApiHandler
             'can_send_back' => $provider?->author($tenantId, $subjectId) !== null,
             // WHIT-1858: who sent it, by the names below.
             'author_profile_id' => $author = $provider?->author($tenantId, $subjectId),
-            'content' => $this->recordedContent($tenantId, $type, $subjectId, $latest['version'] ?? null),
+            'content' => $this->recordedContent($tenantId, $type, $subjectId, $latest['version'] ?? null, $showsValue)?->present(),
         ];
         if ($author !== null) {
             $people[$author] = true;
@@ -272,12 +273,10 @@ final class RoutesApiHandler
     }
 
     /**
-     * What this version recorded, to read before deciding on it (WHIT-2039), or
-     * null when there is nothing to draw: the caller is told so.
-     *
-     * @return array<string, mixed>|null
+     * What a version recorded, to read before deciding on it (WHIT-2039), or
+     * null when this kind of subject or version has nothing to read.
      */
-    private function recordedContent(int $tenantId, string $type, int $subjectId, ?int $version): ?array
+    private function recordedContent(int $tenantId, string $type, int $subjectId, ?int $version, bool $showsValue): ?RouteContentSheet
     {
         $provider = $this->subjects->get($type);
         if ($version === null || !$provider instanceof RouteSubjectContentInterface) {
@@ -287,11 +286,80 @@ final class RoutesApiHandler
         if (!is_array($recorded)) {
             return null;
         }
-        $sheet = new RouteContentSheet($this->labels);
+        $sheet = new RouteContentSheet($this->labels, $showsValue);
         /** @var array<string, mixed> $recorded */
         $provider->describe($tenantId, $recorded, $sheet);
 
-        return $sheet->present();
+        return $sheet;
+    }
+
+    /**
+     * Whether the caller sees what the stock or the purchase is worth: whoever
+     * is or was asked to decide on it does, for themselves or for somebody
+     * away; everybody else needs the permission that shows it elsewhere.
+     */
+    private function showsValue(int $tenantId, string $type, int $subjectId, int $callerId, bool $onlyReviewer): bool
+    {
+        $provider = $this->subjects->get($type);
+        $permission = $provider instanceof RouteSubjectContentInterface ? $provider->valuePermission() : null;
+        if ($permission === null) {
+            return true;
+        }
+        if (!\Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, true)) {
+            return false;
+        }
+
+        return $this->roleChecker->hasPermissionForProfile($callerId, $permission, $tenantId)
+            || (!$onlyReviewer && $this->wasAskedToDecide($tenantId, $type, $subjectId, $callerId));
+    }
+
+    private function wasAskedToDecide(int $tenantId, string $type, int $subjectId, int $callerId): bool
+    {
+        foreach ($this->routes->listForSubject($type, $subjectId, $tenantId) as $route) {
+            $routeId = (int) $route['id'];
+            $deciding = [];
+            foreach ($this->steps->listForRoute($routeId, $tenantId) as $step) {
+                if ($step['decision'] === true || in_array($step['kind'], [RouteStepKind::DECIDE, RouteStepKind::SIGN, RouteStepKind::STAMP], true)) {
+                    $deciding[(int) $step['id']] = true;
+                }
+            }
+            foreach ($this->recipients->listForRoute($routeId, $tenantId) as $item) {
+                if ((int) $item['profile_id'] === $callerId && $item['role'] === RouteRecipientRepository::ROLE_STEP && isset($deciding[(int) $item['step_id']])) {
+                    return true;
+                }
+            }
+            foreach ($this->recipients->coveredItems($tenantId, $routeId, $callerId) as $item) {
+                if (isset($deciding[(int) $item['step_id']])) {
+                    return true;
+                }
+            }
+            foreach ($this->events->listForRoute($routeId, $tenantId) as $event) {
+                if ($event['actor_profile_id'] === $callerId && $event['on_behalf_of_profile_id'] !== null && isset($deciding[(int) $event['step_id']])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What changed since the version the caller last acted on. A subject whose
+     * content is read as a sheet answers with the sheet's own rows and lines.
+     *
+     * @param array<string, mixed> $route
+     * @return array{seen_version: ?int, current_version: ?int, changes: list<array<string, mixed>>}
+     */
+    private function changedSince(RouteSubjectChanges $changes, int $tenantId, string $type, int $subjectId, array $route, int $callerId, bool $showsValue): array
+    {
+        $since = $changes->since($tenantId, $route, $callerId);
+        if (!$this->subjects->get($type) instanceof RouteSubjectContentInterface) {
+            return $since;
+        }
+        $before = $since['changes'] === [] ? null : $this->recordedContent($tenantId, $type, $subjectId, $since['seen_version'], $showsValue);
+        $now = $before === null ? null : $this->recordedContent($tenantId, $type, $subjectId, $since['current_version'], $showsValue);
+
+        return ['changes' => $before !== null && $now !== null ? $now->changesSince($before) : []] + $since;
     }
 
     /**

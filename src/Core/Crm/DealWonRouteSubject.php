@@ -111,6 +111,11 @@ final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteS
         ];
     }
 
+    public function valuePermission(): ?string
+    {
+        return null;
+    }
+
     public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
     {
         $sheet

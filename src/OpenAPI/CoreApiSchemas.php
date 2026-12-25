@@ -12418,7 +12418,9 @@ final class CoreApiSchemas
                             ], ['label', 'kind'])],
                             'rows' => ['type' => 'array', 'items' => ['type' => 'array', 'items' => self::str(true)]],
                         ], ['columns', 'rows']) + ['nullable' => true],
-                    ], ['rows', 'table']) + ['nullable' => true, 'description' => 'On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller\'s language. Null when there is nothing to show.'],
+                        'unshown' => ['type' => 'array', 'items' => self::str(), 'description' => 'What was recorded but cannot be written here, by its label'],
+                        'value_withheld' => self::bool() + ['description' => 'The caller has not the right to see the amounts of this record, so they are left out'],
+                    ], ['rows', 'table', 'unshown', 'value_withheld']) + ['nullable' => true, 'description' => 'On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller\'s language. Null when there is nothing to show.'],
                 ], ['type', 'id', 'title', 'document_id', 'version', 'can_send_back']),
                 'routes' => ['type' => 'array', 'items' => [
                     'allOf' => [
@@ -12443,6 +12445,8 @@ final class CoreApiSchemas
                                 'current_version' => self::int(true),
                                 'changes' => ['type' => 'array', 'items' => self::object([
                                     'key' => self::str(),
+                                    'label' => self::str() + ['description' => 'On anything but a form: what the value is called, in the caller\'s language'],
+                                    'kind' => ['type' => 'string', 'enum' => ['text', 'number', 'money', 'date', 'time']],
                                     'before' => ['nullable' => true],
                                     'after' => ['nullable' => true],
                                 ], ['key'])],

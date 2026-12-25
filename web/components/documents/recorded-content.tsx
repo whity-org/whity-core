@@ -15,12 +15,12 @@ import type { components } from '@whity/api-client';
 import { cn } from '@/lib/utils';
 
 export type RecordedContent = NonNullable<components['schemas']['RoutesBySubjectResponse']['data']['subject']['content']>;
-type Kind = RecordedContent['rows'][number]['kind'];
+export type RecordedKind = RecordedContent['rows'][number]['kind'];
 
 /** Amounts and numbers read left to right in both languages. */
-const isFigure = (kind: Kind) => kind === 'money' || kind === 'number';
+const isFigure = (kind: RecordedKind) => kind === 'money' || kind === 'number';
 
-function Value({ kind, value }: { kind: Kind; value: string }) {
+export function RecordedValue({ kind, value }: { kind: RecordedKind; value: string }) {
   const dates = useDateDisplay();
   if (kind === 'date') return <>{dates.date(value) ?? value}</>;
   if (kind === 'time') return <>{dates.dateTime(value) ?? value}</>;
@@ -45,7 +45,7 @@ export function RecordedContentCard({ content, version }: { content: RecordedCon
               <div key={index} className="min-w-0 space-y-0.5">
                 <dt className="text-sm text-muted-foreground">{row.label}</dt>
                 <dd className="text-sm font-medium break-words whitespace-pre-line">
-                  <Value kind={row.kind} value={row.value} />
+                  <RecordedValue kind={row.kind} value={row.value} />
                 </dd>
               </div>
             ))}
@@ -67,13 +67,19 @@ export function RecordedContentCard({ content, version }: { content: RecordedCon
                 <TableRow key={line}>
                   {content.table?.columns.map((column, index) => (
                     <TableCell key={index} className={cn(isFigure(column.kind) ? 'text-end tabular-nums' : 'min-w-40 whitespace-normal break-words')}>
-                      {cells[index] == null ? '—' : <Value kind={column.kind} value={cells[index] ?? ''} />}
+                      {cells[index] == null ? '—' : <RecordedValue kind={column.kind} value={cells[index] ?? ''} />}
                     </TableCell>
                   ))}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+        )}
+        {content?.value_withheld && <p className="text-sm">{t('subject.content.withheld', 'You don’t have the right to see the value.')}</p>}
+        {content != null && content.unshown.length > 0 && (
+          <p className="text-sm">
+            {t('subject.content.unshown', 'This can’t be shown here: {list}. Read it on the record itself, or ask the person who sent it.', { list: content.unshown.join(', ') })}
+          </p>
         )}
       </CardContent>
     </Card>

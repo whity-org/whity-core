@@ -44972,6 +44972,10 @@ export interface components {
                             }[];
                             rows: (string | null)[][];
                         } | null;
+                        /** @description What was recorded but cannot be written here, by its label */
+                        unshown: string[];
+                        /** @description The caller has not the right to see the amounts of this record, so they are left out */
+                        value_withheld: boolean;
                     } | null;
                 };
                 routes: (components["schemas"]["DocumentRoute"] & {
@@ -44999,6 +45003,10 @@ export interface components {
                         current_version: number | null;
                         changes: {
                             key: string;
+                            /** @description On anything but a form: what the value is called, in the caller's language */
+                            label?: string;
+                            /** @enum {string} */
+                            kind?: "text" | "number" | "money" | "date" | "time";
                             before?: unknown;
                             after?: unknown;
                         }[];

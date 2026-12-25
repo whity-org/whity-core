@@ -6,6 +6,7 @@ namespace Tests\Integration\Sales;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Document\DocumentSourceRepository;
 use Whity\Core\Document\DocumentSourceVersionRepository;
@@ -40,6 +41,8 @@ use Whity\Database\SequenceCounters;
  */
 final class QuotePrintRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -131,6 +134,7 @@ final class QuotePrintRealEngineTest extends TestCase
         $lines = array_map(static fn (array $row): array => array_combine($columns, $row), $content['table']['rows'] ?? []);
         self::assertSame(['2 pc', '$45.00', '10%'], [$lines[0]['Quantity'] ?? null, $lines[0]['Price'] ?? null, $lines[0]['Discount'] ?? null]);
         self::assertSame(['Decorating, per hour', null], [$lines[1]['Description'] ?? null, $lines[1]['Discount'] ?? null]);
+        self::assertSame(['lines.variant_id'], self::leftOutOf($subject, 1, $this->quoteId));
     }
 
     public function testTheLinkPrintsOnlyInTheCopyIssuedWhileItIsKnown(): void

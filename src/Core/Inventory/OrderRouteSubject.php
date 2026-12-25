@@ -10,6 +10,7 @@ use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\RBAC\CorePermissions;
 
 /**
  * A purchase order travelling its route (WHIT-1234, design 31 §4.2, register
@@ -66,6 +67,11 @@ final class OrderRouteSubject implements RouteSubjectProviderInterface, RouteSub
                 'variant_id', 'item_name', 'sku', 'unit', 'quantity', 'price_minor', 'line_total_minor',
             ])), $order['lines']),
         ];
+    }
+
+    public function valuePermission(): ?string
+    {
+        return CorePermissions::PURCHASES_READ;
     }
 
     public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void

@@ -15,6 +15,13 @@ namespace Whity\Core\Document\Routing;
 interface RouteSubjectContentInterface
 {
     /**
+     * The permission that shows this record's amounts elsewhere in Whity, for
+     * stock values and what purchases cost. Somebody asked to decide sees them
+     * without it. Null when the amounts are for everyone who may open the route.
+     */
+    public function valuePermission(): ?string;
+
+    /**
      * Puts what a version recorded on the sheet. Only from `$recorded`, never
      * from the record as it is now: an act is made on that version. A name may
      * be looked up for an id the version recorded.

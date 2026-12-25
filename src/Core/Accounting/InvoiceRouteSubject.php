@@ -10,6 +10,7 @@ use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Inventory\Quantity;
 
 /**
@@ -73,6 +74,11 @@ final class InvoiceRouteSubject implements RouteSubjectProviderInterface, RouteS
         ];
     }
 
+    public function valuePermission(): ?string
+    {
+        return $this->type === self::BILL ? CorePermissions::BILLS_READ : null;
+    }
+
     public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
     {
         $currency = $recorded['currency'] ?? null;
@@ -101,7 +107,12 @@ final class InvoiceRouteSubject implements RouteSubjectProviderInterface, RouteS
 
     private static function quantity(mixed $steps, mixed $decimals): ?string
     {
-        return is_int($steps) && is_int($decimals) ? (new Quantity($steps, $decimals))->toDecimal() : null;
+        if ($steps === null) {
+            return null;
+        }
+
+        return is_int($steps) && is_int($decimals) && $decimals >= 0 && $decimals <= Quantity::MAX_DECIMALS
+            ? (new Quantity($steps, $decimals))->toDecimal() : RouteContentSheet::UNSHOWN;
     }
 
     public function editableWhenSentBack(): bool

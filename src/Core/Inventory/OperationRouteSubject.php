@@ -10,6 +10,7 @@ use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\RBAC\CorePermissions;
 
 /**
  * An adjustment, or a count's differences, travelling its route (WHIT-1233,
@@ -97,6 +98,11 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
         ];
     }
 
+    public function valuePermission(): ?string
+    {
+        return CorePermissions::PURCHASES_READ;
+    }
+
     public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
     {
         $reasons = [];
@@ -106,6 +112,7 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
         $reason = static function (mixed $code) use ($reasons): ?string {
             $code = RouteContentSheet::text($code);
 
+            // A reason no longer in the list is read as it was recorded.
             return $code === null ? null : ($reasons[$code] ?? $code);
         };
         $sheet
@@ -136,15 +143,18 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
             ));
     }
 
-    /** What people call the place a version recorded by its id. */
+    /** What people call the place a version recorded by its id; a place that is gone can't be named. */
     public static function placeName(InventoryDb $db, int $tenantId, mixed $locationId, RouteContentSheet $sheet): ?string
     {
+        if ($locationId === null) {
+            return null;
+        }
         $row = is_int($locationId) ? $db->one(
             'SELECT name, names FROM inv_locations WHERE tenant_id = :tenant_id AND id = :id',
             [':tenant_id' => $tenantId, ':id' => $locationId]
         ) : null;
 
-        return $row === null ? null : $sheet->localName($row['names'], $row['name']);
+        return $row === null ? RouteContentSheet::UNSHOWN : $sheet->localName($row['names'], $row['name']);
     }
 
     public function editableWhenSentBack(): bool

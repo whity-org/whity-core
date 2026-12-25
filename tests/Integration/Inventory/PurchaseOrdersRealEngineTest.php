@@ -6,6 +6,7 @@ namespace Tests\Integration\Inventory;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
@@ -44,6 +45,8 @@ use Whity\Sdk\Hooks\HookVetoException;
  */
 final class PurchaseOrdersRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -252,6 +255,35 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         );
         self::assertSame(['Item', 'SKU', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'));
         self::assertSame(['Flour', 'FLR', '5 bag', '$16.00'], array_slice($content['table']['rows'][0] ?? [], 0, 4));
+
+        self::assertSame(['lines.variant_id'], self::leftOutOf($subject, 1, $order['id']));
+
+        // Somebody without the right to it is told so, and still reads the rest.
+        $without = new RouteContentSheet(null, false);
+        $subject->describe(1, $sent, $without);
+        $read = $without->present();
+        self::assertTrue($read['value_withheld'] ?? null);
+        self::assertStringNotContainsString('$', (string) json_encode($read));
+        self::assertSame(['Item', 'SKU', 'Quantity'], array_column($read['table']['columns'] ?? [], 'label'));
+
+        // An amount without a currency is named, not passed over.
+        $bare = new RouteContentSheet();
+        $subject->describe(1, ['currency' => null] + $sent, $bare);
+        self::assertSame(['Total', 'Price', 'Amount'], $bare->present()['unshown'] ?? null);
+
+        // What another version changed, by value and by line.
+        $later = $sent;
+        $later['expected_on'] = '2026-11-30';
+        self::assertIsArray($later['lines']);
+        $later['lines'][0]['quantity'] = '6';
+        $changed = new RouteContentSheet();
+        $subject->describe(1, $later, $changed);
+        $changes = $changed->changesSince($sheet);
+        self::assertSame(['Expected on', 'Lines'], array_column($changes, 'label'));
+        self::assertSame(['2026-11-26', '2026-11-30'], [$changes[0]['before'] ?? null, $changes[0]['after'] ?? null]);
+        self::assertStringContainsString('5 bag', (string) ($changes[1]['before'] ?? ''));
+        self::assertStringContainsString('6 bag', (string) ($changes[1]['after'] ?? ''));
+        self::assertSame([], $changed->changesSince($changed));
 
         $elsewhere = new RouteContentSheet();
         $subject->describe(2, $sent, $elsewhere);

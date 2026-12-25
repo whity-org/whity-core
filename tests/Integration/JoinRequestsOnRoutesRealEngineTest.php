@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\RoutesApiHandler;
 use Whity\Auth\RoleChecker;
@@ -56,6 +57,8 @@ use Whity\Database\Database;
  */
 final class JoinRequestsOnRoutesRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 10;
     private const AWSS = 11;
     private const EMAD = 12;
@@ -235,6 +238,8 @@ final class JoinRequestsOnRoutesRealEngineTest extends TestCase
     {
         $signupId = $this->ask();
         $this->pdo->exec("UPDATE customer_signups SET email = 'other@example.com' WHERE id = {$signupId}");
+
+        self::assertSame([], self::leftOutOf(new CustomerSignupRouteSubject($this->pdo, $this->signups), $this->tenant, $signupId));
 
         $content = $this->page(self::AMRO, $signupId, 200)['data']['subject']['content'];
         $read = array_column($content['rows'], 'value', 'label');
