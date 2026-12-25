@@ -1375,7 +1375,7 @@ class UsersApiHandler
                     );
                 }
                 if (($emailChanged || $passwordChanged) && $currentTenantId !== self::SYSTEM_TENANT_ID) {
-                    (new ProfileProvisioner($this->db))->typedByAdministrator($profileId, $currentTenantId);
+                    (new ProfileProvisioner($this->db))->typedByAdministrator($profileId, $currentTenantId, $emailChanged);
                 }
                 if ($displayNameChanged) {
                     // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1); the shared-profile refusal above keeps this to the caller's own people

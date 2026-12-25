@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\BackupCodesService;
 use Whity\Core\Identity\AccountFreshStart;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\EmailVerificationService;
@@ -20,7 +21,16 @@ use Whity\Core\Identity\PasswordResetService;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Identity\TenantEmailDomainsRepository;
+use Whity\Core\Identity\TwoFactorRecoveryService;
 use Whity\Core\Identity\WhityIdEmails;
+use Whity\Core\Mail\AccountSecurityMailer;
+use Whity\Core\Mail\BrandedEmailSender;
+use Whity\Core\Mail\EmailLayout;
+use Whity\Core\Mail\Mailer;
+use Whity\Core\Queue\Jobs\AccountFreshStartEmailJob;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Sdk\Auth\ExternalIdentity;
 
 /**
@@ -121,6 +131,161 @@ final class AccountFreshStartRealEngineTest extends TestCase
         self::assertTrue($accounts->addressShown($this->person, self::EMAIL, ProfileProvisioner::SHOWN_BY_CODE));
     }
 
+    /**
+     * A person who had shown the address: their administrator then only sets a
+     * password. Nobody gets past the second step with that, so it stays, and so
+     * does what was there before. What was added since goes.
+     */
+    public function testAfterAPasswordOnlyWhatWasAddedSinceEnds(): void
+    {
+        $this->establish();
+        $this->administratorSets(password: true);
+        $this->addSince();
+        $this->showByResetLink();
+
+        self::assertSame(['old-key', 'old-feed', 'old-app', 'old-link', 'second@example.test'], $this->whatWorks());
+        self::assertTrue((bool) $this->scalar('SELECT two_factor_enabled FROM profiles WHERE id = ' . $this->person));
+        self::assertSame('own', $this->scalar('SELECT two_factor_secret FROM profiles WHERE id = ' . $this->person));
+        self::assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM backup_codes WHERE profile_id = ' . $this->person));
+        self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM sessions WHERE revoked_at IS NULL AND profile_id = ' . $this->person));
+        self::assertNotSame('typed-hash', $this->scalar('SELECT password_hash FROM profiles WHERE id = ' . $this->person));
+        $accounts = new ProfileProvisioner($this->pdo);
+        self::assertSame($this->person, $accounts->provenOwner(self::EMAIL, self::OTHER));
+        self::assertSame($this->person, $accounts->provenOwner('second@example.test', self::OTHER), 'their other address was shown too');
+        self::assertStringContainsString('since then', $this->notice());
+    }
+
+    /** The second step from after the change may be anybody's. */
+    public function testASecondStepTurnedOnSinceEnds(): void
+    {
+        $this->establish();
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = FALSE, two_factor_secret = NULL WHERE id = {$this->person}");
+        $this->administratorSets(password: true);
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = TRUE, two_factor_secret = 'later' WHERE id = {$this->person}");
+        $this->showByResetLink();
+
+        self::assertFalse((bool) $this->scalar('SELECT two_factor_enabled FROM profiles WHERE id = ' . $this->person));
+        self::assertSame(['old-key', 'old-feed', 'old-app', 'old-link', 'second@example.test'], $this->whatWorks());
+    }
+
+    /** A second password from the administrator doesn't move the moment. */
+    public function testASecondChangeKeepsTheFirstMoment(): void
+    {
+        $this->establish();
+        $this->administratorSets(password: true);
+        $this->addSince();
+        $this->pdo->exec("UPDATE profile_emails SET vouched_at = '2024-01-01 00:00:00' WHERE profile_id = {$this->person} AND vouched_at IS NOT NULL");
+        foreach (['api_keys' => 'created_at', 'feed_keys' => 'created_at', 'external_identities' => 'created_at', 'mcp_connected_apps' => 'first_used_at', 'profile_emails' => 'created_at'] as $table => $made) {
+            $this->pdo->exec("UPDATE {$table} SET {$made} = '2024-06-01 00:00:00' WHERE profile_id = {$this->person} AND {$made} > '2024-01-01 00:00:00'");
+        }
+        $this->administratorSets(password: true);
+        $this->showByResetLink();
+
+        self::assertSame(['old-key', 'old-feed', 'old-app', 'old-link', 'second@example.test'], $this->whatWorks());
+    }
+
+    public function testAfterATypedAddressEverythingEnds(): void
+    {
+        $this->establish();
+        $this->administratorSets(password: true, address: true);
+        $this->addSince();
+        $this->showByResetLink();
+
+        self::assertSame([], $this->whatWorks());
+        self::assertFalse((bool) $this->scalar('SELECT two_factor_enabled FROM profiles WHERE id = ' . $this->person));
+        self::assertStringNotContainsString('since then', $this->notice());
+    }
+
+    /** Two administrators who reset the second step can set the next password too, so it counts as a change. */
+    public function testAfterAdministratorsResetTheSecondStepWhatWasAddedSinceEnds(): void
+    {
+        $this->establish();
+        $resets = new PasswordResetService($this->pdo);
+        $db = new class ($this->pdo) {
+            public function __construct(private readonly PDO $pdo)
+            {
+            }
+
+            /** @param array<int|string, mixed> $params */
+            public function query(string $sql, array $params = []): \PDOStatement
+            {
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute($params);
+
+                return $stmt;
+            }
+        };
+        $recovery = new TwoFactorRecoveryService($this->pdo, $resets, new BackupCodesService($db));
+        $asked = $recovery->forceResetForTenant($this->person, self::HOME, 901, 'password');
+        self::assertIsArray($asked);
+        $done = $recovery->approveForTenant((int) $asked['request_id'], self::HOME, 902, 'password');
+        self::assertIsArray($done);
+        self::assertNull((new ProfileProvisioner($this->pdo))->provenOwner(self::EMAIL, self::OTHER));
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = TRUE, two_factor_secret = 'later' WHERE id = {$this->person}");
+        $this->addSince();
+        self::assertTrue($resets->confirm($done['reset_token'], 'a password of her own', false)['applied'] ?? null);
+
+        self::assertSame(['old-key', 'old-feed', 'old-app', 'old-link', 'second@example.test'], $this->whatWorks());
+        self::assertFalse((bool) $this->scalar('SELECT two_factor_enabled FROM profiles WHERE id = ' . $this->person));
+    }
+
+    /** The email goes once, in the person's language, and says why. */
+    public function testThePersonIsToldByEmail(): void
+    {
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = {$this->person}");
+        $this->show('code');
+
+        $jobs = $this->pdo->query("SELECT payload FROM jobs WHERE name = '" . AccountFreshStartEmailJob::NAME . "'");
+        self::assertNotFalse($jobs);
+        $payloads = $jobs->fetchAll(PDO::FETCH_COLUMN);
+        self::assertCount(1, $payloads);
+        $sent = new class () implements Mailer {
+            /** @var list<array{string, string, string}> */
+            public array $mails = [];
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                $this->mails[] = [$toEmail, $subject, $textBody];
+            }
+        };
+        $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $job = new AccountFreshStartEmailJob(new AccountSecurityMailer(
+            new BrandedEmailSender($sent, new EmailLayout(), $settings),
+            new ProfileEmailRepository($this->pdo),
+            $this->pdo,
+            'https://app.example.test/settings',
+        ));
+        self::assertSame(['sent' => true], $job->handle((array) json_decode((string) $payloads[0], true)));
+        self::assertSame(self::EMAIL, $sent->mails[0][0]);
+        self::assertSame(AccountFreshStart::words(true, false)[0], $sent->mails[0][1]);
+        self::assertStringContainsString('أكّدت أن هذا البريد لك', $sent->mails[0][2]);
+    }
+
+    /** The request the person used stays on record as used, though their other open ones go. */
+    public function testTheResetRequestThatWasUsedStaysUsed(): void
+    {
+        $resets = new PasswordResetService($this->pdo);
+        $token = $resets->issue($this->person, email: self::EMAIL);
+        $id = (int) $this->scalar('SELECT MAX(id) FROM password_resets');
+        self::assertNotNull($resets->confirm($token, 'a password of her own', false));
+
+        self::assertSame('applied', $this->scalar('SELECT status FROM password_resets WHERE id = ' . $id));
+        self::assertNotNull($this->scalar('SELECT consumed_at FROM password_resets WHERE id = ' . $id));
+        self::assertNull($resets->confirm($token, 'another one', false), 'a link works once');
+    }
+
+    /** Whity ID proves its main address with the same sign-in, so that one stays. */
+    public function testTheMainAddressInWhityIdStays(): void
+    {
+        (new ProfileEmailRepository($this->pdo))->insert($this->person, 'emad@home.example.test', true, false, ProfileProvisioner::SHOWN_BY_PROVIDER);
+        (new WhityIdEmails($this->pdo))->sync($this->person, [self::EMAIL], 'Emad@home.example.test');
+
+        $accounts = new ProfileProvisioner($this->pdo);
+        self::assertSame($this->person, $accounts->provenOwner(self::EMAIL));
+        self::assertSame($this->person, $accounts->provenOwner('emad@home.example.test'));
+        self::assertNull($accounts->verifiedOwner('typist@example.test'), 'any other that was added goes');
+    }
+
     public function testAnAddressWhoseOriginNobodyWroteIsNotProven(): void
     {
         $id = (new ProfileEmailRepository($this->pdo))->insert($this->person, 'forgotten@example.test', true);
@@ -206,6 +371,80 @@ final class AccountFreshStartRealEngineTest extends TestCase
         }
         (new ExternalIdentityRepository($this->pdo))->link($p, 'operator', 'https://id.example.test', 'typist', 'typist@example.test');
         (new ProfileEmailRepository($this->pdo))->insert($p, 'typist@example.test', true, false, ProfileProvisioner::SHOWN_BY_LINK);
+    }
+
+    /** A person whose account has long been their own: two shown addresses, a second step, keys. */
+    private function establish(): void
+    {
+        $p = $this->person;
+        foreach (['sessions', 'backup_codes', 'api_keys', 'feed_keys', 'mcp_connected_apps', 'external_identities', 'password_resets', 'two_factor_recovery_requests', 'push_devices'] as $table) {
+            $this->pdo->exec("DELETE FROM {$table} WHERE profile_id = {$p}");
+        }
+        $this->pdo->exec("DELETE FROM profile_emails WHERE profile_id = {$p} AND is_primary = FALSE");
+        $this->pdo->exec("UPDATE profile_emails SET shown_by = 'link', vouched_by_tenant_id = NULL, created_at = '2020-01-01 00:00:00' WHERE profile_id = {$p}");
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at) VALUES ({$p}, 'second@example.test', TRUE, FALSE, 'link', '2020-01-01 00:00:00')");
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = TRUE, two_factor_secret = 'own', two_factor_backup_codes_version = 1 WHERE id = {$p}");
+        $this->pdo->exec("INSERT INTO backup_codes (profile_id, code, used, version, created_at) VALUES ({$p}, 'c', FALSE, 1, '2020-01-01 00:00:00')");
+        $this->add('old', "'2020-01-01 00:00:00'");
+    }
+
+    private function addSince(): void
+    {
+        $this->add('new', 'CURRENT_TIMESTAMP');
+        $this->pdo->exec("INSERT INTO sessions (profile_id, tenant_id, refresh_jti, access_jti, expires_at) VALUES ({$this->person}, " . self::HOME . ", 'r2', 'a2', '2099-01-01 00:00:00')");
+        (new ProfileEmailRepository($this->pdo))->insert($this->person, 'new@example.test', true, false, ProfileProvisioner::SHOWN_BY_LINK);
+    }
+
+    private function add(string $age, string $at): void
+    {
+        $p = $this->person;
+        $t = self::HOME;
+        foreach ([
+            "INSERT INTO api_keys (tenant_id, profile_id, name, key_hash, prefix, scopes, created_at) VALUES ({$t}, {$p}, '{$age}-key', '{$age}1', 'p', '[]', {$at})",
+            "INSERT INTO feed_keys (tenant_id, profile_id, name, key_hash, prefix, created_at) VALUES ({$t}, {$p}, '{$age}-feed', '{$age}2', 'p', {$at})",
+            "INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind, first_used_at) VALUES ({$t}, {$p}, '{$age}', '{$age}-app', 'oauth', {$at})",
+            "INSERT INTO external_identities (profile_id, provider_key, issuer, subject, email, created_at) VALUES ({$p}, 'operator', 'https://id.example.test', '{$age}-link', NULL, {$at})",
+        ] as $sql) {
+            $this->pdo->exec($sql);
+        }
+    }
+
+    private function administratorSets(bool $password = false, bool $address = false): void
+    {
+        if ($password) {
+            (new AuthMethod($this->pdo))->setPasswordHash($this->person, 'typed-hash', override: true);
+        }
+        (new ProfileProvisioner($this->pdo))->typedByAdministrator($this->person, self::HOME, $address);
+    }
+
+    private function showByResetLink(): void
+    {
+        $resets = new PasswordResetService($this->pdo);
+        self::assertTrue($resets->confirm($resets->issue($this->person, email: self::EMAIL), 'a password of her own', false)['applied'] ?? null);
+    }
+
+    /** @return list<string> the ways in that still work, besides the address itself */
+    private function whatWorks(): array
+    {
+        $names = [];
+        foreach ([
+            'SELECT name FROM api_keys WHERE revoked_at IS NULL AND profile_id = ',
+            'SELECT name FROM feed_keys WHERE revoked_at IS NULL AND profile_id = ',
+            'SELECT name FROM mcp_connected_apps WHERE revoked_at IS NULL AND profile_id = ',
+            'SELECT subject FROM external_identities WHERE profile_id = ',
+            "SELECT email FROM profile_emails WHERE verified = TRUE AND email <> '" . self::EMAIL . "' AND profile_id = ",
+        ] as $sql) {
+            $stmt = $this->pdo->query($sql . $this->person);
+            self::assertNotFalse($stmt);
+            $names = [...$names, ...$stmt->fetchAll(PDO::FETCH_COLUMN)];
+        }
+
+        return $names;
+    }
+
+    private function notice(): string
+    {
+        return (string) $this->scalar("SELECT body FROM notifications WHERE type = '" . AccountFreshStart::NOTICE . "' AND recipient_profile_id = " . $this->person);
     }
 
     private function scalar(string $sql): mixed

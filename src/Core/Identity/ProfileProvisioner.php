@@ -31,6 +31,8 @@ final class ProfileProvisioner
     public const SHOWN_BY_LINK = 'link';
     public const SHOWN_BY_CODE = 'code';
     public const SHOWN_BY_PROVIDER = 'provider';
+    /** Shown before an administrator changed the sign-in, and the account is its owner's again. */
+    public const SHOWN_BY_EARLIER = 'earlier';
 
     public function __construct(private readonly PDO $db)
     {
@@ -161,12 +163,44 @@ final class ProfileProvisioner
      * An administrator has set how this person signs in, so from now on the
      * account is their word again: other workspaces wait until the person shows
      * the address once more. Sign-in itself goes on as before.
+     *
+     * For an address its owner had shown, the moment and the second step of that
+     * moment are kept, so that only what was added since ends later
+     * ({@see AccountFreshStart}). A second change keeps the first moment, and an
+     * address shown between the two is nobody's for certain.
+     *
+     * @param bool $addressToo the address itself was typed: nothing earlier counts
      */
-    public function typedByAdministrator(int $profileId, int $tenantId): void
+    public function typedByAdministrator(int $profileId, int $tenantId, bool $addressToo = false): void
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
-        $this->db->prepare('UPDATE profile_emails SET shown_by = NULL, vouched_by_tenant_id = ? WHERE profile_id = ?')
-            ->execute([$tenantId, $profileId]);
+        $typed = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = ? AND shown_by IS NULL AND vouched_by_tenant_id IS NOT NULL LIMIT 1');
+        $typed->execute([$profileId]);
+        $moment = $typed->fetchColumn() === false ? 'CURRENT_TIMESTAMP' : 'NULL';
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $this->db->prepare(
+            "UPDATE profile_emails
+                SET vouched_at = CASE WHEN shown_by IS NOT NULL THEN {$moment} ELSE vouched_at END,
+                    vouched_second_step = CASE WHEN shown_by IS NOT NULL THEN ? ELSE vouched_second_step END,
+                    shown_by = NULL, vouched_by_tenant_id = ?
+              WHERE profile_id = ?"
+        )->execute([$this->secondStepOf($profileId), $tenantId, $profileId]);
+        if ($addressToo) {
+            // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+            $this->db->prepare('UPDATE profile_emails SET vouched_at = NULL, vouched_second_step = NULL WHERE profile_id = ?')
+                ->execute([$profileId]);
+        }
+    }
+
+    /** A hash that stays the same while the person's second step does; null: it is off. */
+    private function secondStepOf(int $profileId): ?string
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT two_factor_secret FROM profiles WHERE id = ? AND two_factor_enabled = TRUE');
+        $stmt->execute([$profileId]);
+        $secret = $stmt->fetchColumn();
+
+        return is_string($secret) && $secret !== '' ? hash('sha256', $secret) : null;
     }
 
     /**
@@ -190,7 +224,7 @@ final class ProfileProvisioner
         try {
             // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
             $stmt = $this->db->prepare(
-                'SELECT id, verified, vouched_by_tenant_id FROM profile_emails
+                'SELECT id, verified, vouched_by_tenant_id, vouched_at, vouched_second_step FROM profile_emails
                   WHERE profile_id = ? AND shown_by IS NULL AND ' . EmailAddress::MATCH . ' LIMIT 1'
             );
             $stmt->execute([$profileId, EmailAddress::normalise($email)]);
@@ -198,14 +232,22 @@ final class ProfileProvisioner
             $fresh = false;
             if ($row !== false) {
                 $write = $this->db->prepare(
-                    'UPDATE profile_emails SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL WHERE id = ? AND shown_by IS NULL'
+                    'UPDATE profile_emails
+                        SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL, vouched_at = NULL, vouched_second_step = NULL
+                      WHERE id = ? AND shown_by IS NULL'
                 );
                 $write->execute([$how, (int) $row['id']]);
                 // An address the person added and had not confirmed yet is only theirs.
                 $fresh = $write->rowCount() === 1
                     && (DbBool::of($row['verified'] ?? false) || $row['vouched_by_tenant_id'] !== null);
                 if ($fresh) {
-                    (new AccountFreshStart($this->db))->begin($profileId, (int) $row['id'], $keepLink);
+                    (new AccountFreshStart($this->db))->begin(
+                        $profileId,
+                        (int) $row['id'],
+                        $keepLink,
+                        $row['vouched_at'] === null ? null : (string) $row['vouched_at'],
+                        $row['vouched_second_step'] !== null && trim((string) $row['vouched_second_step']) === $this->secondStepOf($profileId),
+                    );
                 }
             }
             if ($ownTx) {
