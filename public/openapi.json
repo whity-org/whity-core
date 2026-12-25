@@ -20917,6 +20917,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "The booking",
@@ -20932,6 +20942,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -20968,6 +20988,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29645,7 +29675,7 @@
                 "tags": [
                     "calendar"
                 ],
-                "description": "Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.",
+                "description": "Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.",
                 "parameters": [
                     {
                         "name": "profileId",
@@ -29694,7 +29724,7 @@
                         }
                     },
                     "403": {
-                        "description": "Another person's calendar without calendar:manage",
+                        "description": "Another person's calendar",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -57865,6 +57895,123 @@
                 ]
             }
         },
+        "/api/v1/customer-area/{handle}/loyalty/code": {
+            "post": {
+                "operationId": "post_api_v1_customer_area_handle_loyalty_code",
+                "summary": "Get new codes for the customer's loyalty cards",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "For someone whose code was seen or copied. All their cards here get a new one and the old ones stop at once; what they have stays, and a card saved in a phone's wallet is updated. Three times a day. Refused with `no_card` when they don't collect here. Takes no body.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The programmes, with the new codes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CustomerAreaLoyalty"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/customer-area/{handle}/loyalty/wallet": {
             "post": {
                 "operationId": "post_api_v1_customer_area_handle_loyalty_wallet",
@@ -75123,6 +75270,15 @@
                         }
                     },
                     {
+                        "name": "late",
+                        "in": "query",
+                        "required": false,
+                        "description": "1 for only those that have waited for the office longer than their form says is usual.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "name": "limit",
                         "in": "query",
                         "required": false,
@@ -78926,6 +79082,96 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/FrontendFeatureListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/frontend/features/{id}/unpaid": {
+            "get": {
+                "operationId": "get_api_v1_frontend_features_id_unpaid",
+                "summary": "Say why a screen is missing, when its paid plugin is off here because it is not paid for",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What to tell the caller, or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnpaidFeatureResponse"
                                 }
                             }
                         }
@@ -90340,7 +90586,7 @@
                         }
                     },
                     "409": {
-                        "description": "That address is already an active member of this tenant",
+                        "description": "Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90704,6 +90950,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It had expired, and no staff place is left (`seat_limit`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -95389,7 +95645,7 @@
                 "tags": [
                     "loyalty"
                 ],
-                "description": "Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few.",
+                "description": "Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with. While the workspace asks for the name, only a person signed in to Whity hands rewards over: an AI app or an API key is refused with `person_only`.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -96646,6 +96902,203 @@
                     },
                     "409": {
                         "description": "Not possible now: `code` says why",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right: `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/settings": {
+            "get": {
+                "operationId": "get_api_v1_loyalty_settings",
+                "summary": "Get how rewards are handed over",
+                "tags": [
+                    "loyalty"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/LoyaltySettings"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_loyalty_settings",
+                "summary": "Change how rewards are handed over",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "Turning the name check on or off is for a person signed in to Whity, and is kept in the activity log. An AI app or an API key is refused with `person_only`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoyaltySettings"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/LoyaltySettings"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -103704,6 +104157,108 @@
                     },
                     "422": {
                         "description": "The message cannot be sent: empty, too long, the channel is off, or the address is not valid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/name": {
+            "put": {
+                "operationId": "put_api_v1_me_name",
+                "summary": "Say what you want to be called, or that you leave it (WHIT-1980)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Your name in every workspace. No current password is needed.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MyNameRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Your name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyNameResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "This session belongs to one workspace's own sign-in provider",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a usable name",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -141444,6 +141999,16 @@
                         "description": "The 64-character token from the customer's email."
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Booked",
@@ -141463,6 +142028,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "This link is invalid or has expired",
                         "content": {
@@ -141475,6 +142050,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -186858,6 +187443,15 @@
                     "source"
                 ]
             },
+            "CalendarBookingAcceptRequest": {
+                "type": "object",
+                "properties": {
+                    "starts_at": {
+                        "type": "string",
+                        "description": "The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted."
+                    }
+                }
+            },
             "CalendarBookingCancelRequest": {
                 "type": "object",
                 "properties": {
@@ -208383,6 +208977,10 @@
                     "sent_back_email": {
                         "type": "boolean"
                     },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true
+                    },
                     "draft_reminders": {
                         "type": "boolean"
                     },
@@ -210268,6 +210866,7 @@
                         "type": "string",
                         "enum": [
                             "not routed",
+                            "waiting to start",
                             "in progress",
                             "sent back",
                             "not approved",
@@ -210282,6 +210881,10 @@
                     "easy": {
                         "type": "boolean",
                         "description": "In the caller's own list only: whether it opens on their easy page."
+                    },
+                    "late": {
+                        "type": "boolean",
+                        "description": "In the office's list only: whether it has waited for the office longer than the form says is usual."
                     }
                 },
                 "required": [
@@ -210616,6 +211219,15 @@
                         ],
                         "nullable": true,
                         "description": "A certificate signed by hand, once it is ready to be collected."
+                    },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many working days the office says an answer usually takes; null when it has not said."
+                    },
+                    "longer_than_usual": {
+                        "type": "boolean",
+                        "description": "Whether the office has had it for longer than that. Time it waited for the sender is not counted."
                     }
                 },
                 "required": [
@@ -210626,7 +211238,9 @@
                     "resume_from",
                     "shows_reviewers",
                     "easy",
-                    "certificate"
+                    "certificate",
+                    "usual_answer_days",
+                    "longer_than_usual"
                 ]
             },
             "FormSubmissionResubmitRequest": {
@@ -210967,6 +211581,11 @@
                     "final_document_to_applicant": {
                         "type": "boolean",
                         "description": "Whether the person who sent the form can open its final document from My submissions."
+                    },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing."
                     },
                     "sent_back_email": {
                         "type": "boolean",
@@ -217742,6 +218361,10 @@
                     "password": {
                         "type": "string"
                     },
+                    "name": {
+                        "type": "string",
+                        "description": "What the person wants to be called, up to 100 characters. An account that was there keeps its own."
+                    },
                     "language": {
                         "type": "string",
                         "description": "The language the invitation was read in. A new account starts with it; an existing one keeps its own."
@@ -217766,11 +218389,24 @@
                             },
                             "message": {
                                 "type": "string"
+                            },
+                            "signed_in": {
+                                "type": "boolean",
+                                "description": "True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in."
+                            },
+                            "password_kept": {
+                                "type": "boolean",
+                                "description": "Present and true when the password sent was not used, because the account already has one."
+                            },
+                            "enrollment_token": {
+                                "type": "string",
+                                "description": "Present when the workspace wants a second step set up before anything is shown."
                             }
                         },
                         "required": [
                             "status",
-                            "message"
+                            "message",
+                            "signed_in"
                         ]
                     }
                 },
@@ -217785,6 +218421,10 @@
                         "type": "string",
                         "description": "Email address to invite into this tenant."
                     },
+                    "name": {
+                        "type": "string",
+                        "description": "What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called."
+                    },
                     "role": {
                         "type": "string",
                         "description": "Role to grant on acceptance, by name. Absent means the global `user` role."
@@ -217796,6 +218436,10 @@
                     "ou_id": {
                         "type": "integer",
                         "description": "Organizational unit to place the person in on acceptance (see GET /api/ous)."
+                    },
+                    "replaces": {
+                        "type": "integer",
+                        "description": "An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept."
                     }
                 },
                 "required": [
@@ -217880,10 +218524,28 @@
                         "items": {
                             "$ref": "#/components/schemas/InvitationItem"
                         }
+                    },
+                    "places": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used"
+                        ],
+                        "nullable": true,
+                        "description": "How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited."
                     }
                 },
                 "required": [
-                    "data"
+                    "data",
+                    "places"
                 ]
             },
             "InvitationPreviewResponse": {
@@ -217913,8 +218575,30 @@
                             "requires_password": {
                                 "type": "boolean"
                             },
+                            "existing_account": {
+                                "type": "boolean",
+                                "description": "The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one."
+                            },
+                            "reader": {
+                                "type": "string",
+                                "enum": [
+                                    "invitee",
+                                    "other"
+                                ],
+                                "nullable": true,
+                                "description": "Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown."
+                            },
+                            "tenant_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The workspace, for the invitee themself once signed in; otherwise null."
+                            },
                             "password_sign_in": {
                                 "type": "boolean"
+                            },
+                            "suggested_name": {
+                                "type": "string",
+                                "nullable": true
                             },
                             "inviter_name": {
                                 "type": "string",
@@ -217939,6 +218623,9 @@
                             "email",
                             "tenant_name",
                             "requires_password",
+                            "existing_account",
+                            "reader",
+                            "tenant_id",
                             "password_sign_in",
                             "inviter_name",
                             "role_name"
@@ -218034,6 +218721,26 @@
                     "link": {
                         "type": "string",
                         "description": "The accept link, only when `delivery` is `off`, to pass on by hand. Shown once."
+                    },
+                    "seats": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            },
+                            "message": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used",
+                            "message"
+                        ],
+                        "description": "Present when this invitation goes past the people the plan includes."
                     }
                 },
                 "required": [
@@ -220512,6 +221219,14 @@
                             "mobile"
                         ]
                     },
+                    "redeem_check": {
+                        "type": "string",
+                        "enum": [
+                            "name",
+                            "off"
+                        ],
+                        "description": "`name`: staff ask the customer their name before a reward. `off`: they don't."
+                    },
                     "programs": {
                         "type": "array",
                         "items": {
@@ -220570,6 +221285,7 @@
                 },
                 "required": [
                     "contact",
+                    "redeem_check",
                     "programs"
                 ]
             },
@@ -221194,6 +221910,13 @@
                         "type": "integer",
                         "description": "The customer: the id of a contact."
                     },
+                    "checked": {
+                        "type": "string",
+                        "enum": [
+                            "name"
+                        ],
+                        "description": "Send `name` only after you asked the customer their name and it matches: the activity log keeps who said so. Only a person can send it. Needed while `redeem_check` is `name`."
+                    },
                     "note": {
                         "type": "string",
                         "maxLength": 300,
@@ -221309,6 +222032,22 @@
                         "description": "True removes the reward, false brings it back."
                     }
                 }
+            },
+            "LoyaltySettings": {
+                "type": "object",
+                "properties": {
+                    "redeem_check": {
+                        "type": "string",
+                        "enum": [
+                            "name",
+                            "off"
+                        ],
+                        "description": "`name`: staff ask the customer their name before a reward. `off`: they don't."
+                    }
+                },
+                "required": [
+                    "redeem_check"
+                ]
             },
             "LoyaltyText": {
                 "type": "object",
@@ -221771,6 +222510,28 @@
                                 "role"
                             ]
                         }
+                    },
+                    "name_question": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "ask",
+                                    "confirm"
+                                ],
+                                "description": "`ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name."
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "name"
+                        ],
+                        "nullable": true,
+                        "description": "Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask."
                     }
                 },
                 "required": [
@@ -222713,6 +223474,11 @@
                     },
                     "status": {
                         "type": "string"
+                    },
+                    "usual_answer_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many working days an answer usually takes; null when the office has not said."
                     }
                 },
                 "required": [
@@ -224019,6 +224785,38 @@
                     }
                 }
             },
+            "MyNameRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "One line, up to 100 characters."
+                    },
+                    "skip": {
+                        "type": "boolean",
+                        "description": "True leaves the name as it is; you are not asked again."
+                    }
+                }
+            },
+            "MyNameResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "MyOrders": {
                 "type": "object",
                 "properties": {
@@ -224459,6 +225257,23 @@
                             ]
                         },
                         "description": "On one workspace: the roles the caller may invite somebody into."
+                    },
+                    "invite_places": {
+                        "type": "object",
+                        "properties": {
+                            "limit": {
+                                "type": "integer"
+                            },
+                            "used": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "limit",
+                            "used"
+                        ],
+                        "nullable": true,
+                        "description": "How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited."
                     }
                 },
                 "required": [
@@ -238879,6 +239694,9 @@
                     },
                     "website": {
                         "type": "string"
+                    },
+                    "came_from": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -239383,6 +240201,11 @@
                             },
                             "accepts_submissions": {
                                 "type": "boolean"
+                            },
+                            "usual_answer_days": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "How many working days an answer usually takes; null when the office has not said."
                             },
                             "opens_at": {
                                 "type": "string",
@@ -241152,6 +241975,10 @@
                     },
                     "password": {
                         "type": "string"
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed."
                     }
                 },
                 "required": [
@@ -241321,6 +242148,10 @@
                     "form_id": {
                         "type": "integer",
                         "description": "The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form."
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace's language."
                     }
                 },
                 "required": [
@@ -255303,6 +256134,37 @@
                         }
                     }
                 }
+            },
+            "UnpaidFeatureResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "plugin": {
+                                "type": "string",
+                                "description": "The plugin's name, in the caller's language"
+                            },
+                            "message": {
+                                "type": "string",
+                                "description": "The sentence to show, in the caller's language"
+                            },
+                            "mayTurnOn": {
+                                "type": "boolean",
+                                "description": "The caller can open Settings \u203a Plugins and turn it on there, by a free trial or by buying it"
+                            }
+                        },
+                        "required": [
+                            "plugin",
+                            "message",
+                            "mayTurnOn"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "UnreadCountResponse": {
                 "type": "object",

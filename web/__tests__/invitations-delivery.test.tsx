@@ -68,6 +68,7 @@ test("a sent email is reported as sent, with no link", async () => {
 test("with email off it says so and the link can be copied", async () => {
   const user = await resend({ delivery: "off", link: LINK });
   expect(await screen.findByText("No email was sent")).toBeInTheDocument();
+  expect(screen.getByText(/They choose a password on the page it opens/)).toBeInTheDocument();
   expect(screen.getByLabelText("Invitation link")).toHaveValue(LINK);
   expect(addToast).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Copy link" }));

@@ -1623,7 +1623,8 @@ class UsersApiHandler
             // and stays unscoped.
             //
             // They let go of the same things as somebody who leaves: chats,
-            // open conversations, their agents and the calendar link.
+            // open conversations, their agents, the calendar link and the
+            // invitations that would bring them back in.
             $ownTransaction = !$this->db->inTransaction() && $this->db->beginTransaction();
             ($this->departure ?? new \Whity\Core\Tenant\MemberDeparture($this->db))->letGo($ownerTenantId, $profileId);
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {

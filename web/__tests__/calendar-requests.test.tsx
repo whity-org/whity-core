@@ -77,6 +77,17 @@ describe('RequestsCard', () => {
     fireEvent.click(screen.getByTestId('calendar-request-accept-5'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(mockToast).toHaveBeenCalledWith('Booked for Emad Nasser', 'success');
+    const accept = mockApiClient.mock.calls.find(([url]) => url === '/api/v1/calendar/bookings/5/accept');
+    expect(JSON.parse(String((accept?.[1] as RequestInit).body))).toEqual({ starts_at: request.starts_at });
+  });
+
+  it('says that the time changed and loads the requests again', async () => {
+    mockApiClient.mockImplementation(() => respond(409, { error: 'The time changed. Look at it again.', details: { code: 'time_changed' } }));
+    const onChanged = jest.fn();
+    render(<RequestsCard requests={[request]} services={[service]} staff={staff} timeZone="Asia/Amman" canChange onSuggest={() => {}} onChanged={onChanged} />);
+    fireEvent.click(screen.getByTestId('calendar-request-accept-5'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(mockToast).toHaveBeenCalledWith('The time changed. Look at it again.', 'error');
   });
 
   it('says when nothing is waiting, and offers no actions to someone who can’t book', () => {
@@ -103,6 +114,22 @@ describe('BookingSheet, design 3.3', () => {
     expect(screen.queryByTestId('booking-accept')).toBeNull();
     fireEvent.click(screen.getByTestId('booking-check-in'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ checked_in_at: '2026-11-16T09:31:00Z' }), 'checkedIn'));
+  });
+
+  it('shows the time a request has now when it moved while the sheet was open', async () => {
+    const moved: CalendarBooking = { ...request, starts_at: '2026-11-16T12:30:00Z', ends_at: '2026-11-16T13:15:00Z' };
+    mockApiClient.mockImplementation((url: string) =>
+      url === '/api/v1/calendar/bookings/5/accept'
+        ? respond(409, { error: 'The time changed. Look at it again.', details: { code: 'time_changed' } })
+        : url === '/api/v1/calendar/bookings/5'
+          ? respond(200, { data: moved })
+          : respond(404, {})
+    );
+    const onChanged = jest.fn();
+    render(<BookingSheet booking={request} onClose={() => {}} services={[service]} staff={staff} timeZone="Asia/Amman" canChange onChanged={onChanged} />);
+    fireEvent.click(screen.getByTestId('booking-accept'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ starts_at: moved.starts_at }), 'timeChanged'));
+    expect(screen.getByTestId('booking-problem')).toHaveTextContent('The time changed. Look at it again.');
   });
 
   it('offers Accept and Suggest another time for a request, and no check-in', () => {

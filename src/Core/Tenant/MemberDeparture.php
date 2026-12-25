@@ -8,6 +8,7 @@ use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Identity\InvitationService;
+use Whity\Core\Identity\ProfileProvisioner;
 
 /**
  * What a person lets go of when they are no longer in a workspace, whichever
@@ -44,7 +45,9 @@ final class MemberDeparture
         }
         $this->endKeys($tenantId, $profileId);
         $this->endGrants($tenantId, $profileId);
-        $this->endInvitations($tenantId, $profileId);
+        // Before the memberships go: somebody accepting in this moment either
+        // finds the invitation withdrawn, or is in already and goes with the rest.
+        (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $tenantId);
 
         return $conversations;
     }
@@ -78,26 +81,6 @@ final class MemberDeparture
         $this->db->prepare('DELETE FROM resource_role_assignments WHERE tenant_id = :t AND profile_id = :p')
             ->execute([':t' => $tenantId, ':p' => $profileId]);
         RoleChecker::clearCache();
-    }
-
-    /**
-     * An invitation still waiting at any of their confirmed addresses would let
-     * them back in. Inviting them again is a new decision.
-     */
-    private function endInvitations(int $tenantId, int $profileId): void
-    {
-        $this->db->prepare(
-            'UPDATE invitations
-                SET status = :revoked, revoked_at = NOW(), updated_at = NOW()
-              WHERE tenant_id = :t AND status IN (:pending, :not_sent)
-                AND LOWER(email) IN (SELECT LOWER(pe.email) FROM profile_emails pe WHERE pe.profile_id = :p AND pe.verified = TRUE)'
-        )->execute([
-            ':revoked' => InvitationService::STATUS_REVOKED,
-            ':t' => $tenantId,
-            ':pending' => InvitationService::STATUS_PENDING,
-            ':not_sent' => InvitationService::STATUS_NOT_SENT,
-            ':p' => $profileId,
-        ]);
     }
 
     private function unassignConversations(int $tenantId, int $profileId): int
