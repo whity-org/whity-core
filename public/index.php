@@ -9716,6 +9716,7 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $brandedEmailSender,
     $frontendUrls->base() . '/admin/approvals',
     $logger,
+    static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);
 // WHIT-833: previews of what a proposed call would change. Register one with
 // $proposalDiffs->register('<tool name>', fn (array $arguments, int $tenantId): ?array => ...).
