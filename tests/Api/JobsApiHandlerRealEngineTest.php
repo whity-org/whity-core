@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\JobsTestSeed;
 use Whity\Api\JobsApiHandler;
 use Whity\Auth\RoleChecker;
-use Whity\Core\Notification\SendNotificationDeliveryJob;
+use Whity\Core\Notification\Jobs\SendNotificationDeliveryJob;
 use Whity\Core\Queue\CoreJobs;
 use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
