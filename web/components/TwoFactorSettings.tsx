@@ -67,7 +67,7 @@ function wizardErrorText(t: TranslateFn, error: WizardError): string {
     case 'tooMany':
       return t('twoFactorSetup.error.tooMany', 'Too many wrong codes. Wait a few minutes, then try again.');
     case 'verify':
-      return t('twoFactorSetup.error.verify', 'That code did not match. Wait for the next one in the app, and enter it.');
+      return t('twoFactorSetup.error.verify', 'That code did not match. Wait for the next one in the app, and enter it. If the app lists this account twice, use the newest.');
   }
 }
 

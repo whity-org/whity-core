@@ -100,7 +100,7 @@ test('Enter sends the code, and a wrong one says what to do', async () => {
   expect(code).toHaveAttribute('inputmode', 'numeric');
   fireEvent.change(code, { target: { value: '123456' } });
   fireEvent.submit(code.closest('form')!);
-  expect(await screen.findByRole('alert')).toHaveTextContent('That code did not match.');
+  expect(await screen.findByRole('alert')).toHaveTextContent(/That code did not match\..*lists this account twice, use the newest/);
   fireEvent.submit(code.closest('form')!);
   await waitFor(() => expect(onComplete).toHaveBeenCalledWith(['AAAA']));
 });
