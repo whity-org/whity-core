@@ -69,7 +69,7 @@ final class ConnectorsRealEngineTest extends TestCase
     /** @var list<string> */
     private array $audited = [];
     /** @var list<\Fiber<void, void, void, string>> runs that were cut off: kept, so nothing of them goes on */
-    private array $gone = [];
+    protected array $gone = [];
     /** Cut the run off inside the transaction that keeps the link. */
     private bool $cutInTransaction = false;
 
@@ -517,7 +517,7 @@ final class ConnectorsRealEngineTest extends TestCase
         [$id, $amro] = $this->oneToSend();
         $this->newContact('Emad Nasser', 'emad@example.com');
         $this->crm->onPush = function (string $when): void {
-            if ($when === 'after' && end($this->crm->pushed)['fields']['email_address'] === 'amro@example.com') {
+            if ($when === 'after' && $this->crm->pushed[count($this->crm->pushed) - 1]['fields']['email_address'] === 'amro@example.com') {
                 throw ConnectorException::temporary('Fake CRM broke.');
             }
         };

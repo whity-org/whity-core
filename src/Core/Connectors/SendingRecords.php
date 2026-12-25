@@ -7,7 +7,7 @@ namespace Whity\Core\Connectors;
 use PDO;
 
 /**
- * New records on their way to a connected product (WHIT-2036, migration 503):
+ * New records on their way to a connected product (WHIT-2036, migration 502):
  * noted before the call, forgotten together with keeping the link. After a cut
  * it says which record may have arrived, so it is never made twice by itself.
  *
