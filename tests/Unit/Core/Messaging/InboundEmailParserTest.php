@@ -141,9 +141,18 @@ final class InboundEmailParserTest extends TestCase
     public function testTheReasonIsOursInPlainWords(): void
     {
         $why = static fn (string $status): string => (new ReturnedEmail('<a@b>', true, $status))->reason();
-        self::assertStringContainsString('address does not exist', $why('5.1.1'));
-        self::assertStringContainsString('mailbox is full', $why('4.2.2'));
-        self::assertStringContainsString('too large', $why('5.3.4'));
-        self::assertStringContainsString('could not deliver it', $why(''));
+        self::assertSame(
+            ['returned.no_address', 'returned.mailbox_full', 'returned.mailbox_closed', 'returned.too_large', 'returned.not_delivered'],
+            [$why('5.1.1'), $why('4.2.2'), $why('5.2.1'), $why('5.3.4'), $why('')]
+        );
+        $arabic = json_decode((string) file_get_contents(__DIR__ . '/../../../../database/i18n/ar/admin.json'), true);
+        $texts = [];
+        array_walk_recursive($arabic, static function (mixed $text, int|string $key) use (&$texts): void {
+            $texts[$key] = $text;
+        });
+        foreach (array_keys(ReturnedEmail::REASONS) as $reason) {
+            self::assertMatchesRegularExpression('/\p{Arabic}/u', (string) ($texts['messages.' . $reason] ?? ''), $reason);
+        }
+        self::assertNull(ReturnedEmail::sentence('The mail server did not accept the message.'));
     }
 }

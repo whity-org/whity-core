@@ -48,6 +48,8 @@ export interface Message {
   source: string | null;
   status: MessageStatus;
   status_detail: string | null;
+  /** Why an email came back, as a code; `status_detail` has it in English. */
+  status_reason?: string | null;
   attachments_not_shown: number;
   send_after: string | null;
   sent_at: string | null;

@@ -223396,6 +223396,11 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "status_reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English."
+                    },
                     "attachments_not_shown": {
                         "type": "integer"
                     },

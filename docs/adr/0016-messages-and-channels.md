@@ -189,8 +189,9 @@ use as `Reply-To`.
 **Emails that come back.** Mail servers send delivery reports (RFC 3464) to the
 instance's From address, not to `Reply-To`. When that mailbox is forwarded to
 the workspace's inbound route, a report that names one of our Message-IDs marks
-the message failed, with a reason in plain words; "still trying" changes
-nothing. A report about any other email is filed as a message, as before. It
+the message failed, with a reason code each screen says in its own language; "still trying" changes
+nothing. A report about any other email, another workspace's included, is filed
+as a message, as before. It
 only ever touches messages of the workspace whose secret signed the request
 (WHIT-2065).
 

@@ -55,6 +55,12 @@ final class EmailChannel implements MessageChannel
          * @var (Closure(int, string, int, bool): ?array{label: string, url: string})|null
          */
         private readonly ?Closure $accountLink = null,
+        /**
+         * Whether this workspace sent the message with this Message-ID (WHIT-2065).
+         *
+         * @var (Closure(int, string): bool)|null
+         */
+        private readonly ?Closure $wasSent = null,
     ) {
     }
 
@@ -198,11 +204,11 @@ final class EmailChannel implements MessageChannel
             $raw = is_array($decoded) && is_string($decoded['raw'] ?? null) ? $decoded['raw'] : '';
         }
 
-        // An email of ours that came back is news about that message, not a new
-        // one from "Mail Delivery System". A report about any other email stays
-        // a message, so nobody loses it.
+        // An email of this workspace that came back is news about that message,
+        // not a new one from "Mail Delivery System". A report about any other
+        // email stays a message, so nobody loses it.
         $returned = InboundEmailParser::returned($raw);
-        if ($returned !== null && $this->isOurs($returned->messageId)) {
+        if ($returned !== null && $this->wasSent !== null && ($this->wasSent)($tenantId, $returned->messageId)) {
             return $returned->final ? [new DeliveryStatusUpdate($returned->messageId, DeliveryStatusUpdate::FAILED, $returned->reason())] : [];
         }
 
@@ -224,12 +230,6 @@ final class EmailChannel implements MessageChannel
     public static function signatureMatches(string $rawBody, string $given, string $secret): bool
     {
         return $given !== '' && hash_equals(self::sign($rawBody, $secret), trim($given));
-    }
-
-    /** Whether this Message-ID has the form {@see send()} gives, on this host. */
-    private function isOurs(string $messageId): bool
-    {
-        return preg_match('/^<m\.\d+\.[0-9a-f]{12}@' . preg_quote($this->messageIdHost, '/') . '>$/i', $messageId) === 1;
     }
 
     private static function validId(?string $id): ?string

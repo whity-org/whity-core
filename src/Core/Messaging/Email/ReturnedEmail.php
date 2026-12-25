@@ -14,6 +14,15 @@ namespace Whity\Core\Messaging\Email;
  */
 final class ReturnedEmail
 {
+    /** code => what it means. The web app has the same codes under `messages.returned.*`. */
+    public const REASONS = [
+        'returned.no_address' => 'The email came back: this address does not exist.',
+        'returned.mailbox_full' => 'The email came back: the mailbox is full.',
+        'returned.mailbox_closed' => 'The email came back: this mailbox takes no email.',
+        'returned.too_large' => 'The email came back: it was too large.',
+        'returned.not_delivered' => 'The email came back: the other mail server could not deliver it.',
+    ];
+
     /**
      * @param string $messageId The original's Message-ID, `<...>` included.
      * @param bool   $final     False while the server is still trying, or when it only confirms.
@@ -26,15 +35,24 @@ final class ReturnedEmail
     ) {
     }
 
-    /** Why, in plain words. The server's own text can hold anything, so it is never shown. */
+    /**
+     * Why, as the code kept on the message. A screen says it in the reader's
+     * language; the server's own text can hold anything, so it is never kept.
+     */
     public function reason(): string
     {
         return match (true) {
-            preg_match('/^5\.1\.(1|2|3|6|10)$/', $this->status) === 1 => 'The email came back: this address does not exist.',
-            preg_match('/^[45]\.2\.2$/', $this->status) === 1 => 'The email came back: the mailbox is full.',
-            preg_match('/^5\.2\.1$/', $this->status) === 1 => 'The email came back: this mailbox takes no email.',
-            preg_match('/^[45]\.3\.4$|^[45]\.2\.3$/', $this->status) === 1 => 'The email came back: it was too large.',
-            default => 'The email came back: the other mail server could not deliver it.',
+            preg_match('/^5\.1\.(1|2|3|6|10)$/', $this->status) === 1 => 'returned.no_address',
+            preg_match('/^[45]\.2\.2$/', $this->status) === 1 => 'returned.mailbox_full',
+            preg_match('/^5\.2\.1$/', $this->status) === 1 => 'returned.mailbox_closed',
+            preg_match('/^[45]\.3\.4$|^[45]\.2\.3$/', $this->status) === 1 => 'returned.too_large',
+            default => 'returned.not_delivered',
         };
+    }
+
+    /** The English sentence of a kept code, for whoever reads the API; null when it is not one of ours. */
+    public static function sentence(?string $reason): ?string
+    {
+        return self::REASONS[$reason ?? ''] ?? null;
     }
 }

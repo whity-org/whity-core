@@ -280,16 +280,19 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame('sent', $now()['status'], 'an unsigned report changes nothing');
         $post(self::report($ourId), $secretB, 'florist');
         self::assertSame('sent', $now()['status'], 'another workspace cannot mark it');
+        self::assertSame(1, $this->rows('messages', self::B), 'and the report does not disappear');
         $post(self::report($ourId, 'delayed', '4.4.1'), $secret);
         self::assertSame('sent', $now()['status'], 'the server is still trying');
 
         $post(self::report($ourId), $secret);
-        self::assertSame(['status' => 'failed', 'status_detail' => 'The email came back: this address does not exist.'], $now());
+        self::assertSame(['status' => 'failed', 'status_detail' => 'returned.no_address'], $now());
         $post(self::report($ourId, 'failed', '5.2.2'), $secret);
-        self::assertStringContainsString('does not exist', (string) $now()['status_detail'], 'the first report counts');
+        self::assertSame('returned.no_address', $now()['status_detail'], 'the first report counts');
+        $shown = \Whity\Core\Messaging\MessagesPresenter::message((array) $this->messaging->messages()->find(self::A, (int) $sent['id']));
+        self::assertSame(['The email came back: this address does not exist.', 'returned.no_address'], [$shown['status_detail'], $shown['status_reason']]);
         self::assertSame(1, $this->rows('messages'), 'no message from Mail Delivery System');
         self::assertSame(1, $this->rows('conversations'));
-        self::assertSame(0, $this->rows('conversations', self::B));
+        self::assertSame(1, $this->rows('conversations', self::B));
     }
 
     public function testAReportAboutAnotherEmailStaysAMessageSomebodyCanRead(): void
