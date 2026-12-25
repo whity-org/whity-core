@@ -1,5 +1,10 @@
 {
+        "agents.languages.also": "وب{language} أيضًا",
+        "agents.languages.missing": "لا يوجد نص ب{language}.",
+        "agents.languages.partMissing": "جزء من هذا بلا نص ب{language}.",
+        "agents.languages.shownIn": "هذا النص ب{language}.",
     "domain": "common",
+        "easy.answer.more": "في هذا الطلب المزيد: {n}.",
     "language": "ar",
     "notice": "Hand-written translations. Unlike the English catalogue one directory up, this file is NOT generated — it is the source of truth for this language and is edited by hand. Every key must also exist in the English catalogue (CI fails on one that does not); a key absent from here falls back to English at runtime. Seed it with `whity-cli i18n:sync --language=<code>`.",
     "keys": {

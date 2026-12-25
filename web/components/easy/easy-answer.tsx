@@ -16,6 +16,7 @@ import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
+import { OtherLanguages } from '@/components/agents/other-languages';
 import { proposalChanges } from '@/components/agents/proposal-changes';
 import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
@@ -179,8 +180,10 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
   const [busy, setBusy] = useState<'approve' | 'decline' | 'preview' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const who = row.who ?? t('easy.agent', 'An agent');
-  // Only a change the server previewed has words a person can read; the raw arguments don't.
-  const changes = Array.isArray(proposal.diff) ? proposalChanges(proposal, language).slice(0, 6) : [];
+  // The record it acts on is named above by its subject, not by its number.
+  const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;
+  const all = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language);
+  const changes = all.slice(0, 6);
 
   const again = async () => {
     setBusy('preview');
@@ -243,9 +246,18 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
         <EasyFacts
           facts={[
             { label: t('easy.answer.about', 'About'), value: row.line ? <bdi>{row.line}</bdi> : null },
-            ...changes.map((change) => ({ label: change.label, value: <bdi>{change.after}</bdi> })),
+            ...changes.map((change) => ({ label: change.label, value: (
+                <>
+                  <bdi>{change.after}</bdi>
+                  <OtherLanguages others={change.others} />
+                </>
+              ),
+            })),
           ]}
         />
+        {all.length > changes.length && (
+          <p className="text-sm">{t('easy.answer.more', 'There is more in this request: {n} more.', { n: all.length - changes.length })}</p>
+        )}
         <EasyLink href={`/admin/approvals?${WHOLE_PAGE}`} label={t('easy.answer.wholeRequest', 'See the whole request')} />
       </EasyCard>
       {proposal.previewFailed && problem === null && <EasyNote>{words.failed}</EasyNote>}

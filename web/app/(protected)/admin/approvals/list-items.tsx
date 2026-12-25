@@ -13,8 +13,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
+import { cn } from '@whity/ui/utils';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
-import { proposalChanges, readableText } from '@/components/agents/proposal-changes';
+import { OtherLanguages } from '@/components/agents/other-languages';
+import { otherTexts, proposalChanges, readableText } from '@/components/agents/proposal-changes';
 import type { AgentProposal } from '@/components/agents/proposals';
 
 export interface ListItemsProps {
@@ -91,11 +93,12 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
           const id = `proposal-${proposal.id}-item-${row.item}`;
           // What the preview says, without the row that is the name already. With
           // neither a preview nor a name, what the call carries.
+          const nameOthers = row.name ? otherTexts({ after: row.name }, language) : undefined;
           const details =
             name && !row.diff
               ? []
               : proposalChanges({ ...proposal, items: null, diff: row.diff, arguments: row.arguments }, language).filter(
-                  (change) => change.before != null || change.after !== name,
+                  (change) => change.before != null || change.after !== name || JSON.stringify(change.others) !== JSON.stringify(nameOthers),
                 );
           const body = (
             <span className="grid min-w-0 flex-1 gap-0.5 py-2">
@@ -116,8 +119,13 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
               )}
             </span>
           );
+          // Beside the tick's label, not in it: opening one must not untick the item.
+          const others = [
+            ...(nameOthers ? [{ key: 'name', label: null, others: nameOthers }] : []),
+            ...details.flatMap((change, index) => (change.others ? [{ key: String(index), label: change.label, others: change.others }] : [])),
+          ];
           return (
-            <li key={row.item} className="flex min-h-12 items-center gap-3 px-3">
+            <li key={row.item} className="flex min-h-12 flex-wrap items-center gap-x-3 px-3">
               {choosing ? (
                 <label htmlFor={id} className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3">
                   <Checkbox id={id} checked={!leftOut.has(row.item)} onCheckedChange={(checked) => toggle(row.item, checked === true)} />
@@ -135,6 +143,16 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                     </Badge>
                   )}
                 </>
+              )}
+              {others.length > 0 && (
+                <div className={cn('grid w-full min-w-0 gap-1 pb-2', choosing && 'ps-8')}>
+                  {others.map((one) => (
+                    <div key={one.key} className="min-w-0">
+                      {one.label !== null && <span className="text-sm text-muted-foreground">{one.label}</span>}
+                      <OtherLanguages others={one.others} />
+                    </div>
+                  ))}
+                </div>
               )}
             </li>
           );

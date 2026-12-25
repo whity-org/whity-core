@@ -54,6 +54,7 @@ import {
   type AgentProposal,
   type ProposalWords,
 } from '@/components/agents/proposals';
+import { cardChanges } from '@/components/agents/other-languages';
 import { proposalChanges } from '@/components/agents/proposal-changes';
 import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
@@ -229,7 +230,7 @@ function Approvals() {
     // What it is about, under the title, as the Inbox row says it (WHIT-1641).
     summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
     // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
-    changes: proposal.previewFailed ? [] : proposalChanges(proposal, language),
+    changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language)),
     children: proposal.previewFailed ? <PreviewFailedLine /> : undefined,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while

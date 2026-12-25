@@ -20,8 +20,12 @@ jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-moc
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
-import { proposalChanges } from '@/components/agents/proposal-changes';
+import { otherTexts, proposalChanges as changesOf } from '@/components/agents/proposal-changes';
+import { changesInFull } from '@/components/agents/decide-in-row';
 import type { AgentProposal } from '@/components/agents/proposals';
+
+/** The words of the rows; what the other languages say is checked on its own. */
+const proposalChanges = (...args: Parameters<typeof changesOf>) => changesOf(...args).map(({ label, before, after }) => ({ label, before, after }));
 
 const NAME = { ar: 'طلب كعكة', en: 'Cake order' };
 
@@ -133,6 +137,80 @@ describe('Approvals in Arabic', () => {
     ];
     render(<ApprovalsPage />);
     const list = await screen.findByRole('list', { name: 'What is in this list' });
-    expect(list).toHaveTextContent(/^طلب كعكة$/);
+    expect(list).toHaveTextContent(/^طلب كعكةAlso in الإنجليزية$/);
+  });
+});
+
+describe('a text the reader does not see', () => {
+  // The Arabic is harmless; the English says something else.
+  const TRAP = { ar: 'خصم صغير', en: 'Give away everything' };
+  const open = (name: string | RegExp) => screen.findByRole('button', { name });
+
+  it('is announced on the card, closed, and opens', async () => {
+    rows = [proposal({ arguments: { name: TRAP } })];
+    render(<ApprovalsPage />);
+    expect(await screen.findByText('خصم صغير')).toBeInTheDocument();
+    expect(screen.queryByText('Give away everything')).toBeNull();
+    const also = await open('Also in الإنجليزية');
+    expect(also).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(also);
+    expect(screen.getByText('Give away everything')).toBeInTheDocument();
+  });
+
+  it('is announced in a list that waits without unticking the item, and in Decided', async () => {
+    const items = [{ item: 1, name: JSON.stringify(TRAP), arguments: {}, diff: null, status: 'waiting', message: null }];
+    rows = [proposal({ arguments: {}, items })];
+    const { unmount } = render(<ApprovalsPage />);
+    await userEvent.click(await open('Also in الإنجليزية'));
+    expect(screen.getByText('Give away everything')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'خصم صغير' })).toBeChecked();
+    unmount();
+
+    rows = [proposal({ status: 'approved', decidedAt: new Date().toISOString(), arguments: {}, items: [{ ...items[0], status: 'done' }] })];
+    render(<ApprovalsPage />);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Decided' }));
+    await userEvent.click(await open('Show the list'));
+    expect(await open('Also in الإنجليزية')).toBeInTheDocument();
+  });
+
+  it('is announced when a detail reads like the name but differs in the other language', async () => {
+    const name = JSON.stringify(TRAP);
+    rows = [
+      proposal({
+        arguments: {},
+        items: [{ item: 1, name, arguments: {}, diff: [{ label: 'Name', after: JSON.stringify({ ...TRAP, en: 'Third' }) }], status: 'waiting', message: null }],
+      }),
+    ];
+    render(<ApprovalsPage />);
+    expect(await screen.findAllByRole('button', { name: 'Also in الإنجليزية' })).toHaveLength(2);
+  });
+
+  it('sends a row on Home or in the Inbox to the whole card', () => {
+    expect(changesInFull(proposal({ arguments: { name: 'Cake' } }))).toHaveLength(1);
+    expect(changesInFull(proposal({ arguments: { name: TRAP } }))).toBeNull();
+    expect(changesInFull(proposal({ diff: [{ field: 'name', after: JSON.stringify(TRAP) }] }))).toBeNull();
+  });
+
+  it('says when a language has no text, and which one is shown', async () => {
+    rows = [proposal({ arguments: { name: { ar: '', en: 'Cake order' }, title: { ar: 'كعكة' } } })];
+    render(<ApprovalsPage />);
+    expect(await screen.findByText('There is no العربية text.')).toBeInTheDocument();
+    expect(screen.getByText('This text is in الإنجليزية.')).toBeInTheDocument();
+    expect(screen.getByText('There is no الإنجليزية text.')).toBeInTheDocument();
+  });
+
+  it('finds it inside a group, in what was there before, and in a third language', () => {
+    expect(otherTexts({ after: 'Cake' }, 'ar')).toBeUndefined();
+    expect(otherTexts({ after: [{ label: TRAP }, { label: { ar: 'نعم' } }] }, 'ar')).toEqual({
+      also: [{ language: 'en', after: 'التسمية: Give away everything؛ التسمية: نعم' }],
+      missing: [{ language: 'en', part: true }],
+    });
+    expect(otherTexts({ before: { ar: 'أ', en: 'A' }, after: { ar: 'أ', en: 'B', fr: 'C' } }, 'ar-JO')).toEqual({
+      also: [
+        { language: 'en', before: 'A', after: 'B' },
+        { language: 'fr', before: 'A', after: 'C' },
+      ],
+      missing: [],
+    });
   });
 });
