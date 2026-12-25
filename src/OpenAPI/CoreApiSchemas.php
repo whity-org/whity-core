@@ -7908,7 +7908,7 @@ final class CoreApiSchemas
                         'stamp_id' => self::int(true) + ['description' => "On a stamp step: one of the company stamps of the workspace (GET /api/document-stamps)."],
                         'sign_capacity' => self::str(true) + ['description' => 'On a signing step: the capacity the signer signs in, such as "Director". At most 200 characters.'],
                         'sign_on_behalf_of' => self::str(true) + ['description' => 'On a signing step: whom the signer signs for, such as the workspace. At most 200 characters.'],
-                        'final_template_id' => self::int(true) + ['description' => 'On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document.'],
+                        'final_template_id' => self::int(true) + ['description' => 'On a `finalise` step: the document template to render with. It must be one you can open, or the document\'s own. Absent uses the template the subject names: the final document template of a form, or the template of a document.'],
                     ], []),
                     'description' => 'Ordered steps, at least one. Each names a `rule_kind` (see GET /api/routing-rules) and its `rule_config`, deciding who receives the document at that step. A step with `decision: true` is an approval gate whose `on_approved`/`on_rejected` name 1-based step positions.',
                 ],
@@ -11753,7 +11753,7 @@ final class CoreApiSchemas
                 'reference_format' => ['type' => 'string', 'maxLength' => 160, 'nullable' => true, 'description' => 'The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none.'],
                 'reference_assign' => ['type' => 'string', 'enum' => ['submit', 'approval'], 'description' => 'When the reference is given: `submit` (default) when the form is sent, or `approval` when its route finishes approved, before the final document is made.'],
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
-                'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
+                'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
                 'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
@@ -21200,10 +21200,12 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('DELETE', '/api/document-route-templates/{id:\\d+}', 'route_templates:write', [
                 'summary' => 'Discard a design. Routes already issued from it are untouched — they carry their own steps',
+                'description' => 'Refused (409) while the workspace\'s settings choose it for approvals: choose another one there first.',
                 'tags' => ['document-route-templates'],
                 'responses' => [
                     200 => self::jsonResponse('The deleted template id', 'RouteTemplateDeleteResponse'),
                     404 => self::errorResponse('Route template not found in this tenant'),
+                    409 => self::errorResponse('Chosen for approvals in the settings'),
                 ] + self::authErrors(),
             ]),
         ];
