@@ -406,6 +406,7 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         $t1 = $this->signIn();
         self::assertSame(200, $this->refresh($t1)['status']);
         $this->ageLastRotation(60);
+        $this->pdo->exec("INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (2, 'Example Florist', datetime('now'))");
         $this->pdo->prepare('UPDATE sessions SET tenant_id = ?')->execute([self::TENANT_ID + 1]);
         self::assertNotSame(200, $this->refresh($t1)['status']);
         self::assertNull($this->lastLostAnswerOutcome());

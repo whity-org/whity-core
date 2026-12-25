@@ -22,6 +22,7 @@ use Whity\Http\Validation\Messages;
 use PDO;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTexts;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Db\DbBool;
 use PDOStatement;
 
@@ -2354,7 +2355,7 @@ class AuthHandler
         try {
             return $this->sessions()->lostAnswerEnds($jti, $tenantId);
         } catch (\Throwable $e) {
-            error_log('[sessions] lost-answer check failed: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[sessions] lost-answer check failed', $e);
 
             return null;
         }
@@ -2411,7 +2412,7 @@ class AuthHandler
 
             return $sessions->lostAnswerState($refreshJti);
         } catch (\Throwable $e) {
-            error_log('[sessions] lost-answer recovery failed: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[sessions] lost-answer recovery failed', $e);
 
             return null;
         }
