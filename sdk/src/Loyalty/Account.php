@@ -17,6 +17,9 @@ final class Account
      * @param int $balance what they can use now
      * @param int $lifetime what they collected over time; the tier follows it
      * @param list<Reward> $rewards the programme's, cheapest first
+     * @param string $contactName whose card it is, for the person at the counter only (SDK 1.278)
+     * @param string $mobileEnd the last 3 digits of their mobile, or empty (SDK 1.278)
+     * @param bool $needsCheck whether a reward needs `checked` ({@see Accounts::redeem()}, SDK 1.278)
      */
     public function __construct(
         public readonly int $id,
@@ -29,6 +32,9 @@ final class Account
         public readonly int $lifetime,
         public readonly ?Tier $tier,
         public readonly array $rewards,
+        public readonly string $contactName = '',
+        public readonly string $mobileEnd = '',
+        public readonly bool $needsCheck = true,
     ) {
     }
 }

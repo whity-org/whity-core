@@ -43,7 +43,7 @@ class PluginsApiHandler
      * Per-plugin lifecycle state is worker-local (held in each FrankenPHP
      * worker's PluginLoader). Admin enable/disable/uninstall now persist to
      * disk, so other workers converge on their next reload or restart; the
-     * consecutive-error auto-fail state remains per-worker until the Phase-F
+     * failed state and the error counts remain per-worker until the Phase-F
      * shared store. This typed `meta` block tells clients the listing reflects
      * the answering worker only.
      *
@@ -53,7 +53,7 @@ class PluginsApiHandler
         'worker_local' => true,
         'note' => 'Plugin lifecycle state is per-worker. Admin enable/disable/uninstall '
             . 'persist to disk and converge across workers on reload or worker restart; '
-            . 'auto-fail (consecutive-error) state is per-worker until the shared store lands.',
+            . 'the failed state and the error counts are per-worker.',
     ];
 
     private string $pluginDir;

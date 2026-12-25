@@ -78,7 +78,7 @@ trait LoyaltyAccountsContract
         }
         self::assertSame([true], array_map(static fn ($r): bool => $r->ready, $this->loyalty()->get($account->id)->rewards ?? []));
 
-        $given = $this->loyalty()->redeem($account->id, $coffee, 'coffee-1', note: 'Flat white');
+        $given = $this->loyalty()->redeem($account->id, $coffee, 'coffee-1', 11, 'Flat white', checked: Accounts::CHECKED_NAME);
         self::assertSame([Entry::REDEEM, -9, 0, false], [$given->kind, $given->points, $given->balance, $given->repeated]);
         self::assertTrue($this->loyalty()->redeem($account->id, $coffee, 'coffee-1')->repeated);
         self::assertSame(LoyaltyRefused::USED, $this->refused(fn () => $this->loyalty()->reverse('visit-9')), 'the coffee used it');
@@ -87,6 +87,22 @@ trait LoyaltyAccountsContract
         self::assertSame([Entry::REVERSE, 9, 9, $given->id], [$back?->kind, $back?->points, $back?->balance, $back?->reversesEntryId]);
         self::assertSame(-1, $this->loyalty()->reverse('visit-9')?->points);
         self::assertSame([8, 8], [$this->loyalty()->get($account->id)?->balance, $this->loyalty()->get($account->id)?->lifetime]);
+    }
+
+    public function testARewardNeedsTheNameCheckedAndEarningDoesnt(): void
+    {
+        ['program' => $card, 'reward' => $coffee] = $this->coffeeCard();
+        $account = $this->loyalty()->join($card, 41);
+        self::assertTrue($account->needsCheck);
+        $this->loyalty()->earn($account->id, 9, 'nine');
+
+        self::assertSame(LoyaltyRefused::NEEDS_CHECK, $this->refused(fn () => $this->loyalty()->redeem($account->id, $coffee, 'coffee-1', 11)));
+        self::assertSame([LoyaltyRefused::INVALID, 'checked'], $this->refusedField(fn () => $this->loyalty()->redeem($account->id, $coffee, 'coffee-1', 11, checked: 'photo')));
+        foreach ([null, Accounts::CHECKED_NAME] as $checked) {
+            self::assertSame(LoyaltyRefused::PERSON_ONLY, $this->refused(fn () => $this->loyalty()->redeem($account->id, $coffee, 'coffee-1', checked: $checked)), 'the plugin itself can\'t ask a name');
+        }
+        self::assertSame(9, $this->loyalty()->get($account->id)?->balance, 'nothing was handed over');
+        self::assertSame(0, $this->loyalty()->redeem($account->id, $coffee, 'coffee-1', 11, checked: Accounts::CHECKED_NAME)->balance);
     }
 
     public function testReverseUndoesOnceAndKnowsNothingOfAnUnknownReference(): void
