@@ -37,6 +37,8 @@ final class FakeCrm implements Connector
     public int $seq = 0;
     /** @var ConnectorException|\Throwable|null thrown by the next pull or push, once */
     public ?\Throwable $fail = null;
+    /** Runs once, while the next pull is under way. */
+    public ?\Closure $meanwhile = null;
     /** @var list<array{id: ?string, fields: array<string, mixed>}> what Whity pushed */
     public array $pushed = [];
     public int $pageSize = 2;
@@ -93,6 +95,11 @@ final class FakeCrm implements Connector
     public function pull(Connection $connection, SyncJob $job, ?string $cursor): Page
     {
         $this->check($connection);
+        $meanwhile = $this->meanwhile;
+        $this->meanwhile = null;
+        if ($meanwhile !== null) {
+            $meanwhile();
+        }
         $this->maybeFail();
         $after = (int) ($cursor ?? 0);
         $changed = array_values(array_filter($this->people, static fn (array $p): bool => $p['seq'] > $after));
