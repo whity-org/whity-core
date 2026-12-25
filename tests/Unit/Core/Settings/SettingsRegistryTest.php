@@ -103,6 +103,8 @@ final class SettingsRegistryTest extends TestCase
              'forms.show_reviewer_names',
              // WHIT-1688: whether people are offered the guided way (beta). Off.
              'forms.guided_mode',
+             // WHIT-1874: one email on work days of what waits. Off.
+             'documents.waiting_email',
              // WHIT-1812: easy mode's start and question.
              'easy_mode.start', 'easy_mode.ask',
              // #1730: whether the public check names who signed. Off.
@@ -381,7 +383,8 @@ final class SettingsRegistryTest extends TestCase
         // 74 since WHIT-1688: forms.guided_mode.
         // 75 since WHIT-1722: branding_skin.
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
-        self::assertCount(77, SettingsRegistry::tenantTextKeys());
+        // 78 since WHIT-1874: documents.waiting_email.
+        self::assertCount(78, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -594,7 +597,8 @@ final class SettingsRegistryTest extends TestCase
         // 209 since WHIT-1746: private_chats.emails_per_day.
         // 211 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 214 since WHIT-1804: the three splash.show_* switches.
-        self::assertCount(214, $describe);
+        // 215 since WHIT-1874: documents.waiting_email.
+        self::assertCount(215, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

@@ -22,8 +22,10 @@ import { Stepper } from '@whity/ui/stepper';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
+  ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
 import { cellId, focusQuestion, hasText, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
@@ -117,6 +119,11 @@ export function notApplicableValue(field: FillableField): string | null {
   }
 
   return null;
+}
+
+/** How many files a file question takes. */
+function filesTaken(field: FillableField): number {
+  return Math.max(field.validation?.maxFiles ?? 1, 1);
 }
 
 const NO_MARKS: SuggestedMarks = {};
@@ -304,6 +311,13 @@ export function FormFill({
         return rest;
       });
     }
+  }
+
+  /** WHIT-1875: one of the files chosen together, on the question they gave it. */
+  function attachTo(fieldKey: string, reference: string) {
+    const field = byKey.get(fieldKey);
+    const held = latest.current.answers[fieldKey];
+    answerQuestion(fieldKey, field !== undefined && filesTaken(field) > 1 ? [...(Array.isArray(held) ? (held as string[]) : []), reference] : reference);
   }
 
   function switchVersion(to: FormVersion) {
@@ -494,6 +508,23 @@ export function FormFill({
 
         return value !== null && isUnanswered(field, answers[field.field_key]) ? [{ key: field.field_key, value }] : [];
       });
+
+  // What Attach several files together offers: this step's file questions.
+  const fileQuestions: FileQuestion[] = onReview
+    ? []
+    : visibleFields
+        .filter((field) => field.field_type === 'file')
+        .map((field) => {
+          const value = answers[field.field_key];
+          const held = Array.isArray(value) ? value.length : isUnanswered(field, value) ? 0 : filesTaken(field);
+
+          return {
+            key: field.field_key,
+            label: labelOf(field.field_key),
+            names: typeof field.label === 'string' ? [field.label] : [field.label?.en ?? '', field.label?.ar ?? ''],
+            room: Math.max(filesTaken(field) - held, 0),
+          };
+        });
 
   function markRestNotApplicable() {
     if (notApplicableHere.length === 0) return;
@@ -695,6 +726,9 @@ export function FormFill({
               )}
               {notApplicableTools}
             </div>
+          )}
+          {upload !== undefined && fileQuestions.length >= FILES_AT_ONCE_MIN && (
+            <FilesAtOnce key={current} questions={fileQuestions} accept={ACCEPTED_FILE_TYPES} upload={upload} onAttach={attachTo} />
           )}
           {visibleFields.map((field) => (
             <div key={field.field_key} id={`question-${field.field_key}`} tabIndex={-1} className="space-y-1.5 outline-none">
