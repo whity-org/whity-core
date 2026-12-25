@@ -1589,7 +1589,7 @@ class PluginsApiHandler
         } catch (\PDOException $e) {
             error_log('[PluginsApiHandler] core permissions not taken back for ' . $identifier . ': ' . $e->getMessage());
 
-            return ['warning' => "The core permissions approved for this plugin could not be taken back yet. Whity tries again the next time it loads its plugins. Check the plugin's details afterwards."];
+            return ['warning' => "The core permissions approved for this plugin could not be taken back yet. Whity tries again the next time it loads its plugins. If the plugin's details still list them afterwards, take them back there."];
         }
 
         return [];

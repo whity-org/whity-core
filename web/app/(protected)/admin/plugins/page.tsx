@@ -302,7 +302,7 @@ export default function PluginsPage() {
     addToast(
       t(
         'plugins.toast.coreAccessKept',
-        'The core permissions approved for {name} could not be taken back yet. {product} tries again the next time it loads its plugins. Check the plugin’s details afterwards.',
+        'The core permissions approved for {name} could not be taken back yet. {product} tries again the next time it loads its plugins. If the plugin’s details still list them afterwards, take them back there.',
         { name },
       ),
       'warning',
