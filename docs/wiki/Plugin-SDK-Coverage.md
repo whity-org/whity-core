@@ -148,6 +148,7 @@ Planned: later.
 - Contribute\PluginWalletPassIssuersInterface: offers core an issuer, which customers then add their card with and which is told when a balance, a programme or its rewards change; Loyalty\WalletPassServer gives a wallet that calls back a public address (SDK 1.201)
 - Loyalty\Referrals host service: a customer's referral code, who they invited and who invited them; the event referral.qualified when a friend buys; Testing\FakeReferrals (SDK 1.211)
 - Loyalty\Accounts host service: find an account by its code, earn stamps or points (also for what was spent), hand over a reward and reverse by the caller's external_ref, each once per reference; Testing\FakeLoyaltyAccounts (SDK 1.212)
+- The name check before a reward: Loyalty\Accounts::redeem() takes checked, refuses needs_check without it, and Account says whose card it is and whether the workspace asks (SDK 1.278)
 - Events loyalty.earned, loyalty.redeemed, loyalty.reversed and loyalty.tier.changed, each with its .async twin, for every entry wherever it was written (SDK 1.212)
 
 **Missing**

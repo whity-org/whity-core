@@ -1,0 +1,81 @@
+# Follows the pages somebody new to Whity reads first, on a clean machine: the
+# README's quick start, the install page and the two first-plugin guides
+# (WHIT-1992). The commands and the code come from the pages themselves, so a
+# page whose steps stop working fails here. It also builds a product's images
+# and starts them; nothing is pushed.
+#
+# On a pull request it uses that pull request's code and `whity` command. The
+# weekly run uses what a visitor gets: the public repository and the published
+# command. Not a required check. This repository is public, so GitHub's own
+# runners only. A failed weekly run opens or updates one issue (nightly-report.yml).
+name: Newcomer walk
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 7 * * 1'   # weekly, after the guide walk
+  pull_request:
+    paths:
+      - 'README.md'
+      - 'docs/wiki/Whity-CLI*.md'
+      - 'docs/wiki/Build-Your-Product*.md'
+      - 'docs/wiki/Plugin-Development*.md'
+      - 'packages/cli/**'
+      - '!packages/cli/test/**'
+      - 'plugins/HelloWorld/**'
+      - 'tests/Plugins/HelloWorldPluginTest.php'
+      - 'docker-compose.yml'
+      - 'scripts/newcomer-walk.mjs'
+      - 'scripts/guide-pages.mjs'
+      - '.github/workflows/newcomer-walk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newcomer-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: readme
+            name: README and plugin tutorial
+          - part: install
+            name: Install page
+          - part: product
+            name: Build your product, and start its images
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Follow the pages
+        env:
+          PART: ${{ matrix.part }}
+          WALK_THIS_CHECKOUT: ${{ github.event_name == 'pull_request' && '1' || '' }}
+        run: |
+          mkdir "$RUNNER_TEMP/walk" && cd "$RUNNER_TEMP/walk"
+          npm install --no-save --no-package-lock playwright-core@1.66.0
+          node "$GITHUB_WORKSPACE/scripts/newcomer-walk.mjs" "$PART"
+      - name: Keep the picture of a failed screen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-screen-${{ matrix.part }}
+          path: ${{ runner.temp }}/walk/failed.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Service logs
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          for c in $(docker ps -aq); do docker logs --tail 15 "$c" 2>&1 | grep -v 'MCP lint' | cut -c1-300; done

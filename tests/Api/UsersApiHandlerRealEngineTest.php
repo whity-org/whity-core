@@ -726,6 +726,23 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         );
     }
 
+    /** A link sent before somebody was taken out doesn't bring them back. */
+    public function testDeleteWithdrawsTheInvitationsStillWaitingHere(): void
+    {
+        $this->seedProfile(82, 'gone@example.com');
+        $this->seedMembership(82, 1, 2);
+        $insert = $this->pdo->prepare("INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, expires_at, created_at, updated_at)
+            VALUES (?, ?, 2, ?, ?, '2099-01-01 00:00:00', NOW(), NOW())");
+        foreach ([[1, 'Gone@example.com', 'pending'], [1, 'gone@example.com', 'accepted'], [1, 'other@example.com', 'pending'], [2, 'gone@example.com', 'pending']] as $i => [$tenant, $email, $status]) {
+            $insert->execute([$tenant, $email, hash('sha256', (string) $i), $status]);
+        }
+
+        MockRequestFactory::setTestTenant(1);
+        self::assertSame(200, $this->handler()->delete($this->authedRequest('DELETE', '/api/users/82'), ['id' => '82'])->getStatusCode());
+
+        self::assertSame(['revoked', 'accepted', 'pending', 'pending'], array_column($this->rows('SELECT status FROM invitations ORDER BY id'), 'status'));
+    }
+
     /**
      * Deleting a membership does not remove the profile's OTHER tenant
      * memberships.
