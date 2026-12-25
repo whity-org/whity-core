@@ -2015,6 +2015,7 @@ Without such a row, or when every item would get the same name, the card shows t
 
 - `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
 - `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
+- **Without a `version`, nothing is compared**, and an approved call runs over what somebody saved while it waited. Give one to every tool that changes something that exists. For the tools core makes from your own routes you write nothing: from SDK 1.277 a `PUT`, `PATCH` or `DELETE` whose address ends in the record's id is compared when a `GET` of the same address answers with `_version` (see `RecordVersion`) or a sync table's `version`. A `POST` that acts on a record is not.
 
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
