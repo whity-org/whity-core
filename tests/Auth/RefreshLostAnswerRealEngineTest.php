@@ -99,6 +99,22 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         self::assertSame($this->claims($t1)['fam'], $this->claims($back['refresh_token'])['fam']);
     }
 
+    public function testWhatThePhoneClientDoesStaysSignedIn(): void
+    {
+        // The whity-mobile client: its answer is lost, it tries again at once
+        // (409 keeps its token, "can't reach"), then again later.
+        $t1 = $this->signIn();
+        self::assertSame(200, $this->refresh($t1)['status']);   // answer lost
+        self::assertSame(409, $this->refresh($t1)['status'], 'at once: two requests, try again');
+        self::assertNull($this->sessionRow()['revoked_at']);
+        $this->ageLastRotation(20);
+        $later = $this->refresh($t1);
+        self::assertSame(200, $later['status'], 'later: a lost answer, a new pair');
+        $next = $this->refresh($later['refresh_token']);
+        self::assertSame(200, $next['status'], 'and it carries on signed in');
+        self::assertNull($this->sessionRow()['revoked_at']);
+    }
+
     public function testAThiefFirstKillsTheRealPhonesSuccessorAndItsNextUseEndsTheSession(): void
     {
         $t1 = $this->signIn();
