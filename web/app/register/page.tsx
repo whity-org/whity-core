@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
 import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
+import { arriveWithSignupPlan, forgetSignupPlan, signupPlanIsFor, signupPlanPath } from '@/lib/signup-plan';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { arriveWithDemoSetup, DEMO_SETUP_DAYS, demoEntry, takeDemoProblem, type DemoNotice, type DemoSetup } from '@/lib/demo-setup';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
@@ -115,6 +116,7 @@ export default function RegisterPage() {
         rememberSignupPlugin(plugin);
         setSignupPlugin(plugin);
       }
+      arriveWithSignupPlan(window.location.search);
       const built = arriveWithDemoSetup();
       if (built !== null) {
         setDemo(built);
@@ -144,7 +146,8 @@ export default function RegisterPage() {
       if (!leaving.current && (textsReady || (demo === null && demoProblem === null))) {
         // Once: the texts arriving run this again.
         leaving.current = true;
-        void demoEntry().then(({ path, notice }) => {
+        // A plan's button on the website opens Billing for somebody signed in (WHIT-1983).
+        void signupPlanPath({ here: true }).then(async (plan) => plan !== null ? { path: plan, notice: null } : demoEntry()).then(({ path, notice }) => {
           const say = notice ?? demoProblem;
           if (say !== null) addToast(demoText(say), 'info', 10000);
           router.push(path ?? homePath);
@@ -262,6 +265,8 @@ export default function RegisterPage() {
         // 'invited' (pending), so a login would be refused. Show a pending
         // confirmation instead of chaining login.
         const created = await response.json().catch(() => ({}));
+        // The plan from the link is for this workspace, whenever its owner first signs in.
+        if (typeof created?.data?.tenant_id === 'number') signupPlanIsFor(created.data.tenant_id);
         if (created?.data?.approval_required === true) {
           setPendingApproval(true);
           addToast(
@@ -298,9 +303,13 @@ export default function RegisterPage() {
         );
 
         if (signedIn) {
+          // Where to go is decided below, not by the already-signed-in check above.
+          leaving.current = true;
           await refreshAuth();
           addToast(t('register.toast.welcome', 'Welcome! Your workspace is ready.'), 'success');
-          router.push((await continueSignupPlugin()) ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
+          const plugin = await continueSignupPlugin();
+          if (plugin !== null) forgetSignupPlan();
+          router.push(plugin ?? (await signupPlanPath({ here: true })) ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
         } else {
           // Account exists but auto-login did not complete (unexpected for a
           // fresh single-membership owner) — send them to the login page.

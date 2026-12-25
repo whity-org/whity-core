@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
+import { forgetSignupPlan, signupPlanPath } from '@/lib/signup-plan';
 import { demoEntry, pendingDemoSetup } from '@/lib/demo-setup';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
 import { useToast } from '@/lib/toast-context';
@@ -144,9 +145,12 @@ export default function WelcomePage() {
     // A plugin sign-up link (/register?plugin=salons) started this, through
     // the identity provider: start its trial as registering does (WHIT-1168).
     const plugin = await continueSignupPlugin();
-    const demo = plugin === null ? await demoEntry() : null;
+    if (plugin !== null) forgetSignupPlan();
+    // Then the plan picked on the website (WHIT-1983), on Billing.
+    const plan = plugin === null ? await signupPlanPath({ here: true }) : null;
+    const demo = plugin === null && plan === null ? await demoEntry() : null;
     if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
-    router.push(plugin ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
+    router.push(plugin ?? plan ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
