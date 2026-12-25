@@ -47,16 +47,20 @@ function ours(commands) {
   });
 }
 
-// A page and its translation give the same commands, in the same order.
+// A page and its translation give the same commands, in the same order. The
+// Arabic plugin guide holds only the tutorial, so it may leave English blocks out.
 function sameInArabic() {
   step('The Arabic pages have the same commands');
-  for (const file of ['Whity-CLI']) {
+  for (const [file, whole] of [['Whity-CLI', true], ['Build-Your-Product', true], ['Plugin-Development', false]]) {
     const [english, arabic] = [copied(`${file}.md`), copied(`${file}-ar.md`)];
-    const different = english.findIndex((block, i) => block !== arabic[i]);
-    if (different >= 0 || english.length !== arabic.length) {
-      throw new Error(`${file}-ar.md differs from ${file}.md at:\n${english[different] ?? arabic[english.length]}`);
+    let next = 0;
+    for (const block of arabic) {
+      const at = english.indexOf(block, next);
+      if (at < 0 || (whole && at !== next)) throw new Error(`${file}-ar.md has a block that ${file}.md does not have there:\n${block}`);
+      next = at + 1;
     }
-    check(true, `${file}: ${english.length} blocks`);
+    if (arabic.length === 0 || (whole && next !== english.length)) throw new Error(`${file}-ar.md misses:\n${english[next]}`);
+    check(true, `${file}: ${arabic.length} blocks`);
   }
 }
 

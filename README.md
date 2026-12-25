@@ -84,7 +84,7 @@ Pick what you want to do:
 | You want to | Start here |
 |---|---|
 | Try Whity, or run it for your team | [Install Whity](docs/wiki/Whity-CLI.md) ([العربية](docs/wiki/Whity-CLI-ar.md)): two commands and two questions, without this repository |
-| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md), also without this repository |
+| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md) ([العربية](docs/wiki/Build-Your-Product-ar.md)), also without this repository |
 | Work on Whity's own code | The steps below |
 
 You need [Git](https://git-scm.com/downloads), [Docker](https://docs.docker.com/get-docker/) (open and running)
@@ -220,7 +220,7 @@ CI runs these same jobs plus Playwright E2E on every PR.
 
 - [Architecture](docs/wiki/Architecture.md) — runtime, request lifecycle, ER diagram, deployment
 - [Permission System](docs/wiki/PERMISSION_SYSTEM.md) · [Tenant Isolation](docs/wiki/TENANT_ISOLATION.md) · [Hook System](docs/wiki/HOOK_SYSTEM.md)
-- [Build your product on Whity](docs/wiki/Build-Your-Product.md) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) — how a plugin works inside (with the `HelloWorld` example)
+- [Build your product on Whity](docs/wiki/Build-Your-Product.md) ([العربية](docs/wiki/Build-Your-Product-ar.md)) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) ([العربية](docs/wiki/Plugin-Development-ar.md)) — how a plugin works inside (with the `HelloWorld` example)
 - [Design System](docs/wiki/Design-System-Overview.md) · [Component Library](docs/wiki/Component-Library.md) · [UI Patterns](docs/wiki/UI-Patterns.md)
 - [Install Whity](docs/wiki/Whity-CLI.md) · [Installation from source](docs/wiki/Installation.md) · [CLI Reference](docs/wiki/CLI_REFERENCE.md) · [Deployment Guide](docs/wiki/DEPLOYMENT_GUIDE.md) · [Go-Live Checklist](docs/wiki/Go-Live-Checklist.md) — the project's own pass/fail gate for what's still outstanding before a production launch
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
