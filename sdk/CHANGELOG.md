@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.281
+
+FOUND BY WHAT PEOPLE SAY (WHIT-2034): someone who tells their AI app "I want more customers" uses none of your operations' words, so search found nothing. A toolset in `getMcpToolsets()` can now bring its own: `'everydayWords' => ['en' => ['more customers', 'nobody visits my shop'], 'ar' => ['زبائن أكثر']]`, at most 40 sayings of 60 characters in each language. When all the words of a saying are in the search, in any order, `search_operations` also answers `areas`, with your toolset's title and description, and lists your operations when none matched by itself. The toolset's titles count as sayings. Only people who can use the toolset are shown it. `init_session` and the list of areas now show a plugin's titles too, where they showed its id.
+
+Additive: one optional key. Without it nothing changes but the titles. An older host ignores the key.
+
 ## 1.273
 
 THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.

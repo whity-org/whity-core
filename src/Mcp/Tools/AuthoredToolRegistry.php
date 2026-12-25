@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Mcp\Tools;
 
 use Whity\Core\Container\HostWiredService;
+use Whity\Mcp\Tools\Discovery\DiscoveryTools;
 
 /**
  * The hand-authored MCP tools plugins contribute (SDK 1.43,
@@ -72,7 +73,7 @@ final class AuthoredToolRegistry implements HostWiredService
      */
     private array $suppressedPlugins = [];
 
-    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}> */
+    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}> */
     private array $toolsets = [];
 
     /** @var array<string, true> plugin name => one of its toolsets declared `writesNeedApproval` */
@@ -315,6 +316,8 @@ final class AuthoredToolRegistry implements HostWiredService
                     'writesNeedApproval'  => ($declaration['writesNeedApproval'] ?? false) === true,
                     // How many operations its split lists; the rest are found with search.
                     'toolListLimit'       => self::toolListLimit($declaration['toolListLimit'] ?? null),
+                    // What people say when they need it; search matches them (SDK 1.281).
+                    'everydayWords'       => self::everydayWords($declaration['everydayWords'] ?? [], $id, $refused),
                 ];
                 if ($pluginName !== null && $this->toolsets[$id]['writesNeedApproval']) {
                     $this->recordsNeedApproval[$pluginName] = true;
@@ -329,6 +332,40 @@ final class AuthoredToolRegistry implements HostWiredService
     public const MIN_TOOL_LIST_LIMIT = 10;
     public const MAX_TOOL_LIST_LIMIT = 500;
 
+    /** The most sayings a toolset may bring in one language, and the longest one. */
+    public const MAX_EVERYDAY_WORDS      = 40;
+    public const MAX_EVERYDAY_WORD_CHARS = 60;
+
+    /**
+     * A declaration's `everydayWords`, both languages in one list. A saying
+     * that can't be used is left out with a reason; the toolset stays.
+     *
+     * @param list<string> $refused
+     * @return list<string>
+     */
+    private static function everydayWords(mixed $declared, string $id, array &$refused): array
+    {
+        if (!is_array($declared) || array_diff_key($declared, ['en' => true, 'ar' => true]) !== []) {
+            $refused[] = "toolset '{$id}': everydayWords needs a list of sayings under 'en' and one under 'ar'";
+            return [];
+        }
+        $sayings = [];
+        foreach ($declared as $language => $list) {
+            if (!is_array($list) || count($list) > self::MAX_EVERYDAY_WORDS) {
+                $refused[] = "toolset '{$id}': everydayWords.{$language} needs a list of at most " . self::MAX_EVERYDAY_WORDS . ' sayings';
+                continue;
+            }
+            foreach ($list as $saying) {
+                if (!is_string($saying) || mb_strlen($saying) > self::MAX_EVERYDAY_WORD_CHARS || DiscoveryTools::terms($saying) === []) {
+                    $refused[] = "toolset '{$id}': a saying in everydayWords.{$language} is empty, too common or over " . self::MAX_EVERYDAY_WORD_CHARS . ' characters';
+                    continue;
+                }
+                $sayings[] = $saying;
+            }
+        }
+        return $sayings;
+    }
+
     /** A declared `toolListLimit`, clamped to the allowed range; null when none was declared. */
     private static function toolListLimit(mixed $declared): ?int
     {
@@ -341,7 +378,7 @@ final class AuthoredToolRegistry implements HostWiredService
     /**
      * Every declared plugin toolset, by id.
      *
-     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}>
+     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}>
      */
     public function toolsets(): array
     {

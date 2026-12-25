@@ -58,9 +58,11 @@ final class SessionBriefing
 
     /**
      * @param list<array<string, mixed>> $tools the caller's visible tools, from listFor()
+     * @param array<string, array{title: string, titleAr: string}> $pluginToolsets the toolsets plugins
+     *        declared, for their titles (WHIT-2034)
      * @return array<string, mixed>
      */
-    public function brief(McpPrincipal $principal, array $tools, string $language): array
+    public function brief(McpPrincipal $principal, array $tools, string $language, array $pluginToolsets = []): array
     {
         $ar      = $language === 'ar';
         $isAgent = $principal->principalKind === self::AGENT_KIND;
@@ -81,7 +83,7 @@ final class SessionBriefing
 
         $reach = [];
         foreach ($areas as $id => $counts) {
-            $core  = CoreToolsets::TOOLSETS[$id] ?? null;
+            $core  = CoreToolsets::TOOLSETS[$id] ?? $pluginToolsets[$id] ?? null;
             $entry = ['id' => $id, 'title' => $core !== null ? ($ar ? $core['titleAr'] : $core['title']) : $id] + ['operations' => $counts['operations']];
             if ($isAgent) {
                 $entry['allowed']  = $counts['allowed'];
