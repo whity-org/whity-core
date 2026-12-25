@@ -368,7 +368,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $this->pdo->exec("UPDATE acc_invoices SET status = 'issued' WHERE external_ref = 'odoo:invoices:__export__.account_move_11'");
         try {
-            $this->imports->undo(1, $export, $import['id']);
+            $this->imports->undo(1, $export, $import['id'], true);
             self::fail('an issued invoice stops the undo');
         } catch (SourceImportRejectedException $e) {
             self::assertSame(409, $e->status);
@@ -399,6 +399,24 @@ final class SourceImportsRealEngineTest extends TestCase
         $this->ask($both, 'check', $again['id'], $mapping);
         self::assertSame([1, 0, 3], $this->counts($this->ask($both, 'runImport', $again['id'])));
         self::assertSame(['purchase', 'sale'], array_column($this->rows("SELECT kind FROM acc_invoices WHERE external_ref LIKE 'odoo:%' ORDER BY kind"), 'kind'));
+    }
+
+    public function testUndoingBillsNeedsWhatEnteringThemNeeds(): void
+    {
+        $this->bringIn('odoo', 'contacts', 'odoo-contacts.csv');
+        $import = $this->bringIn('odoo', 'invoices', 'odoo-invoices.csv');
+        $count = "SELECT COUNT(*) FROM acc_invoices WHERE external_ref LIKE 'odoo:%'";
+
+        try {
+            $this->imports->undo(1, SourceImports::file('odoo', 'invoices'), $import['id']);
+            self::fail('the bill went');
+        } catch (SourceImportRejectedException $e) {
+            self::assertSame(403, $e->status);
+        }
+        self::assertSame(2, (int) $this->value($count), 'nothing is undone halfway');
+
+        $this->ask($this->api(['invoices:write', 'bills:write']), 'undo', $import['id']);
+        self::assertSame(0, (int) $this->value($count));
     }
 
     public function testAnotherWorkspaceSeesNoneOfIt(): void

@@ -43,6 +43,8 @@ final class ImportUndo
         private readonly PDO $db,
         private readonly int $tenantId,
         private readonly string $importedAt,
+        /** Whether the person undoing may enter supplier bills. */
+        public readonly bool $bills = false,
     ) {
     }
 

@@ -146,7 +146,8 @@ final class SourceImports
     }
 
     /** @return array<string, mixed> */
-    public function undo(int $tenantId, SourceFile $file, int $id): array
+    /** @param bool $bills whether the person may enter supplier bills, as in {@see self::run()} */
+    public function undo(int $tenantId, SourceFile $file, int $id, bool $bills = false): array
     {
         $jobs = $this->jobs($file);
         $writer = $this->writer($file);
@@ -159,7 +160,7 @@ final class SourceImports
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
                 throw new SourceImportRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
             }
-            $undo = new ImportUndo($this->db, $tenantId, $job['imported_at']);
+            $undo = new ImportUndo($this->db, $tenantId, $job['imported_at'], $bills);
             foreach ($jobs->changes($tenantId, $id) as $change) {
                 $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
                 $writer->undo($tenantId, $change['action'], $change['entity_id'], $change['before'], is_array($written) ? $written : null, $undo);
