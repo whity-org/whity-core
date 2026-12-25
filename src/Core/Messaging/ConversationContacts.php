@@ -189,7 +189,7 @@ final class ConversationContacts
      */
     public function isTheirs(int $tenantId, int $conversationId, string $address, ?int $contactId, ?int $customerProfileId): bool
     {
-        $stmt = $this->db->prepare('SELECT customer_profile_id, contact_address FROM conversations WHERE tenant_id = :tid AND id = :id');
+        $stmt = $this->db->prepare('SELECT customer_profile_id, contact_address FROM conversations WHERE tenant_id = :tid AND id = :id AND kind = \'customer\'');
         $stmt->execute([':tid' => $tenantId, ':id' => $conversationId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
@@ -210,9 +210,10 @@ final class ConversationContacts
     {
         $theirs = $this->keysOf($tenantId, $address, $contactId);
         $stmt = $this->db->prepare(
-            "SELECT contact_address FROM conversations WHERE tenant_id = :tid AND id = :id AND contact_address <> ''
-             UNION SELECT channel_address FROM messages
-              WHERE tenant_id = :tid2 AND conversation_id = :id2 AND channel_address <> '' AND COALESCE(source, '') <> :copied"
+            "SELECT contact_address FROM conversations WHERE tenant_id = :tid AND id = :id AND kind = 'customer' AND contact_address <> ''
+             UNION SELECT m.channel_address FROM messages m
+               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id AND c.kind = 'customer'
+              WHERE m.tenant_id = :tid2 AND m.conversation_id = :id2 AND m.channel_address <> '' AND COALESCE(m.source, '') <> :copied"
         );
         $stmt->execute([':tid' => $tenantId, ':id' => $conversationId, ':tid2' => $tenantId, ':id2' => $conversationId, ':copied' => MessageRepository::SOURCE_COPIED]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $other) {
