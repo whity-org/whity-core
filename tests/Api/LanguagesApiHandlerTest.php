@@ -177,6 +177,54 @@ final class LanguagesApiHandlerTest extends TestCase
         $this->assertSame('ar', $row['language_code']);
     }
 
+    /** WHIT-1962: a language chosen on the sign-in page becomes the account's, both ways round. */
+    public function testAFirstLanguageIsSavedOnAnAccountWithoutOne(): void
+    {
+        foreach (['ar', 'en'] as $code) {
+            $this->pdo->prepare('UPDATE profiles SET language_code = NULL WHERE id = ?')->execute([$this->testProfileId]);
+            $response = $this->patchFirstLanguage($code);
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame(['language_code' => $code], json_decode($response->getBody(), true));
+            $this->assertSame($code, $this->storedLanguage());
+        }
+    }
+
+    /** WHIT-1962: it never replaces a saved one, and the answer says which is in force. */
+    public function testAFirstLanguageNeverReplacesTheSavedOne(): void
+    {
+        foreach (['ar' => 'en', 'en' => 'ar'] as $saved => $chosen) {
+            $this->pdo->prepare('UPDATE profiles SET language_code = ? WHERE id = ?')->execute([$saved, $this->testProfileId]);
+            $response = $this->patchFirstLanguage($chosen);
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame(['language_code' => $saved], json_decode($response->getBody(), true));
+            $this->assertSame($saved, $this->storedLanguage());
+        }
+    }
+
+    public function testAFirstLanguageMustBeOnOffer(): void
+    {
+        $this->pdo->prepare('UPDATE profiles SET language_code = NULL WHERE id = ?')->execute([$this->testProfileId]);
+        $this->assertSame(422, $this->patchFirstLanguage('xx')->getStatusCode());
+        $this->assertNull($this->storedLanguage());
+    }
+
+    private function patchFirstLanguage(string $code): \Whity\Core\Response
+    {
+        $request = new Request('PATCH', '/api/settings/language', [], (string) json_encode(['language_code' => $code, 'only_if_unset' => true]));
+        $request->user = (object) ['profile_id' => $this->testProfileId];
+
+        return $this->handler->patchLanguage($request);
+    }
+
+    private function storedLanguage(): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT language_code FROM profiles WHERE id = ?');
+        $stmt->execute([$this->testProfileId]);
+        $code = $stmt->fetchColumn();
+
+        return is_string($code) ? $code : null;
+    }
+
     /**
      * Test: PATCH /api/v1/settings/language with null clears the preference.
      */

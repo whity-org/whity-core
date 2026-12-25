@@ -15,6 +15,7 @@ import type {
   LanguageSettings,
   TranslationMap,
 } from './types'
+import { takeLanguageChoice } from './localStorage'
 
 /**
  * Whether an instance whose payload predates the `i18n.enabled` flag — or one
@@ -241,5 +242,39 @@ export async function fetchTranslations(
   } catch (error) {
     console.warn(`Translations unavailable for ${languageCode}/${domain}; falling back to keys`, error)
     return {}
+  }
+}
+
+/** How long a sign-in waits for its language to be saved. */
+const CHOICE_WAIT_MS = 3000
+
+/**
+ * Save the language somebody picked while signed out on the account they just
+ * signed in to (WHIT-1962), unless it has one. Call it before the first page of
+ * the session, which the server words in the account's language. Never throws,
+ * and never holds a sign-in up for long: the language can be chosen again.
+ */
+export async function saveLanguageChoice(): Promise<void> {
+  const code = takeLanguageChoice()
+  if (code === null) return
+
+  const gaveUp = new AbortController()
+  const timer = setTimeout(() => gaveUp.abort(), CHOICE_WAIT_MS)
+  try {
+    const response = await fetch('/api/v1/settings/language', {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ language_code: code, only_if_unset: true }),
+      signal: gaveUp.signal,
+    })
+    if (!response.ok) console.warn('The chosen language was not saved:', response.status)
+  } catch (error) {
+    console.warn('The chosen language was not saved:', error)
+  } finally {
+    clearTimeout(timer)
   }
 }
