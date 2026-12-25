@@ -32,7 +32,7 @@ final class QueryStopped
         $arabic = $request->getLanguage() === 'ar';
         if ($this->waitedForLock) {
             return Response::error(
-                $arabic ? 'هناك من يعدّل الشيء نفسه الآن. حاول مجددًا بعد قليل.' : 'Someone else is changing the same thing right now. Try again in a moment.',
+                $arabic ? 'ما زال شيء آخر يُحفظ الآن. حاول مجددًا بعد قليل.' : 'Something else is still being saved. Try again in a moment.',
                 503,
                 ['reason' => 'busy']
             );
