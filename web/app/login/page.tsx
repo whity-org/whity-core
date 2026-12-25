@@ -831,7 +831,7 @@ export default function LoginPage() {
 
             {/* WC-password-reset-2fa-recovery: self-service reset entry point,
                 under the button as TplSignInTwoColumn draws it (WHIT-1044). */}
-            <p className="text-center">
+            <p className="pt-2 text-center">
               <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
                 {t('login.password.forgotYour', 'Forgot your password?')}
               </Link>
