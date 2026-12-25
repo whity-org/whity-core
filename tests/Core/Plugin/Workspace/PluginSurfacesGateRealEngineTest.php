@@ -16,6 +16,7 @@ use Whity\Core\PluginLoader;
 use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\JobRunner;
+use Whity\Core\Queue\PluginJobs;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
@@ -109,6 +110,22 @@ PHP);
         TenantContext::reset();
         TenantContext::setTenantId(self::CAFE);
         $this->assertArrayNotHasKey('seen_by', $this->hooks->dispatch('order.placed', []));
+    }
+
+    /** The queue worker loads the plugins itself, and follows the same switches (WHIT-2042). */
+    public function testInTheQueueWorkerAListenerRunsOnlyWhereThePluginIsOn(): void
+    {
+        $hooks = new HookManager();
+        $loader = PluginJobs::register(new JobRegistry(), self::$dir, hooks: $hooks, activation: $this->activation);
+        $this->assertNotNull($loader);
+
+        TenantContext::setTenantId(self::BAKERY);
+        $this->assertSame(['WsBakes'], $hooks->dispatch('order.placed', [])['seen_by'] ?? null);
+
+        TenantContext::reset();
+        TenantContext::setTenantId(self::CAFE);
+        $this->assertArrayNotHasKey('seen_by', $hooks->dispatch('order.placed', []));
+        $this->assertTrue($loader->isPluginOffForWorkspace('WsBakes', self::CAFE));
     }
 
     public function testTheGateAnswersByNameClassAndToolset(): void

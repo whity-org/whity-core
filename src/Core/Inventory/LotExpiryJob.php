@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Inventory;
 
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\JobInterface;
 
@@ -39,8 +40,10 @@ final class LotExpiryJob implements JobInterface
             ];
             $expired = $due['state'] === 'expired';
             try {
-                $this->hooks->dispatch($expired ? Events::STOCK_LOT_EXPIRED : Events::STOCK_LOT_EXPIRING, $event);
-                $this->hooks->dispatchAsync($expired ? Events::STOCK_LOT_EXPIRED_ASYNC : Events::STOCK_LOT_EXPIRING_ASYNC, $event);
+                InWorkspace::run($due['tenant_id'], function () use ($expired, $event): void {
+                    $this->hooks->dispatch($expired ? Events::STOCK_LOT_EXPIRED : Events::STOCK_LOT_EXPIRING, $event);
+                    $this->hooks->dispatchAsync($expired ? Events::STOCK_LOT_EXPIRED_ASYNC : Events::STOCK_LOT_EXPIRING_ASYNC, $event);
+                });
             } catch (\Throwable $e) {
                 // One listener's failure doesn't keep the other batches from being told.
                 error_log('[inventory] ' . ($expired ? 'stock.lot.expired' : 'stock.lot.expiring') . ' for lot ' . $due['id'] . ' failed: ' . $e->getMessage());

@@ -10605,6 +10605,9 @@ if (defined('WHITY_HOST_KERNEL_BOOT')) {
         'db' => $db,
         'hookManager' => $hookManager,
         'pluginLoader' => $pluginLoader,
+        // The one answer to "is this plugin on in this workspace", so a worker
+        // that loads plugins itself follows the same switches as a request.
+        'workspaceActivation' => $codePluginActivation,
         // #2205: what a worker resets between jobs, as the request loop does
         // between requests (the job runner resets RoleChecker's caches itself).
         'resetRequest' => static function () use ($tenantManifestHost, $codePluginActivation, $documentFieldRegistry): void {

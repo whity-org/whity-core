@@ -11,6 +11,7 @@ use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Sdk\Hooks\Events;
@@ -500,7 +501,8 @@ final class Quotes
         );
         $n = 0;
         foreach ($rows as $r) {
-            if ($this->markExpired((int) $r['tenant_id'], (int) $r['id'])) {
+            // In the quote's own workspace, so its event is announced there.
+            if (InWorkspace::run((int) $r['tenant_id'], fn (): bool => $this->markExpired((int) $r['tenant_id'], (int) $r['id']))) {
                 $n++;
             }
         }

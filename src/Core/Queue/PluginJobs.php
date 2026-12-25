@@ -64,6 +64,10 @@ final class PluginJobs
      * @param \Whity\Core\Goals\MetricRegistry|null $metrics
      *                                      The worker's, so a plugin's metrics are
      *                                      counted at night (WHIT-1511).
+     * @param \Whity\Core\Plugin\Workspace\CodePluginActivation|null $activation
+     *                                      Which plugins are on in which workspace, the
+     *                                      same object a request asks: a plugin hears
+     *                                      only the workspaces where it is on (WHIT-2042).
      * @return PluginLoader|null The loader, or null when plugins couldn't load.
      */
     public static function register(
@@ -78,6 +82,7 @@ final class PluginJobs
         ?\Whity\Core\Settings\PluginSettingsRegistry $pluginSettings = null,
         ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null,
         ?\Whity\Core\Goals\MetricRegistry $metrics = null,
+        ?\Whity\Core\Plugin\Workspace\CodePluginActivation $activation = null,
     ): ?PluginLoader {
         $pluginDir ??= dirname(__DIR__, 3) . '/plugins';
 
@@ -115,6 +120,9 @@ final class PluginJobs
             // WHIT-1338: a killed plugin's code doesn't run in the queue worker.
             if ($killSwitch !== null) {
                 $loader->setKillSwitch($killSwitch);
+            }
+            if ($activation !== null) {
+                $loader->setWorkspaceActivation($activation);
             }
             $loader->load();
             $loader->collectJobs($registry);

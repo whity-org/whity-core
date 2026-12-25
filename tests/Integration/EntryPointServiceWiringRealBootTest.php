@@ -899,6 +899,32 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         self::assertSame($result['declared'], $result['heard'], 'and every hook a loaded plugin declares has its listener there');
     }
 
+    /**
+     * WHIT-2042: the queue worker asks the same object as a request which
+     * plugins are on in a workspace, with everything the web wiring gave it.
+     */
+    public function testTheQueueWorkerFollowsTheWorkspaceSwitchesOfTheWebKernel(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            $command = new \Whity\Cli\Commands\QueueWorkCommand();
+            $runner = (new \ReflectionProperty($command, 'runner'))->getValue($command);
+            $activation = (new \ReflectionProperty($runner, 'activation'))->getValue($runner);
+            $web = \Whity\Core\Kernel\HostKernel::boot()['workspaceActivation'];
+
+            $wired = [];
+            foreach (['paidAccess', 'templateKeys', 'entitled', 'installLicence', 'cashCover'] as $part) {
+                $wired[$part] = (new \ReflectionProperty($web, $part))->getValue($web) !== null;
+            }
+            whity_probe_emit(['jobs' => $activation === $web, 'wired' => $wired]);
+            PHP);
+
+        self::assertTrue($result['jobs'], 'the job runner asks the object the web wiring built');
+        self::assertNotContains(false, $result['wired'], 'which knows plans, templates, licences and cash payments');
+    }
+
     // ─── probe plumbing ──────────────────────────────────────────────────────
 
     /**

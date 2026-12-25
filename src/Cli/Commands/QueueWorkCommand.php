@@ -277,12 +277,15 @@ final class QueueWorkCommand implements CliCommand
                 new \Whity\Core\Messaging\Jobs\DeliverMessageJob(static fn (): \Whity\Core\Messaging\MessagingService => $messaging),
                 false
             );
-            $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
+            // WHIT-2042: which plugins are on in which workspace, the web wiring's own
+            // object: paid access, cash cover, the store licence and the kill list
+            // count here exactly as in a request, for the plugins' hooks and jobs.
+            $activation = $kernel['workspaceActivation'];
             $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
             // WHIT-1511: what KPIs are counted from, plugins' metrics included once they load below.
             $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
             \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry);
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $activation->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry, $activation);
             // What a workspace still pays platforms ends before the workspace is deleted.
             \Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)->subscribe($hookManager);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
@@ -479,19 +482,8 @@ final class QueueWorkCommand implements CliCommand
             );
             if ($runner === null) {
                 $runner = new JobRunner($repo, $registry, $this->logger);
-                // WHIT-1123: a plugin's jobs don't run where it is off.
-                $activation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
-                // WHIT-1125: and pause while a paid plugin is read-only there.
-                $activation->usePaidAccess(static fn (): array => $loaded->loader?->getPaidAccess() ?? []);
-                $activation->useTemplateKeys(static fn (): array => $loaded->loader?->getWorkspaceTemplateKeysByPlugin() ?? []);
-                $entitlements = new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo));
-                $activation->useEntitlements(static function (int $tenantId, string $key) use ($entitlements): bool {
-                    try {
-                        return $entitlements->isGranted($tenantId, $key);
-                    } catch (\Throwable) {
-                        return false;
-                    }
-                });
+                // WHIT-1123: a plugin's jobs don't run where it is off, and
+                // WHIT-1125: pause while a paid plugin is read-only there.
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
