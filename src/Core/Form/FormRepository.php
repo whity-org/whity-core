@@ -683,21 +683,6 @@ final class FormRepository
      * binds `tenant_id`, so a template id from another tenant is absent — a form
      * cannot be wired to another organisation's flow by guessing an integer.
      */
-    /**
-     * WHIT-921: whether this workspace has a document template with this id,
-     * for the form's "Final document template".
-     */
-    public function documentTemplateExists(int $tenantId, int $sourceId): bool
-    {
-        $stmt = $this->db->prepare(
-            "SELECT 1 FROM document_sources
-              WHERE tenant_id = :tenant_id AND id = :id AND kind = 'template' LIMIT 1"
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':id' => $sourceId]);
-
-        return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
-    }
-
     public function routeTemplateExists(int $tenantId, int $routeTemplateId): bool
     {
         $stmt = $this->db->prepare(

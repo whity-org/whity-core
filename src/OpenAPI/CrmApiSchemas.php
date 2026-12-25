@@ -137,7 +137,7 @@ final class CrmApiSchemas
                 'description' => 'Only a title is needed. It goes into the default pipeline\'s first stage, owned by you, in the pipeline\'s or the workspace\'s currency, and takes its number (`DEAL-0042`).',
                 'tags' => $tags,
                 'request' => 'CrmDealRequest',
-                'responses' => [201 => self::json('The deal', $deal), 200 => self::json('The same external_ref was sent before', $deal)] + $refused + self::auth(),
+                'responses' => [201 => self::json('The deal', $deal), 200 => self::json('The same external_ref was sent before; only its id, with `repeated`, when the caller can\'t see that deal', $deal)] + $refused + self::auth(),
             ]),
             self::route('GET', '/api/crm/deals/{id:\d+}', 'deals:read', [
                 'summary' => 'A deal with its people and every stage change',
@@ -281,7 +281,7 @@ final class CrmApiSchemas
                     . 'The same `external_ref` returns the lead made before (200).',
                 'tags' => $tags,
                 'request' => 'CrmLeadRequest',
-                'responses' => [201 => self::json('The lead', $lead), 200 => self::json('The lead made before with this external_ref', $lead)] + $refused + self::auth(),
+                'responses' => [201 => self::json('The lead', $lead), 200 => self::json('The lead made before with this external_ref; only its id, with `repeated`, when the caller can\'t see that lead', $lead)] + $refused + self::auth(),
             ]),
             self::route('GET', '/api/crm/leads/{id:\d+}', 'leads:read', [
                 'summary' => 'Get a lead',

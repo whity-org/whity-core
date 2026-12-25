@@ -67,42 +67,42 @@ final class ProposalsApiHandler
             $key = $body['idempotency_key'] ?? null;
             $made = $this->proposals->create($tenantId, $actor, $body, ['idempotency_key' => is_string($key) && $key !== '' ? $key : null], ($this->viewer)($tenantId, $actor));
 
-            return Response::json(['data' => $made['proposal'], 'skipped' => $made['skipped']], $made['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $made['proposal']), 'skipped' => $made['skipped']], $made['repeated'] ? 200 : 201);
         });
     }
 
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => $this->proposals->get($tenantId, (int) $params['id'])]));
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->seen($tenantId, $actor, $this->proposals->get($tenantId, (int) $params['id']))]));
     }
 
     /** @param array<string, string> $params */
     public function update(Request $request, array $params): Response
     {
         return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->proposals->update($tenantId, (int) $params['id'], JsonBody::parsed($request), ($this->viewer)($tenantId, $actor)),
+            'data' => $this->seen($tenantId, $actor, $this->proposals->update($tenantId, (int) $params['id'], JsonBody::parsed($request), ($this->viewer)($tenantId, $actor))),
         ]));
     }
 
     /** @param array<string, string> $params */
     public function addItem(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => self::picked($this->proposals->addItem($tenantId, (int) $params['id'], JsonBody::parsed($request))));
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => $this->picked($tenantId, $actor, $this->proposals->addItem($tenantId, (int) $params['id'], JsonBody::parsed($request))));
     }
 
     /** @param array<string, string> $params */
     public function changeItem(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => Response::json([
-            'data' => $this->proposals->changeItem($tenantId, (int) $params['id'], (int) $params['optionId'], JsonBody::parsed($request)),
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->seen($tenantId, $actor, $this->proposals->changeItem($tenantId, (int) $params['id'], (int) $params['optionId'], JsonBody::parsed($request))),
         ]));
     }
 
     /** @param array<string, string> $params */
     public function removeItem(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => self::picked($this->proposals->removeItem(
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => $this->picked($tenantId, $actor, $this->proposals->removeItem(
             $tenantId, (int) $params['id'], (int) $params['optionId'], (self::query($request)['with_dependents'] ?? '') === 'true'
         )));
     }
@@ -110,10 +110,10 @@ final class ProposalsApiHandler
     /** @param array<string, string> $params */
     public function refresh(Request $request, array $params): Response
     {
-        return $this->run($request, function (int $tenantId) use ($request, $params): Response {
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
 
-            return Response::json(['data' => $this->proposals->refresh($tenantId, (int) $params['id'], self::flag($body, 'rate', true), self::flag($body, 'versions', true))]);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $this->proposals->refresh($tenantId, (int) $params['id'], self::flag($body, 'rate', true), self::flag($body, 'versions', true)))]);
         });
     }
 
@@ -124,20 +124,20 @@ final class ProposalsApiHandler
             $body = JsonBody::parsed($request);
             $sent = $this->delivery->send($tenantId, (int) $params['id'], $actor, self::flag($body, 'confirm_stale', false), self::flag($body, 'email', true));
 
-            return Response::json(['data' => $sent['proposal'], 'sent' => $sent['sent'], 'link' => $sent['link'], 'document_id' => $sent['document_id'], 'emailed' => $sent['emailed']]);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $sent['proposal']), 'sent' => $sent['sent'], 'link' => $sent['link'], 'document_id' => $sent['document_id'], 'emailed' => $sent['emailed']]);
         });
     }
 
     /** @param array<string, string> $params */
     public function reopen(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->proposals->reopen($tenantId, (int) $params['id'], $actor)]));
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->seen($tenantId, $actor, $this->proposals->reopen($tenantId, (int) $params['id'], $actor))]));
     }
 
     /** @param array<string, string> $params */
     public function cancel(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->proposals->cancel($tenantId, (int) $params['id'], $actor)]));
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->seen($tenantId, $actor, $this->proposals->cancel($tenantId, (int) $params['id'], $actor))]));
     }
 
     /** @param array<string, string> $params */
@@ -156,9 +156,9 @@ final class ProposalsApiHandler
             }
             $text = static fn (string $field): string => is_string($body[$field] ?? null) ? $body[$field] : '';
 
-            return Response::json(['data' => $this->proposals->decide(
+            return Response::json(['data' => $this->seen($tenantId, $actor, $this->proposals->decide(
                 $tenantId, (int) $params['id'], (int) $params['phaseId'], $body['accepted'], $text('name'), $text('reason'), $actor, false
-            )]);
+            ))]);
         });
     }
 
@@ -178,9 +178,9 @@ final class ProposalsApiHandler
             } catch (UploadedFilePartException $e) {
                 return Response::error($e->clientMessage, $e->status);
             }
-            return Response::json(['data' => $this->answers->acceptOnPaper(
+            return Response::json(['data' => $this->seen($tenantId, $actor, $this->answers->acceptOnPaper(
                 $tenantId, (int) $params['id'], (int) $params['phaseId'], UploadedFilePart::text($request, 'name'), ['bytes' => $part['bytes'], 'filename' => $part['filename']], $actor
-            )]);
+            ))]);
         });
     }
 
@@ -253,10 +253,19 @@ final class ProposalsApiHandler
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    /** @param array{proposal: array<string, mixed>, added: list<string>, removed: list<string>} $result */
-    private static function picked(array $result): Response
+    /**
+     * @param array<string, mixed> $proposal
+     * @return array<string, mixed>
+     */
+    private function seen(int $tenantId, ?int $actor, array $proposal): array
     {
-        return Response::json(['data' => $result['proposal'], 'added' => $result['added'], 'removed' => $result['removed']]);
+        return $this->proposals->seenBy($tenantId, $proposal, ($this->viewer)($tenantId, $actor));
+    }
+
+    /** @param array{proposal: array<string, mixed>, added: list<string>, removed: list<string>} $result */
+    private function picked(int $tenantId, ?int $actor, array $result): Response
+    {
+        return Response::json(['data' => $this->seen($tenantId, $actor, $result['proposal']), 'added' => $result['added'], 'removed' => $result['removed']]);
     }
 
     /** @param array<string, mixed> $body */
