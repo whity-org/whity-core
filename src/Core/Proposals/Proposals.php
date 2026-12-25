@@ -644,7 +644,7 @@ final class Proposals
             $this->change($tenantId, $id, ['status' => 'draft', 'submitted_at' => null, 'rules' => null, 'running_costs' => null]);
             foreach ($quotes as $q) {
                 if (in_array($q['quote_status'], ['draft', 'waiting_approval', 'ready'], true)) {
-                    $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor);
+                    $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor, true);
                 }
             }
             $this->store($tenantId, $id);
@@ -676,7 +676,7 @@ final class Proposals
                 throw ProposalsRejectedException::conflict('The customer has decided every phase', 'decided');
             }
             foreach ($open as $q) {
-                $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor);
+                $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor, true);
             }
 
             return true;
@@ -723,7 +723,7 @@ final class Proposals
             'SELECT quote_id FROM prop_phase_quotes WHERE tenant_id = :tenant_id AND proposal_id = :id AND id = :phase_id',
             [':tenant_id' => $tenantId, ':id' => $id, ':phase_id' => $phaseId]
         ) ?? throw ProposalsRejectedException::notFound('Phase');
-        $this->selling(fn (): array => $this->quotes->decide($tenantId, (int) $phase['quote_id'], $accepted, $name, $reason, $actor, $online));
+        $this->selling(fn (): array => $this->quotes->decide($tenantId, (int) $phase['quote_id'], $accepted, $name, $reason, $actor, $online, true));
         $this->sync($tenantId, $id);
 
         return $this->get($tenantId, $id);
