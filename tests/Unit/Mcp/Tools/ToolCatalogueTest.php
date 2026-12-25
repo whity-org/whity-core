@@ -24,7 +24,7 @@ final class ToolCatalogueTest extends TestCase
      * doesn't fail an unrelated build, but this keeps the list from drifting.
      * Add yours to database/mcp-tool-names.json and lower this.
      */
-    private const MAX_WITHOUT_ARABIC = 25;
+    private const MAX_WITHOUT_ARABIC = 10;
 
     protected function tearDown(): void
     {

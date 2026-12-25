@@ -282,6 +282,38 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         self::assertArrayHasKey('app', $last);
     }
 
+    public function testTheDaysCountReadsOnlyTheNewestEntriesAndSaysSoWhenItStopped(): void
+    {
+        // Many other phones of the workspace lost answers today (WHIT-2026).
+        $insert = $this->pdo->prepare(
+            "INSERT INTO audit_log (tenant_id, action, metadata, created_at) VALUES (?, 'auth.refresh_answer_lost', ?, ?)"
+        );
+        for ($i = 0; $i < AuthHandler::LOST_ANSWERS_SCANNED; $i++) {
+            $insert->execute([self::TENANT_ID, json_encode(['outcome' => 'recovered', 'family' => 'another-phone-' . $i]), date('Y-m-d H:i:s')]);
+        }
+        $t1 = $this->signIn();
+        $this->refresh($t1);
+        $this->ageLastRotation(60);
+        self::assertSame(200, $this->refresh($t1)['status']);
+
+        $stmt = $this->pdo->query(
+            "SELECT metadata FROM audit_log WHERE action = 'auth.refresh_answer_lost' ORDER BY id DESC LIMIT 1"
+        );
+        self::assertNotFalse($stmt);
+        $last = json_decode((string) $stmt->fetchColumn(), true);
+        self::assertIsArray($last);
+        self::assertSame('recovered', $last['outcome']);
+        self::assertSame(1, $last['today'], 'only this phone\'s own recoveries count');
+        self::assertTrue($last['today_at_least'], 'the count stopped at the newest entries, and says so');
+    }
+
+    public function testTheDaysCountIsLeftOutWhenItCouldNotBeRead(): void
+    {
+        self::assertSame([], AuthHandler::todayFields(null), 'no number nobody counted');
+        self::assertSame(['today' => 1], AuthHandler::todayFields(['count' => 0, 'capped' => false]));
+        self::assertSame(['today' => 3, 'today_at_least' => true], AuthHandler::todayFields(['count' => 2, 'capped' => true]));
+    }
+
     public function testAtMostThreeTimesInARowThenItIsAReuse(): void
     {
         $t1 = $this->signIn();

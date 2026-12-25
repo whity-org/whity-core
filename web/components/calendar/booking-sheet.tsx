@@ -56,6 +56,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { toZonedIso, useDateDisplay } from '@whity/features/datetime';
 import {
   calendarApi,
+  timeChanged,
   isTaken,
   type CalendarBooking,
   type CalendarRoom,
@@ -91,8 +92,8 @@ export function statusVariant(status: CalendarBooking['status']): 'success' | 'w
   return 'outline';
 }
 
-/** What just happened to a booking, so the screen can say it. */
-export type BookingChange = 'moved' | 'cancelled' | 'accepted' | 'suggested' | 'checkedIn' | 'notCheckedIn' | 'cameMarked' | 'noShowMarked' | 'resourcesChanged' | 'depositRefunded';
+/** What just happened to a booking, so the screen can say it. `timeChanged`: nothing did, it was only read again. */
+export type BookingChange = 'moved' | 'cancelled' | 'accepted' | 'suggested' | 'checkedIn' | 'notCheckedIn' | 'cameMarked' | 'noShowMarked' | 'resourcesChanged' | 'depositRefunded' | 'timeChanged';
 
 export interface BookingSheetProps {
   booking: CalendarBooking | null;
@@ -138,13 +139,18 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
     try {
       const changed =
         what === 'accepted'
-          ? await calendarApi.acceptBooking(booking.id)
+          ? await calendarApi.acceptBooking(booking.id, booking.starts_at)
           : what === 'cameMarked' || what === 'noShowMarked'
             ? await calendarApi.markAttendance(booking.id, what === 'cameMarked' ? 'attended' : 'no_show')
             : await calendarApi.checkIn(booking.id, what === 'checkedIn');
       onChanged(changed, what);
     } catch (error) {
       setProblem(words.errorText(error, t('booking.actError', 'That didn’t work. Try again.')));
+      if (timeChanged(error)) {
+        // Show the time it has now; if that can't be read, the sentence above is still true.
+        const fresh = await calendarApi.booking(booking.id).catch(() => null);
+        if (fresh !== null) onChanged(fresh, 'timeChanged');
+      }
     } finally {
       setActing(false);
     }
