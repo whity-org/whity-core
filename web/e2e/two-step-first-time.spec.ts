@@ -53,8 +53,9 @@ test.describe('two-step sign-in, set up before the first sign-in', () => {
     expect(secret.length, 'the real, long key').toBeGreaterThan(60);
     await expectNothingSideways(page);
     const box = (await dialog.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(375);
+    // A sheet across the whole phone, not a window pushed to one side.
+    expect(Math.round(box.x)).toBe(0);
+    expect(Math.round(box.width)).toBe(375);
     expect(box.y).toBeGreaterThanOrEqual(0);
     if (PICTURES) await picture(page, testInfo, 'two-step-setup-ar-phone');
 

@@ -249,7 +249,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
       {/* Only Cancel and the close button leave: a stray tap would throw the secret away, and
           the next try makes another one, so what they just scanned would never match. */}
       <DialogContent
-        className="max-h-[90vh] w-[90vw] max-w-2xl overflow-y-auto"
+        className="max-h-[90vh] max-w-2xl overflow-y-auto sm:w-[90vw]"
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}
       >
@@ -263,7 +263,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
         </DialogHeader>
 
         {step === 'setup' && secret === '' && error.kind !== 'none' && (
-          <div className="space-y-4">
+          <div className="grid gap-4">
             <Alert variant="destructive"><AlertDescription>{errorText}</AlertDescription></Alert>
             {error.kind === 'expiredBefore' ? (
               <Button onClick={onCancel} className="w-full">
@@ -289,7 +289,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
         )}
 
         {step === 'setup' && (secret !== '' || error.kind === 'none') && (
-          <div className="space-y-4">
+          <div className="grid gap-4">
             <p className="text-sm">
               {t(
                 'twoFactorSetup.what',
@@ -362,7 +362,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
         {step === 'verify' && (
           <form
-            className="space-y-4"
+            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void handleVerify();

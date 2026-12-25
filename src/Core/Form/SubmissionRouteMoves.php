@@ -21,6 +21,7 @@ use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -150,7 +151,7 @@ final class SubmissionRouteMoves
                     ($this->tell)($tenantId, $profileId, $ids);
                 } catch (\Throwable $e) {
                     // They are moved already, and each one is in the inbox.
-                    error_log('[SubmissionRouteMoves] telling a new holder failed: ' . $e->getMessage());
+                    ScrubbedErrorLog::failure('[SubmissionRouteMoves] telling a new holder failed', $e);
                 }
             }
         }
