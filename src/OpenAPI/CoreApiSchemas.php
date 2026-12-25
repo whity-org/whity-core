@@ -21194,10 +21194,12 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('DELETE', '/api/document-route-templates/{id:\\d+}', 'route_templates:write', [
                 'summary' => 'Discard a design. Routes already issued from it are untouched — they carry their own steps',
+                'description' => 'Refused (409) while the workspace\'s settings choose it for approvals: choose another one there first.',
                 'tags' => ['document-route-templates'],
                 'responses' => [
                     200 => self::jsonResponse('The deleted template id', 'RouteTemplateDeleteResponse'),
                     404 => self::errorResponse('Route template not found in this tenant'),
+                    409 => self::errorResponse('Chosen for approvals in the settings'),
                 ] + self::authErrors(),
             ]),
         ];

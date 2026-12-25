@@ -100,6 +100,10 @@ final class OperationRoutes implements OperationApprovals
             default => 'Stock adjustment ',
         } . (string) $operation['number'];
         if ($template === null && $kind === 'purchase') {
+            if ($templateId > 0) {
+                // Chosen but no longer there is not "none chosen", as for quotes.
+                throw new InventoryRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']);
+            }
             // A purchase order travels only the route the workspace chose; with
             // none, the person sending it confirms it directly (IV.12, IV.19).
             return null;

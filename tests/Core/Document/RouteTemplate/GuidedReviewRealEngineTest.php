@@ -14,6 +14,7 @@ use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\Response;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Storage\LocalStorageDriver;
@@ -200,6 +201,23 @@ final class GuidedReviewRealEngineTest extends TestCase
         AddGuidedReviewToRouteTemplates::up($db);
 
         self::assertSame(0, $this->flow->count('SELECT COUNT(*) FROM document_route_templates WHERE guided_review'));
+    }
+
+    public function testATemplateChosenForApprovalsInTheSettingsIsNotDeleted(): void
+    {
+        [, $route] = $this->flow->send();
+        $id = (int) $route['template_id'];
+        $delete = fn (): int => $this->templatesApi()->destroy(
+            Flow::request('DELETE', '/api/v1/document-route-templates/' . $id, Flow::HEAD),
+            ['id' => (string) $id]
+        )->getStatusCode();
+
+        $this->flow->settings->setTenant(Flow::TENANT, SettingsRegistry::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID, (string) $id);
+        self::assertSame(409, $delete());
+        self::assertNotNull($this->flow->templates->findById($id, Flow::TENANT));
+
+        $this->flow->settings->setTenant(Flow::TENANT, SettingsRegistry::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID, '0');
+        self::assertSame(200, $delete());
     }
 
     /** @return array<string, mixed> */

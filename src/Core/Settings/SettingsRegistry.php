@@ -1163,6 +1163,18 @@ final class SettingsRegistry
     //     is posted (WHIT-1318 A3a); 0 means none.
     public const ACCOUNTING_BILL_ROUTE_TEMPLATE_ID = 'accounting.bill_route_template_id';
 
+    /** The settings that choose an approval route; a route chosen by one is not deleted. */
+    public const APPROVAL_ROUTE_KEYS = [
+        self::SIGNUP_ROUTE_TEMPLATE_ID,
+        self::INVENTORY_ADJUSTMENT_ROUTE_TEMPLATE_ID,
+        self::INVENTORY_COUNT_ROUTE_TEMPLATE_ID,
+        self::INVENTORY_PURCHASE_ROUTE_TEMPLATE_ID,
+        self::SALES_QUOTE_ROUTE_TEMPLATE_ID,
+        self::CRM_WON_ROUTE_TEMPLATE_ID,
+        self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
+        self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
+    ];
+
     // ---- The data feed (WHIT-1470, design section 43 §6.4) ----
     //   - feed.enabled: whether this workspace's feed keys work. On by
     //     default; turning it off stops every key at once without deleting
