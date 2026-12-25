@@ -5,7 +5,7 @@
  */
 
 import React, { Suspense } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import FillFormPage from '@/app/(protected)/forms/[id]/page';
 
@@ -254,6 +254,14 @@ describe('unsent answers', () => {
 
     await open();
     await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+
+    // WHIT-2070: one press deletes nothing.
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep my answers' }));
+    expect(draftCalls('DELETE')).toEqual([]);
+    expect(((await screen.findByLabelText(/Supplier/)) as HTMLInputElement).value).toBe('Example Mill');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Start over' }));
 
     await waitFor(() => expect(draftCalls('DELETE').length).toBe(1));
     expect(((await screen.findByLabelText(/Supplier/)) as HTMLInputElement).value).toBe('');

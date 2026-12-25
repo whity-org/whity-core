@@ -48,6 +48,7 @@ import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useFormDraft } from '@/components/forms/use-form-draft';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
@@ -184,6 +185,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     [localizedUnits]
   );
   const [restored, setRestored] = useState(false);
+  const [askingToStartOver, setAskingToStartOver] = useState(false);
   // WHIT-1762: when the draft they came back to was last saved.
   const [restoredAt, setRestoredAt] = useState<string | null>(null);
   // Names and sizes of attached files, from the draft and from this visit's uploads.
@@ -372,6 +374,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   }
 
   function startOver() {
+    setAskingToStartOver(false);
     void draft.discard();
     setAnswers(prefilled.current);
     setMarks({});
@@ -554,10 +557,20 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={startOver}
+                    onClick={() => setAskingToStartOver(true)}
                   >
                     {t('fill.startOver', 'Start over')}
                   </Button>
+                  {/* WHIT-2070: it removes answers and files for good, so it asks, as Delete draft does. */}
+                  <ConfirmAction
+                    open={askingToStartOver}
+                    onOpenChange={setAskingToStartOver}
+                    title={t('fill.startOver.title', 'Start this form over?')}
+                    description={t('fill.startOver.body', 'The answers and files you have not sent are removed. This can’t be undone.')}
+                    confirmLabel={t('fill.startOver', 'Start over')}
+                    cancelLabel={t('fill.startOver.keep', 'Keep my answers')}
+                    onConfirm={startOver}
+                  />
                 </div>
               )}
 
