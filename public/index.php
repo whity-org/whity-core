@@ -10626,6 +10626,8 @@ $securityHeaders = SecurityHeaders::headers($appEnv);
 if ($isWorker) {
     // Dispatch boot hook
     error_log("[FrankenPHP Worker] Booting...");
+    // WHIT-2049: a request PHP stops itself still gets a sentence, not an empty page.
+    \register_shutdown_function(static fn () => \Whity\Http\FatalAnswer::send(error_get_last()));
     $hookManager->dispatch('worker.boot', []);
 
     // #2519: track the shared plugin-topology epoch so admin plugin mutations
@@ -10676,6 +10678,7 @@ if ($isWorker) {
                 $corsHeaders = \Whity\Http\WebsiteCors::owns($request)
                     ? \Whity\Http\WebsiteCors::headers($request->getHeader('Origin'))
                     : ($publicFormGate->ownsCors($request) ? [] : Cors::headers($request->getHeader('Origin')));
+                \Whity\Http\FatalAnswer::begin($request, array_merge($corsHeaders, $securityHeaders));
 
                 $websitePreflight = \Whity\Http\WebsiteCors::preflight($request);
                 if ($websitePreflight !== null) {
@@ -10748,6 +10751,7 @@ if ($isWorker) {
                 }
                 error_log('[' . $requestId . '] ' . $e->getMessage() . "\n" . $e->getTraceAsString());
             } finally {
+                \Whity\Http\FatalAnswer::end();
                 // Dispatch request end hook
                 if ($logLifecycle) {
                     error_log("[FrankenPHP Worker] Request end");
