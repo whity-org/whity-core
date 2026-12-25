@@ -520,6 +520,9 @@ don't have to catch it: the person reads "This took too long, so we stopped it. 
 moment." in their language, and the server's log names your route and the limit. If you do catch
 it and answer with a 5xx, they read the same sentence.
 
+If you answer with a file, read everything from the database before you return the response. A
+query that is stopped while a `StreamedResponse` is being sent leaves a file that looks complete.
+
 Work that takes longer belongs in a [background job](#step-10--run-work-in-the-background-async-jobs-sdk-128),
 which these limits don't touch. Your migrations have the command line's limits: 30 minutes for a
 statement, 5 seconds for a lock. Whoever runs the server sets both with `WEB_QUERY_TIMEOUT` and
