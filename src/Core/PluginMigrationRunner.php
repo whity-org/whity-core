@@ -222,10 +222,22 @@ final class PluginMigrationRunner
      * Uses the same DEFAULT CURRENT_TIMESTAMP DDL as the CLI runner so it parses
      * on both PostgreSQL and SQLite (the RealEngine test path).
      *
+     * On PostgreSQL a table that is there is left alone: CREATE TABLE IF NOT
+     * EXISTS asks for the right to create tables before it looks, so an app that
+     * signs in with a role that may only read and write rows could not switch on
+     * a plugin whose tables were already made.
+     *
      * @return void
      */
     private function ensureMigrationTable(): void
     {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $found = $this->pdo->query("SELECT to_regclass('core_schema_migrations') IS NOT NULL");
+            if ($found !== false && (bool) $found->fetchColumn()) {
+                return;
+            }
+        }
+
         $this->pdo->exec(
             'CREATE TABLE IF NOT EXISTS core_schema_migrations (
                 id SERIAL PRIMARY KEY,
