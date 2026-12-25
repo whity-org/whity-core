@@ -464,7 +464,7 @@ class EnforceTenantIsolation
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|coupons|referral|account|leave)$#',
         // WHIT-1551: a friend opening a customer's link; public, limited per address, the same answer for every code.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/referral/open$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet|code)$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(orders|invoices|receipts)/[0-9]{1,18}$#',

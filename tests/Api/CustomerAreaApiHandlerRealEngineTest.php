@@ -627,7 +627,9 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame($theirs['code'], $accounts->get(1, $theirs['id'])['code']);
         self::assertSame($page['body'], $this->call('loyalty', 'example-bakery')['body'], 'the same page');
 
-        $log = (string) json_encode($this->pdo->query("SELECT * FROM audit_log WHERE action = 'loyalty.code.renewed'")->fetchAll(PDO::FETCH_ASSOC));
+        $rows = $this->pdo->query("SELECT * FROM audit_log WHERE action = 'loyalty.code.renewed'");
+        self::assertNotFalse($rows);
+        $log = (string) json_encode($rows->fetchAll(PDO::FETCH_ASSOC));
         self::assertSame(2, (int) $this->scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'loyalty.code.renewed'"));
         foreach ([...$codes, $old['code']] as $code) {
             self::assertStringNotContainsString($code, $log);

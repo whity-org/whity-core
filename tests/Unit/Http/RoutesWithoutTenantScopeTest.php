@@ -190,7 +190,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 122: an error in somebody's browser, signed in or not (WHIT-1765).
         // 127: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
         // 128: a customer's sales order, which was left out when the other bills were let through (WHIT-1834).
-        self::assertLessThanOrEqual(128, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 129: a customer getting new codes for their own loyalty cards (WHIT-1988).
+        self::assertLessThanOrEqual(129, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

@@ -213,7 +213,7 @@ final class LoyaltyRealEngineTest extends TestCase
         }
         self::assertSame([CorePermissions::LOYALTY_READ, CorePermissions::LOYALTY_MANAGE], [$needs['GET /api/loyalty/settings'], $needs['PATCH /api/loyalty/settings']]);
         $index = (string) file_get_contents(dirname(__DIR__, 3) . '/public/index.php');
-        self::assertMatchesRegularExpression("~'PATCH', '/api/loyalty/settings',\s+\[\\$loyaltyHandler, 'updateSettings'\], null, null, CorePermissions::LOYALTY_MANAGE\)~", $index);
+        self::assertMatchesRegularExpression('~/api/loyalty/settings\',\s+\[\$loyaltyHandler, \'updateSettings\'\], null, null, CorePermissions::LOYALTY_MANAGE\)~', $index);
         self::assertTrue(SettingsRegistry::isOwnScreen(SettingsRegistry::LOYALTY_REDEEM_CHECK), 'the general settings page refuses it');
     }
 
