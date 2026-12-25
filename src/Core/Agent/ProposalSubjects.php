@@ -200,7 +200,8 @@ final class ProposalSubjects
         return $parts === [] ? null : implode(self::SEPARATOR, $parts);
     }
 
-    private static function idOf(mixed $arguments): ?int
+    /** The number of the record a call is about, when it names one. */
+    public static function idOf(mixed $arguments): ?int
     {
         $id = is_array($arguments) ? ($arguments['id'] ?? null) : null;
         if (is_int($id)) {

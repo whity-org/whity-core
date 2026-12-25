@@ -335,6 +335,19 @@ final class TaskaatConnectionRealEngineTest extends TestCase
         self::assertSame(['task_id' => 'WHIT-1', 'peek' => true], $this->lastCall()[2]['payload']['params']['arguments']);
     }
 
+    /**
+     * Without a route, the label alone says a tool reads, and reading goes on
+     * when a workspace's plan has ended. A new tool that reads is added here by hand.
+     */
+    public function testOnlyToolsThatReadAreLabelledReadOnly(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        self::assertSame([], (new TaskaatTools(new TaskaatClient($this->connection(), static fn (): ?array => null)))->register($registry));
+
+        $reads = array_values(array_filter(TaskaatTools::forwarded(), fn (string $name): bool => ($this->tool($registry, 'taskaat_' . $name)['annotations']['readOnlyHint'] ?? null) === true));
+        self::assertSame(['list_projects', 'get_project', 'list_tasks', 'get_task', 'get_task_activity', 'get_task_gate_history', 'list_kb_entries'], $reads);
+    }
+
     public function testATaskaatErrorReachesTheAgentAsAnError(): void
     {
         $connection = $this->connection();

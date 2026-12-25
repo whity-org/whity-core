@@ -179,6 +179,7 @@ final class FormSubmissionRepository
                             WHERE wd.id = s.document_id AND wd.tenant_id = s.tenant_id
                               AND wd.withdrawn_at IS NOT NULL
                          ) THEN 'withdrawn'
+                         WHEN s.route_waits_since IS NOT NULL THEN 'waiting to start'
                          WHEN NOT EXISTS (
                            SELECT 1 FROM document_routes dr
                             WHERE dr.tenant_id = s.tenant_id
@@ -288,6 +289,7 @@ final class FormSubmissionRepository
      * sides — a form row is only ever joined to a submission of the same tenant,
      * which is a statement the query makes rather than one it assumes.
      *
+     * @param list<int>|null $onlyIds Only these; null for all.
      * @return list<array<string, mixed>>
      */
     public function listForTenant(
@@ -296,7 +298,11 @@ final class FormSubmissionRepository
         ?int $submittedByProfileId = null,
         int $limit = 50,
         int $offset = 0,
+        ?array $onlyIds = null,
     ): array {
+        if ($onlyIds === []) {
+            return [];
+        }
         $sql = 'SELECT ' . self::COLUMNS . ', f.form_key, f.name AS form_name' . self::ROUTE_STATE . '
                   FROM form_submissions s
                   JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
@@ -311,6 +317,10 @@ final class FormSubmissionRepository
         if ($submittedByProfileId !== null) {
             $sql .= ' AND s.submitted_by_profile_id = :submitted_by';
             $params[':submitted_by'] = $submittedByProfileId;
+        }
+
+        if ($onlyIds !== null) {
+            $sql .= ' AND s.id IN (' . implode(', ', array_map(intval(...), $onlyIds)) . ')';
         }
 
         // `s.id DESC` beside the timestamp so two submissions in the same clock
@@ -590,5 +600,12 @@ final class FormSubmissionRepository
         }
 
         return $normalized;
+    }
+
+    /** Nobody could do the first step of its route when it was sent (WHIT-1373). */
+    public function waitsForRoute(int $tenantId, int $id): void
+    {
+        $this->db->prepare('UPDATE form_submissions SET route_waits_since = NOW() WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':tenant_id' => $tenantId, ':id' => $id]);
     }
 }

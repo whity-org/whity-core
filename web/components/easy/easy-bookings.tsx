@@ -31,7 +31,7 @@ import {
   WHOLE_PAGE,
 } from '@/components/easy/easy-parts';
 import { useHomePath } from '@/lib/branding-context';
-import { calendarApi, type CalendarBooking } from '@/lib/calendar/api';
+import { calendarApi, timeChanged, type CalendarBooking } from '@/lib/calendar/api';
 import { useDayLeft, useEasyDay } from '@/lib/easy-today';
 import { useCounted } from '@/lib/easy-words';
 
@@ -157,7 +157,7 @@ function OneBooking({ booking: found, list, timeZone, canChange, onChanged }: { 
   const params = useSearchParams();
   const facts = useBookingFacts(timeZone);
   // Kept as it was opened: a cancelled one leaves the list while its last page is still shown.
-  const [booking] = useState(found);
+  const [booking, setBooking] = useState(found);
   const [did, setDid] = useState<Did | null>(null);
   const [busy, setBusy] = useState<Did | 'customer' | 'business' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -187,6 +187,12 @@ function OneBooking({ booking: found, list, timeZone, canChange, onChanged }: { 
       onChanged();
     } catch (error) {
       setProblem(words.errorText(error, t('easy.notSaved', 'That was not saved. Try again.')));
+      if (timeChanged(error)) {
+        // Show the time it has now, to say yes or no to.
+        const fresh = await calendarApi.booking(booking.id).catch(() => null);
+        if (fresh !== null) setBooking(fresh);
+        onChanged();
+      }
     } finally {
       setBusy(null);
     }
@@ -266,7 +272,7 @@ function OneBooking({ booking: found, list, timeZone, canChange, onChanged }: { 
       </EasyCard>
       {problem && <EasyProblem>{problem}</EasyProblem>}
       <EasyButtons>
-        {canChange && request && <EasyButton main icon="check" label={t('easy.bookings.accept', 'Yes, accept it')} onClick={() => void act('accepted', 'accepted', () => calendarApi.acceptBooking(booking.id))} loading={busy === 'accepted'} disabled={disabled} />}
+        {canChange && request && <EasyButton main icon="check" label={t('easy.bookings.accept', 'Yes, accept it')} onClick={() => void act('accepted', 'accepted', () => calendarApi.acceptBooking(booking.id, booking.starts_at))} loading={busy === 'accepted'} disabled={disabled} />}
         {canChange && confirmed && !marked && <EasyButton main icon="check" label={t('easy.bookings.came', 'They came')} onClick={() => void act('came', 'came', () => calendarApi.checkIn(booking.id, true))} loading={busy === 'came'} disabled={disabled} />}
         {canChange && confirmed && !marked && started && <EasyButton label={t('easy.bookings.didntCome', 'They didn’t come')} onClick={() => void act('noShow', 'noShow', () => calendarApi.markAttendance(booking.id, 'no_show'))} loading={busy === 'noShow'} disabled={disabled} />}
         {phone && <EasyButton icon="phone" label={t('easy.bookings.call', 'Call {name}', { name })} href={`tel:${phone.replace(/[^+\d]/g, '')}`} />}

@@ -75,6 +75,7 @@ final class FormBannerApiHandler
             return Response::error('Validation failed', 422, ['file' => 'Use a PNG, JPEG or WebP picture.']);
         }
 
+        $bytes = \Whity\Core\Storage\PictureMetadata::strip($bytes);
         $previous = $this->forms->storedBanner($tenantId, $id);
         $name = FormBanner::imageName($id, $bytes, $ext);
         try {

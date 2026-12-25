@@ -61,6 +61,8 @@ final class CsrfGuard
         // They sign somebody in, as /login does.
         '/api/v1/auth/email-code/verify',
         '/api/v1/auth/operator-link',
+        // WHIT-1980: signs a new person in once their account is made.
+        '/api/v1/invitations/accept',
     ];
 
     /**

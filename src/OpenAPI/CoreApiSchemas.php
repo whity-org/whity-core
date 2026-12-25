@@ -2439,6 +2439,7 @@ final class CoreApiSchemas
                 'parameters' => [
                     self::queryParam('form_id', 'integer', 'Restrict to one form.'),
                     self::queryParam('submitted_by', 'integer', 'Restrict to one submitter.'),
+                    self::queryParam('late', 'integer', '1 for only those that have waited for the office longer than their form says is usual.'),
                     self::queryParam('limit', 'integer', 'Page size (default 50, max 200).'),
                     self::queryParam('offset', 'integer', 'Rows to skip.'),
                 ],
@@ -3176,6 +3177,23 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Your phone', 'MyPhoneResponse'),
                         422 => self::errorResponse('Not a phone number with its country code'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/name',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Say what you want to be called, or that you leave it (WHIT-1980)',
+                    'description' => 'Your name in every workspace. No current password is needed.',
+                    'tags' => ['me'],
+                    'request' => 'MyNameRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Your name', 'MyNameResponse'),
+                        403 => self::errorResponse('This session belongs to one workspace\'s own sign-in provider'),
+                        422 => self::errorResponse('Not a usable name'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -5899,6 +5917,10 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => $myMembershipEntry,
                 ],
+                'name_question' => self::object([
+                    'kind' => ['type' => 'string', 'enum' => ['ask', 'confirm'], 'description' => '`ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name.'],
+                    'name' => self::str(),
+                ], ['kind', 'name']) + ['nullable' => true, 'description' => 'Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask.'],
             ], ['user', 'memberships']),
 
             // PATCH /api/me — 200 response. AuthHandler::handleUpdateMe() shapes
@@ -5921,6 +5943,13 @@ final class CoreApiSchemas
             'MyPhoneRequest' => self::object([
                 'phone' => self::str(true) + ['description' => 'With its country code; spaces, dashes and Arabic-Indic digits are accepted and stored as E.164. Null or empty removes it.'],
             ], ['phone']),
+
+            // PUT /api/me/name (WHIT-1980)
+            'MyNameResponse' => self::dataEnvelope(self::object(['name' => self::str()], ['name'])),
+            'MyNameRequest' => self::object([
+                'name' => self::str() + ['description' => 'One line, up to 100 characters.'],
+                'skip' => self::bool() + ['description' => 'True leaves the name as it is; you are not asked again.'],
+            ], []),
 
             // PATCH /api/me — request body
             'MeUpdateRequest' => self::object([
@@ -6409,6 +6438,7 @@ final class CoreApiSchemas
             'MeEmailResponse' => self::dataEnvelope(SchemaBuilder::ref('MeEmail')),
             'MeEmailAddRequest' => self::object([
                 'email' => self::str(),
+                'current_password' => self::str() + ['description' => 'The current password, when the account has one.'],
             ], ['email']),
 
             // Tenant email-domain policy admin surface (WC-9b87 / WC-628738f5).
@@ -9094,6 +9124,8 @@ final class CoreApiSchemas
                 'lang' => ['type' => 'string', 'enum' => ['en', 'ar']],
                 // Left empty by people. Anything here is treated as a bot.
                 'website' => self::str(),
+                // The label of the link followed, such as post-05; ignored unless ^[a-z0-9-]{1,24}$.
+                'came_from' => self::str(),
             ], ['name', 'contact', 'message']),
             'PublicContactResponse' => self::dataEnvelope(self::object([
                 'received' => self::bool(),
@@ -11450,6 +11482,7 @@ final class CoreApiSchemas
                 'final_document_to_applicant' => self::bool(),
                 // WHIT-1713: what the form writes to the person who sent it.
                 'sent_back_email' => self::bool(),
+                'usual_answer_days' => self::int(true),
                 'draft_reminders' => self::bool(),
                 'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -11773,6 +11806,7 @@ final class CoreApiSchemas
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
                 'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
                 'remind_started' => self::bool() + ['description' => 'With `draft_reminders` true: also remind, once, the people who already have an unfinished form.'],
@@ -11916,6 +11950,7 @@ final class CoreApiSchemas
                 'fields' => ['type' => 'array', 'items' => SchemaBuilder::ref('PublicFormField')],
                 'sections' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSection')],
                 'accepts_submissions' => self::bool(),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes; null when the office has not said.'],
                 'opens_at' => self::str(true),
                 'closes_at' => self::str(true),
                 // WHIT-920: sign in first, then fill it in at /forms/{form_id}.
@@ -12159,6 +12194,7 @@ final class CoreApiSchemas
                 'banner' => SchemaBuilder::ref('FormBanner') + ['nullable' => true],
                 'submit_label' => self::localizedText() + ['nullable' => true],
                 'status' => self::str(),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days an answer usually takes; null when the office has not said.'],
             ], ['id', 'name', 'status']),
             'MemberFormListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('MemberForm')]),
             'MemberFormRenderResponse' => self::dataEnvelope(self::object([
@@ -12206,10 +12242,12 @@ final class CoreApiSchemas
                 'form_name' => self::localizedText(),
                 // Where it is, from its route. WHIT-920 adds `sent back` (waiting
                 // for its author's changes) and `not approved` (the route ended
-                // on a rejection).
-                'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
+                // on a rejection). `waiting to start`: nobody could do the first
+                // step when it was sent (WHIT-1373).
+                'state' => ['type' => 'string', 'enum' => ['not routed', 'waiting to start', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
+                'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],
             ], ['id', 'tenant_id', 'form_id', 'form_version', 'data', 'submitted_at']),
             'FormSubmissionListResponse' => self::listEnvelope('FormSubmission'),
             'FormSubmissionDetailResponse' => self::dataEnvelope([
@@ -12274,7 +12312,9 @@ final class CoreApiSchemas
                 'easy' => self::bool() + ['description' => 'Read on the applicant\'s easy page; nobody is named there.'],
                 'certificate' => self::object(['told_at' => self::str(), 'place' => self::str()], ['told_at', 'place'])
                     + ['nullable' => true, 'description' => 'A certificate signed by hand, once it is ready to be collected.'],
-            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate']),
+                'usual_answer_days' => self::int(true) + ['description' => 'How many working days the office says an answer usually takes; null when it has not said.'],
+                'longer_than_usual' => self::bool() + ['description' => 'Whether the office has had it for longer than that. Time it waited for the sender is not counted.'],
+            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate', 'usual_answer_days', 'longer_than_usual']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],
@@ -13385,6 +13425,9 @@ final class CoreApiSchemas
                 'requests' => self::int() + ['description' => 'Open requests from now on, any day.'],
                 'reminders_sent' => self::int() + ['description' => 'Reminders sent that day.'],
             ], ['date', 'booked', 'checked_in', 'requests', 'reminders_sent']),
+            'CalendarBookingAcceptRequest' => self::object([
+                'starts_at' => self::str() + ['description' => 'The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted.'],
+            ], []),
             'CalendarBookingSuggestRequest' => self::object([
                 'starts_at' => self::str() + ['description' => 'The time to suggest, ISO 8601 with an offset.'],
                 'profile_id' => self::int() + ['description' => 'Suggest another person. Default: the same one.'],
@@ -15431,6 +15474,7 @@ final class CoreApiSchemas
             // the platform-global ones, and absent means the global `user` role.
             'InvitationCreateRequest' => self::object([
                 'email' => self::str() + ['description' => 'Email address to invite into this tenant.'],
+                'name' => self::str() + ['description' => 'What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called.'],
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
@@ -15491,9 +15535,14 @@ final class CoreApiSchemas
                 // The name in each language the workspace gave it.
                 'tenant_names' => self::localizedText(),
                 'requires_password' => self::bool(),
+                'existing_account' => self::bool() + ['description' => 'The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one.'],
+                'reader' => ['type' => 'string', 'enum' => ['invitee', 'other'], 'nullable' => true, 'description' => 'Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.'],
+                'tenant_id' => self::int(true) + ['description' => 'The workspace, for the invitee themself once signed in; otherwise null.'],
                 // WHIT-1168: false when the server signs people in only through
                 // its identity provider; the invitee then accepts by signing in.
                 'password_sign_in' => self::bool(),
+                // WHIT-1980: for the name field; the person changes it as they like.
+                'suggested_name' => self::str(true),
                 'inviter_name' => self::str(true),
                 'role_name' => self::str(true),
                 // WHIT-1428: an invitation to a customer's account, and its Home.
@@ -15501,13 +15550,14 @@ final class CoreApiSchemas
                 'customer_area_path' => self::str(true),
                 // WHIT-1749: from a plugin's list for private chats.
                 'for_chats' => self::bool(),
-            ], ['email', 'tenant_name', 'requires_password', 'password_sign_in', 'inviter_name', 'role_name'])),
+            ], ['email', 'tenant_name', 'requires_password', 'existing_account', 'reader', 'tenant_id', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
             // account it is ignored, never applied.
             'InvitationAcceptRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'name' => self::str() + ['description' => 'What the person wants to be called, up to 100 characters. An account that was there keeps its own.'],
                 'language' => ['type' => 'string', 'description' => 'The language the invitation was read in. A new account starts with it; an existing one keeps its own.'],
             ], ['token']),
             // 'joined' = a membership was created (or an invited one activated);
@@ -15516,7 +15566,10 @@ final class CoreApiSchemas
             'InvitationAcceptResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['joined', 'already_member']],
                 'message' => self::str(),
-            ], ['status', 'message'])),
+                'signed_in' => self::bool() + ['description' => 'True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in.'],
+                'password_kept' => self::bool() + ['description' => 'Present and true when the password sent was not used, because the account already has one.'],
+                'enrollment_token' => self::str() + ['description' => 'Present when the workspace wants a second step set up before anything is shown.'],
+            ], ['status', 'message', 'signed_in'])),
             // ── Workspace customer sign-up (WHIT-915) ─────────────────────────
             'PublicSignupInfoResponse' => self::dataEnvelope(self::object([
                 'workspace_name' => self::str(),
@@ -15555,6 +15608,7 @@ final class CoreApiSchemas
                 'bot_token' => self::str(),
                 'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
                 'form_id' => self::int() + ['description' => 'The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form.'],
+                'language' => self::str() + ['description' => 'The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace\'s language.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],
@@ -15569,6 +15623,7 @@ final class CoreApiSchemas
             'PublicSignupConfirmRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'language' => self::str() + ['description' => 'The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed.'],
             ], ['token']),
             'PublicSignupConfirmResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['joined', 'pending_approval', 'already_member']],
@@ -16926,7 +16981,7 @@ final class CoreApiSchemas
                     'request' => 'MeEmailAddRequest',
                     'responses' => [
                         201 => self::jsonResponse('The newly added address', 'MeEmailResponse'),
-                        401 => self::errorResponse('Authentication required'),
+                        401 => self::errorResponse('Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`)'),
                         409 => self::errorResponse('This email address is already registered'),
                         422 => self::errorResponse('Invalid address, or the maximum number of addresses was reached'),
                     ],
@@ -24445,9 +24500,11 @@ final class CoreApiSchemas
             $route('POST', '/api/public/bookings/{token:[a-f0-9]{64}}/accept', [
                 'summary' => 'Take the time the business suggested for a request (public); the link changes and the new one is emailed',
                 'parameters' => [$token],
+                'request' => 'CalendarBookingAcceptRequest',
                 'responses' => [
                     200 => self::jsonResponse('Booked', self::dataEnvelope(SchemaBuilder::ref('PublicBooking'))),
                     404 => self::errorResponse('This link is invalid or has expired'),
+                    409 => self::errorResponse('The time changed since it was shown; `code` is time_changed'),
                     422 => self::errorResponse('No suggested time to take'),
                 ] + $limits,
             ]),
@@ -24760,13 +24817,13 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/calendar/staff/{profileId:\d+}/feed', 'calendar:write', [
                 'summary' => 'Turn on a person\'s calendar feed, or replace its address',
-                'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else\'s needs `calendar:manage`.',
+                'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.',
                 'tags' => ['calendar'],
                 // The address is a credential of its own: only a person asks for it.
                 'mcp' => ['expose' => false],
                 'responses' => [
                     201 => self::jsonResponse('The feed address', self::dataEnvelope(self::object(['url' => self::str()], ['url']))),
-                    403 => self::errorResponse('Another person\'s calendar without calendar:manage'),
+                    403 => self::errorResponse('Another person\'s calendar'),
                     404 => self::errorResponse('Not a member of staff here'),
                 ] + self::authErrors(),
             ]),
@@ -24925,9 +24982,11 @@ final class CoreApiSchemas
             self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/accept', 'calendar:write', [
                 'summary' => 'Accept a customer\'s request; it becomes a confirmed booking',
                 'tags' => ['calendar'],
+                'request' => 'CalendarBookingAcceptRequest',
                 'responses' => [
                     200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
                     404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('The time changed since it was shown; `code` is time_changed'),
                     422 => self::errorResponse('Not a request'),
                 ] + self::authErrors(),
             ]),

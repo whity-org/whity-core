@@ -159,6 +159,21 @@ final class AccountSecurityMailerTest extends TestCase
         self::assertSame(['Your two-step sign-in was reset', 'أُعيد ضبط الدخول بخطوتين لحسابك'], array_column(array_slice($this->mailer->sent, 3), 1));
     }
 
+    public function testAnAddedAddressIsToldToTheMainOneAndANewMainOneToTheOld(): void
+    {
+        self::assertTrue($this->subject->addressAdded($this->profileId, 0, 'new@example.test'));
+        self::assertTrue($this->subject->mainAddressChanged($this->profileId, 0, 'before@example.test', 'new@example.test'));
+        self::assertSame(['amro@example.test', 'before@example.test'], array_column($this->mailer->sent, 0));
+        foreach ($this->mailer->sent as [, , $text]) {
+            self::assertStringContainsString('new@example.test', $text);
+            self::assertStringContainsString("If it wasn't you", $text);
+        }
+
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        $this->subject->addressAdded($this->profileId, 0, 'new@example.test');
+        self::assertSame('أُضيف عنوان بريد إلى حسابك', $this->mailer->sent[2][1]);
+    }
+
     public function testDeviceLabelsInPlainWords(): void
     {
         self::assertSame('Chrome on Windows', DeviceLabel::from(self::CHROME));

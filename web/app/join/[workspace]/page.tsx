@@ -181,7 +181,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
       const { error: refusal, response: res } = await api.POST('/api/v1/public/signup/workspaces/{workspace}', {
         params: { path: { workspace } },
         // A friend's code goes along when they came by an invite link (WHIT-1551).
-        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(from.formId !== null && { form_id: from.formId }), ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
+        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(currentLanguage && { language: currentLanguage }), ...(from.formId !== null && { form_id: from.formId }), ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
       });
 
       if (res.status === 202) {
