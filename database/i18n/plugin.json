@@ -4,6 +4,7 @@
     "keys": {
         "access.grace": "This plugin’s access has ended. It keeps working until {date}, then becomes read-only. Someone who manages billing can buy it in Settings › Plugins.",
         "access.licenceGrace": "Your platform’s licence for this plugin needs renewing soon.",
+        "access.openPlugins": "Open Settings › Plugins",
         "access.readOnly": "Read-only: you can see everything here, but not change it. Nothing was deleted. Someone who manages billing can buy it again in Settings › Plugins.",
         "access.unlicensed": "Read-only: your platform’s licence for this plugin has ended. Ask your platform operator.",
         "action.empty": "This action takes no input.",
