@@ -61,7 +61,8 @@ final class ChatGuests
 
     /**
      * The conversation on a thing, started if new, with these of the
-     * workspace's staff in it.
+     * workspace's staff in it. Never a chat a staff member started about the
+     * same thing: that one is between the people they chose.
      *
      * @param list<int> $staff profile ids of the workspace's own people
      * @return array{id: int, created: bool}
@@ -80,7 +81,7 @@ final class ChatGuests
             }
         }
 
-        $existing = $this->repo->findLinked($tenantId, 'record', $linkId);
+        $existing = $this->repo->findOpenedOnRecord($tenantId, $linkId);
         $created = $existing === null;
         $chatId = $existing ?? $this->repo->createChat($tenantId, 'group', $label, null, ['type' => 'record', 'id' => $linkId, 'label' => $label], null);
         $in = [];
@@ -101,7 +102,7 @@ final class ChatGuests
     /** The conversation on a thing, if it has one. */
     public function find(int $tenantId, string $type, string $id): ?int
     {
-        return $this->repo->findLinked($tenantId, 'record', self::linkId($type, $id));
+        return $this->repo->findOpenedOnRecord($tenantId, self::linkId($type, $id));
     }
 
     /**

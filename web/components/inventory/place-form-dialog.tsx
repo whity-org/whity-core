@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
+import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
 import { inventoryApi, inventoryErrorText, type InventoryLocation } from '@/lib/inventory/api';

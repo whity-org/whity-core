@@ -151,6 +151,10 @@ final class TenantConfinedSessionTest extends TestCase
             ['GET', '/api/v1/me/workspaces'],
             ['PATCH', '/api/v1/me/workspaces/2'],
             ['POST', '/api/v1/me/workspaces/invitations/4/accept'],
+            ['POST', '/api/v1/workspace/owners/offers'],
+            ['DELETE', '/api/v1/workspace/owners/3'],
+            ['POST', '/api/v1/workspace/owners/offers/identity-check'],
+            ['PUT', '/api/v1/me/push-devices'],
             ['GET', '/api/v1/me/sessions'],
             ['POST', '/api/v1/devices'],
             ['POST', '/api/v1/mcp/tokens'],
@@ -168,7 +172,7 @@ final class TenantConfinedSessionTest extends TestCase
             self::assertSame(403, $response->getStatusCode(), $method . ' ' . $path . ' must be refused');
         }
 
-        foreach ([['GET', '/api/v1/users'], ['GET', '/api/v1/me/notifications'], ['GET', '/api/v1/me/phone'], ['GET', '/api/v1/workspaces/new'], ['POST', '/api/v1/me/agents/7/assignment']] as [$method, $path]) {
+        foreach ([['GET', '/api/v1/users'], ['GET', '/api/v1/workspace/owners'], ['GET', '/api/v1/me/notifications'], ['GET', '/api/v1/me/phone'], ['GET', '/api/v1/workspaces/new'], ['POST', '/api/v1/me/agents/7/assignment']] as [$method, $path]) {
             TenantContext::reset();
             $response = $middleware->handle($this->bearerRequest($method, $path, $tokens['access_token']), $ok);
             self::assertSame(200, $response->getStatusCode(), $method . ' ' . $path . ' must stay open');

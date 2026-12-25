@@ -5,11 +5,14 @@ namespace Whity\Auth;
 use PDO;
 use Whity\Auth\Exception\InvalidMembershipException;
 use Whity\Core\Agent\AgentAssignmentRepository;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
+use Whity\Mcp\JsonRpc\ErrorCode;
+use Whity\Mcp\JsonRpc\McpException;
 
 /**
  * Token Validator for validating JWT access and refresh tokens
@@ -415,15 +418,29 @@ class TokenValidator
      * session access token (type='access'), then, when configured, an access
      * token from the OAuth authorization server (WHIT-709).
      *
+     * A request acts in one workspace from start to end. Each handler validates
+     * the token again, and an all-workspaces connection may have chosen another
+     * workspace since the request began (in the same batch, or from the person's
+     * other computer), so a caller of another workspace than the request's is
+     * refused here, for every handler at once.
+     *
      * @param string $token Raw bearer token string.
      * @return McpPrincipal|null Validated principal, or null on any failure.
      * @throws OAuthTokenRefusedException When an OAuth token is valid but cannot be used here.
+     * @throws McpException When the connection moved to another workspace since the request began.
      */
     public function validateBearerForMcp(string $token): ?McpPrincipal
     {
-        return $this->validateMcpToken($token)
+        $principal = $this->validateMcpToken($token)
             ?? $this->validateSessionBearerForMcp($token)
             ?? $this->oauthVerifier?->verify($token);
+
+        $working = TenantContext::getTenantId();
+        if ($principal !== null && $working !== null && $principal->tenantId !== $working) {
+            throw new McpException(ErrorCode::INVALID_PARAMS, 'The workspace changed after this request began. Nothing was read or changed; send this call again on its own.');
+        }
+
+        return $principal;
     }
 
     /**

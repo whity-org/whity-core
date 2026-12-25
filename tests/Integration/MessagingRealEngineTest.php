@@ -492,6 +492,23 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame(429, $chat->start($req('POST', ['message' => 'one more'], null, '198.51.100.1'), $params)->getStatusCode());
     }
 
+    public function testAnEmailBelongsToACustomerOnlyOnceTheyConfirmedTheAddress(): void
+    {
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
+                          VALUES (" . self::CUSTOMER_A . ", 'someone@example.test', false, false, CURRENT_TIMESTAMP)");
+        $owner = function (string $id): ?int {
+            $filed = $this->messaging->ingest(self::A, 'email', new \Whity\Sdk\Messaging\InboundMessage('someone@example.test', null, 'Where is my order?', $id));
+            self::assertNotNull($filed);
+            $row = $this->messaging->conversations()->find(self::A, (int) $filed['conversation_id']);
+
+            return isset($row['customer_profile_id']) ? (int) $row['customer_profile_id'] : null;
+        };
+
+        self::assertNull($owner('<m1@example.test>'), 'an address nobody confirmed names no customer');
+        $this->pdo->exec("UPDATE profile_emails SET verified = true WHERE email = 'someone@example.test'");
+        self::assertSame(self::CUSTOMER_A, $owner('<m2@example.test>'));
+    }
+
     public function testACustomerSeesOnlyTheirOwnConversations(): void
     {
         $this->settings->save(self::A, true, null, null);
