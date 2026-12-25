@@ -193,7 +193,7 @@ import {
 } from '@whity/ui/tabs';
 import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
-import { localizedText, type LocalizedText } from '@whity/ui/localized-text';
+import { isLocalizedText, localizedText, type LocalizedText } from '@whity/ui/localized-text';
 
 /**
  * WC-227: the web renderer for `screen: 'blocks'` plugin features.
@@ -551,9 +551,10 @@ function TabsRenderer({ block }: { block: TabsBlock }) {
  * publishes it at all.
  */
 function useBoundText(literal: string, ref: string | undefined): string {
+  const language = useFormattingLocale();
   const md = useMasterDetail();
   if (ref === undefined || ref === '') return literal;
-  const resolved = resolveContextRef(md, ref);
+  const resolved = resolveContextRef(md, ref, language ?? null);
   return resolved !== undefined && resolved !== '' ? resolved : literal;
 }
 
@@ -920,7 +921,7 @@ function useModalScope(): string | null {
  * Returns undefined when unresolved — an unresolvable reference is a no-op,
  * matching the SDK validator's "no cross-reference validation" stance.
  */
-export function resolveContextRef(md: MasterDetail | null, ref: string): string | undefined {
+export function resolveContextRef(md: MasterDetail | null, ref: string, language?: string | null): string | undefined {
   if (md === null || ref === '') return undefined;
   const dot = ref.indexOf('.');
   if (dot === -1) {
@@ -930,6 +931,8 @@ export function resolveContextRef(md: MasterDetail | null, ref: string): string 
   const row = md.rows[ref.slice(0, dot)];
   if (row === undefined) return undefined;
   const v = row[ref.slice(dot + 1)];
+  // Shown to a person, a text in two languages is the reader's (WHIT-1965).
+  if (language !== undefined && isLocalizedText(v)) return localizedText(v, language) || undefined;
   return v === undefined || v === null ? undefined : String(v);
 }
 
@@ -2143,6 +2146,7 @@ function DataRecordRenderer({ block }: { block: DataRecordBlock }) {
  */
 function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
   const t = useTranslation('plugin');
+  const language = useFormattingLocale();
   const md = useMasterDetail();
   const row = md?.rows[block.from];
   const declared = md?.recordFacts[block.from];
@@ -2155,7 +2159,7 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
               .map((name) => declared.find((fact) => fact.field === name))
               .filter((fact): fact is RecordFact => fact !== undefined)
           : declared
-        ).map((fact) => ({ label: fact.label, value: formatFactValue(row[fact.field]) }));
+        ).map((fact) => ({ label: fact.label, value: formatFactValue(row[fact.field], language) }));
   usePrintPart(printed !== null && printed.length > 0 ? [{ type: 'facts', items: printed.slice(0, 24) }] : null);
 
   if (row === undefined || declared === undefined) {
@@ -2190,7 +2194,7 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
           type: 'keyValue',
           items: wanted.map((fact) => ({
             label: fact.label,
-            value: formatFactValue(row[fact.field]),
+            value: formatFactValue(row[fact.field], language),
           })),
         }}
       />
@@ -2208,11 +2212,17 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
  * because a record's own boolean facts read as sentences on a record page
  * ("Archived: Yes") and "true" reads as a serialization leaking through.
  */
-function formatFactValue(value: unknown): string {
+function formatFactValue(value: unknown, language: string | undefined): string {
   if (value === null || value === undefined) return '—';
+  if (isLocalizedText(value)) return localizedText(value, language, null, '—');
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+/** A field of a row as one line of text; written in two languages, the reader's (WHIT-1965). */
+function rowText(value: unknown, language: string | undefined): string {
+  return isLocalizedText(value) ? localizedText(value, language) : String(value ?? '');
 }
 
 /**
@@ -2318,6 +2328,7 @@ function InteractiveList({
 function DataListRenderer({ block }: { block: DataListBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
+  const language = useFormattingLocale();
   const source = useEffectiveSource(block.source, block.params);
   const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
@@ -2327,7 +2338,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   usePrintData(
     state,
     (rows) => {
-      const items = rows.map((row) => String(row[block.itemField] ?? ''));
+      const items = rows.map((row) => rowText(row[block.itemField], language));
       return [{ type: 'list', ordered: block.ordered === true, items: items.slice(0, 500) }];
     },
     block.emptyText
@@ -2389,7 +2400,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   }
 
   // ready
-  const items = state.data.map((row) => String(row[block.itemField] ?? ''));
+  const items = state.data.map((row) => rowText(row[block.itemField], language));
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
@@ -2913,6 +2924,7 @@ function InboxActionButton({
 function InboxRenderer({ block }: { block: InboxBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
+  const language = useFormattingLocale();
   const dates = useDateDisplay();
   const source = useEffectiveSource(block.source, block.params);
   const state = useLiveBlockData<Rows>(source, (body) => {
@@ -2927,8 +2939,8 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
     () =>
       rows.map((row) => ({
         id: String(row[block.idField] ?? ''),
-        title: String(row[block.titleField] ?? ''),
-        subtitle: block.subtitleField !== undefined ? String(row[block.subtitleField] ?? '') : '',
+        title: rowText(row[block.titleField], language),
+        subtitle: block.subtitleField !== undefined ? rowText(row[block.subtitleField], language) : '',
         // #1068, exactly as the timeline block above: a declared timestamp
         // field goes through the one date path, and an empty result means the
         // third line of the item is simply not rendered.
@@ -2941,6 +2953,7 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
       })),
     [
       rows,
+      language,
       block.idField,
       block.titleField,
       block.subtitleField,

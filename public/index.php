@@ -2285,6 +2285,7 @@ $invitationAcceptHandler = new \Whity\Api\InvitationAcceptHandler(
     $settingsService,
 );
 $invitationAcceptHandler->useEntry($authHandler->completeInvitationEntry(...));
+$invitationAcceptHandler->useReader($authHandler->signedInProfile(...));
 // The public pair is registered FIRST so `/invitations/accept` can never be
 // shadowed by a future `/invitations/{something}` route.
 $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 'preview'], null);
@@ -6302,6 +6303,8 @@ $formDecisionEmail->subscribe($hookManager);
 $guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsService, new \Whity\Core\Form\SubmissionNames($db->getPdo()));
 // WHIT-1625: staff hear when a route's final document fails for good (the worker subscribes it too).
 (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
+// WHIT-1373: administrators hear when a form was sent and nobody can do its first step.
+(new \Whity\Core\Document\Routing\NobodyAtStepNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //
@@ -6494,7 +6497,7 @@ $router->register('PUT',    '/api/calendar/my-view',                        [$ca
 $router->register('GET',    '/api/calendar/staff',                          [$calendarHandler, 'listStaff'],       null, null, CorePermissions::CALENDAR_READ);
 $router->register('PUT',    '/api/calendar/staff/{profileId:\d+}',          [$calendarHandler, 'putStaff'],        null, null, CorePermissions::CALENDAR_MANAGE);
 // A person's ICS feed URL: shown once when turned on; turning it on again
-// replaces it. Own feed on calendar:write, anyone's with calendar:manage.
+// replaces it. Each person makes their own; calendar:manage may turn anyone's off.
 $router->register('POST',   '/api/calendar/staff/{profileId:\d+}/feed',     [$calendarHandler, 'enableFeed'],      null, null, CorePermissions::CALENDAR_WRITE);
 $router->register('DELETE', '/api/calendar/staff/{profileId:\d+}/feed',     [$calendarHandler, 'disableFeed'],     null, null, CorePermissions::CALENDAR_WRITE);
 $router->register('GET',    '/api/calendar/staff/{profileId:\d+}/hours',    [$calendarHandler, 'getHours'],        null, null, CorePermissions::CALENDAR_READ);
@@ -9699,11 +9702,16 @@ $router->register('GET', '/api/admin/mcp/tools', [$mcpToolsAdminHandler, 'list']
 $mcpToolsListHandler = new ToolsListHandler($toolDeriver, $roleChecker, $tokenValidator, $authoredMcpTools);
 $mcpToolsListHandler->setWorkspaceGate($pluginLoader);
 $mcpServerEnabled = (bool) filter_var($_ENV['MCP_ENABLED'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
+// WHIT-2052: what an operation's own description marks as secret, so a card never shows it.
+$secretToolFields = static fn (string $tool): array => \Whity\Core\Audit\SecretFields::markedIn(
+    ($toolDeriver->toolFor($tool) ?? $authoredMcpTools->get($tool))['inputSchema'] ?? []
+);
 // WHIT-784: an agent's Ask-first call is stored for its person to approve.
 $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $db->getPdo(),
     // WHIT-991: created, decided and undone, for plugins.
     new \Whity\Core\Agent\AgentProposalEvents($hookManager),
+    $secretToolFields,
 );
 // A12 / EM.1 `needs-approval`: the person an agent acts for hears by email that
 // something waits for them (only opens the app; one an hour per agent; the
@@ -9716,6 +9724,7 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $brandedEmailSender,
     $frontendUrls->base() . '/admin/approvals',
     $logger,
+    static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);
 // WHIT-833: previews of what a proposed call would change. Register one with
 // $proposalDiffs->register('<tool name>', fn (array $arguments, int $tenantId): ?array => ...).
@@ -9733,9 +9742,10 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
     $manifestTestRunner
 ))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
-$agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
+$agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
+$mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
@@ -9943,7 +9953,7 @@ $mcpHandlers = [
     'tools/list'              => $mcpToolsListHandler,
     'tools/call'              => $mcpToolsCallHandler,
     'resources/list'          => new ResourcesListHandler($resourceDeriver, $roleChecker, $tokenValidator, $pluginResources, $agentContextGranted),
-    'resources/read'          => new ResourcesReadHandler($router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, resourceDeriver: $resourceDeriver, pluginResources: $pluginResources, pluginGranted: $agentContextGranted, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo())),
+    'resources/read'          => new ResourcesReadHandler($router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, resourceDeriver: $resourceDeriver, pluginResources: $pluginResources, pluginGranted: $agentContextGranted, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), paymentWall: $paymentWall),
     'prompts/list'            => new PromptsListHandler($promptRegistry, $roleChecker, $tokenValidator, $agentContextGranted),
     'prompts/get'             => new PromptsGetHandler($promptRegistry, $roleChecker, $tokenValidator, $agentContextGranted),
 ];

@@ -217,6 +217,18 @@ describe('answering an agent', () => {
     expect(await screen.findByRole('heading', { name: 'It is undone.' })).toBeInTheDocument();
   });
 
+  it('says a text also has another language, and opens it (WHIT-1965)', async () => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, arguments: { id: 5, name: { ar: 'خصم صغير', en: 'Small discount' }, note: { en: 'Hello' } } } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByText('Small discount')).toBeInTheDocument();
+    expect(screen.queryByText('5')).toBeNull();
+    expect(screen.getByText('There is no Arabic text.')).toBeInTheDocument();
+    expect(screen.queryByText('خصم صغير')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Also in Arabic' }));
+    expect(screen.getByText('خصم صغير')).toBeInTheDocument();
+  });
+
   it('says what went wrong and keeps the question', async () => {
     mockWaiting = waits(proposalRow);
     mockSearch = 'answer=proposal:31';

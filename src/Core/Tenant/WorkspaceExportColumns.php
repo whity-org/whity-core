@@ -171,7 +171,7 @@ final class WorkspaceExportColumns
             . 'visible_when suggestions',
         'form_guided_runs' => 'id form_id profile_id assigned shown share excluded switches switched_step furthest_step active_seconds opened_at last_seen_at started_at '
             . 'submitted_at submitted_in suggestions_kept suggestions_changed',
-        'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id '
+        'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id route_waits_since '
             . 'booking_id contact_id',
         'form_uploads' => 'id form_id uploaded_by_profile_id created_at claimed_at submission_id stored_file_id',
         'forms' => 'id form_key name description status version route_template_id created_by_profile_id created_at updated_at public_enabled public_slug '

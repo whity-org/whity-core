@@ -6,6 +6,7 @@ namespace Whity\Mcp\Tools;
 
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Sdk\Mcp\McpToolContext;
@@ -204,6 +205,6 @@ final class ProposalDiffRegistry implements HostWiredService
             default                      => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };
 
-        return mb_substr($text, 0, self::MAX_TEXT);
+        return LocalizedText::shorten($text, self::MAX_TEXT);
     }
 }
