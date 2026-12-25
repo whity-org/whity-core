@@ -255,6 +255,16 @@ final class ContactRepository
         return $id === false ? null : (int) $id;
     }
 
+    /** Whether the address is one of the person's own. */
+    public function profileHasEmail(int $profileId, string $email): bool
+    {
+        // profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = :profile_id AND LOWER(email) = LOWER(:email)');
+        $stmt->execute([':profile_id' => $profileId, ':email' => trim($email)]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function isMemberProfile(int $tenantId, int $profileId): bool
     {
         $stmt = $this->db->prepare('SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id');

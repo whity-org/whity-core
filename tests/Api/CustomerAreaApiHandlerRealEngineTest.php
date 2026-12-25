@@ -427,12 +427,25 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $quote());
         self::assertSame([], $this->call('bills', 'example-bakery')['body']['data']['bills']);
 
+        // Every right but one is not enough; with all of them the link opens nothing new.
+        foreach (\Whity\Core\Contacts\ContactLinks::OPENS as $missing) {
+            try {
+                $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== $missing, 11);
+                self::fail('linked without ' . $missing);
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame(404, $quote());
+            }
+        }
+        $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
+        self::assertSame(200, $quote());
+        $contacts->update(1, 61, ['profile_id' => null], null, 11);
+
         // A colleague may say that this customer works here too.
         $contacts->update(1, 61, ['profile_id' => 11], null, 51);
         self::assertSame(200, $quote());
         $contacts->update(1, 61, ['profile_id' => 11, 'name' => 'Amro Saleh'], null, 11);
         self::assertSame(
-            [['contact.unlinked', 11], ['contact.linked', 51]],
+            [['contact.unlinked', 11], ['contact.linked', 11], ['contact.unlinked', 11], ['contact.linked', 51]],
             array_map(static fn (array $r): array => [$r[0], (int) $r[1]], $this->pdo->query("SELECT action, actor_user_id FROM audit_log WHERE target_type = 'contact' ORDER BY id")->fetchAll(PDO::FETCH_NUM)),
         );
     }

@@ -7,6 +7,7 @@ namespace Whity\Core\CustomerArea;
 use PDO;
 use Whity\Core\Calendar\BookingRepository;
 use Whity\Core\Calendar\Interval;
+use Whity\Core\Contacts\ContactLinks;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Proposals\ProposalText;
@@ -72,18 +73,14 @@ final class CustomerRecords
     /**
      * Link this workspace's unlinked contacts that carry one of the person's
      * VERIFIED email addresses to them (CA.9, Q5). An unverified address never
-     * links. Somebody on the staff can write the address on a contact, so for
-     * them a colleague makes the link. Returns the ids it linked, for the audit log.
+     * links, nor does one of somebody on the staff ({@see ContactLinks}).
+     * Returns the ids it linked, for the audit log.
      *
      * @return list<int>
      */
     public function linkVerified(int $tenantId, int $profileId): array
     {
-        $staff = $this->db->prepare(
-            "SELECT 1 FROM memberships WHERE tenant_id = :tid AND profile_id = :pid AND kind = 'member' AND status = 'active'"
-        );
-        $staff->execute([':tid' => $tenantId, ':pid' => $profileId]);
-        $emails = $staff->fetchColumn() !== false ? [] : $this->verifiedEmails($tenantId, $profileId);
+        $emails = (new ContactLinks($this->db))->mayLinkByAddress($tenantId, $profileId) ? $this->verifiedEmails($tenantId, $profileId) : [];
         if ($emails === []) {
             return [];
         }

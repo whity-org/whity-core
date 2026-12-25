@@ -1045,8 +1045,9 @@ final class InvitationService
 
             // WHIT-1428: the contact the invitation named is now this person,
             // so their bookings and bills show in their account at once. Never
-            // over a contact already linked to someone else.
-            if ($byStaff) {
+            // over a contact already linked to someone else, and never to
+            // somebody on the staff.
+            if ($byStaff && (new \Whity\Core\Contacts\ContactLinks($this->db))->mayLinkByAddress($tenantId, $profileId)) {
                 $this->db->prepare(
                     'UPDATE contacts SET profile_id = :profile_id, updated_at = NOW()
                       WHERE id = :id AND tenant_id = :tenant_id AND (profile_id IS NULL OR profile_id = :same)'

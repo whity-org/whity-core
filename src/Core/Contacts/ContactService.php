@@ -19,8 +19,8 @@ use Whity\Core\Db\DbBool;
  * `customer_profile_id`; nothing is moved).
  *
  * The linked person sees that customer's quotes, orders and bills in the
- * customer area, so nobody links an existing contact to themselves: a colleague
- * does it, and the audit log says who.
+ * customer area: {@see ContactLinks} says who may be linked, and the audit log
+ * says who did it.
  *
  * The workspace's own fields (WHIT-954) come back under `fields` and are
  * written from `fields` in the same call, in one transaction with the rest.
@@ -85,8 +85,15 @@ final class ContactService
             throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name']);
         }
         $was = $row['profile_id'] === null ? null : (int) $row['profile_id'];
+        // Linked by its address, and the address is now somebody else's: the
+        // person it was no longer sees this customer's papers.
+        if ($was !== null && !array_key_exists('profile_id', $fields) && isset($fields['email'])
+            && $this->contacts->profileHasEmail($was, (string) $row['email'])
+            && !$this->contacts->profileHasEmail($was, $fields['email'])) {
+            $fields['profile_id'] = null;
+        }
         $linked = array_key_exists('profile_id', $fields) ? $fields['profile_id'] : $was;
-        if ($linked !== $was && $linked !== null && $linked === $actor) {
+        if ($linked !== $was && $linked !== null && $linked === $actor && !ContactLinks::mayLinkSelf($hasPermission)) {
             throw new ContactRejectedException('You can’t link a contact to yourself. Ask a colleague to do it.', 422, ['field' => 'profile_id']);
         }
         $customer = DbBool::of($fields['is_customer'] ?? $row['is_customer']);

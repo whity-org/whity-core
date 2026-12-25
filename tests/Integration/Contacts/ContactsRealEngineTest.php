@@ -168,6 +168,14 @@ final class ContactsRealEngineTest extends TestCase
         }
     }
 
+    public function testAContactGivenAnotherPersonsAddressIsNoLongerTheFirstPersons(): void
+    {
+        $id = $this->contacts->create(1, ['name' => 'Ibrahim Mansour', 'email' => 'ibrahim@example.com'], 11)['id'];
+
+        self::assertSame(31, $this->contacts->update(1, $id, ['name' => 'Ibrahim M.', 'email' => 'IBRAHIM@example.com'])['profile_id']);
+        self::assertNull($this->contacts->update(1, $id, ['email' => 'lina@example.com'])['profile_id']);
+    }
+
     public function testAnotherWorkspaceCannotSeeOrChangeAContact(): void
     {
         $id = $this->contacts->create(1, ['name' => 'Example Bakery'], 11)['id'];
