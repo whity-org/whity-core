@@ -167,7 +167,7 @@ final class RemoteRelayRealEngineTest extends TestCase
         $this->slept = 0;
         $full = $ask($desktop);
         self::assertSame(429, $full->getStatusCode());
-        self::assertSame('20', $full->getHeaders()['Retry-After'] ?? null);
+        self::assertSame('20', $full->getHeaders()['retry-after'] ?? null);
         self::assertSame(['data' => [], 'next' => 0], $this->json($ask($phone)), 'a phone goes on asking');
         self::assertSame(200, $this->call('frames', 'GET', '/api/remote/frames?after=0&wait=2', $desktop)->getStatusCode(), 'pairing goes on');
         self::assertSame(200, $this->call('frames', 'GET', '/api/remote/frames?after=0&wait=0', $desktop)->getStatusCode(), 'asking without waiting needs no place');
