@@ -2266,6 +2266,7 @@ $invitationMailer = new \Whity\Core\Identity\InvitationMailer(
     $brandedEmailSender,
     $invitationUrlBase,
     $db->getPdo(),
+    $settingsService,
 );
 $invitationsHandler = new \Whity\Api\InvitationsApiHandler(
     $db->getPdo(),
@@ -2288,6 +2289,7 @@ $invitationAcceptHandler->useReader($authHandler->signedInProfile(...));
 // shadowed by a future `/invitations/{something}` route.
 $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 'preview'], null);
 $router->register('POST', '/api/invitations/accept', [$invitationAcceptHandler, 'accept'], null);
+$router->register('POST', '/api/invitations/opened', [$invitationAcceptHandler, 'opened'], null);
 $router->register('GET',    '/api/invitations',                  [$invitationsHandler, 'list'],   null, null, CorePermissions::USERS_READ);
 $router->register('POST',   '/api/invitations',                  [$invitationsHandler, 'create'], null, null, CorePermissions::USERS_WRITE);
 $router->register('POST',   '/api/invitations/check',            [$invitationsHandler, 'check'],  null, null, CorePermissions::USERS_WRITE);

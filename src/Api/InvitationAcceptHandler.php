@@ -151,6 +151,28 @@ final class InvitationAcceptHandler
     }
 
     /**
+     * POST /api/v1/invitations/opened (WHIT-2025): the page tells that it was
+     * opened, once it has loaded. The answer is the same for every token, and
+     * not being able to note it is nobody's problem on that page.
+     */
+    public function opened(Request $request): Response
+    {
+        $ip = ClientIp::fromRequest($request);
+        $throttled = $ip === null ? null : RateLimits::invitationAcceptPerAddress()->take($this->store, 'invite:opened:ip:' . ClientIp::countingKey($ip));
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+        $token = JsonBody::parsed($request)['token'] ?? null;
+        try {
+            $this->service->markOpened(is_string($token) ? $token : '');
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[invitations] opening not noted', $e);
+        }
+
+        return Response::json([], 204);
+    }
+
+    /**
      * POST /api/v1/invitations/accept — consume the token.
      *
      * A password is required only when the address has no profile yet; one sent

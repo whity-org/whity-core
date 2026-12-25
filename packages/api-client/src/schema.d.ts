@@ -12560,6 +12560,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invitations/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The invitation page was opened in a browser (public, rate-limited)
+         * @description Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.
+         */
+        post: operations["post_api_v1_invitations_opened"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/{id}": {
         parameters: {
             query?: never;
@@ -37086,6 +37106,15 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /**
+             * @description The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.
+             * @enum {string|null}
+             */
+            email_result?: "sent" | "off" | "failed" | null;
+            /** @description When the mail server took it (UTC). */
+            emailed_at?: string | null;
+            /** @description When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom. */
+            opened_at?: string | null;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];
@@ -37097,6 +37126,9 @@ export interface components {
                 limit: number;
                 used: number;
             } | null;
+        };
+        InvitationOpenedRequest: {
+            token: string;
         };
         InvitationPreviewResponse: {
             data: {
@@ -116212,6 +116244,73 @@ export interface operations {
                 };
             };
             /** @description Too many lists checked */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_invitations_opened: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationOpenedRequest"];
+            };
+        };
+        responses: {
+            /** @description Heard */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts */
             429: {
                 headers: {
                     [name: string]: unknown;

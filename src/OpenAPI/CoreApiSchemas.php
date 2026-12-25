@@ -15456,6 +15456,9 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
+                'email_result' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'off', 'failed', null], 'description' => 'The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.'],
+                'emailed_at' => self::str(true) + ['description' => 'When the mail server took it (UTC).'],
+                'opened_at' => self::str(true) + ['description' => 'When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InvitationItem')],
@@ -15530,6 +15533,7 @@ final class CoreApiSchemas
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
             // account it is ignored, never applied.
+            'InvitationOpenedRequest' => self::object(['token' => self::str()], ['token']),
             'InvitationAcceptRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
@@ -18974,6 +18978,22 @@ final class CoreApiSchemas
                         400 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         409 => self::errorResponse('The invitee is suspended in this tenant'),
                         422 => self::errorResponse('Missing token, or a password is required and was not supplied'),
+                        429 => self::errorResponse('Too many attempts'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/invitations/opened',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The invitation page was opened in a browser (public, rate-limited)',
+                    'description' => 'Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.',
+                    'tags' => ['invitations'],
+                    'request' => 'InvitationOpenedRequest',
+                    'responses' => [
+                        204 => ['description' => 'Heard'],
                         429 => self::errorResponse('Too many attempts'),
                     ],
                 ],

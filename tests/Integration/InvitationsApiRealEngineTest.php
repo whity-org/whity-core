@@ -103,7 +103,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             $audit,
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings)
         );
         $this->acceptHandler = new InvitationAcceptHandler(
             $this->service,
@@ -232,7 +232,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             new AuditLogger($this->pdo, new NullLogger()),
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings)
         );
     }
 
@@ -468,11 +468,110 @@ final class InvitationsApiRealEngineTest extends TestCase
         $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'other@example.test']);
 
         self::assertSame(
-            ['You have been invited to Learnco', 'دعوة إلى ليرنكو', 'You have been invited to Learnco', 'دعوة إلى ليرنكو'],
+            ['admin-a invited you to Learnco', 'دعوة من admin-a إلى ليرنكو', 'admin-a invited you to Learnco', 'دعوة من admin-a إلى ليرنكو'],
             array_column($this->mailer->sent, 'subject'),
         );
         self::assertStringContainsString('&lang=ar', $this->mailer->sent[1]['body']);
         self::assertStringContainsString('&lang=en', $this->mailer->sent[2]['body']);
+    }
+
+    /** WHIT-2025: who invites, as what, for what and until when, in the workspace's own time. */
+    public function testTheMailSaysWhoInvitesAndWhyAndUntilWhen(): void
+    {
+        $this->pdo->exec("UPDATE profiles SET display_name = 'Lina Example.com' WHERE id = " . self::ADMIN_A);
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (150, 'Reviewer', 'For administrators only', " . self::TENANT_A . ", datetime('now'))");
+        $this->settings->setTenant(self::TENANT_A, SettingsRegistry::TIMEZONE, 'Asia/Amman');
+        $made = $this->service->invite(self::TENANT_A, 'new@example.test', 150, null, self::ADMIN_A, note: 'Give your opinion on two applications.');
+        $this->pdo->exec("UPDATE invitations SET expires_at = '2099-12-31 07:24:00' WHERE email = 'new@example.test'");
+
+        $this->mailerFor()->sendInvitation('new@example.test', self::TENANT_A, $made['token'], 7);
+
+        $mail = $this->mailer->sent[0];
+        self::assertSame('Lina Example. com invited you to tenant-a', $mail['subject'], 'A name never becomes a link.');
+        foreach (['Reviewer', 'Give your opinion on two applications.', '31 December 2099, 10:24', 'choose a new password', '&lang=ar'] as $part) {
+            self::assertStringContainsString($part, $mail['body']);
+        }
+        self::assertStringNotContainsString('For administrators only', $mail['body']);
+    }
+
+    /** WHIT-2025: a server where nobody signs in with a password doesn't promise one. */
+    public function testTheMailPromisesNoPasswordWhereNobodyUsesOne(): void
+    {
+        $this->settings->setGlobal(SettingsRegistry::PASSWORD_SIGN_IN, 'false');
+
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']);
+
+        self::assertStringNotContainsString('choose a new password', $this->mailer->sent[0]['body']);
+        self::assertStringContainsString('You need no new password', $this->mailer->sent[0]['body']);
+    }
+
+    /** WHIT-2025: sent, then opened when the page says so (the first time counts), and a new link starts over. */
+    public function testTheListSaysWhatBecameOfTheEmail(): void
+    {
+        $id = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']))['data']['id'];
+        $row = fn (): array => $this->decode($this->list(self::TENANT_A, self::ADMIN_A))['data'][0];
+
+        self::assertSame('sent', $row()['email_result']);
+        self::assertNotNull($row()['emailed_at']);
+        self::assertNull($row()['opened_at']);
+
+        $this->preview($this->tokenFromMail(0));
+        self::assertNull($row()['opened_at'], 'A mail filter that only asks for the link is not an opening.');
+        self::assertSame(204, $this->opened($this->tokenFromMail(0))->getStatusCode());
+        self::assertNotNull($row()['opened_at']);
+        $this->pdo->exec("UPDATE invitations SET opened_at = '2026-01-02 03:04:05'");
+        $this->opened($this->tokenFromMail(0));
+        self::assertStringStartsWith('2026-01-02 03:04:05', $row()['opened_at']);
+
+        $this->resend(self::TENANT_A, self::ADMIN_A, $id);
+        self::assertSame('sent', $row()['email_result']);
+        self::assertNull($row()['opened_at']);
+
+        $this->settings->setGlobal(SettingsRegistry::MAIL_EVENT_INVITATION, 'false');
+        $this->resend(self::TENANT_A, self::ADMIN_A, $id);
+        self::assertSame('off', $row()['email_result']);
+        self::assertNull($row()['emailed_at']);
+    }
+
+    /** WHIT-2025: nothing is noted for an invitation taken back, one that ended, or a token nobody made. */
+    public function testOnlyAWaitingInvitationNotesThatItWasOpened(): void
+    {
+        $id = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']))['data']['id'];
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'late@example.test']);
+        $this->revoke(self::TENANT_A, self::ADMIN_A, $id);
+        $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'late@example.test'");
+
+        foreach ([$this->tokenFromMail(0), $this->tokenFromMail(1), bin2hex(random_bytes(32)), ''] as $token) {
+            self::assertSame(204, $this->opened($token)->getStatusCode(), 'The answer never says whether a token is real.');
+        }
+        self::assertSame('0', $this->scalar('SELECT COUNT(*) FROM invitations WHERE opened_at IS NOT NULL'));
+    }
+
+    private function opened(string $token): Response
+    {
+        TenantContext::reset();
+
+        return $this->acceptHandler->opened(new Request('POST', '/api/invitations/opened', [ClientIp::HEADER => '203.0.113.7'], (string) json_encode(['token' => $token])));
+    }
+
+    /** WHIT-2025: an email the mail server refused is listed as failed. */
+    public function testTheListSaysWhenTheEmailFailed(): void
+    {
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test'], $this->handlerWith(new class implements Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('refused');
+            }
+        }));
+
+        $row = $this->decode($this->list(self::TENANT_A, self::ADMIN_A))['data'][0];
+        self::assertSame('failed', $row['email_result']);
+        self::assertNull($row['emailed_at']);
+    }
+
+    private function mailerFor(): InvitationMailer
+    {
+        return new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings);
     }
 
     public function testInvitingAnActiveMemberIs409(): void
@@ -760,7 +859,7 @@ final class InvitationsApiRealEngineTest extends TestCase
 
         self::assertGreaterThan(0.9, $days);
         self::assertLessThan(1.1, $days, 'The tenant override must win over the 7-day default.');
-        self::assertStringContainsString('1 day', $this->mailer->sent[0]['body']);
+        self::assertStringContainsString('until: ' . gmdate('j F Y, H:i', (int) strtotime($expiresAt)), $this->mailer->sent[0]['body']);
     }
 
     // ==================== helpers ====================
@@ -868,7 +967,8 @@ final class InvitationsApiRealEngineTest extends TestCase
 
     private function stripToken(string $body): string
     {
-        return (string) preg_replace('/[0-9a-f]{64}/', 'TOKEN', $body);
+        // Its own address and the minute the link ends are the other things that differ.
+        return (string) preg_replace(['/[0-9a-f]{64}/', '/\S+@\S+/', '/\d\d:\d\d/'], ['TOKEN', 'ADDRESS', 'TIME'], $body);
     }
 
     /** @return array<string, mixed> */

@@ -90663,6 +90663,81 @@
                 ]
             }
         },
+        "/api/v1/invitations/opened": {
+            "post": {
+                "operationId": "post_api_v1_invitations_opened",
+                "summary": "The invitation page was opened in a browser (public, rate-limited)",
+                "tags": [
+                    "invitations"
+                ],
+                "description": "Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InvitationOpenedRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Heard"
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/invitations/{id}": {
             "delete": {
                 "operationId": "delete_api_v1_invitations_id",
@@ -218289,6 +218364,27 @@
                             "customer"
                         ],
                         "description": "`customer` when a customer invited a colleague (team invitations)."
+                    },
+                    "email_result": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "sent",
+                            "off",
+                            "failed",
+                            null
+                        ],
+                        "description": "The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known."
+                    },
+                    "emailed_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the mail server took it (UTC)."
+                    },
+                    "opened_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom."
                     }
                 },
                 "required": [
@@ -218342,6 +218438,17 @@
                 "required": [
                     "data",
                     "places"
+                ]
+            },
+            "InvitationOpenedRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "token"
                 ]
             },
             "InvitationPreviewResponse": {
