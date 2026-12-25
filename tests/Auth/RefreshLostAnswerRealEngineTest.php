@@ -137,14 +137,131 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         $successor = $this->jti($lost['refresh_token']);
         $old = $this->jti($t1);
         $sessions = new SessionService($this->pdo);
-        $expires = date('Y-m-d H:i:s', time() + 604800);
+        $this->ageLastRotation(10);
 
-        self::assertTrue($sessions->recoverLostAnswer($old, 'a-1', 'r-1', $expires, 0));
-        self::assertFalse($sessions->recoverLostAnswer($old, 'a-2', 'r-2', $expires, 0), 'the racing request gets nothing');
+        self::assertTrue($sessions->recoverLostAnswer($old, 'a-1', 'r-1', 0));
+        self::assertFalse($sessions->recoverLostAnswer($old, 'a-2', 'r-2', 0), 'the racing request gets nothing');
         $row = $this->sessionRow();
         self::assertSame('r-1', $row['refresh_jti']);
         self::assertSame($old, $row['previous_refresh_jti']);
         self::assertTrue($this->isRevoked($successor));
+    }
+
+    public function testOnPostgresEightProcessesWithOneOldTokenAtOnceGiveExactlyOneLivePair(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Needs separate Postgres connections.');
+        }
+        $t1 = $this->signIn();
+        $lost = $this->refresh($t1);
+        self::assertSame(200, $lost['status']);
+        $this->ageLastRotation(10);
+        [$dsn, $user, $password, $schema] = $this->connectionParts();
+        $script = __DIR__ . '/fixtures/recover-lost-answer-once.php';
+        $procs = [];
+        $pipes = [];
+        for ($i = 0; $i < 8; $i++) {
+            $procs[] = proc_open(
+                [PHP_BINARY, $script, $dsn, $user, $password, $schema, $this->jti($t1), (string) $i],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes[$i],
+            );
+        }
+        $outcomes = [];
+        foreach ($procs as $i => $proc) {
+            $outcomes[] = trim((string) stream_get_contents($pipes[$i][1])) . trim((string) stream_get_contents($pipes[$i][2]));
+            if (is_resource($proc)) {
+                proc_close($proc);
+            }
+        }
+        $all = implode(' | ', $outcomes);
+        self::assertSame(1, count(array_filter($outcomes, static fn (string $o): bool => $o === 'recovered')), $all);
+        self::assertSame(7, count(array_filter($outcomes, static fn (string $o): bool => $o === 'taken')), $all);
+
+        $live = (string) $this->sessionRow()['refresh_jti'];
+        self::assertStringStartsWith('race-refresh-', $live);
+        self::assertSame(1, (int) $this->scalar('SELECT lost_answers FROM sessions'));
+        self::assertTrue($this->isRevoked($this->jti($lost['refresh_token'])));
+        self::assertFalse($this->isRevoked($live));
+    }
+
+    public function testATokenFromBeforeFamiliesKeepsItsSessionsFamily(): void
+    {
+        $t1 = LiveSession::forRefresh($this->pdo, $this->jwt, $this->jwt->create([
+            'profile_id'       => self::PROFILE_ID,
+            'active_tenant_id' => self::TENANT_ID,
+            'email'            => 'ahmad@example.com',
+            'role'             => 'admin',
+            'token_epoch'      => 0,
+        ], 604800, 'refresh'));
+        $lost = $this->refresh($t1);
+        $family = $this->claims($lost['refresh_token'])['fam'];
+        $this->ageLastRotation(60);
+
+        $back = $this->refresh($t1);
+        self::assertSame(200, $back['status']);
+        self::assertSame($family, $this->claims($back['refresh_token'])['fam']);
+    }
+
+    public function testARecoveryNeverMakesTheSessionLiveLonger(): void
+    {
+        $t1 = $this->signIn();
+        $this->refresh($t1);
+        $this->pdo->prepare('UPDATE sessions SET expires_at = ?')->execute([date('Y-m-d H:i:s', time() + 3600)]);
+        $ends = (string) $this->sessionRow()['expires_at'];
+        $this->ageLastRotation(60);
+
+        $back = $this->refresh($t1);
+        self::assertSame(200, $back['status']);
+        self::assertSame($ends, (string) $this->sessionRow()['expires_at'], 'the session ends when it would have');
+        self::assertLessThanOrEqual(strtotime($ends) + 5, (int) $this->claims($back['refresh_token'])['exp']);
+        self::assertLessThanOrEqual(strtotime($ends) + 5, (int) $this->claims($back['access_token'])['exp']);
+    }
+
+    public function testAnExpiredOldTokenNeverRecovers(): void
+    {
+        $t1 = LiveSession::forRefresh($this->pdo, $this->jwt, $this->jwt->create([
+            'profile_id'       => self::PROFILE_ID,
+            'active_tenant_id' => self::TENANT_ID,
+            'email'            => 'ahmad@example.com',
+            'role'             => 'admin',
+            'token_epoch'      => 0,
+        ], 3, 'refresh'));
+        $this->refresh($t1);
+        $this->ageLastRotation(60);
+        // The token's own end has passed, with the parser's leeway.
+        \Firebase\JWT\JWT::$timestamp = time() + 3 + 120;
+        try {
+            self::assertSame(401, $this->refresh($t1)['status']);
+        } finally {
+            \Firebase\JWT\JWT::$timestamp = null;
+        }
+        self::assertNull($this->lastLostAnswerOutcome());
+    }
+
+    public function testEveryRecoveryIsLoggedWithItsSessionAppAndTodaysCount(): void
+    {
+        $t1 = $this->signIn();
+        $this->refresh($t1);
+        $this->ageLastRotation(60);
+        $got = $this->refresh($t1);                      // recovery 1
+        $t3 = $this->refresh($got['refresh_token']);     // a normal refresh: in a row starts again
+        $this->refresh($t3['refresh_token']);            // lost again
+        $this->ageLastRotation(60);
+        self::assertSame(200, $this->refresh($t3['refresh_token'])['status']);  // recovery 2
+
+        $stmt = $this->pdo->query(
+            "SELECT metadata, ip_address FROM audit_log WHERE action = 'auth.refresh_answer_lost' ORDER BY id"
+        );
+        self::assertNotFalse($stmt);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        self::assertCount(2, $rows);
+        $last = json_decode((string) $rows[1]['metadata'], true);
+        self::assertIsArray($last);
+        self::assertSame(1, $last['in_a_row'], 'the normal refresh started the count again');
+        self::assertSame(2, $last['today'], 'but the day shows both');
+        self::assertSame((int) $this->sessionRow()['id'], $last['session']);
+        self::assertArrayHasKey('app', $last);
     }
 
     public function testAtMostThreeTimesInARowThenItIsAReuse(): void
@@ -302,6 +419,27 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         self::assertCount(1, $rows, 'one sign-in is one session row');
 
         return $rows[0];
+    }
+
+    /** @return array{string, string, string, string} */
+    private function connectionParts(): array
+    {
+        $base = (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN'));
+        $db = (string) $this->scalar('SELECT current_database()');
+        $schema = (string) $this->scalar('SELECT current_schema()');
+        $dsn = preg_replace('/dbname=[^;]+/', 'dbname=' . $db, $base) ?? $base;
+        $user = (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity');
+        $password = (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev');
+
+        return [$dsn, $user, $password, $schema];
+    }
+
+    private function scalar(string $sql): mixed
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
     }
 
     private function ageLastRotation(int $seconds): void

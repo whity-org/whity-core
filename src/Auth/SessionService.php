@@ -71,6 +71,137 @@ final class SessionService
     /** How long a just-replaced refresh token may race its successor (#2264). */
     public const REUSE_GRACE_SECONDS = 30;
 
+    /** Lost refresh answers in a row a session survives (WHIT-1981). */
+    public const LOST_ANSWERS_IN_A_ROW = 3;
+
+    /**
+     * A rotation younger than this is two requests racing, not a lost answer:
+     * a phone tries again only after its own request timed out.
+     */
+    public const LOST_ANSWER_SETTLE_SECONDS = 2;
+
+    /**
+     * Whether $jti is the refresh token a live session's last rotation
+     * replaced, and that rotation's successor was never used to refresh: an
+     * answer that got lost on its way to a phone (WHIT-1981). Not after the
+     * session ended (revoked, expired) or LOST_ANSWERS_IN_A_ROW times in a row.
+     */
+    public function isLostAnswer(string $jti): bool
+    {
+        return $this->lostAnswerEnds($jti) !== null;
+    }
+
+    /**
+     * When the session a lost answer belongs to ends ('Y-m-d H:i:s'), or null
+     * when $jti is not one ({@see isLostAnswer()}). A recovered pair never
+     * outlives it.
+     */
+    public function lostAnswerEnds(string $jti): ?string
+    {
+        // @tenant-guard-ignore: matched by the caller's own signed refresh jti, unique platform-wide.
+        $stmt = $this->db->prepare(
+            'SELECT expires_at FROM sessions
+              WHERE previous_refresh_jti = :jti AND revoked_at IS NULL AND expires_at > NOW()
+                AND lost_answers < :most AND rotated_at <= :settled
+              LIMIT 1'
+        );
+        $stmt->execute([':jti' => $jti, ':most' => self::LOST_ANSWERS_IN_A_ROW, ':settled' => self::settled()]);
+        $ends = $stmt->fetchColumn();
+
+        return is_string($ends) && $ends !== '' ? $ends : null;
+    }
+
+    /**
+     * The answer to the refresh that presented $oldJti was lost (WHIT-1981):
+     * the session takes the new pair, its never-used successor pair is
+     * revoked, and the count of lost answers goes up. Its end stays where it
+     * was: a recovery never makes a session live longer. One UPDATE matched on
+     * the successor's jti is the claim, as in {@see rotate()}: of two requests
+     * with one old token, only the first gets a live pair. False when the
+     * session no longer qualifies.
+     */
+    public function recoverLostAnswer(
+        string $oldJti,
+        string $newAccessJti,
+        string $newRefreshJti,
+        ?int $tokenEpoch = null,
+    ): bool {
+        // @tenant-guard-ignore: matched by the caller's own signed refresh jti, unique platform-wide.
+        $read = $this->db->prepare(
+            'SELECT id, access_jti, refresh_jti, expires_at FROM sessions
+              WHERE previous_refresh_jti = :jti AND revoked_at IS NULL AND expires_at > NOW()
+                AND lost_answers < :most AND rotated_at <= :settled'
+        );
+        $read->execute([':jti' => $oldJti, ':most' => self::LOST_ANSWERS_IN_A_ROW, ':settled' => self::settled()]);
+        $row = $read->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return false;
+        }
+        $unusedRefresh = (string) $row['refresh_jti'];
+        $ends = (string) $row['expires_at'];
+        $unusedAccess = $row['access_jti'] !== null ? (string) $row['access_jti'] : null;
+
+        // Matched by the session's own id and the successor just read: a racing
+        // request finds refresh_jti already changed and updates nothing.
+        // @tenant-guard-ignore: matched by the session id just read for the caller's own signed refresh jti.
+        $claim = $this->db->prepare(
+            'UPDATE sessions
+                SET refresh_jti = :new_refresh, access_jti = :new_access,
+                    last_seen_at = NOW(),
+                    rotated_at = :rotated_at, token_epoch = :token_epoch,
+                    lost_answers = lost_answers + 1
+              WHERE id = :id AND refresh_jti = :unused AND previous_refresh_jti = :old
+                AND revoked_at IS NULL AND lost_answers < :most AND rotated_at <= :settled'
+        );
+        $claim->execute([
+            ':new_refresh' => $newRefreshJti,
+            ':new_access'  => $newAccessJti,
+            ':rotated_at'  => date('Y-m-d H:i:s'),
+            ':token_epoch' => $tokenEpoch,
+            ':id'          => (int) $row['id'],
+            ':unused'      => $unusedRefresh,
+            ':old'         => $oldJti,
+            ':most'        => self::LOST_ANSWERS_IN_A_ROW,
+            ':settled'     => self::settled(),
+        ]);
+        if ($claim->rowCount() === 0) {
+            return false;
+        }
+
+        // The successor nobody received dies now, both halves: whoever does
+        // hold it shows themselves at its next use, which ends the session.
+        $revoke = $this->db->prepare(
+            'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
+        );
+        $revoke->execute([$unusedRefresh, $ends]);
+        if ($unusedAccess !== null && $unusedAccess !== '') {
+            $revoke->execute([$unusedAccess, date('Y-m-d H:i:s', time() + 3600)]);
+        }
+
+        return true;
+    }
+
+    private static function settled(): string
+    {
+        return date('Y-m-d H:i:s', time() - self::LOST_ANSWER_SETTLE_SECONDS);
+    }
+
+    /**
+     * The session whose refresh jti is $refreshJti, and how many answers in a
+     * row it has lost.
+     *
+     * @return array{session: int, in_a_row: int}|null
+     */
+    public function lostAnswerState(string $refreshJti): ?array
+    {
+        // @tenant-guard-ignore: matched by the caller's own current refresh jti, unique platform-wide.
+        $stmt = $this->db->prepare('SELECT id, lost_answers FROM sessions WHERE refresh_jti = ? LIMIT 1');
+        $stmt->execute([$refreshJti]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? ['session' => (int) $row['id'], 'in_a_row' => (int) $row['lost_answers']] : null;
+    }
+
     /**
      * The family id of the live session whose current access or refresh jti is
      * $jti, or null when there is none (or it predates families).
@@ -201,7 +332,7 @@ final class SessionService
                 SET refresh_jti = :new_refresh, access_jti = :new_access,
                     last_seen_at = NOW(), expires_at = :expires_at,
                     previous_refresh_jti = :replaced_refresh, rotated_at = :rotated_at,
-                    token_epoch = :token_epoch'
+                    token_epoch = :token_epoch, lost_answers = 0'
                 . ($tenantId !== null ? ', tenant_id = :tenant_id' : '')
                 . ($family !== null ? ', family = :family' : '') . '
               WHERE refresh_jti = :replaced_refresh AND revoked_at IS NULL'
