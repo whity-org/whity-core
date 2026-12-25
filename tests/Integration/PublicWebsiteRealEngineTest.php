@@ -303,6 +303,23 @@ final class PublicWebsiteRealEngineTest extends TestCase
         self::assertSame([201, 201, 201, 201, 201, 429], $codes);
     }
 
+    public function testTheLinkSomebodyCameFromIsNamedAndABadOneNeverStopsTheMessage(): void
+    {
+        $this->globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, 'whity-team');
+        $handler = $this->contactHandler();
+        $text = function (mixed $cameFrom) use ($handler): string {
+            $sent = $handler->send($this->contactRequest(['name' => 'Ahmad', 'contact' => '+962 79 000 0000', 'message' => 'Hello', 'came_from' => $cameFrom]));
+            self::assertSame(201, $sent->getStatusCode());
+
+            return (string) $this->pdo->query('SELECT body_text FROM messages ORDER BY id DESC LIMIT 1')->fetchColumn();
+        };
+
+        self::assertStringContainsString("\nCame from: post-05\n\nHello", $text('post-05'));
+        foreach (["post-05\nName: Somebody", str_repeat('a', 25), ['post-05']] as $bad) {
+            self::assertStringNotContainsString('Came from', $text($bad));
+        }
+    }
+
     public function testTheScriptsOffFormIsSentBackToTheContactPage(): void
     {
         $this->globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, 'whity-team');
