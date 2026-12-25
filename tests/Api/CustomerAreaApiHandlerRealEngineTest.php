@@ -469,7 +469,6 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             new \Whity\Core\Audit\AuditLogger($this->pdo),
         );
         $this->as(11);
-        $quote = fn (): int => $this->call('quote', 'example-bakery', ['id' => '71'])['status'];
 
         try {
             $contacts->update(1, 61, ['profile_id' => 11], null, 11);
@@ -479,7 +478,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         }
         $contacts->update(1, 61, ['email' => 'amro@example.test', 'profile_id' => null], null, 11);
         $this->call('area', 'example-bakery');
-        self::assertSame(404, $quote());
+        self::assertSame(404, $this->quoteStatus());
         self::assertSame([], $this->call('bills', 'example-bakery')['body']['data']['bills']);
 
         // Every right but one is not enough; with all of them the link opens nothing new.
@@ -488,7 +487,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
                 $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== $missing, 11);
                 self::fail('linked without ' . $missing);
             } catch (\Whity\Core\Contacts\ContactRejectedException) {
-                self::assertSame(404, $quote());
+                self::assertSame(404, $this->quoteStatus());
             }
         }
         // The address was changed to Amro's own, so somebody else confirms it first.
@@ -496,11 +495,11 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
             self::fail('confirmed their own address');
         } catch (\Whity\Core\Contacts\ContactRejectedException) {
-            self::assertSame(404, $quote());
+            self::assertSame(404, $this->quoteStatus());
         }
         $contacts->update(1, 61, ['link_confirmed' => true], static fn (string $p): bool => true, 51);
         $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
-        self::assertSame(200, $quote());
+        self::assertSame(200, $this->quoteStatus());
         $contacts->update(1, 61, ['profile_id' => null], null, 11);
 
         // A colleague may say that this customer works here too, when they may read it all themselves.
@@ -512,12 +511,20 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             self::assertStringContainsString('See invoices and credit notes', $e->getMessage());
         }
         $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 51);
-        self::assertSame(200, $quote());
+        self::assertSame(200, $this->quoteStatus());
         $contacts->update(1, 61, ['profile_id' => 11, 'name' => 'Amro Saleh'], null, 11);
+        $log = $this->pdo->query("SELECT action, actor_user_id FROM audit_log WHERE target_type = 'contact' ORDER BY id");
+        self::assertNotFalse($log);
         self::assertSame(
             [['contact.unlinked', 11], ['contact.address_confirmed', 51], ['contact.linked', 11], ['contact.unlinked', 11], ['contact.linked', 51]],
-            array_map(static fn (array $r): array => [$r[0], (int) $r[1]], $this->pdo->query("SELECT action, actor_user_id FROM audit_log WHERE target_type = 'contact' ORDER BY id")->fetchAll(PDO::FETCH_NUM)),
+            array_map(static fn (array $r): array => [$r[0], (int) $r[1]], $log->fetchAll(PDO::FETCH_NUM)),
         );
+    }
+
+    /** @phpstan-impure the contact changes between calls */
+    private function quoteStatus(): int
+    {
+        return $this->call('quote', 'example-bakery', ['id' => '71'])['status'];
     }
 
     public function testASessionConfinedToAnotherWorkspaceIsTreatedAsSignedOut(): void
