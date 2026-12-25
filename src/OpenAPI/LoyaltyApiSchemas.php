@@ -124,10 +124,10 @@ final class LoyaltyApiSchemas
             ]),
             self::route('PATCH', '/api/loyalty/settings', 'loyalty:manage', [
                 'summary' => 'Change how rewards are handed over',
-                'description' => 'Turning the name check on or off is kept in the activity log.',
+                'description' => 'Turning the name check on or off is for a person signed in to Whity, and is kept in the activity log. An AI app or an API key is refused with `person_only`.',
                 'request' => 'LoyaltySettings',
                 'responses' => [200 => self::json('The settings', self::data(SchemaBuilder::ref('LoyaltySettings'))), 422 => $refused[422]],
-            ]),
+            ]) + ['peopleOnly' => \Whity\Api\LoyaltyApiHandler::PERSON_CHANGES_CHECK],
             self::route('POST', '/api/loyalty/earn', 'loyalty:write', [
                 'summary' => 'Add stamps or points at the counter',
                 'description' => 'So many (`points`), or what a purchase earns (`amount_minor`) where the programme counts what customers spend.',
@@ -136,7 +136,7 @@ final class LoyaltyApiSchemas
             ]),
             self::route('POST', '/api/loyalty/redeem', 'loyalty:write', [
                 'summary' => 'Hand over a reward at the counter',
-                'description' => 'Takes what it costs from the customer\'s balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with.',
+                'description' => 'Takes what it costs from the customer\'s balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with. While the workspace asks for the name, only a person signed in to Whity hands rewards over: an AI app or an API key is refused with `person_only`.',
                 'request' => 'LoyaltyRedeemRequest',
                 'responses' => $written,
             ]),
@@ -198,7 +198,7 @@ final class LoyaltyApiSchemas
                 'external_ref' => $ref,
             ], ['program_id', 'contact_id']),
             'LoyaltySettings' => self::object(['redeem_check' => self::redeemCheck()], ['redeem_check']),
-            'LoyaltyRedeemRequest' => self::object(['reward_id' => self::INT + ['description' => 'The id of the reward.'], 'contact_id' => $contact, 'checked' => self::STR + ['enum' => ['name'], 'description' => 'Send `name` only after a person asked the customer their name and it matches. Needed while `redeem_check` is `name`.'], 'note' => $said, 'external_ref' => $ref], ['reward_id', 'contact_id']),
+            'LoyaltyRedeemRequest' => self::object(['reward_id' => self::INT + ['description' => 'The id of the reward.'], 'contact_id' => $contact, 'checked' => self::STR + ['enum' => ['name'], 'description' => 'Send `name` only after you asked the customer their name and it matches: the activity log keeps who said so. Only a person can send it. Needed while `redeem_check` is `name`.'], 'note' => $said, 'external_ref' => $ref], ['reward_id', 'contact_id']),
             'LoyaltyAdjustRequest' => self::object([
                 'points' => self::INT + ['minimum' => -1_000_000, 'maximum' => 1_000_000, 'description' => 'Below 0 takes away.'],
                 'note' => $note + ['description' => 'Why.'],

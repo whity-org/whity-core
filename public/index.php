@@ -7367,6 +7367,8 @@ $loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIs
     $loyaltyAccounts,
     $loyaltyPrograms,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    null,
+    $auditLogger,
 ));
 $walletCardsHandler = new \Whity\Api\WalletCardsApiHandler($walletIssuers, new DatabaseSharedStore($db->getPdo()));
 $router->register('GET',    '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);

@@ -789,6 +789,7 @@
         "audit.sentence.loyalty_balance_corrected": "{actor}: تصحيح رصيد الولاء: {target}",
         "audit.sentence.loyalty_code_renewed": "حصل {actor} على رمز جديد لبطاقة الولاء",
         "audit.sentence.loyalty_entry_undone": "{actor}: التراجع عن حركة ولاء: {target}",
+        "audit.sentence.loyalty_name_check_done": "تحقّق {actor} من اسم {target} قبل تسليم المكافأة",
         "audit.sentence.loyalty_name_check_off": "أوقف {actor} السؤال عن اسم العميل قبل تسليم المكافأة",
         "audit.sentence.loyalty_name_check_on": "شغّل {actor} السؤال عن اسم العميل قبل تسليم المكافأة",
         "audit.sentence.loyalty_program_changed": "{actor}: تعديل برنامج الولاء: {target}",

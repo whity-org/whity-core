@@ -299,12 +299,13 @@ final class LoyaltyAccounts
      *
      * A code shows whose card it is, not who holds it. So whoever hands the
      * reward over asks the customer their name first and says so with
-     * `checked: name`, unless the workspace turned that off (WHIT-1988).
+     * `checked: name`, unless the workspace turned that off (WHIT-1988). Only a
+     * person can say so (`$byPerson`): `person_only` for a key, an app or a job.
      *
      * @param array<array-key, mixed> $data `reward_id`, `contact_id`, `checked`, `note`, `external_ref`
      * @return Written
      */
-    public function redeem(int $tenantId, array $data, ?int $actor): array
+    public function redeem(int $tenantId, array $data, ?int $actor, bool $byPerson = false): array
     {
         $reward = $this->programs->reward($tenantId, self::id($data, 'reward_id', 'Choose a reward'));
         $program = $this->programs->get($tenantId, $reward['program_id']);
@@ -317,8 +318,9 @@ final class LoyaltyAccounts
             throw LoyaltyRejectedException::field('checked', 'checked is "name", once you asked the customer their name');
         }
         $contactId = self::id($data, 'contact_id', 'Choose a customer');
+        $byPerson = $byPerson && $actor !== null;
 
-        return $this->write($tenantId, $program, $contactId, 'redeem', $data, $actor, function (LoyaltyBalance $has) use ($tenantId, $reward, $checked, $contactId): array {
+        return $this->write($tenantId, $program, $contactId, 'redeem', $data, $actor, function (LoyaltyBalance $has) use ($tenantId, $reward, $checked, $contactId, $byPerson): array {
             if ($has->balance < $reward['cost']) {
                 throw new LoyaltyRejectedException(
                     'They need ' . number_format($reward['cost'] - $has->balance) . ' more for this reward.',
@@ -327,7 +329,11 @@ final class LoyaltyAccounts
                 );
             }
             // After the retry and the balance: nobody is asked their name for a reward they can't have.
-            if ($checked === null && $this->asksName($tenantId)) {
+            $asks = $this->asksName($tenantId);
+            if (!$byPerson && ($asks || $checked !== null)) {
+                throw new LoyaltyRejectedException('Only a person signed in to Whity can ask the customer their name and hand over this reward.', 403, ['code' => 'person_only']);
+            }
+            if ($checked === null && $asks) {
                 $contact = $this->contact($tenantId, $contactId);
                 throw new LoyaltyRejectedException(
                     'Ask the customer their name first, then hand over the reward.',

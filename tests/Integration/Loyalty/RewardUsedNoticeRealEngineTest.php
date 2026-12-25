@@ -30,7 +30,7 @@ final class RewardUsedNoticeRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
         $this->pdo->exec(
             "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
-             VALUES (31, 'Emad Nasser', 'x', FALSE, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+             VALUES (31, 'Emad Nasser', 'x', FALSE, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), (11, 'Amro Saleh', 'x', FALSE, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         );
         $this->pdo->exec(
             "INSERT INTO contacts (id, tenant_id, name, kind, email, mobile, is_customer, is_supplier, profile_id) VALUES
@@ -55,8 +55,8 @@ final class RewardUsedNoticeRealEngineTest extends TestCase
     {
         $this->accounts->earn(1, ['program_id' => $this->card, 'contact_id' => $contactId, 'points' => 2], null);
         $redeem = ['reward_id' => $this->coffee, 'contact_id' => $contactId, 'checked' => 'name', 'external_ref' => 'till-' . $contactId];
-        $this->accounts->redeem(1, $redeem, null);
-        self::assertTrue($this->accounts->redeem(1, $redeem, null)['repeated']);
+        $this->accounts->redeem(1, $redeem, 11, true);
+        self::assertTrue($this->accounts->redeem(1, $redeem, 11, true)['repeated']);
     }
 
     public function testTheCustomerIsToldOnceInTheAppOnly(): void

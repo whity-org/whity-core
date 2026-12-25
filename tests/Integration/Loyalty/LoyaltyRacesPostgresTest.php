@@ -48,6 +48,10 @@ final class LoyaltyRacesPostgresTest extends TestCase
         $b->exec('SET search_path TO "' . $at['schema'] . '", public');
         $b->exec("SET lock_timeout = '300ms'");
         $this->a->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        $this->a->exec(
+            "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+             VALUES (11, 'Amro Saleh', 'x', FALSE, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        );
         $this->a->exec("INSERT INTO contacts (id, tenant_id, name, kind, email, mobile, is_customer, is_supplier) VALUES (41, 1, 'Emad Nasser', 'person', '', '', true, false), (42, 1, 'Awss Haddad', 'person', '', '', true, false)");
         SchemaFromMigrations::syncSequences($this->a);
 
@@ -68,7 +72,7 @@ final class LoyaltyRacesPostgresTest extends TestCase
     public function testOneRewardsWorthIsHandedOverOnce(): void
     {
         $this->earn($this->first, 9);
-        $redeem = fn (LoyaltyAccounts $at): array => $at->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD, 'checked' => 'name'], null);
+        $redeem = fn (LoyaltyAccounts $at): array => $at->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD, 'checked' => 'name'], 11, true);
 
         $this->a->beginTransaction();
         $redeem($this->first);
@@ -95,7 +99,7 @@ final class LoyaltyRacesPostgresTest extends TestCase
         $undo = fn (): array => $this->second->reverse(1, $entry, [], null, true);
 
         $this->a->beginTransaction();
-        $this->first->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD, 'checked' => 'name'], null);
+        $this->first->redeem(1, ['reward_id' => $this->reward, 'contact_id' => self::EMAD, 'checked' => 'name'], 11, true);
         $this->assertWaits($undo);
         $this->a->commit();
         $this->assertRefused('used', $undo);

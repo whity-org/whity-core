@@ -13244,7 +13244,7 @@ export interface paths {
         put?: never;
         /**
          * Hand over a reward at the counter
-         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with.
+         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with. While the workspace asks for the name, only a person signed in to Whity hands rewards over: an AI app or an API key is refused with `person_only`.
          */
         post: operations["post_api_v1_loyalty_redeem"];
         delete?: never;
@@ -13447,7 +13447,7 @@ export interface paths {
         head?: never;
         /**
          * Change how rewards are handed over
-         * @description Turning the name check on or off is kept in the activity log.
+         * @description Turning the name check on or off is for a person signed in to Whity, and is kept in the activity log. An AI app or an API key is refused with `person_only`.
          */
         patch: operations["patch_api_v1_loyalty_settings"];
         trace?: never;
@@ -38002,7 +38002,7 @@ export interface components {
             /** @description The customer: the id of a contact. */
             contact_id: number;
             /**
-             * @description Send `name` only after a person asked the customer their name and it matches. Needed while `redeem_check` is `name`.
+             * @description Send `name` only after you asked the customer their name and it matches: the activity log keeps who said so. Only a person can send it. Needed while `redeem_check` is `name`.
              * @enum {string}
              */
             checked?: "name";

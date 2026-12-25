@@ -1183,7 +1183,8 @@ final class SettingsRegistry
     // ---- Loyalty (WHIT-1988) ----
     //   - loyalty.redeem_check: whether staff ask a customer their name before
     //     they hand over a reward: `name` (the default) or `off`. Its own
-    //     endpoint needs loyalty:manage and records the change.
+    //     endpoint needs a person with loyalty:manage and records the change.
+    //     Only the workspace's own value counts, never the installation's.
     public const LOYALTY_REDEEM_CHECK = 'loyalty.redeem_check';
 
     // ---- The data feed (WHIT-1470, design section 43 §6.4) ----

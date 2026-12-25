@@ -31,6 +31,8 @@ use Whity\Mcp\Auth\McpCallerScope;
 final class LoyaltyApiHandler
 {
     private const PER_PAGE = 50;
+    /** What an AI app or an API key is told that asks to turn the name check off or on. */
+    public const PERSON_CHANGES_CHECK = 'Only a person can turn this off or on, in Whity\'s settings for loyalty: Sales › Loyalty › Programmes. They need the permission to manage loyalty.';
 
     public function __construct(
         private readonly LoyaltyPrograms $programs,
@@ -50,6 +52,11 @@ final class LoyaltyApiHandler
 
     public function updateSettings(Request $request): Response
     {
+        // Only a person turns it off or on: not an AI app or an API key that may manage loyalty.
+        if (!GivenPermissionsApiHandler::isSignedInPerson($request)) {
+            return Response::error(self::PERSON_CHANGES_CHECK, 403, ['code' => 'person_only']);
+        }
+
         return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
             $check = $this->check ?? throw new \LogicException('No settings to change');
             if ($check->set($tenantId, JsonBody::parsed($request)['redeem_check'] ?? null)) {
@@ -183,7 +190,13 @@ final class LoyaltyApiHandler
 
     public function redeem(Request $request): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): Response => self::written($this->accounts->redeem($tenantId, JsonBody::parsed($request), $actor)));
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
+            $data = JsonBody::parsed($request);
+            $result = $this->accounts->redeem($tenantId, $data, $actor, GivenPermissionsApiHandler::isSignedInPerson($request));
+            RedeemCheck::record($this->audit, $tenantId, $actor, $data['checked'] ?? null, $result);
+
+            return self::written($result);
+        });
     }
 
     /** @param array<string, string> $params */

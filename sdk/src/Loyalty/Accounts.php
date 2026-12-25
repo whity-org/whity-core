@@ -92,8 +92,14 @@ interface Accounts
      * Never pass it when nobody asked. Without it: `needs_check`, and nothing
      * is handed over.
      *
+     * Only a person can check a name. While the check is on, or when you pass
+     * `checked`, `$actingProfileId` must be the person signed in to Whity whose
+     * request this is; core keeps who it was. A job, a schedule, an event
+     * listener told later, a public address, an API key and an AI app get
+     * `person_only`.
+     *
      * @param string|null $checked {@see self::CHECKED_NAME}, or null when nobody asked
-     * @throws LoyaltyRefused `not_found`, `not_given`, `not_enough`, `needs_check`, `external_ref`, `not_allowed`
+     * @throws LoyaltyRefused `not_found`, `not_given`, `not_enough`, `needs_check`, `person_only`, `external_ref`, `not_allowed`
      */
     public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = '', ?string $checked = null): Entry;
 

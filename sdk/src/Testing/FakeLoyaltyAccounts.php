@@ -25,6 +25,8 @@ use Whity\Sdk\Loyalty\Tier;
  * to check who may act; without it anyone may. Contacts in `$archived` don't join.
  * A reward needs `checked` (SDK 1.278) as on the host, unless `$needsCheck` is false;
  * `$names` and `$mobileEnds` (by contact id) are whose cards they are.
+ * The acting person counts as the one making the request, unless `$personIsHere` is
+ * false: a job, an API key or an AI app.
  */
 final class FakeLoyaltyAccounts implements Accounts
 {
@@ -51,6 +53,7 @@ final class FakeLoyaltyAccounts implements Accounts
         private readonly bool $needsCheck = true,
         private readonly array $names = [],
         private readonly array $mobileEnds = [],
+        private readonly bool $personIsHere = true,
     ) {
     }
 
@@ -182,7 +185,7 @@ final class FakeLoyaltyAccounts implements Accounts
 
     public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = '', ?string $checked = null): Entry
     {
-        return $this->write($accountId, Entry::REDEEM, $externalRef, $actingProfileId, function (array $program, int $balance, int $lifetime, int $programId) use ($rewardId, $checked): int {
+        return $this->write($accountId, Entry::REDEEM, $externalRef, $actingProfileId, function (array $program, int $balance, int $lifetime, int $programId) use ($rewardId, $checked, $actingProfileId): int {
             $reward = $this->rewards[$rewardId] ?? null;
             if ($reward === null || $reward['program'] !== $programId) {
                 throw new LoyaltyRefused('Reward not found', LoyaltyRefused::NOT_FOUND);
@@ -195,6 +198,9 @@ final class FakeLoyaltyAccounts implements Accounts
             }
             if ($balance < $reward['cost']) {
                 throw new LoyaltyRefused('They need ' . ($reward['cost'] - $balance) . ' more for this reward.', LoyaltyRefused::NOT_ENOUGH);
+            }
+            if (($this->needsCheck || $checked !== null) && ($actingProfileId === null || !$this->personIsHere)) {
+                throw new LoyaltyRefused('Only a person signed in to Whity can ask the customer their name and hand over this reward.', LoyaltyRefused::PERSON_ONLY);
             }
             if ($checked === null && $this->needsCheck) {
                 throw new LoyaltyRefused('Ask the customer their name first, then hand over the reward.', LoyaltyRefused::NEEDS_CHECK);

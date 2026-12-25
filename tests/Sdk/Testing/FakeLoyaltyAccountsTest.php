@@ -9,6 +9,7 @@ use Tests\Support\LoyaltyAccountsContract;
 use Whity\Sdk\Loyalty\Account;
 use Whity\Sdk\Loyalty\Accounts;
 use Whity\Sdk\Loyalty\Entry;
+use Whity\Sdk\Loyalty\LoyaltyRefused;
 use Whity\Sdk\Loyalty\Tier;
 use Whity\Sdk\Testing\FakeLoyaltyAccounts;
 
@@ -67,6 +68,17 @@ final class FakeLoyaltyAccountsTest extends TestCase
 
         self::assertSame(['Emad Nasser', '223', false], [$account->contactName, $account->mobileEnd, $account->needsCheck]);
         self::assertSame(0, $loyalty->redeem($account->id, $coffee, 'b')->balance);
+    }
+
+    public function testAJobOrAnAppCantSayTheNameWasChecked(): void
+    {
+        $loyalty = new FakeLoyaltyAccounts(personIsHere: false);
+        $card = $loyalty->addProgram();
+        $coffee = $loyalty->addReward($card, ['en' => 'A free coffee'], 1);
+        $account = $loyalty->join($card, 41);
+        $loyalty->earn($account->id, 1, 'a');
+
+        self::assertSame(LoyaltyRefused::PERSON_ONLY, $this->refused(fn () => $loyalty->redeem($account->id, $coffee, 'b', 11, checked: Accounts::CHECKED_NAME)));
     }
 
     public function testWithoutPeopleAnyoneMay(): void

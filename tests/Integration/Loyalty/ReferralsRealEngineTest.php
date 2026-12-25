@@ -333,7 +333,7 @@ final class ReferralsRealEngineTest extends TestCase
         $id = $this->join(self::EMAD, self::FRIEND);
         $invoice = $this->paid(self::FRIEND, 1500);
         $this->referrals->invoicePaid(1, $invoice);
-        $this->accounts->redeem(1, ['reward_id' => $treat['id'], 'contact_id' => self::EMAD, 'checked' => 'name'], self::AHMAD);
+        $this->accounts->redeem(1, ['reward_id' => $treat['id'], 'contact_id' => self::EMAD, 'checked' => 'name'], self::AHMAD, true);
         self::assertSame([1, 2], [$this->balance($card, self::EMAD), $this->balance($card, self::FRIEND)]);
 
         // A part refund that leaves enough changes nothing.
