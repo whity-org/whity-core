@@ -14754,6 +14754,7 @@
                 "tags": [
                     "apps"
                 ],
+                "description": "For the platform operator only.",
                 "responses": {
                     "204": {
                         "description": "Removed"
@@ -14821,7 +14822,7 @@
                 "tags": [
                     "apps"
                 ],
-                "description": "A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.",
+                "description": "A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.",
                 "requestBody": {
                     "required": true,
                     "content": {
