@@ -64,12 +64,12 @@ class PluginsApiHandlerTest extends TestCase
             }
         }
         $this->assertNotNull($failed, 'The faulty plugin should appear in the list with its errors');
-        $this->assertSame('active', $failed['state'], 'It is on hold in one workspace, not off for everyone.');
+        $this->assertSame('active', $failed['state'], 'Requests never switch it off.');
         $this->assertIsArray($failed['last_error']);
         $this->assertSame('intentional plugin explosion', $failed['last_error']['message']);
     }
 
-    public function testReEnableTransitionsFailedPluginBackToActive(): void
+    public function testReEnableTransitionsADisabledPluginBackToActive(): void
     {
         $this->writeThrowingPlugin('ReEnablePlugin', '/api/reenable/run');
 
@@ -77,10 +77,8 @@ class PluginsApiHandlerTest extends TestCase
         $loader->load();
 
         $key = 'Whity\\Plugins\\ReEnablePlugin';
-        for ($i = 0; $i < 3; $i++) {
-            $loader->getLifecycle($key)?->recordError(new \RuntimeException('failed while loading'));
-        }
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $loader->disablePlugin($key);
+        $this->assertSame(PluginState::Disabled, $loader->getLifecycle($key)?->getState());
 
         $apiHandler = new PluginsApiHandler($this->tempDir, $loader);
         $response = $apiHandler->reEnable(new Request('POST', '/api/plugins/x/re-enable'), ['id' => $key]);

@@ -10757,13 +10757,13 @@ if ($isWorker) {
                 // stay live. Scope the cache to the request instead; it still
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
-                // WHIT-1994: a plugin put on hold goes on the operator's error list.
-                foreach ($pluginLoader->takeHolds() as $hold) {
+                // WHIT-1994: what broke in a plugin's hooks, brand or menu.
+                foreach ($pluginLoader->takeFaults() as $fault) {
                     try {
                         if ($db->getPdo()->inTransaction()) {
                             $db->getPdo()->rollBack();
                         }
-                        $errorTracker->captureException($hold, \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $hold->workspace));
+                        $errorTracker->captureException($fault['error'], \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $fault['workspace']));
                     } catch (\Throwable) {
                         // Telemetry must never break the next request. The log has it too.
                     }

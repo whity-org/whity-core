@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Core;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Observability\HandledServerError;
 use Whity\Core\PluginLifecycle;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginState;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\HttpKernel;
+use Whity\Http\RbacMiddleware;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
@@ -41,8 +45,10 @@ final class Plugin implements PluginInterface
     public function getVersion(): string { return '1.0.0'; }
     public function getRoutes(): array
     {
-        return [['method' => 'GET', 'path' => '/api/faulty', 'handler' => static function (Request $request): Response {
+        return [['method' => 'GET', 'path' => '/api/other', 'handler' => static fn (): Response => Response::json(['ok' => true]), 'requiredRole' => null],
+            ['method' => 'GET', 'path' => '/api/faulty', 'handler' => static function (Request $request): Response {
             if ($request->getBody() === 'break') { throw new \RuntimeException('broken input'); }
+            if ($request->getBody() === 'database') { throw new \PDOException('SQLSTATE[08006] could not connect to the server'); }
             if ($request->getBody() === 'records') { throw \Whity\Sdk\Database\TableRefused::because('no_workspace', 'none'); }
             if ($request->getBody() === 'settings') { throw new \Whity\Core\Plugin\NoWorkspaceInScope('none'); }
             return Response::json(['ok' => true]);
@@ -69,52 +75,85 @@ PHP));
         @rmdir($this->dir);
     }
 
-    public function testOneWorkspacesFaultsLeaveThePluginOnForAnother(): void
+    /** @return list<array{string}> */
+    public static function faults(): array
+    {
+        return [['break'], ['database']];
+    }
+
+    #[DataProvider('faults')]
+    public function testAFaultOnOnePageReachesNoOtherRequest(string $fault): void
     {
         $loader = $this->load();
 
-        self::assertSame(200, $this->call(2)->getStatusCode());
-        foreach ([500, 500, 500, 503] as $status) {
-            self::assertSame($status, $this->call(1, 'break')->getStatusCode());
+        for ($i = 0; $i < 10; $i++) {
+            self::assertSame(500, $this->call(1, $fault)->getStatusCode());
         }
-        self::assertSame(503, $this->call(1)->getStatusCode(), 'on hold in workspace 1');
-        self::assertSame(200, $this->call(2)->getStatusCode(), 'workspace 2 still uses the plugin');
+        self::assertSame(200, $this->call(1, path: '/api/other')->getStatusCode(), 'someone on another page of the same workspace');
+        self::assertSame(200, $this->call(1)->getStatusCode(), 'the same page, as soon as the cause is gone');
+        self::assertSame(200, $this->call(2)->getStatusCode(), 'another workspace');
         self::assertSame(PluginState::Active, $loader->getLifecycle($this->plugin . '\\Plugin')?->getState());
-
-        $holds = $loader->takeHolds();
-        self::assertCount(1, $holds, 'the operator is told once for each hold');
-        self::assertSame(1, $holds[0]->workspace);
-        self::assertSame('broken input', $holds[0]->getPrevious()?->getMessage());
-        self::assertSame([], $loader->takeHolds());
+        self::assertSame([], $loader->takeFaults(), "the kernel reports a route's 500");
     }
 
-    public function testAnEventsFaultsCountForItsOwnWorkspace(): void
+    public function testTheErrorListGetsTheRouteAndTheCause(): void
+    {
+        $this->load();
+        $seen = [];
+        $kernel = new HttpKernel($this->router, $this->createStub(RbacMiddleware::class));
+        $kernel->recordServerErrors(static function (HandledServerError $error) use (&$seen): void {
+            $seen[] = [$error->getMessage(), $error->getPrevious()?->getMessage()];
+        });
+        $kernel->handle(new Request('GET', '/api/faulty', [], 'break'));
+
+        self::assertSame([['GET /api/faulty answered 500: Internal plugin error', 'broken input']], $seen);
+    }
+
+    public function testAFailingHookIsSkippedAndReportedOnce(): void
     {
         $loader = $this->load();
         TenantContext::setTenantId(1);
-        for ($i = 0; $i < 3; $i++) {
-            $this->hooks->dispatch('faulty.event', []);
+        for ($i = 0; $i < 10; $i++) {
+            self::assertSame(['a' => 1], $this->hooks->dispatch('faulty.event', ['a' => 1]));
         }
 
-        self::assertTrue($loader->getLifecycle($this->plugin . '\\Plugin')?->isOnHold(1));
+        self::assertSame(200, $this->call(1)->getStatusCode());
         self::assertSame(200, $this->call(2)->getStatusCode());
+        $faults = $loader->takeFaults();
+        self::assertCount(1, $faults, 'one report an hour, however often it runs');
+        self::assertSame('broken event', $faults[0]['error']->getMessage());
+        self::assertSame(1, $faults[0]['workspace']);
+        self::assertSame([], $loader->takeFaults());
     }
 
-    public function testAHoldEndsByItselfAndOneSuccessClearsIt(): void
+    public function testWhatItRemembersHasAFixedSize(): void
     {
-        $plugin = new PluginLifecycle('Faulty1994');
-        $plugin->markLoaded();
-        $plugin->markActive();
-        $fault = new \RuntimeException('x');
+        $loader = $this->load();
+        $keep = new \ReflectionMethod($loader, 'keepForErrorList');
+        for ($i = 0; $i < 300; $i++) {
+            $keep->invoke($loader, 'fault ' . $i, new \RuntimeException((string) $i));
+        }
 
-        self::assertSame([false, false, true], array_map(static fn (int $at): bool => $plugin->recordFault($fault, 1, $at), [100, 101, 102]));
-        self::assertTrue($plugin->isOnHold(1, 102 + PluginLifecycle::HOLD_SECONDS - 1));
-        self::assertFalse($plugin->isOnHold(1, 102 + PluginLifecycle::HOLD_SECONDS));
+        self::assertCount(100, (new \ReflectionProperty($loader, 'reportedFaults'))->getValue($loader));
+        self::assertCount(10, $loader->takeFaults());
+        $keep->invoke($loader, 'fault 299', new \RuntimeException('299'));
+        self::assertSame([], $loader->takeFaults(), 'the newest are the ones remembered');
+    }
 
-        self::assertTrue($plugin->recordFault($fault, 1, 200), 'still broken: one fault holds it again');
-        $plugin->recordSuccessIn(1);
-        self::assertFalse($plugin->isOnHold(1, 201));
-        self::assertFalse($plugin->recordFault($fault, 1, 300), 'and counting starts over');
+    public function testOnlyAPluginStillLoadingIsSwitchedOffByErrors(): void
+    {
+        $loading = new PluginLifecycle('loading');
+        $loading->markLoaded();
+        $running = new PluginLifecycle('running');
+        $running->markLoaded();
+        $running->markActive();
+        for ($i = 0; $i < 3; $i++) {
+            $loading->recordError(new \RuntimeException('x'));
+            $running->recordError(new \RuntimeException('x'));
+        }
+
+        self::assertTrue($loading->isFailed());
+        self::assertFalse($running->isFailed());
     }
 
     public function testAPluginThatNeedsAWorkspaceSaysSoInSystemAndIsNotFaulted(): void
@@ -142,11 +181,11 @@ PHP));
         return $loader;
     }
 
-    private function call(int $workspace, string $body = '', string $language = 'en'): Response
+    private function call(int $workspace, string $body = '', string $language = 'en', string $path = '/api/faulty'): Response
     {
         TenantContext::reset();
         TenantContext::setTenantId($workspace);
-        $request = new Request('GET', '/api/faulty', [], $body);
+        $request = new Request('GET', $path, [], $body);
         $request->setAttribute(Request::ATTR_LANGUAGE, $language);
         $match = $this->router->match($request);
         self::assertNotNull($match);

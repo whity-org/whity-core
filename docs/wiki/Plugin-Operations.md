@@ -27,7 +27,7 @@ carries a typed indicator of this:
   "data": [ /* … plugin entries … */ ],
   "meta": {
     "worker_local": true,
-    "note": "Plugin lifecycle state is per-worker. Admin enable/disable/uninstall persist to disk and converge across workers on reload or worker restart; auto-fail (consecutive-error) state is per-worker until the shared store lands."
+    "note": "Plugin lifecycle state is per-worker. Admin enable/disable/uninstall persist to disk and converge across workers on reload or worker restart; the failed state and the error counts are per-worker."
   }
 }
 ```
@@ -87,22 +87,22 @@ so a freshly-booted worker never serves a stale map left behind by a previous
 worker or deploy. A manifest written before WC-213 (no `fingerprint` key) is
 treated as a miss and rebuilt.
 
-## When a plugin keeps failing
+## When a plugin fails
 
-Faults are counted for each workspace on its own (WHIT-1994). After
-`PluginLifecycle::MAX_CONSECUTIVE_ERRORS` (3) in a row in one workspace, the plugin is **on hold for
-that workspace** for `HOLD_SECONDS` (60): its routes answer `503` with `Retry-After`, and its hooks
-don't run there. Every other workspace keeps it. Then it is tried again: one success clears the count,
-one more fault starts a new hold.
+A fault on one plugin page affects that request only (WHIT-1994). Each error is caught where it happens,
+and no number of requests switches a plugin off, for the workspace or for anyone else.
 
-- Each hold is written to the log and to the error list, which can send an alert. A long-running
-  command such as the queue worker writes it to the log only.
-- A hold is kept in the worker's memory, not on disk, so it is gone after a restart. Turning the
-  plugin on again (`POST /api/plugins/{id}/re-enable`) ends it at once in the worker that answers.
-- Work outside a workspace is counted apart, and faults of a public route are never counted.
-- A plugin that asks for a workspace's records in System, which has none, is not at fault. Its route
+- **A route** that throws answers `500` with a reference. The error list gets one entry for that route
+  and fault, with the cause and a count, and an alert the first time.
+- **A hook** that throws is skipped for that event and the data passes on unchanged. The same goes for
+  the brand, the menu and other declarations. The error list gets each such fault once an hour from
+  each worker. A long-running command such as the queue worker writes it to the log only.
+- **A plugin that asks for a workspace's records in System**, which has none, is not at fault. Its route
   answers `409` with the reason `workspace_needed`, and its screen says to open it in a workspace.
-- Only a plugin that fails **while it loads** becomes `failed`, which is off for everyone in that worker.
+- **Only a plugin that fails while it loads** is off for everyone in that worker. Fix it and
+  restart.
+
+`GET /api/plugins` still shows `consecutive_errors` and `last_error`, for the worker that answers.
 
 ## Agent context: prompts and resources (WHIT-993)
 
