@@ -1,6 +1,6 @@
 # 57 · Learning
 
-**Status: draft for review, no code yet (WHIT-1661).** The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
+**Status: reviewed 25 December 2026 (WHIT-1661); building on its own branch.** The review's eight changes are in. Migrations 508 to 512 and the routes are read again before they merge. The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
 
 Reserved for L1: migrations 505 to 512, SDK 1.272.
 
@@ -47,6 +47,7 @@ L1 question types: one answer, several answers, true or false, a number with a t
 | Table | What | Written by |
 | --- | --- | --- |
 | `learn_enrolments` | which contact is in which course, an optional group, from and until | staff, or a plugin through the SDK |
+| `learn_teachers` | which member of staff teaches which course, and optionally only one group of it | staff with `learn_enrolments:manage`, or a plugin |
 | `learn_sessions` | one test: mode, filters, questions, time used, state | the learner |
 | `learn_responses` | one answer: the answer, right or wrong (marked on the server), seconds, whether it was changed, when. **Insert only** | the learner |
 | `learn_item_state` | per learner and question: seen, last right or wrong, flagged, crossed-out choices | the learner |
@@ -59,13 +60,14 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 | Who | Content | A learner's results | Answers one by one | Notes |
 | --- | --- | --- | --- | --- |
 | **The learner** | published questions of their courses | their own | their own | their own |
-| **A teacher** (a role with `learn_results:read`) | all of the course | of the courses and groups they teach, by name | yes, for those learners | **never** |
-| **An administrator** | all | all, by name, through the same permission | yes | **never** |
+| **A teacher** (a role with `learn_results:read`, and a row in `learn_teachers`) | the courses they teach | of the courses and groups they teach, by name; another course's answer 404 | yes, for those learners | **never** |
+| **An administrator** (`learn_results:read_all`) | all | all, by name | yes | **never** |
 | **An AI app, agent, API key or service account** | read with `learn_items:read` | **by code, not name**, unless the workspace turns names on | no | **never** |
-| **A plugin** | through the SDK, its workspace only | totals only | no | never |
+| **A plugin** | through the SDK, its workspace only | totals only, and none for a group of fewer than 5 learners | no | never |
 | **Other learners** | — | nothing, not even a rank | — | — |
 
-- **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3K`: the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log.
+- **Codes instead of names.** For AI apps and the like, results name each learner by a code such as `L-7F3K`: the same code for the same learner in the same course, a different code in another course, made from a keyed hash so it can't be reversed. A workspace setting, off by default, lets them see names; changing it is written to the audit log. Totals for a group of fewer than 5 learners are not given to AI apps or plugins at all, by code or otherwise.
+- **Only a person changes these.** The setting for names and the keeping time (section 5) are changed by a signed-in person in Settings, never by an AI app, agent, API key or service account. The routes refuse those callers.
 - **Notes are private.** No staff screen, route, export of the workspace, data feed or AI tool reads them. Search doesn't find them.
 - **Results are not marks.** Practice results never feed outcomes or marks elsewhere in Whity.
 - **The audit log** records turning learning on or off, enrolments, publishing and retiring questions, changing who sees names, and every deletion of a learner's data. Never an answer or a note.
@@ -79,6 +81,7 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 | Notes | until the learner deletes them, or with the answers above |
 
 - A **nightly job** deletes what has passed its time. A week before, it counts what would go and writes the numbers and the day to the audit log, naming nobody; the deletion writes its own numbers too, as in section 51. If the audit log can't be written, nothing is deleted that night.
+- **It runs whether learning is on or off**, for the workspace and for the installation: data that has passed its time is deleted on time either way.
 - Administrators can set the 24 months to anything from 3 to 60. Before somebody saves a shorter time, the page says how many learners' answers it would delete a week later.
 - Copies stay in backups until the backups run out.
 
@@ -89,13 +92,16 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 - **Forgetting one learner.** An administrator with `learn_learners:forget` can delete one learner's sessions, answers, states and notes in this workspace, after typing the learner's name. Their enrolment ends. It is written to the audit log with the numbers, not the content. A learner can delete their own notes at any time.
 - **Ending an enrolment** keeps the data for the period in section 5, so a learner who comes back finds their results.
 - **Deleting a contact** (an import's undo) deletes their learning data too, in the same transaction.
+- **Forgetting also reaches devices.** It ends the learner's open tests, and at the next sync their phones are told to remove their copies of the course's states, notes and tests (a deletion in the sync feed), and drop answers still waiting to be sent for that course.
+- **Two contacts merged into one.** Core has no merge of contacts today; when one is added, it calls learning's own step in the same transaction. Enrolments, tests and answers move to the contact that stays. Where both had a state for the same question, the newer one stays; where both had a note, the two are joined, the newer first. Teachers then see one learner. A test covers it.
+- **A customer who deletes their Whity account.** On `account.deleted`, in every workspace: their notes, question states and open tests are deleted, and their answers lose the link to them, so a question's totals still count but nobody can tell whose they were. Their enrolments end. This follows core's rule for a deleted person ("Deleted person", the profile kept). A test covers it.
 - **Deleting the workspace** deletes everything here, as for every workspace table.
 
 ## 7. On and off
 
-- **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered, no plugin call reaches it, and the nightly job does nothing for that workspace.
+- **Off by default.** `learning.enabled` is off for every workspace. While it is off, every route in this section answers 404, no menu shows it, no MCP tool is offered and no plugin call reaches it. The nightly keeping job still runs (section 5), so nothing is kept longer than its time.
 - **Turned on** by an administrator in Settings. Turning it on gives customers the permission `learn:practice` and adds the Teacher role (`learn_courses:manage`, `learn_items:write`, `learn_results:read`), which nobody has until it is given.
-- **Turned off again**, nothing is deleted: learners lose access, and the keeping periods go on.
+- **Turned off again**, nothing is deleted at once: learners lose access, and data still goes when its time is up.
 - The operator can turn the engine off for the whole installation (`learning.allowed`, System settings).
 
 ## 8. Keeping workspaces apart
@@ -106,6 +112,14 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 - **A learner reaches a course only through their own enrolment.** A course they aren't enrolled in, or another workspace's, answers 404, never 403, so they can't learn it exists.
 - **Customer routes** read the learner from `CustomerCall`; a learner who is a customer of two workspaces sees each one's courses only inside it.
 - **Draft, in-review and retired versions** never reach a learner. Answer keys reach only enrolled learners, for published questions.
+
+### Answer keys and exams
+
+A practice bank gives an enrolled learner its published answer keys, so the phone can mark in tutor mode without a connection. That is right for practice and wrong for an exam:
+
+- **The bank must not hold questions of an exam to come.** The publish and import screens say so in plain words beside the button: "Learners in this course can see these answers. Don't publish questions from an exam that is still to come."
+- **Timed mode** gets no keys: `/me/courses/{id}/content?mode=timed` leaves them out, and the answers and reasons of a timed test come from `GET /me/sessions/{id}/review` only after it is submitted.
+- **Fetching a whole bank is limited** for each learner: content with keys at most 20 times an hour and 100 a day for a course, and the ETag answers 304 without counting. More answers 429 with the time to wait.
 - **The SDK** works in the calling plugin's workspace only.
 
 ## 9. Routes
@@ -121,9 +135,15 @@ All under `/api/v1/learn`. Every route has a schema, so it is also an MCP tool w
 | `GET /courses/{id}/items` with filters | `learn_items:read` | read |
 | `POST /courses/{id}/items`, `PUT /items/{id}` (a new draft version) | `learn_items:write` | proposal |
 | `POST /items/{id}/submit`, `approve`, `return`, `publish`, `retire` | `learn_items:write` to submit, `learn_items:approve` for the rest | proposal; an agent never approves |
+
+**Who approves:** the person who wrote a version can't approve it, unless the workspace allows it in Settings (a workspace of one person needs that). Allowing it is written to the audit log, and each version keeps who wrote and who approved it.
+
+| Route | Permission | Agents |
+| --- | --- | --- |
 | `POST /courses/{id}/items/import` (JSON, by `uid`) | `learn_items:write` | proposal |
 | `GET/POST/DELETE /courses/{id}/enrolments` | `learn_enrolments:manage` | proposal |
-| `GET /courses/{id}/results` by group, topic and skill | `learn_results:read` | read, by code (section 4) |
+| `GET/POST/DELETE /courses/{id}/teachers` | `learn_enrolments:manage` | proposal |
+| `GET /courses/{id}/results` by group, topic and skill | `learn_results:read` for the courses one teaches, `learn_results:read_all` for every course | read, by code; none under 5 learners (section 4) |
 | `POST /learners/{contact}/forget` | `learn_learners:forget` | refused |
 
 ### The learner (customer routes, `learn:practice`)
@@ -131,12 +151,13 @@ All under `/api/v1/learn`. Every route has a schema, so it is also an MCP tool w
 | Route | What |
 | --- | --- |
 | `GET /me/courses` | their courses |
-| `GET /me/courses/{id}/content` | topics, skills, published questions with keys; an ETag |
+| `GET /me/courses/{id}/content` | topics, skills, published questions; keys only for tutor mode; an ETag; limited (section 8) |
 | `GET /me/courses/{id}/state` | their question states, notes and open tests |
 | `POST /me/sessions` | a test, made or repeated by `client_uuid` |
 | `PATCH /me/sessions/{id}` | time used and state, with `If-Match` |
 | `POST /me/responses` | an answer by `client_uuid`: the same one twice is stored once; marked again on the server |
 | `PUT /me/items/{id}/state`, `PUT /me/items/{id}/note` | flags, crossed-out choices, note, with `If-Match`; an empty note deletes it |
+| `GET /me/sessions/{id}/review` | a submitted test's answers, keys and reasons |
 | `GET /me/courses/{id}/results` | their own results over time |
 
 A phone sends answers when it can; `client_uuid` makes sending twice harmless.
@@ -156,7 +177,13 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 - **Keys**: no draft, in-review or retired version reaches a learner.
 - **Who reads**: notes are refused to every staff permission, the workspace export and AI apps; AI apps get codes, not names, until the setting is on.
 - **Keeping**: the nightly job counts a week ahead, deletes after, and stops when the audit log can't be written.
-- **Forgetting** removes one learner's data and nobody else's.
+- **Forgetting** removes one learner's data and nobody else's, ends their open tests, and puts a deletion in their sync feed.
+- **Teachers** of course A get 404 for course B's results and learners.
+- **Small groups**: totals for fewer than 5 learners are refused to plugins and AI apps.
+- **Approving**: the writer can't approve their own version until the workspace allows it.
+- **Keys**: timed content has no keys; the review comes after submitting; the hourly and daily limits answer 429.
+- **Merging and deleted accounts** do what section 6 says.
+- **Settings** for names and keeping refuse AI apps, agents and keys; the keeping job runs with learning off.
 - **Migrations** run twice cleanly on SQLite and PostgreSQL.
 
 ## 12. Build plan
@@ -165,15 +192,15 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 | --- | --- | --- |
 | 1 | 505–507 | content tables, versions and links |
 | 2 | 508–510 | learner tables and indexes |
-| 3 | 511 | permissions, the Teacher role, customer permission |
+| 3 | 511 | permissions, the Teacher role, customer permission, `learn_teachers` |
 | 4 | 512 | settings: on and off, keeping, names for AI apps |
 | 5 | — | staff routes, import, review flow |
 | 6 | — | learner routes, sync, results |
 | 7 | — | nightly keeping job, forgetting, exports |
 | 8 | — | SDK 1.272 and events |
 
-## 13. Questions for the owner
+## 13. Questions
 
-1. **Keeping answers for 24 months after an enrolment ends.** Recommended: yes, changeable from 3 to 60.
-2. **Codes instead of names for AI apps, names only when the workspace says so.** Recommended: yes.
-3. **Notes never in the workspace's export.** Recommended: yes; the learner's own export has them.
+1. **Keeping answers for 24 months after an enrolment ends**, changeable from 3 to 60. Built as the default; the owner is asked.
+2. Codes instead of names for AI apps: decided, codes by default.
+3. Notes never in the workspace's export: decided, by the rule for private notes.
