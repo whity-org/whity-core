@@ -109,6 +109,12 @@ final class ClientIp
         return bin2hex(substr($packed, 0, 8)) . '::/64';
     }
 
+    /** {@see countingKey()} of this request's address: what every per-address limit counts by. */
+    public static function limitKey(Request $request): ?string
+    {
+        return self::countingKey(self::fromRequest($request));
+    }
+
     /**
      * Decide whether this request's client-IP header is to be believed, and
      * store the answer on the request for {@see self::fromRequest()}.

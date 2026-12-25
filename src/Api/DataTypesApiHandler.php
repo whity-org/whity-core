@@ -609,7 +609,8 @@ final class DataTypesApiHandler
     /**
      * The permission one of these routes would check for the given arguments,
      * for a caller that must know it before the call runs (an agent's grant and
-     * its approval step). Null for any other route, type or action.
+     * its approval step). Null for any other route; empty when the type or the
+     * action isn't one that exists, so the call can't be made at all.
      *
      * @param array<string, mixed> $arguments
      */
@@ -622,11 +623,31 @@ final class DataTypesApiHandler
             'POST /api/data-types/{type}/{id}/retire'  => LifecycleAction::RETIRE,
             'DELETE /api/data-types/{type}/{id}'       => LifecycleAction::DELETE,
             'POST /api/data-types/{type}/bulk'         => $arguments['action'] ?? null,
-            default                                    => null,
+            default                                    => false,
         };
+        if ($action === false) {
+            return null;
+        }
         $type = $arguments['type'] ?? null;
 
-        return is_string($action) && is_string($type) ? $this->registry->get($type)?->permissionFor(trim($action)) : null;
+        return is_string($action) && is_string($type) ? $this->registry->get($type)?->permissionFor(trim($action)) ?? '' : '';
+    }
+
+    /**
+     * The plugin whose records a call is about: one of these routes, or the
+     * tags on a record. Null for any other route or type.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function pluginForCall(string $path, array $arguments): ?string
+    {
+        $type = match (true) {
+            str_starts_with($path, '/api/data-types/{type}') => $arguments['type'] ?? null,
+            str_starts_with($path, '/api/entity-tags')       => $arguments['entity_type'] ?? null,
+            default                                          => null,
+        };
+
+        return is_string($type) ? $this->registry->get($type)?->source() : null;
     }
 
     /** Whether the request's MCP credential, if any, reaches the type's permission for $action. */
