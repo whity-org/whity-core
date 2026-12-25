@@ -39,7 +39,7 @@ final class MailFailures
                 'last' => $now,
             ]));
         } catch (\Throwable $e) {
-            error_log('[mail] could not note a failed send: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[mail] could not note a failed send', $e);
         }
     }
 
