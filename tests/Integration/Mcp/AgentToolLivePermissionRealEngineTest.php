@@ -97,6 +97,7 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $router->register('DELETE', '/api/users/{id:\d+}', static fn (): Response => $ran('delete a person'), null, null, 'users:delete');
         $router->register('DELETE', '/api/data-types/{type}/{id}', [$dataTypes, 'delete']);
         $router->register('POST', '/api/data-types/{type}/bulk', [$dataTypes, 'bulk']);
+        $router->register('POST', '/api/data-types/{type}/{id}/trash', [$dataTypes, 'trash']);
         $router->register('GET', '/api/entity-tags', static fn (): Response => $ran('read tags'), null, null, 'tags:read');
         $router->register('POST', '/api/entity-tags', static fn (): Response => $ran('tag'), null, null, 'tags:manage');
 
@@ -205,6 +206,32 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         self::assertSame(['read tags', 'tag'], $this->ran, 'reading never waits, nor does a record of nobody that asked');
     }
 
+    /** WHIT-1986: the yes was for the record as it was when the agent asked. */
+    public function testAnApprovedChangeIsNotMadeToARecordSomebodyChangedSince(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, status TEXT)');
+        $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
+        $state = function (int $id): string {
+            $read = $this->pdo->prepare('SELECT status FROM acme_notes WHERE id = ?');
+            $read->execute([$id]);
+            return (string) $read->fetchColumn();
+        };
+
+        $changed = $this->propose('post_api_data_types_type_id_trash', ['type' => 'acme:note', 'id' => '5']);
+        $many    = $this->propose('post_api_data_types_type_bulk', ['type' => 'acme:note', 'action' => 'trash', 'ids' => ['5', '6']]);
+        $same    = $this->propose('post_api_data_types_type_id_trash', ['type' => 'acme:note', 'id' => '6']);
+        $this->pdo->exec("UPDATE acme_notes SET title = 'Open on Friday after all' WHERE id = 5");
+
+        foreach ([$changed, $many] as $proposal) {
+            $answer = $this->inbox->approve($this->asRana(), ['id' => (string) $proposal['id']]);
+            self::assertStringContainsString('It changed after this was asked for', $answer->getBody());
+        }
+        self::assertSame(['active', 'active'], [$state(5), $state(6)]);
+
+        $this->inbox->approve($this->asRana(), ['id' => (string) $same['id']]);
+        self::assertSame('trashed', $state(6), 'a record nobody touched is changed as before');
+    }
+
     public function testTheGrantScreenOffersThePermissionTheRouteChecks(): void
     {
         $tool = $this->deriver->toolFor('get_api_users');
@@ -247,7 +274,7 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
     private function dataTypes(): DataTypeRegistry
     {
         $tables = new TableOwnershipRegistry();
-        $tables->register('Acme', ['acme_records' => TableOwnershipRegistry::SCOPE_TENANT]);
+        $tables->register('Acme', ['acme_records' => TableOwnershipRegistry::SCOPE_TENANT, 'acme_notes' => TableOwnershipRegistry::SCOPE_TENANT]);
         $registry = new DataTypeRegistry($tables);
         $registry->register('Acme', ['record' => [
             'table'         => 'acme_records',
@@ -255,6 +282,13 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
             'tenant_column' => 'tenant_id',
             'label'         => ['en' => 'Record'],
             'permissions'   => ['read' => 'acme:read', 'delete' => 'acme:delete'],
+        ], 'note' => [
+            'table'         => 'acme_notes',
+            'key'           => 'id',
+            'tenant_column' => 'tenant_id',
+            'label'         => ['en' => 'Note'],
+            'lifecycle'     => ['column' => 'status', 'states' => ['active', 'trashed'], 'default_state' => 'active', 'trashable' => true],
+            'permissions'   => ['read' => 'acme:read', 'trash' => 'acme:edit'],
         ]]);
 
         return $registry;

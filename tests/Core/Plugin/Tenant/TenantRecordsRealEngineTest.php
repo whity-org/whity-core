@@ -132,6 +132,72 @@ final class TenantRecordsRealEngineTest extends TestCase
         self::assertSame(422, $cleared->getStatusCode());
     }
 
+    /** WHIT-1986: two people open the same record; the second save is told about the first. */
+    public function testALaterSaveIsRefusedWithWhoSavedAndWhen(): void
+    {
+        $this->member(8, 'Rana Example');
+        $id = $this->createOrder();
+        $opened = $this->read($id)['_version'] ?? null;
+        self::assertIsString($opened);
+
+        $all = [self::READ, self::MANAGE];
+        $first = $this->call('update', self::A, $all, ['id' => $id], ['price' => 55000], ['If-Match' => '"' . $opened . '"'], 8);
+        self::assertSame(200, $first->getStatusCode(), $first->getBody());
+
+        $second = $this->call('update', self::A, $all, ['id' => $id], ['customer' => 'Example Cafe'], ['If-Match' => '"' . $opened . '"']);
+        self::assertSame(409, $second->getStatusCode(), $second->getBody());
+        $answer = $this->json($second);
+        self::assertSame('record_changed', $answer['details']['reason'] ?? null);
+        self::assertSame('Rana Example', $answer['details']['savedBy'] ?? null);
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', (string) ($answer['details']['savedAt'] ?? ''));
+        self::assertSame(55000, $answer['current']['price'] ?? null, 'the other version comes with the refusal');
+        self::assertSame(['Example Bakery', 55000], [$this->read($id)['customer'], $this->read($id)['price']]);
+
+        // Kept their own, after seeing the other: sent on the version they saw.
+        $kept = $this->call('update', self::A, $all, ['id' => $id], ['customer' => 'Example Cafe'], ['If-Match' => '"' . $answer['current']['_version'] . '"']);
+        self::assertSame(200, $kept->getStatusCode(), $kept->getBody());
+        self::assertSame(['Example Cafe', 55000], [$this->read($id)['customer'], $this->read($id)['price']]);
+    }
+
+    public function testAMoveOrADeletionOnAnOldVersionIsRefusedToo(): void
+    {
+        $id = $this->createOrder();
+        $opened = (string) ($this->read($id)['_version'] ?? '');
+        $all = [self::READ, self::MANAGE];
+        $this->call('update', self::A, $all, ['id' => $id], ['price' => 55000]);
+
+        self::assertSame(409, $this->call('move', self::A, $all, ['id' => $id, 'move' => 'confirm'], null, ['If-Match' => $opened])->getStatusCode());
+        self::assertSame(409, $this->call('delete', self::A, $all, ['id' => $id], null, ['If-Match' => $opened])->getStatusCode());
+        self::assertSame('draft', $this->read($id)['state']);
+        self::assertSame(204, $this->call('delete', self::A, $all, ['id' => $id], null, ['If-Match' => $this->read($id)['_version']])->getStatusCode());
+    }
+
+    /** An app that doesn't send the version works as before. */
+    public function testWithoutAVersionTheLastSaveWins(): void
+    {
+        $id = $this->createOrder();
+        $all = [self::READ, self::MANAGE];
+        foreach ([['price' => 55000], ['price' => 56000]] as $change) {
+            self::assertSame(200, $this->call('update', self::A, $all, ['id' => $id], $change)->getStatusCode());
+        }
+        self::assertSame(200, $this->call('update', self::A, $all, ['id' => $id], ['price' => 57000], ['If-Match' => '*'])->getStatusCode());
+        self::assertSame(57000, $this->read($id)['price']);
+    }
+
+    /** @return array<string, mixed> */
+    private function read(string $id): array
+    {
+        /** @var array<string, mixed> */
+        return $this->json($this->call('get', self::A, [self::READ], ['id' => $id]))['data'];
+    }
+
+    private function member(int $profileId, string $name): void
+    {
+        $this->pdo->prepare('INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+             VALUES (?, ?, \'x\', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)')->execute([$profileId, $name]);
+        $this->pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES (?, ?, (SELECT MIN(id) FROM roles), 'active', CURRENT_TIMESTAMP)")->execute([$profileId, self::A]);
+    }
+
     public function testMovesFollowTheDeclaredLifecycleAndPermission(): void
     {
         $id = $this->createOrder();
@@ -215,8 +281,9 @@ final class TenantRecordsRealEngineTest extends TestCase
      * @param list<string> $granted
      * @param array<string, string> $params
      * @param array<string, mixed>|null $body
+     * @param array<string, string> $headers
      */
-    private function call(string $method, int $tenantId, array $granted, array $params = [], ?array $body = null): Response
+    private function call(string $method, int $tenantId, array $granted, array $params = [], ?array $body = null, array $headers = [], int $profileId = 7): Response
     {
         TenantContext::reset();
         TenantContext::setTenantId($tenantId);
@@ -226,8 +293,8 @@ final class TenantRecordsRealEngineTest extends TestCase
         $this->host->resetRequest();
         $records = new TenantRecordRepository($this->pdo);
         $handler = new TenantRecordsApiHandler($this->host, $records, $roleChecker, new RecordWriter($this->pdo, $records, $roleChecker));
-        $request = new Request($method === 'list' || $method === 'get' ? 'GET' : 'POST', '/api/x/cakeorders/order', [], $body === null ? '' : (string) json_encode($body));
-        $request->user = (object) ['profile_id' => 7];
+        $request = new Request($method === 'list' || $method === 'get' ? 'GET' : 'POST', '/api/x/cakeorders/order', $headers, $body === null ? '' : (string) json_encode($body));
+        $request->user = (object) ['profile_id' => $profileId];
 
         return $handler->{$method}($request, ['plugin' => 'cakeorders', 'type' => 'order'] + $params);
     }
