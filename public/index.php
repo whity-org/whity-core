@@ -5950,7 +5950,11 @@ $searchHandler = new \Whity\Api\SearchApiHandler(
     new \Whity\Core\Search\SearchService(
         static fn (): array => array_merge(
             \Whity\Core\Search\CoreSearchSources::all($searchPdo),
-            \Whity\Core\Search\DataTypeSearchSource::fromRegistry($searchPdo, $dataTypeRegistry),
+            \Whity\Core\Search\DataTypeSearchSource::fromRegistry(
+                $searchPdo,
+                $dataTypeRegistry,
+                static fn (string $plugin): bool => $codePluginActivation->isVisible($plugin),
+            ),
         ),
     ),
     $roleChecker,
@@ -6108,6 +6112,9 @@ $gatedDataTypeLifecycle = new \Whity\Core\DataType\GatedDataTypeLifecycle(
     $dataTypeRegistry,
     $dataTypeLifecycle,
     $roleChecker
+);
+$gatedDataTypeLifecycle->followPluginState(
+    static fn (string $plugin, int $tenantId): string => $codePluginActivation->stateFor($plugin, $tenantId)['state']
 );
 \Whity\register_service(\Whity\Sdk\DataType\DataTypeLifecycle::class, $gatedDataTypeLifecycle); // @phpstan-ignore-line
 
