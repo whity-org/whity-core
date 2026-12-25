@@ -230,7 +230,8 @@ export function InvitationsPanel({
     t(STATUS_LABELS[status].key, STATUS_LABELS[status].english);
 
   // Only what the server knows (WHIT-2025): the mail service took the email, and
-  // the link was opened. Not that it arrived, nor who opened it.
+  // the link was opened. Not that it arrived, nor who opened it, and never that
+  // it was not opened: an opening can be missed.
   const emailLine = (invitation: Invitation): string | null => {
     if (invitation.status !== "pending") return null;
     if (invitation.email_result === "failed") {
@@ -238,15 +239,15 @@ export function InvitationsPanel({
     }
     if (invitation.email_result !== "sent") return null;
     if (invitation.opened_at) {
-      const date = dates.date(invitation.opened_at);
+      const date = dates.dateTime(invitation.opened_at);
       return date === null
         ? t("invitations.email.opened", "The link was opened.")
         : t("invitations.email.openedOn", "The link was opened on {date}.", { date });
     }
     const date = dates.date(invitation.emailed_at);
     return date === null
-      ? t("invitations.email.waiting", "Email sent. Not opened yet. You could remind them another way.")
-      : t("invitations.email.waitingSince", "Email sent on {date}. Not opened yet. You could remind them another way.", { date });
+      ? t("invitations.email.sent", "Email sent.")
+      : t("invitations.email.sentOn", "Email sent on {date}.", { date });
   };
 
   const columns: DataTableColumn<Invitation>[] = [

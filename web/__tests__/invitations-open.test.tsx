@@ -147,8 +147,8 @@ test('what became of the email stands under a waiting address, and never more th
   render(<InvitationsPanel />);
   await screen.findByText('waits@example.test');
   const under = (name: string) => screen.getByText(`${name}@example.test`).parentElement?.textContent?.replace(`${name}@example.test`, '');
-  expect(under('waits')).toMatch(/^Email sent on .*25.*\. Not opened yet\. You could remind them another way\.$/);
-  expect(under('opened')).toMatch(/^The link was opened on .*26.*\.$/);
+  expect(under('waits')).toMatch(/^Email sent on .*25[^.]*\.$/);
+  expect(under('opened')).toMatch(/^The link was opened on .*26.*\d:\d\d.*\.$/);
   expect(under('failed')).toMatch(/^The mail service refused the email\./);
   expect(['off', 'unknown', 'late'].map(under)).toEqual(['', '', '']);
 });
