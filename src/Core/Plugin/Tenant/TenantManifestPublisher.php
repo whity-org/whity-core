@@ -199,12 +199,25 @@ final class TenantManifestPublisher
             throw new InvalidManifestException('workspace plugin', ['a workspace plugin belongs to one workspace, not the system tenant']);
         }
         $parsed = PluginManifest::fromArray($manifest, 'workspace plugin');
-        $errors = TenantManifestPolicy::check($parsed, $this->installedPluginNames);
+        $errors = TenantManifestPolicy::check($parsed, $this->installWideNames());
         if ($errors !== []) {
             throw new InvalidManifestException('workspace plugin', $errors);
         }
 
         return $parsed;
+    }
+
+    /**
+     * Names a workspace plugin may not reuse: the plugins loaded for every
+     * workspace, and those installed but switched off.
+     *
+     * @return list<string>
+     */
+    private function installWideNames(): array
+    {
+        $rows = $this->db->query('SELECT plugin_name FROM plugin_installs');
+
+        return [...$this->installedPluginNames, ...array_map('strval', $rows === false ? [] : $rows->fetchAll(PDO::FETCH_COLUMN))];
     }
 
     /**
