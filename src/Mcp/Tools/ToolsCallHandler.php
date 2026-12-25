@@ -126,6 +126,21 @@ final class ToolsCallHandler implements MethodHandler
         $this->argumentPermission = $permission;
     }
 
+    /** @var (\Closure(string, array<string, mixed>): ?string)|null */
+    private ?\Closure $recordPlugin = null;
+
+    /**
+     * Names the plugin whose records a call to a core route changes, from the
+     * route's path and the call's arguments, so that plugin's own
+     * `writesNeedApproval` counts there too.
+     *
+     * @param \Closure(string, array<string, mixed>): ?string $plugin
+     */
+    public function setRecordPlugin(\Closure $plugin): void
+    {
+        $this->recordPlugin = $plugin;
+    }
+
     /** WHIT-812: on an agent's result, the action to undo and until when. */
     public const META_UNDO = 'dev.whity/undo';
 
@@ -938,7 +953,7 @@ final class ToolsCallHandler implements MethodHandler
         try {
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName));
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPlugin === null ? null : ($this->recordPlugin)((string) ($declaration['path'] ?? ''), $arguments));
             if ($proposal !== null) {
                 $end = ['outcome' => 'waiting'];
                 return $proposal;
@@ -1205,11 +1220,11 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null): ?array
     {
         // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
         // write an AI app asks for into a proposal, whoever's app it is.
-        $areaApproval = $this->writeNeedsApproval($toolset, $tool);
+        $areaApproval = $this->writeNeedsApproval($toolset, $tool, $recordPlugin);
         if (!AgentScopeGrant::appliesTo($principal)) {
             return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
         }
@@ -1226,17 +1241,19 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * Whether a write in $toolset waits for a person (WHIT-1670): the tool
      * changes data and its toolset, or one it sits under, declared
-     * `writesNeedApproval`. Reads never wait.
+     * `writesNeedApproval`, or it changes the records of a plugin that did.
+     * Reads never wait.
      *
      * @param array<string, mixed> $tool
      */
-    private function writeNeedsApproval(?string $toolset, array $tool): bool
+    private function writeNeedsApproval(?string $toolset, array $tool, ?string $recordPlugin = null): bool
     {
-        if ($this->authoredTools === null || $toolset === null) {
+        if ($this->authoredTools === null) {
             return false;
         }
         $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
-        return !$readOnly && $this->authoredTools->writesNeedApproval($toolset);
+        return !$readOnly && (($toolset !== null && $this->authoredTools->writesNeedApproval($toolset))
+            || ($recordPlugin !== null && $this->authoredTools->recordsNeedApproval($recordPlugin)));
     }
 
     /**

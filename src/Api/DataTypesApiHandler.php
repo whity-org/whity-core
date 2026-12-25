@@ -633,6 +633,18 @@ final class DataTypesApiHandler
         return is_string($action) && is_string($type) ? $this->registry->get($type)?->permissionFor(trim($action)) ?? '' : '';
     }
 
+    /**
+     * The plugin whose records a call to one of these routes is about; null for any other route or type.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function pluginForCall(string $path, array $arguments): ?string
+    {
+        $type = $arguments['type'] ?? null;
+
+        return str_starts_with($path, '/api/data-types/{type}') && is_string($type) ? $this->registry->get($type)?->source() : null;
+    }
+
     /** Whether the request's MCP credential, if any, reaches the type's permission for $action. */
     private static function credentialPermits(Request $request, DataTypeDefinition $definition, string $action): bool
     {

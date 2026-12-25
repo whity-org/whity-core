@@ -3840,7 +3840,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // SDK 1.49 (WHIT-752): the plugin's toolset titles and descriptions.
             if ($plugin instanceof PluginMcpToolsetsInterface) {
                 try {
-                    foreach ($registry->registerToolsets($plugin->getMcpToolsets(), $pluginKey) as $reason) {
+                    foreach ($registry->registerToolsets($plugin->getMcpToolsets(), $pluginKey, $plugin->getName()) as $reason) {
                         $this->logWarning("[Plugin:{$pluginKey}] getMcpToolsets(): {$reason}.");
                     }
                 } catch (Throwable $e) {

@@ -30,6 +30,7 @@ use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
+use Whity\Mcp\Tools\AuthoredToolRegistry;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Mcp\Tools\ToolsListHandler;
@@ -57,6 +58,8 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
 
     /** @var list<string> what the handlers actually ran */
     private array $ran = [];
+
+    private AuthoredToolRegistry $authored;
 
     protected function setUp(): void
     {
@@ -97,7 +100,9 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
 
         $this->deriver   = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), $router, static fn (string $m): null => null);
         $proposals       = new AgentProposalRepository($this->pdo);
-        $this->toolsCall = new ToolsCallHandler($this->deriver, $router, $roles, $tokens, proposals: $proposals);
+        $this->authored  = new AuthoredToolRegistry();
+        $this->toolsCall = new ToolsCallHandler($this->deriver, $router, $roles, $tokens, authoredTools: $this->authored, proposals: $proposals);
+        $this->toolsCall->setRecordPlugin($dataTypes->pluginForCall(...));
         $this->toolsCall->setArgumentPermission($dataTypes->permissionForCall(...));
         $this->toolsList = new ToolsListHandler($this->deriver, $roles, $tokens);
         $this->inbox     = new AgentProposalsApiHandler(
@@ -172,6 +177,22 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
             }
         }
         self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_proposals')->fetchColumn());
+    }
+
+    /** A person's own AI app: a plugin whose changes wait keeps that for its records too. */
+    public function testAPluginsRecordsWaitWhenItsChangesDo(): void
+    {
+        $this->caller = new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:token-1');
+        $delete = ['name' => 'delete_api_data_types_type_id', 'arguments' => ['type' => 'acme:record', 'id' => '5']];
+
+        $area = ['id' => 'records', 'title' => 'Records', 'description' => 'Records.'];
+        $this->authored->registerToolsets([$area], 'Plugins\\Acme\\AcmePlugin', 'Acme');
+        self::assertStringNotContainsString('"proposal"', (string) json_encode(($this->toolsCall)($delete, 'bearer')), 'nothing waits when the plugin did not ask');
+
+        $this->authored->registerToolsets([$area + ['writesNeedApproval' => true]], 'Plugins\\Acme\\AcmePlugin', 'Acme');
+        $one  = $this->propose($delete['name'], $delete['arguments']);
+        $many = $this->propose('post_api_data_types_type_bulk', ['type' => 'acme:record', 'action' => 'delete', 'ids' => ['5']]);
+        self::assertSame(['waiting', 'waiting'], [$one['status'], $many['status']]);
     }
 
     public function testTheGrantScreenOffersThePermissionTheRouteChecks(): void
