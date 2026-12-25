@@ -204,7 +204,18 @@ final class ContactWriter implements SourceWriter
             $this->contacts->update($tenantId, $id, $changes);
         }
 
-        return ['entity_id' => $id, 'before' => $before, 'written' => ImportUndo::contactValues($this->contacts->find($tenantId, $id) ?? [], array_keys($changes))];
+        return ['entity_id' => $id, 'before' => $before, 'written' => $this->saved($tenantId, $id, array_keys($changes))];
+    }
+
+    /**
+     * What the contact holds now, for telling later whether somebody changed it since.
+     *
+     * @param list<string> $fields
+     * @return array<string, mixed>
+     */
+    private function saved(int $tenantId, int $id, array $fields): array
+    {
+        return ImportUndo::contactValues($this->contacts->find($tenantId, $id) ?? [], $fields);
     }
 
     public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void
