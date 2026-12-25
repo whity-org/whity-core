@@ -583,15 +583,16 @@ final class CustomerSignupRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = " . $this->existingProfileId);
 
         foreach (['', 'ar'] as $i => $language) {
-            $this->sent = [];
             $nobody = $this->request('tenant-a', "nobody{$i}@example.test", extra: ['language' => $language]);
             $known = $this->request('tenant-a', 'bob@elsewhere.example', extra: ['language' => $language]);
 
+            [$first, $second] = array_slice($this->sent, -2);
             self::assertSame([$nobody->getStatusCode(), $nobody->getBody()], [$known->getStatusCode(), $known->getBody()]);
-            self::assertStringStartsWith($language === 'ar' ? 'أكّد' : 'Confirm', $this->sent[1]['subject']);
-            self::assertSame($this->sent[0]['subject'], $this->sent[1]['subject']);
-            self::assertSame($this->stripToken($this->sent[0]['body']), $this->stripToken($this->sent[1]['body']));
-            self::assertSame($this->stripToken($this->sent[0]['html']), $this->stripToken($this->sent[1]['html']));
+            self::assertSame(["nobody{$i}@example.test", 'bob@elsewhere.example'], [$first['to'], $second['to']]);
+            self::assertStringStartsWith($language === 'ar' ? 'أكّد' : 'Confirm', $second['subject']);
+            self::assertSame($first['subject'], $second['subject']);
+            self::assertSame($this->stripToken($first['body']), $this->stripToken($second['body']));
+            self::assertSame($this->stripToken($first['html']), $this->stripToken($second['html']));
         }
     }
 
