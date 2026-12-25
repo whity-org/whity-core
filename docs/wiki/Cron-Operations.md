@@ -15,7 +15,6 @@ so in an install folder made by `whity install` a line looks like this:
 ```cron
 0 2 * * *  cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
 30 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
-45 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php learning:keep
 ```
 
 ## Available Cron Commands
@@ -75,6 +74,16 @@ course again keeps theirs. Sync removals older than 90 days go too. It runs
 whether learning is on or off (design 57, section 6).
 
 **Recommended Schedule**: `45 3 * * * php /var/www/whity/public/index.php learning:keep`
+
+From the first release that has learning, add it to the install folder's crontab with the
+other daily lines:
+
+```cron
+45 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php learning:keep
+```
+
+(It stays out of the overview's list until that release is out, because the guide walk checks
+that list against the newest release.)
 
 **Expected Output**: counts only, never a name:
 `Deleted {a} answers, {b} tests, {c} question states, {d} notes and {e} old sync removals; {f} workspaces failed`.
