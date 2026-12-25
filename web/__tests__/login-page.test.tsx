@@ -958,6 +958,15 @@ describe('LoginPage - 2FA Flow', () => {
     // No technical toast with the HTTP status any more.
     expect(screen.queryByText(/Login failed/i)).toBeNull();
     expect(screen.queryByText(/401/)).toBeNull();
+
+    // WHIT-2094: the way to a new password is in the refusal, and once on the page.
+    expect(screen.getByTestId('login-error')).toHaveTextContent('Forgot your password? Choose a new one');
+    expect(screen.getByTestId('login-refused-new-password')).toHaveAttribute('href', '/forgot-password');
+    expect(screen.getAllByText('Forgot your password?')).toHaveLength(1);
+    expect(screen.getByText(/Lost your password and your code app\?/)).toBeInTheDocument();
+    fireEvent.change(passwordInput, { target: { value: 'another' } });
+    expect(screen.queryByTestId('login-refused-new-password')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password');
   });
 
   // WC-75: the requires_2fa (202) path must NOT fire an error toast.

@@ -139,7 +139,7 @@ export default function ForgotPasswordPage() {
             </Link>
           </p>
           <p className="text-sm text-center text-muted-foreground">
-            {t('forgotPassword.recovery.prompt', 'Lost your authenticator too?')}{' '}
+            {t('forgotPassword.recovery.prompt', 'Lost your password and your code app?')}{' '}
             <Link href="/account-recovery" className="font-medium text-link hover:underline">
               {t('forgotPassword.recovery.link', 'Recover your account')}
             </Link>
