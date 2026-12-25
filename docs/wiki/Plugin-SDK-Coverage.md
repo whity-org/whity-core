@@ -938,6 +938,7 @@ Planned: 0.2.28. Tracked in [#1803](https://github.com/whity-org/whity-core/issu
 - Translatable content fields, shown by language on CRUD screens (SDK 1.93)
 - The workspace's country and the Arabic month names it uses, in PHP (PluginScope::dates, I18n\ArabicMonths) and as a locale for dates in a screen (dateLocale on useWhityHost and whity.ready) (SDK 1.262)
 - The workspace's time zone and today's date in it, in PHP (PluginScope::dates: timeZone, today) (SDK 1.273)
+- Names for columns and fields in English and Arabic on the standard list, form and record pages (I18n\FieldLabel) (SDK 1.276)
 
 **Missing**
 

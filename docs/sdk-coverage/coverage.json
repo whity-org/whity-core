@@ -1324,6 +1324,10 @@
                 {
                     "what": "The workspace's time zone and today's date in it, in PHP (PluginScope::dates: timeZone, today)",
                     "since": "1.273"
+                },
+                {
+                    "what": "Names for columns and fields in English and Arabic on the standard list, form and record pages (I18n\\FieldLabel)",
+                    "since": "1.276"
                 }
             ],
             "missing": [

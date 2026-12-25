@@ -11,6 +11,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 LEARNING (WHIT-1662): `$ctx->learning()` gives a plugin core's learning in its workspace, after it declares `Service::LEARNING`. It lists courses and their questions, adds a question or a new draft of one by `uid` (marked as written by a plugin, waiting for a person to approve and publish it, so a published question never changes silently), enrols a contact and ends an enrolment, and reads a course's totals by topic and skill. It never gives one learner's results, and gives no totals for a group of fewer than five learners. Refusals throw `Learning\LearningRefused` with a status and a field. Three events: `learn.item.published`, `learn.session.submitted` (never who, never how well) and `learn.enrolment.created`.
 
 Additive: one service name, one method on the scope, one interface, one exception and three events. A plugin that doesn't declare the service sees no change.
+## 1.276
+
+NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.
+
+Additive: a property without a label keeps the name made from its key, with one name everybody reads that one, and an older host ignores the marker. To use the class, require `^1.276`.
+
 ## 1.273
 
 THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.

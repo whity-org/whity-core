@@ -97,17 +97,25 @@ final class RouteCertificateRepository
         return (string) $stmt->fetchColumn();
     }
 
-    /** Whether they had this at the stage that decides, themselves or for one of these people who are away. */
-    public function decides(int $tenantId, int $routeId, int ...$profileIds): bool
+    /**
+     * The stages that decide where one of these people had this.
+     *
+     * @param list<int> $profileIds
+     * @return list<int>
+     */
+    public function decidingSteps(int $tenantId, int $routeId, array $profileIds): array
     {
+        if ($profileIds === []) {
+            return [];
+        }
         $marks = implode(', ', array_fill(0, count($profileIds), '?'));
         $stmt = $this->db->prepare(
-            "SELECT 1 FROM document_route_recipients i
+            "SELECT DISTINCT i.step_id FROM document_route_recipients i
                JOIN document_route_steps s ON s.id = i.step_id AND s.tenant_id = i.tenant_id
-              WHERE i.tenant_id = ? AND i.route_id = ? AND i.role = 'step' AND s.decision = TRUE AND i.profile_id IN ({$marks}) LIMIT 1"
+              WHERE i.tenant_id = ? AND i.route_id = ? AND i.role = 'step' AND s.decision = TRUE AND i.profile_id IN ({$marks})"
         );
         $stmt->execute([$tenantId, $routeId, ...$profileIds]);
 
-        return $stmt->fetchColumn() !== false;
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 }

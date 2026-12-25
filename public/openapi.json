@@ -49187,7 +49187,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The same external_ref was sent before",
+                        "description": "The same external_ref was sent before; only its id, with `repeated`, when the caller can't see that deal",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -51079,7 +51079,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The lead made before with this external_ref",
+                        "description": "The lead made before with this external_ref; only its id, with `repeated`, when the caller can't see that lead",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -64188,6 +64188,7 @@
                 "tags": [
                     "document-route-templates"
                 ],
+                "description": "Refused (409) while the workspace's settings choose it for approvals: choose another one there first.",
                 "parameters": [
                     {
                         "name": "id",
@@ -64241,6 +64242,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Chosen for approvals in the settings",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -79510,6 +79521,96 @@
                 }
             }
         },
+        "/api/v1/frontend/features/{id}/unpaid": {
+            "get": {
+                "operationId": "get_api_v1_frontend_features_id_unpaid",
+                "summary": "Say why a screen is missing, when its paid plugin is off here because it is not paid for",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What to tell the caller, or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnpaidFeatureResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/glossary/terms": {
             "get": {
                 "operationId": "get_api_v1_glossary_terms",
@@ -89248,7 +89349,7 @@
                 "tags": [
                     "inventory"
                 ],
-                "description": "`kind: opening` adds stock to a place. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).",
+                "description": "`kind: opening` adds stock to a place; for an item that already moved there, a line worth more than the workspace's value is refused (409, code `needs_approval`): send an adjustment. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -89391,7 +89492,7 @@
                 "tags": [
                     "inventory"
                 ],
-                "description": "Posts the same moves the other way, linked to the originals. A change can be undone once.",
+                "description": "Posts the same moves the other way, linked to the originals. A change can be undone once, within 24 hours. Goods received or delivered are not undone here (409, code `not_undoable`), nor is a change that puts on or takes off more than the workspace's value a line (409, code `needs_approval`): send an adjustment.",
                 "parameters": [
                     {
                         "name": "key",
@@ -89462,7 +89563,7 @@
                         }
                     },
                     "409": {
-                        "description": "Already undone",
+                        "description": "Already undone, older than 24 hours, or not undoable here",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90242,7 +90343,7 @@
                 "tags": [
                     "inventory"
                 ],
-                "description": "Everything arrives unless a line says less; what did not arrive is written off as lost on the way.",
+                "description": "Everything arrives unless a line says less; what did not arrive is written off as lost on the way. When a line is missing more than the workspace's value, nothing posts yet: `status` is `waiting_approval` until someone approves it; turned down, the transfer is on the way again.",
                 "parameters": [
                     {
                         "name": "id",
@@ -207713,7 +207814,7 @@
                                 "final_template_id": {
                                     "type": "integer",
                                     "nullable": true,
-                                    "description": "On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document."
+                                    "description": "On a `finalise` step: the document template to render with. It must be one you can open, or the document's own. Absent uses the template the subject names: the final document template of a form, or the template of a document."
                                 }
                             }
                         },
@@ -214209,7 +214310,7 @@
                     "final_template_id": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "The document template a route's final document stage uses when it names none; null for none."
+                        "description": "The document template a route's final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen."
                     },
                     "final_document_to_applicant": {
                         "type": "boolean",
@@ -214736,7 +214837,11 @@
                         "type": "integer"
                     },
                     "code": {
-                        "type": "string"
+                        "type": "string",
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0631\u0645\u0632",
+                            "en": "Code"
+                        }
                     },
                     "term": {
                         "type": "object",
@@ -214748,6 +214853,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0645\u0635\u0637\u0644\u062d",
+                            "en": "Term"
                         }
                     },
                     "definition": {
@@ -214760,6 +214869,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u062a\u0639\u0631\u064a\u0641",
+                            "en": "Definition"
                         }
                     }
                 }
@@ -214807,7 +214920,11 @@
                     "code": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64
+                        "maxLength": 64,
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0631\u0645\u0632",
+                            "en": "Code"
+                        }
                     },
                     "term": {
                         "type": "object",
@@ -214819,6 +214936,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0645\u0635\u0637\u0644\u062d",
+                            "en": "Term"
                         }
                     },
                     "definition": {
@@ -214831,6 +214952,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u062a\u0639\u0631\u064a\u0641",
+                            "en": "Definition"
                         }
                     }
                 }
@@ -258522,6 +258647,37 @@
                         }
                     }
                 }
+            },
+            "UnpaidFeatureResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "plugin": {
+                                "type": "string",
+                                "description": "The plugin's name, in the caller's language"
+                            },
+                            "message": {
+                                "type": "string",
+                                "description": "The sentence to show, in the caller's language"
+                            },
+                            "mayTurnOn": {
+                                "type": "boolean",
+                                "description": "The caller can open Settings \u203a Plugins and turn it on there, by a free trial or by buying it"
+                            }
+                        },
+                        "required": [
+                            "plugin",
+                            "message",
+                            "mayTurnOn"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "UnreadCountResponse": {
                 "type": "object",

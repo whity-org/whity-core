@@ -59,7 +59,11 @@ final class GuidedReviewList
     /** @return list<array<string, mixed>> */
     public function forPerson(int $tenantId, int $profileId): array
     {
-        $rows = $this->held($tenantId, [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)]);
+        // Somebody away's items wait here too, but not at a step that leaves this person out.
+        $rows = array_values(array_filter(
+            $this->held($tenantId, [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)]),
+            fn (array $row): bool => (int) $row['profile_id'] === $profileId || !$this->recipients->leavesOut($tenantId, (int) $row['step_id'], $profileId),
+        ));
         $requests = $this->requests($tenantId, $profileId);
         $certificates = $this->certificates($tenantId, $profileId);
         if ($rows === [] && $requests === [] && $certificates === []) {
