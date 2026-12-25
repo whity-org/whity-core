@@ -406,6 +406,21 @@ async function renderItemPage() {
 }
 
 describe('/inventory/items/[id]', () => {
+  it('asks for a first place when there is none, since stock has nowhere to go (WHIT-1915)', async () => {
+    const usual = GET.getMockImplementation()!;
+    GET.mockImplementation(async (path: string, opts?: { params?: { query?: Record<string, string> } }) => {
+      if (path === '/api/v1/inventory/locations') return ok({ data: [] });
+      if (path === '/api/v1/inventory/levels') return ok({ data: [] });
+      return usual(path, opts);
+    });
+    await renderItemPage();
+
+    const ask = await screen.findByTestId('item-no-place');
+    expect(ask).toHaveTextContent('First add the place you keep stock in');
+    fireEvent.click(within(ask).getByRole('button', { name: 'New place' }));
+    expect(await screen.findByTestId('place-form')).toBeInTheDocument();
+  });
+
   it('lists stock by place, the codes, and the history with Undo', async () => {
     await renderItemPage();
     expect(await screen.findByTestId('item-stock')).toBeInTheDocument();

@@ -23,7 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
+import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Button } from '@whity/ui/button';
 import { MoneyInput } from '@whity/ui/money/money-input';
 import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
