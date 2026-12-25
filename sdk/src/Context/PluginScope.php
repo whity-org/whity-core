@@ -159,4 +159,10 @@ interface PluginScope
      * this plugin prints itself (SDK 1.262, WHIT-1837). Needs no declaration.
      */
     public function dates(): WorkspaceDates;
+
+    /**
+     * Core's learning in this workspace (SDK 1.272, WHIT-1662): courses and
+     * questions, drafts a person approves, enrolments and totals.
+     */
+    public function learning(): \Whity\Sdk\Learning\WorkspaceLearning;
 }

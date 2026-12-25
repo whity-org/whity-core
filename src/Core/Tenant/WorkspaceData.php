@@ -47,10 +47,13 @@ final class WorkspaceData
             'api_key_usage_daily', 'document_qr_scans', 'feed_usage_daily', 'tenant_monthly_customers', 'tenant_storage_usage',
             'usage_ledger',
         ],
+        "What a learner's own devices must remove at their next sync." => [
+            'learn_sync_removals',
+        ],
         "One person's own, which nobody else in the workspace sees." => [
             'assistant_tasks', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
-            'form_draft_reminders', 'form_drafts', 'notifications', 'review_notes', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
+            'form_draft_reminders', 'form_drafts', 'learn_notes', 'notifications', 'review_notes', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
         "What each person did with a splash screen: the workspace sees only totals." => [
             'splash_answers',

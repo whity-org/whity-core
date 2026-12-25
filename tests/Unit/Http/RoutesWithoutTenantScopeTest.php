@@ -152,6 +152,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'POST /api/v1/customer-area/{handle}/private-chats/{rest}',
                     'PATCH /api/v1/customer-area/{handle}/private-chats/{rest}', 'DELETE /api/v1/customer-area/{handle}/private-chats/{rest}',
                     'GET /api/v1/customer-area/{handle}/referral', 'POST /api/v1/customer-area/{handle}/referral/open',
+                    'GET /api/v1/customer-area/{handle}/learn/{rest}', 'POST /api/v1/customer-area/{handle}/learn/{rest}',
+                    'PATCH /api/v1/customer-area/{handle}/learn/{rest}', 'PUT /api/v1/customer-area/{handle}/learn/{rest}',
                 ],
             ],
         ];
@@ -189,7 +191,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 122: an error in somebody's browser, signed in or not (WHIT-1765).
         // 127: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
         // 128: a customer's sales order, which was left out when the other bills were let through (WHIT-1834).
-        self::assertLessThanOrEqual(128, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 132: a customer's courses and practice, in the workspace of the handle as the rest of their area (WHIT-1662).
+        self::assertLessThanOrEqual(132, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

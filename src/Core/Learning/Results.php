@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Learning;
+
+use PDO;
+
+/**
+ * What staff see of practice (design 57, section 4): per learner and in
+ * total, by topic value and skill, for the groups a teacher teaches.
+ *
+ *  - People see learners by name. AI apps, agents and plugins see a code
+ *    instead (`L-` and four letters, the same for a learner in one course,
+ *    another in the next, from a keyed hash) unless the workspace turns
+ *    names on.
+ *  - For AI apps and plugins, nothing is shown unless every group in what
+ *    they asked for (learners with no group count as one group) has at least
+ *    five learners. So two answers they may get never differ by a group
+ *    under five: subtracting one from another can't single out a small one.
+ *  - Only answers that count: not late, and not in a timed test still open.
+ */
+final class Results
+{
+    public const SMALLEST_GROUP = 5;
+
+    public function __construct(private readonly PDO $db, private readonly string $secret)
+    {
+    }
+
+    /**
+     * @param list<string>|null $groups null for every group
+     *
+     * @return array{learners: int, shown: bool, overall: array{total: int, correct: int}, by_facet_value: list<array<string, int>>, by_skill: list<array<string, int>>, rows: list<array<string, mixed>>}
+     */
+    public function forCourse(int $tenantId, int $courseId, ?array $groups, bool $byMachine, bool $namesForMachines): array
+    {
+        $where = 'e.tenant_id = :t AND e.course_id = :c';
+        $p = [':t' => $tenantId, ':c' => $courseId];
+        if ($groups !== null) {
+            if ($groups === []) {
+                $where .= ' AND 1 = 0';
+            } else {
+                $marks = [];
+                foreach (array_values($groups) as $i => $g) {
+                    $marks[] = ':g' . $i;
+                    $p[':g' . $i] = $g;
+                }
+                $where .= ' AND e.group_ref IN (' . implode(', ', $marks) . ')';
+            }
+        }
+        $learners = $this->db->prepare("SELECT e.contact_id, e.group_ref, c.name FROM learn_enrolments e JOIN contacts c ON c.tenant_id = e.tenant_id AND c.id = e.contact_id WHERE {$where} ORDER BY e.contact_id");
+        $learners->execute($p);
+        $people = $learners->fetchAll(PDO::FETCH_ASSOC);
+        $empty = ['total' => 0, 'correct' => 0];
+        $sizes = [];
+        foreach ($people as $person) {
+            $g = $person['group_ref'] === null ? "\0none" : (string) $person['group_ref'];
+            $sizes[$g] = ($sizes[$g] ?? 0) + 1;
+        }
+        if ($byMachine && ($people === [] || min($sizes) < self::SMALLEST_GROUP)) {
+            return ['learners' => count($people), 'shown' => false, 'overall' => $empty, 'by_facet_value' => [], 'by_skill' => [], 'rows' => []];
+        }
+        $in = "SELECT e.contact_id FROM learn_enrolments e WHERE {$where}";
+        $tally = function (string $join, string $key) use ($in, $p): array {
+            $stmt = $this->db->prepare(
+                "SELECT {$key} AS k, COUNT(*) AS total, SUM(CASE WHEN r.correct THEN 1 ELSE 0 END) AS correct
+                   FROM learn_responses r {$join}
+                  WHERE r.tenant_id = :t AND r.course_id = :c AND r.contact_id IN ({$in}) AND " . Practice::COUNTED . "
+                  GROUP BY {$key} ORDER BY {$key}"
+            );
+            $stmt->execute($p);
+
+            return array_map(static fn (array $r): array => ['id' => (int) $r['k'], 'total' => (int) $r['total'], 'correct' => (int) $r['correct']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+        };
+        $rows = [];
+        foreach ($tally('', 'r.contact_id') as $r) {
+            $rows[(int) $r['id']] = ['total' => $r['total'], 'correct' => $r['correct']];
+        }
+        $overall = ['total' => array_sum(array_column($rows, 'total')), 'correct' => array_sum(array_column($rows, 'correct'))];
+
+        return [
+            'learners' => count($people),
+            'shown' => true,
+            'overall' => $overall,
+            'by_facet_value' => $tally('JOIN learn_item_facet_values f ON f.tenant_id = r.tenant_id AND f.item_id = r.item_id', 'f.facet_value_id'),
+            'by_skill' => $tally('JOIN learn_item_skills s ON s.tenant_id = r.tenant_id AND s.item_id = r.item_id', 's.skill_id'),
+            'rows' => array_map(fn (array $person): array => [
+                'learner' => $byMachine && !$namesForMachines ? $this->code($tenantId, $courseId, (int) $person['contact_id']) : (string) $person['name'],
+                'contact_id' => $byMachine && !$namesForMachines ? null : (int) $person['contact_id'],
+                'group' => $person['group_ref'] === null ? null : (string) $person['group_ref'],
+            ] + ($rows[(int) $person['contact_id']] ?? $empty), $people),
+        ];
+    }
+
+    /** The same learner in the same course gets the same code; nobody can turn it back. */
+    public function code(int $tenantId, int $courseId, int $contactId): string
+    {
+        $h = hash_hmac('sha256', 'learn-code|' . $tenantId . '|' . $courseId . '|' . $contactId, $this->secret);
+        $letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $out = '';
+        for ($i = 0; $i < 4; $i++) {
+            $out .= $letters[hexdec(substr($h, $i * 2, 2)) % 32];
+        }
+
+        return 'L-' . $out;
+    }
+}

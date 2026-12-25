@@ -15,6 +15,7 @@ so in an install folder made by `whity install` a line looks like this:
 ```cron
 0 2 * * *  cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
 30 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
+45 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php learning:keep
 ```
 
 ## Available Cron Commands
@@ -62,6 +63,23 @@ truth the tenant-predicate guard consults. See
 > PostgreSQL in CI — by `tests/Commands/RevokedTokensCleanupCommandTest.php`, and
 > the supporting indexes + UNIQUE `jti` constraint are pinned against regression
 > by `tests/Database/MigrationSchemaTest.php`.
+
+### Learning Keeping Time
+
+**Command**: `php /var/www/whity/public/index.php learning:keep [--dry-run]`
+
+**Purpose**: Deletes the tests, answers, notes and question states of learners
+whose enrolment in a course ended longer ago than the workspace's keeping time
+(`learning.keep_months`, 24 by default, 3 to 60). A learner enrolled in the
+course again keeps theirs. Sync removals older than 90 days go too. It runs
+whether learning is on or off (design 57, section 6).
+
+**Recommended Schedule**: `45 3 * * * php /var/www/whity/public/index.php learning:keep`
+
+**Expected Output**: counts only, never a name:
+`Deleted {a} answers, {b} tests, {c} question states, {d} notes and {e} old sync removals; {f} workspaces failed`.
+`--dry-run` prints `Would delete …` and deletes nothing. The exit code is 1 when
+any workspace failed, so the scheduler shows it.
 
 ### Form Upload Sweep
 

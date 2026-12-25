@@ -115,6 +115,8 @@ final class CustomerAreaApiHandler
         private readonly ?\Whity\Core\Sales\SalesOrders $orders = null,
         /** @var (\Closure(): CustomerPrivateChats)|null made later than this handler (WHIT-1745) */
         private readonly ?\Closure $privateChats = null,
+        /** Learning for the customer's own courses (design 57, WHIT-1662). */
+        private readonly ?CustomerLearning $learning = null,
     ) {
     }
 
@@ -546,6 +548,23 @@ final class CustomerAreaApiHandler
 
             return ($this->privateChats)()->answer($request, $claims, (string) ($params['rest'] ?? ''));
         }, false);
+    }
+
+    /**
+     * Learning (design 57): `/learn/{rest}`, for a signed-in customer, from
+     * their own contacts' enrolments only. Off, it answers 404.
+     *
+     * @param array<string, string> $params
+     */
+    public function learning(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, function (array $ws, array $me) use ($request, $params): Response {
+            if ($this->learning === null) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+
+            return $this->learning->answer($request, $ws['id'], $this->records->contactIds($ws['id'], $me['profile_id']), (string) ($params['rest'] ?? ''), (int) $me['profile_id']);
+        });
     }
 
     /** @param array<string, string> $params */

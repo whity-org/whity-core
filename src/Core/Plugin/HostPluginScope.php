@@ -231,6 +231,18 @@ final class HostPluginScope implements PluginScope
         return $this->pinned(WorkspaceContacts::class, fn (): WorkspaceContacts => new HostWorkspaceContacts($this->factory(Contacts::class), $this->workspaceId(...)));
     }
 
+    /** Core's learning in this workspace (SDK 1.272, WHIT-1662). */
+    public function learning(): \Whity\Sdk\Learning\WorkspaceLearning
+    {
+        $this->allow(Service::LEARNING);
+        return $this->pinned(\Whity\Sdk\Learning\WorkspaceLearning::class, function (): \Whity\Sdk\Learning\WorkspaceLearning {
+            $built = $this->factory(HostWorkspaceLearning::class);
+            assert($built instanceof HostWorkspaceLearning);
+
+            return $built->pinnedTo($this->workspaceId(...));
+        });
+    }
+
     /** Time off on core's calendar in this workspace (SDK 1.161, D2). */
     public function timeOff(): WorkspaceTimeOff
     {

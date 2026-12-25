@@ -221,6 +221,7 @@ final class AccountEventsHandler
         if ($event === self::DELETED) {
             $owners = $this->ownership?->releaseDeletedOwner($profileId) ?? [];
             $this->anonymise($profileId);
+            $this->forgetLearning($profileId);
             // external_identities is a sanctioned GLOBAL table (ADR 0005 §2).
             $this->db->prepare(
                 'DELETE FROM external_identities WHERE provider_id IS NULL AND issuer = ? AND subject = ?'
@@ -236,6 +237,26 @@ final class AccountEventsHandler
         ]);
 
         return ['profile_id' => $profileId, 'tenant_ids' => $tenantIds, 'owners' => $owners];
+    }
+
+    /**
+     * Learning (design 57, section 6): in every workspace, the person's
+     * notes, question states and open tests go, and their answers stay
+     * without a link to them, so a question's totals still count.
+     */
+    private function forgetLearning(int $profileId): void
+    {
+        // @tenant-guard-ignore: the person's OWN contacts across every workspace; each workspace is then handled on its own.
+        $stmt = $this->db->prepare('SELECT tenant_id, id FROM contacts WHERE profile_id = ? AND tenant_id <> 0 ORDER BY tenant_id, id');
+        $stmt->execute([$profileId]);
+        $byTenant = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $byTenant[(int) $row['tenant_id']][] = (int) $row['id'];
+        }
+        $learning = new \Whity\Core\Learning\LearnerData($this->db);
+        foreach ($byTenant as $tenantId => $contactIds) {
+            $learning->accountDeleted($tenantId, $contactIds);
+        }
     }
 
     /**

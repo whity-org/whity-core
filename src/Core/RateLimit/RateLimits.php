@@ -252,6 +252,31 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /**
+     * A learner fetching a course's questions with their answers (design 57,
+     * section 8): at most 20 an hour and 100 a day for each learner and
+     * course, so nobody copies a whole bank quickly. A 304 is not counted.
+     */
+    public static function learnContentPerHour(): RateLimitRule
+    {
+        return RateLimitRule::keyed('learn.content_hour', 20, self::HOUR);
+    }
+
+    public static function learnContentPerDay(): RateLimitRule
+    {
+        return RateLimitRule::keyed('learn.content_day', 100, self::DAY);
+    }
+
+    /**
+     * Learning: a learner's writes (tests, answers, flags, notes) in an hour
+     * (design 57). A phone that was offline for a day sends its whole queue
+     * at once, so this is high; it stops a script, not a learner.
+     */
+    public static function learnWritesPerHour(): RateLimitRule
+    {
+        return RateLimitRule::keyed('learn.writes_hour', 2000, self::HOUR);
+    }
+
     /** Private chats in one's own customer area, per person (WHIT-1745): an open chat asks four times a minute. */
     public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
     {

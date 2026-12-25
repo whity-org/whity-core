@@ -42,6 +42,11 @@ final class CoreToolsets
             'titleAr'     => 'حسابي',
             'description' => 'Who you are signed in as, your permissions, emails and your own activity.',
         ],
+        'core.learning' => [
+            'title'       => 'Learning',
+            'titleAr'     => 'التعلّم',
+            'description' => 'Courses, questions and their review, enrolments, teachers and results.',
+        ],
         'core.search' => [
             'title'       => 'Search',
             'titleAr'     => 'البحث',
@@ -219,6 +224,7 @@ final class CoreToolsets
         'forms'                    => 'core.forms',
         'convening'                => 'core.convening',
         'calendar'                 => 'core.calendar',
+        'learning'                 => 'core.learning',
         'contacts'                 => 'core.contacts',
         'custom-fields'            => 'core.contacts',
         'inventory'                => 'core.inventory',

@@ -119,6 +119,7 @@ A practice bank gives an enrolled learner its published answer keys, so the phon
 
 - **The bank must not hold questions of an exam to come.** The publish and import screens say so in plain words beside the button: "Learners in this course can see these answers. Don't publish questions from an exam that is still to come."
 - **Timed mode** gets no keys: `/me/courses/{id}/content?mode=timed` leaves them out, and the answers and reasons of a timed test come from `GET /me/sessions/{id}/review` only after it is submitted.
+- **A timed test is practice, never an exam.** The same learner can open tutor mode and read every key, so a timed test proves nothing about what they know. Never use it for marks, certificates or admission. What it does guarantee: while it is open, an answer's reply says nothing about right or wrong and nothing counts in results; it holds only published questions of its course; an answer to a question it doesn't hold is refused; the review gives keys only for the questions answered; an answer that arrives after the review was opened is kept, marked late, and never counts. An exam needs its own questions with no tutor mode, and is not part of this section.
 - **Fetching a whole bank is limited** for each learner: content with keys at most 20 times an hour and 100 a day for a course, and the ETag answers 304 without counting. More answers 429 with the time to wait.
 - **The SDK** works in the calling plugin's workspace only.
 

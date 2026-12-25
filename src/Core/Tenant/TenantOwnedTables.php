@@ -430,6 +430,23 @@ final class TenantOwnedTables
         // WHIT-1712: opinions asked for at a route step, and their notes.
         'route_opinions'             => '465_create_route_opinions.php',
         'route_opinion_notes'        => '465_create_route_opinions.php',
+        // WHIT-1662: learning (design 57): courses, questions, learners, answers.
+        'learn_courses'             => '495_create_learn_courses.php',
+        'learn_facets'              => '495_create_learn_courses.php',
+        'learn_facet_values'        => '495_create_learn_courses.php',
+        'learn_skills'              => '495_create_learn_courses.php',
+        'learn_stimuli'             => '495_create_learn_courses.php',
+        'learn_items'               => '496_create_learn_items.php',
+        'learn_item_versions'       => '496_create_learn_items.php',
+        'learn_item_skills'         => '497_create_learn_item_links.php',
+        'learn_item_facet_values'   => '497_create_learn_item_links.php',
+        'learn_enrolments'          => '498_create_learn_enrolments.php',
+        'learn_teachers'            => '498_create_learn_enrolments.php',
+        'learn_sessions'            => '499_create_learn_sessions.php',
+        'learn_responses'           => '499_create_learn_sessions.php',
+        'learn_item_state'          => '500_create_learn_item_state.php',
+        'learn_notes'               => '500_create_learn_item_state.php',
+        'learn_sync_removals'       => '502_create_learn_sync_removals.php',
         // WHIT-1862: what a person writes beside the answers while they review.
         'review_notes'               => '489_create_review_notes.php',
         'route_certificates'         => '490_create_route_certificates.php',

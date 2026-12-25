@@ -225,6 +225,15 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, ['name' => 'rest', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The rest of the address, such as `12/messages`.']],
                 'responses' => [200 => self::json('As the call it stands for', ['type' => 'object'])] + $common + $refused,
             ]), ['GET', 'POST', 'PATCH', 'DELETE']),
+            ...array_map(static fn (string $method): array => $route($method, '/learn/{rest:[a-z0-9/-]{1,120}}', [
+                'summary' => 'Learning in the customer area: ' . $method . ' (design 57)',
+                'description' => 'The customer\'s own courses, tests, answers, flags and notes. `courses`, `courses/{id}/content` (keys for tutor mode only; '
+                    . '`?mode=timed` leaves them out; at most 20 an hour and 100 a day), `courses/{id}/state`, `courses/{id}/results`, `sessions`, '
+                    . '`sessions/{id}` (If-Match), `sessions/{id}/review`, `responses` (by `client_uuid`), `items/{id}/state` and `items/{id}/note` (If-Match). '
+                    . 'With learning off, or a course the customer is not in, it answers 404.',
+                'parameters' => [$handle, ['name' => 'rest', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The rest of the address, such as `courses/12/content`.']],
+                'responses' => [200 => self::json('As the call asks', ['type' => 'object'])] + $common + $refused,
+            ]), ['GET', 'POST', 'PATCH', 'PUT']),
             $route('GET', '/x/{screen:[a-z][a-z0-9-]{0,63}}', [
                 'summary' => 'One plugin screen for customers (SDK 1.174)',
                 'description' => 'Only a screen whose permission the customer holds. Its blocks and embed call the plugin customer routes with the token from the route below.',
