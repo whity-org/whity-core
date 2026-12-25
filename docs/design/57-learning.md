@@ -2,7 +2,7 @@
 
 **Status: reviewed 25 December 2026 (WHIT-1661); building on its own branch.** The review's eight changes are in. Migrations 497 to 501 and the routes are read again before they merge. The owner agreed the direction on 19 December 2026: a learning engine in core, free, where a workspace's customers learn from the workspace's own questions. This section is the first slice, **L1: practice from a question bank**. It stores new personal data about learners, so sections 4 to 7 say who reads it, how long it is kept, what an export takes and what a deletion removes. They are read before the first migration.
 
-Reserved for L1: migrations 494 to 501, SDK 1.272.
+Working numbers for L1: migrations 495 to 502, SDK 1.274; the final numbers come when it is ready to merge.
 
 ## 1. In short
 
@@ -166,7 +166,7 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 ## 10. Sync and the SDK
 
 - Question states, notes and tests are sync resources for the learner's own devices, filtered to the learner. Answers are not sent back down.
-- SDK 1.272, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
+- SDK 1.274, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
 
 ## 11. Tests
 
@@ -198,7 +198,7 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 | 5 | — | staff routes, import, review flow |
 | 6 | — | learner routes, sync, results |
 | 7 | — | nightly keeping job, forgetting, exports |
-| 8 | — | SDK 1.272 and events |
+| 8 | — | SDK 1.274 and events |
 
 ## 13. Questions
 

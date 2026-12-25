@@ -231,7 +231,7 @@ final class HostPluginScope implements PluginScope
         return $this->pinned(WorkspaceContacts::class, fn (): WorkspaceContacts => new HostWorkspaceContacts($this->factory(Contacts::class), $this->workspaceId(...)));
     }
 
-    /** Core's learning in this workspace (SDK 1.272, WHIT-1662). */
+    /** Core's learning in this workspace (SDK 1.274, WHIT-1662). */
     public function learning(): \Whity\Sdk\Learning\WorkspaceLearning
     {
         $this->allow(Service::LEARNING);

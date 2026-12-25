@@ -11,7 +11,7 @@ use Whity\Core\Plugin\HostWorkspaceLearning;
 use Whity\Sdk\Learning\LearningRefused;
 
 /**
- * SDK 1.272: what `$ctx->learning()` lets a plugin do in its own workspace,
+ * SDK 1.274: what `$ctx->learning()` lets a plugin do in its own workspace,
  * and what it never gets (design 57, section 4).
  */
 final class HostWorkspaceLearningTest extends TestCase

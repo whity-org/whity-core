@@ -94058,6 +94058,7 @@
                 "tags": [
                     "learning"
                 ],
+                "description": "In pages, like core's other lists: `pagination` gives the total.",
                 "parameters": [
                     {
                         "name": "id",
@@ -94074,6 +94075,24 @@
                         "description": "Only questions in this state: draft, in_review, approved, published or retired.",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "From 1.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "description": "25 by default, up to 100.",
+                        "schema": {
+                            "type": "integer"
                         }
                     }
                 ],
@@ -94564,6 +94583,7 @@
                 "tags": [
                     "learning"
                 ],
+                "description": "A person only.",
                 "parameters": [
                     {
                         "name": "id",
@@ -94649,7 +94669,7 @@
                 "tags": [
                     "learning"
                 ],
-                "description": "With a group, they teach only that group.",
+                "description": "A person only: a teacher reads learners' results. With a group, they teach only that group.",
                 "parameters": [
                     {
                         "name": "id",

@@ -37,7 +37,7 @@ final class Service
     public const LIVE_UPDATES = 'liveUpdates';
     /** The workspace's look with every colour filled in, {@see PluginScope::skin()} (SDK 1.238, WHIT-1722). */
     public const SKIN = 'skin';
-    /** Core's learning in this workspace, {@see PluginScope::learning()} (SDK 1.272, WHIT-1662). */
+    /** Core's learning in this workspace, {@see PluginScope::learning()} (SDK 1.274, WHIT-1662). */
     public const LEARNING = 'learning';
 
     private function __construct()

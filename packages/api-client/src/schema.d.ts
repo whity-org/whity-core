@@ -12928,7 +12928,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List a course's questions, drafts included */
+        /**
+         * List a course's questions, drafts included
+         * @description In pages, like core's other lists: `pagination` gives the total.
+         */
         get: operations["get_api_v1_learn_courses_id_items"];
         put?: never;
         /**
@@ -12989,11 +12992,14 @@ export interface paths {
         get?: never;
         /**
          * Make a team member a teacher of a course
-         * @description With a group, they teach only that group.
+         * @description A person only: a teacher reads learners' results. With a group, they teach only that group.
          */
         put: operations["put_api_v1_learn_courses_id_teachers_profile"];
         post?: never;
-        /** Stop someone teaching a course */
+        /**
+         * Stop someone teaching a course
+         * @description A person only.
+         */
         delete: operations["delete_api_v1_learn_courses_id_teachers_profile"];
         options?: never;
         head?: never;
@@ -118898,6 +118904,10 @@ export interface operations {
             query?: {
                 /** @description Only questions in this state: draft, in_review, approved, published or retired. */
                 status?: string;
+                /** @description From 1. */
+                page?: number;
+                /** @description 25 by default, up to 100. */
+                per_page?: number;
             };
             header?: never;
             path: {

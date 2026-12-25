@@ -9,7 +9,7 @@ use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Hooks\Events;
 
 /**
- * Says what happened in learning (SDK 1.272, design 57 section 10). Called
+ * Says what happened in learning (SDK 1.274, design 57 section 10). Called
  * once the change is saved; a listener never undoes it. No payload names a
  * learner's results: a submitted test says how many questions, not how well.
  */

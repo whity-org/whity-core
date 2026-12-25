@@ -469,12 +469,12 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 
 | Event | Constant | Kind | Since | Payload | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `learn.item.published` | `LEARN_ITEM_PUBLISHED` | observe | 1.272 | `tenant_id`, `course_id`, `item_id`, `version_id`, `acting_profile_id` | A question's approved version was published to learners (SDK 1.272). |
-| `learn.item.published.async` | `LEARN_ITEM_PUBLISHED_ASYNC` | queued | 1.272 |  |  |
-| `learn.session.submitted` | `LEARN_SESSION_SUBMITTED` | observe | 1.272 | `tenant_id`, `course_id`, `session_id`, `mode`, `questions` | A learner submitted a test; never who, and never how well. |
-| `learn.session.submitted.async` | `LEARN_SESSION_SUBMITTED_ASYNC` | queued | 1.272 |  |  |
-| `learn.enrolment.created` | `LEARN_ENROLMENT_CREATED` | observe | 1.272 | `tenant_id`, `course_id`, `contact_id`, `group`, `acting_profile_id` | A contact was enrolled in a course. |
-| `learn.enrolment.created.async` | `LEARN_ENROLMENT_CREATED_ASYNC` | queued | 1.272 |  |  |
+| `learn.item.published` | `LEARN_ITEM_PUBLISHED` | observe | 1.274 | `tenant_id`, `course_id`, `item_id`, `version_id`, `acting_profile_id` | A question's approved version was published to learners (SDK 1.274). |
+| `learn.item.published.async` | `LEARN_ITEM_PUBLISHED_ASYNC` | queued | 1.274 |  |  |
+| `learn.session.submitted` | `LEARN_SESSION_SUBMITTED` | observe | 1.274 | `tenant_id`, `course_id`, `session_id`, `mode`, `questions` | A learner submitted a test; never who, and never how well. |
+| `learn.session.submitted.async` | `LEARN_SESSION_SUBMITTED_ASYNC` | queued | 1.274 |  |  |
+| `learn.enrolment.created` | `LEARN_ENROLMENT_CREATED` | observe | 1.274 | `tenant_id`, `course_id`, `contact_id`, `group`, `acting_profile_id` | A contact was enrolled in a course. |
+| `learn.enrolment.created.async` | `LEARN_ENROLMENT_CREATED_ASYNC` | queued | 1.274 |  |  |
 
 ### Catalogue
 

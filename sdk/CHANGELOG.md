@@ -6,11 +6,16 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.272
+## 1.274
 
 LEARNING (WHIT-1662): `$ctx->learning()` gives a plugin core's learning in its workspace, after it declares `Service::LEARNING`. It lists courses and their questions, adds a question or a new draft of one by `uid` (marked as written by a plugin, waiting for a person to approve and publish it, so a published question never changes silently), enrols a contact and ends an enrolment, and reads a course's totals by topic and skill. It never gives one learner's results, and gives no totals for a group of fewer than five learners. Refusals throw `Learning\LearningRefused` with a status and a field. Three events: `learn.item.published`, `learn.session.submitted` (never who, never how well) and `learn.enrolment.created`.
 
 Additive: one service name, one method on the scope, one interface, one exception and three events. A plugin that doesn't declare the service sees no change.
+## 1.273
+
+THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.
+
+Additive: two methods on `I18n\WorkspaceDates`, which only the host implements. A plugin that reads the `timezone` setting itself keeps working; replace it with these.
 
 ## 1.263
 
