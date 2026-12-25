@@ -166,6 +166,40 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->value("SELECT COUNT(*) FROM audit_log WHERE action = 'workspace.left' AND tenant_id = ?", $this->orbit));
     }
 
+    public function testSomebodyRemovedLetsGoOfTheSame(): void
+    {
+        $held = $this->giveWork($this->northwind, $this->lina);
+        $this->giveWork($this->orbit, $this->lina);
+        \Whity\Core\Tenant\TenantContext::setTenantId($this->northwind);
+        $gone = (new \Whity\Api\UsersApiHandler($this->pdo, new HookManager()))
+            ->delete($this->as($this->sara, 'DELETE'), ['id' => (string) $this->lina]);
+        \Whity\Core\Tenant\TenantContext::reset();
+
+        self::assertSame(200, $gone->getStatusCode(), $gone->getBody());
+        self::assertSame(0, $this->rowsOfLina('memberships', $this->northwind));
+        self::assertNull($this->value('SELECT assigned_profile_id FROM conversations WHERE id = ?', $held['open']));
+        self::assertSame(0, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->northwind));
+        self::assertNull($this->value('SELECT feed_token_hash FROM calendar_staff WHERE tenant_id = ?', $this->northwind));
+        self::assertNotNull($this->value('SELECT revoked_at FROM agent_assignments WHERE tenant_id = ?', $this->northwind));
+        self::assertSame(1, $this->rowsOfLina('memberships', $this->orbit));
+        self::assertSame(2, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->orbit));
+        self::assertSame(['api_keys' => 0, 'feed_keys' => 0, 'mcp_connected_apps' => 0, 'permission_delegations' => 0, 'mcp_tokens' => 0, 'resource_role_assignments' => 0], $this->stillOpen($this->northwind));
+        self::assertSame(['api_keys' => 1, 'feed_keys' => 1, 'mcp_connected_apps' => 1, 'permission_delegations' => 2, 'mcp_tokens' => 1, 'resource_role_assignments' => 1], $this->stillOpen($this->orbit));
+    }
+
+    /** @return array<string, int> what would work again if Lina were added back */
+    private function stillOpen(int $tenantId): array
+    {
+        $out = [];
+        foreach (['api_keys', 'feed_keys', 'mcp_connected_apps', 'permission_delegations'] as $table) {
+            $out[$table] = (int) $this->value("SELECT COUNT(*) FROM {$table} WHERE revoked_at IS NULL AND tenant_id = ?", $tenantId);
+        }
+        $out['mcp_tokens'] = (int) $this->value('SELECT COUNT(*) FROM mcp_tokens WHERE jti NOT IN (SELECT jti FROM revoked_tokens) AND tenant_id = ?', $tenantId);
+        $out['resource_role_assignments'] = (int) $this->value('SELECT COUNT(*) FROM resource_role_assignments WHERE tenant_id = ?', $tenantId);
+
+        return $out;
+    }
+
     public function testTheAdminsAreToldWhatNeedsSomebody(): void
     {
         $this->giveWork($this->northwind, $this->lina);
@@ -326,6 +360,16 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
                 [$tenantId, $service, $profileId, "$day 09:00:00", "$day 09:30:00", "$day 09:00:00", "$day 09:30:00"]
             );
         }
+
+        $this->insert("INSERT INTO api_keys (tenant_id, profile_id, name, key_hash, prefix, scopes) VALUES (?, ?, 'Key', ?, 'wk', '*')", [$tenantId, $profileId, hash('sha256', 'api-' . $tenantId)]);
+        $this->insert("INSERT INTO feed_keys (tenant_id, profile_id, name, key_hash, prefix) VALUES (?, ?, 'Feed', ?, 'wf')", [$tenantId, $profileId, hash('sha256', 'key-' . $tenantId)]);
+        $this->insert("INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind) VALUES (?, ?, 'helper', 'Helper', 'oauth')", [$tenantId, $profileId]);
+        $this->insert("INSERT INTO mcp_tokens (jti, profile_id, tenant_id, name, expires_at) VALUES (?, ?, ?, 'Token', '2090-01-01 00:00:00')", ['token-' . $tenantId, $profileId, $tenantId]);
+        foreach ([[$this->omar, $profileId], [$profileId, $this->omar]] as [$from, $to]) {
+            $this->insert("INSERT INTO permission_delegations (tenant_id, grantor_profile_id, grantee_type, grantee_id, permission) VALUES (?, ?, 'profile', ?, 'contacts:read')", [$tenantId, $from, $to]);
+        }
+        $role = (int) $this->value('SELECT role_id FROM memberships WHERE tenant_id = ? LIMIT 1', $tenantId);
+        $this->insert("INSERT INTO resource_role_assignments (tenant_id, resource_type, resource_id, role_id, profile_id) VALUES (?, 'document', 1, ?, ?)", [$tenantId, $role, $profileId]);
 
         return ['open' => $open, 'closed' => $closed];
     }

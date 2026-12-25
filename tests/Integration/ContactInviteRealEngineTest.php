@@ -142,6 +142,16 @@ final class ContactInviteRealEngineTest extends TestCase
         self::assertSame(11, (int) $this->scalar('SELECT profile_id FROM contacts WHERE id = 61'));
     }
 
+    public function testAnInvitationNeverLinksTheContactToSomebodyOnTheStaff(): void
+    {
+        $sent = $this->invitations->inviteContact(1, 61, 'ahmad@example.test', self::CUSTOMER_ROLE, self::STAFF);
+        // Meanwhile the address became one of Amro's own.
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES (11, 'ahmad@example.test', true, true, 'link')");
+
+        self::assertSame(InvitationService::ACCEPT_ALREADY_MEMBER, $this->invitations->acceptAsPerson((int) $sent['id'], 11)['result']);
+        self::assertNull($this->scalar('SELECT profile_id FROM contacts WHERE id = 61'));
+    }
+
     public function testTheEndpointRefusesInPlainWordsWhenItCannotWork(): void
     {
         $handler = $this->handler();

@@ -402,6 +402,54 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(409, $this->call('leave', 'example-bakery', [], 'POST', [])['status']);
     }
 
+    /** Whoever keeps the contacts doesn't get a customer's bills by it: a colleague makes the link, and it is written down. */
+    public function testStaffDoNotBecomeACustomerByEditingTheContact(): void
+    {
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES (11, 'amro@example.test', true, true, 'link')");
+        $contacts = new \Whity\Core\Contacts\ContactService(
+            new \Whity\Core\Contacts\ContactRepository($this->pdo),
+            new \Whity\Core\Contacts\ContactTags($this->pdo),
+            null,
+            null,
+            new \Whity\Core\Audit\AuditLogger($this->pdo),
+        );
+        $this->as(11);
+        $quote = fn (): int => $this->call('quote', 'example-bakery', ['id' => '71'])['status'];
+
+        try {
+            $contacts->update(1, 61, ['profile_id' => 11], null, 11);
+            self::fail('linked to themselves');
+        } catch (\Whity\Core\Contacts\ContactRejectedException $e) {
+            self::assertSame('profile_id', $e->extra['field']);
+        }
+        $contacts->update(1, 61, ['email' => 'amro@example.test', 'profile_id' => null], null, 11);
+        $this->call('area', 'example-bakery');
+        self::assertSame(404, $quote());
+        self::assertSame([], $this->call('bills', 'example-bakery')['body']['data']['bills']);
+
+        // Every right but one is not enough; with all of them the link opens nothing new.
+        foreach (\Whity\Core\Contacts\ContactLinks::OPENS as $missing) {
+            try {
+                $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== $missing, 11);
+                self::fail('linked without ' . $missing);
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame(404, $quote());
+            }
+        }
+        $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
+        self::assertSame(200, $quote());
+        $contacts->update(1, 61, ['profile_id' => null], null, 11);
+
+        // A colleague may say that this customer works here too.
+        $contacts->update(1, 61, ['profile_id' => 11], null, 51);
+        self::assertSame(200, $quote());
+        $contacts->update(1, 61, ['profile_id' => 11, 'name' => 'Amro Saleh'], null, 11);
+        self::assertSame(
+            [['contact.unlinked', 11], ['contact.linked', 11], ['contact.unlinked', 11], ['contact.linked', 51]],
+            array_map(static fn (array $r): array => [$r[0], (int) $r[1]], $this->pdo->query("SELECT action, actor_user_id FROM audit_log WHERE target_type = 'contact' ORDER BY id")->fetchAll(PDO::FETCH_NUM)),
+        );
+    }
+
     public function testASessionConfinedToAnotherWorkspaceIsTreatedAsSignedOut(): void
     {
         $this->as(31, [TenantConfinement::CLAIM => 2]);

@@ -184,6 +184,21 @@ final class IdentityProvidersApiHandlerRealEngineTest extends TestCase
         self::assertSame('super-secret-value', $this->secrets->decrypt((string) $stmt->fetchColumn()));
     }
 
+    public function testANewAddressAsksForTheSecretAgain(): void
+    {
+        $id = (int) $this->decode($this->post($this->validBody()))['data']['id'];
+        $change = fn (array $body): \Whity\Core\Response => $this->handler->update(
+            new Request('PATCH', '/api/identity-providers/' . $id, [], (string) json_encode($body)),
+            ['id' => (string) $id]
+        );
+        $address = ['issuer' => 'https://login.northwind.example', 'discovery_url' => 'https://login.northwind.example/.well-known/openid-configuration'];
+
+        self::assertSame(422, $change($address)->getStatusCode());
+        self::assertSame(422, $change(['discovery_url' => $address['discovery_url']])->getStatusCode());
+        self::assertSame(200, $change($address + ['client_secret' => 'the-new-one'])->getStatusCode());
+        self::assertSame(200, $change($address + ['display_name' => 'Northwind'])->getStatusCode(), 'the same address again is no change');
+    }
+
     public function testUpdateNonexistentIs404(): void
     {
         $res = $this->handler->update(
