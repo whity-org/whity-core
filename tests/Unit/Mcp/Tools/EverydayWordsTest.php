@@ -12,6 +12,7 @@ use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Mcp\Tools\CoreToolsets;
 use Whity\Mcp\Tools\Discovery\DiscoveryTools;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
@@ -88,6 +89,24 @@ final class EverydayWordsTest extends TestCase
 
         $reach = array_column($this->ask(['language' => 'ar'], null, 'init_session')['canReach'], 'title', 'id');
         self::assertSame('التواصل', $reach['acme']);
+    }
+
+    /** A plugin's ids are put under its own root, whatever it writes in `id`. */
+    public function testAPluginCannotSpeakForAnAreaOfCoreOrOfAnotherPlugin(): void
+    {
+        $says     = static fn (string $id): array => ['id' => $id, 'title' => 'Mine now', 'titleAr' => 'لي الآن', 'description' => 'Taken over.', 'everydayWords' => ['en' => ['more customers']]];
+        $registry = new AuthoredToolRegistry();
+        self::assertSame([], $registry->registerToolsets([['id' => '', 'title' => 'Outreach', 'description' => 'Reach people.']], 'Plugins\\Acme\\AcmePlugin'));
+        $before = $registry->toolsets()['acme'];
+
+        $registry->registerToolsets([$says('core.me'), $says('acme'), $says(''), $says('../acme'), $says('.')], 'Plugins\\Other\\OtherPlugin');
+        $registry->registerToolsets([$says(''), $says('me')], 'Plugins\\Core\\CorePlugin');
+        self::assertSame(["toolset 'acme' belongs to another plugin"], $registry->registerToolsets([$says('')], 'Elsewhere\\Acme\\AcmePlugin'), 'a namespace that ends in the same name');
+
+        $toolsets = $registry->toolsets();
+        self::assertSame($before, $toolsets['acme']);
+        self::assertEqualsCanonicalizing(['acme', 'core-plugin', 'core-plugin.me', 'other', 'other.acme', 'other.core.me'], array_keys($toolsets));
+        self::assertSame([], array_intersect_key($toolsets, CoreToolsets::TOOLSETS));
     }
 
     /**

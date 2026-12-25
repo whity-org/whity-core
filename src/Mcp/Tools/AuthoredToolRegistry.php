@@ -291,6 +291,9 @@ final class AuthoredToolRegistry implements HostWiredService
             $summary  = $declaration['description'] ?? null;
             if (!is_string($relative) || !ToolSurface::isToolsetId($id)) {
                 $refused[] = 'toolset id ' . json_encode($relative) . ' is malformed';
+            } elseif (isset($this->toolsets[$id]) && $this->toolsets[$id]['plugin'] !== $pluginKey) {
+                // Two namespaces can end in the same name; the area stays with the plugin that has it.
+                $refused[] = "toolset '{$id}' belongs to another plugin";
             } elseif (!is_string($title) || trim($title) === '' || mb_strlen($title) > 40) {
                 $refused[] = "toolset '{$id}' needs a title of at most 40 characters";
             } elseif (!is_string($summary) || trim($summary) === '' || mb_strlen($summary) > 160) {
