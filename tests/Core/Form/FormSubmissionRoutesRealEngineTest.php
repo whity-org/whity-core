@@ -177,6 +177,20 @@ final class FormSubmissionRoutesRealEngineTest extends TestCase
         TenantContext::reset();
     }
 
+    /** Text in a broken encoding is refused with words for the person, and nothing is kept without it. */
+    public function testAnAnswerWithUnreadableTextIsRefused(): void
+    {
+        try {
+            $this->submissions->create(self::TENANT, $this->formId, 1, self::APPLICANT, null, ['supplier' => "Example \xC3"]);
+            self::fail('the answer can not be stored');
+        } catch (FormRejectedException $e) {
+            self::assertStringContainsString('Type it again', $e->clientMessage);
+        }
+        $kept = $this->pdo->query('SELECT COUNT(*) FROM form_submissions');
+        self::assertNotFalse($kept);
+        self::assertSame(0, (int) $kept->fetchColumn());
+    }
+
     public function testASubmissionTravelsOnItselfAndRaisesNoDocument(): void
     {
         $submission = $this->send(self::APPLICANT, ['supplier' => 'Example Mill', 'amount' => '100']);
