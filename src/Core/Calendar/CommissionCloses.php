@@ -272,7 +272,6 @@ final class CommissionCloses
         return is_array($row) ? ['period_start' => substr((string) $row['period_start'], 0, 10), 'period_end' => substr((string) $row['period_end'], 0, 10)] : null;
     }
 
-    /** Today's date in the workspace, as Y-m-d. */
     /** @param array<string, mixed> $period */
     private function assertOpen(int $tenantId, array $period): void
     {
@@ -282,6 +281,7 @@ final class CommissionCloses
         }
     }
 
+    /** Today's date in the workspace, as Y-m-d. */
     private function today(int $tenantId): string
     {
         [$from] = $this->commission->range($tenantId, 'last_7_days');
