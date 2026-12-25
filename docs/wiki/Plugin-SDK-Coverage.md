@@ -1364,7 +1364,7 @@ Ordered by value to plugin authors, then by risk. Items marked design first get 
 
 **Hardening (0.2.27).** Before new surface: tighten the existing extension points the sweep found too permissive. Tracked privately under SECURITY.md and fixed in 0.2.27; each fix is listed here once it ships.
 
-### later: High-risk surface, each behind its own design
+### later: Open gaps; the high-risk ones get a design first
 
 | Item | Areas | Value | Risk | Design first | Issue |
 | --- | --- | --- | --- | --- | --- |
