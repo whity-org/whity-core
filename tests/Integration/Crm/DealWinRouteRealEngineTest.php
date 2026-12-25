@@ -96,6 +96,27 @@ final class DealWinRouteRealEngineTest extends TestCase
         self::assertSame('lost', $this->deals->get(1, DealViewer::everyone(), $deal)['status'], 'a late approval changes nothing');
     }
 
+    public function testTheValueStaysWhileAWinWaitsAndOnceItIsWon(): void
+    {
+        $everyone = DealViewer::everyone();
+        $deal = $this->deal();
+        $this->deals->update(1, $everyone, $deal, ['value_minor' => 490000], self::AMRO);
+        $refused = function (array $changes) use ($deal, $everyone): int {
+            try {
+                $this->deals->update(1, $everyone, $deal, $changes, self::AMRO);
+            } catch (\Whity\Core\Crm\CrmRejectedException $e) {
+                return $e->status;
+            }
+
+            return 200;
+        };
+        $this->pdo->exec("UPDATE crm_deals SET win_route_id = 77, win_value_minor = 490000 WHERE id = {$deal}");
+        self::assertSame(409, $refused(['currency' => 'JOD']));
+        $this->pdo->exec("UPDATE crm_deals SET win_route_id = NULL, status = 'won' WHERE id = {$deal}");
+        self::assertSame(409, $refused(['value_minor' => 9900000]));
+        self::assertSame(200, $refused(['title' => 'Wedding catering, 80 guests', 'value_minor' => 490000]), 'the rest may still change');
+    }
+
     private function deal(): int
     {
         return (int) $this->deals->create(1, DealViewer::everyone(), self::AMRO, ['title' => 'Wedding catering', 'value_minor' => 480000])['deal']['id'];
