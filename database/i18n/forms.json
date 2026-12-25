@@ -413,6 +413,7 @@
         "fill.back.new": "You can fill in this form now. It is sent under your name.",
         "fill.back.notYou": "Not you? Sign out and use another account",
         "fill.back.start": "Fill in this form",
+        "fill.back.stillIn": "Signing out did not work, and this account is still signed in here. Check your connection and try again.",
         "fill.back.title": "Welcome back",
         "fill.back.titleNamed": "Welcome back, {name}",
         "fill.botFailed": "The check didn’t load. Refresh the page and try again.",

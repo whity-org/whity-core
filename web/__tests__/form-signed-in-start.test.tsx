@@ -19,7 +19,7 @@ jest.mock('@/lib/branding-context', () => ({
 }));
 jest.mock('@/lib/open-page', () => ({ openPage: jest.fn() }));
 
-const logout = jest.fn(async () => undefined);
+const logout = jest.fn<Promise<void>, [{ confirmed: boolean }?]>(async () => undefined);
 let auth: unknown;
 jest.mock('@/lib/auth-context', () => ({ useOptionalAuth: () => auth }));
 
@@ -122,6 +122,18 @@ test('"Not you?" signs out and asks for an address', async () => {
   await act(async () => view.rerender(page()));
   await waitFor(() => expect(codeBox()).toBeInTheDocument());
   expect(screen.queryByTestId('form-signed-in')).toBeNull();
+});
+
+test('a sign-out that fails says so and still shows whose account it is', async () => {
+  logout.mockRejectedValueOnce(new Error('offline'));
+  await open();
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /^Not you\?/ }));
+  });
+  expect(logout).toHaveBeenCalledWith({ confirmed: true });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Signing out did not work, and this account is still signed in here.');
+  expect(screen.getByText(AWSS.email)).toBeInTheDocument();
+  expect(codeBox()).toBeNull();
 });
 
 test.each([

@@ -71,7 +71,7 @@ export function useSignedInStart(formId: number | null): { start: SignedInStart 
 
   const logout = auth?.logout;
   const leave = useCallback(async () => {
-    await logout?.();
+    await logout?.({ confirmed: true });
   }, [logout]);
 
   if (formId === null) return { start: false, leave };
@@ -82,6 +82,7 @@ export function useSignedInStart(formId: number | null): { start: SignedInStart 
 export function SignedInStartPanel({ formId, start, onLeave }: { formId: number; start: SignedInStart; onLeave: () => Promise<void> }) {
   const t = useTranslation('forms');
   const [leaving, setLeaving] = useState(false);
+  const [stillIn, setStillIn] = useState(false);
   const fill = () => openPage(`/forms/${formId}`);
   const status = () => openPage(MY_SUBMISSIONS_PATH);
 
@@ -122,11 +123,20 @@ export function SignedInStartPanel({ formId, start, onLeave }: { formId: number;
         disabled={leaving}
         onClick={() => {
           setLeaving(true);
-          void onLeave().finally(() => setLeaving(false));
+          setStillIn(false);
+          void onLeave()
+            .catch(() => setStillIn(true))
+            .finally(() => setLeaving(false));
         }}
       >
         {t('fill.back.notYou', 'Not you? Sign out and use another account')}
       </Button>
+      {stillIn && (
+        // Said plainly: the next person at this computer would trust a page that looked signed out.
+        <p className="text-sm text-destructive" role="alert">
+          {t('fill.back.stillIn', 'Signing out did not work, and this account is still signed in here. Check your connection and try again.')}
+        </p>
+      )}
     </div>
   );
 }
