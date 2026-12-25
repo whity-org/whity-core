@@ -35,6 +35,10 @@ final class FakeBillingPortal implements BillingPortal
     /** Attempts, including ones that threw — `accessCalls` only counts answers. */
     public int $accessAttempts = 0;
     public ?string $lastSubject = null;
+    /** @var list<string> Every subject whose access or subscriptions were asked for, in order. */
+    public array $asked = [];
+    /** Rate limits every read after this many, until a test clears it. */
+    public ?int $rateLimitAfter = null;
     public ?string $lastPrice = null;
     public ?string $lastReturnUrl = null;
     public string $checkoutStatus = 'completed';
@@ -102,6 +106,7 @@ final class FakeBillingPortal implements BillingPortal
     public function accessFor(string $subjectRef): AccessSnapshot
     {
         $this->accessAttempts++;
+        $this->noteAsked($subjectRef);
 
         if ($this->failWith !== null) {
             throw $this->failWith;
@@ -111,6 +116,14 @@ final class FakeBillingPortal implements BillingPortal
         $this->lastSubject = $subjectRef;
 
         return $this->access;
+    }
+
+    private function noteAsked(string $subjectRef): void
+    {
+        if ($this->rateLimitAfter !== null && count($this->asked) >= $this->rateLimitAfter) {
+            throw BillingPortalException::rateLimited('slow down');
+        }
+        $this->asked[] = $subjectRef;
     }
 
     public function checkoutStatus(string $reference): string
@@ -141,6 +154,7 @@ final class FakeBillingPortal implements BillingPortal
     /** @return list<SubscriptionLine> */
     public function subscriptionsFor(string $subjectRef): array
     {
+        $this->noteAsked($subjectRef);
         if ($this->failWith !== null) {
             throw $this->failWith;
         }
