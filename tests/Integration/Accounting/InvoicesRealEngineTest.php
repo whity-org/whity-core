@@ -325,10 +325,14 @@ final class InvoicesRealEngineTest extends TestCase
             /** @var list<int> */
             public array $sent = [];
             public ?int $routeId = 77;
+            public ?\Closure $meanwhile = null;
 
             public function issue(int $tenantId, ?int $actor, array $invoice): ?int
             {
                 $this->sent[] = (int) $invoice['id'];
+                if ($this->meanwhile !== null) {
+                    ($this->meanwhile)();
+                }
 
                 return $this->routeId;
             }
@@ -349,6 +353,19 @@ final class InvoicesRealEngineTest extends TestCase
         $approved = $this->invoices->get(1, $draft['id']);
         self::assertSame('issued', $approved['status']);
         self::assertSame('INV-2026-0001', $approved['number']);
+
+        // While the route starts, the invoice is already held.
+        $held = $this->draft();
+        $refused = null;
+        $route->meanwhile = function () use ($held, &$refused): void {
+            try {
+                $this->invoices->update(1, $held['id'], ['notes' => 'Something else']);
+            } catch (AccountingRejectedException $e) {
+                $refused = $e->getMessage();
+            }
+        };
+        $this->invoices->issue(1, $held['id'], self::AMRO);
+        self::assertSame('This invoice is waiting for approval', $refused);
     }
 
     public function testAnInvoiceIsNotIssuedWhenItsChosenRouteNoLongerExists(): void
