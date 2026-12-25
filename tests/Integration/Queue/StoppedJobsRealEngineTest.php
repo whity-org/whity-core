@@ -153,7 +153,7 @@ final class StoppedJobsRealEngineTest extends TestCase
     {
         $id = $this->cutOff(1, self::EMAIL, 'a');
         $waiting = $this->repo->enqueue(1, 'core.goals.daily', []);
-        require_once dirname(__DIR__, 3) . '/database/migrations/502_add_stopped_to_jobs.php';
+        require_once dirname(__DIR__, 3) . '/database/migrations/503_add_stopped_to_jobs.php';
         $db = JobsTestSeed::wrap($this->pdo);
         AddStoppedToJobs::down($db);
         AddStoppedToJobs::up($db);

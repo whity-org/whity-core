@@ -47,10 +47,10 @@ final class AddStoppedToJobs
         if (!str_contains($table, "({$to})")) {
             return; // Already so.
         }
-        $pdo->exec('ALTER TABLE jobs RENAME TO jobs_before502');
+        $pdo->exec('ALTER TABLE jobs RENAME TO jobs_before503');
         $pdo->exec($table);
-        $pdo->exec('INSERT INTO jobs SELECT * FROM jobs_before502');
-        $pdo->exec('DROP TABLE jobs_before502');
+        $pdo->exec('INSERT INTO jobs SELECT * FROM jobs_before503');
+        $pdo->exec('DROP TABLE jobs_before503');
         foreach ($all as $index) {
             $pdo->exec((string) $index);
         }
