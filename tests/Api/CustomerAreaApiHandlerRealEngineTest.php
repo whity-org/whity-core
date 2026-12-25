@@ -447,6 +447,14 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO prop_catalogs (id, tenant_id, name, currency) VALUES (901, 1, 'Cakes', 'USD')");
         $this->pdo->exec("INSERT INTO prop_proposals (tenant_id, title, catalog_id, contact_id, currency, valid_until) VALUES (1, 'Wedding cake', 901, {$new}, 'USD', '2030-01-01')");
         self::assertTrue($contacts->update(1, $new, ['email' => 'third@example.test'], null, 11)['link_waits']);
+
+        // So are points on a loyalty card; an empty card is not.
+        $member = $contacts->create(1, ['name' => 'Lina', 'email' => 'fourth@example.test'], 11)['id'];
+        $this->pdo->exec("INSERT INTO loy_programs (id, tenant_id, kind, name, names, earn_rules) VALUES (901, 1, 'points', 'Cake club', '{}', '{}')");
+        $this->pdo->exec("INSERT INTO loy_accounts (tenant_id, program_id, contact_id, code, balance) VALUES (1, 901, {$member}, 'CARD00000901', 0)");
+        self::assertFalse($contacts->update(1, $member, ['email' => 'fifth@example.test'], null, 11)['link_waits']);
+        $this->pdo->exec("UPDATE loy_accounts SET balance = 40 WHERE contact_id = {$member}");
+        self::assertTrue($contacts->update(1, $member, ['email' => 'sixth@example.test'], null, 11)['link_waits']);
     }
 
     /** Whoever keeps the contacts doesn't get a customer's bills by it: a colleague makes the link, and it is written down. */

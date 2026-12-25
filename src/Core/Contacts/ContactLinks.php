@@ -23,6 +23,7 @@ use Whity\Core\RBAC\CorePermissions;
  *   confirms it ({@see ContactRepository::update()}), and never the person whose
  *   address it is.
  *
+ * A loyalty card with points on it counts as a paper: points are worth money.
  * Bookings are not among the papers: the customer area shows a person only those
  * made with their own address. Nor can a paper move to another contact: only a
  * draft or an unstarted order changes customer, by somebody it is shown to.
@@ -88,8 +89,10 @@ final class ContactLinks
                 return true;
             }
         }
+        $points = $this->db->prepare('SELECT 1 FROM loy_accounts WHERE tenant_id = :tenant_id AND contact_id = :contact_id AND balance > 0 LIMIT 1');
+        $points->execute([':tenant_id' => $tenantId, ':contact_id' => $contactId]);
 
-        return false;
+        return $points->fetchColumn() !== false;
     }
 
     /** Whether an address or an invitation may link this person: not somebody on the staff. */
