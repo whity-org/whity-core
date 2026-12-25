@@ -204409,7 +204409,7 @@
                                 "final_template_id": {
                                     "type": "integer",
                                     "nullable": true,
-                                    "description": "On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document."
+                                    "description": "On a `finalise` step: the document template to render with. It must be one you can open, or the document's own. Absent uses the template the subject names: the final document template of a form, or the template of a document."
                                 }
                             }
                         },
@@ -210905,7 +210905,7 @@
                     "final_template_id": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "The document template a route's final document stage uses when it names none; null for none."
+                        "description": "The document template a route's final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen."
                     },
                     "final_document_to_applicant": {
                         "type": "boolean",

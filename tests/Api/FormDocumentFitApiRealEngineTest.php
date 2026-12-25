@@ -8,16 +8,22 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\DocumentPublishingApiHandler;
+use Whity\Api\DocumentRouteTemplatesApiHandler;
 use Whity\Api\DocumentSourcesApiHandler;
 use Whity\Api\FormDocumentFitApiHandler;
 use Whity\Api\FormsApiHandler;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audience\ExplicitRuleResolver;
 use Whity\Core\Document\DocumentAccessPolicy;
 use Whity\Core\Document\DocumentSourceRepository;
 use Whity\Core\Document\DocumentSourceVersionRepository;
 use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
+use Whity\Core\Document\Routing\RoleRuleResolver;
+use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRenderer;
 use Whity\Core\Form\FormRepository;
@@ -25,6 +31,9 @@ use Whity\Core\Form\FormSubmissionFieldProvider;
 use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\PrefillResolver;
 use Whity\Core\Form\PublicFormLink;
+use Whity\Core\Group\GroupResolver;
+use Whity\Core\Group\GroupRuleResolver;
+use Whity\Core\Group\UserGroupRepository;
 use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\RBAC\ResourceRoleAssignmentRepository;
@@ -58,6 +67,7 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
     private DocumentPublishingApiHandler $publishing;
     private FormDocumentFitApiHandler $handler;
     private FormsApiHandler $formsApi;
+    private DocumentRouteTemplatesApiHandler $designsApi;
     private int $formId;
 
     protected function setUp(): void
@@ -103,6 +113,23 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
             new FormRenderer($this->fields, new PrefillResolver($this->pdo)),
             new FormSubmissionRepository($this->pdo),
             new PublicFormLink('https://records.example.test'),
+            null,
+            null,
+            $sourcesApi,
+        );
+        $rules = new RoutingRuleRegistry();
+        $rules->registerCoreRoutingRules(
+            new RoleRuleResolver($this->pdo),
+            new RoleBelowActorRuleResolver($this->pdo),
+            new ExplicitRuleResolver(),
+            new GroupRuleResolver(new GroupResolver($this->pdo, new UserGroupRepository($this->pdo), static fn (): RoutingRuleRegistry => $rules)),
+        );
+        $this->designsApi = new DocumentRouteTemplatesApiHandler(
+            new RouteTemplateRepository($this->pdo),
+            new RouteTemplateGraph($rules, static fn (): bool => true),
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            static fn (): bool => true,
+            $sourcesApi,
         );
 
         $this->formId = $this->forms->create(self::TENANT, 'supplier_request', ['en' => 'Supplier request', 'ar' => 'طلب مورد'], null, null, null);
@@ -249,6 +276,60 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
         self::assertFalse($this->fit(self::OWNER)['unused'][0]['left_out']);
     }
 
+    /** A final document is issued by the workspace, so who may use a template is asked when it is chosen. */
+    public function testAFormOnlyTakesATemplateItsEditorCanOpen(): void
+    {
+        foreach ($this->restricted() as $why => $id) {
+            $refused = $this->patchForm(['final_template_id' => $id], self::AUTHOR);
+            self::assertSame(422, $refused->getStatusCode(), $why);
+            self::assertNull($this->form()['final_template_id'], $why);
+        }
+        self::assertSame(422, $this->patchForm(['final_template_id' => 999999])->getStatusCode());
+
+        self::assertSame(200, $this->patchForm(['final_template_id' => $id])->getStatusCode(), 'somebody who can open it');
+        $kept = $this->patchForm(['final_template_id' => $id, 'name' => ['en' => 'New name']], self::AUTHOR);
+        self::assertSame(200, $kept->getStatusCode(), 'the one already chosen stays: ' . $kept->getBody());
+        self::assertSame($id, $this->form()['final_template_id']);
+
+        $open = $this->template(['submission.supplier' => 'Supplier']);
+        self::assertSame(200, $this->patchForm(['final_template_id' => $open], self::AUTHOR)->getStatusCode());
+    }
+
+    public function testARouteDesignOnlyTakesATemplateItsEditorCanOpen(): void
+    {
+        $design = (new RouteTemplateRepository($this->pdo))->create(self::TENANT, 'Supplier approval', null, null);
+        $save = function (int $templateId, int $caller) use ($design): int {
+            $stage = ['rule_kind' => 'explicit', 'rule_config' => ['profile_ids' => [self::OWNER]], 'decision' => true];
+            $final = ['kind' => 'finalise', 'final_template_id' => $templateId];
+
+            return $this->designsApi->replaceGraph(
+                $this->request($caller, ['steps' => [['position' => 1] + $stage, ['position' => 2] + $final], 'edges' => []], self::TENANT),
+                ['id' => (string) $design],
+            )->getStatusCode();
+        };
+        $stored = fn (): array => array_column((new RouteTemplateRepository($this->pdo))->stepsFor($design, self::TENANT), 'final_template_id');
+
+        foreach ($this->restricted() as $why => $id) {
+            self::assertSame(422, $save($id, self::AUTHOR), $why);
+            self::assertSame([], $stored(), $why);
+        }
+        self::assertSame(200, $save($id, self::OWNER), 'somebody who can open it');
+        self::assertSame(200, $save($id, self::AUTHOR), 'the one already chosen stays');
+        self::assertSame([null, $id], $stored());
+    }
+
+    /** @return array<string, int> Published templates the author can't open, by the reason. */
+    private function restricted(): array
+    {
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, parent_id, name, slug, created_at) VALUES (20, 1, NULL, 'People', 'people', datetime('now'))");
+        $placed = $this->template(['submission.supplier' => 'Supplier']);
+        $this->pdo->exec("UPDATE document_sources SET owner_ou_id = 20 WHERE id = {$placed}");
+        $tagged = $this->template(['submission.supplier' => 'Supplier']);
+        $this->pdo->exec("UPDATE document_sources SET required_permission = 'documents:publish' WHERE id = {$tagged}");
+
+        return ['another unit' => $placed, 'a permission they lack' => $tagged];
+    }
+
     public function testLeftOutMustBeAListOfKeys(): void
     {
         self::assertSame(422, $this->patchForm(['document_left_out' => 'notes'])->getStatusCode());
@@ -334,9 +415,9 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
     }
 
     /** @param array<string, mixed> $body */
-    private function patchForm(array $body): Response
+    private function patchForm(array $body, int $caller = self::OWNER): Response
     {
-        return $this->formsApi->update($this->request(self::OWNER, $body, self::TENANT), ['id' => (string) $this->formId]);
+        return $this->formsApi->update($this->request($caller, $body, self::TENANT), ['id' => (string) $this->formId]);
     }
 
     /** @param array<string, mixed> $body */

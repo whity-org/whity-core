@@ -5103,7 +5103,8 @@ $documentRoutingHandler = new \Whity\Api\DocumentRoutingApiHandler(
     $roleChecker,
     $routeTemplateRepository,
     $serverLabels,
-    $documentPeople
+    $documentPeople,
+    $documentSourcesHandler
 );
 $router->register('GET',  '/api/routing-rules',                                        [$documentRoutingHandler, 'rules'],      null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('POST', '/api/documents/{id:\d+}/routes',                            [$documentRoutingHandler, 'create'],     null, null, CorePermissions::DOCUMENTS_ROUTE);
@@ -5300,6 +5301,7 @@ $routeTemplatesHandler = new \Whity\Api\DocumentRouteTemplatesApiHandler(
     $routeTemplateGraph,
     $settingsService,
     static fn (int $tenantId): bool => $routeFinaliser->isAvailable($tenantId),
+    $documentSourcesHandler,
 );
 $router->register('GET',    '/api/document-route-templates',                  [$routeTemplatesHandler, 'index'],         null, null, CorePermissions::ROUTE_TEMPLATES_READ);
 $router->register('POST',   '/api/document-route-templates',                  [$routeTemplatesHandler, 'create'],        null, null, CorePermissions::ROUTE_TEMPLATES_WRITE);
@@ -5398,7 +5400,8 @@ $formsHandler = new \Whity\Api\FormsApiHandler(
     $formSubmissionRepository,
     $publicFormLink,
     $storageDriver,
-    $db->getPdo()
+    $db->getPdo(),
+    $documentSourcesHandler
 );
 $router->register('GET', '/api/forms', [$formsHandler, 'list'], null, null, CorePermissions::FORMS_READ);
 $router->register('POST', '/api/forms', [$formsHandler, 'create'], null, null, CorePermissions::FORMS_MANAGE);
