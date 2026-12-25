@@ -278,7 +278,9 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         if (is_string($inverse['operation'] ?? null)) {
-            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], false);
+            // Approved: the person pressed Undo themselves, so it never becomes a
+            // request that waits for them while the action reads as undone.
+            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], true);
         }
 
         if (($inverse['handler'] ?? false) === true) {
