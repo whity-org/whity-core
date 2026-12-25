@@ -135,6 +135,14 @@ final class InvitationMailer
                 ? 'في الصفحة التي تفتح تقبل الدعوة بتسجيل الدخول، ولا تحتاج إلى كلمة مرور جديدة.'
                 : 'On the page that opens you accept by signing in. You need no new password.');
 
+        $paragraphs = [$how];
+        if ($this->needsCodeApp($tenantId)) {
+            // Before they sit down to it: the app asks for this right after they accept.
+            $paragraphs[] = $ar
+                ? 'لتسجيل الدخول هنا تحتاج أيضًا إلى تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator. ثبّته قبل أن تبدأ، وبعد قبول الدعوة نوضّح لك كيف تربطه.'
+                : 'To sign in here you also need a code app on your phone, such as Google Authenticator or Microsoft Authenticator. Install it before you start; after you accept, we show you how to connect it.';
+        }
+
         // EM.1 `invitation`: sent by the workspace, so its name heads the email.
         $this->sender->deliver(
             0,
@@ -142,7 +150,7 @@ final class InvitationMailer
             $title,
             new EmailContent(
                 heading: $title,
-                paragraphs: [$how],
+                paragraphs: $paragraphs,
                 ctaLabel: $ar ? 'افتح الدعوة' : 'Open the invitation',
                 ctaUrl: $link . '&lang=' . $language,
                 footnote: $ar
@@ -165,6 +173,18 @@ final class InvitationMailer
             ),
             new EmailOptions(branding: new EmailBranding($workspace, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),
         );
+    }
+
+    /**
+     * Whether everybody in this workspace signs in with a code app. A rule for one
+     * unit or one person is left out: the email would tell others something untrue.
+     */
+    private function needsCodeApp(int $tenantId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM two_factor_policies WHERE tenant_id = :tenant_id AND scope_type = 'tenant' LIMIT 1");
+        $stmt->execute([':tenant_id' => $tenantId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     /** The two roles every workspace starts with have code names; any other is the workspace's own word. */
