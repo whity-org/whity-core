@@ -148,6 +148,29 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
         }
     }
 
+    /** A sign-out everywhere made while the link is being confirmed ends the kept session too. */
+    public function testASignOutInTheSameMomentStillCounts(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (7, 'Northwind', 'northwind')");
+        $person = (new ProfileProvisioner($this->pdo))->findOrCreate('typed@example.test', 'typed-hash', 'Emad Nasser', 7);
+        (new MembershipRepository($this->pdo))->insert($person, 7, 2);
+        $jwt = new JwtParser('test-secret-key-for-a-kept-session-padded-to-32-bytes');
+        $auth = new AuthHandler($this->pdo, $jwt, new TokenValidator($jwt, $this->pdo));
+        // The fresh start added one, the sign-out another.
+        $this->pdo->exec("UPDATE profiles SET token_epoch = 2 WHERE id = {$person}");
+        try {
+            $auth->keepBrowserSession(
+                new Request('POST', '/api/email/verify', [], ''),
+                ['profile_id' => $person, 'active_tenant_id' => 7, 'email' => 'typed@example.test', 'token_epoch' => 0]
+            );
+        } finally {
+            unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+        }
+        $kept = $this->pdo->query("SELECT token_epoch FROM sessions WHERE profile_id = {$person}");
+        self::assertNotFalse($kept);
+        self::assertSame([1], array_map('intval', $kept->fetchAll(PDO::FETCH_COLUMN)), 'an epoch that has ended');
+    }
+
     /**
      * #2174 part 2: a token that is not a string is missing (it was read as
      * "Array" or its digits before); the sentences and statuses are unchanged.

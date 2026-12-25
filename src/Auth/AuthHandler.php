@@ -2310,7 +2310,9 @@ class AuthHandler
                 $profileId,
                 $tenantId,
                 is_string($claims['email'] ?? null) ? $claims['email'] : '',
-                $this->currentProfileTokenEpoch($profileId),
+                // One more than the epoch it was read at, which is what the fresh start
+                // added: a sign-out made in the same moment ends this session too.
+                self::claimedEpoch($claims) + 1,
                 $request,
                 false,
                 'auth.session.kept',
