@@ -74,19 +74,20 @@ See **[docs/wiki/Architecture.md](docs/wiki/Architecture.md)** for the full requ
 
 ## Quick start
 
-Requires Docker (Desktop or Engine) and Node.js for the web UI. **No local PHP is needed** — the backend, tests, and CLI all run inside the `php:8.4`/FrankenPHP containers.
+**To run Whity on your own server, use `whity install`:** see [Whity CLI](docs/wiki/Whity-CLI.md). The steps below are for working on the code.
+
+Requires Docker (Desktop or Engine) and Node.js for the web UI. **No local PHP is needed** — the backend, tests, and CLI all run inside the `php:8.4`/FrankenPHP containers, and Composer can too.
 
 ```bash
 git clone https://github.com/whity-org/whity-core.git
 cd whity-core
 
-# Bring up FrankenPHP + PostgreSQL, then migrate + seed
-make setup                # docker compose up -d + scripts/init-db.sh
+# PHP dependencies first: the containers use your checkout's vendor/ and don't start without it
+# (in Git Bash on Windows, put MSYS_NO_PATHCONV=1 in front)
+docker run --rm -e COMPOSER_MIRROR_PATH_REPOS=1 -e COMPOSER_PROCESS_TIMEOUT=0 -v "$PWD:/app" composer:2 install --ignore-platform-reqs
 
-# (or manually)
-docker compose up -d
-docker exec whity_frankenphp php public/index.php migrate run
-docker exec whity_frankenphp php public/index.php seed
+# Bring up FrankenPHP + PostgreSQL. In development this also migrates and seeds.
+docker compose up -d --build
 
 # Frontend (Next.js admin UI) on :3000
 cd web && npm install && npm run dev
@@ -95,7 +96,7 @@ cd web && npm install && npm run dev
 - Backend API: <http://localhost:8000> · Health: <http://localhost:8000/api/health>
 - Web UI: <http://localhost:3000>
 - Seeded accounts (dev): `admin@example.com` / `admin123`, `user@example.com` / `user123`
-  (passwords are env-configurable; absent an env value a random one is generated and printed once — see Configuration).
+  (the development stack sets these; change them with the `INITIAL_*_PASSWORD` variables — see Configuration).
   These demo accounts exist **only under `APP_ENV=development`**. Every environment gets the
   bootstrap administrator instead — `system@whity.local` by default, or whatever
   `INITIAL_SYSTEM_ADMIN_EMAIL` names.

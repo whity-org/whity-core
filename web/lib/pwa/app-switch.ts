@@ -130,9 +130,10 @@ export function snoozeAppSwitch(now = Date.now()): void {
 
 /**
  * The offer for this visit, decided once the browser has answered whether the
- * app is installed. Stays the same for the visit once shown.
+ * app is installed. Stays the same for the visit once shown. Nothing is decided
+ * while `wait` is true.
  */
-export function useAppSwitch(): { offer: AppSwitchOffer | null; name: string; iconUrl: string | null; install: () => Promise<void> } {
+export function useAppSwitch(wait = false): { offer: AppSwitchOffer | null; name: string; iconUrl: string | null; install: () => Promise<void> } {
   const install = useInstallOffer();
   const [installed, setInstalled] = useState<boolean | null | undefined>(undefined);
   const [offer, setOffer] = useState<AppSwitchOffer | null>(null);
@@ -146,7 +147,7 @@ export function useAppSwitch(): { offer: AppSwitchOffer | null; name: string; ic
   }, []);
 
   useEffect(() => {
-    if (installed === undefined || offer !== null) return;
+    if (wait || installed === undefined || offer !== null) return;
     // Decided in a task, not during the effect, so React renders once.
     let alive = true;
     const timer = window.setTimeout(() => {
@@ -171,7 +172,7 @@ export function useAppSwitch(): { offer: AppSwitchOffer | null; name: string; ic
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [installed, install.enabled, install.canPrompt, offer]);
+  }, [wait, installed, install.enabled, install.canPrompt, offer]);
 
   return { offer, name: install.name, iconUrl: install.iconUrl, install: runInstallPrompt };
 }

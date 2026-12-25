@@ -81,6 +81,20 @@ empty installs for this computer only, at `http://localhost:3100`.
 If an install fails, fix the cause and run the same command again. It carries on with the same
 secrets.
 
+### After you sign in
+
+1. The first sign-in opens a short setup: the site's name, who may sign up, single sign-on, email
+   and storage. You can keep the defaults and change them later in **Settings**.
+2. **Email is off until you set it up.** Without it, invitations, password resets and notices aren't
+   sent. Enter your SMTP server in the setup or in Settings.
+3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
+   workspaces". Then open the workspace switcher and choose "Create workspace". You become its owner.
+   From then on sign-in asks which one to open: your workspace is for daily work, System is for
+   running Whity itself.
+   Turn the setting off again if other people shouldn't make workspaces.
+4. **Back it up.** Nothing makes a daily backup for you. See
+   [Backups of a `whity install`](Backups-and-Restore.md#backups-of-a-whity-install).
+
 ### Your own proxy instead of Caddy
 
 Outside development the API marks its session cookies `Secure`, and browsers keep those only over

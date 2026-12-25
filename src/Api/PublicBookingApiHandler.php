@@ -572,7 +572,7 @@ final class PublicBookingApiHandler
      */
     public function embedPolicy(Request $request, array $params): Response
     {
-        return $this->guard($request, 'cal:info:', RateLimits::publicBookingInfoPerAddress(), function () use ($request, $params): Response {
+        return $this->guard($request, 'cal:embed:', RateLimits::publicBookingEmbedPerAddress(), function () use ($request, $params): Response {
             $workspace = $this->workspace($request, $params);
             $ancestors = $workspace !== null
                 ? \Whity\Core\Calendar\EmbedOrigins::frameAncestors(implode(',', $this->booking->settingsFor($workspace['id'])->embedOrigins))

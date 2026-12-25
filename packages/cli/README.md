@@ -36,6 +36,6 @@ Run `whity --help` for the options. The full guide is in
 [English](https://github.com/whity-org/whity-core/blob/main/docs/wiki/Whity-CLI.md) and
 [العربية](https://github.com/whity-org/whity-core/blob/main/docs/wiki/Whity-CLI-ar.md).
 
-The tool's own messages are English only, a deliberate exception to Whity's rule that every
-user-facing string has English and Arabic: Windows PowerShell 5.1's console garbles Arabic and
-doesn't lay it out right to left. All messages live in `src/messages.js`, so Arabic can be added later.
+`whity install` speaks Arabic when the system language is Arabic and the console can show it: Linux,
+macOS and Windows Terminal. The other commands' messages are English for now, and so is everything in
+Windows PowerShell 5.1's classic console, which garbles Arabic.

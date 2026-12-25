@@ -14,6 +14,7 @@ use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\NullEmailVerificationProvider;
+use Whity\Core\Identity\StartLanguage;
 use Whity\Core\PasswordPolicy;
 use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
@@ -278,6 +279,9 @@ final class RegisterApiHandler
                         ':password_hash' => password_hash($password, PASSWORD_BCRYPT),
                     ]
                 );
+
+                // The language the sign-up page was in (WHIT-1890).
+                (new StartLanguage($this->db))->set($profileId, $body['language'] ?? null);
 
                 // 3. Primary email. When verification is enforced the address
                 // starts UNVERIFIED (the provider drives the confirm round-trip);

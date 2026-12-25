@@ -12228,7 +12228,8 @@ final class CoreApiSchemas
                     'reviewers' => ['type' => 'array', 'items' => ['type' => 'string']],
                     // WHIT-921: `finalise` on the stage that makes the final document.
                     'kind' => ['type' => 'string', 'enum' => ['finalise']],
-                ], ['position', 'label', 'status', 'outcome'])],
+                    'since' => self::str(true) + ['description' => 'When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document.'],
+                ], ['position', 'label', 'status', 'outcome', 'since'])],
                 'notes' => ['type' => 'array', 'items' => self::object([
                     'kind' => ['type' => 'string', 'enum' => ['sent_back', 'not_approved', 'note']],
                     'note' => self::str(),
@@ -22953,6 +22954,9 @@ final class CoreApiSchemas
             self::permissionRoute('GET', '/api/document-sources/{id:\d+}', 'documents:read', [
                 'summary' => 'Get an editor document with its draft blocks; the ETag is the draft version',
                 'tags' => ['documents'],
+                // An agent reads with document_read, which decides between the
+                // draft and the published version (Q4).
+                'mcp' => ['agentPolicy' => 'refuse'],
                 'responses' => [
                     200 => self::jsonResponse('The document', 'DocumentSourceResponse'),
                     404 => self::errorResponse('Document not found or not visible to the caller'),
@@ -24717,6 +24721,8 @@ final class CoreApiSchemas
                 'summary' => 'Turn on a person\'s calendar feed, or replace its address',
                 'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else\'s needs `calendar:manage`.',
                 'tags' => ['calendar'],
+                // The address is a credential of its own: only a person asks for it.
+                'mcp' => ['expose' => false],
                 'responses' => [
                     201 => self::jsonResponse('The feed address', self::dataEnvelope(self::object(['url' => self::str()], ['url']))),
                     403 => self::errorResponse('Another person\'s calendar without calendar:manage'),
@@ -24726,6 +24732,7 @@ final class CoreApiSchemas
             self::permissionRoute('DELETE', '/api/calendar/staff/{profileId:\d+}/feed', 'calendar:write', [
                 'summary' => 'Turn off a person\'s calendar feed',
                 'tags' => ['calendar'],
+                'mcp' => ['expose' => false],
                 'responses' => [
                     200 => self::jsonResponse('Off', self::dataEnvelope(self::object(['url' => self::str(true)], ['url']))),
                     404 => self::errorResponse('Not a member of staff here'),

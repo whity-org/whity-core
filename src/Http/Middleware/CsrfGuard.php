@@ -58,6 +58,9 @@ final class CsrfGuard
         // WHIT-994: creates a workspace and mints a session from the
         // workspace_setup cookie, which is not in AUTH_COOKIES.
         '/api/v1/auth/sso/workspace',
+        // They sign somebody in, as /login does.
+        '/api/v1/auth/email-code/verify',
+        '/api/v1/auth/operator-link',
     ];
 
     /**

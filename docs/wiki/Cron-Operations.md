@@ -6,6 +6,17 @@ This guide describes the cron jobs and maintenance tasks for Whity Core.
 
 Whity Core includes several automated maintenance commands that should be scheduled via cron to keep the system healthy and performant.
 
+The production compose file, which `whity install` uses, has a `scheduler` service for the jobs Whity
+schedules itself. It does **not** run the commands on this page, so add them to the host's crontab.
+
+The commands are written with the path `/var/www/whity`. In the Whity images the code is in `/app`,
+so in an install folder made by `whity install` a line looks like this:
+
+```cron
+0 2 * * *  cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
+30 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
+```
+
 ## Available Cron Commands
 
 ### Revoked Tokens Cleanup

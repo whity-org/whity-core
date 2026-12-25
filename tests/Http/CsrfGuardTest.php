@@ -51,6 +51,8 @@ class CsrfGuardTest extends TestCase
             ['/api/v1/login/2fa'],
             ['/api/v1/auth/refresh'],
             ['/api/v1/auth/logout'],
+            ['/api/v1/auth/email-code/verify'],
+            ['/api/v1/auth/operator-link'],
         ];
     }
 

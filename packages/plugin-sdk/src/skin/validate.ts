@@ -92,7 +92,7 @@ function check(value: unknown, schema0: Schema, path: string, issues: SkinIssue[
   }
   const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
   if (schema.type && type !== schema.type) {
-    return void error('type', `${where} must be ${{ object: 'an object', array: 'a list', string: 'text', boolean: 'true or false' }[schema.type as string] ?? schema.type}.`, 'Check the shape against the schema.');
+    return void error('type', `${where} must be ${{ object: 'an object', array: 'a list', string: 'text', boolean: 'true or false' }[schema.type as string] ?? schema.type}.`, schema.type === 'boolean' ? 'Write true or false, without quotes.' : `Write it like this: ${sample(schema0)}`);
   }
   if (type === 'string') {
     const text = value as string;
@@ -125,6 +125,20 @@ function check(value: unknown, schema0: Schema, path: string, issues: SkinIssue[
       }
     }
   }
+}
+
+/** What a value looks like, for somebody who has only the message: `{ "en": "…", "ar": "…" }`. */
+function sample(schema0: Schema): string {
+  const schema: Schema = schema0.$ref ? (SKIN_SCHEMA as Schema).$defs[schema0.$ref.slice(8)] : schema0;
+  if (schema.anyOf) return sample(schema.anyOf[0]);
+  if (schema.enum) return JSON.stringify(schema.enum[0]);
+  if (schema.type === 'boolean') return 'true';
+  if (schema.type === 'array') return `[${sample(schema.items)}]`;
+  if (schema.type !== 'object') return String(schema.pattern).startsWith('^assets/') ? '"assets/…"' : '"…"';
+  if (!schema.properties) return `{ "…": ${typeof schema.additionalProperties === 'object' ? sample(schema.additionalProperties) : '…'} }`;
+  // A picture's versions for a language are a second step.
+  const keys = Object.keys(schema.properties).filter((key) => !(schema.properties.light && (key === 'en' || key === 'ar')));
+  return `{ ${keys.map((key) => `"${key}": ${sample(schema.properties[key])}`).join(', ')} }`;
 }
 
 function pattern(ref: string | undefined, path: string, text: string): [string, string, string] {

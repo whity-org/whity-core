@@ -1060,6 +1060,11 @@ final class BlockValidatorTest extends TestCase
             'an empty token' => ['/api/x/rows/{}', false],
             'a token with whitespace' => ['/api/x/rows/{a b}', false],
             'traversal' => ['/api/x/../y/{record}', false],
+            'escaped traversal' => ['/api/x/%2e%2E/y/{record}', false],
+            'half escaped traversal' => ['/api/x/.%2e/y/{record}', false],
+            'single dot step' => ['/api/x/./y/{record}', false],
+            'escaped slash' => ['/api/x%2Fy/{record}', false],
+            'a dot inside a step' => ['/api/x/v1.2/{record}', true],
             'an absolute URL' => ['https://evil.example/api/x', false],
             'a double slash' => ['/api//x/{record}', false],
             'not under /api/' => ['/admin/x/{record}', false],
@@ -2301,7 +2306,7 @@ final class BlockValidatorTest extends TestCase
 
     public function testAccessGateRejectsAForeignShapedEndpoint(): void
     {
-        foreach (['https://evil.test/api/x', '/nope/x', '/api/x/../y', '/api/x/{unclosed'] as $endpoint) {
+        foreach (['https://evil.test/api/x', '/nope/x', '/api/x/../y', '/api/x/%2e%2e/y', '/api/x/{unclosed'] as $endpoint) {
             $result = BlockValidator::validate([
                 self::validGate(['check' => ['method' => 'POST', 'endpoint' => $endpoint]]),
             ]);
