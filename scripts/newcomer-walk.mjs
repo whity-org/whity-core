@@ -13,7 +13,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { blocks, check, code, copied, finishSetup, follow, inBrowser, ownerPassword, root, says, signIn, step } from './guide-pages.mjs';
+import { blocks, check, code, copied, finishSetup, firstWorkspace, follow, inBrowser, ownerPassword, root, says, signIn, step } from './guide-pages.mjs';
 
 const work = process.cwd();
 const thisCheckout = process.env.WALK_THIS_CHECKOUT === '1';
@@ -254,6 +254,11 @@ async function product() {
   await inBrowser(work, async (page) => {
     await signIn(page, home, owner, ownerPassword(installed));
     await finishSetup(page);
+    says(guide, 'make a workspace for the people who will use your product', 'Open your screen in that workspace.');
+    await firstWorkspace(page, home, 'Example Bakery');
+  });
+  await inBrowser(work, async (page) => {
+    await signIn(page, home, owner, ownerPassword(installed), 'Example Bakery');
     const { home: screen, name } = JSON.parse(readFileSync(join(dir, 'product.json'), 'utf8'));
     await page.goto(`${home}${screen}`);
     const made = await page.evaluate(async () => (await fetch('/api/v1/learnco/courses', {

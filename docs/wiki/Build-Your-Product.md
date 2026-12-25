@@ -174,7 +174,12 @@ docker compose run --rm frankenphp php bin/whity-cli migrate run
 docker compose up -d
 ```
 
-Do the same each time you change the version. Without the second line your
+The first time, sign in and
+[make a workspace for the people who will use your product](Whity-CLI.md#after-you-sign-in) (step 3 there).
+Open your screen in that workspace. The System workspace, where you start, is only for running Whity:
+your product can't keep records in it.
+
+Run the three commands again each time you change the version. Without the second line your
 screens open, but the tables behind them don't exist.
 
 `.github/workflows/whity-update.yml` looks for a newer Whity every day. When the

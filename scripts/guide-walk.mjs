@@ -12,7 +12,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { blocks, check, finishSetup, follow, inBrowser, ownerPassword, signIn, step } from './guide-pages.mjs';
+import { blocks, check, finishSetup, firstWorkspace, follow, inBrowser, ownerPassword, signIn, step } from './guide-pages.mjs';
 
 const [previous, latest] = process.argv.slice(2);
 if (![previous, latest].every((v) => /^v\d+(\.\d+)+$/.test(v ?? ''))) throw new Error('Usage: guide-walk.mjs <previous release> <latest release>');
@@ -22,7 +22,6 @@ const first = join(work, 'whity');
 const second = join(work, 'new-server');
 const site = 'http://localhost:3100';
 const owner = 'owner@example.com';
-const setting = 'People create their own workspaces';
 const workspace = 'Example Clinic';
 
 /** The tool itself, without a shell: the versions come from outside. */
@@ -46,20 +45,7 @@ await inBrowser(work, async (page) => {
   await finishSetup(page);
 
   step('First workspace');
-  await page.goto(`${site}/admin/settings/signup`);
-  const toggle = page.getByRole('switch', { name: setting });
-  await toggle.click();
-  const save = page.getByRole('button', { name: /^Save/ }).first();
-  if (await save.isVisible().catch(() => false)) await save.click();
-  await page.waitForTimeout(2000);
-  await page.reload();
-  await toggle.waitFor();
-  check((await toggle.getAttribute('aria-checked')) === 'true', `"${setting}" is on`);
-
-  await page.goto(`${site}/workspaces/new`);
-  await page.locator('main input:not([type=search])').first().fill(workspace);
-  await page.locator('main').getByRole('button', { name: 'Create workspace' }).last().click();
-  await page.waitForURL((url) => url.pathname !== '/workspaces/new');
+  await firstWorkspace(page, site, workspace);
 });
 const ownsWorkspace = (cwd) => sql(cwd, `SELECT count(*) FROM tenants WHERE name = '${workspace}'`) === '1';
 check(ownsWorkspace(first), 'the workspace was made');
