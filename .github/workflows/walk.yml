@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: feature/invited-name-and-entry, path: src }
+        with: { ref: feature/invited-with-an-account, path: src }
       - name: Build the branch's web app, on the published server with its texts
         env: { TOKEN: '${{ github.token }}' }
         run: |
