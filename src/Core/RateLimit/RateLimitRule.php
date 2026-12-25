@@ -85,7 +85,8 @@ final class RateLimitRule
     private const BUDGET_CACHE_MAX = 2048;
 
     /**
-     * Per-IP rule — keyed on the forwarding-header client IP. Suitable for the
+     * Per-IP rule — keyed on the forwarding-header client IP, an IPv6 one by its
+     * network ({@see ClientIp::countingKey()}). Suitable for the
      * pre-auth pipeline position, where no principal/tenant is known yet.
      *
      * TRUST BOUNDARY: the client IP is derived from forwarding headers
@@ -104,7 +105,7 @@ final class RateLimitRule
      */
     public static function ip(int $limit, int $window): self
     {
-        return new self('ip', static fn (Request $r): string => ClientIp::fromRequest($r) ?? self::IP_UNKNOWN, $limit, $window);
+        return new self('ip', static fn (Request $r): string => ClientIp::limitKey($r) ?? self::IP_UNKNOWN, $limit, $window);
     }
 
     /**

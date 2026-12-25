@@ -81,7 +81,7 @@ final class EmailCodeSignInHandler
             return Response::error('Sign-in by emailed code is turned off on this server', 404);
         }
         $ip = ClientIp::fromRequest($request);
-        if ($ip !== null && ($limited = RateLimits::emailCodePerAddress()->take($this->store, 'emailcode:ip:' . $ip)) !== null) {
+        if ($ip !== null && ($limited = RateLimits::emailCodePerAddress()->take($this->store, 'emailcode:ip:' . ClientIp::countingKey($ip))) !== null) {
             return $limited;
         }
 
@@ -186,7 +186,7 @@ final class EmailCodeSignInHandler
             return Response::error('Sign-in by emailed code is turned off on this server', 404);
         }
         $ip = ClientIp::fromRequest($request);
-        if ($ip !== null && ($limited = RateLimits::emailCodeVerifyPerAddress()->take($this->store, 'emailcode:verify:ip:' . $ip)) !== null) {
+        if ($ip !== null && ($limited = RateLimits::emailCodeVerifyPerAddress()->take($this->store, 'emailcode:verify:ip:' . ClientIp::countingKey($ip))) !== null) {
             return $limited;
         }
 

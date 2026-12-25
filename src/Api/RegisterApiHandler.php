@@ -121,7 +121,7 @@ final class RegisterApiHandler
             // that succeeds makes a workspace, an account and an email (CE-8).
             $ip = ClientIp::fromRequest($request);
             if ($this->store !== null && $ip !== null
-                && ($limited = RateLimits::registerPerAddress()->take($this->store, 'register:ip:' . $ip)) !== null
+                && ($limited = RateLimits::registerPerAddress()->take($this->store, 'register:ip:' . ClientIp::countingKey($ip))) !== null
             ) {
                 return $limited;
             }
