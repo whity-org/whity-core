@@ -139,13 +139,35 @@ final class ConnectionStore
      */
     public function saveSecret(int $tenantId, int $id, array $secret, ?string $expiresAt, array $scopes, string $now): void
     {
+        $this->writeSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now, '');
+    }
+
+    /**
+     * @param array<string, mixed> $secret
+     * @param list<string> $scopes
+     */
+    private function writeSecret(int $tenantId, int $id, array $secret, ?string $expiresAt, array $scopes, string $now, string $onlyWhere): void
+    {
         $this->run(
-            'UPDATE connections SET secret_encrypted = :secret, token_expires_at = :expires, scopes = :scopes, updated_at = :now WHERE tenant_id = :tid AND id = :id',
+            'UPDATE connections SET secret_encrypted = :secret, token_expires_at = :expires, scopes = :scopes, updated_at = :now WHERE tenant_id = :tid AND id = :id' . $onlyWhere,
             [
                 ':secret' => ($this->secrets)()->encrypt(json_encode($secret, JSON_THROW_ON_ERROR)),
                 ':expires' => $expiresAt, ':scopes' => implode(' ', $scopes), ':now' => $now, ':tid' => $tenantId, ':id' => $id,
             ]
         );
+    }
+
+    /**
+     * Keep the tokens a sync renewed, also when the connection was paused
+     * meanwhile: the old ones may no longer work. Not after a disconnect,
+     * which forgot them.
+     *
+     * @param array<string, mixed> $secret
+     * @param list<string> $scopes
+     */
+    public function saveRenewed(int $tenantId, int $id, array $secret, ?string $expiresAt, array $scopes, string $now): void
+    {
+        $this->writeSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now, " AND status <> 'disconnected'");
     }
 
     /** @return array<string, mixed> the decrypted secret; empty when there is none */
@@ -184,13 +206,27 @@ final class ConnectionStore
         return $id === false ? null : (int) $id;
     }
 
+    /**
+     * What a sync found out. Somebody may have paused or disconnected the
+     * connection while it ran: then it stays so.
+     */
+    public function syncFound(int $tenantId, int $id, string $status, ?string $error, string $now): void
+    {
+        $this->writeStatus($tenantId, $id, $status, $error, $now, " AND status IN ('active', 'failing', 'preview')");
+    }
+
     public function setStatus(int $tenantId, int $id, string $status, ?string $error, string $now): void
+    {
+        $this->writeStatus($tenantId, $id, $status, $error, $now, '');
+    }
+
+    private function writeStatus(int $tenantId, int $id, string $status, ?string $error, string $now, string $onlyWhere): void
     {
         $attention = in_array($status, [self::NEEDS_SIGN_IN, self::FAILING], true);
         $this->run(
             'UPDATE connections SET status = :status, last_error = :error, updated_at = :now,
                     attention_since = ' . ($attention ? 'COALESCE(attention_since, :since)' : 'NULL') . '
-              WHERE tenant_id = :tid AND id = :id',
+              WHERE tenant_id = :tid AND id = :id' . $onlyWhere,
             [':status' => $status, ':error' => $error === null ? null : mb_substr($error, 0, 500), ':now' => $now, ':tid' => $tenantId, ':id' => $id]
                 + ($attention ? [':since' => $now] : [])
         );

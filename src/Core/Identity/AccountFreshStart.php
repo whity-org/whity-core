@@ -52,6 +52,8 @@ final class AccountFreshStart
         $keepSecondStep = $keepSecondStep && $since !== null;
         // Some rows are dated to the second: one made in that second counts as later.
         $from = $since === null ? '0001-01-01 00:00:00' : substr($since, 0, 19);
+        // Keys and apps are dated in UTC by the code, the rest by the database's own clock.
+        $fromUtc = $since === null ? $from : $this->inUtc($from);
 
         // Every statement is keyed by the one person's own profile, whatever workspace the row is in.
         // Sessions and AI apps' tokens from before the change have ended with it already (token_epoch).
@@ -73,16 +75,30 @@ final class AccountFreshStart
         }
         // @tenant-guard-ignore: the person's OWN keys, connected apps and calendar address, in every workspace
         foreach ([
-            'DELETE FROM push_subscriptions WHERE profile_id = ? AND updated_at >= ?',
-            'UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE profile_id = ? AND created_at >= ? AND revoked_at IS NULL',
-            'UPDATE feed_keys SET revoked_at = CURRENT_TIMESTAMP WHERE profile_id = ? AND created_at >= ? AND revoked_at IS NULL',
-            'UPDATE mcp_connected_apps SET revoked_at = CURRENT_TIMESTAMP WHERE profile_id = ? AND first_used_at >= ? AND revoked_at IS NULL',
-            'UPDATE calendar_staff SET feed_token_hash = NULL WHERE profile_id = ? AND updated_at >= ? AND feed_token_hash IS NOT NULL',
-        ] as $sql) {
-            $this->db->prepare($sql)->execute([$profileId, $from]);
+            'DELETE FROM push_subscriptions WHERE profile_id = ? AND updated_at >= ?' => $from,
+            'UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE profile_id = ? AND created_at >= ? AND revoked_at IS NULL' => $fromUtc,
+            'UPDATE feed_keys SET revoked_at = CURRENT_TIMESTAMP WHERE profile_id = ? AND created_at >= ? AND revoked_at IS NULL' => $fromUtc,
+            'UPDATE mcp_connected_apps SET revoked_at = CURRENT_TIMESTAMP WHERE profile_id = ? AND first_used_at >= ? AND revoked_at IS NULL' => $fromUtc,
+            'UPDATE calendar_staff SET feed_token_hash = NULL WHERE profile_id = ? AND updated_at >= ? AND feed_token_hash IS NOT NULL' => min($from, $fromUtc),
+        ] as $sql => $moment) {
+            $this->db->prepare($sql)->execute([$profileId, $moment]);
         }
         $this->keepOnlyTheirAddresses($profileId, $keepEmailId, $from, $since !== null);
         $this->tell($profileId, $since !== null);
+    }
+
+    /** A moment from the database's clock, in UTC, whatever time zone the connection is in. */
+    private function inUtc(string $moment): string
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return $moment;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT to_char((CAST(? AS TIMESTAMP) AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
+        );
+        $stmt->execute([$moment]);
+
+        return (string) $stmt->fetchColumn();
     }
 
     /**

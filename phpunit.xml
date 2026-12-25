@@ -40,6 +40,7 @@
 
     <extensions>
         <bootstrap class="Tests\Support\FinishedTestCycleCollector"/>
+        <bootstrap class="Tests\Support\RunningTestNote"/>
     </extensions>
 
     <!--

@@ -22,6 +22,7 @@ use Whity\Http\Validation\Messages;
 use PDO;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTexts;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Db\DbBool;
 use PDOStatement;
 
@@ -902,6 +903,40 @@ class AuthHandler
     }
 
     /**
+     * Mint the session for somebody whose account an emailed invitation has just
+     * made, with the password they chose a moment ago (WHIT-1980).
+     *
+     * WHOSE ACCOUNT IT IS, AND THAT IT IS NEW, IS THE CALLER'S TO KNOW
+     * ({@see \Whity\Core\Identity\InvitationService::accept()}). Checked again
+     * here: a locked account, or one with a second step, never gets in this way,
+     * and the workspace's own rule for a second step answers before any session
+     * does, as at every sign-in. A client that keeps its own tokens signs in
+     * with the password: this is for the page the link opens.
+     */
+    public function completeInvitationEntry(int $profileId, int $tenantId, string $email, Request $request): Response
+    {
+        $reason = $this->sessionRefusalReason($profileId)
+            ?? (self::dbTruthy($this->profileTwoFactorEnabled($profileId)) ? 'second_step_on' : null)
+            ?? (self::isTokenMode($request) ? 'token_client' : null)
+            ?? ($this->hasActiveMembershipInTenant($profileId, $tenantId) ? null : 'no_active_membership');
+        if ($reason !== null) {
+            $this->audit('auth.login.failure', $request, $tenantId, $profileId, ['email' => $email, 'reason' => $reason, 'via' => 'invitation']);
+
+            return CredentialRefusal::error('Invalid credentials');
+        }
+
+        return $this->issueSessionForProfile(
+            $profileId,
+            $tenantId,
+            $email,
+            $this->currentProfileTokenEpoch($profileId),
+            $request,
+            auditMetadata: ['via' => 'invitation'],
+            recordNewSession: true,
+        );
+    }
+
+    /**
      * Whether the workspace's "everyone sets up two-step" policy passes this
      * person over (WHIT-1617): where emailed codes are on, its customers sign
      * in with one each time, so an authenticator app is asked of staff only. A
@@ -1626,6 +1661,9 @@ class AuthHandler
                 'no_password' => (new AuthMethod($this->db))->hasNoWayIn($profileId),
             ],
             'memberships' => $this->withLogoAndLastUse($profileId, $memberships),
+            // WHIT-1980: asked once, of somebody nobody has named or whose name
+            // somebody else brought. Not of a confined session, which may not answer.
+            'name_question' => $confinedTenantId === null ? (new \Whity\Core\Identity\ChosenName($this->db))->question($profileId) : null,
             // The same grace-period reminder sign-in answers with (WC-525), so
             // the app can show it on every page until the authenticator is set
             // up: a Unix time, or null. Read only; sign-in already audits it.
@@ -1866,9 +1904,8 @@ class AuthHandler
      *                 new bcrypt hash; the new password must satisfy
      *                 {@see \Whity\Core\PasswordPolicy::MIN_LENGTH}.
      *
-     * `current_password` is required whenever a change is requested. The display
-     * name is derived from the email local-part (there is no `users.name` column),
-     * so it is read-only and any `name` in the body is ignored.
+     * `current_password` is required whenever a change is requested. The name is
+     * changed at {@see \Whity\Api\MyNameApiHandler}; any `name` here is ignored.
      *
      * On a successful change the session is re-issued with the fresh epoch so the
      * (possibly new) email is reflected immediately by a subsequent `GET /api/me`
@@ -2268,7 +2305,8 @@ class AuthHandler
         int $activeTenantId,
         Request $request,
         bool $recordNew,
-        ?string $rotateFromJti
+        ?string $rotateFromJti,
+        bool $app = false,
     ): bool {
         try {
             $ac = $this->jwtParser->parse($accessToken);
@@ -2295,7 +2333,8 @@ class AuthHandler
                     $request->getHeader('User-Agent'),
                     $this->clientIp($request),
                     $family,
-                    $epoch
+                    $epoch,
+                    self::isTokenMode($request),
                 );
                 // A browser this account hasn't used before gets the new
                 // sign-in email. Never lets a mail problem touch the sign-in.
@@ -2312,7 +2351,7 @@ class AuthHandler
                 return true;
             }
             if ($rotateFromJti !== null) {
-                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family, $epoch);
+                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family, $epoch, $app);
             }
 
             return false;
@@ -2341,6 +2380,95 @@ class AuthHandler
         }
 
         return bin2hex(random_bytes(16));
+    }
+
+    /**
+     * Whether a rotated-away refresh jti's answer was lost (WHIT-1981). Fails
+     * closed: an unreadable sessions table makes it an ordinary reuse.
+     */
+    private function lostAnswerEnds(string $jti, int $tenantId): ?string
+    {
+        try {
+            return $this->sessions()->lostAnswerEnds($jti, $tenantId);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[sessions] lost-answer check failed', $e);
+
+            return null;
+        }
+    }
+
+    /** Recoveries of this session's family in the last 24 hours, in its own workspace. */
+    private function lostAnswersToday(string $family, ?int $tenantId): int
+    {
+        try {
+            if ($tenantId === null) {
+                return 0;
+            }
+            $stmt = $this->db->prepare(
+                "SELECT metadata FROM audit_log
+                  WHERE tenant_id = ? AND action = 'auth.refresh_answer_lost' AND created_at > ?"
+            );
+            $stmt->execute([$tenantId, date('Y-m-d H:i:s', time() - 86400)]);
+            $count = 0;
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $metadata) {
+                $m = is_string($metadata) ? json_decode($metadata, true) : null;
+                if (is_array($m) && ($m['family'] ?? null) === $family && ($m['outcome'] ?? null) === 'recovered') {
+                    $count++;
+                }
+            }
+
+            return $count;
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
+    /**
+     * Gives the session of $oldJti the new pair (WHIT-1981). Returns the
+     * session's id and how many answers in a row it has now lost, or null when
+     * another request won or the session no longer qualifies.
+     *
+     * @return array{session: int, in_a_row: int}|null
+     */
+    private function recoverLostAnswer(string $accessToken, string $refreshToken, string $oldJti, int $tenantId): ?array
+    {
+        try {
+            $ac = $this->jwtParser->parse($accessToken);
+            $rf = $this->jwtParser->parse($refreshToken);
+            $accessJti = is_array($ac) && isset($ac['jti']) ? (string) $ac['jti'] : '';
+            $refreshJti = is_array($rf) && isset($rf['jti']) ? (string) $rf['jti'] : '';
+            if ($accessJti === '' || $refreshJti === '') {
+                return null;
+            }
+            $epoch = isset($rf['token_epoch']) && is_int($rf['token_epoch']) ? $rf['token_epoch'] : null;
+            $sessions = $this->sessions();
+            if (!$sessions->recoverLostAnswer($oldJti, $accessJti, $refreshJti, $tenantId, $epoch)) {
+                return null;
+            }
+
+            return $sessions->lostAnswerState($refreshJti);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[sessions] lost-answer recovery failed', $e);
+
+            return null;
+        }
+    }
+
+    /** The family of the session whose last rotation replaced $jti. */
+    private function sessionFamilyOfPrevious(string $jti): ?string
+    {
+        try {
+            // @tenant-guard-ignore: matched by the caller's own signed refresh jti, unique platform-wide.
+            $stmt = $this->db->prepare(
+                'SELECT family FROM sessions WHERE previous_refresh_jti = ? AND revoked_at IS NULL LIMIT 1'
+            );
+            $stmt->execute([$jti]);
+            $family = $stmt->fetchColumn();
+
+            return is_string($family) && $family !== '' ? $family : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -2611,6 +2739,26 @@ class AuthHandler
             $claims = $this->tokenValidator->validateRefreshToken();
         }
 
+        // WHIT-1981: a phone (token mode only) whose last refresh reached core
+        // but whose answer was lost comes back with the token core just rotated
+        // away. While its successor was never used, that is a lost answer, not
+        // a theft: it gets a new pair below, with every check a refresh has.
+        // Browsers keep the grace and its 409 (#2264).
+        $lostAnswer = false;
+        $lostAnswerEnds = null;
+        if ($claims === null && $tokenMode && $rawToken !== null) {
+            // An expired token is refused by the parser: it recovers only
+            // until its own normal end.
+            $rotated = $this->tokenValidator->validateRotatedRefreshToken($rawToken);
+            $rotatedJti = is_array($rotated) && is_string($rotated['jti'] ?? null) ? $rotated['jti'] : '';
+            $rotatedTenant = is_array($rotated) && is_int($rotated['active_tenant_id'] ?? null) ? $rotated['active_tenant_id'] : 0;
+            $lostAnswerEnds = $rotatedJti !== '' && $rotatedTenant > 0 ? $this->lostAnswerEnds($rotatedJti, $rotatedTenant) : null;
+            if ($lostAnswerEnds !== null) {
+                $claims = $rotated;
+                $lostAnswer = true;
+            }
+        }
+
         if ($claims === null) {
             // WC-refresh-reuse: detect reuse attempts by checking if the token's jti
             // is already in revoked_tokens. If so, it means we've already issued a new
@@ -2721,7 +2869,7 @@ class AuthHandler
         // device revocation and desktop_login_max_hours, listed nowhere. A
         // revoked or missing row ends the chain here.
         $presentedJti = isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
-        if ($presentedJti === '' || !$this->refreshHasLiveSession($presentedJti)) {
+        if ($presentedJti === '' || (!$lostAnswer && !$this->refreshHasLiveSession($presentedJti))) {
             $this->audit('auth.refresh.failure', $request, $activeTenantId, $profileId, [
                 'reason' => 'no_live_session',
             ]);
@@ -2755,9 +2903,18 @@ class AuthHandler
         $family = isset($claims['fam']) && is_string($claims['fam']) && $claims['fam'] !== ''
             ? $claims['fam']
             : $this->sessionFamilyFor($presentedJti);
+        if ($lostAnswer && (!isset($claims['fam']) || !is_string($claims['fam']) || $claims['fam'] === '')) {
+            // A token from before families: its session is found by the jti
+            // it was replaced by, so it keeps that session's family.
+            $family = $this->sessionFamilyOfPrevious($presentedJti) ?? $family;
+        }
 
-        $accessToken     = $this->jwtParser->create($newClaims, 900, 'access');
-        $newRefreshToken = $this->jwtParser->create($newClaims + ['fam' => $family], 604800, 'refresh');
+        // A recovered pair ends when the session would have (WHIT-1981).
+        $refreshTtl = $lostAnswerEnds !== null
+            ? max(1, min(604800, (int) strtotime($lostAnswerEnds) - time()))
+            : 604800;
+        $accessToken     = $this->jwtParser->create($newClaims, min(900, $refreshTtl), 'access');
+        $newRefreshToken = $this->jwtParser->create($newClaims + ['fam' => $family], $refreshTtl, 'refresh');
 
         // Rotate the interactive session row in place, matched by the OLD refresh
         // jti this call presented, so the family stays one row across rotations.
@@ -2765,18 +2922,46 @@ class AuthHandler
         // The rotation is the claim (#2264): of two requests racing on one
         // refresh token only the first rotates; the other gets a plain 401 and
         // the session carries on with the first one's tokens.
-        if (!$this->recordSession($accessToken, $newRefreshToken, $profileId, $activeTenantId, $request, false, $presentedJti)) {
-            $this->audit('auth.refresh.failure', $request, $activeTenantId, $profileId, [
-                'reason' => 'refresh_raced',
+        if ($lostAnswer) {
+            // The presented token is already revoked; the unused successor is
+            // revoked by the claim itself.
+            $recovered = $this->recoverLostAnswer($accessToken, $newRefreshToken, $presentedJti, $activeTenantId);
+            if ($recovered === null) {
+                $this->audit('auth.refresh_answer_lost', $request, $activeTenantId, $profileId, [
+                    'outcome' => 'raced',
+                    'family'  => $family,
+                ]);
+
+                return self::refreshRetry();
+            }
+            // Every recovery is written with its session, address and app,
+            // and how many there were today, so a pattern shows even when
+            // normal refreshes in between start the in-a-row count again.
+            $this->audit('auth.refresh_answer_lost', $request, $activeTenantId, $profileId, [
+                'outcome'  => 'recovered',
+                'family'   => $family,
+                'session'  => $recovered['session'],
+                'in_a_row' => $recovered['in_a_row'],
+                'today'    => $this->lostAnswersToday($family, $activeTenantId) + 1,
+                'app'      => substr((string) $request->getHeader('User-Agent'), 0, 255),
             ]);
+        } else {
+            // A live token from the header or body, not the cookie: the
+            // session belongs to an app from now on (WHIT-1981).
+            $fromApp = $tokenMode && $rawToken !== null;
+            if (!$this->recordSession($accessToken, $newRefreshToken, $profileId, $activeTenantId, $request, false, $presentedJti, $fromApp)) {
+                $this->audit('auth.refresh.failure', $request, $activeTenantId, $profileId, [
+                    'reason' => 'refresh_raced',
+                ]);
 
-            return self::refreshRetry();
+                return self::refreshRetry();
+            }
+
+            // WC-refresh-reuse: revoke the old refresh token to prevent reuse.
+            // On next use of this token, it will be detected as revoked and logged
+            // as a security incident (auth.refresh_token_reuse_detected).
+            $this->revokeRefreshToken($presentedJti);
         }
-
-        // WC-refresh-reuse: revoke the old refresh token to prevent reuse.
-        // On next use of this token, it will be detected as revoked and logged
-        // as a security incident (auth.refresh_token_reuse_detected).
-        $this->revokeRefreshToken($presentedJti);
 
         // WC-525: same grace-period nag as issueSessionForProfile() — the
         // refusal check above already means we only reach here when not

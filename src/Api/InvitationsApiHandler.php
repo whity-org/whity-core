@@ -7,6 +7,7 @@ namespace Whity\Api;
 use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Identity\ChosenName;
 use Whity\Core\Identity\InvitationMailer;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Privacy\PrivatePeople;
@@ -154,6 +155,15 @@ final class InvitationsApiHandler
             return [Response::error('A valid email address is required', 422), null];
         }
 
+        // WHIT-1980: optional, and only a suggestion; the person's own word wins.
+        $name = null;
+        if (is_string($body['name'] ?? null) ? trim($body['name']) !== '' : ($body['name'] ?? null) !== null) {
+            $name = ChosenName::clean($body['name']);
+            if ($name === null) {
+                return [Response::error('Enter a name of up to ' . ChosenName::MAX_LENGTH . ' characters', 422, ['field' => 'name']), null];
+            }
+        }
+
         $roleRef = $body['role_id'] ?? $body['role'] ?? null;
         $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
         if ($roleId === null) {
@@ -211,7 +221,7 @@ final class InvitationsApiHandler
                 ), null];
             }
 
-            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed);
+            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed, $name);
             if ($ownTx && $this->db->inTransaction()) {
                 $this->db->commit();
             }
