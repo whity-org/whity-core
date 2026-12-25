@@ -4293,7 +4293,7 @@ $documentRenderMeters->onThreshold(static function (int $t, string $k, int $u, i
 $routeRepository = new \Whity\Core\Document\Routing\RouteRepository($db->getPdo());
 $routeStepRepository = new \Whity\Core\Document\Routing\RouteStepRepository($db->getPdo());
 $routeEventRepository = new \Whity\Core\Document\Routing\RouteEventRepository($db->getPdo());
-$routeRecipientRepository = new \Whity\Core\Document\Routing\RouteRecipientRepository($db->getPdo());
+$routeRecipientRepository = new \Whity\Core\Document\Routing\RouteRecipientRepository($db->getPdo(), $routeSubjectRegistry);
 // #1014 — the verdict edges. Shared by the engine (which reads one edge per
 // decided act) and the handler (which lists a route's whole graph back to an
 // editor), for the same reason the recipient repository is shared above.

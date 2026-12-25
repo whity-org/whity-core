@@ -201,7 +201,7 @@ final class RoutesApiHandler
                 // WHIT-1857: this person's first page for it is the easy one.
                 'guided' => $guided = $this->guided?->appliesTo($tenantId, $route, $steps, $edges) ?? false,
                 // WHIT-1858: the item of theirs, or of somebody away they decide for, that is open on it.
-                'my_item' => $guided ? $this->openItemOf($tenantId, $callerId, $items) : null,
+                'my_item' => $guided ? $this->openItemOf($tenantId, $callerId, $routeId, $items) : null,
                 'trail' => array_map(RoutingPresenter::event(...), $trail),
                 'recipients' => array_map(RoutingPresenter::recipient(...), $items),
                 // WHIT-1016: what people entered at the steps that ask for values.
@@ -286,7 +286,7 @@ final class RoutesApiHandler
      * @param list<array<string, mixed>> $items the route's
      * @return array{step_id: int, on_behalf_of: string|null}|null
      */
-    private function openItemOf(int $tenantId, int $callerId, array $items): ?array
+    private function openItemOf(int $tenantId, int $callerId, int $routeId, array $items): ?array
     {
         $open = [];
         foreach ($items as $item) {
@@ -297,13 +297,11 @@ final class RoutesApiHandler
         if (isset($open[$callerId])) {
             return ['step_id' => $open[$callerId], 'on_behalf_of' => null];
         }
-        foreach ($open === [] ? [] : $this->recipients->coveredBy($tenantId, $callerId) as $awayId) {
-            if (isset($open[$awayId])) {
-                return ['step_id' => $open[$awayId], 'on_behalf_of' => $this->recipients->memberName($tenantId, $awayId)];
-            }
-        }
+        $covered = $open === [] ? null : ($this->recipients->coveredItems($tenantId, $routeId, $callerId)[0] ?? null);
 
-        return null;
+        return $covered === null
+            ? null
+            : ['step_id' => (int) $covered['step_id'], 'on_behalf_of' => $this->recipients->memberName($tenantId, (int) $covered['profile_id'])];
     }
 
     /**
