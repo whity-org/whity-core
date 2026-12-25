@@ -589,6 +589,8 @@ final class FormSubmissionRoutesRealEngineTest extends TestCase
         $progress = $this->progress->forSubmission(self::TENANT, $found, self::APPLICANT);
         self::assertSame(['not_approved', 'waiting'], array_column($progress['stages'], 'status'));
         self::assertSame('rejected', $progress['stages'][0]['outcome']);
+        self::assertNotNull($progress['stages'][0]['since']);
+        self::assertNull($progress['stages'][1]['since'], 'a stage it never reached has no date');
         self::assertSame('not_approved', $progress['notes'][0]['kind']);
         self::assertSame('We do not buy from this supplier.', $progress['notes'][0]['note']);
         self::assertFalse($progress['can_resubmit']);
@@ -616,6 +618,11 @@ final class FormSubmissionRoutesRealEngineTest extends TestCase
         self::assertSame('We are checking your request.', $progress['notes'][0]['note']);
         self::assertArrayNotHasKey('from', $progress['notes'][0]);
         self::assertStringNotContainsString('Rana', (string) json_encode($progress), 'no reviewer is named');
+        // WHIT-1873: when the first stage was done, and since when it waits at the second.
+        $trail = $this->pdo->query("SELECT occurred_at FROM document_route_events WHERE verdict = 'approved'");
+        $items = $this->pdo->query('SELECT created_at FROM document_route_recipients WHERE closed_by_event_id IS NULL');
+        assert($trail !== false && $items !== false);
+        self::assertSame([$trail->fetchColumn(), $items->fetchColumn()], array_column($progress['stages'], 'since'));
 
         $this->settings->setTenant(self::TENANT, SettingsRegistry::FORMS_SHOW_REVIEWER_NAMES, 'true');
         $named = $this->progress->forSubmission(self::TENANT, $found, self::APPLICANT);

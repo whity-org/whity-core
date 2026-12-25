@@ -42,6 +42,16 @@ it('says that nothing is needed while it is read', async () => {
   expect(screen.getByRole('link', { name: 'See what you sent' })).toHaveAttribute('href', `${BASE}&at=read.1`);
 });
 
+it('says since when it is where it is, and no date it was not given', async () => {
+  const { unmount } = show({ stages: [stage(1, 'Coordinator', 'done', { since: '2026-12-01 08:00:00' }), stage(2, 'Final decision', 'current', { since: '2026-12-14 08:00:00' })] });
+  await heading('Your application is being read');
+  expect(screen.getByText(/^It has been at “Final decision” since .*14/)).toBeInTheDocument();
+  unmount();
+  show();
+  await heading('Your application is being read');
+  expect(screen.queryByText(/It has been at/)).not.toBeInTheDocument();
+});
+
 it('asks for the change, with its words and the way there', async () => {
   show({ can_resubmit: true, stages: [stage(1, 'Coordinator', 'sent_back')], notes: [{ kind: 'sent_back', note: 'Older.', stage: null, at: '' }, { kind: 'sent_back', note: 'Say when it starts.', stage: null, at: '' }] });
   await heading('Something needs to change first');

@@ -127,6 +127,9 @@ final class SubmissionProgress
         $openAuthorItem = null;
         $reached = [];
         $openAt = [];
+        // WHIT-1873: when it came to each stage, and when each was last acted on.
+        $cameTo = [];
+        $actedAt = [];
         // WHIT-1856: a stage it was taken back from was never dealt with there.
         $takenBack = [];
         foreach ($trail as $event) {
@@ -145,6 +148,9 @@ final class SubmissionProgress
                 continue;
             }
             $reached[(int) $item['step_id']] = true;
+            $arrived = (string) $item['created_at'];
+            // A stage can be reached again after changes: the latest visit counts.
+            $cameTo[(int) $item['step_id']] = max($cameTo[(int) $item['step_id']] ?? $arrived, $arrived);
             if ($item['closed_by_event_id'] === null) {
                 $openAt[(int) $item['step_id']] = true;
             }
@@ -183,6 +189,7 @@ final class SubmissionProgress
                 $openAt[$stepId] = true;
                 continue;
             }
+            $actedAt[$stepId] = (string) $event['occurred_at'];
             if ($event['verdict'] !== null) {
                 $outcomeAt[$stepId] = (string) $event['verdict'];
                 if ($event['verdict'] === RouteVerdict::REJECTED) {
@@ -237,6 +244,7 @@ final class SubmissionProgress
                         default => self::STAGE_WAITING,
                     },
                     'outcome' => null,
+                    'since' => null,
                 ];
                 continue;
             }
@@ -254,6 +262,12 @@ final class SubmissionProgress
                 'label' => is_string($step['label'] ?? null) && $step['label'] !== '' ? (string) $step['label'] : null,
                 'status' => $status,
                 'outcome' => $outcomeAt[$stepId] ?? null,
+                // WHIT-1873: since when it waits here, or when this stage was done.
+                'since' => match ($status) {
+                    self::STAGE_WAITING => null,
+                    self::STAGE_CURRENT => $cameTo[$stepId] ?? null,
+                    default => $actedAt[$stepId] ?? null,
+                },
             ];
             if ($showNames) {
                 $stage['reviewers'] = array_values(array_filter(array_map(

@@ -34764,6 +34764,8 @@ export interface components {
                 reviewers?: string[];
                 /** @enum {string} */
                 kind?: "finalise";
+                /** @description When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document. */
+                since: string | null;
             }[];
             notes: {
                 /** @enum {string} */
