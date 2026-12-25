@@ -585,8 +585,8 @@ final class PublicBookingApiHandler
     /**
      * "No time that suits you? Join the waitlist" (WHIT-1442, AP.23): the
      * same checks as booking (the hidden field, time taken, the bot check and
-     * the rate limit), then an entry the customer is told about when a time
-     * frees up.
+     * the rate limits, a day's ceiling for the workspace included), then an
+     * entry the customer is told about when a time frees up.
      *
      * @param array<string, string> $params
      */
@@ -599,6 +599,11 @@ final class PublicBookingApiHandler
             $elapsed = $body['elapsed_ms'] ?? null;
             if (($body['website'] ?? '') !== '' || !is_int($elapsed) || $elapsed < self::MIN_FILL_MS) {
                 return Response::error('We could not add you. Please try again.', 422);
+            }
+            // Checked here, counted only once somebody joined, as for bookings.
+            $limited = RateLimits::publicWaitlistPerWorkspaceDay()->blocked($this->store, 'cal:wait-day:' . $tenantId);
+            if ($limited !== null) {
+                return $limited;
             }
             $checked = FieldValidator::check($body, [
                 'name' => Field::text()->required()->max(200),
@@ -635,6 +640,7 @@ final class PublicBookingApiHandler
                 'times' => $body['times'] ?? null,
                 'language' => $body['language'] ?? null,
             ], null, 'public');
+            RateLimits::publicWaitlistPerWorkspaceDay()->record($this->store, 'cal:wait-day:' . $tenantId);
 
             return Response::json(['data' => [
                 'id' => $entry['id'],

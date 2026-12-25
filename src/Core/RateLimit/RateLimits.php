@@ -329,6 +329,12 @@ final class RateLimits
         return RateLimitRule::keyed('public_booking.workspace_day', 200, self::DAY);
     }
 
+    /** People joining one workspace's waitlist on its page a day; counted only when somebody joined. */
+    public static function publicWaitlistPerWorkspaceDay(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_waitlist.workspace_day', 200, self::DAY);
+    }
+
     /** Starting a website chat, per address. */
     public static function publicChatStartPerAddress(): RateLimitRule
     {
