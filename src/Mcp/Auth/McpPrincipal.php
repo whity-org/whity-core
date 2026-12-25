@@ -58,7 +58,7 @@ final readonly class McpPrincipal
         public bool $workspaceChosen = true,
         public ?string $clientKey = null,
         // WHIT-1670: for an app that signed in, its OAuth client id and when
-        // its token was issued (Unix time), for the connected-apps list.
+        // the person allowed it (Unix time), for the connected-apps list.
         public ?string $clientId = null,
         public ?int $issuedAt = null,
     ) {}

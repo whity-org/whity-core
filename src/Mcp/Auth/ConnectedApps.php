@@ -45,7 +45,7 @@ final class ConnectedApps
 
     /**
      * Records a call by $principal's app and answers whether it may go on:
-     * false when a person removed this app's access after its token was issued.
+     * false when a person removed this app's access after they last allowed it.
      *
      * $clientName is the name the app gave in its handshake, when this call is one.
      */
