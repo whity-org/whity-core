@@ -116,6 +116,8 @@ export interface CrudField {
   label: string;
   kind: CrudFieldKind;
   required: boolean;
+  /** Present when the schema accepts `null`: how an emptied field is saved. */
+  nullable?: true;
   /** Present for `kind: "select"` — the enum values as strings. */
   options?: string[];
   /** Present when the schema declares a maxLength constraint. */
@@ -431,6 +433,9 @@ function fieldsFromOperation(
       kind,
       required: required.includes(name),
     };
+    if (prop.nullable === true) {
+      field.nullable = true;
+    }
     if (kind === 'select' && prop.enum !== undefined) {
       field.options = prop.enum.map((value) => String(value));
     }
