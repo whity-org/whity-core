@@ -18,7 +18,8 @@ use Whity\Core\Tenant\WorkspaceOwnership;
  * in both places.
  *
  * Null for everything else, so an unknown name stays unknown, and so does a
- * plugin the operator doesn't offer. Null too for whoever doesn't work here. It names the plugin and never a price or
+ * plugin the operator doesn't offer. Null too for whoever doesn't work
+ * here. It names the plugin and never a price or
  * another workspace.
  */
 final class UnpaidPluginNotice

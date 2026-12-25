@@ -35,7 +35,7 @@ final class Plugin implements PluginInterface, PluginAccessInterface, PluginDisp
     public function getName(): string { return '${PAID}'; }
     public function getVersion(): string { return '1.0.0'; }
     public function getMigrations(): array { return []; }
-    public function getPermissions(): array { return []; }
+    public function getPermissions(): array { return ['e2eunpaid${STAMP}:use']; }
     public function getHooks(): array { return []; }
     public function getRoutes(): array { return []; }
     public function getDisplayName(): array { return ['en' => 'Stock counts', 'ar' => 'جرد المخزون']; }
@@ -49,7 +49,7 @@ final class Plugin implements PluginInterface, PluginAccessInterface, PluginDisp
             'id' => '${SCREEN}',
             'label' => ['en' => 'Count', 'ar' => 'الجرد'],
             'screen' => 'blocks',
-            'requiredPermission' => 'plugins:read',
+            'requiredPermission' => 'e2eunpaid${STAMP}:use',
             'blocks' => [['type' => 'text', 'value' => 'Counts']],
         ]];
     }
