@@ -95,9 +95,11 @@ final class LimitCheckRealEngineTest extends TestCase
                 'left'  => $this->room,
             ];
         };
-        $create = function (string $name): void {
+        $create = function (string $name): string {
             $this->created[] = $name;
             $this->room--;
+
+            return $name;
         };
         $router = new Router('');
         $router->registerUnversioned('POST', '/api/courses', static function (Request $request) use ($create): Response {
