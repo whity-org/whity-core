@@ -211489,7 +211489,11 @@
                         "type": "integer"
                     },
                     "code": {
-                        "type": "string"
+                        "type": "string",
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0631\u0645\u0632",
+                            "en": "Code"
+                        }
                     },
                     "term": {
                         "type": "object",
@@ -211501,6 +211505,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0645\u0635\u0637\u0644\u062d",
+                            "en": "Term"
                         }
                     },
                     "definition": {
@@ -211513,6 +211521,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u062a\u0639\u0631\u064a\u0641",
+                            "en": "Definition"
                         }
                     }
                 }
@@ -211560,7 +211572,11 @@
                     "code": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64
+                        "maxLength": 64,
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0631\u0645\u0632",
+                            "en": "Code"
+                        }
                     },
                     "term": {
                         "type": "object",
@@ -211572,6 +211588,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u0645\u0635\u0637\u0644\u062d",
+                            "en": "Term"
                         }
                     },
                     "definition": {
@@ -211584,6 +211604,10 @@
                             "en": {
                                 "type": "string"
                             }
+                        },
+                        "x-whity-label": {
+                            "ar": "\u0627\u0644\u062a\u0639\u0631\u064a\u0641",
+                            "en": "Definition"
                         }
                     }
                 }
