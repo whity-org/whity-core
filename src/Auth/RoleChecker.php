@@ -173,6 +173,19 @@ class RoleChecker
         $this->delegationResolver = $delegationResolver;
     }
 
+    /**
+     * The same checker for what a person holds themselves, without what was
+     * delegated to them for a while. A borrowed permission is not theirs to
+     * hand on ({@see \Whity\Core\RBAC\RoleGrantGuard}).
+     */
+    public function withoutDelegations(): self
+    {
+        $own = clone $this;
+        $own->delegationResolver = null;
+
+        return $own;
+    }
+
     // =========================================================================
     // Membership-aware public API (WC-bc07b6de — preferred for new callers)
     // =========================================================================
