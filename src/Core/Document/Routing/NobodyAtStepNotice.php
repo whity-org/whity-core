@@ -69,7 +69,8 @@ final class NobodyAtStepNotice
         $owners = $this->db->prepare(
             "SELECT o.profile_id FROM workspace_owners o
               WHERE o.tenant_id = :tenant_id
-                AND EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
+                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
               ORDER BY o.profile_id LIMIT 50"
         );
         $owners->execute([':tenant_id' => $tenantId]);

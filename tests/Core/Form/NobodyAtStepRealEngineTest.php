@@ -184,6 +184,44 @@ final class NobodyAtStepRealEngineTest extends TestCase
         self::assertSame('completed', $this->state($id));
     }
 
+    /** An account that is switched off holds a step up as one that left does, while the membership stays. */
+    public function testAnAccountThatIsSwitchedOffIsNobody(): void
+    {
+        [$id, $route] = $this->flow->send();
+        $this->account(Flow::HEAD, 'inactive');
+        try {
+            $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+            self::fail('moved on to nobody');
+        } catch (RoutingRejectedException $e) {
+            self::assertSame('nobody_at_step', json_decode(RoutingPresenter::refused($e)->getBody(), true)['code']);
+        }
+        $this->account(Flow::HEAD, 'active');
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+
+        // What waits already is told to administrators, and goes on once the account is back.
+        $this->account(Flow::HEAD, 'inactive');
+        $job = new WaitingForNobodyJob($this->flow->pdo, $this->notice(), new DatabaseSharedStore($this->flow->pdo));
+        self::assertGreaterThan(0, $job->handle([])['told']);
+        $this->account(Flow::HEAD, 'active');
+        $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertSame('completed', $this->state($id));
+    }
+
+    public function testNoneIsLeftOutHoweverManyWait(): void
+    {
+        $ids = [];
+        for ($i = 0; $i < 5; $i++) {
+            $ids[] = $this->flow->send()[0];
+        }
+        $this->membership(Flow::COORDINATOR, 'suspended');
+        $this->membership(Flow::COORDINATOR_TWO, 'suspended');
+        $job = new WaitingForNobodyJob($this->flow->pdo, $this->notice(), new DatabaseSharedStore($this->flow->pdo), 2);
+        self::assertGreaterThan(0, $job->handle([])['told']);
+        $about = array_map(static fn (array $n): int => (int) (json_decode((string) $n['data'], true)['subject_id'] ?? 0), $this->told());
+        self::assertEqualsCanonicalizing($ids, array_values(array_unique($about)));
+        self::assertSame(0, $job->handle([])['told']);
+    }
+
     /** Whoever sends an invoice, a quote, an order or a won deal for approval reads why it can't go, and nothing starts. */
     public function testWhateverElseGoesForApprovalSaysItToWhoeverSendsIt(): void
     {
@@ -236,6 +274,11 @@ final class NobodyAtStepRealEngineTest extends TestCase
     private function membership(int $profileId, string $status): void
     {
         $this->flow->pdo->exec("UPDATE memberships SET status = '{$status}' WHERE tenant_id = " . Flow::TENANT . " AND profile_id = {$profileId}");
+    }
+
+    private function account(int $profileId, string $status): void
+    {
+        $this->flow->pdo->exec("UPDATE profiles SET status = '{$status}' WHERE id = {$profileId}");
     }
 
     private function state(int $submissionId): string

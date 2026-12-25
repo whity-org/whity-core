@@ -30,6 +30,7 @@ final class WaitingForNobodyJob implements JobInterface
         private readonly PDO $db,
         private readonly NobodyAtStepNotice $notice,
         private readonly SharedStoreInterface $store,
+        private readonly int $page = 500,
     ) {
     }
 
@@ -46,15 +47,31 @@ final class WaitingForNobodyJob implements JobInterface
               WHERE r.role = :role AND r.closed_by_event_id IS NULL AND dr.superseded_by_route_id IS NULL
                 AND d.withdrawn_at IS NULL AND fs.withdrawn_at IS NULL
               GROUP BY r.tenant_id, r.route_id, r.step_id, r.created_by_event_id, dr.subject_type, dr.subject_id, dr.title, st.label
-             HAVING MAX(CASE WHEN EXISTS (SELECT 1 FROM memberships m
+             HAVING MAX(CASE WHEN EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                                            WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
                              THEN 1 ELSE 0 END) = 0
-              ORDER BY r.tenant_id, r.route_id LIMIT 500"
+              ORDER BY r.tenant_id, r.route_id, r.step_id, r.created_by_event_id LIMIT :page OFFSET :skip"
         );
-        $stmt->execute([':role' => RouteRecipientRepository::ROLE_STEP]);
-
+        // Page by page through all of them: those already told stay in the answer for a week.
         $told = 0;
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        for ($skip = 0; ; $skip += $this->page) {
+            $stmt->bindValue(':role', RouteRecipientRepository::ROLE_STEP);
+            $stmt->bindValue(':page', $this->page, PDO::PARAM_INT);
+            $stmt->bindValue(':skip', $skip, PDO::PARAM_INT);
+            $stmt->execute();
+            $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+            $told += $this->tell($rows);
+            if (count($rows) < $this->page) {
+                return ['told' => $told];
+            }
+        }
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function tell(array $rows): int
+    {
+        $told = 0;
+        foreach ($rows as $row) {
             $key = "waiting-for-nobody:{$row['tenant_id']}:{$row['route_id']}:{$row['step_id']}:{$row['created_by_event_id']}";
             try {
                 // Counted first, so two runs at once never tell anybody twice.
@@ -74,6 +91,6 @@ final class WaitingForNobodyJob implements JobInterface
             }
         }
 
-        return ['told' => $told];
+        return $told;
     }
 }
