@@ -15,11 +15,11 @@ jobs:
         env: { TOKEN: '${{ github.token }}' }
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker build -q -f src/web/Dockerfile -t carry-web src &
+          docker build -q --build-arg WHITY_BUILD_COMMIT=$(git -C src rev-parse HEAD) -f src/web/Dockerfile -t carry-web src & W=$!
           printf 'FROM ghcr.io/whity-org/whity-core:develop\nCOPY database/i18n /app/database/i18n\n' > App.Dockerfile
           printf '*\n!database/i18n\n' > App.Dockerfile.dockerignore
           docker build -q -f App.Dockerfile -t carry-app src
-          wait -n || exit 1
+          wait $W
       - name: Start it
         run: |
           umask 077
@@ -35,7 +35,7 @@ jobs:
           timeout 300 npx playwright install --with-deps chromium >/dev/null
       - run: node carry.mjs
       - name: The same with the address to confirm first
-        if: always()
+        if: hashFiles('.env') != ''
         run: |
           CONFIRM=1 docker compose up -d app queue
           sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
