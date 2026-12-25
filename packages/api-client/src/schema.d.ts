@@ -32798,7 +32798,7 @@ export interface components {
                 sign_capacity?: string | null;
                 /** @description On a signing step: whom the signer signs for, such as the workspace. At most 200 characters. */
                 sign_on_behalf_of?: string | null;
-                /** @description On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
+                /** @description On a `finalise` step: the document template to render with. It must be one you can open, or the document's own. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
                 final_template_id?: number | null;
             }[];
         };
@@ -34908,7 +34908,7 @@ export interface components {
             reference_assign?: "submit" | "approval";
             /** @description The public link asks visitors to sign in: only the workspace's members and customers can send it, under their own name, so it can be sent back to them for changes. */
             public_requires_sign_in?: boolean;
-            /** @description The document template a route's final document stage uses when it names none; null for none. */
+            /** @description The document template a route's final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen. */
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
