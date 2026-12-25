@@ -176,6 +176,35 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame(401, $this->switchTo($next['access_token'])['status'], 'the session was ended');
     }
 
+    /** A tab still holding the old token is answered 401, renews as it does for any page, and switches. */
+    public function testASecondTabSwitchesRightAfterTheFirstRenewed(): void
+    {
+        $before = $this->refresh($this->signIn());
+        $first = $this->refresh($before['refresh_token']);
+        self::assertSame(200, $first['status']);
+
+        self::assertSame(401, $this->switchTo($before['access_token'])['status'], 'the old token had ended before this change too');
+        self::assertSame(409, $this->refresh($before['refresh_token'])['status'], 'the browser waits and reads the shared cookie again');
+        self::assertSame(200, $this->switchTo($first['access_token'])['status']);
+    }
+
+    /** Leaving a workspace moves the session on with the state it was checked at. */
+    public function testLeavingDuringAPasswordChangeEndsWithIt(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (77, 'Orbit', 'orbit-77')");
+        (new \Whity\Core\Identity\MembershipRepository($this->pdo))->insert(self::PROFILE_ID, 77, 2);
+        $_COOKIE['access_token'] = $this->refresh($this->signIn())['access_token'];
+        try {
+            $leaving = $this->auth->sessionWhenLeaving(new Request('POST', '/api/v1/workspaces/leave', []), self::TENANT_ID);
+            self::assertTrue($leaving->isHere);
+            $this->pdo->exec('UPDATE profiles SET token_epoch = token_epoch + 1');
+            self::assertSame(77, $leaving->moveOn());
+        } finally {
+            unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+        }
+        self::assertSame(0, (int) $this->sessionRow()['token_epoch'], 'the state from before the change');
+    }
+
     public function testASwitchDuringAPasswordChangeEndsWithIt(): void
     {
         $access = $this->refresh($this->signIn())['access_token'];

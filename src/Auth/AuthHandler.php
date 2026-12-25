@@ -1828,8 +1828,9 @@ class AuthHandler
         usort($others, static fn (int $a, int $b): int => [$a === 0, $a] <=> [$b === 0, $b]);
         $email = is_string($claims['email'] ?? null) ? $claims['email'] : '';
         $jti = is_string($claims['jti'] ?? null) ? $claims['jti'] : null;
+        $epoch = self::claimedEpoch($claims);
 
-        return new LeavingSession(isHere: true, move: function () use ($request, $profileId, $others, $email, $jti): ?int {
+        return new LeavingSession(isHere: true, move: function () use ($request, $profileId, $others, $email, $jti, $epoch): ?int {
             foreach ($others as $next) {
                 if ($this->twoStepBlocks($profileId, $next)) {
                     continue;
@@ -1838,7 +1839,7 @@ class AuthHandler
                     $profileId,
                     $next,
                     $email,
-                    $this->currentProfileTokenEpoch($profileId),
+                    $epoch,
                     $request,
                     false,
                     'auth.tenant_switch',
@@ -2106,7 +2107,9 @@ class AuthHandler
 
         // Re-issue the session with the fresh epoch so the caller is not logged
         // out by their own password change (the old tokens were just revoked).
-        $currentEpoch = $this->currentProfileTokenEpoch($profileId);
+        // Counted from the epoch this request was checked at: a second change
+        // made meanwhile ends this session too.
+        $currentEpoch = self::claimedEpoch($claims) + ($passwordChanged ? 1 : 0);
         $role = isset($claims['role']) ? (string) $claims['role'] : '';
 
         $newClaims = [
@@ -2230,7 +2233,7 @@ class AuthHandler
             $activeTenantId,
             $ouId,
             $email,
-            $this->currentProfileTokenEpoch($profileId),
+            self::claimedEpoch($claims),
             $request
         );
         if ($refusal !== null) {
