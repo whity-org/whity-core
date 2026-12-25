@@ -131,6 +131,22 @@ test('skin.ts needs nothing installed', async (t) => {
   const d = deps();
   assert.equal(await main(['skin', 'build', '--dir', dir], d), 0, d.said());
   assert.equal(read(dir).schemaVersion, 1);
+
+  // Then the TypeScript changes and nobody builds.
+  change(dir, (skin) => { skin.brand.colour = '#0f766e'; });
+  const behind = deps();
+  assert.equal(await main(['skin', 'check', '--dir', dir], behind), 0);
+  assert.match(behind.said(), /skin\.json is older than skin\.ts\.\n.*Run whity skin build\./);
+  assert.match(behind.said(), /0 errors, 1 warning, /);
+});
+
+test('a skin.json edited by hand is the skin, not an old build', async (t) => {
+  const dir = product(t);
+  await main(['skin', 'make', '--colour', '#1b5e8c', '--dir', dir], deps());
+  change(dir, (skin) => { skin.brand.colour = '#0f766e'; });
+  const d = deps();
+  assert.equal(await main(['skin', 'check', '--dir', dir], d), 0, d.said());
+  assert.doesNotMatch(d.said(), /older/);
 });
 
 test('a new product gets a skin where the release has them, and a theme before', () => {
