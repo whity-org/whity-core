@@ -363,7 +363,7 @@ final class PaymentWallRealEngineTest extends TestCase
     /** @return iterable<string, array{0: array<string, string>|null, 1: list<string>}> the plan, and what is refused */
     public static function plans(): iterable
     {
-        $changes = ['notes_create', 'payment_start'];
+        $changes = ['notes_create', 'notes_check', 'payment_start'];
         $expired = static fn (string $mode): array => ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => $mode];
         yield 'free: no plan at all' => [null, []];
         yield 'paid' => [['status' => SubscriptionService::STATUS_ACTIVE, 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
@@ -395,6 +395,8 @@ final class PaymentWallRealEngineTest extends TestCase
         foreach ([
             'notes_list'      => ['GET', '/api/v1/notes'],
             'notes_create'    => ['POST', '/api/v1/notes'],
+            // Labelled read-only, but the website counts every POST as a change.
+            'notes_check'     => ['POST', '/api/v1/notes/check'],
             'plan_show'       => ['GET', '/api/v1/subscription'],
             'plan_renew'      => ['POST', '/api/v1/subscription/renew'],
             'payment_list'    => ['GET', '/api/v1/payments/intents'],
@@ -442,6 +444,7 @@ final class PaymentWallRealEngineTest extends TestCase
         $router->register('POST', '/api/notes', $does('notes write'), null, null, 'notes:write', ['operationId' => 'notes_create', 'summary' => 'Add a note']);
         $router->register('GET', '/api/subscription', $does('plan read'), null, null, 'billing:view', ['operationId' => 'plan_show', 'summary' => 'The plan']);
 
+        $router->register('POST', '/api/notes/check', $does('notes checked'), null, null, 'notes:read', ['operationId' => 'notes_check', 'summary' => 'Check the notes', 'mcp_annotations' => ['readOnlyHint' => true]]);
         $router->register('POST', '/api/subscription/renew', $does('plan renewed'), null, null, 'billing:manage', ['operationId' => 'plan_renew', 'summary' => 'Renew the plan']);
         $router->register('GET', '/api/payments/intents', $does('payments read'), null, null, 'payments:view', ['operationId' => 'payment_list', 'summary' => 'List payments']);
         $router->register('POST', '/api/payments/intents', $does('payment started'), null, null, 'payments:manage', ['operationId' => 'payment_start', 'summary' => 'Start a payment']);
