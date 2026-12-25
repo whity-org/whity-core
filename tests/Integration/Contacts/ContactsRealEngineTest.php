@@ -49,7 +49,7 @@ final class ContactsRealEngineTest extends TestCase
                  VALUES ({$profile}, {$tenant}, 901, 'active', 'member', CURRENT_TIMESTAMP)"
             );
         }
-        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at) VALUES (31, 'ibrahim@example.com', true, true, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at) VALUES (31, 'ibrahim@example.com', true, true, 'link', CURRENT_TIMESTAMP)");
 
         $repo = new ContactRepository($this->pdo);
         $tags = new ContactTags($this->pdo);

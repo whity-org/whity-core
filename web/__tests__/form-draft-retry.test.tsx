@@ -1,0 +1,80 @@
+/**
+ * A draft that could not be saved is tried again by itself (WHIT-1958): the site may be
+ * away for a minute while it is updated. Invented answers.
+ */
+
+import { act, renderHook } from '@testing-library/react';
+import { DRAFT_RETRY_DELAYS_MS, DRAFT_SAVE_DELAY_MS, useFormDraft } from '@/components/forms/use-form-draft';
+
+const put = jest.fn();
+jest.mock('@/lib/api/client', () => ({ api: { PUT: (...args: unknown[]) => put(...args), GET: jest.fn(), DELETE: jest.fn().mockResolvedValue({}) } }));
+
+const answer = (status: number) => ({ response: { ok: status < 400, status } });
+const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+const sent = () => put.mock.calls.map(([, options]) => (options as { body: { data: unknown } }).body.data);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  put.mockReset();
+});
+afterEach(() => jest.useRealTimers());
+
+it('keeps trying, waiting longer each time, until it is saved', async () => {
+  put.mockResolvedValueOnce(answer(503)).mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(answer(200));
+  const { result } = renderHook(() => useFormDraft('7'));
+
+  act(() => result.current.schedule({ supplier: 'Example Mill' }, 0));
+  await wait(DRAFT_SAVE_DELAY_MS);
+  expect(result.current).toMatchObject({ failed: true, retrying: true });
+
+  await wait(DRAFT_RETRY_DELAYS_MS[0]);
+  expect(put).toHaveBeenCalledTimes(2);
+  await wait(DRAFT_RETRY_DELAYS_MS[1] - 1);
+  expect(put).toHaveBeenCalledTimes(2);
+  await wait(1);
+
+  expect(sent()).toEqual(Array(3).fill({ supplier: 'Example Mill' }));
+  expect(result.current).toMatchObject({ failed: false, retrying: false });
+  expect(result.current.savedAt).not.toBeNull();
+  await wait(600_000);
+  expect(put).toHaveBeenCalledTimes(3);
+});
+
+it('sends what they changed since, never the older answers after it', async () => {
+  put.mockResolvedValueOnce(answer(503)).mockResolvedValue(answer(200));
+  const { result } = renderHook(() => useFormDraft('7'));
+
+  act(() => result.current.schedule({ supplier: 'Example' }, 0));
+  await wait(DRAFT_SAVE_DELAY_MS);
+  act(() => result.current.schedule({ supplier: 'Example Mill' }, 0));
+  await wait(600_000);
+
+  expect(sent()).toEqual([{ supplier: 'Example' }, { supplier: 'Example Mill' }]);
+});
+
+it('does not repeat what the server refused', async () => {
+  put.mockResolvedValue(answer(422));
+  const { result } = renderHook(() => useFormDraft('7'));
+
+  act(() => result.current.schedule({ supplier: 'Example Mill' }, 0));
+  await wait(600_000);
+
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(result.current).toMatchObject({ failed: true, retrying: false });
+});
+
+it('stops once the page is left, or the form is started over', async () => {
+  put.mockResolvedValue(answer(503));
+  const { result, unmount } = renderHook(() => useFormDraft('7'));
+
+  act(() => result.current.schedule({ supplier: 'Example Mill' }, 0));
+  await wait(DRAFT_SAVE_DELAY_MS);
+  await act(async () => void (await result.current.discard()));
+  await wait(600_000);
+  expect(put).toHaveBeenCalledTimes(1);
+
+  act(() => result.current.schedule({ supplier: 'Example Mill' }, 0));
+  unmount();
+  await wait(600_000);
+  expect(put).toHaveBeenCalledTimes(2);
+});

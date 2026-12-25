@@ -29,7 +29,8 @@ export function AppLanguageProvider({ children }: { children: React.ReactNode })
   const { productName, skin } = useBranding();
   // The skin's names only while its English one is the product's name: a name set by hand wins.
   const names = skin?.brand.name ?? skin?.name;
-  const customerArea = /^\/(@|w\/)/.test(usePathname() ?? '');
+  // Pages a first visitor opens: they start in the browser's language (sign-up since WHIT-1956).
+  const forVisitors = /^\/(@|w\/|register$)/.test(usePathname() ?? '');
 
   return (
     <LanguageProvider
@@ -37,7 +38,7 @@ export function AppLanguageProvider({ children }: { children: React.ReactNode })
       productName={productName}
       productNames={names && names.en === productName ? { en: names.en, ar: names.ar } : undefined}
       words={skin?.words.strings}
-      startInBrowserLanguage={customerArea}
+      startInBrowserLanguage={forVisitors}
     >
       {children}
     </LanguageProvider>

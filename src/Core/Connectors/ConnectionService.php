@@ -86,7 +86,7 @@ final class ConnectionService
             $connectionId = $this->store->create($tenantId, $profileId, $provider, $this->connectors->pluginOf($provider), self::name($connector, $name), 'oauth2', $this->now());
         }
         $started = $this->oauth->start($signIn, $this->redirectUri);
-        $this->store->startSignIn($tenantId, $connectionId, $started['state'], $started['verifier'], $this->now());
+        $this->store->startSignIn($tenantId, $connectionId, $profileId, $started['state'], $started['verifier'], $this->now());
         $connection = $this->store->get($tenantId, $connectionId) ?? throw new ConnectionRefused('Not found', 404);
 
         return ['connection' => $connection, 'url' => $started['url']];
@@ -99,7 +99,7 @@ final class ConnectionService
      */
     public function finishOAuth(int $tenantId, int $profileId, string $state, string $code): array
     {
-        $pending = $this->store->finishSignIn($tenantId, $state, $this->now());
+        $pending = $this->store->finishSignIn($tenantId, $profileId, $state, $this->now());
         if ($pending === null) {
             throw new ConnectionRefused('This sign-in has run out or was already used. Start it again from Settings › Connections.', 410);
         }
@@ -265,6 +265,9 @@ final class ConnectionService
     }
 
     /**
+     * Ask the product who this sign-in is, then keep it. A refused one leaves
+     * the connection with the sign-in it had.
+     *
      * @param array<string, mixed> $secret
      * @param list<string> $scopes
      * @return Connection
@@ -272,10 +275,9 @@ final class ConnectionService
     private function checkAndSave(int $tenantId, int $profileId, int $id, Connector $connector, array $secret, ?string $expiresAt, array $scopes, bool $first): array
     {
         $now = $this->now();
-        $this->store->saveSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now);
         $connection = $this->get($tenantId, $id);
         try {
-            $account = $connector->account($this->sync->connection($connection, $connector));
+            $account = $connector->account($this->sync->connectionWith($connection, $secret));
         } catch (ConnectorException $e) {
             if (!$first) {
                 $this->store->log($tenantId, $id, null, 'sign_in', 'error', $e->getMessage(), $now);
@@ -291,6 +293,7 @@ final class ConnectionService
         if (!$first && $connection['account_id'] !== null && $connection['account_id'] !== $account->id) {
             throw new ConnectionRefused('That is another account. Sign in to ' . ($connection['account_label'] ?? 'the same account') . ', or connect the other one separately.', 409);
         }
+        $this->store->saveSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now);
         // A new connection shows its first sync before anything is written;
         // one signed in again goes on as it was, unless it needed the sign-in.
         $status = $first ? ConnectionStore::PREVIEW : match ($connection['status']) {

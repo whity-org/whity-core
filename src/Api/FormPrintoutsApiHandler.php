@@ -69,7 +69,7 @@ final class FormPrintoutsApiHandler
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 403);
         }
-        if ($this->isOnlyReviewer !== null && ($this->isOnlyReviewer)($request, $tenantId, (int) ($params['id'] ?? 0))) {
+        if ($this->onlyReviews($request, $tenantId, (int) ($params['id'] ?? 0))) {
             return Response::error('Submission not found', 404);
         }
         $lang = self::query($request)['lang'] ?? null;
@@ -109,9 +109,12 @@ final class FormPrintoutsApiHandler
                 ['required' => 'forms:read']
             );
         }
-        $submissionId = is_int($body['submissionId'] ?? null) ? $body['submissionId'] : $this->latestSubmission($tenantId, is_string($body['formKey'] ?? null) ? $body['formKey'] : null);
+        $submissionId = is_int($body['submissionId'] ?? null) ? $body['submissionId'] : $this->latestSubmission($request, $tenantId, is_string($body['formKey'] ?? null) ? $body['formKey'] : null);
         if ($submissionId === null) {
             return Response::error('There is no form response to preview yet. Send one form first.', 404);
+        }
+        if ($this->onlyReviews($request, $tenantId, $submissionId)) {
+            return Response::error('Submission not found', 404);
         }
         $lang = $body['lang'] ?? null;
         $payload = $this->printouts->payload($tenantId, $submissionId, [
@@ -158,17 +161,31 @@ final class FormPrintoutsApiHandler
         ]);
     }
 
-    private function latestSubmission(int $tenantId, ?string $formKey = null): ?int
+    /** WHIT-1712: asked only for an opinion on it, so what the office recorded is not for them. */
+    private function onlyReviews(Request $request, int $tenantId, int $submissionId): bool
+    {
+        return $this->isOnlyReviewer !== null && ($this->isOnlyReviewer)($request, $tenantId, $submissionId);
+    }
+
+    /** The newest response the caller may see printed. */
+    private function latestSubmission(Request $request, int $tenantId, ?string $formKey = null): ?int
     {
         $stmt = $this->db->prepare(
-            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND withdrawn_at IS NULL'
+            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND withdrawn_at IS NULL AND id < CAST(:before AS BIGINT)'
             . ($formKey === null ? '' : ' AND form_id = (SELECT id FROM forms WHERE tenant_id = :form_tenant AND form_key = :form_key)')
             . ' ORDER BY id DESC LIMIT 1'
         );
-        $stmt->execute([':tenant_id' => $tenantId] + ($formKey === null ? [] : [':form_tenant' => $tenantId, ':form_key' => $formKey]));
-        $id = $stmt->fetchColumn();
+        $before = PHP_INT_MAX;
+        do {
+            $stmt->execute([':tenant_id' => $tenantId, ':before' => $before] + ($formKey === null ? [] : [':form_tenant' => $tenantId, ':form_key' => $formKey]));
+            $id = $stmt->fetchColumn();
+            if ($id === false) {
+                return null;
+            }
+            $before = (int) $id;
+        } while ($this->onlyReviews($request, $tenantId, $before));
 
-        return $id === false ? null : (int) $id;
+        return $before;
     }
 
     private function refund(int $tenantId, bool $metered): void

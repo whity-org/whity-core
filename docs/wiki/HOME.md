@@ -4,9 +4,9 @@ Welcome to the Whity Core documentation.
 
 ## Quick Links
 
-- **[Installation](Installation.md)** — Run it locally with Docker Compose, or deploy the published images
+- **[Install Whity](Whity-CLI.md)** ([العربية](Whity-CLI-ar.md)) — Start here if you want to use Whity: your own server, step by step
+- **[Installation from source](Installation.md)** — For developers: run it with Docker Compose, or deploy the published images
 - **[Setup pitfalls](Setup-Pitfalls.md)** — Config problems people hit running Whity, and the fix for each
-- **[Whity CLI](Whity-CLI.md)** — Install and update a self-hosted Whity with one command
 - **[Architecture](Architecture.md)** — How a request flows through the worker, the plugin loader and the tenant context
 - **[Plugin Development](Plugin-Development.md)** — Build plugins
 - **[Public forms for plugins](Plugin-Public-Forms.md)** — Take anonymous form submissions with no proxy

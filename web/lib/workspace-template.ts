@@ -13,18 +13,21 @@ import { api } from '@/lib/api/client';
 
 export const TEMPLATE_PICKER_PATH = '/setup/template';
 
-/** The picker when this workspace should be offered it, else null. */
-export async function templatePickerPath(): Promise<string | null> {
+/** Whether this workspace should be offered the picker; `unknown` when the server didn't answer. */
+export async function templatePickerOffer(): Promise<'offered' | 'not-offered' | 'unknown'> {
   try {
     const { data, response } = await api.GET('/api/v1/workspace/templates');
-    if (!response.ok || data?.data.offerPicker !== true) {
-      return null;
-    }
+    if (!response.ok) return response.status >= 500 ? 'unknown' : 'not-offered';
 
-    return TEMPLATE_PICKER_PATH;
+    return data?.data.offerPicker === true ? 'offered' : 'not-offered';
   } catch {
-    return null;
+    return 'unknown';
   }
+}
+
+/** The picker when this workspace should be offered it, else null. */
+export async function templatePickerPath(): Promise<string | null> {
+  return (await templatePickerOffer()) === 'offered' ? TEMPLATE_PICKER_PATH : null;
 }
 
 /** Where a template's guided setup is drawn: the plugins' setup stepper. */

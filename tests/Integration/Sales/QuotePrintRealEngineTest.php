@@ -73,6 +73,7 @@ final class QuotePrintRealEngineTest extends TestCase
         $this->quoteId = $this->quotes->create(1, self::AMRO, [
             'contact_id' => 41,
             'terms' => 'Half on order, half on delivery.',
+            'notes' => 'Ask for the deposit first.',
             'lines' => [
                 ['variant_id' => $cake, 'quantity' => '2', 'tax_bp' => 1600, 'discount_bp' => 1000, 'description' => ''],
                 ['description' => 'Decorating, per hour', 'quantity' => '1.5', 'price_minor' => 2000, 'tax_bp' => 1600],
@@ -97,6 +98,8 @@ final class QuotePrintRealEngineTest extends TestCase
         self::assertSame('Half on order, half on delivery.', $v['quote.terms']);
         self::assertSame('Amro Saleh', $v['quote.prepared_by']);
         self::assertNull($v['quote.link'], 'a copy made outside sending has no link');
+        self::assertNull($v['quote.notes'], 'the notes are for the team');
+        self::assertStringNotContainsString('deposit first', (string) json_encode($v));
         self::assertNotNull($v['quote.total_words_ar']);
 
         self::assertSame('2', $v['quote.lines.count']);
@@ -164,6 +167,7 @@ final class QuotePrintRealEngineTest extends TestCase
             self::assertSame(QuoteFieldProvider::RECORD_TYPE, $starter['record_type']);
             $used = self::fieldPaths($starter['blocks']);
             self::assertContains('quote.link', $used, 'the QR opens the public page');
+            self::assertNotContains('quote.notes', $used, 'the notes are for the team');
             foreach ($used as $path) {
                 self::assertArrayHasKey($path, $paths, "the quote ({$lang}) prints {$path}");
             }

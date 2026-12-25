@@ -25,7 +25,7 @@ interface SourceWriter
 
     /**
      * @param array<string, string> $cells target => the trimmed cell
-     * @param array<string, mixed> $options the import's choices (`dates`, `country_code`, `tax`)
+     * @param array<string, mixed> $options the import's choices (`dates`, `country_code`, `tax`), and `bills`: whether the person may enter supplier bills
      * @param array<string, mixed> $memory
      * @return array{action: string, name: string, reason?: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>, key?: string}
      */

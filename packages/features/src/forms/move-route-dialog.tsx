@@ -107,7 +107,7 @@ export function MoveRouteDialog({ env, formId, onClose, onMoved }: { env: FormsS
           <DialogDescription>
             {t(
               "moveRoute.body",
-              "Open responses start again at the new route's first stage. What happened before stays in each one's record, and nobody is emailed."
+              "Open responses start again at the new route's first stage. What happened before stays in each one's record. Whoever they now wait for gets one message; the people who sent them get none."
             )}
           </DialogDescription>
         </DialogHeader>

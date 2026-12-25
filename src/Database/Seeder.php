@@ -245,9 +245,9 @@ class Seeder
                 // Profile_emails is a sanctioned GLOBAL table (ADR 0005 §2)
                 $db->query(
                     "INSERT INTO profile_emails
-                         (profile_id, email, verified, is_primary, created_at)
+                         (profile_id, email, verified, is_primary, shown_by, created_at)
                      VALUES
-                         (:profile_id, :email, :verified, :is_primary, NOW())
+                         (:profile_id, :email, :verified, :is_primary, 'operator', NOW())
                      ON CONFLICT (email) DO NOTHING",
                     [
                         ':profile_id' => $profileId,
