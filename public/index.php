@@ -6864,6 +6864,14 @@ $router->register('POST',   '/api/sales/quotes/{id:\d+}/print',      [$salesQuot
 $router->register('GET',    '/api/sales/quotes/{id:\d+}/targets',    [$salesQuotesHandler, 'targets'],  null, null, CorePermissions::QUOTES_READ);
 $router->register('POST',   '/api/sales/quotes/{id:\d+}/convert',    [$salesQuotesHandler, 'convert'],  null, null, CorePermissions::QUOTES_WRITE);
 $router->register('GET',    '/api/sales/settings',                   [$salesQuotesHandler, 'showSettings'],   null, null, CorePermissions::QUOTES_READ);
+// Which deals a person sees, for sales orders and proposals on a deal (design section 42 §10.1).
+$dealViewer = static function (int $tenantId, ?int $actor) use ($settingsService, $roleChecker): \Whity\Core\Crm\DealViewer {
+    return $actor === null ? \Whity\Core\Crm\DealViewer::everyone() : \Whity\Core\Crm\DealViewer::person(
+        $actor,
+        (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true',
+        $roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
+    );
+};
 // WHIT-1584: sales orders between the quote and the invoice (design section
 // 31 §3.8). An accepted quote turns into one (QT.6, target sales_order); with
 // a place the goods are reserved at once, delivered in parts (DN-0001) and
@@ -6884,9 +6892,10 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
 \Whity\register_service(\Whity\Sdk\Sales\SalesOrders::class, new \Whity\Core\Sales\HostSalesOrders( // @phpstan-ignore-line
     $salesOrders,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    viewer: $dealViewer,
 ));
 $salesQuoteConversions->register(new \Whity\Core\Sales\SalesOrderQuoteConversion($salesOrders, null, $roleChecker));
-$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker);
+$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker, $dealViewer);
 $router->register('GET',    '/api/sales/orders',                                         [$salesOrdersHandler, 'list'],     null, null, CorePermissions::SALES_ORDERS_READ);
 $router->register('POST',   '/api/sales/orders',                                         [$salesOrdersHandler, 'create'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
 $router->register('GET',    '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'show'],     null, null, CorePermissions::SALES_ORDERS_READ);
@@ -7706,13 +7715,6 @@ foreach ([\Whity\Sdk\Hooks\Events::SALES_QUOTE_ACCEPTED, \Whity\Sdk\Hooks\Events
         return $data;
     });
 }
-$proposalDealViewer = static function (int $tenantId, ?int $actor) use ($settingsService, $roleChecker): \Whity\Core\Crm\DealViewer {
-    return $actor === null ? \Whity\Core\Crm\DealViewer::everyone() : \Whity\Core\Crm\DealViewer::person(
-        $actor,
-        (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true',
-        $roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
-    );
-};
 // WHIT-1480: the paper, the email and the customer's answers (design section 44 §10).
 $proposalActingAs = static fn (int $tenantId, int $profileId): \Whity\Core\Document\Issuing\ActingAs => new \Whity\Core\Document\Issuing\ActingAs(
     $tenantId, $profileId, static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
@@ -7734,17 +7736,17 @@ $proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $invent
     $proposals,
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
-    $proposalDealViewer,
+    $dealViewer,
     $proposalDelivery,
 ));
 // WHIT-1488: a template's questions, sent to a customer by link (design section 44 §12 P6).
 $proposalSetups = new \Whity\Core\Proposals\SetupLinks($inventoryDb, $proposalCatalog, $proposals, $hookManager);
-$proposalSetupsHandler = new \Whity\Api\ProposalSetupsApiHandler($proposalSetups, $proposalDelivery, $proposalDealViewer);
+$proposalSetupsHandler = new \Whity\Api\ProposalSetupsApiHandler($proposalSetups, $proposalDelivery, $dealViewer);
 $router->register('GET',    '/api/proposals/setups',                                      [$proposalSetupsHandler, 'list'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('POST',   '/api/proposals/setups',                                      [$proposalSetupsHandler, 'create'], null, null, CorePermissions::PROPOSALS_WRITE);
 $router->register('POST',   '/api/proposals/setups/{id:\d+}/link',                        [$proposalSetupsHandler, 'link'], null, null, CorePermissions::PROPOSALS_WRITE);
 $router->register('POST',   '/api/proposals/setups/{id:\d+}/withdraw',                    [$proposalSetupsHandler, 'withdraw'], null, null, CorePermissions::PROPOSALS_WRITE);
-$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
+$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $dealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
 // WHIT-1484: the rate worked out from the books and the time log, and estimates that learn from finished work (design section 44 §7, §8).
 $proposalMay = static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId);
 $proposalCalibration = new \Whity\Core\Proposals\Calibration($inventoryDb, $proposalCatalog, $timeLog);
