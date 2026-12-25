@@ -182,6 +182,38 @@ final class SeatService
     }
 
     /**
+     * Runs the work that adds a person while nobody else can add one to this
+     * workspace: the seat asked for is the seat taken. False, and nothing
+     * done, when there is none.
+     *
+     * @param callable(): void $add
+     */
+    public function takeSeat(int $tenantId, int $profileId, callable $add): bool
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $this->lockTenant($tenantId);
+            $allowed = $this->decide($tenantId, $profileId)->allowed;
+            if ($allowed) {
+                $add();
+            }
+            if ($own) {
+                $this->db->commit();
+            }
+
+            return $allowed;
+        } catch (\Throwable $e) {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * May this tenant take one more person?
      *
      * @param int $profileId Pass it when the person may ALREADY hold a seat here

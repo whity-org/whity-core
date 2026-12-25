@@ -102,6 +102,38 @@ final class AgentEmailNotifierTest extends TestCase
         self::assertStringNotContainsString('Approve', $text);
     }
 
+    /** WHIT-1965: an Arabic email names what waits in Arabic, and says how many a list has. */
+    public function testAnArabicEmailNamesTheOperationInArabic(): void
+    {
+        $this->settings->setTenant(self::TENANT, \Whity\Core\Settings\SettingsRegistry::LOCALE, 'ar');
+        $notifier = new AgentEmailNotifier(
+            $this->pdo,
+            $this->proposals,
+            new ProfileEmailRepository($this->pdo),
+            new DatabaseSharedStore($this->pdo),
+            $this->sender,
+            'https://app.example.test/admin/approvals',
+            null,
+            static fn (string $tool): ?string => ['auth.sign_in' => 'تسجيل الدخول'][$tool] ?? null,
+        );
+
+        self::assertTrue($notifier->proposalCreated($this->propose('Sign in', 'auth.sign_in')));
+        self::assertStringContainsString('تسجيل الدخول', $this->mailer->sent[0][1]);
+        self::assertStringNotContainsString('Sign in', $this->mailer->sent[0][1] . $this->mailer->sent[0][2]);
+
+        $list = $this->propose('Sign in × 2', 'auth.sign_in');
+        $this->pdo->prepare('UPDATE agent_proposals SET item_list = :list WHERE id = :id')->execute([
+            ':list' => json_encode(['items' => [['arguments' => []], ['arguments' => []]]]),
+            ':id'   => $list['proposal_id'],
+        ]);
+        self::assertTrue($notifier->proposalCreated($list));
+        self::assertStringContainsString('تسجيل الدخول × 2', $this->mailer->sent[1][1]);
+
+        // Nothing in Arabic for it: its own words, as before.
+        self::assertTrue($notifier->proposalCreated($this->propose('Sign in again', 'auth.other')));
+        self::assertStringContainsString('Sign in again', $this->mailer->sent[2][1]);
+    }
+
     public function testAtMostOneAnHourAndTheNextSaysHowManyWait(): void
     {
         self::assertTrue($this->notifier->proposalCreated($this->propose('First')));

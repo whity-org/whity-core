@@ -42,7 +42,9 @@ use Whity\Sdk\Sql\SequenceAllocator;
  * 6. Accepted, it turns into whatever {@see QuoteConversions} offers (QT.6),
  *    each target once.
  * 7. A quote made for a phase of a proposal (`proposal_id`, WHIT-1479) is
- *    changed, approved and sent only with its proposal.
+ *    changed, approved, sent and withdrawn only with its proposal, and its
+ *    customer answers on the proposal's page. A person may still record here
+ *    what the customer said.
  *
  * MONEY is minor units in the quote's currency (CU.1-CU.4). A line is its
  * quantity times its price, less its discount. Tax is worked out per rate on
@@ -354,6 +356,15 @@ final class Quotes
             $number = $fresh['number'] ?? null;
             if (!is_string($number) || $number === '') {
                 $number = sprintf('QUO-%04d', $this->sequences->next($tenantId, 'sales:quote'));
+            } else {
+                // One answer per number: an accepted version stays the one that counts.
+                $versions = $this->db->all(
+                    'SELECT status FROM sales_quotes WHERE tenant_id = :tenant_id AND number = :number AND id <> :id ORDER BY id' . ($this->db->isPostgres() ? ' FOR UPDATE' : ''),
+                    [':tenant_id' => $tenantId, ':number' => $number, ':id' => $id]
+                );
+                if (array_intersect(array_column($versions, 'status'), ['accepted', 'converted']) !== []) {
+                    throw new SalesRejectedException('The customer has already accepted an earlier version of this quote. Make a new quote for anything else.', 409, ['code' => 'accepted']);
+                }
             }
             $updated = $this->db->run(
                 "UPDATE sales_quotes SET status = 'sent', number = :number, issue_date = :today, public_token_hash = :hash,
@@ -382,6 +393,7 @@ final class Quotes
     public function newLink(int $tenantId, int $id): string
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        self::notAProposals($quote);
         if (!in_array($quote['status'], ['sent', 'accepted', 'declined', 'expired', 'converted'], true)) {
             throw new SalesRejectedException('Only a quote that has gone out has a link', 409);
         }
@@ -398,13 +410,18 @@ final class Quotes
 
     /**
      * The customer's answer: accepted or declined, by name. `$actor` is the
-     * person who recorded it, or null when the customer answered online.
+     * person who recorded it, or null when the customer answered online. A
+     * proposal's quote is answered online only through its proposal, which
+     * asks for the signature and keeps the record.
      *
      * @return array<string, mixed>
      */
-    public function decide(int $tenantId, int $id, bool $accepted, string $name, string $reason, ?int $actor, bool $online): array
+    public function decide(int $tenantId, int $id, bool $accepted, string $name, string $reason, ?int $actor, bool $online, bool $byProposal = false): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        if ($online && !$byProposal && $quote['proposal_id'] !== null) {
+            throw new SalesRejectedException('This is part of a proposal. Open the proposal to answer it.', 409, ['code' => 'proposal']);
+        }
         $this->expireIfDue($tenantId, $quote);
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
         if ($quote['status'] !== 'sent') {
@@ -447,9 +464,12 @@ final class Quotes
      *
      * @return array<string, mixed>
      */
-    public function cancel(int $tenantId, int $id, ?int $actor): array
+    public function cancel(int $tenantId, int $id, ?int $actor, bool $byProposal = false): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        if (!$byProposal) {
+            self::notAProposals($quote);
+        }
         if (!in_array($quote['status'], ['draft', 'waiting_approval', 'ready', 'sent'], true)) {
             throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) $quote['status']), 409);
         }

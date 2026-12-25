@@ -1879,6 +1879,8 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::live(
     }
 );
 
+$pluginLoader->setFaultsAreCollected($errorTracker->isCollecting(...));
+
 // A 5xx a handler answered itself goes on the same list, so the reference the
 // person was shown can be looked up (WHIT-1761).
 $kernel->recordServerErrors(
@@ -2282,6 +2284,8 @@ $invitationAcceptHandler = new \Whity\Api\InvitationAcceptHandler(
     $auditLogger,
     $settingsService,
 );
+$invitationAcceptHandler->useEntry($authHandler->completeInvitationEntry(...));
+$invitationAcceptHandler->useReader($authHandler->signedInProfile(...));
 // The public pair is registered FIRST so `/invitations/accept` can never be
 // shadowed by a future `/invitations/{something}` route.
 $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 'preview'], null);
@@ -2563,6 +2567,10 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $tenantManifestHost
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
+// WHIT-1960: why a direct link to a screen opens nothing, when it belongs to a
+// paid plugin this workspace could have. For the people who work here; null otherwise.
+$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
+$router->register('GET', '/api/frontend/features/{id}/unpaid', [new \Whity\Api\UnpaidFeatureApiHandler($unpaidPluginNotice, $serverLabels), 'show'], null, null, null, ['mcp' => ['expose' => false]]);
 // WHIT-1608: the business modules the phone and desktop apps show the caller,
 // assembled from the screens the frontend-features gate serves them plus each
 // plugin's jobs and public events. Any signed-in person or device; the handler
@@ -4301,7 +4309,7 @@ $documentRenderMeters->onThreshold(static function (int $t, string $k, int $u, i
 $routeRepository = new \Whity\Core\Document\Routing\RouteRepository($db->getPdo());
 $routeStepRepository = new \Whity\Core\Document\Routing\RouteStepRepository($db->getPdo());
 $routeEventRepository = new \Whity\Core\Document\Routing\RouteEventRepository($db->getPdo());
-$routeRecipientRepository = new \Whity\Core\Document\Routing\RouteRecipientRepository($db->getPdo());
+$routeRecipientRepository = new \Whity\Core\Document\Routing\RouteRecipientRepository($db->getPdo(), $routeSubjectRegistry);
 // #1014 — the verdict edges. Shared by the engine (which reads one edge per
 // decided act) and the handler (which lists a route's whole graph back to an
 // editor), for the same reason the recipient repository is shared above.
@@ -5111,7 +5119,8 @@ $documentRoutingHandler = new \Whity\Api\DocumentRoutingApiHandler(
     $roleChecker,
     $routeTemplateRepository,
     $serverLabels,
-    $documentPeople
+    $documentPeople,
+    $documentSourcesHandler
 );
 $router->register('GET',  '/api/routing-rules',                                        [$documentRoutingHandler, 'rules'],      null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('POST', '/api/documents/{id:\d+}/routes',                            [$documentRoutingHandler, 'create'],     null, null, CorePermissions::DOCUMENTS_ROUTE);
@@ -5308,6 +5317,7 @@ $routeTemplatesHandler = new \Whity\Api\DocumentRouteTemplatesApiHandler(
     $routeTemplateGraph,
     $settingsService,
     static fn (int $tenantId): bool => $routeFinaliser->isAvailable($tenantId),
+    $documentSourcesHandler,
 );
 $router->register('GET',    '/api/document-route-templates',                  [$routeTemplatesHandler, 'index'],         null, null, CorePermissions::ROUTE_TEMPLATES_READ);
 $router->register('POST',   '/api/document-route-templates',                  [$routeTemplatesHandler, 'create'],        null, null, CorePermissions::ROUTE_TEMPLATES_WRITE);
@@ -5406,7 +5416,8 @@ $formsHandler = new \Whity\Api\FormsApiHandler(
     $formSubmissionRepository,
     $publicFormLink,
     $storageDriver,
-    $db->getPdo()
+    $db->getPdo(),
+    $documentSourcesHandler
 );
 $router->register('GET', '/api/forms', [$formsHandler, 'list'], null, null, CorePermissions::FORMS_READ);
 $router->register('POST', '/api/forms', [$formsHandler, 'create'], null, null, CorePermissions::FORMS_MANAGE);
@@ -5522,6 +5533,7 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     ),
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
+    new \Whity\Core\Form\UsualAnswerTime($db->getPdo(), $settingsService),
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
 // WHIT-1714: forms already sent, moved to another route: shown first, then moved.
@@ -6465,7 +6477,12 @@ $calendarPlugins->setDeposits($bookingDeposits);
 // reads who is away and who stands in for them.
 \Whity\register_service(\Whity\Sdk\Calendar\TimeOff::class, new \Whity\Core\Calendar\HostTimeOff($calendarBookingService, $calendarRepository, $roleChecker));
 \Whity\register_service(\Whity\Sdk\Delegation\Away::class, new \Whity\Core\Delegation\HostAway(new \Whity\Core\Delegation\AwayService($db->getPdo()), $calendarRepository));
-$calendarFeed = new \Whity\Core\Calendar\CalendarFeed($db->getPdo(), $calendarRepository, $calendarBookingRepository);
+$calendarFeed = new \Whity\Core\Calendar\CalendarFeed(
+    $db->getPdo(),
+    $calendarRepository,
+    $calendarBookingRepository,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+);
 $calendarHandler = new \Whity\Api\CalendarApiHandler(
     $calendarRepository,
     $calendarServiceRepository,
@@ -6486,7 +6503,7 @@ $router->register('PUT',    '/api/calendar/my-view',                        [$ca
 $router->register('GET',    '/api/calendar/staff',                          [$calendarHandler, 'listStaff'],       null, null, CorePermissions::CALENDAR_READ);
 $router->register('PUT',    '/api/calendar/staff/{profileId:\d+}',          [$calendarHandler, 'putStaff'],        null, null, CorePermissions::CALENDAR_MANAGE);
 // A person's ICS feed URL: shown once when turned on; turning it on again
-// replaces it. Own feed on calendar:write, anyone's with calendar:manage.
+// replaces it. Each person makes their own; calendar:manage may turn anyone's off.
 $router->register('POST',   '/api/calendar/staff/{profileId:\d+}/feed',     [$calendarHandler, 'enableFeed'],      null, null, CorePermissions::CALENDAR_WRITE);
 $router->register('DELETE', '/api/calendar/staff/{profileId:\d+}/feed',     [$calendarHandler, 'disableFeed'],     null, null, CorePermissions::CALENDAR_WRITE);
 $router->register('GET',    '/api/calendar/staff/{profileId:\d+}/hours',    [$calendarHandler, 'getHours'],        null, null, CorePermissions::CALENDAR_READ);
@@ -6876,6 +6893,14 @@ $router->register('POST',   '/api/sales/quotes/{id:\d+}/print',      [$salesQuot
 $router->register('GET',    '/api/sales/quotes/{id:\d+}/targets',    [$salesQuotesHandler, 'targets'],  null, null, CorePermissions::QUOTES_READ);
 $router->register('POST',   '/api/sales/quotes/{id:\d+}/convert',    [$salesQuotesHandler, 'convert'],  null, null, CorePermissions::QUOTES_WRITE);
 $router->register('GET',    '/api/sales/settings',                   [$salesQuotesHandler, 'showSettings'],   null, null, CorePermissions::QUOTES_READ);
+// Which deals a person sees, for sales orders and proposals on a deal (design section 42 §10.1).
+$dealViewer = static function (int $tenantId, ?int $actor) use ($settingsService, $roleChecker): \Whity\Core\Crm\DealViewer {
+    return $actor === null ? \Whity\Core\Crm\DealViewer::everyone() : \Whity\Core\Crm\DealViewer::person(
+        $actor,
+        (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true',
+        $roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
+    );
+};
 // WHIT-1584: sales orders between the quote and the invoice (design section
 // 31 §3.8). An accepted quote turns into one (QT.6, target sales_order); with
 // a place the goods are reserved at once, delivered in parts (DN-0001) and
@@ -6896,9 +6921,10 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
 \Whity\register_service(\Whity\Sdk\Sales\SalesOrders::class, new \Whity\Core\Sales\HostSalesOrders( // @phpstan-ignore-line
     $salesOrders,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    viewer: $dealViewer,
 ));
 $salesQuoteConversions->register(new \Whity\Core\Sales\SalesOrderQuoteConversion($salesOrders, null, $roleChecker));
-$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker);
+$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker, $dealViewer);
 $router->register('GET',    '/api/sales/orders',                                         [$salesOrdersHandler, 'list'],     null, null, CorePermissions::SALES_ORDERS_READ);
 $router->register('POST',   '/api/sales/orders',                                         [$salesOrdersHandler, 'create'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
 $router->register('GET',    '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'show'],     null, null, CorePermissions::SALES_ORDERS_READ);
@@ -7354,13 +7380,17 @@ $loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->
 // WHIT-1525: the plugins that put a customer's card in their phone's wallet.
 $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
 \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
-$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())), null, $hookManager);
+// WHIT-1988: staff ask a customer their name before a reward, unless the workspace turned it off.
+$loyaltyCheck = new \Whity\Core\Loyalty\RedeemCheck($settingsService);
+$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())), null, $hookManager, $loyaltyCheck->asksName(...));
 [$loyaltyPrograms, $loyaltyAccounts] = [$loyalty->programs, $loyalty->accounts];
 // WHIT-1576 (SDK 1.212): plugins read and add to what customers collect; WHIT-1577: every entry is told as loyalty.* events.
 \Whity\register_service(\Whity\Sdk\Loyalty\Accounts::class, new \Whity\Core\Loyalty\HostLoyaltyAccounts( // @phpstan-ignore-line
     $loyaltyAccounts,
     $loyaltyPrograms,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    null,
+    $auditLogger,
 ));
 $walletCardsHandler = new \Whity\Api\WalletCardsApiHandler($walletIssuers, new DatabaseSharedStore($db->getPdo()));
 $router->register('GET',    '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
@@ -7370,7 +7400,19 @@ $router->register('DELETE', '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a
 foreach (\Whity\Core\Loyalty\LoyaltyReportSource::ALL as $loyaltyReport) {
     $reportSourceRegistry->registerCoreSource($loyaltyReport, new \Whity\Core\Loyalty\LoyaltyReportSource($loyaltyReport, $inventoryDb, $serverLabels, $loyaltyZone));
 }
-$loyaltyHandler = new \Whity\Api\LoyaltyApiHandler($loyaltyPrograms, $loyaltyAccounts, $roleChecker, $auditLogger);
+// WHIT-1988: the customer is told in the app when a reward was used on their card.
+$rewardUsed = new \Whity\Core\Loyalty\RewardUsedNotice(
+    $inventoryDb,
+    (new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()))->of(...),
+    static fn (int $tenantId): ?string => (new \Whity\Core\Branding\TenantHostRepository($db->getPdo()))->findSlugById($tenantId),
+    $notificationDispatcher->dispatch(...),
+);
+$hookManager->listen(\Whity\Sdk\Hooks\Events::LOYALTY_REDEEMED, static function (array $data) use ($rewardUsed): void {
+    $rewardUsed->tell($data);
+});
+$loyaltyHandler = new \Whity\Api\LoyaltyApiHandler($loyaltyPrograms, $loyaltyAccounts, $roleChecker, $auditLogger, $loyaltyCheck);
+$router->register('GET',   '/api/loyalty/settings',                             [$loyaltyHandler, 'settings'],       null, null, CorePermissions::LOYALTY_READ);
+$router->register('PATCH', '/api/loyalty/settings',                             [$loyaltyHandler, 'updateSettings'], null, null, CorePermissions::LOYALTY_MANAGE);
 $router->register('GET',   '/api/loyalty/programs',                             [$loyaltyHandler, 'programs'],       null, null, CorePermissions::LOYALTY_READ);
 $router->register('POST',  '/api/loyalty/programs',                             [$loyaltyHandler, 'createProgram'],  null, null, CorePermissions::LOYALTY_MANAGE);
 $router->register('GET',   '/api/loyalty/programs/{id:\d+}',                    [$loyaltyHandler, 'program'],        null, null, CorePermissions::LOYALTY_READ);
@@ -7548,7 +7590,7 @@ $inventoryHandler = new \Whity\Api\InventoryApiHandler(
 // contacts use (import_jobs; design section 34 §6). Opening stock also needs
 // stock:adjust, checked in the handler.
 $inventoryImportHandler = new \Whity\Api\InventoryImportApiHandler(
-    new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers),
+    new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers, $inventoryOperations),
     $roleChecker,
 );
 $router->register('GET',    '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}',                         [$inventoryImportHandler, 'list'],       null, null, CorePermissions::INVENTORY_WRITE);
@@ -7718,13 +7760,6 @@ foreach ([\Whity\Sdk\Hooks\Events::SALES_QUOTE_ACCEPTED, \Whity\Sdk\Hooks\Events
         return $data;
     });
 }
-$proposalDealViewer = static function (int $tenantId, ?int $actor) use ($settingsService, $roleChecker): \Whity\Core\Crm\DealViewer {
-    return $actor === null ? \Whity\Core\Crm\DealViewer::everyone() : \Whity\Core\Crm\DealViewer::person(
-        $actor,
-        (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true',
-        $roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
-    );
-};
 // WHIT-1480: the paper, the email and the customer's answers (design section 44 §10).
 $proposalActingAs = static fn (int $tenantId, int $profileId): \Whity\Core\Document\Issuing\ActingAs => new \Whity\Core\Document\Issuing\ActingAs(
     $tenantId, $profileId, static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
@@ -7746,17 +7781,17 @@ $proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $invent
     $proposals,
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
-    $proposalDealViewer,
+    $dealViewer,
     $proposalDelivery,
 ));
 // WHIT-1488: a template's questions, sent to a customer by link (design section 44 §12 P6).
 $proposalSetups = new \Whity\Core\Proposals\SetupLinks($inventoryDb, $proposalCatalog, $proposals, $hookManager);
-$proposalSetupsHandler = new \Whity\Api\ProposalSetupsApiHandler($proposalSetups, $proposalDelivery, $proposalDealViewer);
+$proposalSetupsHandler = new \Whity\Api\ProposalSetupsApiHandler($proposalSetups, $proposalDelivery, $dealViewer);
 $router->register('GET',    '/api/proposals/setups',                                      [$proposalSetupsHandler, 'list'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('POST',   '/api/proposals/setups',                                      [$proposalSetupsHandler, 'create'], null, null, CorePermissions::PROPOSALS_WRITE);
 $router->register('POST',   '/api/proposals/setups/{id:\d+}/link',                        [$proposalSetupsHandler, 'link'], null, null, CorePermissions::PROPOSALS_WRITE);
 $router->register('POST',   '/api/proposals/setups/{id:\d+}/withdraw',                    [$proposalSetupsHandler, 'withdraw'], null, null, CorePermissions::PROPOSALS_WRITE);
-$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
+$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $dealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
 // WHIT-1484: the rate worked out from the books and the time log, and estimates that learn from finished work (design section 44 §7, §8).
 $proposalMay = static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId);
 $proposalCalibration = new \Whity\Core\Proposals\Calibration($inventoryDb, $proposalCatalog, $timeLog);
@@ -7837,7 +7872,7 @@ $salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversi
 $salesOrders->useInvoices($accountingInvoices);
 // The invoices meter (invoices.per_month, BM.3) counts issued sales invoices.
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
-\Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard, routeGone: new \Whity\Core\Accounting\Host\InvoiceRouteGoneNotice($db->getPdo(), $notificationDispatcher))); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Taxes::class, new \Whity\Core\Accounting\Host\HostTaxes($accountingTaxes, $accountingGuard)); // @phpstan-ignore-line
 $accountingInvoicesHandler = new \Whity\Api\AccountingInvoicesApiHandler($accountingInvoices, $accountingTaxes, $settingsService);
 $router->register('GET',    '/api/accounting/tax-codes',                          [$accountingInvoicesHandler, 'listTaxCodes'],   null, null, CorePermissions::INVOICES_READ);
@@ -8225,6 +8260,7 @@ $router->register('PUT', '/api/me/display-preferences', [$displayPreferencesHand
 $myPhoneHandler = new \Whity\Api\MyPhoneApiHandler($tokenValidator, new \Whity\Core\Identity\PersonalPhone($db->getPdo()));
 $router->register('GET', '/api/me/phone', [$myPhoneHandler, 'get'], null);
 $router->register('PUT', '/api/me/phone', [$myPhoneHandler, 'update'], null);
+$router->register('PUT', '/api/me/name', [new \Whity\Api\MyNameApiHandler($tokenValidator, new \Whity\Core\Identity\ChosenName($db->getPdo())), 'update'], null);
 
 // Per-tenant notification SENDER configuration (WC-notifications, d70c6083). A
 // tenant admin manages their OWN tenant's per-channel sender (from/reply-to,
@@ -8534,6 +8570,7 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     new \Whity\Core\Signup\CustomerSignupMailer(
         $brandedEmailSender,
         $frontendUrls->linkOrPath(\Whity\Core\Http\FrontendUrls::SIGNUP_CONFIRM),
+        $db->getPdo(),
     ),
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
@@ -8599,7 +8636,10 @@ $jobsRegistry->register(
 );
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Messaging\MessagesInboxSource::KEY,
-    new \Whity\Core\Messaging\MessagesInboxSource($messagingService->conversations())
+    new \Whity\Core\Messaging\MessagesInboxSource(
+        $messagingService->conversations(),
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
 );
 // Merge map C3: an agent's chat lines held for the person ("Ask first") wait
 // in Waiting for me too, and open their chat, where they are decided.
@@ -8954,6 +8994,7 @@ $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/m
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty',                            [$customerAreaHandler, 'loyalty'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join',             [$customerAreaHandler, 'joinLoyalty'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet',                     [$customerAreaHandler, 'loyaltyWallet'],     null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/code',                       [$customerAreaHandler, 'newLoyaltyCode'],    null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/coupons',                            [$customerAreaHandler, 'coupons'],           null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral',                           [$customerAreaHandler, 'referral'],          null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open',                      [$customerAreaHandler, 'openReferral'],      null);
@@ -9395,6 +9436,9 @@ $meEmailsHandler = new \Whity\Api\MeEmailsApiHandler(
     $emailVerificationProvider,
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
+    $db->getPdo(),
+    $twoFactorProofThrottle,
+    $accountSecurityMailer,
 );
 $router->register('GET',    '/api/me/emails',                              [$meEmailsHandler, 'list'],              null);
 $router->register('POST',   '/api/me/emails',                              [$meEmailsHandler, 'add'],               null);
@@ -9681,6 +9725,7 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $brandedEmailSender,
     $frontendUrls->base() . '/admin/approvals',
     $logger,
+    static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);
 // WHIT-833: previews of what a proposed call would change. Register one with
 // $proposalDiffs->register('<tool name>', fn (array $arguments, int $tenantId): ?array => ...).
@@ -9701,8 +9746,9 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
-$mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setPaymentWall($paymentWall);
+$mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
+$mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
@@ -10772,6 +10818,20 @@ if ($isWorker) {
                 // stay live. Scope the cache to the request instead; it still
                 // de-duplicates the repeated resolutions within a single one.
                 RoleChecker::clearCache();
+                // WHIT-1994: what broke in a plugin's hooks, brand or menu.
+                // The rollback loses nothing a request wants to keep: the answer is
+                // sent, AfterResponse and the end-of-request hooks above have run,
+                // and resetSessionState() below rolls back whatever is still open.
+                foreach ($pluginLoader->takeFaults() as $fault) {
+                    try {
+                        if ($db->getPdo()->inTransaction()) {
+                            $db->getPdo()->rollBack();
+                        }
+                        $errorTracker->captureException($fault['error'], \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), \Whity\Core\Observability\ErrorContext::newRequestId(), $fault['workspace']));
+                    } catch (\Throwable) {
+                        // Telemetry must never break the next request. The log has it too.
+                    }
+                }
                 // Nothing deferred by a request that failed may leak into the next.
                 \Whity\Core\Http\AfterResponse::reset();
                 // WHIT-760: the workspace-plugin reads are per request too.

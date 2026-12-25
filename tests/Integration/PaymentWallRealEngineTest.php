@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\JwtParser;
@@ -359,6 +360,69 @@ final class PaymentWallRealEngineTest extends TestCase
         self::assertSame(['notes write', 'notes read'], $ran);
     }
 
+    /** @return iterable<string, array{0: array{status: string, current_period_end?: string, grace_until?: string, enforcement_mode: string}|null, 1: list<string>}> the plan, and what is refused */
+    public static function plans(): iterable
+    {
+        $changes = ['notes_create', 'notes_check', 'payment_start'];
+        $expired = static fn (string $mode): array => ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => $mode];
+        yield 'free: no plan at all' => [null, []];
+        yield 'paid' => [['status' => SubscriptionService::STATUS_ACTIVE, 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
+        yield 'trial still running' => [['status' => SubscriptionService::STATUS_TRIALING, 'current_period_end' => '2999-01-01 00:00:00', 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
+        yield 'trial over' => [['status' => SubscriptionService::STATUS_TRIALING, 'current_period_end' => '2020-01-01 00:00:00', 'enforcement_mode' => SubscriptionService::MODE_BLOCK_WRITES], $changes];
+        yield 'late, still allowed' => [['status' => SubscriptionService::STATUS_PAST_DUE, 'grace_until' => '2999-01-01 00:00:00', 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL], []];
+        yield 'ended, only told' => [$expired(SubscriptionService::MODE_WARN), []];
+        yield 'ended, limited to reading' => [$expired(SubscriptionService::MODE_BLOCK_WRITES), $changes];
+        yield 'ended, locked' => [$expired(SubscriptionService::MODE_BLOCK_ALL), ['notes_list', ...$changes]];
+    }
+
+    /**
+     * What the website refuses is refused to an AI app, and what it allows runs.
+     *
+     * @param array{status: string, current_period_end?: string, grace_until?: string, enforcement_mode: string}|null $plan
+     * @param list<string> $refused
+     */
+    #[DataProvider('plans')]
+    public function testAnAiAppGetsTheAnswerOfTheSamePressOnTheScreen(?array $plan, array $refused): void
+    {
+        if ($plan !== null) {
+            $this->subscriptions->setSubscription(self::TENANT, $plan);
+        }
+        $ran  = [];
+        $call = $this->mcp($ran);
+        $wall = new PaymentWall($this->subscriptions, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES);
+
+        $web = $app = [];
+        foreach ([
+            'notes_list'      => ['GET', '/api/v1/notes'],
+            'notes_create'    => ['POST', '/api/v1/notes'],
+            // Labelled read-only, but the website counts every POST as a change.
+            'notes_check'     => ['POST', '/api/v1/notes/check'],
+            'plan_show'       => ['GET', '/api/v1/subscription'],
+            'plan_renew'      => ['POST', '/api/v1/subscription/renew'],
+            'payment_list'    => ['GET', '/api/v1/payments/intents'],
+            'payment_start'   => ['POST', '/api/v1/payments/intents'],
+            'payment_capture' => ['POST', '/api/v1/payments/intents/7/capture'],
+        ] as $tool => [$method, $path]) {
+            TenantContext::reset();
+            TenantContext::setTenantId(self::TENANT);
+            if ($wall->handle(new Request($method, $path), $this->next)->getStatusCode() === 402) {
+                $web[] = $tool;
+            }
+            $ran    = [];
+            $answer = $call('tools/call', ['name' => $tool, 'arguments' => $tool === 'payment_capture' ? ['id' => 7] : []]);
+            if (($answer['error']['message'] ?? null) === PaymentWall::CALL_REFUSED) {
+                $app[] = $tool;
+                self::assertSame([], $ran, $tool);
+            } else {
+                self::assertArrayHasKey('result', $answer, $tool);
+                self::assertCount(1, $ran, $tool);
+            }
+        }
+
+        self::assertSame($refused, $web, 'the website');
+        self::assertSame($web, $app, 'the AI app');
+    }
+
     /**
      * The MCP endpoint as the application wires it, with a few tools.
      *
@@ -379,6 +443,15 @@ final class PaymentWallRealEngineTest extends TestCase
         $router->register('GET', '/api/notes', $does('notes read'), null, null, 'notes:read', ['operationId' => 'notes_list', 'summary' => 'List notes']);
         $router->register('POST', '/api/notes', $does('notes write'), null, null, 'notes:write', ['operationId' => 'notes_create', 'summary' => 'Add a note']);
         $router->register('GET', '/api/subscription', $does('plan read'), null, null, 'billing:view', ['operationId' => 'plan_show', 'summary' => 'The plan']);
+
+        $router->register('POST', '/api/notes/check', $does('notes checked'), null, null, 'notes:read', ['operationId' => 'notes_check', 'summary' => 'Check the notes', 'mcp_annotations' => ['readOnlyHint' => true]]);
+        $router->register('POST', '/api/subscription/renew', $does('plan renewed'), null, null, 'billing:manage', ['operationId' => 'plan_renew', 'summary' => 'Renew the plan']);
+        $router->register('GET', '/api/payments/intents', $does('payments read'), null, null, 'payments:view', ['operationId' => 'payment_list', 'summary' => 'List payments']);
+        $router->register('POST', '/api/payments/intents', $does('payment started'), null, null, 'payments:manage', ['operationId' => 'payment_start', 'summary' => 'Start a payment']);
+        $router->register('POST', '/api/payments/intents/{id:\d+}/capture', $does('payment captured'), null, null, 'payments:manage', [
+            'operationId' => 'payment_capture', 'summary' => 'Capture a payment',
+            'parameters'  => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
+        ]);
 
         $authored = new AuthoredToolRegistry();
         foreach (['stock_count' => 'stock read', 'stock_recount' => 'stock write'] as $name => $what) {

@@ -177,11 +177,9 @@ final class PaymentWall
      */
     public function allowsCall(int $tenantId, bool $isWrite, ?string $path = null): bool
     {
-        if ($path !== null && $this->isExempt(new Request('GET', $path))) {
-            return true;
-        }
+        $request = new Request($isWrite ? 'POST' : 'GET', $path ?? '/mcp');
 
-        return $this->refusalFor(new Request($isWrite ? 'POST' : 'GET', $path ?? '/mcp'), $tenantId, $isWrite) === null;
+        return ($path !== null && $this->isExempt($request)) || $this->refusalFor($request, $tenantId, $isWrite) === null;
     }
 
     private function refuse(Request $request, int $tenantId, SubscriptionDecision $decision): Response
