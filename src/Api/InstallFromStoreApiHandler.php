@@ -647,7 +647,8 @@ final class InstallFromStoreApiHandler
         $shown = JsonBody::parsed($request);
         $waiting = PluginRecords::waiting($install) ?? [];
         foreach ($waiting as $field => $now) {
-            $seen = $shown[$field] ?? $now;
+            // Left out counts as not seen, so nothing is approved unread.
+            $seen = $shown[$field] ?? null;
             if (is_array($seen) && is_array($now)) {
                 sort($seen);
                 sort($now);

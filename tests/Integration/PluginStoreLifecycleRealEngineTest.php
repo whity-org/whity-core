@@ -304,7 +304,9 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame('2.0.0', $this->mustBeListed()['install']['update_waiting']['version']);
         self::assertSame(['acme:delete'], $this->mustBeListed()['install']['update_waiting']['new_permissions']);
 
-        $approved = $this->data($this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]));
+        $approved = $this->data($this->store()->approveUpdate(new Request('POST', '/x', [], (string) json_encode(
+            ['version' => '2.0.0', 'new_permissions' => ['acme:delete'], 'new_domains' => []]
+        )), ['name' => $this->plugin]));
 
         self::assertSame('updated', $approved['status']);
         self::assertStringContainsString("'2.0.0'", $this->liveSource());
@@ -325,6 +327,10 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
             ['version' => $shown['version'], 'new_permissions' => $shown['new_permissions'], 'new_domains' => $shown['new_domains']],
             ['new_permissions' => ['acme:delete']] + $now,
             ['new_domains' => []] + $now,
+            [],
+            array_diff_key($now, ['version' => true]),
+            array_diff_key($now, ['new_permissions' => true]),
+            array_diff_key($now, ['new_domains' => true]),
         ] as $body) {
             $refused = $approve($body);
             self::assertSame(409, $refused->getStatusCode(), $refused->getBody());

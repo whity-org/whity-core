@@ -23,7 +23,7 @@ use Whity\Sdk\PluginInterface;
  *
  *  - `GET  /api/plugins/{name}/core-grants[?tenant_id=]` — per workspace and
  *    role: what the plugin asks for, and what is approved.
- *  - `POST /api/plugins/{name}/core-grants/{role}/approve {tenant_id, permissions?}`
+ *  - `POST /api/plugins/{name}/core-grants/{role}/approve {tenant_id, permissions}`
  *  - `POST /api/plugins/{name}/core-grants/{role}/revoke {tenant_id, permissions?}`
  *
  * `tenant_id` is the workspace the approval holds in, also for a plugin's
@@ -154,7 +154,13 @@ final class PluginCoreGrantsApiHandler
                     'reason' => 'not_requested',
                 ]);
             }
-            $extra = array_values(array_diff($permissions ?? [], $requested));
+            if ($permissions === null || $permissions === []) {
+                return Response::error('Say which permissions you approve, as the list shows them', 422, [
+                    'reason' => 'permissions_required',
+                    'permissions' => $requested,
+                ]);
+            }
+            $extra = array_values(array_diff($permissions, $requested));
             if ($extra !== []) {
                 return Response::error('The plugin did not ask for some of these permissions', 422, [
                     'reason' => 'not_requested',
@@ -163,12 +169,11 @@ final class PluginCoreGrantsApiHandler
             }
             // The grant guard: the approving operator can only hand out what
             // they hold themselves.
-            $wanted = $permissions ?? $requested;
             $held = $actor === null ? [] : array_fill_keys(
                 $this->roleChecker->getEffectivePermissionsForProfile($actor, (int) TenantContext::getTenantId()),
                 true
             );
-            $missing = array_values(array_filter($wanted, static fn (string $p): bool => !isset($held[$p])));
+            $missing = array_values(array_filter($permissions, static fn (string $p): bool => !isset($held[$p])));
             if ($missing !== []) {
                 return Response::error('You can only approve permissions you hold', 403, [
                     'reason' => 'exceeds_your_access',

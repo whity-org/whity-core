@@ -18371,7 +18371,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant a plugin role the core permissions the plugin asks for it in one workspace, all of them or the listed part */
+        /** Grant a plugin role the core permissions the plugin asks for it in one workspace: the listed ones */
         post: operations["post_api_v1_plugins_name_core_grants_role_approve"];
         delete?: never;
         options?: never;
@@ -40422,7 +40422,7 @@ export interface components {
         PluginCoreGrantChangeRequest: {
             /** @description The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592). */
             tenant_id: number;
-            /** @description Only these; absent or null for everything the plugin asks for this role. */
+            /** @description Only these. Approving needs the list that was shown; taking back without one takes back everything approved for this role. */
             permissions?: string[] | null;
         };
         PluginCoreGrantChangeResponse: {
@@ -40542,11 +40542,11 @@ export interface components {
         };
         PluginUpdateApproveRequest: {
             /** @description The version that was shown. When another one waits now, nothing is applied. */
-            version?: string;
+            version: string;
             /** @description The new permissions that were shown. */
-            new_permissions?: string[];
+            new_permissions: string[];
             /** @description The new outside addresses that were shown. */
-            new_domains?: string[];
+            new_domains: string[];
         };
         PluginUpdateRequest: {
             /** @description The store access token, when the store requires one to download. */

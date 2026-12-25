@@ -154,7 +154,11 @@ final class PluginCoreGrantsRealEngineTest extends TestCase
         TenantContext::setTenantId(0);
         $this->operatorHolds(['calendar:write', 'calendar:manage']);
 
-        $refused = $handler->approve($this->req(['tenant_id' => self::TENANT]), $params);
+        $unsaid = $handler->approve($this->req(['tenant_id' => self::TENANT]), $params);
+        self::assertSame(422, $unsaid->getStatusCode(), 'approving needs the list that was shown');
+        self::assertSame('permissions_required', json_decode((string) $unsaid->getBody(), true)['details']['reason'] ?? null);
+
+        $refused = $handler->approve($this->req(['tenant_id' => self::TENANT, 'permissions' => ['calendar:write', 'users:write']]), $params);
         self::assertSame(403, $refused->getStatusCode(), (string) $refused->getBody());
         self::assertSame(['users:write'], json_decode((string) $refused->getBody(), true)['details']['permissions'] ?? null);
         self::assertSame([], $this->rolePermissions('hr', self::TENANT, core: true), 'a refused approval writes nothing');

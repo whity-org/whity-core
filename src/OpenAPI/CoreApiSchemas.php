@@ -4164,7 +4164,7 @@ final class CoreApiSchemas
                 ],
             ]),
             self::permissionRoute('POST', '/api/plugins/{name}/core-grants/{role}/approve', 'plugins:install', [
-                'summary' => 'Grant a plugin role the core permissions the plugin asks for it in one workspace, all of them or the listed part',
+                'summary' => 'Grant a plugin role the core permissions the plugin asks for it in one workspace: the listed ones',
                 'tags' => ['platform-ops'],
                 'request' => 'PluginCoreGrantChangeRequest',
                 'responses' => [
@@ -14865,7 +14865,7 @@ final class CoreApiSchemas
             ], ['data']),
             'PluginCoreGrantChangeRequest' => self::object([
                 'tenant_id' => array_merge(self::int(), ['description' => 'The workspace the approval holds in, also for a plugin\'s global role; 0 for every workspace. Required (WHIT-1592).']),
-                'permissions' => ['type' => 'array', 'nullable' => true, 'items' => self::str(), 'description' => 'Only these; absent or null for everything the plugin asks for this role.'],
+                'permissions' => ['type' => 'array', 'nullable' => true, 'items' => self::str(), 'description' => 'Only these. Approving needs the list that was shown; taking back without one takes back everything approved for this role.'],
             ], ['tenant_id']),
             'PluginCoreGrantChangeResponse' => self::object([
                 'data' => self::object([
@@ -14890,7 +14890,7 @@ final class CoreApiSchemas
                 'version' => self::str() + ['description' => 'The version that was shown. When another one waits now, nothing is applied.'],
                 'new_permissions' => ['type' => 'array', 'items' => self::str(), 'description' => 'The new permissions that were shown.'],
                 'new_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'The new outside addresses that were shown.'],
-            ], []),
+            ], ['version', 'new_permissions', 'new_domains']),
             'PluginUpdateRequest' => self::object([
                 'token' => array_merge(self::str(), ['description' => 'The store access token, when the store requires one to download.']),
             ], []),
