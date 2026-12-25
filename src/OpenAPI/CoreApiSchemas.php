@@ -217,27 +217,20 @@ final class CoreApiSchemas
      * A route with no requiredPermission and no requiredRole is kept off the
      * agent surface — that is the session and credential machinery, public
      * endpoints and webhooks. These are the exceptions: each handler identifies
-     * and authorizes the caller itself (the caller's own notifications and
-     * inbox, per-type permissions on data types, "only a recipient may act" on
+     * and authorizes the caller itself (the caller's own activity and
+     * submissions, per-type permissions on data types, "only a recipient may act" on
      * a document route), and each is something an agent working for a person
      * has reason to do. Adding one means checking that its handler really does
      * authorize — the flag takes the missing route gate on trust.
      */
     private const AGENT_CALLABLE_UNGATED = [
-        'GET /api/me',
+        // WHIT-2071: not /api/me, nor the person's inbox and notifications. Those read
+        // the browser's sign-in, so they refused every call made through MCP, and an
+        // app may not see what else waits for the person: `get_proposal` lists its own
+        // requests. McpExposureTest checks that every handler here can know an MCP caller.
         'GET /api/me/capabilities',
         'POST /api/me/permitted-actions',
         'GET /api/me/audit-logs',
-        'GET /api/me/notifications',
-        'GET /api/me/notifications/unread-count',
-        'POST /api/me/notifications/read-all',
-        'POST /api/me/notifications/{id:\d+}/read',
-        'GET /api/me/notification-preferences',
-        'PUT /api/me/notification-preferences',
-        // WHIT-1081: the caller's own notification state per workspace, read-only.
-        'GET /api/me/notification-summary',
-        'GET /api/me/inbox/sources',
-        'GET /api/me/inbox',
         // WHIT-859: only ever the caller's own rows. It held `forms:submit` until members
         // could fill in forms without it, and an agent could read it before that too.
         // The rest of /api/me/forms is left out on purpose: submitting with no permission

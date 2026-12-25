@@ -119,15 +119,16 @@ Checked against the 2026-07-28 specification and the SEP index on 2026-10-31.
 | `discoverable` (the default) | through search and call | listed | yes | yes |
 | `off` | no | no | no | no (not exposed) |
 
-**Core always-on tools (five, all read-only):**
+**Core always-on tools (four, all read-only):**
 
 | Everyday request | Operation | Bytes |
 |---|---|---|
-| Who am I | `get_api_me` | 271 |
-| My inbox | `get_api_me_inbox` | 614 |
+| Who am I | `init_session` (WHIT-794 replaced `get_api_me`, 271) | not yet measured |
 | Get a document | `get_api_documents_id` | 346 |
 | List templates | `get_api_document_sources` (editor M4c replaced `get_api_document_templates`, 259) | not yet measured |
 | Search records | `get_api_search` (`GET /api/search`, WHIT-783, toolset `core.search`) | about 900 |
+
+"My inbox" (`get_api_me_inbox`, 614) was the fifth until WHIT-2071. Its handler knew only the browser's sign-in, so it refused every app, and the inbox can hold other people's names and other apps' plans. An app reads its own waiting requests with `get_proposal`; the person has their Inbox. The notification tools and `get_api_me` had the same fault and are no longer offered either.
 
 Core has no cross-record search route today; nothing derived matches search, find or lookup. The owner decided to build `GET /api/search` (WHIT-783, §5.13), which serves this tool and the ⌘K command palette (register 2.1c). Until it ships, document listing stands in. Measured with document listing, the five cost 2,885 bytes, about 720 tokens. With search and call, the bare `/mcp` comes to about 1.1k tokens.
 
@@ -199,7 +200,7 @@ No `enable_toolset` tool (§7).
 | Description | ≤ 500 characters | Authored: refused. Derived core: CI (none exceeds it today). Derived plugin: warning at load. |
 | Search summary | ≤ 200 characters | Cut automatically in results. CI warns for core summaries over it. |
 | `inputSchema` | ≤ 8 KB encoded | Warning at load; CI for core. |
-| Core always-on tools | 5, about 3 KB | CI (`McpToolBudgetTest`). |
+| Core always-on tools | 4, about 3 KB | CI (`McpToolBudgetTest`). |
 | Plugin always-on tools | 1 per plugin, read-only, admin-enabled | Loader demotes extras; the admin page enforces read-only. |
 | Bare `/mcp` list | ≤ 12 tools and ≤ 10 KB encoded (about 2.5k tokens) | At runtime, per tenant: past the cap, admin-enabled plugin tools are dropped from the list (still searchable) in plugin-key order, with a warning. Config: `MCP_LIST_MAX_TOOLS`, `MCP_LIST_MAX_BYTES`. |
 | Search and call tool definitions | ≤ 2 KB together | CI. |
