@@ -11,16 +11,24 @@ scratch. By the end you will have a working plugin, `HelloWorld`, that:
 - ships a database migration.
 
 **Making a product of your own? Start with [Build your product on Whity](Build-Your-Product.md)
-instead.** `npx @whity/cli new` writes a working plugin with a table, an API, a screen and tests, and
-`npx @whity/cli dev` runs it, without a checkout of Whity. This tutorial explains the parts, inside a
+instead.** `whity new` writes a working plugin with a table, an API, a screen and tests, and
+`whity dev` runs it, without a copy of Whity's code. This tutorial explains the parts, inside a
 checkout of whity-core started as in the [README](../../README.md#quick-start).
 
 The finished reference implementation lives in
 [`plugins/HelloWorld/`](../../plugins/HelloWorld) and its test in
 [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php).
 Every code sample below is copy-paste accurate against the real
-[`PluginInterface`](../../sdk/src/PluginInterface.php). The checkout already has the finished plugin, so
-to write it yourself, first move `plugins/HelloWorld` somewhere outside `plugins/`.
+[`PluginInterface`](../../sdk/src/PluginInterface.php).
+
+**Steps 1 to 7 are the tutorial.** You make three files, then see the plugin answer in Step 5. From
+Step 8 on, the page is for looking things up when you need them. Run every command in the `whity-core`
+folder, on Windows in Git Bash. The checkout already has the finished plugin, so first move it out of
+the way; Step 7 says how to put it back:
+
+```bash
+mv plugins/HelloWorld ../HelloWorld-finished
+```
 
 For the bigger picture of how plugins fit into the framework (the "Plugins, Not
 Forks" principle and the request runtime flow), see
@@ -98,7 +106,13 @@ Plugins live under `plugins/`. There are two supported layouts:
    declares `HelloWorld\Migrations\Foo`.
 
 We will use the directory layout because real plugins usually need more than one
-file. Create the structure:
+file. Make the folders:
+
+```bash
+mkdir -p plugins/HelloWorld/Migrations
+```
+
+The next steps put these files in them:
 
 ```
 plugins/HelloWorld/
@@ -118,7 +132,8 @@ plugins/HelloWorld/
 
 ## Step 2 — Implement `PluginInterface`
 
-Create `plugins/HelloWorld/HelloWorldPlugin.php`:
+Create `plugins/HelloWorld/HelloWorldPlugin.php`. It names a migration that you add in Step 5, so the
+plugin loads only after that:
 
 ```php
 <?php
@@ -205,6 +220,11 @@ final class HelloWorldPlugin implements PluginInterface
         ]);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
     public function onUserCreating(array $data, array $context): array
     {
         if (isset($data['email']) && is_string($data['email'])) {
@@ -532,6 +552,8 @@ plugin's data is missing.
 
 ## Step 3 — Discovery and auto-loading
 
+Nothing to do in this step; it says what Whity does with your file.
+
 You do not register the plugin anywhere. When the application boots,
 [`PluginLoader::load()`](../../src/Core/PluginLoader.php) does the work:
 
@@ -575,6 +597,9 @@ deploy/restart.
 ---
 
 ## Step 4 — Add a hook that runs before user creation
+
+The file from Step 2 already has this hook; this step explains it. A **hook** is a function of yours
+that Whity calls when something happens.
 
 Whity Core dispatches lifecycle hooks at well-defined points. The one that runs
 **immediately before a user is inserted** is the real, currently-dispatched
@@ -649,6 +674,8 @@ Key points (all enforced by the real
 
 ## Step 5 — Ship a migration
 
+A **migration** is a small class that makes or changes a table in the database.
+
 `getMigrations()` returns migration class FQCNs. A migration implements the
 SDK contract [`Whity\Sdk\MigrationInterface`](../../sdk/src/MigrationInterface.php)
 (WC-162): instance `up()` and `down()` methods that each receive a live `\PDO`
@@ -705,10 +732,11 @@ safe to re-run, and always scope tenant data with a `tenant_id` column.
 
 ### See it work
 
-Restart Whity so it loads the new plugin, and run the migration:
+Restart Whity so it loads the new plugin, wait until it answers again, and run the migration:
 
 ```bash
 docker compose restart frankenphp
+docker compose up -d --wait frankenphp
 docker compose exec -T frankenphp php public/index.php migrate run
 ```
 
@@ -879,8 +907,8 @@ Plugin tests live under `tests/` and run in the standard PHPUnit suite. Because
 plugin classes are not in Composer's PSR-4 map, `require_once` the plugin file
 at the top of the test so PHPUnit can instantiate the class directly.
 
-A focused test that mirrors the reference test
-([`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php)):
+The checkout's [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php)
+tests the finished plugin, which does more than yours. Replace what is in it with this shorter test:
 
 ```php
 <?php
@@ -942,17 +970,20 @@ final class HelloWorldPluginTest extends TestCase
 }
 ```
 
-Run the suite (Docker, no native PHP required):
+Run it (Docker, no native PHP required; in Git Bash on Windows, put `MSYS_NO_PATHCONV=1` in front):
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app php:8.4-cli php vendor/bin/phpunit
+docker run --rm -v "$PWD:/app" -w /app php:8.4-cli php vendor/bin/phpunit tests/Plugins/HelloWorldPluginTest.php
 ```
+
+It ends with `OK`. Without a file name the command runs every test of Whity, and some of those need the
+finished plugin.
 
 Static analysis:
 
 ```bash
 docker run --rm -v "$PWD:/app" -w /app php:8.4-cli \
-    php -d memory_limit=512M vendor/bin/phpstan analyse src tests
+    php -d memory_limit=1G vendor/bin/phpstan analyse plugins/HelloWorld
 ```
 
 The reference test verifies the interface contract, both routes, colon-notation
@@ -1000,7 +1031,7 @@ curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localh
 curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/enable
 ```
 
-Disabling unregisters the plugin's routes (so `GET /api/hello` stops matching)
+Disabling unregisters the plugin's routes (so `GET /api/v1/hello` answers `404`)
 and removes its hook subscriptions; re-enabling restores them from the retained
 instance without a disk reload. The loader also tracks a per-plugin lifecycle
 (`Loaded` → `Active` → `Disabled`/`Failed`) that the list endpoint reports.
@@ -1011,6 +1042,16 @@ This lifecycle state is **per-worker**, but the disable/enable change is
 converges on the same state on its next reload or restart. For the full
 cross-worker propagation model and the operator restart contract, see
 [Plugin-Operations.md](./Plugin-Operations.md).
+
+### Put the finished plugin back
+
+```bash
+rm -r plugins/HelloWorld
+mv ../HelloWorld-finished plugins/HelloWorld
+git checkout tests/Plugins/HelloWorldPluginTest.php
+rm cookies.txt operator.txt
+docker compose restart frankenphp
+```
 
 ---
 

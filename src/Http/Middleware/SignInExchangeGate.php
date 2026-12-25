@@ -97,7 +97,7 @@ final class SignInExchangeGate
 
         try {
             $rule = RateLimits::pluginSignInPerAddress($route['limit']);
-            $limited = $rule->hit($this->store, 'pluginsignin:ip:' . hash('sha256', $route['path']) . ':' . (ClientIp::countingKey(ClientIp::fromRequest($request)) ?? 'unknown'));
+            $limited = $rule->hit($this->store, 'pluginsignin:ip:' . hash('sha256', $route['path']) . ':' . (ClientIp::limitKey($request) ?? 'unknown'));
             if ($limited !== null) {
                 return $limited;
             }
