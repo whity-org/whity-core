@@ -232,7 +232,7 @@ final class ConversationContacts
         );
         $same->execute([':tid' => $tenantId, ':id' => $conversationId, ':contact' => $contactId]);
 
-        return self::among($began, array_map('strval', $same->fetchAll(PDO::FETCH_COLUMN)));
+        return self::among($began, array_values(array_map('strval', $same->fetchAll(PDO::FETCH_COLUMN))));
     }
 
     /**
