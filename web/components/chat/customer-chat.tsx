@@ -768,12 +768,14 @@ function CustomerMessageItem({
         {failed && !inbound && !note && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-error-text">
             <Icon name="error" size={14} />
-            {message.status_detail
+            {message.status_detail === 'cut_off'
+              ? t('messages.state.cutOff', 'We couldn’t confirm that this was sent. It may have arrived. Send it again?')
+              : message.status_detail
               ? t('messages.state.failedWhy', 'Not sent: {reason}', { reason: message.status_detail })
               : t('messages.state.failed', 'Not sent')}
             {onRetry && (
               <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-                {t('messages.retry', 'Try again')}
+                {message.status_detail === 'cut_off' ? t('messages.sendAgain', 'Send again') : t('messages.retry', 'Try again')}
               </Button>
             )}
             <Button type="button" variant="ghost" size="sm" onClick={onCopy}>

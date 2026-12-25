@@ -681,8 +681,9 @@ final class DocumentIssuing
         array $document,
         string $footnote,
         array $evidence = [],
+        ?\Closure $stored = null,
     ): array {
-        return $this->renderAndStore($actor, $source, $version, $values, null, $document, $footnote, $evidence);
+        return $this->renderAndStore($actor, $source, $version, $values, null, $document, $footnote, $evidence, $stored);
     }
 
     /**
@@ -702,6 +703,7 @@ final class DocumentIssuing
         array $document,
         ?string $footnote = null,
         array $evidence = [],
+        ?\Closure $stored = null,
     ): array {
         [$tenantId, $callerId] = [$actor->tenantId, $actor->issuerId()];
         $effective = $this->settings->effective($tenantId);
@@ -764,7 +766,7 @@ final class DocumentIssuing
 
         try {
             $pages = $rendered->pageCount > 0 ? $rendered->pageCount : null;
-            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages);
+            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages, stored: $stored);
         } catch (StorageException $e) {
             error_log('[DocumentIssuing] storing the PDF failed: ' . $e->getMessage());
 
@@ -821,7 +823,7 @@ final class DocumentIssuing
      * @param \Closure(?DocumentQrStamp): ?array<string, mixed> $build
      * @return array{0: array{attempted: bool, stored: bool, reason: string|null}, 1: array<string, mixed>|null}
      */
-    public function renderBuiltPayload(ActingAs $actor, array $document, \Closure $build): array
+    public function renderBuiltPayload(ActingAs $actor, array $document, \Closure $build, ?\Closure $stored = null): array
     {
         [$tenantId, $callerId] = [$actor->tenantId, $actor->issuerId()];
         $effective = $this->settings->effective($tenantId);
@@ -858,7 +860,7 @@ final class DocumentIssuing
         }
         try {
             $pages = $rendered->pageCount > 0 ? $rendered->pageCount : null;
-            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages);
+            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages, stored: $stored);
         } catch (StorageException $e) {
             error_log('[DocumentIssuing] storing the printout failed: ' . $e->getMessage());
 

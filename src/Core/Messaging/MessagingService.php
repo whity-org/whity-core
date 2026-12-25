@@ -34,6 +34,8 @@ final class MessagingService implements HostWiredService
     public const DELIVER_JOB = 'core.messages.deliver';
     public const AGENT_HOLD_SECONDS = 300;
     public const MAX_DELIVERY_ATTEMPTS = 3;
+    /** `status_detail` of a message whose sending was cut off: it may have arrived (WHIT-2033). */
+    public const CUT_OFF = 'cut_off';
     private const PAGE = 200;
 
     /**
@@ -341,7 +343,11 @@ final class MessagingService implements HostWiredService
      */
     public function deliver(int $tenantId, int $messageId, int $attempt = 1): string
     {
-        return $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $attempt): string {
+        // Noted, and kept, before anything goes out: a worker that is gone half-way
+        // leaves the note, and then nobody sends the message a second time.
+        $first = $this->messages->startSending($tenantId, $messageId);
+
+        return $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $attempt, $first): string {
             $message = $this->messages->find($tenantId, $messageId);
             if ($message === null || $message['status'] !== 'queued' || $message['kind'] !== MessageRepository::KIND_OUTBOUND) {
                 return 'skipped';
@@ -357,6 +363,13 @@ final class MessagingService implements HostWiredService
 
                     return 'skipped';
                 }
+            }
+
+            // Asked again: one that was held a moment ago may just have come due.
+            if (!$first && !$this->messages->startSending($tenantId, $messageId)) {
+                $this->messages->markFailed($tenantId, $messageId, self::CUT_OFF);
+
+                return 'failed';
             }
 
             $conversation = $this->conversations->find($tenantId, (int) $message['conversation_id']);
@@ -400,6 +413,7 @@ final class MessagingService implements HostWiredService
                 return 'sent';
             }
             if ($outcome->retryable && $attempt < self::MAX_DELIVERY_ATTEMPTS) {
+                $this->messages->notSent($tenantId, $messageId);
                 $this->queueDelivery($tenantId, $messageId, 60 * $attempt, $attempt + 1);
 
                 return 'retry';

@@ -101,6 +101,45 @@ final class StoppedJobsRealEngineTest extends TestCase
         self::assertSame(['job.run_again'], $this->audited());
     }
 
+    /** An update cuts off a clean-up: it runs again after a pause, and the operator never sees it. */
+    public function testAHarmlessKindRunsAgainByItselfUpToItsTries(): void
+    {
+        $id = (int) $this->repo->enqueue(1, 'core.errors.prune', []);
+        foreach ([60, 300] as $pause) {
+            self::assertSame($id, $this->repo->reserve()['id'] ?? null);
+            $this->pdo->exec("UPDATE jobs SET reserved_at = '2026-12-25 20:00:00' WHERE id = {$id}");
+            self::assertSame([], $this->repo->stopAbandoned(300));
+            $job = $this->repo->find(1, $id);
+            self::assertSame('pending', $job['status'] ?? null);
+            self::assertEqualsWithDelta(time() + $pause, strtotime((string) ($job['available_at'] ?? '')), 5);
+            self::assertNull($this->repo->reserve(), 'not at once');
+            $this->pdo->exec("UPDATE jobs SET available_at = '2026-12-25 20:00:00' WHERE id = {$id}");
+        }
+        $this->repo->reserve();
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2026-12-25 20:00:00' WHERE id = {$id}");
+        self::assertSame([], $this->repo->stopAbandoned(300));
+        self::assertSame('dead', $this->repo->find(1, $id)['status'] ?? null, 'the third time it gives up');
+        self::assertSame([], $this->lines());
+    }
+
+    /** One that somebody waits for doesn't vanish when it keeps being cut off. */
+    public function testAFinalDocumentThatKeepsBeingCutOffIsShownInTheEnd(): void
+    {
+        $id = (int) $this->repo->enqueue(1, 'core.routes.finalise', [], ['max_attempts' => 1]);
+        $this->repo->reserve();
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2026-12-25 20:00:00' WHERE id = {$id}");
+        self::assertCount(1, $this->repo->stopAbandoned(300));
+        self::assertSame('Final document of an approval', $this->lines()[0]['label']['en']);
+    }
+
+    public function testTheKindsThatRunAgainHaveWordsAndMoneyIsNotAmongThem(): void
+    {
+        foreach (StoppedJobWords::AGAIN as $name) {
+            self::assertTrue(StoppedJobWords::knows($name), $name);
+            self::assertNotContains(StoppedJobWords::of($name)['done'], [StoppedJobWords::DONE[StoppedJobWords::MONEY], StoppedJobWords::DONE[StoppedJobWords::DELETED]], $name);
+        }
+    }
+
     public function testTheSameKindInAWorkspaceIsOneLineAndLeavingItEndsIt(): void
     {
         $this->cutOff(1, self::EMAIL, 'a');
@@ -168,7 +207,7 @@ final class StoppedJobsRealEngineTest extends TestCase
         CoreJobs::register($registry, $this->pdo);
         $names = array_keys((new \ReflectionProperty($registry, 'handlers'))->getValue($registry));
         self::assertGreaterThan(40, count($names));
-        self::assertSame([], array_values(array_filter($names, static fn (string $name): bool => !StoppedJobWords::knows($name))));
+        self::assertSame([], array_values(array_filter($names, static fn (int|string $name): bool => !StoppedJobWords::knows((string) $name))));
     }
 
     private function cutOff(int $tenantId, string $name, string $key): int
@@ -216,6 +255,6 @@ final class StoppedJobsRealEngineTest extends TestCase
         $stmt = $this->pdo->query("SELECT action FROM audit_log WHERE action LIKE 'job.%' ORDER BY id");
         self::assertNotFalse($stmt);
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        return array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 }

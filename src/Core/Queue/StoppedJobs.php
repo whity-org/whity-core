@@ -14,7 +14,8 @@ use Whity\Core\Tenant\Export\WorkspaceExportJob;
 /**
  * Jobs that were cut off, for the operator (WHIT-2033): over all workspaces,
  * one line for each workspace and kind of job however often it happened. The
- * operator runs them again or leaves them; nobody else, and nothing by itself.
+ * operator runs them again or leaves them; nobody else. The kinds that are safe
+ * to run twice went again by themselves ({@see StoppedJobWords::AGAIN}).
  *
  * @phpstan-type Stopped array{id: int, name: string, workspace: string, times: int, started_at: ?string, stopped_at: string, can_run: bool}
  */

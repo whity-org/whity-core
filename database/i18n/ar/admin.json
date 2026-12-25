@@ -4054,6 +4054,8 @@
         "messages.state.cancelled": "أُلغيت ولم تُرسل",
         "messages.state.delivered": "وصلت",
         "messages.state.failed": "لم تُرسل",
+        "messages.state.cutOff": "لم نتأكد من إرسال هذه الرسالة. ربما وصلت. هل تريد إرسالها مجددًا؟",
+        "messages.sendAgain": "إرسال مجددًا",
         "messages.state.failedWhy": "لم تُرسل: {reason}",
         "messages.state.held": "لم تُرسل بعد. تُرسل في {time}",
         "messages.state.queued": "جارٍ الإرسال…",

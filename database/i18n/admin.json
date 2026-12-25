@@ -4053,6 +4053,8 @@
         "messages.state.cancelled": "Cancelled, not sent",
         "messages.state.delivered": "Delivered",
         "messages.state.failed": "Not sent",
+        "messages.state.cutOff": "We couldn’t confirm that this was sent. It may have arrived. Send it again?",
+        "messages.sendAgain": "Send again",
         "messages.state.failedWhy": "Not sent: {reason}",
         "messages.state.held": "Not sent yet. Sends at {time}",
         "messages.state.queued": "Sending…",

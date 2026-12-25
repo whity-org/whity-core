@@ -30,6 +30,8 @@ final class JobRepository
     /** First half of the lock a worker holds on the job it runs; the second is the job's id. */
     private const HOLD = 0x57484A42; // 'WHJB'
     private const HOLD_IDS = 2147483647;
+    /** Seconds before a job that was cut off runs again: after its first try, its second, and later ones. */
+    private const PAUSES = [60, 300, 1800];
 
     private PDO $pdo;
 
@@ -339,7 +341,10 @@ final class JobRepository
      * operator. It keeps its key, or the scheduler would queue the same hour or
      * day again. A job whose worker still lives is left alone, see {@see hold()}.
      *
-     * @return list<array{id: int, name: string}>
+     * The kinds that are safe to run twice ({@see StoppedJobWords::AGAIN}) do run
+     * again, up to their number of tries, after a pause that grows.
+     *
+     * @return list<array{id: int, name: string}> the ones that stay stopped
      */
     public function stopAbandoned(int $visibilitySeconds): array
     {
@@ -348,12 +353,28 @@ final class JobRepository
              WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
                AND l.database = (SELECT d.oid FROM pg_database d WHERE d.datname = current_database())
                AND l.classid::bigint = " . self::HOLD . ' AND l.objid::bigint = jobs.id % ' . self::HOLD_IDS . ')';
+        $cutoff = date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds));
+        $again = implode(',', array_fill(0, count(StoppedJobWords::AGAIN), '?'));
+        // @tenant-guard-ignore: looks for jobs without a worker across all tenants (system infra).
+        $harmless = $this->pdo->prepare(
+            "SELECT id, name, attempts, max_attempts FROM jobs WHERE status = 'reserved' AND reserved_at <= ?{$free} AND name IN ({$again})"
+        );
+        $harmless->execute([$cutoff, ...StoppedJobWords::AGAIN]);
+        foreach ($harmless->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $attempts = (int) $row['attempts'];
+            if ($attempts < (int) $row['max_attempts']) {
+                $this->retry((int) $row['id'], self::PAUSES[max(1, min($attempts, count(self::PAUSES))) - 1], 'The worker was gone before it finished', $attempts);
+            } elseif (StoppedJobWords::sendsNothing((string) $row['name'])) {
+                $this->deadLetter((int) $row['id'], 'The worker was gone before it finished, each time', $attempts);
+            }
+        }
+
         // @tenant-guard-ignore: marks jobs without a worker across all tenants (system infra).
         $stmt = $this->pdo->prepare(
             "UPDATE jobs SET status = 'stopped', updated_at = NOW()
               WHERE status = 'reserved' AND reserved_at <= :cutoff{$free} RETURNING id, name"
         );
-        $stmt->execute([':cutoff' => date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds))]);
+        $stmt->execute([':cutoff' => $cutoff]);
 
         return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'name' => (string) $r['name']], array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
     }

@@ -9,7 +9,11 @@ use Whity\Database\Database;
 
 /**
  * A job whose worker was gone before it finished is `stopped` (WHIT-2033): kept
- * with its key, never run again by itself, until the operator says so.
+ * with its key, run again only when the operator says so, unless its kind is safe to repeat.
+ *
+ * And what lets a job that is cut off go on without doing anything twice: when
+ * a message or a notification began to be sent, and what is still to be told
+ * about a final document.
  *
  * Reversible: going back, a stopped job becomes `dead`, so nothing runs because
  * of it.
@@ -22,10 +26,18 @@ final class AddStoppedToJobs
     public static function up(Database $db): void
     {
         self::allow($db, self::WITHOUT, self::WITH);
+        $db->exec('ALTER TABLE messages ADD COLUMN IF NOT EXISTS send_started_at TIMESTAMP');
+        $db->exec('ALTER TABLE notification_deliveries ADD COLUMN IF NOT EXISTS send_started_at TIMESTAMP');
+        $db->exec('ALTER TABLE route_finalisations ADD COLUMN IF NOT EXISTS tell_owed BOOLEAN NOT NULL DEFAULT FALSE');
+        $db->exec('ALTER TABLE route_finalisations ADD COLUMN IF NOT EXISTS number_owed BOOLEAN NOT NULL DEFAULT FALSE');
     }
 
     public static function down(Database $db): void
     {
+        $db->exec('ALTER TABLE route_finalisations DROP COLUMN IF EXISTS number_owed');
+        $db->exec('ALTER TABLE route_finalisations DROP COLUMN IF EXISTS tell_owed');
+        $db->exec('ALTER TABLE notification_deliveries DROP COLUMN IF EXISTS send_started_at');
+        $db->exec('ALTER TABLE messages DROP COLUMN IF EXISTS send_started_at');
         $db->exec("UPDATE jobs SET status = 'dead', reserved_at = NULL WHERE status = 'stopped'");
         self::allow($db, self::WITH, self::WITHOUT);
     }

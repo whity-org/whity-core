@@ -163,6 +163,25 @@ final class MessagingRealEngineTest extends TestCase
         self::assertStringContainsString(' wrote:', (string) $mails[0]->htmlBody);
     }
 
+    /** WHIT-2033: the worker was gone while it sent: nobody knows, so the writer is asked and it never goes twice. */
+    public function testAMessageCutOffWhileItWasSentIsNotSentAgainByItself(): void
+    {
+        $message = $this->messaging->send(self::A, Recipient::person(self::CUSTOMER_A), 'Your cake is ready.', new SendOptions());
+        $id = (int) $message['id'];
+        self::assertTrue($this->messaging->messages()->startSending(self::A, $id));
+
+        self::assertSame('failed', $this->messaging->deliver(self::A, $id));
+        self::assertSame('skipped', $this->messaging->deliver(self::A, $id));
+        self::assertSame([], $this->mail);
+        $shown = $this->messaging->messages()->find(self::A, $id);
+        self::assertSame(['failed', MessagingService::CUT_OFF], [$shown['status'] ?? null, $shown['status_detail'] ?? null]);
+
+        // Cut off before it began: it simply goes.
+        $next = $this->messaging->reply(self::A, (int) $message['conversation_id'], self::STAFF_A, 'Pick-up is at 5.');
+        self::assertSame('sent', $this->messaging->deliver(self::A, (int) $next['id']));
+        self::assertCount(1, $this->mail);
+    }
+
     public function testSendQueuesThenDeliversWithThreadingHeaders(): void
     {
         $this->settings->save(self::A, false, null, 'hello@bakery.example');

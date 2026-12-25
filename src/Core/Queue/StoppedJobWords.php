@@ -11,12 +11,14 @@ namespace Whity\Core\Queue;
  */
 final class StoppedJobWords
 {
-    /** Counting, reading and cleaning up. */
+    /** Counting, reading and cleaning up: a second run does no harm, so it is never shown ({@see AGAIN}). */
     public const NOTHING = 'nothing';
     public const SENT = 'sent';
     public const MONEY = 'money';
     public const OUTSIDE = 'outside';
     public const MADE = 'made';
+    /** Each step is whole or not there at all, and a second run skips what is there. */
+    public const WHOLE = 'whole';
     public const DELETED = 'deleted';
     public const COPY = 'copy';
     public const UNKNOWN = 'unknown';
@@ -32,8 +34,8 @@ final class StoppedJobWords
             'ar' => 'ربما وصلت الرسالة إلى بعض الأشخاص. إن شُغّلت مجددًا فقد تصلهم مرتين.',
         ],
         self::MONEY => [
-            'en' => 'Some customers may have been charged or reminded already. Check the payments before you run it again.',
-            'ar' => 'ربما دفع بعض العملاء أو وصلهم التذكير. تحقق من المدفوعات قبل تشغيلها مجددًا.',
+            'en' => 'Some payments may have been taken, released or refunded already. Look at the payments before you run it again.',
+            'ar' => 'ربما سُحبت بعض الدفعات أو أُلغي حجزها أو أُعيدت. راجع المدفوعات قبل تشغيلها مجددًا.',
         ],
         self::OUTSIDE => [
             'en' => 'The other system may have the change already.',
@@ -42,6 +44,10 @@ final class StoppedJobWords
         self::MADE => [
             'en' => 'Part of it may be made already. If it runs again, look for doubles.',
             'ar' => 'ربما أُنشئ جزء منها. إن شُغّلت مجددًا فابحث عن المكرر.',
+        ],
+        self::WHOLE => [
+            'en' => 'Part of it may be done already. If it runs again, that part isn’t done twice.',
+            'ar' => 'ربما أُنجز جزء منها. إن شُغّلت مجددًا فلن يتكرر ذلك الجزء.',
         ],
         self::DELETED => [
             'en' => 'Part of the data may be deleted already. That can’t be undone.',
@@ -57,17 +63,57 @@ final class StoppedJobWords
         ],
     ];
 
+    /**
+     * Kinds that run again by themselves when their worker was gone, up to their
+     * number of tries. Each one's code was read for WHIT-2033: a second run
+     * finds what the first did and leaves it. Not on the list: the operator
+     * decides. Add one only after reading what a second run does.
+     *
+     * The old copies' clean-up tells an owner that a copy failed, once: it notes
+     * that before it tells.
+     */
+    public const AGAIN = [
+        'core.billing.reconcile_access',
+        'core.calendar.attendance_auto_mark',
+        'core.calendar.booking_hold_expiry',
+        'core.calendar.booking_reminder_sweep',
+        'core.calendar.busy_check_prune',
+        'core.chat.link',
+        'core.chat.list_refresh',
+        'core.chat.lists_check',
+        'core.connectors.due',
+        'core.connectors.prune',
+        'core.device_events.prune',
+        'core.diagnostics.echo',
+        'core.errors.prune',
+        'core.goals.count_kpis',
+        'core.looks.put_away',
+        'core.mcp.call_keys_prune',
+        'core.platform.vendor_payments',
+        'core.plugins.refresh_store_marks',
+        'core.sales.quote_expiry',
+        'core.usage.snapshot',
+        'core.webhooks.prune',
+        'core.workspace.exports-sweep',
+        // These reach people, and note it before they do.
+        'core.calendar.booking_reminder',
+        'core.calendar.event_reminder',
+        'core.messages.deliver',
+        'core.notifications.deliver',
+        'core.routes.finalise',
+    ];
+
     /** @var array<string, array{0: string, 1: string, 2: string}> name => English, Arabic, what may be done */
     private const JOBS = [
         'core.account.fresh_start_email' => ['Email about a new start for an account', 'رسالة البداية الجديدة لحساب', self::SENT],
-        'core.affiliate.accrue_commissions' => ['Commissions for referrals', 'عمولات الإحالات', self::MADE],
+        'core.affiliate.accrue_commissions' => ['Commissions for referrals', 'عمولات الإحالات', self::WHOLE],
         'core.agents.daily_summary' => ['Daily summary of the agents', 'الملخص اليومي للمساعدين', self::SENT],
-        'core.audit.seal' => ['Seal of the activity log', 'ختم سجل النشاط', self::MADE],
+        'core.audit.seal' => ['Seal of the activity log', 'ختم سجل النشاط', self::WHOLE],
         'core.billing.cash_reminders' => ['Reminders of cash payments', 'التذكير بالدفعات النقدية', self::SENT],
-        'core.billing.dunning' => ['Reminders to pay a subscription', 'التذكير بدفع الاشتراك', self::MONEY],
+        'core.billing.dunning' => ['Locking of workspaces that haven’t paid', 'إيقاف مساحات العمل غير المدفوعة', self::WHOLE],
         'core.billing.reconcile_access' => ['Check of who has paid access', 'التحقق من الوصول المدفوع', self::NOTHING],
-        'core.billing.run' => ['Subscription payments', 'دفعات الاشتراكات', self::MONEY],
-        'core.billing.sync_device_quantity' => ['Number of devices on a subscription', 'عدد الأجهزة في الاشتراك', self::MONEY],
+        'core.billing.run' => ['Subscription invoices', 'فواتير الاشتراكات', self::WHOLE],
+        'core.billing.sync_device_quantity' => ['Number of devices on a subscription', 'عدد الأجهزة في الاشتراك', self::OUTSIDE],
         'core.calendar.attendance_auto_mark' => ['Attendance marks', 'تسجيل الحضور', self::NOTHING],
         'core.calendar.booking_hold_expiry' => ['Release of unpaid bookings', 'إلغاء الحجوزات غير المدفوعة', self::NOTHING],
         'core.calendar.booking_reminder' => ['Booking reminder', 'تذكير بحجز', self::SENT],
@@ -91,7 +137,7 @@ final class StoppedJobWords
         'core.crm.deals_quiet' => ['Notices about quiet deals', 'إشعارات الصفقات الساكنة', self::SENT],
         'core.device_events.prune' => ['Clean-up of device events', 'تنظيف أحداث الأجهزة', self::NOTHING],
         'core.diagnostics.echo' => ['Test of the queue', 'اختبار قائمة الانتظار', self::NOTHING],
-        'core.documents.issue_batch' => ['Making many documents', 'إصدار عدة مستندات', self::MADE],
+        'core.documents.issue_batch' => ['Making many documents', 'إصدار عدة مستندات', self::WHOLE],
         'core.documents.opinions_sweep' => ['Reminders to give an opinion', 'التذكير بإبداء الرأي', self::SENT],
         'core.documents.waiting_email' => ['Email about documents that wait', 'رسالة عن المستندات المنتظرة', self::SENT],
         'core.error_tracking.notify' => ['Notice about an error', 'إشعار عن خطأ', self::SENT],
@@ -101,7 +147,7 @@ final class StoppedJobWords
         'core.goals.daily' => ['Goal reminders', 'تذكيرات الأهداف', self::SENT],
         'core.inventory.lot_expiry' => ['Notices about expiring batches', 'إشعارات الدفعات التي تنتهي صلاحيتها', self::SENT],
         'core.looks.put_away' => ['Clean-up of old previews', 'تنظيف المعاينات القديمة', self::NOTHING],
-        'core.loyalty.expiry' => ['Expiry of loyalty points', 'انتهاء نقاط الولاء', self::MADE],
+        'core.loyalty.expiry' => ['Expiry of loyalty points', 'انتهاء نقاط الولاء', self::WHOLE],
         'core.loyalty.wallet' => ['Loyalty cards in phone wallets', 'بطاقات الولاء في محافظ الهواتف', self::OUTSIDE],
         'core.mcp.call_keys_prune' => ['Clean-up of the agents’ call keys', 'تنظيف مفاتيح طلبات المساعدين', self::NOTHING],
         'core.messages.deliver' => ['Message to a customer', 'رسالة إلى عميل', self::SENT],
@@ -112,15 +158,15 @@ final class StoppedJobWords
         'core.plugin_automation.run' => ['A workspace’s automation', 'أتمتة في مساحة عمل', self::UNKNOWN],
         'core.plugins.purge_removed' => ['Deletion of a removed app’s data', 'حذف بيانات تطبيق أُزيل', self::DELETED],
         'core.plugins.refresh_store_marks' => ['Refresh of the app store', 'تحديث متجر التطبيقات', self::NOTHING],
-        'core.proposals.monthly' => ['Monthly look at proposal prices', 'المراجعة الشهرية لأسعار العروض', self::MADE],
+        'core.proposals.monthly' => ['Monthly look at proposal prices', 'المراجعة الشهرية لأسعار العروض', self::WHOLE],
         'core.proposals.projects' => ['Projects from accepted proposals', 'مشاريع العروض المقبولة', self::MADE],
-        'core.routes.finalise' => ['Final document of an approval', 'المستند النهائي لموافقة', self::MADE],
+        'core.routes.finalise' => ['Final document of an approval', 'المستند النهائي لموافقة', self::WHOLE],
         'core.sales.quote_expiry' => ['Expiry of quotes', 'انتهاء عروض الأسعار', self::NOTHING],
         'core.usage.snapshot' => ['Count of what is used', 'حساب الاستخدام', self::NOTHING],
         'core.webhooks.prune' => ['Clean-up of the webhook log', 'تنظيف سجل خطافات الويب', self::NOTHING],
         'core.workspace.deletion_notice' => ['Notice that a workspace is being deleted', 'إشعار بحذف مساحة عمل', self::SENT],
         'core.workspace.export' => ['Copy of a workspace’s data', 'نسخة من بيانات مساحة عمل', self::COPY],
-        'core.workspace.exports-sweep' => ['Clean-up of old copies', 'تنظيف النسخ القديمة', self::SENT],
+        'core.workspace.exports-sweep' => ['Clean-up of old copies', 'تنظيف النسخ القديمة', self::NOTHING],
         'core.workspace.purge' => ['Deletion of closed workspaces', 'حذف مساحات العمل المغلقة', self::DELETED],
     ];
 
@@ -137,6 +183,12 @@ final class StoppedJobWords
             : ['en' => "A job of the app {$app}", 'ar' => "مهمة من تطبيق {$app}"];
 
         return ['label' => $label, 'done' => self::DONE[self::UNKNOWN]];
+    }
+
+    /** Nobody misses anything when it gives up: its next run does it. */
+    public static function sendsNothing(string $name): bool
+    {
+        return (self::JOBS[$name][2] ?? null) === self::NOTHING;
     }
 
     public static function knows(string $name): bool
