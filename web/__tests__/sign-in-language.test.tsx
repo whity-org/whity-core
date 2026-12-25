@@ -5,7 +5,7 @@
  * on a shared computer.
  */
 
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { LanguageProvider, LanguageSwitcher, rememberLanguageChoice, setRememberedLanguage } from '@whity/features/i18n';
@@ -35,8 +35,9 @@ const saved = () =>
 
 let auth: ReturnType<typeof useAuth>;
 function Who() {
-  auth = useAuth();
-  return <p>{auth.isLoading ? 'loading' : (auth.user?.email ?? 'nobody')}</p>;
+  const current = useAuth();
+  useLayoutEffect(() => { auth = current; });
+  return <p>{current.isLoading ? 'loading' : (current.user?.email ?? 'nobody')}</p>;
 }
 const open = () => render(<AuthProvider><Who /></AuthProvider>);
 
