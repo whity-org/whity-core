@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use Database\Migrations\AddProfileNameFrom;
 use PDO;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
@@ -43,9 +44,13 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
     private InvitationService $service;
     private InvitationAcceptHandler $accept;
     private int $memberRole;
+    private string|false $hadPassword = false;
 
     protected function setUp(): void
     {
+        // Setting up the database prints a made-up password without it, and a test in its own process may print nothing.
+        $this->hadPassword = getenv('INITIAL_SYSTEM_ADMIN_PASSWORD');
+        putenv('INITIAL_SYSTEM_ADMIN_PASSWORD=' . bin2hex(random_bytes(16)));
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'workspace-one', 'workspace-one')");
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'workspace-two', 'workspace-two')");
@@ -69,6 +74,11 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
         $this->service = new InvitationService($this->pdo, new ProfileProvisioner($this->pdo));
         $this->accept = new InvitationAcceptHandler($this->service, new DatabaseSharedStore($this->pdo), $audit);
         $this->accept->useEntry($auth->completeInvitationEntry(...));
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('INITIAL_SYSTEM_ADMIN_PASSWORD' . ($this->hadPassword === false ? '' : '=' . $this->hadPassword));
     }
 
     // ── the name ─────────────────────────────────────────────────────────────
@@ -212,6 +222,31 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
         self::assertSame(400, $again->getStatusCode());
         self::assertSame('invitation_used', json_decode($again->getBody(), true)['details']['code']);
         self::assertSame(1, $this->sessionsOf($id));
+    }
+
+    /**
+     * Omar is signed in on the browser where Sara opens her link. Both cookies
+     * that carry a session are replaced by hers, and nothing is renewed for him.
+     */
+    #[RunInSeparateProcess]
+    public function testOnABrowserWhereSomebodyIsSignedInOnlyTheNewPersonIsAfterwards(): void
+    {
+        require __DIR__ . '/../Support/CapturedCookies.php';
+        $omar = $this->person('omar@example.test', 'Omar', self::WORKSPACE);
+        $jwt = new JwtParser('test-secret-key-padded-for-hs256-min-32-byte-key');
+        $claims = ['profile_id' => $omar, 'active_tenant_id' => self::WORKSPACE, 'email' => 'omar@example.test', 'role' => 'user', 'token_epoch' => 0];
+        $_COOKIE = ['access_token' => $jwt->create($claims, 900, 'access'), 'refresh_token' => $jwt->create($claims, 604800, 'refresh')];
+
+        $answer = $this->data($this->accept($this->invite('sara.h@example.test'), ['name' => 'Sara']));
+
+        self::assertTrue($answer['signed_in']);
+        $sara = $this->profileOf('sara.h@example.test');
+        $cookies = \Tests\Support\CapturedCookies::all();
+        foreach (['access_token', 'refresh_token'] as $cookie) {
+            self::assertCount(1, $cookies[$cookie] ?? [], $cookie);
+            self::assertSame($sara, (int) ($jwt->parse($cookies[$cookie][0])['profile_id'] ?? 0), $cookie);
+        }
+        self::assertSame([1, 0], [$this->sessionsOf($sara), $this->sessionsOf($omar)]);
     }
 
     public function testAnAccountThatWasThereSignsInAsAlways(): void
