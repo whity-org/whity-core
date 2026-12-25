@@ -116,7 +116,7 @@ final class WaitingEmailJob implements JobInterface
     /**
      * What waits since before today, by the person who should hear of it, oldest first.
      *
-     * @return array<int, array<int, array{since: DateTimeImmutable, type: string, id: int}>> profile id => route id => item
+     * @return array<int, non-empty-array<int, array{since: DateTimeImmutable, type: string, id: int}>> profile id => route id => item
      */
     private function waiting(int $tenantId, DateTimeImmutable $local): array
     {
@@ -171,7 +171,7 @@ final class WaitingEmailJob implements JobInterface
     }
 
     /**
-     * @param array<int, array{since: DateTimeImmutable, type: string, id: int}> $routes oldest first
+     * @param non-empty-array<int, array{since: DateTimeImmutable, type: string, id: int}> $routes oldest first
      * @return array{subject: string, content: EmailContent}
      */
     private function words(string $language, array $routes, DateTimeImmutable $local): array
@@ -230,7 +230,7 @@ final class WaitingEmailJob implements JobInterface
 
     private function language(int $tenantId, int $profileId): string
     {
-        // @tenant-guard-ignore: one person's own language, by the id this workspace's item names
+        // One person's own language, by the id this workspace's item names.
         $stmt = $this->db->prepare('SELECT language_code FROM profiles WHERE id = :id');
         $stmt->execute([':id' => $profileId]);
         $code = strtolower(substr((string) $stmt->fetchColumn(), 0, 2));
@@ -244,6 +244,6 @@ final class WaitingEmailJob implements JobInterface
         // @tenant-guard-ignore: lists the workspaces the daily email visits; every later query is scoped to one
         $stmt = $this->db->query('SELECT DISTINCT tenant_id FROM document_route_recipients WHERE closed_by_event_id IS NULL ORDER BY tenant_id');
 
-        return $stmt === false ? [] : array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return $stmt === false ? [] : array_map(intval(...), array_values($stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 }
