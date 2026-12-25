@@ -262,9 +262,14 @@ final class MessagingService implements HostWiredService
             // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
             // on any channel (a conversation closed within 30 days reopens, Q11);
             // then the older per-channel matches.
-            $conversationId ??= $this->threadByIds($tenantId, $in)
+            $known = $conversationId !== null;
+            $byReply = $known ? null : $this->threadByIds($tenantId, $in);
+            // WHIT-2051: answering a thread is not owning it. Somebody it was copied to is filed
+            // there under their own address; the thread, and the team's answers, stay the other person's.
+            $copied = $byReply !== null && !$this->contacts->isTheirs($tenantId, $byReply, $in->from, $contactId, $customerProfileId);
+            $conversationId ??= $byReply
                 ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
-                ?? $this->threadFor($tenantId, $channelKey, $in);
+                ?? $this->threadFor($tenantId, $channelKey, $in, $contactId, $customerProfileId);
             $isNew = $conversationId === null;
             if ($conversationId === null) {
                 $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
@@ -276,7 +281,7 @@ final class MessagingService implements HostWiredService
                     $subject !== '' ? $subject : null,
                     $customerProfileId
                 );
-            } elseif ($customerProfileId !== null) {
+            } elseif ($customerProfileId !== null && !$copied && ($known || $this->contacts->isOnlyTheirs($tenantId, $conversationId, $in->from, $contactId))) {
                 $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
             }
 
@@ -284,8 +289,10 @@ final class MessagingService implements HostWiredService
                 return null;
             }
 
-            $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
-            $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+            if (!$copied) {
+                $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
+                $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+            }
 
             $id = $this->messages->insert($tenantId, $conversationId, [
                 'channel' => $channelKey,
@@ -297,7 +304,7 @@ final class MessagingService implements HostWiredService
                 'external_id' => $in->externalId,
                 'in_reply_to' => $in->inReplyTo,
                 'attachments_not_shown' => max(0, $in->attachmentsNotShown),
-                'source' => 'customer',
+                'source' => $copied ? MessageRepository::SOURCE_COPIED : 'customer',
             ]);
             $this->conversations->touch($tenantId, $conversationId, true);
 
@@ -535,18 +542,16 @@ final class MessagingService implements HostWiredService
     }
 
     /** The older per-channel matches: by sender and subject (email), or the address's open conversation. */
-    private function threadFor(int $tenantId, string $channelKey, InboundMessage $in): ?int
+    private function threadFor(int $tenantId, string $channelKey, InboundMessage $in, ?int $contactId, ?int $customerProfileId): ?int
     {
         if ($channelKey === 'email') {
             $subject = InboundEmailParser::baseSubject($in->subject);
             $match = $subject !== '' ? $this->conversations->findBySubject($tenantId, $channelKey, $in->from, $subject) : null;
-
-            return $match !== null ? (int) $match['id'] : null;
+        } else {
+            $match = $this->conversations->findOpenForContact($tenantId, $channelKey, $in->from);
         }
 
-        $open = $this->conversations->findOpenForContact($tenantId, $channelKey, $in->from);
-
-        return $open !== null ? (int) $open['id'] : null;
+        return $match !== null && $this->contacts->isTheirs($tenantId, (int) $match['id'], $in->from, $contactId, $customerProfileId) ? (int) $match['id'] : null;
     }
 
     /**

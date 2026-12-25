@@ -151,6 +151,7 @@ GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/home
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/join
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty
+POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/code
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages
@@ -187,6 +188,7 @@ POST /api/me/after-sign-in
 POST /api/me/look
 POST /api/me/look/answer
 POST /api/me/look/events
+PUT /api/me/name
 GET /api/me/splash
 POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions

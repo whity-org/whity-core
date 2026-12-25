@@ -621,6 +621,11 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
         canChange={access.canWrite}
         canInvoice={access.canInvoice}
         onChanged={(changed, what) => {
+          if (what === 'timeChanged') {
+            setSheet((current) => (current === null ? null : { ...current, booking: changed }));
+            refetch();
+            return;
+          }
           setSheet((current) => (current === null ? null : { booking: changed, startWith: null }));
           addToast(
             what === 'cancelled'

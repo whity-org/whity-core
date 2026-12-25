@@ -870,18 +870,28 @@ final class BookingService
 
     /**
      * Accept a customer's request: it becomes a confirmed booking, the
-     * customer is told, and the reminder is queued.
+     * customer is told, and the reminder is queued. `$shown` is the start time
+     * the person saw: a request that starts at another time now is refused.
      *
      * @return array<string, mixed>
      */
-    public function accept(int $tenantId, int $bookingId): array
+    public function accept(int $tenantId, int $bookingId, ?DateTimeImmutable $shown = null): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
-        if (!$this->bookings->transition($tenantId, $bookingId, [BookingRepository::STATUS_REQUESTED], BookingRepository::STATUS_CONFIRMED)) {
+        if ($row['status'] !== BookingRepository::STATUS_REQUESTED) {
             throw new CalendarRejectedException('Only a request can be accepted.', 422);
         }
-        // The time can't have changed: a request moves only while it is a request.
-        $this->bookings->setReminderDue($tenantId, $bookingId, $this->reminderDue(Interval::fromDb((string) $row['starts_at']), $this->settingsFor($tenantId), $this->now()));
+        $start = Interval::fromDb((string) $row['starts_at']);
+        if ($shown !== null && Interval::toDb($shown) !== Interval::toDb($start)) {
+            throw CalendarRejectedException::timeChanged();
+        }
+        // The write names the time too: a request can move until it is accepted.
+        if (!$this->bookings->transition($tenantId, $bookingId, [BookingRepository::STATUS_REQUESTED], BookingRepository::STATUS_CONFIRMED, startsAt: Interval::toDb($start))) {
+            throw ($this->bookings->find($tenantId, $bookingId)['status'] ?? null) === BookingRepository::STATUS_REQUESTED
+                ? CalendarRejectedException::timeChanged()
+                : new CalendarRejectedException('Only a request can be accepted.', 422);
+        }
+        $this->bookings->setReminderDue($tenantId, $bookingId, $this->reminderDue($start, $this->settingsFor($tenantId), $this->now()));
         $booking = $this->afterWrite($tenantId, $bookingId);
         $this->announceBooking(CalendarEventNames::BOOKING_CONFIRMED, $tenantId, $booking);
         $this->tell('confirmed', $tenantId, $booking);
@@ -912,18 +922,19 @@ final class BookingService
     }
 
     /**
-     * The customer takes the time staff suggested.
+     * The customer takes the time staff suggested; `$shown` as in
+     * {@see self::accept()}.
      *
      * @return array<string, mixed>
      */
-    public function acceptSuggestion(int $tenantId, int $bookingId): array
+    public function acceptSuggestion(int $tenantId, int $bookingId, ?DateTimeImmutable $shown = null): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($row['status'] !== BookingRepository::STATUS_REQUESTED || $row['suggested_at'] === null) {
             throw new CalendarRejectedException('There is no suggested time to take.', 422);
         }
 
-        return $this->accept($tenantId, $bookingId);
+        return $this->accept($tenantId, $bookingId, $shown);
     }
 
     /**

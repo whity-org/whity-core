@@ -27,8 +27,11 @@ final class AgentActionRepository
     /** Who undid it. */
     private const JOINS = 'LEFT JOIN profiles p ON p.id = a.undone_by_profile_id';
 
-    public function __construct(private readonly PDO $db)
-    {
+    public function __construct(
+        private readonly PDO $db,
+        // WHIT-2052: the fields an operation's own description marks as secret, by its name.
+        private readonly ?\Closure $secretFields = null,
+    ) {
     }
 
     /**
@@ -82,7 +85,7 @@ final class AgentActionRepository
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($row) ? self::normalize($row) : null;
+        return is_array($row) ? $this->normalize($row) : null;
     }
 
     /**
@@ -127,7 +130,7 @@ final class AgentActionRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return array_map($this->normalize(...), $rows);
     }
 
     /**
@@ -148,7 +151,7 @@ final class AgentActionRepository
 
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $action = self::normalize($row);
+            $action = $this->normalize($row);
             $out[(int) $action['proposal_id']] = $action;
         }
         return $out;
@@ -177,7 +180,7 @@ final class AgentActionRepository
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private static function normalize(array $row): array
+    private function normalize(array $row): array
     {
         $json = static function (mixed $value, mixed $default): mixed {
             if (!is_string($value) || $value === '') {
@@ -194,6 +197,7 @@ final class AgentActionRepository
             'proposal_id'             => $row['proposal_id'] === null ? null : (int) $row['proposal_id'],
             'tool'                    => (string) $row['tool'],
             'arguments'               => (array) $json($row['arguments'], []),
+            'secret_fields'           => $this->secretFields !== null ? ($this->secretFields)((string) $row['tool']) : [],
             'summary'                 => (string) $row['summary'],
             'permissions'             => array_values(array_filter((array) $json($row['permissions'], []), 'is_string')),
             'inverse'                 => $json($row['inverse'], null),

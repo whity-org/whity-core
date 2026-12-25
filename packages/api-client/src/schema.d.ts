@@ -4277,7 +4277,7 @@ export interface paths {
         put?: never;
         /**
          * Turn on a person's calendar feed, or replace its address
-         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.
+         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.
          */
         post: operations["post_api_v1_calendar_staff_profileid_feed"];
         /** Turn off a person's calendar feed */
@@ -8097,6 +8097,26 @@ export interface paths {
         get: operations["get_api_v1_customer_area_handle_loyalty"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/loyalty/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get new codes for the customer's loyalty cards
+         * @description For someone whose code was seen or copied. All their cards here get a new one and the old ones stop at once; what they have stays, and a card saved in a phone's wallet is updated. Three times a day. Refused with `no_card` when they don't collect here. Takes no body.
+         */
+        post: operations["post_api_v1_customer_area_handle_loyalty_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13244,7 +13264,7 @@ export interface paths {
         put?: never;
         /**
          * Hand over a reward at the counter
-         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few.
+         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with. While the workspace asks for the name, only a person signed in to Whity hands rewards over: an AI app or an API key is refused with `person_only`.
          */
         post: operations["post_api_v1_loyalty_redeem"];
         delete?: never;
@@ -13429,6 +13449,27 @@ export interface paths {
          * @description `archived` true removes it, false brings it back. Rewards already given keep the name they had.
          */
         patch: operations["patch_api_v1_loyalty_rewards_id"];
+        trace?: never;
+    };
+    "/api/v1/loyalty/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get how rewards are handed over */
+        get: operations["get_api_v1_loyalty_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how rewards are handed over
+         * @description Turning the name check on or off is for a person signed in to Whity, and is kept in the activity log. An AI app or an API key is refused with `person_only`.
+         */
+        patch: operations["patch_api_v1_loyalty_settings"];
         trace?: never;
     };
     "/api/v1/me": {
@@ -14589,6 +14630,26 @@ export interface paths {
         put?: never;
         /** Write in one of the caller's own conversations */
         post: operations["post_api_v1_me_messages_id"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say what you want to be called, or that you leave it (WHIT-1980)
+         * @description Your name in every workspace. No current password is needed.
+         */
+        put: operations["put_api_v1_me_name"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -27534,6 +27595,10 @@ export interface components {
             /** @description A booking of several services (WHIT-1173): each, in order, with who does it and when. Empty for one service. `service_id`, `profile_id` and `room_id` are then the first service's, the times span them all and `price_minor` is the total. */
             items?: components["schemas"]["CalendarBookingItem"][];
         };
+        CalendarBookingAcceptRequest: {
+            /** @description The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted. */
+            starts_at?: string;
+        };
         CalendarBookingCancelRequest: {
             /** @description Why, in a few words; shown to the customer. */
             reason?: string;
@@ -30234,6 +30299,8 @@ export interface components {
                 id?: number;
                 display_name?: string;
             } | null;
+            /** @description The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it. */
+            link_waits?: boolean;
             /**
              * @description A person or a company (WHIT-1451).
              * @enum {string}
@@ -30388,8 +30455,10 @@ export interface components {
             is_customer?: boolean;
             /** @description The workspace buys from them. A contact can be both. */
             is_supplier?: boolean;
-            /** @description Link to a person in the workspace; null unlinks. */
+            /** @description Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all. */
             profile_id?: number | null;
+            /** @description True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills. */
+            link_confirmed?: boolean;
             /** @description `person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.) */
             kind?: string;
             /** @description For a person: the company (a contact of kind company) they work at; null for none. */
@@ -34158,6 +34227,7 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             sent_back_email?: boolean;
+            usual_answer_days?: number | null;
             draft_reminders?: boolean;
             approved_email?: {
                 ar?: string;
@@ -34730,10 +34800,12 @@ export interface components {
                 en?: string;
             };
             /** @enum {string} */
-            state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
+            state?: "not routed" | "waiting to start" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
+            /** @description In the office's list only: whether it has waited for the office longer than the form says is usual. */
+            late?: boolean;
         };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
@@ -34820,6 +34892,10 @@ export interface components {
                 told_at: string;
                 place: string;
             } | null;
+            /** @description How many working days the office says an answer usually takes; null when it has not said. */
+            usual_answer_days: number | null;
+            /** @description Whether the office has had it for longer than that. Time it waited for the sender is not counted. */
+            longer_than_usual: boolean;
         };
         FormSubmissionResubmitRequest: {
             /** @description The changed answers, keyed by field key. A file question left unanswered keeps the file already attached. */
@@ -34940,6 +35016,8 @@ export interface components {
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing. */
+            usual_answer_days?: number | null;
             /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
             sent_back_email?: boolean;
             /** @description Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default. */
@@ -36984,6 +37062,8 @@ export interface components {
         InvitationAcceptRequest: {
             token: string;
             password?: string;
+            /** @description What the person wants to be called, up to 100 characters. An account that was there keeps its own. */
+            name?: string;
             /** @description The language the invitation was read in. A new account starts with it; an existing one keeps its own. */
             language?: string;
         };
@@ -36992,17 +37072,27 @@ export interface components {
                 /** @enum {string} */
                 status: "joined" | "already_member";
                 message: string;
+                /** @description True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in. */
+                signed_in: boolean;
+                /** @description Present and true when the password sent was not used, because the account already has one. */
+                password_kept?: boolean;
+                /** @description Present when the workspace wants a second step set up before anything is shown. */
+                enrollment_token?: string;
             };
         };
         InvitationCreateRequest: {
             /** @description Email address to invite into this tenant. */
             email: string;
+            /** @description What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called. */
+            name?: string;
             /** @description Role to grant on acceptance, by name. Absent means the global `user` role. */
             role?: string;
             /** @description Role to grant on acceptance, by id (see GET /api/roles). */
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            replaces?: number;
         };
         InvitationItem: {
             id: number;
@@ -37026,6 +37116,11 @@ export interface components {
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            places: {
+                limit: number;
+                used: number;
+            } | null;
         };
         InvitationPreviewResponse: {
             data: {
@@ -37036,7 +37131,17 @@ export interface components {
                     en?: string;
                 };
                 requires_password: boolean;
+                /** @description The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one. */
+                existing_account: boolean;
+                /**
+                 * @description Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.
+                 * @enum {string|null}
+                 */
+                reader: "invitee" | "other" | null;
+                /** @description The workspace, for the invitee themself once signed in; otherwise null. */
+                tenant_id: number | null;
                 password_sign_in: boolean;
+                suggested_name?: string | null;
                 inviter_name: string | null;
                 role_name: string | null;
                 customer_account?: boolean;
@@ -37071,6 +37176,12 @@ export interface components {
             delivery: "sent" | "off" | "failed";
             /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
             link?: string;
+            /** @description Present when this invitation goes past the people the plan includes. */
+            seats?: {
+                limit: number;
+                used: number;
+                message: string;
+            };
         };
         Invoice: {
             id: number;
@@ -37787,6 +37898,11 @@ export interface components {
                 name: string;
                 mobile: string;
             };
+            /**
+             * @description `name`: staff ask the customer their name before a reward. `off`: they don't.
+             * @enum {string}
+             */
+            redeem_check: "name" | "off";
             programs: {
                 program: components["schemas"]["LoyaltyProgramBase"];
                 account: components["schemas"]["LoyaltyMember"] | null;
@@ -37975,6 +38091,11 @@ export interface components {
             reward_id: number;
             /** @description The customer: the id of a contact. */
             contact_id: number;
+            /**
+             * @description Send `name` only after you asked the customer their name and it matches: the activity log keeps who said so. Only a person can send it. Needed while `redeem_check` is `name`.
+             * @enum {string}
+             */
+            checked?: "name";
             /** @description A note for staff. The customer never sees it. */
             note?: string;
             /** @description Your own reference. Sent twice, it counts once. */
@@ -38007,6 +38128,13 @@ export interface components {
             cost?: number;
             /** @description True removes the reward, false brings it back. */
             archived?: boolean;
+        };
+        LoyaltySettings: {
+            /**
+             * @description `name`: staff ask the customer their name before a reward. `off`: they don't.
+             * @enum {string}
+             */
+            redeem_check: "name" | "off";
         };
         LoyaltyText: {
             en?: string;
@@ -38108,6 +38236,8 @@ export interface components {
         };
         MeEmailAddRequest: {
             email: string;
+            /** @description The current password, when the account has one. */
+            current_password?: string;
         };
         MeEmailListResponse: {
             data: components["schemas"]["MeEmail"][];
@@ -38145,6 +38275,15 @@ export interface components {
                 /** @description When you last used this workspace, on any device; null when never. */
                 last_used_at?: string | null;
             }[];
+            /** @description Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask. */
+            name_question?: {
+                /**
+                 * @description `ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name.
+                 * @enum {string}
+                 */
+                kind: "ask" | "confirm";
+                name: string;
+            } | null;
         };
         MeIdentity: {
             id: number;
@@ -38387,6 +38526,8 @@ export interface components {
                 en?: string;
             } | null;
             status: string;
+            /** @description How many working days an answer usually takes; null when the office has not said. */
+            usual_answer_days?: number | null;
         };
         MemberFormListResponse: {
             data: components["schemas"]["MemberForm"][];
@@ -38539,6 +38680,8 @@ export interface components {
             created_at: string;
             /** @description The channel this message came or went on; one conversation can span channels (C5). */
             channel?: string | null;
+            /** @description Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's. */
+            copied_from?: string | null;
         };
         MessagingMessageResponse: {
             data: components["schemas"]["MessagingMessage"];
@@ -38728,6 +38871,17 @@ export interface components {
             course: string;
             lessons?: number;
         };
+        MyNameRequest: {
+            /** @description One line, up to 100 characters. */
+            name?: string;
+            /** @description True leaves the name as it is; you are not asked again. */
+            skip?: boolean;
+        };
+        MyNameResponse: {
+            data: {
+                name: string;
+            };
+        };
         MyOrders: {
             workspaces: {
                 id: number;
@@ -38856,6 +39010,11 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            invite_places?: {
+                limit: number;
+                used: number;
+            } | null;
         };
         MyWorkspaceResponse: {
             data: components["schemas"]["MyWorkspace"];
@@ -43180,6 +43339,8 @@ export interface components {
                 fields: components["schemas"]["PublicFormField"][];
                 sections: components["schemas"]["FormSection"][];
                 accepts_submissions: boolean;
+                /** @description How many working days an answer usually takes; null when the office has not said. */
+                usual_answer_days?: number | null;
                 opens_at?: string | null;
                 closes_at?: string | null;
                 sign_in_required?: boolean;
@@ -43707,6 +43868,8 @@ export interface components {
         PublicSignupConfirmRequest: {
             token: string;
             password?: string;
+            /** @description The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed. */
+            language?: string;
         };
         PublicSignupConfirmResponse: {
             data: {
@@ -43750,6 +43913,8 @@ export interface components {
             referral_code?: string;
             /** @description The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form. */
             form_id?: number;
+            /** @description The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace's language. */
+            language?: string;
         };
         PublicWaitlistJoined: {
             id: number;
@@ -64571,7 +64736,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description The booking */
             200: {
@@ -64582,6 +64751,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["CalendarBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -64613,6 +64791,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -70974,7 +71161,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Another person's calendar without calendar:manage */
+            /** @description Another person's calendar */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -91672,6 +91859,85 @@ export interface operations {
             };
         };
     };
+    post_api_v1_customer_area_handle_loyalty_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The programmes, with the new codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaLoyalty"];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_customer_area_handle_loyalty_wallet: {
         parameters: {
             query?: never;
@@ -104624,6 +104890,8 @@ export interface operations {
                 form_id?: number;
                 /** @description Restrict to one submitter. */
                 submitted_by?: number;
+                /** @description 1 for only those that have waited for the office longer than their form says is usual. */
+                late?: number;
                 /** @description Page size (default 50, max 200). */
                 limit?: number;
                 /** @description Rows to skip. */
@@ -115927,7 +116195,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description That address is already an active member of this tenant */
+            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116227,6 +116495,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It had expired, and no staff place is left (`seat_limit`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -120671,6 +120948,162 @@ export interface operations {
             };
         };
     };
+    get_api_v1_loyalty_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltySettings"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_loyalty_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltySettings"];
+            };
+        };
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltySettings"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me: {
         parameters: {
             query?: never;
@@ -123734,7 +124167,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Authentication required */
+            /** @description Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`) */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -126372,6 +126805,93 @@ export interface operations {
                 };
             };
             /** @description The message cannot be sent: empty, too long, the channel is off, or the address is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_name: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Your name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNameResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This session belongs to one workspace's own sign-in provider */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a usable name */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -155442,7 +155962,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description Booked */
             200: {
@@ -155453,6 +155977,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["PublicBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description This link is invalid or has expired */
@@ -155466,6 +155999,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

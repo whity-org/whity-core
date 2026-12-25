@@ -13,6 +13,7 @@ on:
   pull_request:
     paths:
       - 'scripts/guide-walk.mjs'
+      - 'scripts/guide-pages.mjs'
       - 'docs/wiki/Backups-and-Restore.md'
       - 'docs/wiki/Cron-Operations.md'
       - '.github/workflows/guide-walk.yml'

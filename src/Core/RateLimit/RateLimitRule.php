@@ -247,15 +247,18 @@ final class RateLimitRule
     }
 
     /**
-     * Refuse at the limit, otherwise count one: the common check-then-count.
+     * Refuse at the limit, otherwise count one. The count itself decides, so
+     * requests at the same moment cannot share the last place; a refused one
+     * gives its count back.
      *
      * @phpstan-impure
      */
     public function take(\Whity\Core\Store\SharedStoreInterface $store, string $key): ?\Whity\Core\Response
     {
         $refused = $this->blocked($store, $key);
-        if ($refused === null) {
-            $this->record($store, $key);
+        if ($refused === null && $this->record($store, $key) > $this->limit) {
+            $store->decrement($key);
+            $refused = RateLimited::response($store->ttl($key));
         }
 
         return $refused;

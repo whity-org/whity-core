@@ -261,10 +261,14 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
 
         $inReview = $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx");
         self::assertSame([409, 'reviewed'], [$inReview->getStatusCode(), json_decode($inReview->getBody(), true)['details']['code'] ?? null]);
+        $printed = $this->call('rerender', self::OWNER, ['id' => (string) $documentId]);
+        self::assertSame([409, 'reviewed'], [$printed->getStatusCode(), json_decode($printed->getBody(), true)['details']['code'] ?? null], 'nor printed again');
 
         $decided = $insert($event, [self::TENANT, $documentId, $route, $step, self::VIEWER, 'acknowledged', 'approved']);
         $this->pdo->prepare('UPDATE document_route_recipients SET closed_by_event_id = ? WHERE id = ?')->execute([$decided, $item]);
         self::assertSame(409, $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+        self::assertSame(409, $this->call('rerender', self::OWNER, ['id' => (string) $documentId])->getStatusCode());
+        self::assertCount(1, $this->artifactRepo->listForDocument($documentId, self::TENANT));
 
         // Turned down: it goes back to being a draft, so a better file may come.
         $this->pdo->prepare("UPDATE document_route_events SET verdict = 'rejected' WHERE id = ?")->execute([$decided]);

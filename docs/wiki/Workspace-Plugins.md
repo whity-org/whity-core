@@ -47,9 +47,11 @@ The system tenant can't publish a workspace plugin, because its roles are global
 - **Validate** answers `{ok, errors}`. It runs the whole manifest check and the workspace-plugin policy, so names of plugins installed for every workspace are refused here too.
 - **Impact** compares a draft with the live version (`ManifestImpact`) and counts the records each change touches. Each change has an `effect`, a `path`, an English `message` and an Arabic `messageAr`:
   - `safe`: nothing existing changes.
-  - `data`: existing records need attention, such as a required field they don't have yet, or a permission roles will lose.
+  - `data`: existing records need attention, such as a required field they don't have yet, or a permission roles will lose. So is any change to who may read, add, change, delete or move records, open a screen or hold a permission through a role, to a rule, and to an automation that fills in or moves records.
   - `destructive`: existing values stop being served, such as a record type, field or state removed while records use it, or a field's type changed under its values.
   - The plan's `level` is its worst change.
+  - A new plugin's parts are listed one by one: its record types with who may do what, moves, rules, roles, automations and screens.
+  - Nothing that differs is left out: what has no line of its own is named by one last line (`other_changed`, `other_access`, or `other_added` for a new plugin).
 - **Tests** (SDK 1.54) are examples a version's rules must keep, declared under `tests`:
   - Each test `create`s a record, or starts from a `given` record in a `state` and `update`s fields or makes a `move`.
   - It acts with the roles `as` lists.

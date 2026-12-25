@@ -104,7 +104,7 @@ final class ErrorTrackerFactory
         callable $decrypt,
         array $env = [],
         ?callable $alerter = null,
-    ): ErrorTracker {
+    ): LiveErrorTracker {
         return new LiveErrorTracker(
             static fn (): ErrorTracker => self::build($pdo, $setting, $decrypt, $env, $alerter),
             self::fromSettings($pdo, $setting, $decrypt, $env, $alerter),
