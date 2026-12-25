@@ -1337,16 +1337,6 @@ class UsersApiHandler
                 );
             }
 
-            // What they switched off, they switch on. One that was off before
-            // that was recorded has no name on it, and its workspace may (WHIT-2093).
-            if ($accountStatusChanged && $newAccountStatus === 'active' && $currentTenantId !== self::SYSTEM_TENANT_ID && $this->switchedOffByInstallation($profileId)) {
-                return Response::error(
-                    'Whoever runs this Whity switched this account off, so only they can switch it on.',
-                    403,
-                    ['reason' => 'switched_off_by_installation']
-                );
-            }
-
             // #2651: refuse credential, status, role, or OU mutations targeting
             // a workspace owner or a user whose full effective permissions outrank
             // the caller (prevents horizontal-to-vertical takeover via users:write).
@@ -1436,9 +1426,28 @@ class UsersApiHandler
                         (new SessionService($this->db))->revokeAllForProfile($profileId);
                     } else {
                         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-                        $this->db->prepare(
+                        //
+                        // What whoever runs the installation switched off, only
+                        // they switch on. The row itself decides, so it holds
+                        // when they do it in this very moment. One that was off
+                        // before that was recorded has no name on it, and its
+                        // workspace may (WHIT-2093).
+                        $switchOn = $this->db->prepare(
                             'UPDATE profiles SET status = ?, switched_off_at = NULL, switched_off_by = NULL, updated_at = NOW() WHERE id = ?'
-                        )->execute([$newAccountStatus, $profileId]);
+                            . ($currentTenantId === self::SYSTEM_TENANT_ID ? '' : ' AND switched_off_at IS NULL')
+                        );
+                        $switchOn->execute([$newAccountStatus, $profileId]);
+                        if ($switchOn->rowCount() === 0) {
+                            if ($ownTx) {
+                                $this->db->rollBack();
+                            }
+
+                            return Response::error(
+                                'Whoever runs this Whity switched this account off, so only they can switch it on.',
+                                403,
+                                ['reason' => 'switched_off_by_installation']
+                            );
+                        }
                     }
                 }
 
@@ -2645,15 +2654,6 @@ class UsersApiHandler
             'switchedOffByInstallation' => false,
             'authMethod' => AuthMethod::LOCAL,
         ];
-    }
-
-    private function switchedOffByInstallation(int $profileId): bool
-    {
-        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $stmt = $this->db->prepare('SELECT switched_off_at FROM profiles WHERE id = ?');
-        $stmt->execute([$profileId]);
-
-        return !in_array($stmt->fetchColumn(), [false, null], true);
     }
 
     /**
