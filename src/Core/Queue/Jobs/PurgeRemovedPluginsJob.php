@@ -72,7 +72,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
                 }
                 (new PluginMigrationRollback($this->pdo))->rollback($name);
                 // Before the code goes: a storage that doesn't answer is tried again on the next run.
-                $left = $stored->remove($name, $this->others($name, $records, $loader));
+                $gone = $stored->remove($name, $this->others($name, $records, $loader));
                 $result = $loader->uninstallPlugin($key, $this->pdo);
                 if ($result['errors'] !== []) {
                     throw new \RuntimeException(implode('; ', $result['errors']));
@@ -89,8 +89,11 @@ final class PurgeRemovedPluginsJob implements JobInterface
             $this->auditLogger?->record('plugin.purged', [
                 'tenant_id' => 0,
                 'target_type' => 'plugin',
-                'metadata' => ['plugin' => $name, 'version' => $removal['version'] ?? null] + $left,
+                'metadata' => ['plugin' => $name, 'version' => $removal['version'] ?? null, 'files' => $gone['files'], 'secrets' => $gone['secrets']],
             ]);
+            foreach ($gone['left'] as $workspace => $left) {
+                $this->logger->warning('[plugins] left in place: another plugin or Whity itself uses the same name', ['plugin' => $name, 'tenant_id' => $workspace] + $left);
+            }
             $purged[] = $name;
         }
 

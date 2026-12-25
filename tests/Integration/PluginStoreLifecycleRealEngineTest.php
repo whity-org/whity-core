@@ -25,6 +25,8 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Storage\LocalStorageDriver;
+use Whity\Storage\StorageDriverInterface;
+use Whity\Storage\StorageException;
 
 /**
  * S7, WHIT-870, on the real schema (SQLite, or Postgres with PHPUNIT_PG_DSN):
@@ -224,10 +226,83 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $files->put("tenants/{$workspaces[0]}/acme/a.png", 'x');
         $this->secret($workspaces[0], 'acme');
 
-        self::assertSame(['files' => 0, 'secrets' => 0], $stored->remove('Documents', []), "a name core's own folder has");
-        self::assertSame(['files' => 0, 'secrets' => 0], $stored->remove('Acme', ['acme']), 'another plugin with the same slug stays');
-        self::assertSame(['files' => 1, 'secrets' => 1], $stored->remove('Acme', ['Other']));
+        self::assertSame(['files' => 0, 'secrets' => 0, 'left' => [$workspaces[0] => ['files' => 1, 'secrets' => 0]]], $stored->remove('Documents', []), "a name core's own folder has");
+        self::assertSame(['files' => 0, 'secrets' => 0, 'left' => [$workspaces[0] => ['files' => 1, 'secrets' => 1]]], $stored->remove('Acme', ['acme']), 'another plugin with the same slug stays');
+        self::assertSame(['files' => 1, 'secrets' => 1, 'left' => []], $stored->remove('Acme', ['Other', 'Acme_Tools']));
         self::assertSame(["tenants/{$workspaces[0]}/documents/1/a.pdf"], $files->list("tenants/{$workspaces[0]}/"));
+    }
+
+    /**
+     * A workspace can have a plugin of its own with the same short name. Its files and secrets stay
+     * in that workspace, and go in the others. A name that only starts the same holds nothing back.
+     */
+    public function testAWorkspacesOwnPluginOfTheSameNameKeepsWhatIsThere(): void
+    {
+        [, $files, $slug, [$one, $two]] = $this->storedData();
+        [$three, $four] = [$this->workspace('three'), $this->workspace('four')];
+        $this->ownPlugin($one, strtoupper($this->plugin), live: true);
+        $this->ownPlugin($two, $this->plugin . '_tools', live: true);
+        $this->ownPlugin($three, $this->plugin, live: false); // published once, no longer in use
+        foreach ([$one, $two, $three, $four] as $id) {
+            $files->put("tenants/{$id}/{$slug}/a.png", 'x');
+            $files->put("tenants/{$id}/{$slug}/b.png", 'x');
+            $this->secret($id, $slug);
+        }
+        $log = new class extends \Psr\Log\AbstractLogger {
+            /** @var list<array<string, mixed>> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $context;
+            }
+        };
+
+        $job = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, null, $log, new PluginStoredData($this->pdo, static fn () => $files));
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        self::assertEqualsCanonicalizing([$one, $three], $this->secretsOf($slug));
+        self::assertSame([2, 0, 2, 0], array_map(static fn (int $id): int => count($files->list("tenants/{$id}/{$slug}/")), [$one, $two, $three, $four]));
+        self::assertSame([
+            ['plugin' => $this->plugin, 'tenant_id' => $one, 'files' => 2, 'secrets' => 1],
+            ['plugin' => $this->plugin, 'tenant_id' => $three, 'files' => 2, 'secrets' => 1],
+        ], $log->lines);
+    }
+
+    /** The storage goes down in the middle of a workspace. The next run finishes, and takes nothing else. */
+    public function testASecondRunFinishesWhatAFailedStorageLeft(): void
+    {
+        [$good, $files, $slug, [$one, $two]] = $this->storedData();
+        foreach ([$one, $two] as $id) {
+            $this->secret($id, $slug);
+            foreach (['a', 'b', 'c'] as $name) {
+                $files->put("tenants/{$id}/{$slug}/{$name}.png", 'x');
+            }
+            $files->put("tenants/{$id}/{$slug}_tools/a.png", 'another plugin');
+        }
+        $deleted = 0;
+        $failing = $this->createStub(StorageDriverInterface::class);
+        $failing->method('list')->willReturnCallback($files->list(...));
+        $failing->method('delete')->willReturnCallback(static function (string $key) use ($files, &$deleted): void {
+            if ($deleted === 2) {
+                throw new StorageException('down');
+            }
+            $files->delete($key);
+            $deleted++;
+        });
+        $later = gmdate('Y-m-d H:i:s', time() + 31 * 86400);
+        $broken = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => $failing));
+
+        self::assertSame([$this->plugin], $broken->purge($this->loader, $later)['failed']);
+        self::assertSame([1, 3], [count($files->list("tenants/{$one}/{$slug}/")), count($files->list("tenants/{$two}/{$slug}/"))]);
+        self::assertDirectoryExists($this->pluginDir . '/' . $this->plugin);
+        self::assertNotNull($this->records->removal($this->plugin));
+
+        self::assertSame([$this->plugin], $good->purge($this->loader, $later)['purged']);
+        self::assertSame([], $this->secretsOf($slug));
+        foreach ([$one, $two] as $id) {
+            self::assertSame(["tenants/{$id}/{$slug}_tools/a.png"], $files->list("tenants/{$id}/"));
+        }
     }
 
     /** A folder core starts to use must be on the list, or a plugin of that name would take it along. */
@@ -244,20 +319,37 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(PluginStoredData::CORE_FOLDERS, $this->sorted(array_values(array_unique(array_filter($found)))));
     }
 
-    /** An uninstalled plugin, the job with a storage of its own, and two workspaces. @return array{PurgeRemovedPluginsJob, LocalStorageDriver, string, list<int>} */
+    /**
+     * An uninstalled plugin, the job with a storage of its own, and two workspaces.
+     *
+     * @return array{PurgeRemovedPluginsJob, LocalStorageDriver, string, array{int, int}}
+     */
     private function storedData(): array
     {
         $this->installFromStore('1.0.0', []);
         $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
         $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
-        $workspaces = [];
-        foreach (['one', 'two'] as $name) {
-            $this->pdo->prepare('INSERT INTO tenants (name, slug) VALUES (?, ?)')->execute([$name . $this->plugin, $name . strtolower($this->plugin)]);
-            $workspaces[] = (int) $this->pdo->lastInsertId();
-        }
+        $workspaces = [$this->workspace('one'), $this->workspace('two')];
         $files = new LocalStorageDriver($this->workDir . '/files');
 
         return [new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => $files)), $files, strtolower($this->plugin), $workspaces];
+    }
+
+    private function workspace(string $name): int
+    {
+        $this->pdo->prepare('INSERT INTO tenants (name, slug) VALUES (?, ?)')->execute([$name . $this->plugin, $name . strtolower($this->plugin)]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** A plugin a workspace published for itself. */
+    private function ownPlugin(int $workspace, string $name, bool $live): void
+    {
+        $this->pdo->prepare("INSERT INTO plugin_manifest_versions (tenant_id, plugin_key, version, manifest, hash) VALUES (?, ?, '1.0.0', '{}', ?)")->execute([$workspace, $name, str_repeat('a', 64)]);
+        if ($live) {
+            $version = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO tenant_plugins (tenant_id, plugin_key, active_version_id) VALUES (?, ?, ?)')->execute([$workspace, $name, $version]);
+        }
     }
 
     private function secret(int $workspace, string $plugin): void
@@ -274,7 +366,10 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
-    /** @param list<string> $all @return list<string> */
+    /**
+     * @param list<string> $all
+     * @return list<string>
+     */
     private function sorted(array $all): array
     {
         sort($all);

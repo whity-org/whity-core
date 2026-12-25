@@ -49,42 +49,93 @@ final class PluginStoredData
     /**
      * Safe to repeat: a run that stopped halfway carries on at the next one.
      *
-     * @param list<string> $others Names of the plugins that stay. Two names can come down to one
-     *        slug ("Acme" and "acme"), and they then share files and secrets: nothing is removed.
-     * @return array{files: int, secrets: int}
+     * Where another plugin has the same short name ("Acme" and "acme" are both `acme`), nobody can
+     * tell whose a file or secret is, so it stays: everywhere when that plugin is installed for the
+     * whole installation, and in one workspace when it is that workspace's own.
+     *
+     * @param list<string> $others Names of the installation's other plugins, also those off or uninstalled.
+     * @return array{files: int, secrets: int, left: array<int, array{files: int, secrets: int}>}
+     *         `left`: what stayed because of a shared name, by workspace.
      */
     public function remove(string $plugin, array $others): array
     {
+        $done = ['files' => 0, 'secrets' => 0, 'left' => []];
         $slug = PluginNamespace::slug($plugin);
-        if ($slug === null || in_array($slug, array_map(PluginNamespace::slug(...), $others), true)) {
-            return ['files' => 0, 'secrets' => 0];
+        if ($slug === null) {
+            return $done; // such a plugin is refused files and secrets
         }
-
-        $files = in_array($slug, self::CORE_FOLDERS, true) ? 0 : $this->removeFiles($slug);
-        // @tenant-guard-ignore: the plugin is gone from the whole installation, so its secrets go in every workspace
-        $secrets = $this->pdo->prepare('DELETE FROM plugin_secrets WHERE plugin = :plugin');
-        $secrets->execute([':plugin' => $slug]);
-
-        return ['files' => $files, 'secrets' => $secrets->rowCount()];
-    }
-
-    private function removeFiles(string $slug): int
-    {
+        $shared = in_array($slug, array_map(PluginNamespace::slug(...), $others), true);
+        $coreFolder = in_array($slug, self::CORE_FOLDERS, true);
+        $own = $this->workspacesWithTheirOwn($slug);
         $workspaces = $this->pdo->query('SELECT id FROM tenants WHERE id > 0 ORDER BY id');
         $storage = ($this->files)();
-        $removed = 0;
+
         foreach ($workspaces === false ? [] : $workspaces->fetchAll(PDO::FETCH_COLUMN) as $id) {
-            // With its closing slash, so `acme` never means `acme_tools`.
-            $prefix = StorageKey::pluginPrefix((int) $id, $slug);
-            foreach ($storage->list($prefix) as $key) {
-                if (!str_starts_with($key, $prefix) || str_contains($key, '..')) {
-                    throw new \UnexpectedValueException('The storage listed a file outside ' . $prefix);
+            $id = (int) $id;
+            $keep = $shared || isset($own[$id]);
+            $files = self::filesOf($storage, $id, $slug);
+            if (!$keep && !$coreFolder) {
+                foreach ($files as $key) {
+                    $storage->delete($key);
                 }
-                $storage->delete($key);
-                $removed++;
+                $done['files'] += count($files);
+                $files = [];
+            }
+            $secrets = $this->secrets($id, $slug, !$keep);
+            $done['secrets'] += $keep ? 0 : $secrets;
+            $left = ['files' => count($files), 'secrets' => $keep ? $secrets : 0];
+            if (array_sum($left) > 0) {
+                $done['left'][$id] = $left;
             }
         }
 
-        return $removed;
+        return $done;
+    }
+
+    /**
+     * Workspaces that published a plugin of their own under this short name, also one that is off
+     * now. It can be older than the rule that reserves names, or have come while the removed
+     * plugin was already uninstalled.
+     *
+     * @return array<int, true>
+     */
+    private function workspacesWithTheirOwn(string $slug): array
+    {
+        // @tenant-guard-ignore: looks for the workspaces whose data must be left alone, so it reads them all
+        $rows = $this->pdo->query('SELECT tenant_id, plugin_key FROM plugin_manifest_versions UNION SELECT tenant_id, plugin_key FROM tenant_plugins');
+        $found = [];
+        foreach ($rows === false ? [] : $rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (PluginNamespace::slug((string) $row['plugin_key']) === $slug) {
+                $found[(int) $row['tenant_id']] = true;
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private static function filesOf(StorageDriverInterface $storage, int $workspace, string $slug): array
+    {
+        // With its closing slash, so `acme` never means `acme_tools`.
+        $prefix = StorageKey::pluginPrefix($workspace, $slug);
+        $keys = $storage->list($prefix);
+        foreach ($keys as $key) {
+            if (!str_starts_with($key, $prefix) || str_contains($key, '..')) {
+                throw new \UnexpectedValueException('The storage listed a file outside ' . $prefix);
+            }
+        }
+
+        return $keys;
+    }
+
+    /** How many secrets there are, or were. */
+    private function secrets(int $workspace, string $slug, bool $delete): int
+    {
+        $stmt = $this->pdo->prepare($delete
+            ? 'DELETE FROM plugin_secrets WHERE tenant_id = :tenant_id AND plugin = :plugin'
+            : 'SELECT COUNT(*) FROM plugin_secrets WHERE tenant_id = :tenant_id AND plugin = :plugin');
+        $stmt->execute([':tenant_id' => $workspace, ':plugin' => $slug]);
+
+        return $delete ? $stmt->rowCount() : (int) $stmt->fetchColumn();
     }
 }
