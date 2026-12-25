@@ -150,7 +150,7 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                   )}
                 </>
               )}
-              {(others.length > 0 || row.diff) && (
+              {(others.length > 0 || Boolean(row.diff)) && (
                 <div className={cn('grid w-full min-w-0 gap-1 pb-2 empty:hidden', choosing && 'ps-8')}>
                   {others.map((one) => (
                     <div key={one.key} className="min-w-0">
