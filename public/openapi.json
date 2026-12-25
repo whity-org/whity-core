@@ -63623,6 +63623,7 @@
                 "tags": [
                     "document-route-templates"
                 ],
+                "description": "Refused (409) while the workspace's settings choose it for approvals: choose another one there first.",
                 "parameters": [
                     {
                         "name": "id",
@@ -63676,6 +63677,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Chosen for approvals in the settings",
                         "content": {
                             "application/json": {
                                 "schema": {
