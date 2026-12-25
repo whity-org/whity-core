@@ -40,6 +40,9 @@ Then:
    apt-get install -y nodejs
    ```
 
+   They print a lot, warnings included. Docker's ends with a long one about "rootless" mode. That
+   is normal: when you can type again, paste the next command.
+
 4. **Install Whity:**
 
    ```bash
@@ -48,9 +51,12 @@ Then:
    ```
 
    It asks for the web address and your email. On your own computer, leave the web address empty and
-   press Enter. Then it downloads and starts Whity, which takes two minutes or more. It is done when
-   it says "Whity is ready."
+   press Enter. Then it downloads and starts Whity. That takes 2 to 10 minutes, and the screen can
+   stand still meanwhile. It is done when it says "Whity is ready."
 
+   - If it ends with "it opens once the certificate is in", Whity runs but the web address does not
+     reach this server yet. Check the A record and ports 80 and 443, then run the command it printed.
+   - npm may say that a new version of npm is available. You can ignore it.
    - On Windows, if PowerShell says that running scripts is disabled, type `npm.cmd` and `whity.cmd`
      instead of `npm` and `whity`.
    - On a Mac, if it says `EACCES`, put `sudo` in front of the first command. It asks for your Mac's
@@ -68,7 +74,9 @@ Then:
    Select-String INITIAL_SYSTEM_ADMIN_PASSWORD whity\.env
    ```
 
-   Change it once you are in: your name, then **My settings**, then **Password and two-step**.
+   Copy everything after the `=`. Finish the short setup below first, then change it: open the menu
+   at the bottom left (it says "system"), choose **My settings**, and fill in the new and the current
+   password on the **Profile** page. Two-step sign-in is on the page after it, **Password and two-step**.
 
 You can close the terminal now; Whity keeps running. On your own computer, stop it with
 `docker compose stop` in the `whity` folder and start it again with `docker compose up -d`.
@@ -85,8 +93,10 @@ If something is missing, the installer says what to do and changes nothing. Fix 
    sent. In the setup or in Settings, enter the SMTP details: the address, name and password your
    email company gives for sending mail. See [Email setup](Email-SMTP-Setup.md).
 3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
-   workspaces" and choose "Save sign-up settings". Then open the
-   workspace switcher (the name at the top of the menu) and choose "Create workspace". You become its owner.
+   workspaces" and choose "Save sign-up settings". **Reload the page**, or the next choice doesn't
+   show. Then open the workspace switcher (it says "System", at the top of the menu) and choose
+   "Create workspace". Give it your company's name; you become its owner. When it asks "How will you
+   use Whity?", choose "Start blank".
    From then on sign-in asks which one to open: your workspace is for daily work, System is for
    running Whity itself.
    Turn the setting off again if other people shouldn't make workspaces.
