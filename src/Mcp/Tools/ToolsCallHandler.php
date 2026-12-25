@@ -316,7 +316,7 @@ final class ToolsCallHandler implements MethodHandler
      * deliberately marked open.
      *
      * @param array<string, mixed> $arguments
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string} $tool
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string, annotations: ?array<string, bool|string>} $tool
      * @return array{content: list<array{type: string, text: string}>, isError?: bool}
      * @throws McpException On RBAC failure.
      */
