@@ -54,14 +54,6 @@ final class JobRunner
         $this->activation = $activation;
     }
 
-    /** What to bring up to date before every job: which plugins are on (WHIT-2042). */
-    private ?\Closure $beforeJob = null;
-
-    public function setBeforeJob(\Closure $beforeJob): void
-    {
-        $this->beforeJob = $beforeJob;
-    }
-
     /** What else to reset after every job: the web kernel's per-request reads (#2205). */
     private ?\Closure $afterJob = null;
 
@@ -106,10 +98,6 @@ final class JobRunner
      */
     private function runReserved(array $job): void
     {
-        if ($this->beforeJob !== null) {
-            ($this->beforeJob)();
-        }
-
         $id = (int) $job['id'];
         $name = (string) $job['name'];
         $handler = $this->registry->get($name);

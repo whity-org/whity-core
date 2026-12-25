@@ -66,6 +66,9 @@ final class QueueWorkCommand implements CliCommand
     /** @var (\Closure(): bool)|null Sends one outgoing webhook that is due. */
     private ?\Closure $sendWebhook;
 
+    /** @var (\Closure(): bool)|null whether the plugins changed since this worker loaded them (WHIT-2042) */
+    private ?\Closure $outdated;
+
     /**
      * #2205: the worker's services hold the raw PDO, so `Database`'s own
      * connection lifetime never rotates it. The worker recycles instead once it
@@ -82,13 +85,15 @@ final class QueueWorkCommand implements CliCommand
     /**
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
      * @param \Closure(): bool|null $sendWebhook Sends one outgoing webhook that is due; false when there is none.
+     * @param \Closure(): bool|null $outdated Whether the plugins changed since they were loaded: the worker then ends.
      */
     public function __construct(
         ?JobRunner $runner = null,
         ?JobRepository $repo = null,
         ?LoggerInterface $logger = null,
         ?\Closure $sleeper = null,
-        ?\Closure $sendWebhook = null
+        ?\Closure $sendWebhook = null,
+        ?\Closure $outdated = null
     ) {
         $this->sendWebhook = $sendWebhook;
         $this->logger = $logger ?? new NullLogger();
@@ -486,9 +491,9 @@ final class QueueWorkCommand implements CliCommand
                 // WHIT-1125: pause while a paid plugin is read-only there.
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
-                // WHIT-2042: a plugin switched off for everybody counts from the next job.
+                // WHIT-2042: a plugin switched off or updated for everybody counts from the next job.
                 if ($loaded->loader !== null) {
-                    $runner->setBeforeJob(PluginJobs::follow($registry, new \Whity\Core\Plugin\PluginTopologyEpoch($pdo), $loaded->loader, [$kernel['pluginLoader']], $this->logger));
+                    $outdated ??= PluginJobs::outdated(new \Whity\Core\Plugin\PluginTopologyEpoch($pdo), $loaded->loader);
                 }
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
@@ -505,6 +510,7 @@ final class QueueWorkCommand implements CliCommand
         }
         $this->repo = $repo;
         $this->runner = $runner;
+        $this->outdated = $outdated;
         $this->sleeper = $sleeper ?? static function (int $seconds): void {
             if ($seconds > 0) {
                 sleep($seconds);
@@ -525,6 +531,12 @@ final class QueueWorkCommand implements CliCommand
         $this->logger->info('[queue:work] started', ['queue' => $opts['queue'], 'once' => $opts['once']]);
 
         while (true) {
+            // Before a job is taken, so it waits for the worker that starts next.
+            if ($this->outdated !== null && ($this->outdated)()) {
+                $this->logger->info('[queue:work] recycling (plugins changed)', ['processed' => $processed]);
+                break;
+            }
+
             // Periodically return lease-expired jobs (crashed workers) to pending.
             if (time() - $lastReclaim >= $opts['reclaim']) {
                 $reclaimed = $this->repo->reclaimExpired($opts['visibility']);

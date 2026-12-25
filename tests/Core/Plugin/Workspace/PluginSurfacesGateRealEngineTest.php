@@ -7,6 +7,7 @@ namespace Tests\Core\Plugin\Workspace;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Cli\Commands\QueueWorkCommand;
 use Whity\Core\Calendar\CalendarPlugins;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Messaging\MessageChannelRegistry;
@@ -143,47 +144,73 @@ PHP);
         $this->assertTrue($loader->isPluginOffForWorkspace('WsBakes', self::CAFE));
     }
 
+    /** Off or on for everybody, or updated: the running worker ends and the job waits for the next one. */
     public function testASwitchWhileTheWorkerRunsCountsFromItsNextJob(): void
     {
         $GLOBALS['wsbakes_baked'] = [];
-        $hooks = new HookManager();
-        $registry = new JobRegistry();
-        $worker = PluginJobs::register($registry, self::$dir, hooks: $hooks, activation: $this->activation);
-        $this->assertNotNull($worker);
         $epoch = new PluginTopologyEpoch($this->pdo);
         $repo = new JobRepository($this->pdo);
-        $runner = new JobRunner($repo, $registry);
-        $runner->setWorkspaceActivation($this->activation);
-        $runner->setBeforeJob(PluginJobs::follow($registry, $epoch, $worker));
-        $run = static function (string $batch) use ($repo, $runner): void {
-            $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch]);
-            $runner->processNext();
+        $start = function () use ($epoch, $repo): QueueWorkCommand {
+            $registry = new JobRegistry();
+            $loader = PluginJobs::register($registry, self::$dir, hooks: new HookManager(), activation: $this->activation);
+            $this->assertNotNull($loader);
+            $runner = new JobRunner($repo, $registry);
+            $runner->setWorkspaceActivation($this->activation);
+
+            return new QueueWorkCommand($runner, $repo, sleeper: static function (): void {
+            }, outdated: PluginJobs::outdated($epoch, $loader));
+        };
+        $enqueue = static fn (string $batch): ?int => $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch]);
+        $work = static function (QueueWorkCommand $worker): void {
+            $worker->execute(['--once', '--sleep=0']);
             TenantContext::reset();
+        };
+        $waiting = function (): int {
+            $count = $this->pdo->query("SELECT COUNT(*) FROM jobs WHERE status = 'pending'");
+            $this->assertNotFalse($count);
+
+            return (int) $count->fetchColumn();
         };
         // What the web app's own processes do meanwhile.
         $web = new CodePluginActivation($this->pdo);
+        $file = self::$dir . '/WsBakes/Plugin.php';
+        $source = (string) file_get_contents($file);
 
         try {
-            $run('on');
+            $worker = $start();
+            $enqueue('on');
+            $work($worker);
             $web->setEnabled(self::BAKERY, 'WsBakes', false);
-            $run('off in the workspace');
+            $enqueue('off in the workspace');
+            $work($worker);
             $web->setEnabled(self::BAKERY, 'WsBakes', true);
-            $run('on in the workspace');
+            $enqueue('on in the workspace');
+            $work($worker);
             $this->assertSame(['on', 'on in the workspace'], $GLOBALS['wsbakes_baked']);
 
             $this->assertTrue($this->loader->disablePlugin('WsBakes\\Plugin'));
             $epoch->bump();
-            $run('off for everybody');
+            $enqueue('off for everybody');
+            $work($worker);
+            $this->assertSame(1, $waiting(), 'the old worker ends without taking the job');
+            $work($start());
+            $this->assertSame(0, $waiting());
             $this->assertSame(['on', 'on in the workspace'], $GLOBALS['wsbakes_baked']);
-            TenantContext::setTenantId(self::BAKERY);
-            $this->assertArrayNotHasKey('seen_by', $hooks->dispatch('order.placed', []), 'its listeners are gone too');
-            TenantContext::reset();
 
             $this->assertTrue($this->loader->reEnablePlugin('WsBakes\\Plugin'));
             $epoch->bump();
-            $run('on for everybody');
+            $worker = $start();
+            $enqueue('on for everybody');
+            $work($worker);
             $this->assertSame(['on', 'on in the workspace', 'on for everybody'], $GLOBALS['wsbakes_baked']);
+
+            file_put_contents($file, $source . "\n// 1.0.1\n");
+            $epoch->bump();
+            $enqueue('updated');
+            $work($worker);
+            $this->assertSame(1, $waiting(), 'an updated plugin never runs with its old code');
         } finally {
+            file_put_contents($file, $source);
             @unlink(self::$dir . '/WsBakes/' . PluginLoader::DIR_DISABLED_SENTINEL);
             unset($GLOBALS['wsbakes_baked']);
         }

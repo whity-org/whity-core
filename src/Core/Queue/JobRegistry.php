@@ -206,15 +206,6 @@ final class JobRegistry implements HostWiredService
         return array_values($canonical);
     }
 
-    /** Drop every plugin's handlers, before the ones that are on now are collected again. */
-    public function forgetPluginJobs(): void
-    {
-        foreach (array_keys($this->sourceByName) as $name) {
-            unset($this->handlers[$name], $this->submittable[$name]);
-        }
-        $this->sourceByName = [];
-    }
-
     /**
      * The canonical name a given source's bare name resolves to.
      *

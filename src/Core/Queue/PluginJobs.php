@@ -142,42 +142,32 @@ final class PluginJobs
     }
 
     /**
-     * What a running worker does before each job, so a plugin switched on or
-     * off for everybody counts from the next one, as it does for the next
-     * request (WHIT-2042). A job of a plugin that is off then has no handler,
-     * the same as in a worker that just started.
+     * Whether a running worker holds plugins that are no longer the ones on
+     * disk: one was switched on or off for everybody, added, removed or updated
+     * (WHIT-2042). The worker then starts again: PHP can't load a class twice,
+     * so an updated plugin would go on with its old code, and one that was
+     * switched off with its listeners.
      *
-     * @param PluginLoader       $loader The worker's own loader, whose handlers the registry holds.
-     * @param list<PluginLoader> $others Other loaders in this process: the web wiring's.
+     * The files are looked at only when the counter the web processes use moved.
+     *
+     * @return \Closure(): bool
      */
-    public static function follow(
-        JobRegistry $registry,
-        PluginTopologyEpoch $epoch,
-        PluginLoader $loader,
-        array $others = [],
-        ?LoggerInterface $logger = null,
-    ): \Closure {
-        // Behind on purpose: the first job checks what changed since the plugins loaded.
+    public static function outdated(PluginTopologyEpoch $epoch, PluginLoader $loader): \Closure
+    {
+        // Behind on purpose: the first look also sees what changed since the plugins loaded.
         $seen = -1;
 
-        return static function () use ($registry, $epoch, $loader, $others, $logger, &$seen): void {
+        return static function () use ($epoch, $loader, &$seen): bool {
             $now = $epoch->current();
             if ($now <= $seen) {
-                return;
+                return false;
             }
-            try {
-                clearstatcache();
-                foreach ([...$others, $loader] as $each) {
-                    $each->reload();
-                }
-                $registry->forgetPluginJobs();
-                $loader->collectJobs($registry);
-                $seen = $now;
-            } catch (Throwable $e) {
-                // Core's own jobs still run; the next job tries again.
-                $message = '[queue] plugins could not be reloaded: ' . $e->getMessage();
-                $logger !== null ? $logger->error($message, ['exception' => $e::class]) : error_log($message);
+            if ($loader->changedOnDisk()) {
+                return true;
             }
+            $seen = $now;
+
+            return false;
         };
     }
 }

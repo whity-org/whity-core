@@ -2739,6 +2739,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return $this->computeFingerprint();
     }
 
+    /** Whether the plugins on disk, or which of them are on, changed since they were loaded here. */
+    public function changedOnDisk(): bool
+    {
+        clearstatcache();
+
+        return $this->computeFingerprint() !== $this->fingerprint;
+    }
+
     /**
      * Compute a fingerprint of every PHP file under the plugin directory
      *
