@@ -95,6 +95,35 @@ final class DatabaseCutRealEngineTest extends TestCase
         self::assertSame(1, $this->rows());
     }
 
+    /** Statements on the handle itself: none goes through once it is cut, and there is nothing to commit. */
+    public function testTheHandleItselfNeverGoesOn(): void
+    {
+        $pdo = $this->db->getPdo();
+        $ready = $pdo->prepare('INSERT INTO database_cut_test (a) VALUES (?)');
+        $pdo->beginTransaction();
+        $ready->execute([1]);
+        $this->cut();
+        self::assertFails(fn () => $ready->execute([2]), 'prepared before the cut');
+        self::assertFails(fn () => $pdo->prepare('INSERT INTO database_cut_test (a) VALUES (3)')->execute(), 'prepared after it');
+        self::assertFails(fn () => $pdo->exec('INSERT INTO database_cut_test (a) VALUES (4)'));
+        self::assertFails(fn () => $pdo->commit(), 'nothing to commit');
+        self::assertSame(0, $this->rows());
+    }
+
+    /** What locks or counts on is sent once: the caller hears of the cut. */
+    public function testASelectThatDoesSomethingIsNotSentAgain(): void
+    {
+        $this->other->exec('CREATE SEQUENCE IF NOT EXISTS database_cut_test_seq');
+        try {
+            foreach (["SELECT nextval('database_cut_test_seq')", 'SELECT a FROM database_cut_test FOR UPDATE', 'SELECT pg_try_advisory_lock(20880)'] as $sql) {
+                $this->cut();
+                self::assertFails(fn () => $this->db->query($sql), $sql);
+            }
+        } finally {
+            $this->other->exec('DROP SEQUENCE IF EXISTS database_cut_test_seq');
+        }
+    }
+
     public function testATransactionOutlivesTheConnectionsAge(): void
     {
         $this->db->getPdo()->beginTransaction();
@@ -130,7 +159,9 @@ final class DatabaseCutRealEngineTest extends TestCase
     {
         try {
             $send();
-        } catch (PDOException|ConnectionException) {
+        } catch (PDOException|ConnectionException $e) {
+            self::assertNotSame('', $e->getMessage());
+
             return;
         }
         self::fail('It must throw. ' . $message);

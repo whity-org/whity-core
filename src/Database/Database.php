@@ -95,6 +95,21 @@ class Database
      */
     private const RECOVERABLE_SQLSTATE_PREFIXES = ['08', '57P01', '57P02', '57P03'];
 
+    /** Words of SQL that stand before a bracket without being a function. */
+    private const BEFORE_A_BRACKET = [
+        'select', 'from', 'join', 'lateral', 'where', 'and', 'or', 'not', 'in', 'any', 'all', 'some', 'exists', 'on', 'using', 'as', 'by', 'over', 'filter', 'values',
+        'when', 'then', 'else', 'case', 'between', 'like', 'ilike', 'union', 'except', 'intersect', 'distinct', 'limit', 'offset', 'having', 'is', 'array', 'row', 'group',
+        'varchar', 'char', 'numeric', 'decimal', 'timestamp',
+    ];
+
+    /** Functions that only read or calculate. One that is missing here only means that its statement isn't repeated. */
+    private const READING_FUNCTIONS = [
+        'count', 'sum', 'min', 'max', 'avg', 'coalesce', 'nullif', 'greatest', 'least', 'lower', 'upper', 'trim', 'length', 'substr', 'substring', 'replace', 'concat', 'left', 'right',
+        'abs', 'round', 'floor', 'ceil', 'cast', 'extract', 'date', 'date_trunc', 'date_part', 'now', 'to_char', 'to_timestamp', 'age', 'string_agg', 'array_agg', 'json_agg', 'jsonb_agg',
+        'json_build_object', 'jsonb_build_object', 'jsonb_array_length', 'jsonb_array_elements', 'jsonb_array_elements_text', 'unnest', 'generate_series', 'row_number', 'rank', 'dense_rank',
+        'lag', 'lead', 'bool_or', 'bool_and', 'position', 'strpos', 'split_part', 'current_schema', 'current_database', 'pg_backend_pid', 'to_regclass', 'octet_length', 'char_length',
+    ];
+
     /** Lazily-created connection; null until first use or after disconnect/recycle. */
     private ?PDO $pdo = null;
 
@@ -241,9 +256,10 @@ class Database
      *
      * The connection is health-checked (and recycled/reconnected if needed)
      * before the statement runs, but never inside a transaction. If the server
-     * drops the connection during it, a read (SELECT, SHOW, VALUES) outside a
-     * transaction is sent once more on a new connection. Anything else throws: a
-     * write may have been saved, and sending it again could save it twice.
+     * drops the connection during it, a statement that only reads
+     * ({@see onlyReads()}), outside a transaction, is sent once more on a new
+     * connection. Anything else throws: a write may have been saved, and sending
+     * it again could save it twice.
      *
      * @param string               $sql    SQL statement with placeholders.
      * @param array<mixed>         $params Parameters to bind.
@@ -257,7 +273,7 @@ class Database
             $statement = $pdo->prepare($sql);
             $statement->execute($params);
             return $statement;
-        }, preg_match('/^\s*(SELECT|SHOW|VALUES)\b/i', $sql) === 1);
+        }, self::onlyReads($sql));
     }
 
     /**
@@ -284,6 +300,11 @@ class Database
      * handle is live. Note that a handle captured by a caller will not benefit
      * from a later reconnect — long-lived consumers should hold the
      * Database wrapper and call {@see query()}/{@see exec()} instead.
+     *
+     * Nothing sent on the handle itself is ever sent again. Once its connection
+     * is cut, every statement on it fails, and commit() too, for good: a PDO
+     * never opens a second connection. So nothing of a transaction is saved
+     * alone there either.
      *
      * @return PDO Live PDO instance.
      * @throws ConnectionException If the connection cannot be established.
@@ -558,6 +579,37 @@ class Database
         }
 
         return (microtime(true) - $this->lastPingAt) >= $this->pingIntervalSeconds;
+    }
+
+    /**
+     * Whether a statement may be sent a second time: a SELECT, SHOW or VALUES
+     * that locks no rows, makes no table and calls only the functions below.
+     * Any other function (setval, an advisory lock, one of our own that writes)
+     * might do something, so the statement is sent once and the cut is reported.
+     */
+    public static function onlyReads(string $sql): bool
+    {
+        // What stands in quotes or a comment is no SQL, read from left to right as Postgres does.
+        // An escape, a dollar quote or a comment in a comment could end elsewhere than it seems: sent once.
+        if (preg_match('~\\\\|\$\w*\$|/\*(?:(?!\*/).)*/\*~s', $sql) === 1) {
+            return false;
+        }
+        $plain = (string) preg_replace_callback(
+            '~\'(?:[^\']|\'\')*\'|"(?:[^"]|"")*"|--[^\n]*|/\*.*?\*/~s',
+            static fn (array $m): string => match ($m[0][0]) {
+                "'" => "''",
+                '"' => '"',
+                default => ' ',
+            },
+            $sql
+        );
+        if (preg_match('/^\s*(SELECT|SHOW|VALUES)\b/i', $plain) !== 1
+            || preg_match('/;\s*\S|\bINTO\b|\bFOR\s+(UPDATE|SHARE|NO|KEY)\b|\b(INSERT|UPDATE|DELETE|MERGE)\b/i', $plain) === 1) {
+            return false;
+        }
+        preg_match_all('/([a-z_][\w.]*|")\s*\(/i', $plain, $called);
+
+        return array_diff(array_map(strtolower(...), $called[1]), self::BEFORE_A_BRACKET, self::READING_FUNCTIONS) === [];
     }
 
     /**

@@ -149,6 +149,29 @@ class DatabaseConnectionPoolTest extends TestCase
         }
     }
 
+    /** Only what surely changes and holds nothing may be sent again. */
+    public function testWhatMayBeSentAgain(): void
+    {
+        foreach ([
+            'SELECT * FROM t WHERE a = ?',
+            "select count(*), max(a) from t where (a = 1 or b in (1, 2)) and c = 'setval(x); for update'",
+            'SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.a = t.a) ORDER BY updated_at',
+            'SHOW statement_timeout',
+            'VALUES (1), (2)',
+        ] as $sql) {
+            $this->assertTrue(Database::onlyReads($sql), $sql);
+        }
+        foreach ([
+            "SELECT setval('t_id_seq', 5)", "SELECT nextval('t_id_seq')", 'SELECT pg_try_advisory_lock(1)', 'SELECT pg_advisory_xact_lock(1, 2)',
+            'SELECT a FROM t FOR UPDATE', "SELECT a FROM t\nFOR NO KEY UPDATE SKIP LOCKED", 'SELECT a FROM t FOR SHARE OF t', 'SELECT a FROM t FOR KEY SHARE',
+            'SELECT whity_calendar_holds_sync(1, 2)', 'SELECT public.one_of_a_plugin(1)', 'SELECT "One of a plugin"(1)', "SELECT set_config('a', 'b', false)", 'SELECT * INTO copy FROM t',
+            'SELECT 1; DELETE FROM t', 'WITH x AS (DELETE FROM t RETURNING a) SELECT * FROM x', 'INSERT INTO t (a) VALUES (1)', 'CALL p()',
+            "SELECT 'a' /* ' */, setval('s', 1) /* ' */", "SELECT count(*) FROM t WHERE a = 'x' AND nextval('s') > 1", "SELECT E'it\\'s', setval('s', 1)", "SELECT \$a\$ ' \$a\$, setval('s', 1)", "SELECT 1 -- '\n, setval('s', 1) -- '", "SELECT 1 /* /* */ ' */, setval('s', 1) -- '",
+        ] as $sql) {
+            $this->assertFalse(Database::onlyReads($sql), $sql);
+        }
+    }
+
     /** Inside a transaction the connection is never swapped, however old it is. */
     public function testATransactionKeepsItsConnection(): void
     {
