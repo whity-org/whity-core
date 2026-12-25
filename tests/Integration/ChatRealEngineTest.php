@@ -46,7 +46,10 @@ final class ChatRealEngineTest extends TestCase
         TenantContext::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->seed();
-        $this->handler = new ChatApiHandler(new ChatService(new ChatRepository($this->pdo)));
+        $this->handler = new ChatApiHandler(new ChatService(
+            new ChatRepository($this->pdo),
+            toolInfo: static fn (): array => ['post_api_invoices' => ['plainName' => 'Purchase order', 'plainNameAr' => 'طلب شراء']],
+        ));
         TenantContext::setTenantId(self::A);
     }
 
@@ -216,6 +219,17 @@ final class ChatRealEngineTest extends TestCase
         $forAhmad = end($ahmadView);
         self::assertFalse($forAhmad['proposal']['can_decide']);
         self::assertSame('Amro Saleh', $forAhmad['proposal']['waiting_for']['name']);
+        self::assertSame('طلب شراء', $forAhmad['proposal']['toolInfo']['plainNameAr'] ?? null, 'its name in both languages');
+        self::assertNull($forAhmad['proposal']['decided_at']);
+        self::assertNull($forAhmad['proposal']['decided_by']);
+
+        // Everybody in the chat sees who decided it, and when.
+        $this->pdo->exec("UPDATE agent_proposals SET status = 'approved', decided_by_profile_id = " . self::AMRO . ", decided_at = '2026-12-25 14:01:00' WHERE id = {$proposalId}");
+        $ahmadView = $this->ok($this->handler->show($this->person(self::AHMAD), ['id' => $id]))['messages'];
+        $decided   = end($ahmadView)['proposal'];
+        self::assertSame('approved', $decided['status']);
+        self::assertSame(['id' => self::AMRO, 'name' => 'Amro Saleh'], $decided['decided_by']);
+        self::assertStringStartsWith('2026-12-25T14:01:00', $decided['decided_at']);
     }
 
     public function testDirectChatsAndTheCustomerInboxStaysSeparate(): void

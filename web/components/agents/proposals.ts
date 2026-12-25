@@ -186,7 +186,7 @@ export function agentName(subject: Pick<AgentProposal, 'agent'>, words: Proposal
 
 /** What it did or would do in the reader's language; the server's own summary otherwise. */
 export function plainSummary(
-  subject: Pick<AgentProposal, 'summary' | 'toolInfo'> & Partial<Pick<AgentProposal, 'items'>>,
+  subject: Pick<AgentProposal, 'summary'> & { toolInfo?: { plainNameAr: string | null } | null } & Partial<Pick<AgentProposal, 'items'>>,
   words: Pick<ProposalWords, 'arabic'>,
 ): string {
   const arabic = words.arabic && subject.toolInfo?.plainNameAr;

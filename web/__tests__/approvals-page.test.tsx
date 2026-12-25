@@ -34,6 +34,9 @@ jest.mock('next/link', () => ({
   ),
 }));
 
+let mockQuery = '';
+jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useSearchParams: () => new URLSearchParams(mockQuery) }));
+
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
 
 function jsonResponse(status: number, body: unknown) {
@@ -346,5 +349,25 @@ describe('proposal helpers', () => {
     expect(
       proposalChanges({ ...(proposal(1) as object), diff: [{ field: 'status', before: 'Unpaid', after: 'Paid' }] } as never),
     ).toEqual([{ label: 'Status', before: 'Unpaid', after: 'Paid' }]);
+  });
+});
+
+describe('opened from a chat', () => {
+  afterEach(() => { mockQuery = ''; });
+  const open = async (query: string) => {
+    mockQuery = query;
+    mockApiClient.mockImplementation(() => jsonResponse(200, { data: [proposal(1), proposal(2)] }));
+    render(<ApprovalsPage />);
+    await screen.findAllByText('Create form 2');
+  };
+
+  it('shows that request, and the way back to the same message', async () => {
+    await open('proposal=2&chat=4&m=20&t=18');
+    expect(screen.getByRole('link', { name: 'Back to the chat' })).toHaveAttribute('href', '/chat?c=4&m=20&t=18');
+  });
+
+  it('goes back to nothing but a chat', async () => {
+    await open('proposal=2&chat=//other.example&m=20');
+    expect(screen.queryByRole('link', { name: 'Back to the chat' })).not.toBeInTheDocument();
   });
 });

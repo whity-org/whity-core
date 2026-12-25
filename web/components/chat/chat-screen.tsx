@@ -35,6 +35,7 @@ import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatCommandAnswer, ChatDetail, ChatInbox, ChatInboxItem, ChatLaterSummary, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
+import { ProposalCard } from './proposal-card';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
 import { ConfirmAction } from '@whity/ui/confirm-action';
@@ -2004,7 +2005,6 @@ function MessageRow({
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const author = message.author;
   const isAgent = author?.type === 'agent';
@@ -2014,20 +2014,6 @@ function MessageRow({
     setBusy(true);
     try {
       onMessage(await api.decide(message.id, approve));
-    } catch (e) {
-      onNotice(chatErrorText(e, ''));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const approveProposal = async (proposalId: number) => {
-    setBusy(true);
-    try {
-      await api.approveProposal(proposalId);
-      const fresh = await api.after(chat.id, message.id - 1);
-      const mine = fresh.find((m) => m.id === message.id);
-      if (mine) onMessage(mine);
     } catch (e) {
       onNotice(chatErrorText(e, ''));
     } finally {
@@ -2064,30 +2050,7 @@ function MessageRow({
           <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} />
         )}
         {message.kind === 'proposal' && message.proposal && (
-          <div className="mt-2 grid max-w-[32.5rem] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
-            <b className="text-sm font-semibold">{message.proposal.summary}</b>
-            <footer className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {message.proposal.status === 'waiting' ? (
-                <Badge variant="warning">
-                  {t('msg.waiting', 'Waiting for {name}', {
-                    name: message.proposal.waiting_for.name.split(' ')[0],
-                  })}
-                </Badge>
-              ) : (
-                <Badge variant={message.proposal.status === 'approved' ? 'success' : 'outline'}>{proposalStatus(message.proposal.status, t)}</Badge>
-              )}
-              <span className="ms-auto flex gap-1.5">
-                <Button variant="outline" size="sm" onClick={() => router.push('/admin/approvals')}>
-                  {t('msg.view', 'View')}
-                </Button>
-                {message.proposal.can_decide && message.proposal.status === 'waiting' && (
-                  <Button size="sm" icon="check" loading={busy} onClick={() => void approveProposal(message.proposal!.id)}>
-                    {t('msg.approve', 'Approve')}
-                  </Button>
-                )}
-              </span>
-            </footer>
-          </div>
+          <ProposalCard proposal={message.proposal} place={{ chat: chat.id, message: message.id, thread: message.in_chat ? null : message.thread_root_id }} />
         )}
       </div>
     ) : undefined;
@@ -2117,21 +2080,6 @@ function MessageRow({
       {extra}
     </MessageItem>
   );
-}
-
-function proposalStatus(status: string, t: TranslateFn): string {
-  switch (status) {
-    case 'approved':
-      return t('proposal.approved', 'Approved');
-    case 'declined':
-      return t('proposal.declined', 'Declined');
-    case 'expired':
-      return t('proposal.expired', 'Expired');
-    case 'undone':
-      return t('proposal.undone', 'Undone');
-    default:
-      return status;
-  }
 }
 
 function AgentTag({ t }: { t: TranslateFn }) {

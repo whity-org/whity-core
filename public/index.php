@@ -8686,7 +8686,11 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
         $queueService,
         $chatStore,
         $storageDriver,
-    ));
+    ),
+    // Set further down, before any request is answered (WHIT-1768).
+    static function () use (&$mcpToolCatalogue): array {
+        return $mcpToolCatalogue === null ? [] : $mcpToolCatalogue();
+    });
 // Search in every chat, and the threads a person follows (WHIT-1498).
 $chatSearch = new \Whity\Core\Chat\ChatSearch($db->getPdo(), $chatService);
 $chatThreads = new \Whity\Core\Chat\ChatThreads($db->getPdo(), $chatService, $chatRepository);

@@ -83,6 +83,8 @@ final class ChatService
         private readonly ?\Closure $isAdmin = null,
         // WHIT-1502: what the links in messages are about. Null: links stay plain.
         private readonly ?ChatLinks $links = null,
+        // WHIT-1768: every tool in plain words, by name, as Approvals has them. Null: a proposal has its English summary only.
+        private readonly ?\Closure $toolInfo = null,
     ) {
     }
 
@@ -954,6 +956,7 @@ final class ChatService
             }
         }
         $proposals = $this->repo->proposals($tenantId, $proposalIds);
+        $toolInfo  = $proposals !== [] && $this->toolInfo !== null ? ($this->toolInfo)() : [];
 
         // UC.6–UC.12: what each message carries beyond its words.
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
@@ -998,7 +1001,7 @@ final class ChatService
             }
         }
 
-        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId, $tidies, $previews): array {
+        return array_map(function (array $r) use ($proposals, $toolInfo, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId, $tidies, $previews): array {
             $meta = $r['chat_meta'];
             $source = (string) $r['source'];
             $kind = match (true) {
@@ -1028,10 +1031,16 @@ final class ChatService
                     'id' => (int) $p['id'],
                     'tool' => (string) $p['tool'],
                     'summary' => (string) $p['summary'],
+                    'toolInfo' => $toolInfo[(string) $p['tool']] ?? null,
                     'status' => (string) $p['status'],
                     'waiting_for' => ['id' => (int) $p['on_behalf_of_profile_id'], 'name' => (string) ($p['decider_name'] ?? '')],
                     'can_decide' => !$viewer->isAgent() && (int) $p['on_behalf_of_profile_id'] === $viewer->profileId,
                     'expires_at' => self::iso($p['expires_at']),
+                    'decided_at' => self::iso($p['decided_at']),
+                    // Only the person it waits for can decide; nobody did when it ran out of time.
+                    'decided_by' => $p['decided_by_profile_id'] === null || (int) $p['decided_by_profile_id'] !== (int) $p['on_behalf_of_profile_id']
+                        ? null
+                        : ['id' => (int) $p['on_behalf_of_profile_id'], 'name' => (string) ($p['decider_name'] ?? '')],
                 ];
             }
 

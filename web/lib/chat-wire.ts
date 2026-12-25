@@ -87,10 +87,15 @@ export interface ChatProposal {
   id: number;
   tool: string;
   summary: string;
+  /** Its name in both languages; null for a tool no longer offered. */
+  toolInfo: { plainName: string; plainNameAr: string | null } | null;
   status: string;
   waiting_for: ChatPerson;
   can_decide: boolean;
   expires_at: string | null;
+  decided_at: string | null;
+  /** Null while it waits, and when nobody decided in time. */
+  decided_by: ChatPerson | null;
 }
 
 export interface ChatEvent {

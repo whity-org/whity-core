@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
 import { Card } from '@whity/ui/card';
@@ -93,7 +94,14 @@ function Approvals() {
   const { user } = useAuth();
   const [tab, setTab] = useState('waiting');
   // The Inbox opens the very proposal its row is about (WHIT-1816).
-  const asked = useSearchParams()?.get('proposal') ?? null;
+  const query = useSearchParams();
+  const asked = query?.get('proposal') ?? null;
+  // Opened from a chat (WHIT-1768): numbers only, so the way back leads to a chat and nowhere else.
+  const numberIn = (name: string) => (/^\d+$/.test(query?.get(name) ?? '') ? query?.get(name) : null);
+  const chatId = numberIn('chat');
+  const backToChat = chatId
+    ? `/chat?c=${chatId}${numberIn('m') ? `&m=${numberIn('m')}` : ''}${numberIn('t') ? `&t=${numberIn('t')}` : ''}`
+    : null;
   const [currentId, setCurrentId] = useState<string | undefined>(asked ?? undefined);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editing, setEditing] = useState<AgentProposal | null>(null);
@@ -524,6 +532,12 @@ function Approvals() {
 
   return (
     <div>
+      {backToChat && (
+        <Link href={backToChat} className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:underline">
+          <Icon name="chevron-left" size={16} className="rtl:rotate-180" aria-hidden />
+          {t('approvals.backToChat', 'Back to the chat')}
+        </Link>
+      )}
       <AdminHeader
         title={t('approvals.title', 'Approvals')}
         description={t('approvals.description.askFirst', 'Agents ask here before they do anything you set to “Ask first”.')}

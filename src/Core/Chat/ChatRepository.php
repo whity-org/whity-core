@@ -1161,7 +1161,7 @@ final class ChatRepository
             $params[':p' . $i] = $id;
         }
         $stmt = $this->db->prepare('SELECT ap.id, ap.agent_principal_id, ap.on_behalf_of_profile_id, ap.tool, ap.summary, ap.status,
-                   ap.expires_at, p.display_name AS decider_name
+                   ap.expires_at, ap.decided_at, ap.decided_by_profile_id, p.display_name AS decider_name
               FROM agent_proposals ap LEFT JOIN profiles p ON p.id = ap.on_behalf_of_profile_id
              WHERE ap.tenant_id = :tid AND ap.id IN (' . implode(', ', $marks) . ')');
         $stmt->execute($params);

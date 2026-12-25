@@ -193930,6 +193930,15 @@
                                     "summary": {
                                         "type": "string"
                                     },
+                                    "toolInfo": {
+                                        "allOf": [
+                                            {
+                                                "$ref": "#/components/schemas/AgentToolInfo"
+                                            }
+                                        ],
+                                        "nullable": true,
+                                        "description": "What it would run, in plain words in both languages"
+                                    },
                                     "status": {
                                         "type": "string"
                                     },
@@ -193937,11 +193946,26 @@
                                         "$ref": "#/components/schemas/ChatPerson"
                                     },
                                     "can_decide": {
-                                        "type": "boolean"
+                                        "type": "boolean",
+                                        "description": "The reader is the person it waits for. What it would change is not here: open it in Approvals to decide."
                                     },
                                     "expires_at": {
                                         "type": "string",
                                         "nullable": true
+                                    },
+                                    "decided_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "decided_by": {
+                                        "oneOf": [
+                                            {
+                                                "$ref": "#/components/schemas/ChatPerson"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
                                     }
                                 },
                                 "required": [

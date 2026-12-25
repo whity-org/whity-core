@@ -29704,10 +29704,15 @@ export interface components {
                 id: number;
                 tool?: string;
                 summary: string;
+                /** @description What it would run, in plain words in both languages */
+                toolInfo?: components["schemas"]["AgentToolInfo"] | null;
                 status: string;
                 waiting_for: components["schemas"]["ChatPerson"];
+                /** @description The reader is the person it waits for. What it would change is not here: open it in Approvals to decide. */
                 can_decide: boolean;
                 expires_at?: string | null;
+                decided_at?: string | null;
+                decided_by?: components["schemas"]["ChatPerson"] | null;
             } | null;
             event?: {
                 [key: string]: unknown;
