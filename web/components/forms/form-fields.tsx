@@ -25,6 +25,7 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useTranslation } from '@whity/features/i18n';
 import { localizedText } from '@whity/ui/localized-text';
+import { UseFileAgain, type AttachedFile } from '@/components/forms/use-file-again';
 import type { SignatureAppearance } from '@/components/documents/signature-drawing';
 import {
   RepeatingField,
@@ -397,6 +398,7 @@ export function FormField({
   references,
   upload,
   knownFiles,
+  filesElsewhere = [],
   labelShown = true,
 }: {
   field: FormFieldSpec;
@@ -424,6 +426,8 @@ export function FormField({
   upload?: FileUploader;
   /** Names and sizes of files already attached, so a draft's files show what they are. */
   knownFiles?: KnownFiles;
+  /** Files on the form's other questions, offered while this one has none. */
+  filesElsewhere?: AttachedFile[];
   /** False when the page already shows the question and its help; the label is then only read out. */
   labelShown?: boolean;
 }) {
@@ -632,6 +636,13 @@ export function FormField({
           dir={typedDirection(value)}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+      {field.field_type === 'file' && upload !== undefined && (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) && (
+        <UseFileAgain
+          files={filesElsewhere}
+          label={label}
+          onUse={(reference) => onChange((field.validation?.maxFiles ?? 1) > 1 ? [reference] : reference)}
         />
       )}
     </div>
