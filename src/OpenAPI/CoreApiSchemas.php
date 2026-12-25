@@ -3372,6 +3372,24 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            // WHIT-1960: a direct link to a paid plugin's screen that is off here.
+            [
+                'method' => 'GET',
+                'path' => '/api/frontend/features/{id}/unpaid',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Say why a screen is missing, when its paid plugin is off here because it is not paid for',
+                    'description' => 'data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.',
+                    'tags' => ['frontend'],
+                    'parameters' => [
+                        ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('What to tell the caller, or null', 'UnpaidFeatureResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
             // WHIT-1608: the business modules for the phone and desktop apps,
             // assembled from what the frontend-features gate serves the caller.
             // Same gate as /api/frontend/features: any signed-in person.
@@ -14263,6 +14281,19 @@ final class CoreApiSchemas
                     'token' => self::str(),
                     'expiresIn' => self::int(),
                 ], ['token', 'expiresIn']),
+            ], ['data']),
+            // WHIT-1960: GET /api/frontend/features/{id}/unpaid.
+            'UnpaidFeatureResponse' => self::object([
+                'data' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'properties' => [
+                        'plugin' => self::str() + ['description' => 'The plugin\'s name, in the caller\'s language'],
+                        'message' => self::str() + ['description' => 'The sentence to show, in the caller\'s language'],
+                        'mayTurnOn' => self::bool() + ['description' => 'The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it'],
+                    ],
+                    'required' => ['plugin', 'message', 'mayTurnOn'],
+                ],
             ], ['data']),
             // WHIT-1608: GET /api/app-modules.
             'AppModuleDestination' => self::object([
