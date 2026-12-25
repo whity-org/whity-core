@@ -769,6 +769,35 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertSame('Cookie, Authorization', $headers['vary'] ?? null);
     }
 
+    public function testASuggestedTimeIsTakenOnlyWhenItIsTheOneShown(): void
+    {
+        $this->settings->setTenant(1, 'calendar.instant_booking', 'false');
+        $id = (int) $this->service->book(1, [
+            'service_id' => $this->cake,
+            'profile_id' => 11,
+            'starts_at' => new DateTimeImmutable('2026-11-16T07:00:00Z'),
+            'customer_profile_id' => null,
+            'customer_name' => 'Lina Haddad',
+            'customer_email' => 'lina@example.com',
+            'customer_phone' => '',
+            'customer_note' => '',
+            'source' => BookingRepository::SOURCE_PUBLIC,
+            'created_by_profile_id' => null,
+            'enforce_hours' => true,
+            'public' => true,
+        ])['id'];
+        $token = (string) $this->service->suggest(1, $id, new DateTimeImmutable('2026-11-16T08:00:00Z'), null)['manage_token'];
+        $accept = fn (array $body): Response => $this->handler->acceptSuggestion(self::request('POST', '/api/v1/public/bookings/' . $token . '/accept', $body), ['token' => $token]);
+
+        $other = $accept(['starts_at' => '2026-11-16T10:00:00+03:00']);
+        self::assertSame(409, $other->getStatusCode(), $other->getBody());
+        self::assertStringContainsString('The time changed. Look at it again.', $other->getBody());
+        self::assertSame(422, $accept(['starts_at' => 'eleven'])->getStatusCode());
+
+        $taken = $accept(['starts_at' => '2026-11-16T11:00:00+03:00']);
+        self::assertSame(200, $taken->getStatusCode(), $taken->getBody());
+    }
+
     public function testASignedOutVisitorGetsNothingToFill(): void
     {
         $response = $this->visitor();

@@ -680,8 +680,8 @@ final class CalendarApiHandler
      */
     public function acceptBooking(Request $request, array $params): Response
     {
-        return $this->run($request, 'bookings', function (int $tenantId) use ($params): Response {
-            $booking = $this->booking->accept($tenantId, (int) $params['id']);
+        return $this->run($request, 'bookings', function (int $tenantId) use ($request, $params): Response {
+            $booking = $this->booking->accept($tenantId, (int) $params['id'], Interval::shown(JsonBody::parsed($request)['starts_at'] ?? null));
             unset($booking['manage_token']);
 
             return Response::json(['data' => $booking]);

@@ -13367,6 +13367,9 @@ final class CoreApiSchemas
                 'requests' => self::int() + ['description' => 'Open requests from now on, any day.'],
                 'reminders_sent' => self::int() + ['description' => 'Reminders sent that day.'],
             ], ['date', 'booked', 'checked_in', 'requests', 'reminders_sent']),
+            'CalendarBookingAcceptRequest' => self::object([
+                'starts_at' => self::str() + ['description' => 'The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted.'],
+            ], []),
             'CalendarBookingSuggestRequest' => self::object([
                 'starts_at' => self::str() + ['description' => 'The time to suggest, ISO 8601 with an offset.'],
                 'profile_id' => self::int() + ['description' => 'Suggest another person. Default: the same one.'],
@@ -24414,9 +24417,11 @@ final class CoreApiSchemas
             $route('POST', '/api/public/bookings/{token:[a-f0-9]{64}}/accept', [
                 'summary' => 'Take the time the business suggested for a request (public); the link changes and the new one is emailed',
                 'parameters' => [$token],
+                'request' => 'CalendarBookingAcceptRequest',
                 'responses' => [
                     200 => self::jsonResponse('Booked', self::dataEnvelope(SchemaBuilder::ref('PublicBooking'))),
                     404 => self::errorResponse('This link is invalid or has expired'),
+                    409 => self::errorResponse('The time changed since it was shown; `code` is time_changed'),
                     422 => self::errorResponse('No suggested time to take'),
                 ] + $limits,
             ]),
@@ -24894,9 +24899,11 @@ final class CoreApiSchemas
             self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/accept', 'calendar:write', [
                 'summary' => 'Accept a customer\'s request; it becomes a confirmed booking',
                 'tags' => ['calendar'],
+                'request' => 'CalendarBookingAcceptRequest',
                 'responses' => [
                     200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
                     404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('The time changed since it was shown; `code` is time_changed'),
                     422 => self::errorResponse('Not a request'),
                 ] + self::authErrors(),
             ]),

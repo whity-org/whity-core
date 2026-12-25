@@ -27514,6 +27514,10 @@ export interface components {
             /** @description A booking of several services (WHIT-1173): each, in order, with who does it and when. Empty for one service. `service_id`, `profile_id` and `room_id` are then the first service's, the times span them all and `price_minor` is the total. */
             items?: components["schemas"]["CalendarBookingItem"][];
         };
+        CalendarBookingAcceptRequest: {
+            /** @description The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted. */
+            starts_at?: string;
+        };
         CalendarBookingCancelRequest: {
             /** @description Why, in a few words; shown to the customer. */
             reason?: string;
@@ -64539,7 +64543,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description The booking */
             200: {
@@ -64550,6 +64558,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["CalendarBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -64581,6 +64598,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -155343,7 +155369,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description Booked */
             200: {
@@ -155354,6 +155384,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["PublicBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description This link is invalid or has expired */
@@ -155367,6 +155406,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

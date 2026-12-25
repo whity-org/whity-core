@@ -20917,6 +20917,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "The booking",
@@ -20932,6 +20942,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -20968,6 +20988,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -141444,6 +141474,16 @@
                         "description": "The 64-character token from the customer's email."
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingAcceptRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Booked",
@@ -141463,6 +141503,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "This link is invalid or has expired",
                         "content": {
@@ -141475,6 +141525,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The time changed since it was shown; `code` is time_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -186857,6 +186917,15 @@
                     "status",
                     "source"
                 ]
+            },
+            "CalendarBookingAcceptRequest": {
+                "type": "object",
+                "properties": {
+                    "starts_at": {
+                        "type": "string",
+                        "description": "The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted."
+                    }
+                }
             },
             "CalendarBookingCancelRequest": {
                 "type": "object",
