@@ -131,8 +131,10 @@ foreach ($data['areas'] ?? [] as $i => $a) {
     if (!in_array($a['rating'] ?? null, $ratings, true)) {
         $errors[] = "area {$id} has rating " . json_encode($a['rating'] ?? null) . '; use full, partial or none';
     }
-    if (!in_array($a['plan'] ?? null, $releases, true)) {
-        $errors[] = "area {$id} plans for " . json_encode($a['plan'] ?? null) . ', which is not a roadmap release';
+    // `none`: nothing is missing, so nothing is planned.
+    $plan = $a['plan'] ?? null;
+    if ($plan === 'none' ? ($a['missing'] ?? []) !== [] : !in_array($plan, $releases, true)) {
+        $errors[] = "area {$id} plans for " . json_encode($plan) . '; use a roadmap release, or none when nothing is missing';
     }
     if (($a['rating'] ?? null) !== 'full' && ($a['missing'] ?? []) === []) {
         $errors[] = "area {$id} is rated " . ($a['rating'] ?? '?') . ' but lists nothing missing';
