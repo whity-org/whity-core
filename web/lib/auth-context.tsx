@@ -204,9 +204,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       identityRef.current = next;
       const changed = prev !== undefined && next !== prev;
       // Every tab comes through here, whoever changed the session.
-      if (changed) forgetPrivateDrafts();
-      // The next person on this computer picks their own (WHIT-1962).
-      if (changed && next === null) forgetLanguageChoice();
+      if (changed) {
+        forgetPrivateDrafts();
+        // The next person on this computer picks their own (WHIT-1962). A sign-in
+        // on this tab has used its choice before it comes through here.
+        forgetLanguageChoice();
+      }
       if (prev !== undefined && prev !== null && next !== null && (changed || opts.force === true)) {
         const land = opts.land !== false && tenantOf(prev) !== tenantOf(next);
         setSession((s) => ({ epoch: s.epoch + 1, land }));

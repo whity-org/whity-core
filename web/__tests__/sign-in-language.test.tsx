@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
-import { rememberLanguageChoice, setRememberedLanguage } from '@whity/features/i18n';
+import { LanguageProvider, LanguageSwitcher, rememberLanguageChoice, setRememberedLanguage } from '@whity/features/i18n';
 
 const mockGet = jest.fn();
 const mockPost = jest.fn();
@@ -29,7 +29,9 @@ const person = { id: 7, email: 'lina@example.com', role: 'admin', tenant_id: 1 }
 
 const mockFetch = jest.fn();
 const saved = () =>
-  mockFetch.mock.calls.filter(([url]) => url === '/api/v1/settings/language').map(([, init]) => JSON.parse(init.body));
+  mockFetch.mock.calls
+    .filter(([url, init]) => url === '/api/v1/settings/language' && init?.method === 'PATCH')
+    .map(([, init]) => JSON.parse(init.body));
 
 let auth: ReturnType<typeof useAuth>;
 function Who() {
@@ -37,6 +39,36 @@ function Who() {
   return <p>{auth.isLoading ? 'loading' : (auth.user?.email ?? 'nobody')}</p>;
 }
 const open = () => render(<AuthProvider><Who /></AuthProvider>);
+
+/** The app as it is: the language list beside whoever is signed in. */
+function Shell() {
+  const { user } = useAuth();
+  return (
+    <LanguageProvider identityKey={user?.id ?? null}>
+      <Who />
+      <LanguageSwitcher variant="dropdown" />
+    </LanguageProvider>
+  );
+}
+const openApp = () => render(<AuthProvider><Shell /></AuthProvider>);
+const other = { id: 8, email: 'omar@example.com', role: 'admin', tenant_id: 1 };
+const languages = [
+  { code: 'en', name: 'English', direction: 'ltr' },
+  { code: 'ar', name: 'العربية', direction: 'rtl' },
+];
+/** The server: accounts without a language, and `patch` as the answer to saving one. */
+const serve = (patch: { ok: boolean; status: number }) =>
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') return { ...patch, json: async () => ({ language_code: JSON.parse(String(init.body)).language_code }) };
+    if (url === '/api/v1/languages') return { ok: true, status: 200, json: async () => ({ languages, i18n_enabled: true }) };
+    if (url === '/api/v1/settings/language') return { ok: true, status: 200, json: async () => ({ language_code: null, available_languages: languages }) };
+    return { ok: true, status: 200, json: async () => ({ translations: {} }) };
+  });
+const firstLanguages = () => saved().filter((body) => body?.only_if_unset);
+const pick = async (code: string) => {
+  fireEvent.change(await screen.findByRole('combobox'), { target: { value: code } });
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue(code));
+};
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -122,4 +154,62 @@ it('a refused sign-in keeps the choice for the next try, and a failed save lets 
   await act(() => auth.login('lina@example.com', 'x'));
   expect(saved()).toHaveLength(1);
   expect(screen.getByText('lina@example.com')).toBeInTheDocument();
+});
+
+/**
+ * A pick made while signed in is that person's, saved by the picking itself. The
+ * second answer is an access token that ran out: still signed in, though the
+ * server says it knows nobody.
+ */
+describe.each([
+  ['saved', { ok: true, status: 200 }],
+  ['refused, the token ran out', { ok: false, status: 401 }],
+])('a language picked while signed in (%s)', (_, patch) => {
+  beforeEach(async () => {
+    serve(patch);
+    mockGet.mockResolvedValue(reply(200, { user: person }));
+    openApp();
+    await screen.findByText('lina@example.com');
+    await pick('ar');
+    mockGet.mockResolvedValue(reply(200, { user: other }));
+  });
+
+  it('never reaches the account switched to on another page', async () => {
+    cleanup();
+    openApp();
+    await screen.findByText('omar@example.com');
+    expect(firstLanguages()).toEqual([]);
+  });
+
+  it('never reaches the account switched to in the page', async () => {
+    await act(() => auth.refreshAuth());
+    await screen.findByText('omar@example.com');
+    cleanup();
+    openApp();
+    await screen.findByText('omar@example.com');
+    expect(firstLanguages()).toEqual([]);
+  });
+});
+
+it('any change of person forgets a waiting choice', async () => {
+  mockGet.mockResolvedValue(reply(200, { user: person }));
+  open();
+  await screen.findByText('lina@example.com');
+  rememberLanguageChoice('ar');
+  mockGet.mockResolvedValue(reply(200, { user: other }));
+  await act(() => auth.refreshAuth());
+  await screen.findByText('omar@example.com');
+  cleanup();
+  open();
+  await screen.findByText('omar@example.com');
+  expect(saved()).toEqual([]);
+});
+
+it('a language picked from the list while signed out reaches the account', async () => {
+  serve({ ok: false, status: 403 });
+  openApp();
+  await screen.findByText('nobody');
+  await pick('ar');
+  await act(() => auth.login('lina@example.com', 'x'));
+  expect(firstLanguages()).toEqual([{ language_code: 'ar', only_if_unset: true }]);
 });

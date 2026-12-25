@@ -57,9 +57,10 @@ export function LanguageSwitcher({
 
       try {
         setIsSwitching(true)
-        await setLanguage(code)
-        // Here and not in setLanguage: only a person picks from this list.
-        rememberLanguageChoice(code)
+        // Here and not in setLanguage: only a person picks from this list. And
+        // only while nobody is signed in: otherwise it is that person's, who may
+        // hand the tab to another account.
+        if ((await setLanguage(code)) === 'signed-out') rememberLanguageChoice(code)
       } catch (err) {
         console.error('Failed to change language:', err)
       } finally {
