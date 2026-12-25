@@ -606,6 +606,29 @@ final class DataTypesApiHandler
         return null;
     }
 
+    /**
+     * The permission one of these routes would check for the given arguments,
+     * for a caller that must know it before the call runs (an agent's grant and
+     * its approval step). Null for any other route, type or action.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function permissionForCall(string $method, string $path, array $arguments): ?string
+    {
+        $action = match ("{$method} {$path}") {
+            'GET /api/data-types/{type}/{id}'          => LifecycleAction::READ,
+            'POST /api/data-types/{type}/{id}/trash'   => LifecycleAction::TRASH,
+            'POST /api/data-types/{type}/{id}/restore' => LifecycleAction::RESTORE,
+            'POST /api/data-types/{type}/{id}/retire'  => LifecycleAction::RETIRE,
+            'DELETE /api/data-types/{type}/{id}'       => LifecycleAction::DELETE,
+            'POST /api/data-types/{type}/bulk'         => $arguments['action'] ?? null,
+            default                                    => null,
+        };
+        $type = $arguments['type'] ?? null;
+
+        return is_string($action) && is_string($type) ? $this->registry->get($type)?->permissionFor(trim($action)) : null;
+    }
+
     /** Whether the request's MCP credential, if any, reaches the type's permission for $action. */
     private static function credentialPermits(Request $request, DataTypeDefinition $definition, string $action): bool
     {

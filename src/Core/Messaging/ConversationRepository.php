@@ -296,7 +296,8 @@ final class ConversationRepository
     }
 
     /**
-     * The workspace customer whose primary or any verified address this is, if any.
+     * The workspace customer who has confirmed this address, if any. An address
+     * nobody confirmed is only a claim (#2245), so it names no one.
      */
     public function customerByEmail(int $tenantId, string $email): ?int
     {
@@ -304,7 +305,7 @@ final class ConversationRepository
             'SELECT m.profile_id FROM memberships m
                JOIN profile_emails e ON e.profile_id = m.profile_id
               WHERE m.tenant_id = :tid AND m.kind = \'customer\' AND m.status = \'active\'
-                AND LOWER(e.email) = LOWER(:email)
+                AND e.verified = TRUE AND LOWER(e.email) = LOWER(:email)
               ORDER BY m.profile_id LIMIT 1'
         );
         $stmt->execute([':tid' => $tenantId, ':email' => $email]);
