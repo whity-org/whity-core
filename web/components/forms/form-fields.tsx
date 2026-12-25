@@ -313,7 +313,8 @@ function FileField({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [attached, setAttached] = useState<{ name: string; size: number } | null>(null);
+  const [attached, setAttached] = useState<{ reference: string; name: string; size: number } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
   const t = useTranslation('forms');
 
   if (upload === undefined) {
@@ -327,27 +328,47 @@ function FileField({
     );
   }
 
+  // This visit's upload, or one a draft brought back (WHIT-1684). A file that is
+  // attached always says so, even when its name isn't known here.
+  const file =
+    attached !== null && (value === undefined || value === attached.reference)
+      ? attached
+      : value !== undefined && known?.[value] !== undefined
+        ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 }
+        : null;
+  const holds = !busy && (file !== null || value !== undefined);
+
   return (
     <div className="space-y-1.5">
+      {/* Out of sight while a file is attached: the browser writes "No file chosen" in it
+          then, and people attached the same file again (WHIT-1941). */}
       <input
+        ref={input}
         id={id}
         type="file"
         accept={ACCEPTED_FILE_TYPES}
         // `required` is passed through for assistive technology; both fill pages
         // set `noValidate`, and the browser could not see the attachment anyway
-        // — the input's own value is cleared as soon as the upload finishes.
+        // — the input's own value is cleared as soon as a file is picked.
         required={required && value === undefined}
         disabled={busy}
-        className="block w-full text-sm file:me-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-secondary/80"
+        tabIndex={holds ? -1 : undefined}
+        className={
+          holds
+            ? 'sr-only'
+            : 'block w-full text-sm file:me-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-secondary/80'
+        }
         onChange={(e) => {
           const picked = e.target.files?.[0];
           if (picked === undefined) return;
+          // Cleared so the same file can be tried again after a failure.
+          e.target.value = '';
 
           setBusy(true);
           setError(null);
           void upload(picked)
             .then((stored) => {
-              setAttached({ name: stored.filename ?? picked.name, size: stored.byte_size });
+              setAttached({ reference: stored.reference, name: stored.filename ?? picked.name, size: stored.byte_size });
               onChange(stored.reference);
             })
             .catch((cause: unknown) => {
@@ -365,21 +386,41 @@ function FileField({
         }}
       />
 
-      {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
+      {busy && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t('field.uploading', 'Uploading…')}
+        </p>
+      )}
 
-      {!busy && (attached !== null || value !== undefined) && (() => {
-        // This visit's upload, or one a draft brought back (WHIT-1684). A file that
-        // is attached always says so, even when its name isn't known here.
-        const file = attached ?? (value !== undefined && known?.[value] !== undefined ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 } : null);
-
-        return (
-          <p className="text-xs text-muted-foreground" data-testid={`${id}-attached`}>
-            {file !== null && file.name !== ''
-              ? t('field.attached', 'Attached: {name} ({size})', { name: file.name, size: humanSize(file.size) })
-              : t('review.attached', 'Attached')}
+      {holds && (
+        <div className="space-y-2">
+          <p className="flex items-start gap-1.5 text-sm" role="status">
+            <Icon name="check" size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0 break-words" data-testid={`${id}-attached`}>
+              {file !== null && file.name !== ''
+                ? t('field.attached', 'Attached: {name} ({size})', { name: file.name, size: humanSize(file.size) })
+                : t('review.attached', 'Attached')}
+            </span>
           </p>
-        );
-      })()}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+              {t('field.fileReplace', 'Attach another instead')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setAttached(null);
+                onChange('');
+                input.current?.focus();
+              }}
+            >
+              {t('field.remove', 'Remove')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {error !== null && (
         <p className="text-xs text-destructive" role="alert">
