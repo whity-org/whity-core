@@ -133,8 +133,8 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
         <WorkspacePauseBanner />
         {/* WC-525: a two-step rule's grace period, with the date and the way to set it up. */}
         <TwoStepReminderBanner />
-        {/* WHIT-1980: what somebody nobody has named wants to be called; once, and they can skip it. */}
-        <NameQuestion />
+        {/* WHIT-1980: what somebody nobody has named wants to be called; on Home, once, and they can skip it. */}
+        <NameQuestion on="/dashboard" />
         </div>
         {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
             A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
