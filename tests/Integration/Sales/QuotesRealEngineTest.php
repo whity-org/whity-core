@@ -373,7 +373,7 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame(['tenant_id' => 1, 'quote_id' => $second['quote']['id'], 'replaced' => false], $this->quotes->byToken($fresh));
 
         $third = $this->quotes->send(1, $this->quotes->revise(1, $second['quote']['id'], self::AMRO)['id'], self::AMRO);
-        self::assertSame($third['quote']['id'], $this->quotes->byToken($fresh)['quote_id'] ?? null, 'the link in use still follows');
+        self::assertSame($third['quote']['id'], $this->quotes->byToken($fresh)['quote_id'], 'the link in use still follows');
         $this->quotes->cancel(1, $third['quote']['id'], self::AMRO);
         self::assertNull($this->quotes->byToken($fresh));
         self::assertNull($this->quotes->byToken($third['token']));
