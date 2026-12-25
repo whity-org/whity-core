@@ -256,10 +256,14 @@ final class Leads
         if ($reason === '' || mb_strlen($reason) > 500) {
             throw CrmRejectedException::field('reason', 'Say in a few words why it is not a fit');
         }
-        $this->db->run(
-            "UPDATE crm_leads SET status = 'disqualified', disqualify_reason = :reason, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id",
+        $updated = $this->db->run(
+            "UPDATE crm_leads SET status = 'disqualified', disqualify_reason = :reason, updated_at = CURRENT_TIMESTAMP
+              WHERE tenant_id = :tenant_id AND id = :id AND status IN ('new', 'contacted')",
             [':reason' => $reason, ':tenant_id' => $tenantId, ':id' => $id]
         );
+        if ($updated->rowCount() !== 1) {
+            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed']);
+        }
         $this->event(Events::CRM_LEAD_DISQUALIFIED, $tenantId, $id, $actor, ['reason' => $reason]);
 
         return $this->get($tenantId, $viewer, $id);
@@ -290,7 +294,15 @@ final class Leads
 
         // The contacts this adds or changes, told once it is saved.
         $added = $changed = [];
-        $result = $this->db->transaction(function () use ($tenantId, $viewer, $id, $lead, $choices, $createDeal, $dealData, $actor, &$added, &$changed): array {
+        $result = $this->db->transaction(function () use ($tenantId, $viewer, $id, $choices, $createDeal, $dealData, $actor, &$added, &$changed): array {
+            // One at a time: whoever comes second finds the lead closed.
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM crm_leads WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+            }
+            $lead = $this->row($tenantId, $viewer, $id);
+            if (!in_array($lead['status'], ['new', 'contacted'], true)) {
+                throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed']);
+            }
             $companyId = $this->companyFor($tenantId, $lead, $choices['company_id'] ?? null, $actor, $added);
             $contactId = $this->personFor($tenantId, $lead, $choices['contact_id'] ?? null, $companyId, $actor, $added, $changed);
             $dealId = null;

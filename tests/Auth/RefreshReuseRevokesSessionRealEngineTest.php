@@ -100,13 +100,40 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame(200, $t2['status']);
         $this->ageLastRotation(31);
 
-        self::assertSame(401, $this->refresh($t1)['status']);
+        // From a browser: a phone's lost answer gets a new pair instead
+        // (WHIT-1981, RefreshLostAnswerRealEngineTest).
+        self::assertSame(401, $this->refreshWithCookie($t1));
         self::assertSame('revoked', $this->lastReuseOutcome());
 
         $row = $this->sessionRow();
         self::assertNotNull($row['revoked_at'], 'the session row is stamped');
         self::assertTrue($this->isRevoked((string) $this->claims($t2['access_token'])['jti']), 'the live access token dies now');
         self::assertSame(401, $this->refresh($t2['refresh_token'])['status'], 'the newest refresh token is dead too');
+    }
+
+    public function testFromAPhoneTheOldTokenAfterItsSuccessorRefreshedEndsEverything(): void
+    {
+        // Token mode keeps this rule (WHIT-1981 only covers a successor that
+        // was never used).
+        $t1 = $this->signIn(bin2hex(random_bytes(16)));
+        $t2 = $this->refresh($t1);
+        $t3 = $this->refresh($t2['refresh_token']);
+        self::assertSame(200, $t3['status']);
+        $this->ageLastRotation(31);
+
+        self::assertSame(401, $this->refresh($t1)['status']);
+        self::assertSame('revoked', $this->lastReuseOutcome());
+        self::assertNotNull($this->sessionRow()['revoked_at']);
+        self::assertTrue($this->isRevoked((string) $this->claims($t3['access_token'])['jti']));
+        self::assertSame(401, $this->refresh($t3['refresh_token'])['status']);
+    }
+
+    public function testFromAPhoneASecondUseOfTheOldTokenWithinThirtySecondsStillAsksToRetry(): void
+    {
+        $t1 = $this->signIn();
+        $this->refresh($t1);
+        self::assertSame(409, $this->refresh($t1)['status'], 'two requests at once, not a lost answer');
+        self::assertNull($this->sessionRow()['revoked_at']);
     }
 
     public function testAnOlderTokenFindsItsSessionByFamilyEvenRightAfterARotation(): void
@@ -134,7 +161,7 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame(200, $t2['status']);
         $this->ageLastRotation(60);
 
-        self::assertSame(401, $this->refresh($t1)['status']);
+        self::assertSame(401, $this->refreshWithCookie($t1));
         self::assertSame('revoked', $this->lastReuseOutcome());
         self::assertSame(401, $this->refresh($t2['refresh_token'])['status']);
     }
@@ -314,6 +341,16 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
             'access_token'  => is_array($body) && is_string($body['access_token'] ?? null) ? $body['access_token'] : '',
             'refresh_token' => is_array($body) && is_string($body['refresh_token'] ?? null) ? $body['refresh_token'] : '',
         ];
+    }
+
+    private function refreshWithCookie(string $refreshToken): int
+    {
+        $_COOKIE['refresh_token'] = $refreshToken;
+        try {
+            return $this->auth->handleRefresh(new Request('POST', '/api/auth/refresh', []))->getStatusCode();
+        } finally {
+            unset($_COOKIE['refresh_token']);
+        }
     }
 
     /** @return array<string, mixed> */

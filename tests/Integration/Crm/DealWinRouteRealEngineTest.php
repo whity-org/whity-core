@@ -12,7 +12,10 @@ use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\DealWonRouteSubject;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
+use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Database\SequenceCounters;
 
 /**
@@ -50,6 +53,23 @@ final class DealWinRouteRealEngineTest extends TestCase
     {
         $deal = $this->deal();
         self::assertSame('won', $this->deals->win(1, DealViewer::everyone(), $deal, [], self::AMRO)['status']);
+    }
+
+    public function testAWinIsRefusedWhenItsChosenRouteNoLongerExists(): void
+    {
+        $this->deals->useWinRoutes(DealWonRouteSubject::routes(
+            (new \ReflectionClass(DocumentRouter::class))->newInstanceWithoutConstructor(),
+            new RouteTemplateRepository($this->pdo),
+            static fn (int $t): array => [SettingsRegistry::CRM_WON_ROUTE_TEMPLATE_ID => '987654'],
+        ));
+        $deal = $this->deal();
+        try {
+            $this->deals->win(1, DealViewer::everyone(), $deal, [], self::AMRO);
+            self::fail('the chosen route is gone');
+        } catch (CrmRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('open', $this->deals->get(1, DealViewer::everyone(), $deal)['status']);
     }
 
     public function testARoutedWinWaitsAndApprovalWinsItAtTheValuePutForward(): void

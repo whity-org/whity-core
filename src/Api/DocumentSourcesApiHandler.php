@@ -944,6 +944,17 @@ final class DocumentSourcesApiHandler
     }
 
     /**
+     * Whether this person may choose a template for a final document: only one
+     * they can open. The document is issued by the workspace, not by them, so
+     * the choice is where their access is asked. Every place that saves a
+     * `final_template_id` asks this.
+     */
+    public function mayChooseTemplate(int $id, int $tenantId, int $callerId): bool
+    {
+        return ($this->visibleRow($id, $tenantId, $callerId)['kind'] ?? null) === 'template';
+    }
+
+    /**
      * Resolve (tenantId, callerProfileId) or an early error Response.
      *
      * @return array{0: int, 1: int}|Response

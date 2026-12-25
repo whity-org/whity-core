@@ -744,8 +744,7 @@ final class RouteOpinions
      */
     private function heldStep(int $tenantId, int $callerId, int $routeId): ?array
     {
-        foreach ([$callerId, ...$this->recipients->coveredBy($tenantId, $callerId)] as $holder) {
-            $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $holder);
+        foreach ([$this->recipients->findOpenForProfile($tenantId, $routeId, $callerId), ...$this->recipients->coveredItems($tenantId, $routeId, $callerId)] as $item) {
             if ($item === null || $item['role'] !== RouteRecipientRepository::ROLE_STEP) {
                 continue;
             }

@@ -14,6 +14,7 @@ use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\StockLedger;
+use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Inventory\SupplierItems;
 use Whity\Core\Money\Currency;
 use Whity\Core\Money\MoneyException;
@@ -112,6 +113,7 @@ final class InventoryImports
         private readonly StockLedger $ledger,
         private readonly \Closure $currency,
         private readonly ?SupplierItems $supplierItems = null,
+        private readonly ?StockOperations $operations = null,
     ) {
         $this->supplierPrices = $supplierItems === null ? null : new SupplierPriceRows($db, $items, $supplierItems, $currency);
         foreach (self::KINDS as $api => $kind) {
@@ -861,11 +863,32 @@ final class InventoryImports
             }
         }
 
-        return ['action' => 'create', 'line' => [
+        $line = [
             'variant_id' => (int) $variant['id'], 'quantity' => $quantity, 'unit' => ($v['unit'] ?? '') !== '' ? $v['unit'] : null,
             'from_location_id' => $this->workspace->virtualId($tenantId, 'opening'), 'to_location_id' => $placeId,
             'unit_cost_minor' => $cost, 'currency' => $cost === null ? null : $currency,
-        ]] + $base;
+        ];
+        if ($this->openingNeedsApproval($tenantId, $line)) {
+            return ['action' => 'skip', 'reason' => 'This item already has stock history at this place, and the amount needs approval; send an adjustment instead'] + $base;
+        }
+
+        return ['action' => 'create', 'line' => $line] + $base;
+    }
+
+    /** @param array<string, mixed> $line */
+    private function openingNeedsApproval(int $tenantId, array $line): bool
+    {
+        if ($this->operations === null) {
+            return false;
+        }
+        try {
+            $steps = $this->ledger->prepareLine($tenantId, $line, 'line')['steps'];
+        } catch (InventoryRejectedException) {
+            // Posting it says what is wrong with the line.
+            return false;
+        }
+
+        return $this->operations->openingNeedsApproval($tenantId, $line['variant_id'], $line['to_location_id'], $steps);
     }
 
     // ── applying ─────────────────────────────────────────────────────────
