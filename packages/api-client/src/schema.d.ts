@@ -38680,6 +38680,8 @@ export interface components {
             created_at: string;
             /** @description The channel this message came or went on; one conversation can span channels (C5). */
             channel?: string | null;
+            /** @description Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's. */
+            copied_from?: string | null;
         };
         MessagingMessageResponse: {
             data: components["schemas"]["MessagingMessage"];

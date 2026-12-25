@@ -224113,6 +224113,11 @@
                         "type": "string",
                         "nullable": true,
                         "description": "The channel this message came or went on; one conversation can span channels (C5)."
+                    },
+                    "copied_from": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's."
                     }
                 },
                 "required": [

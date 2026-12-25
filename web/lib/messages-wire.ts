@@ -56,6 +56,8 @@ export interface Message {
   block?: import('./chat-wire').CustomerBlock | null;
   /** The channel this message came or went on; one conversation can span channels (C5). */
   channel?: string | null;
+  /** Set on an answer from somebody the thread was copied to: their address. */
+  copied_from?: string | null;
 }
 
 export interface ConversationList {
