@@ -335,6 +335,10 @@ final class TenantPluginsRealEngineTest extends TestCase
             $m['screens'][0]['blocks'][] = ['type' => 'actionButton', 'label' => 'Go', 'action' => ['method' => 'POST', 'endpoint' => '/api/users']];
             return $m;
         }, '"/api/users" is outside this plugin\'s own routes'];
+        yield 'a screen path that steps up' => [static function (array $m): array {
+            $m['screens'][0]['blocks'][1]['source'] = '/api/x/cakeorders/%2e%2e/%2e%2e/users';
+            return $m;
+        }, 'source'];
     }
 
     /**

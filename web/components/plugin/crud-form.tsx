@@ -27,7 +27,7 @@ import type {
 } from '@/lib/plugin-crud-schema';
 import { usePluginData } from '@/lib/use-plugin-data';
 import { Button } from '@whity/ui/button';
-import { BilingualInput } from '@whity/ui/bilingual-input';
+import { BilingualInput } from '@/components/bilingual-input';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import {
