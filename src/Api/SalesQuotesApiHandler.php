@@ -477,7 +477,7 @@ final class SalesQuotesApiHandler
         try {
             $ip = ClientIp::fromRequest($request);
             if ($ip !== null && $ip !== '') {
-                $limited = $rule->take($this->store, $prefix . $ip);
+                $limited = $rule->take($this->store, $prefix . ClientIp::countingKey($ip));
                 if ($limited !== null) {
                     return $limited;
                 }

@@ -33,7 +33,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { useDirection } from '@/lib/direction-context';
 import { ContentDirection } from '@whity/ui/content-direction';
-import { contentLanguage } from '@whity/ui/localized-text';
+import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
@@ -97,6 +97,8 @@ interface SubjectView {
     type: string;
     id: number;
     title: string | null;
+    /** The form's name in each language (absent on an older server, and on other kinds). */
+    names?: Record<string, string>;
     document_id: number | null;
     version: number | null;
     can_send_back: boolean;
@@ -232,6 +234,8 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
     return <OpinionEnded how={view.opinion_ended} whole />;
   }
 
+  // The form's name in the reader's language, as the easy pages and the Inbox show it.
+  const title = localizedText(view.subject.names ?? null, preferArabic ? 'ar' : 'en', 'en', '') || (view.subject.title ?? t('subject.untitled', 'Request'));
   const form = view.subject.form ?? null;
   const answers = form === null || Array.isArray(form.data) ? {} : form.data;
   const fieldByKey = new Map((form?.fields ?? []).map((field) => [field.field_key, field]));
@@ -247,7 +251,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         </Button>
       )}
       <PageHeader
-        title={view.subject.title ?? t('subject.untitled', 'Request')}
+        title={title}
         description={
           view.subject.type === 'form_submission'
             ? t('subject.formSubmission', 'A form somebody sent. It has no document yet: one is made when its route is finished.')
@@ -308,7 +312,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
       {view.routes.map((route) => (
         <Card key={route.id}>
           <CardHeader>
-            <CardTitle>{route.title}</CardTitle>
+            <CardTitle>{route.title === view.subject.title ? title : route.title}</CardTitle>
             {isMoved(route) && (
               <CardDescription>{t('subject.moved', 'Moved to another route. Nobody works on this one any more, and what happened on it stays here.')}</CardDescription>
             )}
@@ -368,7 +372,11 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                         )}
                       </span>
                     }
-                    meta={`${nameOf(entry.actor_profile_id)} · ${dateTime(entry.occurred_at) ?? ''}`}
+                    meta={
+                      <>
+                        <bdi>{nameOf(entry.actor_profile_id)}</bdi> · {dateTime(entry.occurred_at) ?? ''}
+                      </>
+                    }
                     detail={entry.note ?? undefined}
                   />
                 ))}
@@ -386,9 +394,11 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                             : t('subject.final.waiting', 'Final document waiting')}
                       </span>
                     }
-                    meta={`${t('subject.final.by', '{product}')} · ${
-                      dateTime(route.finalisation.finalised_at ?? route.finalisation.reached_at) ?? ''
-                    }`}
+                    meta={
+                      <>
+                        <bdi>{t('subject.final.by', '{product}')}</bdi> · {dateTime(route.finalisation.finalised_at ?? route.finalisation.reached_at) ?? ''}
+                      </>
+                    }
                     detail={
                       route.finalisation.status !== 'done' && route.finalisation.reason !== null
                         ? finalReason(t, route.finalisation.reason)
@@ -511,7 +521,7 @@ function EnteredValues({
             <dd className="text-sm">
               <span className="font-medium">{choices.get(value.key)?.get(value.value) ?? value.value}</span>
               <span className="ms-2 text-muted-foreground">
-                {nameOf(value.entered_by)} · {dateTime(value.entered_at) ?? ''}
+                <bdi>{nameOf(value.entered_by)}</bdi> · {dateTime(value.entered_at) ?? ''}
               </span>
             </dd>
           </div>

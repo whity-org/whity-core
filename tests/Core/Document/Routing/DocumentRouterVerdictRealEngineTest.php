@@ -20,6 +20,7 @@ use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
+use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Group\GroupResolver;
@@ -467,6 +468,8 @@ final class DocumentRouterVerdictRealEngineTest extends TestCase
             } catch (RoutingRejectedException $e) {
                 // Told politely who settled it (the first answer decided).
                 self::assertStringContainsString('already decided by', $e->clientMessage);
+                self::assertStringContainsString((string) $e->decidedBy, $e->clientMessage);
+                self::assertSame('already_decided', json_decode(RoutingPresenter::refused($e)->getBody(), true)['code'] ?? null);
             }
         }
 

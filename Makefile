@@ -28,11 +28,11 @@ dev:
 
 backend:
 	@echo "🚀 Starting Docker services (FrankenPHP + PostgreSQL)..."
-	docker-compose up
+	docker compose up
 
 setup:
 	@echo "⚙️  Setting up Docker containers..."
-	docker-compose up -d
+	docker compose up -d
 	@echo "🗄️  Initializing database..."
 	@./scripts/init-db.sh
 

@@ -73,6 +73,13 @@ final class CoreJobs
             ));
             $coreSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             $transports ??= CoreTransports::make($logger, $coreSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo));
+            // WHIT-1910: tells a person by email that their sign-in started afresh.
+            $registry->register(Jobs\AccountFreshStartEmailJob::NAME, new Jobs\AccountFreshStartEmailJob(new \Whity\Core\Mail\AccountSecurityMailer(
+                $coreSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                $pdo,
+                \Whity\Core\Http\FrontendUrls::fromEnv()->base() . '/settings',
+            )), false);
             // WHIT-1074: web push to the devices a person turned on, and the
             // one digest push for a burst the rate limit held back.
             if (!$transports->has(\Whity\Core\Notification\Push\PushTransport::CHANNEL)) {
@@ -198,6 +205,16 @@ final class CoreJobs
                 ),
                 false
             );
+            // WHIT-1874: one email a day of what waits for each person, where the
+            // workspace turned it on. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME, new \Whity\Core\Document\Routing\Jobs\WaitingEmailJob(
+                $pdo,
+                $calendarSettings,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                $summarySender,
+                \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+            ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(

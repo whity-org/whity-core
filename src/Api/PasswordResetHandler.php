@@ -82,7 +82,7 @@ final class PasswordResetHandler
 
         $ip       = ClientIp::fromRequest($request);
         $emailKey = 'pwreset:req:email:' . hash('sha256', $email);
-        $ipKey    = $ip !== null ? 'pwreset:req:ip:' . $ip : null;
+        $ipKey    = $ip !== null ? 'pwreset:req:ip:' . ClientIp::countingKey($ip) : null;
 
         $emailRule = RateLimits::passwordResetPerEmail();
         $ipRule    = RateLimits::passwordResetPerAddress();
@@ -118,7 +118,7 @@ final class PasswordResetHandler
                     if ($this->service->findPendingApprovalForProfile($profileId) !== null) {
                         $this->notifyAwaitingApproval($email, $profileId, $ip, $emailKey, $emailCount);
                     } else {
-                        $token = $this->service->issue($profileId);
+                        $token = $this->service->issue($profileId, email: $email);
                         $this->mailer->sendResetLink($email, $token);
                         $this->audit->record('auth.password_reset.requested', [
                             'tenant_id'   => self::SYSTEM_TENANT_ID,
@@ -166,7 +166,7 @@ final class PasswordResetHandler
         $ip = ClientIp::fromRequest($request);
         if (
             $ip !== null
-            && ($limited = RateLimits::passwordResetPerAddress()->take($this->store, 'pwreset:confirm:ip:' . $ip)) !== null
+            && ($limited = RateLimits::passwordResetPerAddress()->take($this->store, 'pwreset:confirm:ip:' . ClientIp::countingKey($ip))) !== null
         ) {
             return $limited;
         }

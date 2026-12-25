@@ -156,7 +156,8 @@ interface PluginScope
 
     /**
      * The workspace's country and the Arabic month names it uses, for a date
-     * this plugin prints itself (SDK 1.262, WHIT-1837). Needs no declaration.
+     * this plugin prints itself (SDK 1.262, WHIT-1837), and its time zone and
+     * today's date (SDK 1.273, WHIT-1951). Needs no declaration.
      */
     public function dates(): WorkspaceDates;
 }

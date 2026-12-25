@@ -75,6 +75,9 @@ final class AuthoredToolRegistry implements HostWiredService
     /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}> */
     private array $toolsets = [];
 
+    /** @var array<string, true> plugin name => one of its toolsets declared `writesNeedApproval` */
+    private array $recordsNeedApproval = [];
+
     /** @var list<string> */
     private array $warnings = [];
 
@@ -269,9 +272,10 @@ final class AuthoredToolRegistry implements HostWiredService
      * Returns the reasons any were refused, for the caller to log.
      *
      * @param array<mixed> $declarations
+     * @param string|null  $pluginName   The name its record types are registered under.
      * @return list<string>
      */
-    public function registerToolsets(array $declarations, string $pluginKey): array
+    public function registerToolsets(array $declarations, string $pluginKey, ?string $pluginName = null): array
     {
         $root    = CoreToolsets::pluginToolsetIdForClass($pluginKey);
         $refused = [];
@@ -312,6 +316,9 @@ final class AuthoredToolRegistry implements HostWiredService
                     // How many operations its split lists; the rest are found with search.
                     'toolListLimit'       => self::toolListLimit($declaration['toolListLimit'] ?? null),
                 ];
+                if ($pluginName !== null && $this->toolsets[$id]['writesNeedApproval']) {
+                    $this->recordsNeedApproval[$pluginName] = true;
+                }
             }
         }
 
@@ -553,6 +560,16 @@ final class AuthoredToolRegistry implements HostWiredService
         return false;
     }
 
+    /**
+     * Whether changes to this plugin's records wait too when they come through
+     * core's own record tools, which sit in no toolset of the plugin. One area
+     * that waits is enough: core can't tell which area a record belongs to.
+     */
+    public function recordsNeedApproval(string $pluginName): bool
+    {
+        return isset($this->recordsNeedApproval[$pluginName]);
+    }
+
     public function has(string $name): bool
     {
         return isset($this->tools[$name]);
@@ -567,6 +584,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     requiredRole: ?string,
      *     requiredPermission: ?string,
      *     plugin: string,
+     *     annotations: ?array<string, bool|string>,
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,

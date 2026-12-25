@@ -2019,7 +2019,7 @@ export interface paths {
         put?: never;
         /**
          * Count that an app shown an in-app message (public, anonymous)
-         * @description Adds one to the message total. No person, device or address is kept. Only a message showing now counts.
+         * @description Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.
          */
         post: operations["post_api_v1_app_messages_id_shown"];
         delete?: never;
@@ -2039,7 +2039,7 @@ export interface paths {
         put?: never;
         /**
          * Count that an app tapped an in-app message (public, anonymous)
-         * @description Adds one to the message total. No person, device or address is kept. Only a message showing now counts.
+         * @description Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.
          */
         post: operations["post_api_v1_app_messages_id_tapped"];
         delete?: never;
@@ -2389,7 +2389,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout — revoke both auth tokens and clear cookies */
+        /**
+         * Logout — revoke both auth tokens and clear cookies
+         * @description The answer also asks the browser to drop what it cached (`Clear-Site-Data: "cache"`).
+         */
         post: operations["post_api_v1_auth_logout"];
         delete?: never;
         options?: never;
@@ -9245,7 +9248,7 @@ export interface paths {
         };
         /**
          * Download a file placed in an editor document
-         * @description Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff and a private immutable cache.
+         * @description Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.
          */
         get: operations["get_api_v1_document_sources_id_files_fileid_content"];
         put?: never;
@@ -19863,7 +19866,7 @@ export interface paths {
         put?: never;
         /**
          * Join the waitlist on the public page (public, WHIT-1442)
-         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.
+         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day's ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.
          */
         post: operations["post_api_v1_public_booking_workspace_waitlist"];
         delete?: never;
@@ -34764,6 +34767,8 @@ export interface components {
                 reviewers?: string[];
                 /** @enum {string} */
                 kind?: "finalise";
+                /** @description When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document. */
+                since: string | null;
             }[];
             notes: {
                 /** @enum {string} */
@@ -59211,6 +59216,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Too many from this address; try again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -59251,6 +59265,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many from this address; try again later */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -75128,6 +75151,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -78729,6 +78759,13 @@ export interface operations {
         responses: {
             /** @description The picture's bytes, with its type */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -97896,6 +97933,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -101439,6 +101483,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -101581,6 +101632,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -101780,7 +101838,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description details.code is `withdrawn`, `revised` or `signed` */
+            /** @description details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -109201,7 +109259,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
             };
             cookie?: never;
@@ -109273,7 +109331,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
             };
             cookie?: never;
@@ -109376,7 +109434,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109449,7 +109507,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109553,7 +109611,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109644,7 +109702,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109733,7 +109791,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -122124,7 +122182,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description The caller may not do this kind of work themselves */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -122151,7 +122209,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The assistant is not on in this workspace, or is paused */
+            /** @description The assistant is not on in this workspace, is paused, or the caller stopped using it */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -124373,6 +124431,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -155157,7 +155222,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing details, days in the wrong order, or refused as spam */
+            /** @description Missing details, days in the wrong order, too many open entries, or refused as spam */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -162662,6 +162727,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -167088,6 +167160,8 @@ export interface operations {
             content: {
                 "application/json": {
                     language_code: string | null;
+                    /** @description Save it only when the account has no language yet; the answer is the one the account has. */
+                    only_if_unset?: boolean;
                 };
             };
         };

@@ -95,9 +95,10 @@ jobs:
 
       - name: Validate the requested version
         id: check
+        env:
+          VERSION: ${{ inputs.version }}
+          FROM_REF: ${{ inputs.ref }}
         run: |
-          VERSION="${{ inputs.version }}"
-
           # Reject a leading v rather than silently accepting it: the tag is
           # built as v$VERSION later, and "vv0.2.2" would fail much further
           # along, after a branch and a PR already existed.
@@ -131,7 +132,7 @@ jobs:
           # can never merge.
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor origin/main HEAD; then
-            echo "::error::main has commits that ${{ inputs.ref }} does not. Merge the open back-merge PR (chore/back-merge-v…) into develop first, then run this again."
+            echo "::error::main has commits that ${FROM_REF} does not. Merge the open back-merge PR (chore/back-merge-v…) into develop first, then run this again."
             exit 1
           fi
 

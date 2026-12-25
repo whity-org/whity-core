@@ -207,3 +207,30 @@ it('opens the easy page for one that has it, and says when it is too late to wit
   await user.click(await screen.findByRole('button', { name: 'Withdraw submission' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^This is nearly finished/), 'info'));
 });
+
+describe('where it is (WHIT-1873)', () => {
+  const stage = (position: number, label: string, status: string, since: string | null = null) => ({ position, label, status, outcome: null, since });
+  const progress = (over: Record<string, unknown>) => ({ state: 'in progress', stages: [], notes: [], can_resubmit: false, resume_from: null, shows_reviewers: false, final_document: null, easy: false, certificate: null, ...over });
+  const openIt = async (over: Record<string, unknown>) => {
+    setUp([row()], [], 200, undefined, progress(over));
+    await openMenu('Supplier request');
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
+    return screen.findByRole('region', { name: 'Where it is' });
+  };
+
+  it('says who has it, since when and what comes next', async () => {
+    const where = await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    // Above the answers, so a long form doesn't hide it.
+    const answers = screen.getByRole('dialog').querySelector('dl');
+    expect(where.compareDocumentPosition(answers!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const now = screen.getByTestId('progress-now');
+    expect(now).toHaveTextContent(/With Committee since .*14/);
+    expect(now).toHaveTextContent('Next: Head');
+    expect(now).toHaveTextContent('Nothing is needed from you now. We tell you when there is news.');
+  });
+
+  it('says nothing of the kind once something is needed from them, or it ended', async () => {
+    await openIt({ state: 'sent back', can_resubmit: true, stages: [stage(1, 'Clerk check', 'sent_back', '2026-12-14 08:00:00'), stage(2, 'Committee', 'waiting')] });
+    expect(screen.queryByTestId('progress-now')).not.toBeInTheDocument();
+  });
+});

@@ -1524,6 +1524,9 @@ final class BookingService
     public function moveByCustomer(int $tenantId, int $bookingId, DateTimeImmutable $start): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if (($row['attendance'] ?? null) !== null || Interval::fromDb((string) $row['starts_at']) <= $this->now()) {
+            throw new CalendarRejectedException('This booking has already started. To change it, please call us.', 422, ['code' => 'call_to_move']);
+        }
         $freeUntil = $this->freeUntil($tenantId, $row);
         $late = $row['status'] === BookingRepository::STATUS_CONFIRMED && $freeUntil !== null && $this->now() >= $freeUntil;
         if ($late && ($row['late_moved_at'] ?? null) !== null) {
@@ -1627,6 +1630,30 @@ final class BookingService
     }
 
     /**
+     * A finished visit stays where it was. One with notes or files keeps its
+     * person too: the person a booking belongs to may open its visit record
+     * ({@see VisitRecords::may()}), so handing it over would hand over the record.
+     *
+     * @param array<string, mixed> $current the booking row, with its `items`
+     */
+    private function assertMovable(int $tenantId, array $current, ?int $profileId): void
+    {
+        if (($current['finished_at'] ?? null) !== null) {
+            throw new CalendarRejectedException('This visit is finished and cannot be moved.', 422);
+        }
+        if ($profileId === null) {
+            return;
+        }
+        $people = [(int) $current['profile_id']];
+        foreach (is_array($current['items'] ?? null) ? $current['items'] : [] as $item) {
+            $people[] = (int) $item['profile_id'];
+        }
+        if (array_values(array_unique($people)) !== [$profileId] && $this->visits()->exists($tenantId, (int) $current['id'])) {
+            throw new CalendarRejectedException('This visit already has notes or files, so it stays with the same person. Make a new booking for someone else.', 422, ['code' => 'visit_record']);
+        }
+    }
+
+    /**
      * Move a live booking or request under the lock, without telling anyone.
      *
      * @return array<string, mixed>
@@ -1637,6 +1664,7 @@ final class BookingService
         if (!in_array($current['status'], BookingRepository::LIVE, true)) {
             throw new CalendarRejectedException('Only a booking that is still on can be moved.', 422);
         }
+        $this->assertMovable($tenantId, $current, $profileId);
         if (is_array($current['items'] ?? null) && $current['items'] !== []) {
             return $this->moveManyUnderLock($tenantId, $current, $start, $profileId, $enforceHours, $bookAnyway, $withinHours);
         }

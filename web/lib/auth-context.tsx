@@ -2,6 +2,7 @@
 
 import { forgetChatDrafts } from '@/lib/chat-drafts';
 import { forgetPageSearch } from '@whity/ui/page-search';
+import { forgetLanguageChoice, saveLanguageChoice } from '@whity/features/i18n';
 import { forgetOutbox } from '@/lib/chat-outbox';
 import { forgetPrivateDrafts } from '@/lib/private-chat-drafts';
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
@@ -87,7 +88,12 @@ interface AuthContextType {
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => Promise<void>;
+  /**
+   * Signs this browser out. By default the screen is signed out even when the server
+   * could not be told. With `confirmed`, for a shared computer where the next person
+   * must not be told it is done when it is not, a failure throws and changes nothing.
+   */
+  logout: (options?: { confirmed: boolean }) => Promise<void>;
   isAuthenticated: () => boolean;
   refreshAuth: () => Promise<void>;
   /**
@@ -203,7 +209,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       identityRef.current = next;
       const changed = prev !== undefined && next !== prev;
       // Every tab comes through here, whoever changed the session.
-      if (changed) forgetPrivateDrafts();
+      if (changed) {
+        forgetPrivateDrafts();
+        // The next person on this computer picks their own (WHIT-1962). A sign-in
+        // on this tab has used its choice before it comes through here.
+        forgetLanguageChoice();
+      }
       if (prev !== undefined && prev !== null && next !== null && (changed || opts.force === true)) {
         const land = opts.land !== false && tenantOf(prev) !== tenantOf(next);
         setSession((s) => ({ epoch: s.epoch + 1, land }));
@@ -230,6 +241,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           // workspace follows this one. That is what catches a sign-in that was
           // a full-page redirect (Whity ID, choosing another account).
           setTwoFactorEnrollmentDeadline(enrollmentDeadlineOf(data));
+          // Back from a sign-in on another page (WHIT-1962).
+          if (data.user) await saveLanguageChoice();
           commit(data.user ?? null, membershipsOf(data), { announce: 'signed-in', announceAlways: true });
         } else {
           identityRef.current = null;
@@ -286,6 +299,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (response.ok) {
           const data = (body ?? {}) as MeBody;
           const nextUser = data.user ?? null;
+          // Only the tab somebody signs in on; one that follows it is not where they chose.
+          if (prev === null && nextUser !== null && opts.announce) await saveLanguageChoice();
           setTwoFactorEnrollmentDeadline(enrollmentDeadlineOf(data));
           const kind: SessionChangeKind =
             opts.kind ??
@@ -341,6 +356,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
 
       const data = (body ?? {}) as { user?: User; token?: unknown };
+      if (data.user || typeof data.token === 'string') await saveLanguageChoice();
 
       // Authentication state lives entirely in the server-set httpOnly cookies
       // (#51); the JWT is never persisted client-side. We only mirror the user
@@ -379,20 +395,30 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   };
 
-  const logout = async (): Promise<void> => {
+  const signedOutHere = (): void => {
+    forgetChatDrafts();
+    forgetOutbox();
+    forgetPageSearch();
+    // Every tab of the app signs out with this one.
+    commit(null, [], { announce: 'signed-out', announceAlways: true });
+    setError(null);
+  };
+
+  const logout = async (options?: { confirmed: boolean }): Promise<void> => {
     // WHIT-1075: a signed-out browser gets nobody's notifications.
     await forgetPushOnSignOut().catch(() => undefined);
+    if (options?.confirmed === true) {
+      const { response } = await api.POST('/api/v1/auth/logout');
+      if (!response.ok) throw new Error('sign-out failed');
+      signedOutHere();
+      return;
+    }
     try {
       await api.POST('/api/v1/auth/logout');
     } catch (error) {
       console.error('Logout request failed:', error);
     } finally {
-      forgetChatDrafts();
-      forgetOutbox();
-      forgetPageSearch();
-      // Every tab of the app signs out with this one.
-      commit(null, [], { announce: 'signed-out', announceAlways: true });
-      setError(null);
+      signedOutHere();
     }
   };
 

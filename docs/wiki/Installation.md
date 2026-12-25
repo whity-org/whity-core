@@ -1,19 +1,21 @@
-# Installation
+# Installation from source
 
-**To run Whity on your own server, use the `whity` command:** see [Whity CLI](Whity-CLI.md).
-It needs only Node and Docker. The rest of this page is for working on Whity from a
-source checkout.
+**To run Whity on your own server, use the `whity` command:** see [Install Whity](Whity-CLI.md).
+It needs only Node and Docker. The rest of this page is for working on Whity's own code.
+The [README](../../README.md#quick-start) has the same steps in short; this page explains them.
 
 **Something not behaving?** [Setup pitfalls](Setup-Pitfalls.md) lists the config problems
 people have hit and the fix for each.
 
 ## Requirements
 
-- PHP 8.4 (the platform target — see `Dockerfile`, pinned to `dunglas/frankenphp:1-php8.4`)
-- Composer (run on the **host** before `docker compose up` — see step 2)
+**With Docker (below) you need Docker, Git, and Node.js 22 or newer for the web app.** The containers
+bring the rest. Without Docker you need:
+
+- PHP 8.4 (the platform target — see `Dockerfile`, built on `dunglas/frankenphp`)
+- Composer
 - FrankenPHP (persistent worker mode)
 - PostgreSQL 15 (the only supported database; `Whity\Database\Database` builds a `pgsql:` DSN)
-- Docker + Docker Compose (recommended local setup)
 
 ## Quick Start (Docker)
 
@@ -21,7 +23,8 @@ The recommended way to run Whity Core locally is via Docker Compose, which start
 
 ### 1. Configure environment
 
-Copy `.env.example` to `.env` (if present) and set the database and secret values. The FrankenPHP service reads these (see `docker-compose.yml`):
+**For a first try, skip this step:** the development defaults work. To change them, copy
+`.env.example` to `.env` and edit it. The FrankenPHP service reads these (see `docker-compose.yml`):
 
 - `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_HOST`, `DB_PORT`
 - `JWT_SECRET` — required outside `APP_ENV=development`
@@ -32,8 +35,11 @@ Copy `.env.example` to `.env` (if present) and set the database and secret value
 ### 2. Install PHP dependencies on the host — before starting the stack
 
 ```bash
-composer install
+docker run --rm -e COMPOSER_MIRROR_PATH_REPOS=1 -e COMPOSER_PROCESS_TIMEOUT=0 -v "$PWD:/app" composer:2 install --ignore-platform-reqs
 ```
+
+In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` in front. With PHP 8.4 and Composer on your own
+computer, `composer install` does the same.
 
 **Do this first.** The dev image (the `base` target in `Dockerfile`) deliberately
 ships **no `vendor/`**, and `docker-compose.yml` bind-mounts your checkout over
@@ -45,7 +51,7 @@ than the missing step, which is why this is easy to lose time on.
 Only the `release` image target runs `composer install` for you; local
 development does not.
 
-#### On Windows: mirror the `sdk` path repository instead of symlinking it
+#### Composer on Windows itself: mirror the `sdk` path repository instead of symlinking it
 
 ```bash
 COMPOSER_MIRROR_PATH_REPOS=1 composer install
@@ -71,21 +77,24 @@ ls -la vendor/whity/          # symlink → plugin-sdk -> ../../sdk/
 ### 3. Start the stack
 
 ```bash
-docker compose up --build
+docker compose up -d --build
 ```
 
-The app is served on `http://localhost:8000` (mapped from container port 80).
+The first time takes a few minutes. The API answers on `http://localhost:8000`; opening that address
+in a browser says `Authentication required`, which is right. The screens come in step 5.
 
 ### 4. Run database migrations
 
-Migrations are run via the CLI entry point in `public/index.php`:
+With `APP_ENV=development` (the default) there is nothing to do: the `db-init` service
+migrates and seeds before the app starts. With any other `APP_ENV` it skips both, so run
+the migrations yourself, also after you pull new code:
 
 ```bash
-docker compose exec -u www-data frankenphp php public/index.php migrate
+docker compose exec frankenphp php public/index.php migrate run
 ```
 
-`-u www-data` because the app runs as `www-data`, and `docker compose exec`
-otherwise runs as root (see "Running commands in the app container" in the
+This development stack runs as root. The release image runs as `www-data`, and there you
+add `-u www-data` (see "Running commands in the app container" in the
 [deployment guide](DEPLOYMENT_GUIDE.md)).
 
 Migrating alone creates the **bootstrap administrator** — the system-tenant (id 0)
@@ -97,9 +106,14 @@ see the [Go-Live Checklist](Go-Live-Checklist.md).
 
 Other CLI commands: `seed`, `generate:openapi`, `revoked-tokens:cleanup`.
 
-### 5. Web UI (optional)
+### 5. Start the web app
 
-The Next.js UI lives in `web/` and proxies `/api/*` to the backend. See `web/README.md`.
+```bash
+cd web && npm install && npm run dev
+```
+
+Then open `http://localhost:3000`. The Next.js UI lives in `web/` and proxies `/api/*` to the
+backend. See `web/README.md`.
 
 ### 6. Add plugins
 

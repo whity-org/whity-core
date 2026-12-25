@@ -234,7 +234,7 @@ final class ContactRepository
 
     /**
      * A profile with this verified email that belongs to the workspace, or
-     * null. Used to link a new contact to the person it already is.
+     * null. One another workspace typed counts once its owner has shown it. Used to link a new contact to the person it already is.
      */
     public function memberProfileByEmail(int $tenantId, string $email): ?int
     {
@@ -246,6 +246,7 @@ final class ContactRepository
                FROM profile_emails pe
                JOIN memberships m ON m.profile_id = pe.profile_id AND m.tenant_id = :tenant_id
               WHERE LOWER(pe.email) = LOWER(:email) AND pe.verified = TRUE
+                AND (pe.shown_by IS NOT NULL OR pe.vouched_by_tenant_id = m.tenant_id)
               ORDER BY pe.profile_id LIMIT 1"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':email' => trim($email)]);

@@ -127,6 +127,37 @@ final class ToolsCallHandler implements MethodHandler
         }
     }
 
+    /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
+    private ?\Closure $argumentPermission = null;
+
+    /**
+     * The permission of a route that has none of its own because its handler
+     * decides by the arguments (a data type's records): asked for with the
+     * route's method and path and the call's arguments. An empty answer refuses
+     * the call: the arguments name nothing that exists. The handler still checks.
+     *
+     * @param \Closure(string, string, array<string, mixed>): ?string $permission
+     */
+    public function setArgumentPermission(\Closure $permission): void
+    {
+        $this->argumentPermission = $permission;
+    }
+
+    /** @var (\Closure(string, array<string, mixed>): ?string)|null */
+    private ?\Closure $recordPlugin = null;
+
+    /**
+     * Names the plugin whose records a call to a core route changes, from the
+     * route's path and the call's arguments, so that plugin's own
+     * `writesNeedApproval` counts there too.
+     *
+     * @param \Closure(string, array<string, mixed>): ?string $plugin
+     */
+    public function setRecordPlugin(\Closure $plugin): void
+    {
+        $this->recordPlugin = $plugin;
+    }
+
     /** WHIT-812: on an agent's result, the action to undo and until when. */
     public const META_UNDO = 'dev.whity/undo';
 
@@ -724,10 +755,30 @@ final class ToolsCallHandler implements MethodHandler
         if ($matched === null) {
             return null;
         }
-        return [
+        return $this->withArgumentPermission($declaration, $arguments, [
             'requiredPermission' => is_string($matched['requiredPermission'] ?? null) ? $matched['requiredPermission'] : null,
             'requiredRole'       => is_string($matched['requiredRole'] ?? null) ? $matched['requiredRole'] : null,
-        ];
+        ]);
+    }
+
+    /**
+     * $access, with the permission the arguments decide when the route has no gate.
+     *
+     * @param array<string, mixed> $declaration
+     * @param array<string, mixed> $arguments
+     * @param array{requiredPermission: ?string, requiredRole: ?string} $access
+     * @return array{requiredPermission: ?string, requiredRole: ?string}
+     */
+    private function withArgumentPermission(array $declaration, array $arguments, array $access): array
+    {
+        if ($access['requiredPermission'] === null && $access['requiredRole'] === null && $this->argumentPermission !== null) {
+            $access['requiredPermission'] = ($this->argumentPermission)(strtoupper((string) ($declaration['method'] ?? 'GET')), (string) ($declaration['path'] ?? ''), $arguments);
+            if ($access['requiredPermission'] === '') {
+                throw new McpException(ErrorCode::INVALID_PARAMS, 'There is no such record type or action here.');
+            }
+        }
+
+        return $access;
     }
 
     /** Whether a result must not be kept anywhere (WHIT-1734). */
@@ -920,7 +971,8 @@ final class ToolsCallHandler implements MethodHandler
         // outcome (RBAC denial, handler error, or success).
         try {
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved, $this->toolDeriver->toolsetOf($toolName));
+            $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPlugin === null ? null : ($this->recordPlugin)((string) ($declaration['path'] ?? ''), $arguments));
             if ($proposal !== null) {
                 $end = ['outcome' => 'waiting'];
                 return $proposal;
@@ -932,7 +984,7 @@ final class ToolsCallHandler implements MethodHandler
                 $proposalId,
                 $this->toolDeriver->undoFor($toolName),
                 ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName) . $which,
-                $this->toolDeriver->buildAccessMap()[$toolName]['requiredPermission'] ?? null,
+                $access['requiredPermission'],
                 function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {
                     return $this->executeResolved($toolName, $arguments, $declaration, $principal, $status);
                 },
@@ -1187,11 +1239,11 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null): ?array
     {
         // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
         // write an AI app asks for into a proposal, whoever's app it is.
-        $areaApproval = $this->writeNeedsApproval($toolset, $tool);
+        $areaApproval = $this->writeNeedsApproval($toolset, $tool, $recordPlugin);
         if (!AgentScopeGrant::appliesTo($principal)) {
             return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
         }
@@ -1208,17 +1260,19 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * Whether a write in $toolset waits for a person (WHIT-1670): the tool
      * changes data and its toolset, or one it sits under, declared
-     * `writesNeedApproval`. Reads never wait.
+     * `writesNeedApproval`, or it changes the records of a plugin that did.
+     * Reads never wait.
      *
      * @param array<string, mixed> $tool
      */
-    private function writeNeedsApproval(?string $toolset, array $tool): bool
+    private function writeNeedsApproval(?string $toolset, array $tool, ?string $recordPlugin = null): bool
     {
-        if ($this->authoredTools === null || $toolset === null) {
+        if ($this->authoredTools === null) {
             return false;
         }
         $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
-        return !$readOnly && $this->authoredTools->writesNeedApproval($toolset);
+        return !$readOnly && (($toolset !== null && $this->authoredTools->writesNeedApproval($toolset))
+            || ($recordPlugin !== null && $this->authoredTools->recordsNeedApproval($recordPlugin)));
     }
 
     /**

@@ -3,18 +3,32 @@
 This is a step-by-step tutorial for building a complete Whity Core plugin from
 scratch. By the end you will have a working plugin, `HelloWorld`, that:
 
-- exposes a public endpoint `GET /api/hello`,
+- exposes an endpoint for everyone who is signed in, `GET /api/hello`,
 - exposes an admin-only endpoint `GET /api/hello/admin`,
 - declares permissions in the mandated `resource:action` notation,
 - runs custom logic **before a user is created** via the real `user.creating`
   hook, and
 - ships a database migration.
 
+**Making a product of your own? Start with [Build your product on Whity](Build-Your-Product.md)
+instead.** `whity new` writes a working plugin with a table, an API, a screen and tests, and
+`whity dev` runs it, without a copy of Whity's code. This tutorial explains the parts, inside a
+checkout of whity-core started as in the [README](../../README.md#quick-start).
+
 The finished reference implementation lives in
 [`plugins/HelloWorld/`](../../plugins/HelloWorld) and its test in
 [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php).
 Every code sample below is copy-paste accurate against the real
 [`PluginInterface`](../../sdk/src/PluginInterface.php).
+
+**Steps 1 to 7 are the tutorial.** You make three files, then see the plugin answer in Step 5. From
+Step 8 on, the page is for looking things up when you need them. Run every command in the `whity-core`
+folder, on Windows in Git Bash. The checkout already has the finished plugin, so first move it out of
+the way; Step 7 says how to put it back:
+
+```bash
+mv plugins/HelloWorld ../HelloWorld-finished
+```
 
 For the bigger picture of how plugins fit into the framework (the "Plugins, Not
 Forks" principle and the request runtime flow), see
@@ -92,7 +106,13 @@ Plugins live under `plugins/`. There are two supported layouts:
    declares `HelloWorld\Migrations\Foo`.
 
 We will use the directory layout because real plugins usually need more than one
-file. Create the structure:
+file. Make the folders:
+
+```bash
+mkdir -p plugins/HelloWorld/Migrations
+```
+
+The next steps put these files in them:
 
 ```
 plugins/HelloWorld/
@@ -112,7 +132,8 @@ plugins/HelloWorld/
 
 ## Step 2 — Implement `PluginInterface`
 
-Create `plugins/HelloWorld/HelloWorldPlugin.php`:
+Create `plugins/HelloWorld/HelloWorldPlugin.php`. It names a migration that you add in Step 5, so the
+plugin loads only after that:
 
 ```php
 <?php
@@ -199,6 +220,11 @@ final class HelloWorldPlugin implements PluginInterface
         ]);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
     public function onUserCreating(array $data, array $context): array
     {
         if (isset($data['email']) && is_string($data['email'])) {
@@ -224,7 +250,7 @@ The full reference file (with PHPDoc on every method) is
 | `method`       | `string`  | HTTP method, e.g. `GET`, `POST`.                                          |
 | `path`         | `string`  | Request path **without** the API version segment, e.g. `/api/hello` — served at `/api/v1/hello`. See below. |
 | `handler`      | `callable`| `function(Request $request): Response`. A `[$this, 'method']` pair works. |
-| `requiredRole` | `?string` | Optional. `null` = public; `'admin'` = only the `admin` role.             |
+| `requiredRole` | `?string` | Optional. `null` = everyone signed in to a workspace; `'admin'` = only the `admin` role. For people who aren't signed in, see [Step 12c](#step-12c--take-a-form-from-an-anonymous-visitor-sdk-167) and [12d](#step-12d--answer-a-public-get-sdk-169). |
 
 Handlers receive a [`Request`](../../src/Core/Request.php) and **must return** a
 [`Response`](../../src/Core/Response.php). Use `Response::json($data)` for JSON
@@ -526,6 +552,8 @@ plugin's data is missing.
 
 ## Step 3 — Discovery and auto-loading
 
+Nothing to do in this step; it says what Whity does with your file.
+
 You do not register the plugin anywhere. When the application boots,
 [`PluginLoader::load()`](../../src/Core/PluginLoader.php) does the work:
 
@@ -569,6 +597,9 @@ deploy/restart.
 ---
 
 ## Step 4 — Add a hook that runs before user creation
+
+The file from Step 2 already has this hook; this step explains it. A **hook** is a function of yours
+that Whity calls when something happens.
 
 Whity Core dispatches lifecycle hooks at well-defined points. The one that runs
 **immediately before a user is inserted** is the real, currently-dispatched
@@ -643,6 +674,8 @@ Key points (all enforced by the real
 
 ## Step 5 — Ship a migration
 
+A **migration** is a small class that makes or changes a table in the database.
+
 `getMigrations()` returns migration class FQCNs. A migration implements the
 SDK contract [`Whity\Sdk\MigrationInterface`](../../sdk/src/MigrationInterface.php)
 (WC-162): instance `up()` and `down()` methods that each receive a live `\PDO`
@@ -696,6 +729,26 @@ final class CreateHelloGreetingsTable implements MigrationInterface
 
 Keep statements idempotent (`IF NOT EXISTS` / `IF EXISTS`) so the migration is
 safe to re-run, and always scope tenant data with a `tenant_id` column.
+
+### See it work
+
+Restart Whity so it loads the new plugin, wait until it answers again, and run the migration:
+
+```bash
+docker compose restart frankenphp
+docker compose up -d --wait frankenphp
+docker compose exec -T frankenphp php public/index.php migrate run
+```
+
+Sign in as the development administrator and call your endpoint. Note the `/v1` in the address:
+
+```bash
+curl -c cookies.txt -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"admin123"}' http://localhost:8000/api/v1/login
+curl -b cookies.txt http://localhost:8000/api/v1/hello
+```
+
+It answers `Hello, World!`. Without the cookie it answers `401`, because a plugin's routes need a
+signed-in person unless the route is declared public.
 
 ### Adding a column later — don't hand-write the driver branch
 
@@ -854,8 +907,8 @@ Plugin tests live under `tests/` and run in the standard PHPUnit suite. Because
 plugin classes are not in Composer's PSR-4 map, `require_once` the plugin file
 at the top of the test so PHPUnit can instantiate the class directly.
 
-A focused test that mirrors the reference test
-([`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php)):
+The checkout's [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php)
+tests the finished plugin, which does more than yours. Replace what is in it with this shorter test:
 
 ```php
 <?php
@@ -904,7 +957,7 @@ final class HelloWorldPluginTest extends TestCase
         // so the test tolerates other plugins being present.
         $loader = new PluginLoader(
             dirname(__DIR__, 2) . '/plugins',
-            $router = new Router(),
+            $router = new Router(''), // no /v1, so the paths are the ones you declared
             $permissions = new PermissionRegistry(),
             $hooks = new HookManager()
         );
@@ -917,17 +970,20 @@ final class HelloWorldPluginTest extends TestCase
 }
 ```
 
-Run the suite (Docker, no native PHP required):
+Run it (Docker, no native PHP required; in Git Bash on Windows, put `MSYS_NO_PATHCONV=1` in front):
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app php:8.4-cli php vendor/bin/phpunit
+docker run --rm -v "$PWD:/app" -w /app php:8.4-cli php vendor/bin/phpunit tests/Plugins/HelloWorldPluginTest.php
 ```
+
+It ends with `OK`. Without a file name the command runs every test of Whity, and some of those need the
+finished plugin.
 
 Static analysis:
 
 ```bash
 docker run --rm -v "$PWD:/app" -w /app php:8.4-cli \
-    php -d memory_limit=512M vendor/bin/phpstan analyse src tests
+    php -d memory_limit=1G vendor/bin/phpstan analyse plugins/HelloWorld
 ```
 
 The reference test verifies the interface contract, both routes, colon-notation
@@ -945,6 +1001,10 @@ per-action permission (WC-218); the constants live on
 [`CorePermissions`](../../src/Core/RBAC/CorePermissions.php). The seeded `admin`
 role holds all six out of the box (migration 013).
 
+A plugin runs for every workspace, so everything except the list also needs the **platform
+operator**: someone signed in to the System workspace. An administrator of any other workspace gets
+`403`, whatever their permissions.
+
 | Method & path                       | Required permission  | Action                                               |
 | ----------------------------------- | -------------------- | ---------------------------------------------------- |
 | `GET  /api/plugins`                 | `plugins:read`       | List plugins with name, version, status, and counts. |
@@ -956,25 +1016,22 @@ role holds all six out of the box (migration 013).
 
 > `plugins:upload` is also defined and seeded; its upload route lands in a later slice.
 
-List the plugins (the bearer token must belong to a role granted
-`plugins:read`):
+Sign in to System. The development stack makes this account; the values are `INITIAL_SYSTEM_ADMIN_EMAIL`
+and `INITIAL_SYSTEM_ADMIN_PASSWORD`:
 
 ```bash
-curl -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins
+curl -c operator.txt -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"email":"system@whity.local","password":"systemadmin123"}' http://localhost:8000/api/v1/login
 ```
 
-Disable, then re-enable HelloWorld:
+List the plugins, then disable and re-enable HelloWorld:
 
 ```bash
-curl -X POST -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins/HelloWorld/disable
-
-curl -X POST -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins/HelloWorld/enable
+curl -b operator.txt http://localhost:8000/api/v1/plugins
+curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/disable
+curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/enable
 ```
 
-Disabling unregisters the plugin's routes (so `GET /api/hello` stops matching)
+Disabling unregisters the plugin's routes (so `GET /api/v1/hello` answers `404`)
 and removes its hook subscriptions; re-enabling restores them from the retained
 instance without a disk reload. The loader also tracks a per-plugin lifecycle
 (`Loaded` → `Active` → `Disabled`/`Failed`) that the list endpoint reports.
@@ -985,6 +1042,16 @@ This lifecycle state is **per-worker**, but the disable/enable change is
 converges on the same state on its next reload or restart. For the full
 cross-worker propagation model and the operator restart contract, see
 [Plugin-Operations.md](./Plugin-Operations.md).
+
+### Put the finished plugin back
+
+```bash
+rm -r plugins/HelloWorld
+mv ../HelloWorld-finished plugins/HelloWorld
+git checkout tests/Plugins/HelloWorldPluginTest.php
+rm cookies.txt operator.txt
+docker compose restart frankenphp
+```
 
 ---
 
@@ -1910,6 +1977,24 @@ $months->name(12);
 ```
 
 The date is read in its own zone, so convert it to the workspace's first. In a screen use `dateLocale`, from `useWhityHost()` or `whity.ready()`.
+
+### Today and the workspace's time zone (SDK 1.273)
+
+**Never count "today" in UTC; use `$ctx->dates()->today()`.** At 00:30 in Amman it is already the new day there and still yesterday in UTC, so a "due today" list, a daily total or a date on a paper would be a day off for half an hour or more every night.
+
+```php
+$dates = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates();
+$dates->timeZone();                     // "Asia/Amman": the workspace's Time zone setting, else the installation's, else "UTC"
+$dates->today()->format('Y-m-d');       // the workspace's date now
+$dates->today()->modify('+1 day');      // tomorrow there, still in its zone
+$at->setTimezone(new \DateTimeZone($dates->timeZone()));   // a stored UTC time, shown in the workspace's
+```
+
+Both read the workspace the request or job runs in at each call, so a job that runs for many workspaces gets each one's own day.
+
+- **Read it once per request or job.** Each call reads the workspace's settings. Keep the value in a variable for the request or job; don't call it once per row in a loop. Don't keep it longer than that, or a worker would carry one workspace's day into the next.
+- **Require SDK `^1.273`.** On an older host `timeZone()` and `today()` don't exist and the call is a fatal error. Ask for `^1.273` in `getSdkConstraint()`, or check `method_exists($dates, 'today')` and fall back to your own rule.
+- **"Start of the day", not always midnight.** `today()` is 00:00, except in the few zones whose clocks jump forward at midnight, where that day starts at 01:00. The date is right either way; compare dates with `format('Y-m-d')`.
 
 ---
 

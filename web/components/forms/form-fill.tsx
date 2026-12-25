@@ -22,8 +22,11 @@ import { Stepper } from '@whity/ui/stepper';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
+  ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { filesElsewhere } from '@/components/forms/use-file-again';
+import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
 import { cellId, focusQuestion, hasText, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
@@ -117,6 +120,11 @@ export function notApplicableValue(field: FillableField): string | null {
   }
 
   return null;
+}
+
+/** How many files a file question takes. */
+function filesTaken(field: FillableField): number {
+  return Math.max(field.validation?.maxFiles ?? 1, 1);
 }
 
 const NO_MARKS: SuggestedMarks = {};
@@ -306,6 +314,13 @@ export function FormFill({
     }
   }
 
+  /** WHIT-1875: one of the files chosen together, on the question they gave it. */
+  function attachTo(fieldKey: string, reference: string) {
+    const field = byKey.get(fieldKey);
+    const held = latest.current.answers[fieldKey];
+    answerQuestion(fieldKey, field !== undefined && filesTaken(field) > 1 ? [...(Array.isArray(held) ? (held as string[]) : []), reference] : reference);
+  }
+
   function switchVersion(to: FormVersion) {
     // What was suggested goes with them to the normal form, still marked as suggested.
     if (to === 'normal' && Object.values(marks).includes('filled')) change(answers, marks, false);
@@ -485,6 +500,9 @@ export function FormFill({
   // What is missing on this step, in the order it is asked.
   const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
   const showSummary = blocked && missingHere.length > 0;
+  // A file they don't have yet mustn't keep them from the other questions (WHIT-1959). Sending
+  // still asks for it. An answer that is wrong, rather than missing, is put right here.
+  const canSkip = stepped && !onReview && missingHere.every((field) => isUnanswered(field, answers[field.field_key]));
   const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
   // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
   const notApplicableHere = onReview
@@ -494,6 +512,23 @@ export function FormFill({
 
         return value !== null && isUnanswered(field, answers[field.field_key]) ? [{ key: field.field_key, value }] : [];
       });
+
+  // What Attach several files together offers: this step's file questions.
+  const fileQuestions: FileQuestion[] = onReview
+    ? []
+    : visibleFields
+        .filter((field) => field.field_type === 'file')
+        .map((field) => {
+          const value = answers[field.field_key];
+          const held = Array.isArray(value) ? value.length : isUnanswered(field, value) ? 0 : filesTaken(field);
+
+          return {
+            key: field.field_key,
+            label: labelOf(field.field_key),
+            names: typeof field.label === 'string' ? [field.label] : [field.label?.en ?? '', field.label?.ar ?? ''],
+            room: Math.max(filesTaken(field) - held, 0),
+          };
+        });
 
   function markRestNotApplicable() {
     if (notApplicableHere.length === 0) return;
@@ -626,7 +661,11 @@ export function FormFill({
           stepOfLabel={(number, total) => t('step.of', 'Step {number} of {total}', { number, total })}
           current={current}
           steps={[
-            ...steps.map((step, index) => ({ label: stepTitle(step.section, index) })),
+            ...steps.map((step, index) => ({
+              label: stepTitle(step.section, index),
+              // Gone past without an answer it needs (WHIT-1959): no tick yet.
+              unfinished: step.fields.some((field) => field.is_required && isUnanswered(field, answers[field.field_key])),
+            })),
             { label: t('step.review', 'Review') },
           ]}
         />
@@ -696,6 +735,9 @@ export function FormFill({
               {notApplicableTools}
             </div>
           )}
+          {upload !== undefined && fileQuestions.length >= FILES_AT_ONCE_MIN && (
+            <FilesAtOnce key={current} questions={fileQuestions} accept={ACCEPTED_FILE_TYPES} upload={upload} onAttach={attachTo} />
+          )}
           {visibleFields.map((field) => (
             <div key={field.field_key} id={`question-${field.field_key}`} tabIndex={-1} className="space-y-1.5 outline-none">
               <FormField
@@ -705,6 +747,7 @@ export function FormFill({
                 references={references}
                 upload={upload}
                 knownFiles={knownFiles}
+                filesElsewhere={filesElsewhere(fields, answers, knownFiles, field.field_key)}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
               {/* Only on what the guided way filled in before they switched here. */}
@@ -736,8 +779,8 @@ export function FormFill({
         >
           <p className="font-medium text-destructive">
             {missingHere.length === 1
-              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
-              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+              ? t('fill.missingOne', '1 question needs an answer.')
+              : t('fill.missingMany', '{count} questions need an answer.', { count: missingHere.length })}
           </p>
           <ul className="space-y-1">
             {missingHere.map((field) => (
@@ -752,6 +795,14 @@ export function FormFill({
               </li>
             ))}
           </ul>
+          {canSkip && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button type="button" variant="outline" size="sm" onClick={() => goTo(current + 1)}>
+                {t('fill.skipForNow', 'Go on and answer later')}
+              </Button>
+              <span className="text-muted-foreground">{t('fill.skipNote', 'You need it before you can send.')}</span>
+            </div>
+          )}
         </div>
       )}
 

@@ -224,6 +224,16 @@ final class RateLimits
         return RateLimitRule::keyed('public_booking.info', 120, self::HOUR);
     }
 
+    /**
+     * Asking which sites may show a booking page, per address. Its own count,
+     * so opening booking pages never uses it up. High, because the web app asks
+     * for its visitors, as itself when it can't tell their addresses.
+     */
+    public static function publicBookingEmbedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_booking.embed', 6000, self::HOUR);
+    }
+
     /** Reading free times on a booking page, per address. */
     public static function publicBookingSlotsPerAddress(): RateLimitRule
     {
@@ -246,6 +256,12 @@ final class RateLimits
     public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
     {
         return RateLimitRule::keyed('customer_area.private_chats', 1800, self::HOUR);
+    }
+
+    /** Apps saying a message was shown or tapped, per client address (WHIT-1605). An office's phones share one. */
+    public static function appMessageCountsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('app_messages.address', 300, self::HOUR);
     }
 
     /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
@@ -317,6 +333,12 @@ final class RateLimits
     public static function publicBookingPerWorkspaceDay(): RateLimitRule
     {
         return RateLimitRule::keyed('public_booking.workspace_day', 200, self::DAY);
+    }
+
+    /** People joining one workspace's waitlist on its page a day; counted only when somebody joined. */
+    public static function publicWaitlistPerWorkspaceDay(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_waitlist.workspace_day', 200, self::DAY);
     }
 
     /** Starting a website chat, per address. */

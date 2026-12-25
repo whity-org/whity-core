@@ -569,6 +569,7 @@ final class CoreApiSchemas
             'requiredPermission' => null,
             'schema' => [
                 'summary' => 'Logout — revoke both auth tokens and clear cookies',
+                'description' => 'The answer also asks the browser to drop what it cached (`Clear-Site-Data: "cache"`).',
                 'tags' => ['auth'],
                 'responses' => [
                     200 => self::jsonResponse('Always 200; cookies cleared', 'LogoutResponse'),
@@ -2575,6 +2576,7 @@ final class CoreApiSchemas
                     'tags' => ['forms'],
                     'responses' => [
                         200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                         404 => self::errorResponse('No final document the caller may open'),
                         503 => self::errorResponse('The file could not be read from storage'),
                     ] + self::authErrors(),
@@ -4640,6 +4642,7 @@ final class CoreApiSchemas
                     'tags' => ['languages'],
                     'request' => self::object([
                         'language_code' => self::str(nullable: true),
+                        'only_if_unset' => ['type' => 'boolean', 'description' => 'Save it only when the account has no language yet; the answer is the one the account has.'],
                     ], ['language_code']),
                     'responses' => [
                         200 => self::jsonResponse(
@@ -12228,7 +12231,8 @@ final class CoreApiSchemas
                     'reviewers' => ['type' => 'array', 'items' => ['type' => 'string']],
                     // WHIT-921: `finalise` on the stage that makes the final document.
                     'kind' => ['type' => 'string', 'enum' => ['finalise']],
-                ], ['position', 'label', 'status', 'outcome'])],
+                    'since' => self::str(true) + ['description' => 'When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document.'],
+                ], ['position', 'label', 'status', 'outcome', 'since'])],
                 'notes' => ['type' => 'array', 'items' => self::object([
                     'kind' => ['type' => 'string', 'enum' => ['sent_back', 'not_approved', 'note']],
                     'note' => self::str(),
@@ -17545,7 +17549,7 @@ final class CoreApiSchemas
                 'mcp' => $personOnly,
                 'summary' => 'The picture of a page somebody linked to',
                 'tags' => ['chat'],
-                'responses' => [200 => ['description' => 'The picture\'s bytes, with its type']] + $notFound + self::authErrors(),
+                'responses' => [200 => ['description' => 'The picture\'s bytes, with its type'], 304 => ['description' => 'The file has not changed since the ETag in If-None-Match']] + $notFound + self::authErrors(),
             ]),
             // Channels (design section 47 §5, WHIT-1496).
             self::ungatedRoute('GET', '/api/chat/channels', [
@@ -17811,7 +17815,7 @@ final class CoreApiSchemas
                 'mcp' => $personOnly,
                 'summary' => 'Read a file sent in a chat you are in',
                 'tags' => ['chat'],
-                'responses' => [200 => ['description' => 'The file\'s bytes, with its type']] + $notFound + self::authErrors(),
+                'responses' => [200 => ['description' => 'The file\'s bytes, with its type'], 304 => ['description' => 'The file has not changed since the ETag in If-None-Match']] + $notFound + self::authErrors(),
             ]),
             self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/media', [
                 'summary' => 'A chat\'s photos and files, newest first',
@@ -20427,7 +20431,7 @@ final class CoreApiSchemas
                     201 => self::jsonResponse('The document, with the file first in `artifacts`', 'DocumentResponse'),
                     400 => self::errorResponse('No file part, or the multipart body could not be read'),
                     404 => self::errorResponse('No such document, or the caller can\'t see it'),
-                    409 => self::errorResponse('details.code is `withdrawn`, `revised` or `signed`'),
+                    409 => self::errorResponse('details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved)'),
                     422 => self::errorResponse('Too large, empty, or not a PDF'),
                     503 => self::errorResponse('The file could not be stored, or storing documents is switched off'),
                 ] + self::authErrors(),
@@ -20506,6 +20510,7 @@ final class CoreApiSchemas
                 'tags' => ['documents'],
                 'responses' => [
                     200 => $pdfResponse,
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                     404 => self::errorResponse('Document not found, not visible, or has no stored content'),
                     503 => self::errorResponse('The stored artifact could not be read from storage'),
                 ] + self::authErrors(),
@@ -20515,6 +20520,7 @@ final class CoreApiSchemas
                 'tags' => ['documents'],
                 'responses' => [
                     200 => $pdfResponse,
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                     404 => self::errorResponse('Document or artifact not found, or not visible to the caller'),
                     503 => self::errorResponse('The stored artifact could not be read from storage'),
                 ] + self::authErrors(),
@@ -21352,7 +21358,8 @@ final class CoreApiSchemas
                     'request' => 'AssistantTaskRequest',
                     'responses' => [
                         201 => self::jsonResponse('Where it stands', 'AssistantTaskResponse'),
-                        409 => self::errorResponse('The assistant is not on in this workspace, or is paused'),
+                        403 => self::errorResponse('The caller may not do this kind of work themselves'),
+                        409 => self::errorResponse('The assistant is not on in this workspace, is paused, or the caller stopped using it'),
                         422 => self::errorResponse('An unknown kind'),
                     ] + self::authErrors(),
                 ],
@@ -21810,6 +21817,7 @@ final class CoreApiSchemas
                     'tags' => ['documents'],
                     'responses' => [
                         200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                         404 => self::errorResponse('No final document yet, or the route is not visible to the caller'),
                         503 => self::errorResponse('The file could not be read from storage'),
                     ] + self::authErrors(),
@@ -22953,6 +22961,9 @@ final class CoreApiSchemas
             self::permissionRoute('GET', '/api/document-sources/{id:\d+}', 'documents:read', [
                 'summary' => 'Get an editor document with its draft blocks; the ETag is the draft version',
                 'tags' => ['documents'],
+                // An agent reads with document_read, which decides between the
+                // draft and the published version (Q4).
+                'mcp' => ['agentPolicy' => 'refuse'],
                 'responses' => [
                     200 => self::jsonResponse('The document', 'DocumentSourceResponse'),
                     404 => self::errorResponse('Document not found or not visible to the caller'),
@@ -23052,8 +23063,8 @@ final class CoreApiSchemas
                 'summary' => 'Download a file placed in an editor document',
                 'description' =>
                     'Readable exactly when the document is. The file id is bound to the document and the '
-                    . 'tenant. Images are served inline, anything else as an attachment, with nosniff and a '
-                    . 'private immutable cache.',
+                    . 'tenant. Images are served inline, anything else as an attachment, with nosniff. The '
+                    . 'browser asks again before each use; an unchanged file is a 304.',
                 'tags' => ['documents'],
                 'responses' => [
                     200 => [
@@ -23064,6 +23075,7 @@ final class CoreApiSchemas
                             'application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']],
                         ],
                     ],
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
                     404 => self::errorResponse('Document or file not found, or not visible to the caller'),
                     503 => self::errorResponse('The stored file could not be read from storage'),
                 ] + self::authErrors(),
@@ -24334,13 +24346,13 @@ final class CoreApiSchemas
             ]),
             $route('POST', '/api/public/booking/{workspace}/waitlist', [
                 'summary' => 'Join the waitlist on the public page (public, WHIT-1442)',
-                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.',
+                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day\'s ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.',
                 'parameters' => [$workspace],
                 'request' => 'PublicWaitlistRequest',
                 'responses' => [
                     201 => self::jsonResponse('Joined', self::dataEnvelope(SchemaBuilder::ref('PublicWaitlistJoined'))),
                     404 => self::errorResponse('This booking page or service is not available'),
-                    422 => self::errorResponse('Missing details, days in the wrong order, or refused as spam'),
+                    422 => self::errorResponse('Missing details, days in the wrong order, too many open entries, or refused as spam'),
                     503 => self::errorResponse('The bot check could not be reached'),
                 ] + $limits,
             ]),
@@ -24717,6 +24729,8 @@ final class CoreApiSchemas
                 'summary' => 'Turn on a person\'s calendar feed, or replace its address',
                 'description' => 'Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else\'s needs `calendar:manage`.',
                 'tags' => ['calendar'],
+                // The address is a credential of its own: only a person asks for it.
+                'mcp' => ['expose' => false],
                 'responses' => [
                     201 => self::jsonResponse('The feed address', self::dataEnvelope(self::object(['url' => self::str()], ['url']))),
                     403 => self::errorResponse('Another person\'s calendar without calendar:manage'),
@@ -24726,6 +24740,7 @@ final class CoreApiSchemas
             self::permissionRoute('DELETE', '/api/calendar/staff/{profileId:\d+}/feed', 'calendar:write', [
                 'summary' => 'Turn off a person\'s calendar feed',
                 'tags' => ['calendar'],
+                'mcp' => ['expose' => false],
                 'responses' => [
                     200 => self::jsonResponse('Off', self::dataEnvelope(self::object(['url' => self::str(true)], ['url']))),
                     404 => self::errorResponse('Not a member of staff here'),
@@ -26182,13 +26197,14 @@ final class CoreApiSchemas
             'requiredPermission' => null,
             'schema' => [
                 'summary' => 'Count that an app ' . $what . ' an in-app message (public, anonymous)',
-                'description' => 'Adds one to the message total. No person, device or address is kept. Only a message showing now counts.',
+                'description' => 'Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.',
                 'tags' => ['app-messages'],
                 'mcp' => ['expose' => false],
                 'parameters' => $id,
                 'responses' => [
                     204 => ['description' => 'Counted'],
                     404 => self::errorResponse('No such message is showing now'),
+                    429 => self::errorResponse('Too many from this address; try again later'),
                 ],
             ],
         ];

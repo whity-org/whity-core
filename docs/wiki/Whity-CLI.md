@@ -1,36 +1,109 @@
-# Whity CLI
+# Install Whity
 
 [العربية](Whity-CLI-ar.md)
 
-`whity` installs and updates a self-hosted Whity on Docker. It comes from the npm package
-`@whity/cli` and runs on Linux, macOS and Windows (PowerShell 5.1 and newer).
-
-It is not `bin/whity-cli`. That is the PHP tool that runs on the server against the database
-([CLI Reference](CLI_REFERENCE.md)). `whity` runs on your machine and calls `bin/whity-cli`
-inside the containers, so migrations and seeding always use the code of the installed release.
-
-## What you need
-
-- A Linux server with a domain pointing at it (an A record), and ports 80 and 443 free. To try
-  Whity on your own computer instead, skip the domain (see below).
-- Node 20 or newer
-- Docker with Compose v2. On a Linux server: `curl -fsSL https://get.docker.com | sh`
+You copy a few commands, answer two questions, and Whity runs on your own server. Somebody else
+looks after your computers? Send them this page. It takes about 10 minutes, most of it waiting for
+downloads.
 
 ## Install
 
-```bash
-npm install -g @whity/cli
-whity install
-```
+**Only trying it, on your own computer?** Install [Docker Desktop](https://docs.docker.com/get-docker/)
+and [Node.js](https://nodejs.org/en/download), open Docker Desktop, and go to step 4.
 
-Or in one line, which checks for Node and runs those two:
+**For your team** you need two things first:
+
+- **A server:** a rented computer that is always on. Choose Ubuntu 24.04, with nothing else on it.
+- **A web address** for Whity, such as `office.example.com`. Where you bought the name, add an
+  "A record" for it with your server's number (its IP address). It can take an hour or more before
+  the address works everywhere.
+
+Then:
+
+1. **Open a terminal.** It is the app called Terminal on a Mac and PowerShell on Windows. Paste one
+   command at a time, press Enter, and wait until it is finished.
+2. **Connect to the server**, with its own number in place of this one. Your hosting company gave
+   you the password; nothing shows while you type it. The first time it asks whether you want to
+   continue connecting: type `yes`.
+
+   ```bash
+   ssh root@203.0.113.10
+   ```
+
+3. **Add the two programs Whity needs**, Docker and Node.js:
+
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+   apt-get install -y nodejs
+   ```
+
+4. **Install Whity:**
+
+   ```bash
+   npm install -g @whity/cli
+   whity install
+   ```
+
+   It asks for the web address and your email. On your own computer, leave the web address empty and
+   press Enter. Then it downloads and starts Whity, which takes two minutes or more. It is done when
+   it says "Whity is ready."
+
+   - On Windows, if PowerShell says that running scripts is disabled, type `npm.cmd` and `whity.cmd`
+     instead of `npm` and `whity`.
+   - On a Mac, if it says `EACCES`, put `sudo` in front of the first command. It asks for your Mac's
+     password.
+5. **Open the address it prints** and sign in with your email. The password is in the file `.env` in
+   the new `whity` folder, after `INITIAL_SYSTEM_ADMIN_PASSWORD=`. To see it on a server or a Mac:
+
+   ```bash
+   grep INITIAL_SYSTEM_ADMIN_PASSWORD whity/.env
+   ```
+
+   On Windows:
+
+   ```powershell
+   Select-String INITIAL_SYSTEM_ADMIN_PASSWORD whity\.env
+   ```
+
+   Change it once you are in: your name, then **My settings**, then **Password and two-step**.
+
+You can close the terminal now; Whity keeps running. On your own computer, stop it with
+`docker compose stop` in the `whity` folder and start it again with `docker compose up -d`.
+
+If something is missing, the installer says what to do and changes nothing. Fix it and run
+`whity install` again; it carries on where it stopped.
+
+### After you sign in
+
+1. The first sign-in opens a short setup in seven steps: the site's name, who may sign up, single
+   sign-on (signing in with an account people already have, such as Google), email, and where files
+   are kept. You can keep every default and change it later in **Settings**.
+2. **Email is off until you set it up.** Without it, invitations, password resets and notices aren't
+   sent. In the setup or in Settings, enter the SMTP details: the address, name and password your
+   email company gives for sending mail. See [Email setup](Email-SMTP-Setup.md).
+3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
+   workspaces" and choose "Save sign-up settings". Then open the
+   workspace switcher (the name at the top of the menu) and choose "Create workspace". You become its owner.
+   From then on sign-in asks which one to open: your workspace is for daily work, System is for
+   running Whity itself.
+   Turn the setting off again if other people shouldn't make workspaces.
+4. **Back it up.** Nothing makes a daily backup for you. See
+   [Backups of a `whity install`](Backups-and-Restore.md#backups-of-a-whity-install).
+
+## How the install works
+
+The rest of this page is for whoever looks after the server.
+
+`whity` comes from the npm package `@whity/cli` and runs on Linux, macOS and Windows (PowerShell 5.1
+and newer). It needs Node 20 or newer and Docker with Compose v2; a server also needs ports 80 and
+443 free. If Node is there already, one line does step 4:
 
 ```bash
 curl -fsSL https://whity.dev/install.sh | sh
 ```
 
-It asks two questions: the web address for Whity (for example `office.example.jo`) and your email,
-which becomes the first owner. Then, one line per step:
+The email you give becomes the first owner. The install shows one line per step:
 
 ```
 Whity Core installer  ·  free and open source (AGPL-3.0)
@@ -78,8 +151,9 @@ terminal history. Change it after you sign in.
 Given `--domain` and `--email`, or run without a terminal, it asks nothing. Leaving the web address
 empty installs for this computer only, at `http://localhost:3100`.
 
-If an install fails, fix the cause and run the same command again. It carries on with the same
-secrets.
+It is not `bin/whity-cli`. That is the PHP tool that runs on the server against the database
+([CLI Reference](CLI_REFERENCE.md)). `whity` calls it inside the containers, so migrations and
+seeding always use the code of the installed release.
 
 ### Your own proxy instead of Caddy
 
