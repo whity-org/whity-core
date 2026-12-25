@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
-import { pendingDemoSetup } from '@/lib/demo-setup';
+import { demoEntry, pendingDemoSetup } from '@/lib/demo-setup';
+import { useDemoNotice } from '@/hooks/use-demo-notice';
+import { useToast } from '@/lib/toast-context';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -79,6 +81,9 @@ export default function WelcomePage() {
   const uiLanguage = useLanguageCode();
   const router = useRouter();
   const { refreshAuth } = useAuth();
+  const { addToast } = useToast();
+  const demoText = useDemoNotice();
+  const [demoKept, setDemoKept] = useState(false);
 
   const [status, setStatus] = useState<Status>('loading');
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -111,7 +116,9 @@ export default function WelcomePage() {
       }
       setSetup(body.data);
       // The company named in the website's demo (WHIT-1860) before their own name.
-      const suggested = pendingDemoSetup()?.name || (body.data.suggested_name ?? '');
+      const demo = pendingDemoSetup();
+      setDemoKept(demo !== null);
+      const suggested = demo?.name || (body.data.suggested_name ?? '');
       setName((current) => (current === '' ? suggested : current));
       setStatus('ready');
     } catch {
@@ -167,7 +174,10 @@ export default function WelcomePage() {
         // A plugin sign-up link (/register?plugin=salons) started this, through
         // the identity provider: start its trial as registering does (WHIT-1168).
         await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
+        const plugin = await continueSignupPlugin();
+        const demo = plugin === null ? await demoEntry() : null;
+        if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
+        router.push(plugin ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
         return;
       }
       if (response.ok && body.requires_tenant_selection) {
@@ -196,7 +206,8 @@ export default function WelcomePage() {
       }
       setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
     } catch {
-      setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
+      // It may have been made before the answer was lost: trying again then signs them in (WHIT-1956).
+      setFormError(t('welcome.error.dropped', 'The connection dropped. Try again: if your workspace was already made, you go straight into it.'));
     } finally {
       setSubmitting(false);
     }
@@ -337,6 +348,11 @@ export default function WelcomePage() {
           <Alert variant="destructive">
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
+        )}
+        {demoKept && (
+          <p className="text-sm text-muted-foreground" data-testid="welcome-demo">
+            {t('welcome.demo.kept', 'What you built in the demo is waiting. You confirm it after the workspace is made.')}
+          </p>
         )}
 
         <div className="space-y-2">

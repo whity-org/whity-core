@@ -110,10 +110,34 @@ test('opens nothing without a demo, or in a workspace that is already set up', a
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('a workspace that is already set up ignores a waiting demo', async () => {
+test('a workspace that is already set up says once that the demo was not added', async () => {
   offerPicker = false;
   remember({ kind: 'bakery', theme: 'desert' });
   await open();
   expect(await screen.findByText('Bakery')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByTestId('demo-setup-notice')).toHaveTextContent('already set up');
+  expect(calls()).toEqual([]);
+});
+
+test('a connection that drops while setting up is said, and it can be done again', async () => {
+  remember({ kind: 'bakery', name: 'Example Bakery' });
+  await open();
+  const usual = (global.fetch as jest.Mock).getMockImplementation()!;
+  let dropped = false;
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+    if (url.endsWith('/apply') && !dropped) {
+      dropped = true;
+      throw new TypeError('Failed to fetch');
+    }
+    return usual(url);
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Set it up' }));
+  expect(await screen.findByText(/connection dropped before it finished/)).toBeInTheDocument();
+  expect(push).not.toHaveBeenCalled();
+  expect(window.localStorage.getItem('whity.demoSetup')).not.toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Set it up' }));
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+  expect(window.localStorage.getItem('whity.demoSetup')).toBeNull();
 });

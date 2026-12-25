@@ -18,6 +18,8 @@ jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ refreshAuth: mockRefreshAuth }),
 }));
 
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
+
 jest.mock('@/components/auth-shell', () => ({
   AuthShell: ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
     <main>
@@ -161,5 +163,18 @@ test('the company named in the website’s demo comes before their own name (WHI
   );
   await renderPage();
   expect(await screen.findByLabelText('Workspace name')).toHaveValue('Example Bakery');
+  expect(screen.getByTestId('welcome-demo')).toHaveTextContent('is waiting');
   window.localStorage.clear();
+});
+
+test('a dropped connection does not claim that nothing was made (WHIT-1956)', async () => {
+  (global.fetch as jest.Mock)
+    .mockResolvedValueOnce(json(200, { data: { state: 'create', email: 'amro@example.test', suggested_name: 'Amro Saleh' } }))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await renderPage();
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('welcome-create-submit'));
+  });
+  expect(await screen.findByText(/if your workspace was already made, you go straight into it/)).toBeInTheDocument();
+  expect(screen.queryByText(/Nothing was saved/)).toBeNull();
 });
