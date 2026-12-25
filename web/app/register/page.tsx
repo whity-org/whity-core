@@ -14,7 +14,7 @@ import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
-import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
+import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom, signupPluginIsFor } from '@/lib/signup-plugin';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { arriveWithDemoSetup, demoSetupPath, pendingDemoSetup, type DemoSetup } from '@/lib/demo-setup';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
@@ -238,6 +238,8 @@ export default function RegisterPage() {
         // 'invited' (pending), so a login would be refused. Show a pending
         // confirmation instead of chaining login.
         const created = await response.json().catch(() => ({}));
+        // The plugin from the link is for this workspace, whenever its owner first signs in.
+        if (typeof created?.data?.tenant_id === 'number') signupPluginIsFor(created.data.tenant_id);
         if (created?.data?.approval_required === true) {
           setPendingApproval(true);
           addToast(
@@ -273,7 +275,7 @@ export default function RegisterPage() {
         if (loginRes.ok) {
           await refreshAuth();
           addToast(t('register.toast.welcome', 'Welcome! Your workspace is ready.'), 'success');
-          router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
+          router.push((await continueSignupPlugin({ created: true })) ?? (await templatePickerPath()) ?? homePath);
         } else {
           // Account exists but auto-login did not complete (unexpected for a
           // fresh single-membership owner) — send them to the login page.

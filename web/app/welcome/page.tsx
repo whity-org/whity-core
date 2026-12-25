@@ -167,7 +167,7 @@ export default function WelcomePage() {
         // A plugin sign-up link (/register?plugin=salons) started this, through
         // the identity provider: start its trial as registering does (WHIT-1168).
         await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
+        router.push((await continueSignupPlugin({ created: true })) ?? (await templatePickerPath()) ?? homePath);
         return;
       }
       if (response.ok && body.requires_tenant_selection) {
