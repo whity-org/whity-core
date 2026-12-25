@@ -708,6 +708,7 @@
         "responses.routing.none": "لم يُرسل إلى جهة",
         "responses.routing.notApproved": "لم تتم الموافقة",
         "responses.routing.sentBack": "أُعيد لإجراء تعديلات",
+        "responses.routing.waitingToStart": "بانتظار مراجع",
         "responses.routing.with": "عند {step}",
         "responses.routing.withdrawn": "مسحوب",
         "responses.title": "الردود",

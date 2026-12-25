@@ -420,12 +420,13 @@ final class BookingRepository
 
     /**
      * Move to a new status, only from one of `$from`. Returns false when the
-     * booking was not in one of them (someone else got there first).
+     * booking was not in one of them (someone else got there first), or no
+     * longer starts at `$startsAt` (as stored) when that is given.
      *
      * @param list<string> $from
      * @param array<string, string|null> $extra
      */
-    public function transition(int $tenantId, int $id, array $from, string $to, array $extra = []): bool
+    public function transition(int $tenantId, int $id, array $from, string $to, array $extra = [], ?string $startsAt = null): bool
     {
         $set = ['status = :to', 'updated_at = :now'];
         $params = [':to' => $to, ':now' => Interval::toDb(new DateTimeImmutable()), ':tenant_id' => $tenantId, ':id' => $id];
@@ -452,9 +453,13 @@ final class BookingRepository
             $in[] = ':f' . $i;
             $params[':f' . $i] = $status;
         }
+        if ($startsAt !== null) {
+            $params[':starts_at'] = $startsAt;
+        }
         $stmt = $this->db->prepare(
             'UPDATE calendar_bookings SET ' . implode(', ', $set) . '
               WHERE tenant_id = :tenant_id AND id = :id AND status IN (' . implode(', ', $in) . ')'
+            . ($startsAt !== null ? ' AND starts_at = :starts_at' : '')
         );
         $stmt->execute($params);
 

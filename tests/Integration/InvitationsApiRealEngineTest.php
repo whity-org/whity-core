@@ -255,6 +255,109 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertStringContainsString('seat_limit', $blocked->getBody());
     }
 
+    /** WHIT-2018: `$max` places on the plan, and no more than that. */
+    private function onlyPlacesFor(int $max): void
+    {
+        $entitlements = new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($this->pdo));
+        $entitlements->set(self::TENANT_A, 'members.max', (string) $max);
+        $this->handler->useSeats(new \Whity\Core\Seat\SeatService($this->pdo, $entitlements, $this->settings));
+        $this->settings->setGlobal(SettingsRegistry::SEATS_ENFORCEMENT, 'block');
+    }
+
+    private function memberAddress(): string
+    {
+        $this->pdo->prepare(
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at) VALUES (?, ?, true, true, NOW())'
+        )->execute([self::ADMIN_A, 'here@example.test']);
+
+        return 'here@example.test';
+    }
+
+    private function placesUsed(): int
+    {
+        return (int) $this->decode($this->list(self::TENANT_A, self::ADMIN_A))['places']['used'];
+    }
+
+    private function runOut(int $id): void
+    {
+        $this->pdo->prepare("UPDATE invitations SET expires_at = '2020-01-01 00:00:00' WHERE id = ?")->execute([$id]);
+    }
+
+    public function testTheListSaysHowManyPlacesAreUsed(): void
+    {
+        self::assertNull($this->decode($this->list(self::TENANT_A, self::ADMIN_A))['places'], 'nothing is limited here');
+        $this->onlyPlacesFor(9);
+        $before = $this->placesUsed();
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'one@example.test', 'role' => 'user']);
+        self::assertSame(['limit' => 9, 'used' => $before + 1], $this->decode($this->list(self::TENANT_A, self::ADMIN_A))['places']);
+    }
+
+    public function testInvitingAgainSomebodyWhoHoldsAPlaceIsAllowedAtTheLimit(): void
+    {
+        $this->onlyPlacesFor(99);
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@example.test', 'role' => 'user']);
+        $this->onlyPlacesFor($this->placesUsed());
+
+        self::assertSame(409, $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test', 'role' => 'user'])->getStatusCode());
+        $again = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'Sara@example.test', 'role' => 'user']);
+        self::assertSame(201, $again->getStatusCode(), $again->getBody());
+        $member = $this->memberAddress();
+        $here = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $member, 'role' => 'user']);
+        self::assertSame('already_member', $this->decode($here)['details']['code'] ?? null, 'the true reason, not the limit');
+    }
+
+    public function testAnExpiredInvitationIsSentAgainOnlyWhenThereIsAPlace(): void
+    {
+        $this->onlyPlacesFor(99);
+        $id = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'late@example.test', 'role' => 'user']))['data']['id'];
+        $this->onlyPlacesFor($this->placesUsed());
+        self::assertSame(200, $this->resend(self::TENANT_A, self::ADMIN_A, $id)->getStatusCode(), 'a waiting one holds its place');
+
+        $this->runOut($id);
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'took-it@example.test', 'role' => 'user']);
+        $sent = count($this->mailer->sent);
+        $full = $this->resend(self::TENANT_A, self::ADMIN_A, $id);
+        self::assertSame([409, 'seat_limit'], [$full->getStatusCode(), $this->decode($full)['details']['code'] ?? null]);
+        self::assertCount($sent, $this->mailer->sent);
+
+        $this->onlyPlacesFor(99);
+        $again = $this->resend(self::TENANT_A, self::ADMIN_A, $id);
+        self::assertSame([200, 'pending'], [$again->getStatusCode(), $this->decode($again)['data']['status']]);
+    }
+
+    public function testAWrongAddressIsCorrectedWithTheRoleAndTheNameKept(): void
+    {
+        $this->onlyPlacesFor(99);
+        $wrong = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'name' => 'Sara', 'role' => 'admin']))['data'];
+        $this->onlyPlacesFor($this->placesUsed());
+
+        $right = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmail.example', 'replaces' => $wrong['id']]);
+        self::assertSame(201, $right->getStatusCode(), $right->getBody());
+        self::assertSame($wrong['role_id'], $this->decode($right)['data']['role_id']);
+        $status = $this->ask('SELECT email, status FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
+        self::assertSame(['sara@gmial.example' => 'revoked', 'sara@gmail.example' => 'pending'], $status);
+        self::assertStringContainsString('Sara', (string) $this->ask("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn());
+
+        $oldLink = $this->preview($this->tokenFromMail(0));
+        self::assertSame([404, 'invitation_withdrawn'], [$oldLink->getStatusCode(), $this->decode($oldLink)['details']['code'] ?? null]);
+        self::assertStringNotContainsString('gmail', $oldLink->getBody(), 'the right address is nobody else\'s to see');
+
+        $gone = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'x@example.test', 'replaces' => $wrong['id']]);
+        self::assertSame([409, 'invitation_gone'], [$gone->getStatusCode(), $this->decode($gone)['details']['code'] ?? null]);
+    }
+
+    public function testARefusedCorrectionLeavesTheOldInvitationAsItWas(): void
+    {
+        $id = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'role' => 'user']))['data']['id'];
+        $member = $this->memberAddress();
+        self::assertSame(409, $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $member, 'replaces' => $id])->getStatusCode());
+        self::assertSame('pending', $this->ask('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
+
+        $elsewhere = $this->create(self::TENANT_B, self::ADMIN_B, ['email' => 'x@example.test', 'replaces' => $id]);
+        self::assertSame(409, $elsewhere->getStatusCode(), 'another workspace cannot touch it');
+        self::assertSame('pending', $this->ask('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
+    }
+
     public function testTheInviteResponseIsIdenticalForAKnownAndAnUnknownAddress(): void
     {
         $known = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
@@ -622,6 +725,14 @@ final class InvitationsApiRealEngineTest extends TestCase
             $this->req($tenantId, $actorId, 'POST', '/api/invitations/' . $id . '/resend'),
             ['id' => $id]
         );
+    }
+
+    private function ask(string $sql): \PDOStatement
+    {
+        $rows = $this->pdo->query($sql);
+        self::assertNotFalse($rows);
+
+        return $rows;
     }
 
     private function preview(string $token): Response
