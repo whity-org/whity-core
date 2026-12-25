@@ -4424,11 +4424,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($errors === [] || $force) {
             // The plugin is going away, so what it gave its roles goes too. Role
             // rows stay (PluginRoleSeeder::removeGrants()). Errors are swallowed
-            // by the seeder.
+            // by the seeder. The queue worker's loader, which ends the 30 days, has
+            // no seeder of its own.
+            $seeder = $this->roleSeeder ?? new PluginRoleSeeder($pdo, $this->logger);
             if ($info !== null && $info['plugin'] instanceof PluginRolesInterface) {
-                $this->roleSeeder?->removeGrants($info['plugin'], TenantContext::getTenantId() ?? PluginRoleSeeder::SYSTEM_TENANT_ID);
+                $seeder->removeGrants($info['plugin'], TenantContext::getTenantId() ?? PluginRoleSeeder::SYSTEM_TENANT_ID);
             }
-            $this->roleSeeder?->removeAllGrantsOf($info !== null ? $pluginName : self::installedName($pluginKey));
+            $seeder->removeAllGrantsOf($info !== null ? $pluginName : self::installedName($pluginKey));
 
             $directory = $this->resolvePluginDirectory($pluginKey, $pluginName);
             if ($directory !== null) {

@@ -255,7 +255,10 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(['acme:read'], $this->givenToTheRole());
 
         $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
-        (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader))->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+        // The queue worker does this, with a loader that has no seeder.
+        $worker = new PluginLoader($this->pluginDir, new Router(''));
+        $worker->load();
+        (new PurgeRemovedPluginsJob($this->pdo, static fn (): PluginLoader => $worker))->purge($worker, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
         self::assertSame([], $this->givenToTheRole(), 'removed for good, nothing is left');
     }
 
