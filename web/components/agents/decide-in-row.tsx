@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * What a person may approve from a row, on Home and in the Inbox, and what the
- * row shows of it (WHIT-1816). One place, so the two never differ.
+ * What a person may approve from a row, on Home and in the Inbox, from a card in
+ * a chat and in easy mode, and what is shown of it there (WHIT-1816, WHIT-2039).
+ * One place, so they never differ.
  *
  * A row decides only what stays inside the workspace, can be undone, and is
  * shown there in full. Everything else opens: what reaches a customer or moves
@@ -75,10 +76,10 @@ export function changesInRow(proposal: AgentProposal): RowChange[] | null {
   return changesInFull(proposal);
 }
 
-/** The changes under a row's title, every one in full. */
-export function RowChanges({ changes }: { changes: RowChange[] }) {
+/** What a person calls each field a row can show. */
+export function useRowFieldNames(): Record<Field, string> {
   const t = useTranslation('common');
-  const names: Record<Field, string> = {
+  return {
     name: t('agents.row.field.name', 'Name'),
     contact_person: t('agents.row.field.contactPerson', 'Contact person'),
     email: t('agents.row.field.email', 'Email'),
@@ -91,15 +92,29 @@ export function RowChanges({ changes }: { changes: RowChange[] }) {
     description: t('agents.row.field.description', 'Description'),
     tags: t('agents.row.field.tags', 'Tags'),
   };
-  return changes.map((change) => (
-    <p key={change.field} className="text-sm break-words text-muted-foreground">
-      {names[change.field]}:{' '}
+}
+
+/** One change: the value before, when it is known, and the value after. */
+export function RowChangeValue({ change }: { change: RowChange }) {
+  const t = useTranslation('common');
+  return (
+    <>
       {change.before !== undefined && (
         <>
           <bdi>{change.before}</bdi> {t('agents.row.to', 'to')}{' '}
         </>
       )}
       <bdi className="text-foreground">{change.after}</bdi>
+    </>
+  );
+}
+
+/** The changes under a row's title, every one in full. */
+export function RowChanges({ changes }: { changes: RowChange[] }) {
+  const names = useRowFieldNames();
+  return changes.map((change) => (
+    <p key={change.field} className="text-sm break-words text-muted-foreground">
+      {names[change.field]}: <RowChangeValue change={change} />
     </p>
   ));
 }
