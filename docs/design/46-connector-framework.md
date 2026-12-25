@@ -59,6 +59,7 @@ All four tables are tenant-owned. The worker's unpredicated reads (what is due a
 
 - **One job name**, `core.connectors.sync`, with `{connection, job}`. The idempotency key `connector-sync-{connection}-{job}` keeps one queued at a time. `schedule:run` queues each job that is due (every 15 minutes by default, never under 5).
 - **Pages.** A run asks for at most 10 pages. Each page's writes, links and new cursor commit in one transaction, so a run cut off half way repeats at most one page, and that repeat writes nothing new: the outside version on the link says it was seen.
+- **Cut off** (WHIT-2036). A run whose worker was gone counts as a failed run and is tried again after the usual pause. A new record is noted in `connection_sync_sending` (migration 503), committed, before the call goes out, and the note goes in the transaction that keeps the link. What is left after a cut may have arrived, so nothing sends it again by itself, later edits included. Only our own reference coming back links it; the same name or email is no proof, and when two come back with the reference, together or later, neither stays linked and the page says so. Otherwise it waits on the connection's page, where a person looks in the other product and presses Send it again. The rest of the sync goes on. No answer (a timeout, a 5xx) is tried again as before, under the same reference.
 - **Idempotent writes.** In: an outside id already linked updates that record, only when its outside version changed; one not linked is matched by the mapper's match fields (an email for a contact) or made, then linked. Out: a record whose link already carries its present Whity version is skipped; a write the outside system answered is linked with what it said.
 - **No echoes** (§6.1 rule 5): a change that came from a connection is not sent back to it, by `whity_version`.
 - **Matching before sending**: after the first sync is accepted (or the cursors are reset), an outbound job waits until every inbound job for the same kind of record has read the other side once, so a record both sides already have is matched and linked, not created twice.
@@ -69,7 +70,7 @@ All four tables are tenant-owned. The worker's unpredicated reads (what is due a
 - **Errors in words.** A connector throws `ConnectorException` with a sentence a person can act on. Anything else is logged as "The other system's answer couldn't be read" with the exception's class only, so a token in a message never reaches the log.
 - **First sync preview** (rule 2): a new connection is `preview`. Its first run reads what would come in and counts what would be matched, made and skipped, writes nothing, and keeps no cursor. Nothing syncs until a person accepts.
 
-## 5. The Plugin SDK (1.214, additive)
+## 5. The Plugin SDK (1.214, additive; the reference in 1.283)
 
 ```php
 final class HubSpot implements PluginInterface, Contribute\PluginConnectorsInterface
@@ -98,7 +99,7 @@ The Whity side of a record type is core's (`WhityRecords`): 1.214 ships `contact
 ## 6. Screens, permissions and agents
 
 - **Settings › Connections** gets **Connected products** above API keys: what the workspace's plugins offer, and each connection's state in words ("Working. Last synced 2 minutes ago").
-- **A connection's page**: its state, the account, the jobs and when each ran, the first-sync preview with Accept, Sync now, Pause and Resume, Sign in again, Disconnect, and the log.
+- **A connection's page**: its state, the account, the jobs and when each ran, the first-sync preview with Accept, Sync now, Pause and Resume, Sign in again, Disconnect, the records a stopped sync may have sent, and the log.
 - **Permissions**: `connections:manage`. Agents may read a connection and its log; they cannot connect, sign in, accept, sync, pause or disconnect, and never see a secret. API keys reach none of it.
 - **Waiting for you**: a connection that needs a new sign-in or keeps failing, once, for the people holding `connections:manage`.
 

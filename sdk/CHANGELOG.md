@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.283
+
+NEVER THE SAME RECORD TWICE IN A CONNECTED PRODUCT (WHIT-2036): when a sync is cut off while it makes a record on the other side, nobody knows whether it arrived. `Connectors\OutboundRecord::$reference` is now a random text for each new record, the same on every try, and empty for one that is linked. It says nothing about the workspace, a person or the record. If the other product takes a key against repeats, send it as that key (`Idempotency-Key: <reference>`). If it has only a free field, write it there, look for it before making a new one, and give it back as `Connectors\OutsideRecord::$reference`: then Whity links the record by itself, within the same connection and kind of record. Without it, a person is asked on the connection's page before the record is sent again. To use them, require `^1.283`.
+
+Additive: both have a default, and a connector that ignores them works as before.
+
 ## 1.276
 
 NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.

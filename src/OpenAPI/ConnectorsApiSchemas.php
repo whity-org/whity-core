@@ -43,8 +43,9 @@ final class ConnectorsApiSchemas
                 'responses' => [200 => self::json('The connection', self::data(['allOf' => [$connection, self::object([
                     'jobs' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductSyncJob')],
                     'links' => ['type' => 'integer', 'description' => 'How many records are linked.'],
+                    'unsure' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductUnsureRecord'), 'description' => 'Records a stopped sync was sending. They may be on the other side already.'],
                     'log' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductSyncLogLine')],
-                ], ['jobs', 'links', 'log'])]]))] + $notFound,
+                ], ['jobs', 'links', 'unsure', 'log'])]]))] + $notFound,
             ]),
             self::read('/api/connections/products/{id:\d+}/log', [
                 'summary' => 'Read a connection\'s log',
@@ -88,6 +89,11 @@ final class ConnectorsApiSchemas
             ]),
             self::write('POST', '/api/connections/products/{id:\d+}/sync', [
                 'summary' => 'Sync now',
+                'responses' => $one + $notFound + $conflict,
+            ]),
+            self::write('POST', '/api/connections/products/{id:\d+}/unsure/{record:\d+}/send', [
+                'summary' => 'Send an unsure record again',
+                'description' => 'After a person looked and the other product doesn\'t have it. If it does, it is there twice afterwards.',
                 'responses' => $one + $notFound + $conflict,
             ]),
             self::write('POST', '/api/connections/products/{id:\d+}/pause', [
@@ -166,6 +172,14 @@ final class ConnectorsApiSchemas
                 'failures' => ['type' => 'integer'],
                 'last_error' => ['type' => 'string', 'nullable' => true],
             ], ['key', 'label', 'record_type', 'direction', 'every_minutes', 'next_run_at', 'last_run_at', 'last_success_at', 'failures', 'last_error']),
+            'ProductUnsureRecord' => self::object([
+                'id' => ['type' => 'integer'],
+                'record_type' => ['type' => 'string'],
+                'whity_id' => ['type' => 'integer'],
+                'name' => ['type' => 'string', 'nullable' => true, 'description' => 'Null when you may not see that kind of record.'],
+                'twice' => ['type' => 'boolean', 'description' => 'The other side has it more than once, so it is not linked and can\'t be sent again.'],
+                'since' => $at('When it was being sent.'),
+            ], ['id', 'record_type', 'whity_id', 'name', 'twice', 'since']),
             'ProductSyncLogLine' => self::object([
                 'id' => ['type' => 'integer'],
                 'job' => ['type' => 'string', 'nullable' => true],

@@ -23,6 +23,9 @@ use Whity\Sdk\Http\Outbound\HttpClient;
  * - **Pages.** At most {@see PAGES} pages a run. Each page's writes, links and
  *   cursor commit together, so a run cut off repeats one page at most, and
  *   that repeat writes nothing: the link's outside version says it was seen.
+ * - **Cut off while sending** (WHIT-2036). A new record is noted before the call
+ *   ({@see SendingRecords}). One that may have arrived isn't sent again by
+ *   itself: our own reference coming back links it, or a person decides.
  * - **Rate limits.** Each page read and each record written takes one call
  *   from the connection's bucket and, where the connector has one, the
  *   product's. An empty bucket parks the job until it has room.
@@ -33,7 +36,10 @@ use Whity\Sdk\Http\Outbound\HttpClient;
  *   that as a repeat of the one running).
  *
  * Nothing here throws to the queue: every outcome is written to the job row
- * and the log, so a sync job is never dead-lettered.
+ * and the log. Only a run whose worker was gone is dead-lettered; the next one
+ * is then up to {@see ConnectorsDueJob}.
+ *
+ * @phpstan-import-type Link from ExternalLinks
  */
 final class ConnectorSync
 {
@@ -44,6 +50,7 @@ final class ConnectorSync
     private const BACKOFF_MAX = 21600;
 
     private readonly LoggerInterface $logger;
+    private readonly SendingRecords $sending;
 
     /**
      * @param \Closure(): int|null $clock unix seconds
@@ -59,6 +66,7 @@ final class ConnectorSync
         private readonly ?\Closure $clock = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
+        $this->sending = new SendingRecords($store->pdo());
     }
 
     /**
@@ -87,6 +95,11 @@ final class ConnectorSync
             return ['skipped' => 'waiting'];
         }
         $preview = $connection['status'] === ConnectionStore::PREVIEW;
+        if (!$preview && $job->direction === SyncJob::OUT) {
+            foreach ($this->sending->cutOff($tenantId, $connectionId, $jobKey, $now) as $whityId) {
+                $this->store->log($tenantId, $connectionId, $jobKey, 'record', 'error', 'The sync was stopped while it sent this record, so it wasn\'t sent again. Check whether the other system has it.', $now, null, $job->recordType, $whityId);
+            }
+        }
         if (!$preview && $job->direction === SyncJob::OUT && !$this->inboundCaughtUp($connection, $connector, $job)) {
             // Records coming in are matched first, so a record both sides have is linked, not sent twice.
             return ['skipped' => 'waiting_for_in'];
@@ -241,8 +254,14 @@ final class ConnectorSync
                     $this->previewOne($tenantId, $id, $job, $records, $record, $counts, $seen);
                 }
             } else {
-                $this->inTransaction(function () use ($connection, $job, $records, $page, $leads, &$counts): void {
+                $references = array_count_values(array_filter(array_map(static fn (OutsideRecord $r): string => $r->gone ? '' : ($r->reference ?? ''), $page->records), static fn (string $r): bool => $r !== ''));
+                $this->inTransaction(function () use ($connection, $job, $records, $page, $leads, $references, &$counts): void {
                     foreach ($page->records as $record) {
+                        if (!$record->gone && $this->links->byExternal((int) $connection['tenant_id'], (int) $connection['id'], $job->recordType, $record->id) === null
+                            && $this->ours($connection, $job, $records, $record, ($references[$record->reference ?? ''] ?? 0) > 1, $counts)) {
+                            $counts['read']++;
+                            continue;
+                        }
                         $this->pullOne($connection, $job, $records, $record, $leads, $counts);
                     }
                     if ($page->cursor !== null) {
@@ -276,6 +295,8 @@ final class ConnectorSync
         if ($record->gone) {
             if ($link !== null) {
                 $this->links->remove($tenantId, $link['id']);
+                // A new one there gets a new reference.
+                $this->sending->settled($tenantId, $id, $job->recordType, $link['whity_id']);
                 $counts['unlinked']++;
                 $this->store->log($tenantId, $id, $job->key, 'unlinked', 'info', 'Deleted in the other system, so no longer linked. Nothing was deleted in Whity.', $now, null, $job->recordType, $link['whity_id'], $record->id);
             } else {
@@ -321,9 +342,20 @@ final class ConnectorSync
                 return;
             }
             $match = $records->match($tenantId, $fields, $job->mapper->matchFields());
+            $held = $match === null ? null : $this->sending->of($tenantId, $id, $job->recordType, $match);
+            if ($match !== null && $held !== null && in_array($held['state'], [SendingRecords::SENDING, SendingRecords::UNSURE, SendingRecords::TWICE], true)) {
+                // The same email isn't proof that this is the one we sent.
+                $counts['failed']++;
+                $this->store->log($tenantId, $id, $job->key, 'record', 'error', 'This looks like the record Whity was sending when the sync was stopped. It wasn\'t linked, because only its details match. Check it.', $now, null, $job->recordType, $match, $record->id);
+
+                return;
+            }
             if ($match !== null && $this->links->byWhity($tenantId, $id, $job->recordType, $match) === null) {
                 $version = $leads === SyncJob::LEADS_WHITY ? ($records->find($tenantId, $match)['version'] ?? null) : $records->update($tenantId, $match, $fields, $actor);
                 $this->links->link($tenantId, $id, $job->recordType, $match, $record->id, $record->version, $version, SyncJob::IN, $now);
+                if ($held !== null) {
+                    $this->sending->become($tenantId, $held['id'], SendingRecords::LINKED, $now);
+                }
                 $counts['linked']++;
 
                 return;
@@ -393,33 +425,143 @@ final class ConnectorSync
             return false;
         }
         $leads = $this->leads($connection, $job);
+        // First what got no answer, or what a person asked for: the cursor may be past it.
+        foreach ($this->sending->again($tenantId, $id, $job->key, self::OUT_BATCH) as $held) {
+            $current = $records->find($tenantId, $held['whity_id']);
+            $link = $this->links->byWhity($tenantId, $id, $job->recordType, $held['whity_id']);
+            if ($current === null) {
+                $this->sending->settled($tenantId, $id, $job->recordType, $held['whity_id']);
+                continue;
+            }
+            if ($link !== null && ($leads === SyncJob::LEADS_OUTSIDE || $link['whity_version'] === $current['version'])) {
+                $this->sending->become($tenantId, $held['id'], SendingRecords::LINKED, $this->now());
+                continue;
+            }
+            $counts['read']++;
+            $this->pushOne($connection, $connector, $job, $host, ['id' => $held['whity_id'], 'cursor' => null] + $current, $link, $counts);
+        }
         $changes = $records->changedSince($tenantId, $cursor, self::OUT_BATCH);
         foreach ($changes['records'] as $record) {
             $now = $this->now();
             $counts['read']++;
             $link = $this->links->byWhity($tenantId, $id, $job->recordType, $record['id']);
             $echo = $link !== null && $link['whity_version'] === $record['version'];
-            if ($echo || ($leads === SyncJob::LEADS_OUTSIDE && $link !== null)) {
+            // It may be there already: an edit never makes it a second time, a person decides.
+            $unsure = $link === null && in_array($this->sending->of($tenantId, $id, $job->recordType, $record['id'])['state'] ?? null, [SendingRecords::UNSURE, SendingRecords::TWICE], true);
+            if ($echo || $unsure || ($leads === SyncJob::LEADS_OUTSIDE && $link !== null)) {
                 $counts['skipped']++;
                 $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $now);
                 continue;
             }
-            $this->take($connector, $id);
-            try {
-                $pushed = $connector->push($host, $job, new OutboundRecord($record['id'], $link['external_id'] ?? null, $job->mapper->toOutside($record['fields'])));
-                $this->links->link($tenantId, $id, $job->recordType, $record['id'], $pushed->externalId, $pushed->version === '' ? null : $pushed->version, $record['version'], SyncJob::OUT, $now);
-                $counts[$link === null ? 'created' : 'updated']++;
-            } catch (ConnectorException $e) {
-                if ($e->reason !== ConnectorException::REFUSED) {
-                    throw $e;
-                }
-                $counts['failed']++;
-                $this->store->log($tenantId, $id, $job->key, 'record', 'error', $e->getMessage(), $now, null, $job->recordType, $record['id'], $link['external_id'] ?? null);
-            }
-            $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $now);
+            $this->pushOne($connection, $connector, $job, $host, $record, $link, $counts);
         }
 
         return $changes['more'];
+    }
+
+    /**
+     * One record out. A new one is noted before the call and forgotten in the
+     * transaction that keeps its link, so a cut in between leaves its name.
+     *
+     * @param array<string, mixed> $connection
+     * @param array{id: int, version: string, cursor: ?string, fields: array<string, mixed>} $record
+     * @param Link|null $link
+     * @param array<string, int> $counts
+     */
+    private function pushOne(array $connection, Connector $connector, SyncJob $job, HostConnection $host, array $record, ?array $link, array &$counts): void
+    {
+        $tenantId = (int) $connection['tenant_id'];
+        $id = (int) $connection['id'];
+        $this->take($connector, $id);
+        $before = $this->sending->of($tenantId, $id, $job->recordType, $record['id']);
+        try {
+            $fields = $job->mapper->toOutside($record['fields']);
+            $reference = $link === null ? $this->sending->start($tenantId, $id, $job->key, $job->recordType, $record['id'], $record['version'], $this->now()) : '';
+            $pushed = $connector->push($host, $job, new OutboundRecord($record['id'], $link['external_id'] ?? null, $fields, $reference));
+        } catch (\Throwable $e) {
+            $refused = $e instanceof ConnectorException && $e->reason === ConnectorException::REFUSED;
+            $nothingMade = $e instanceof ConnectorException && $e->reason !== ConnectorException::TEMPORARY;
+            $held = $this->sending->of($tenantId, $id, $job->recordType, $record['id']);
+            if ($link === null && ($refused || ($nothingMade && $before === null))) {
+                $this->sending->settled($tenantId, $id, $job->recordType, $record['id']);
+            } elseif ($held !== null && ($link === null || !$refused)) {
+                $this->sending->become($tenantId, $held['id'], SendingRecords::AGAIN, $this->now());
+            } elseif ($held !== null) {
+                $this->sending->become($tenantId, $held['id'], SendingRecords::LINKED, $this->now());
+            }
+            if (!$refused) {
+                throw $e;
+            }
+            $counts['failed']++;
+            $this->store->log($tenantId, $id, $job->key, 'record', 'error', $e->getMessage(), $this->now(), null, $job->recordType, $record['id'], $link['external_id'] ?? null);
+            if ($record['cursor'] !== null) {
+                $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $this->now());
+            }
+
+            return;
+        }
+        $this->inTransaction(function () use ($tenantId, $id, $job, $record, $pushed, $before): void {
+            $this->links->link($tenantId, $id, $job->recordType, $record['id'], $pushed->externalId, $pushed->version === '' ? null : $pushed->version, $record['version'], SyncJob::OUT, $this->now());
+            if ($before === null) {
+                $this->sending->settled($tenantId, $id, $job->recordType, $record['id']);
+            } else {
+                // More than one try: an earlier one may have arrived too, and would come in with the same reference.
+                $this->sending->become($tenantId, $before['id'], SendingRecords::LINKED, $this->now());
+            }
+            if ($record['cursor'] !== null) {
+                $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $this->now());
+            }
+        });
+        $counts[$link === null ? 'created' : 'updated']++;
+    }
+
+    /**
+     * A record that came in with a reference of ours: the one that was on its
+     * way when a run was cut off. This is the only sure match. When two have
+     * the same one, together or one after the other, neither stays linked.
+     *
+     * @param array<string, mixed> $connection
+     * @param array<string, int> $counts
+     * @return bool whether it was dealt with
+     */
+    private function ours(array $connection, SyncJob $job, WhityRecordType $records, OutsideRecord $record, bool $twice, array &$counts): bool
+    {
+        $tenantId = (int) $connection['tenant_id'];
+        $id = (int) $connection['id'];
+        $held = $record->reference === null || $record->reference === '' ? null : $this->sending->byReference($tenantId, $id, $job->recordType, $record->reference);
+        if ($held === null) {
+            return false;
+        }
+        $now = $this->now();
+        if ($twice || $held['state'] === SendingRecords::TWICE || $held['state'] === SendingRecords::LINKED) {
+            $link = $this->links->byWhity($tenantId, $id, $job->recordType, $held['whity_id']);
+            if ($twice || $link !== null) {
+                if ($link !== null) {
+                    $this->links->remove($tenantId, $link['id']);
+                }
+                $this->sending->become($tenantId, $held['id'], SendingRecords::TWICE, $now);
+                $twice = true;
+            }
+        }
+        if ($twice) {
+            $counts['failed']++;
+            $this->store->log($tenantId, $id, $job->key, 'record', 'error', 'The other system has this record more than once, so none of them is linked. Keep one there, and change something in it so it comes in again.', $now, null, $job->recordType, $held['whity_id'], $record->id);
+
+            return true;
+        }
+        $current = $records->find($tenantId, $held['whity_id']);
+        if ($current === null) {
+            $this->sending->settled($tenantId, $id, $job->recordType, $held['whity_id']);
+            $counts['skipped']++;
+
+            return true;
+        }
+        $this->links->link($tenantId, $id, $job->recordType, $held['whity_id'], $record->id, $record->version, $held['whity_version'], SyncJob::OUT, $now);
+        // Edited here since: the edit goes out as a change.
+        $this->sending->become($tenantId, $held['id'], $current['version'] === $held['whity_version'] ? SendingRecords::LINKED : SendingRecords::AGAIN, $now);
+        $counts['linked']++;
+
+        return true;
     }
 
     /**
@@ -446,7 +588,7 @@ final class ConnectorSync
         }
         $row = $this->store->job($tenantId, $id, $job->key);
         $failures = ($row['failures'] ?? 0) + 1;
-        $wait = self::BACKOFF[$failures - 1] ?? self::BACKOFF_MAX;
+        $wait = self::pause($failures);
         $this->store->jobFailed($tenantId, $id, $job->key, $e->getMessage(), ConnectionStore::later($now, $wait), $now);
         $this->store->log($tenantId, $id, $job->key, 'run', 'error', $e->getMessage(), $now);
         if ($failures >= self::FAILING_AFTER && $connection['status'] !== ConnectionStore::FAILING && !$preview) {
@@ -501,6 +643,12 @@ final class ConnectorSync
     {
         $this->store->pdo()->prepare('UPDATE connection_sync_jobs SET next_run_at = NULL, updated_at = :now WHERE tenant_id = :tid AND connection_id = :cid AND job = :job')
             ->execute([':now' => $now, ':tid' => $tenantId, ':cid' => $connectionId, ':job' => $jobKey]);
+    }
+
+    /** Seconds to the next try after so many failures in a row. */
+    public static function pause(int $failures): int
+    {
+        return self::BACKOFF[max(1, $failures) - 1] ?? self::BACKOFF_MAX;
     }
 
     /** @param array<string, mixed> $connection */

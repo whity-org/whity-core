@@ -28,6 +28,7 @@ import {
   type ConnectionDetail,
   type OfferedProduct,
   type SyncLogLine,
+  type UnsureRecord,
 } from '../../products-shared';
 
 /**
@@ -45,6 +46,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
   const { addToast } = useToast();
   const { has, loading: capabilitiesLoading } = useCapabilities();
   const [asking, setAsking] = useState<'disconnect' | 'delete' | null>(null);
+  const [sending, setSending] = useState<UnsureRecord | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [older, setOlder] = useState<SyncLogLine[]>([]);
@@ -100,6 +102,13 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
       addToast(t('products.delete.done', 'Connection deleted'), 'success');
       router.push('/admin/settings/connections');
     }
+  };
+  const unsureName = (record: UnsureRecord) => record.name ?? t('products.unsure.unnamed', 'A record you can’t open');
+  const sendAgain = async (record: UnsureRecord) => {
+    if (await act('again', `${path}/unsure/${record.id}/send`, t('products.unsure.failed', 'It could not be sent. Try again.'))) {
+      addToast(t('products.unsure.done', 'Sending it now'), 'success');
+    }
+    reload();
   };
   const log = [...(data?.log ?? []), ...older];
   const showOlder = async () => {
@@ -206,6 +215,36 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
             </Card>
           )}
 
+          {data.unsure.length > 0 && (
+            <section aria-labelledby="product-unsure" className="space-y-3">
+              <h2 id="product-unsure" className="text-lg font-semibold">{t('products.unsure', 'Please check these')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('products.unsure.note', 'The sync was stopped while it sent these, so they may be in {product} already. Look there first. They are not sent again by themselves.', { product: words(data.product, language, data.provider) })}
+              </p>
+              <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-unsure">
+                {data.unsure.map((record) => (
+                  <li key={record.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                    <span dir="auto">
+                      {record.name !== null && record.record_type === 'contact' ? (
+                        <Link href={`/contacts/${record.whity_id}`} className="text-link hover:underline">{record.name}</Link>
+                      ) : (
+                        unsureName(record)
+                      )}
+                      {record.twice && (
+                        <span className="block text-muted-foreground">
+                          {t('products.unsure.twice', '{product} has this more than once. Keep one there, and change something in it so it comes in again.', { product: words(data.product, language, data.provider) })}
+                        </span>
+                      )}
+                    </span>
+                    {running && !record.twice && (
+                      <Button variant="outline" onClick={() => setSending(record)}>{t('products.unsure.send', 'Send it again')}</Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section aria-labelledby="product-jobs" className="space-y-3">
             <h2 id="product-jobs" className="text-lg font-semibold">{t('products.jobs', 'What syncs')}</h2>
             <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-jobs">
@@ -272,6 +311,15 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
         confirmLabel={t('products.disconnect', 'Disconnect')}
         cancelLabel={t('connections.cancel', 'Cancel')}
         onConfirm={() => run('disconnect', t('products.disconnect.done', 'Disconnected'), t('products.disconnect.failed', 'It could not be disconnected. Try again.'))}
+      />
+      <ConfirmAction
+        open={sending !== null}
+        onOpenChange={() => setSending(null)}
+        title={t('products.unsure.title', 'Send {name} again?', { name: sending === null ? '' : unsureName(sending) })}
+        description={t('products.unsure.description', 'If {product} has it already, it will be there twice.', { product: data === null ? '' : words(data.product, language, data.provider) })}
+        confirmLabel={t('products.unsure.send', 'Send it again')}
+        cancelLabel={t('connections.cancel', 'Cancel')}
+        onConfirm={() => (sending === null ? undefined : sendAgain(sending))}
       />
       <ConfirmAction
         open={asking === 'delete'}
