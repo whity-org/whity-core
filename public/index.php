@@ -8591,7 +8591,10 @@ $jobsRegistry->register(
 );
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Messaging\MessagesInboxSource::KEY,
-    new \Whity\Core\Messaging\MessagesInboxSource($messagingService->conversations())
+    new \Whity\Core\Messaging\MessagesInboxSource(
+        $messagingService->conversations(),
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
 );
 // Merge map C3: an agent's chat lines held for the person ("Ask first") wait
 // in Waiting for me too, and open their chat, where they are decided.
