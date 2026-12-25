@@ -11,6 +11,7 @@ use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactTags;
 use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Import\ImportUndo;
 
 /**
  * Importing contacts from a spreadsheet (WHIT-953, design 3.3 A8, `TplImport`).
@@ -23,9 +24,11 @@ use Whity\Core\Db\DbBool;
  *    reason, and what Whity tidied is listed. **Nothing changes.**
  * 3. **Import**: the same plan is worked out again against the contacts as
  *    they are now, and applied in one transaction. What each row did is
- *    recorded with the values before.
- * 4. **Undo**, for 24 hours: contacts the import made are removed, contacts it
- *    changed get their values back, and the tags it added come off.
+ *    recorded with the values before and after.
+ * 4. **Undo**, for 24 hours: contacts the import made are removed (archived
+ *    once something was added to them), contacts it changed get their values
+ *    back except where somebody changed them since, and the tags it added come
+ *    off ({@see ImportUndo}).
  */
 final class ContactImportService
 {
@@ -151,7 +154,8 @@ final class ContactImportService
                     $this->contacts->update($tenantId, $contactId, $row['fields']);
                     $added = $this->tags->add($tenantId, $contactId, $row['tags']);
                     $this->writeExtra($tenantId, $contactId, $row['extra']);
-                    $this->imports->recordChange($tenantId, $id, $contactId, 'updated', $before, $added);
+                    $written = $this->values($tenantId, $contactId, [...array_keys($row['fields']), ...array_keys($row['extra'])]);
+                    $this->imports->recordChange($tenantId, $id, $contactId, 'updated', $before, $added, $written);
                     $updated[] = $contactId;
                 }
             }
@@ -190,8 +194,13 @@ final class ContactImportService
             if (!$this->undoable($import['imported_at'])) {
                 throw new ContactRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
             }
+            $undo = new ImportUndo($this->db, $tenantId, $import['imported_at']);
             foreach ($this->imports->changes($tenantId, $id) as $change) {
                 $contactId = $change['contact_id'];
+                $contact = $this->contacts->find($tenantId, $contactId);
+                if ($contact === null) {
+                    continue;
+                }
                 if ($change['action'] === 'created') {
                     if ($this->inTheBooks($tenantId, $contactId)) {
                         throw new ContactRejectedException(
@@ -207,18 +216,31 @@ final class ContactImportService
                             ['code' => 'in_loyalty', 'contact_id' => $contactId]
                         );
                     }
-                    $this->contacts->delete($tenantId, $contactId);
+                    if ($undo->removeContact($this->contacts, $contact)) {
+                        $restored[] = $contactId;
+                    }
                     continue;
                 }
                 $before = $change['before'] ?? [];
-                $fields = array_intersect_key($before, ContactRepository::TEXT_FIELDS + ['is_customer' => 1, 'is_supplier' => 1]);
-                $this->contacts->update($tenantId, $contactId, $fields);
+                $columns = ContactRepository::TEXT_FIELDS + ['is_customer' => 1, 'is_supplier' => 1];
+                $was = ImportUndo::contactValues($before, array_keys($columns));
+                foreach (is_array($before['extra'] ?? null) ? $before['extra'] : [] as $target => $value) {
+                    $was[(string) $target] = $value;
+                }
+                $back = $undo->restorable(
+                    (string) $contact['name'],
+                    $was,
+                    $change['written'],
+                    $this->values($tenantId, $contactId, array_keys($was)),
+                    $undo->contactSavedSince($contact),
+                );
+                $this->contacts->update($tenantId, $contactId, array_intersect_key($back, $columns));
                 $this->tags->remove($tenantId, $contactId, $change['tags_added']);
-                $extra = is_array($before['extra'] ?? null) ? $before['extra'] : [];
-                $this->writeExtra($tenantId, $contactId, $extra);
+                $this->writeExtra($tenantId, $contactId, $back);
                 $restored[] = $contactId;
             }
-            $this->imports->markUndone($tenantId, $id);
+            $kept = $undo->kept();
+            $this->imports->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $import['summary']);
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -708,6 +730,25 @@ final class ContactImportService
         }
 
         return false;
+    }
+
+    /**
+     * A contact's fields as they are now, the workspace's own included.
+     *
+     * @param list<string> $keys columns, and targets of the extensions
+     * @return array<string, mixed>
+     */
+    private function values(int $tenantId, int $contactId, array $keys): array
+    {
+        $out = ImportUndo::contactValues($this->contacts->find($tenantId, $contactId) ?? [], $keys);
+        foreach ($this->extensions as $extension) {
+            $mine = array_values(array_intersect($keys, array_keys($extension->targets($tenantId))));
+            if ($mine !== []) {
+                $out += $extension->current($tenantId, $contactId, $mine);
+            }
+        }
+
+        return $out;
     }
 
     /** @param array<string, mixed> $values */

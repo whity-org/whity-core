@@ -151,7 +151,7 @@ The four "Money" emails of EM.1 (`invoice`, `quote`, `payment-reminder`, `receip
 
 ### 6.1 One engine
 
-Core's contact import (WHIT-953) becomes the engine for every kind. Its four steps stay exactly as built and as `TplImport` draws them: **upload** (CSV or Excel; the header row is found), **match columns** (by name in English or Arabic and by content; tidied values are listed), **check** (create, update by a match key, or skip with a reason; skipped rows download as CSV; nothing changes), **import** (the plan is worked out again against the data as it is now and applied in one transaction, each change recorded with the values before), and **undo** for 24 hours.
+Core's contact import (WHIT-953) becomes the engine for every kind. Its four steps stay exactly as built and as `TplImport` draws them: **upload** (CSV or Excel; the header row is found), **match columns** (by name in English or Arabic and by content; tidied values are listed), **check** (create, update by a match key, or skip with a reason; skipped rows download as CSV; nothing changes), **import** (the plan is worked out again against the data as it is now and applied in one transaction, each change recorded with the values before and after), and **undo** for 24 hours. Undo never takes away later work: a value goes back only where the record still holds what the import wrote, a contact the import made is archived instead of removed once anything was added to it, and the answer counts and names what stayed (`summary.kept`).
 
 What changes is that the import knows its **kind**:
 
@@ -166,7 +166,7 @@ The migration creates the new tables, copies the rows of the old ones (idempoten
 
 | Kind | Match key | What import does | Undo | Ships with |
 | --- | --- | --- | --- | --- |
-| `contacts` (customers and suppliers) | tax number, mobile, email, name | Creates or updates contacts, tags, custom fields | Removes made ones, restores changed ones | Built (WHIT-953); moves onto the engine |
+| `contacts` (customers and suppliers) | tax number, mobile, email, name | Creates or updates contacts, tags, custom fields | Removes made ones (archives those something was added to), restores changed ones | Built (WHIT-953); moves onto the engine |
 | `inventory.items` | SKU, then barcode | Items with their variants (one row per variant, the option columns name the axes), base unit, sale and purchase price, category, barcode, tax category, reorder level; Arabic name column | Archives made items, restores changed ones | L2 import PR |
 | `inventory.opening_stock` | SKU (+ lot) | One `opening` operation: `opening → place` moves at the given unit cost, lots and expiry when the item tracks them | Reverses the moves if none of that stock has moved since | L2 import PR |
 | `inventory.supplier_prices` | supplier + SKU | Supplier items and prices (`inv_supplier_items`) | Restores | L2 import PR, or inventory P3 if it lands first |

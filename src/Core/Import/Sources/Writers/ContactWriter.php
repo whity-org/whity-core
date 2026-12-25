@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceValues;
@@ -183,17 +184,20 @@ final class ContactWriter implements SourceWriter
             $this->contacts->update($tenantId, $id, $changes);
         }
 
-        return ['entity_id' => $id, 'before' => $before];
+        return ['entity_id' => $id, 'before' => $before, 'written' => ImportUndo::contactValues($this->contacts->find($tenantId, $id) ?? [], array_keys($changes))];
     }
 
-    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void
     {
-        if ($this->contacts->find($tenantId, $entityId) === null) {
+        $contact = $this->contacts->find($tenantId, $entityId);
+        if ($contact === null) {
             return;
         }
         if ($action !== 'created') {
             if ($before !== null && $before !== []) {
-                $this->contacts->update($tenantId, $entityId, array_intersect_key($before, array_flip([...self::FIELDS, 'is_customer', 'is_supplier', 'company_id'])));
+                $was = ImportUndo::contactValues($before, [...self::FIELDS, 'is_customer', 'is_supplier', 'company_id']);
+                $now = ImportUndo::contactValues($contact, array_keys($was));
+                $this->contacts->update($tenantId, $entityId, $undo->restorable((string) $contact['name'], $was, $written, $now, $undo->contactSavedSince($contact)));
             }
 
             return;
@@ -201,9 +205,7 @@ final class ContactWriter implements SourceWriter
         foreach ([
             'acc_invoices' => 'is on an invoice',
             'acc_lines' => 'is in the books',
-            'crm_deals' => 'is on a deal',
             'loy_accounts' => 'collects stamps or points',
-            'sales_quotes' => 'is on a quote',
         ] as $table => $where) {
             if ($this->mentions($tenantId, $table, $entityId)) {
                 throw new SourceImportRejectedException(
@@ -213,7 +215,7 @@ final class ContactWriter implements SourceWriter
                 );
             }
         }
-        $this->contacts->delete($tenantId, $entityId);
+        $undo->removeContact($this->contacts, $contact);
     }
 
     private function companyNamed(int $tenantId, string $name): ?int
@@ -229,13 +231,8 @@ final class ContactWriter implements SourceWriter
 
     private function mentions(int $tenantId, string $table, int $contactId): bool
     {
-        $column = $table === 'crm_deals' ? '(contact_id = :id OR company_id = :id2)' : 'contact_id = :id';
-        $params = [':tenant_id' => $tenantId, ':id' => $contactId];
-        if ($table === 'crm_deals') {
-            $params[':id2'] = $contactId;
-        }
-        $stmt = $this->db->prepare('SELECT 1 FROM ' . $table . ' WHERE tenant_id = :tenant_id AND ' . $column . ' LIMIT 1');
-        $stmt->execute($params);
+        $stmt = $this->db->prepare('SELECT 1 FROM ' . $table . ' WHERE tenant_id = :tenant_id AND contact_id = :id LIMIT 1');
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $contactId]);
 
         return $stmt->fetchColumn() !== false;
     }

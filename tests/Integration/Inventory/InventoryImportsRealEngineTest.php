@@ -119,6 +119,23 @@ final class InventoryImportsRealEngineTest extends TestCase
         self::assertSame(90, (int) ($this->items->row(1, (int) $this->items->itemIdBySku(1, 'SUG'))['sale_price_minor'] ?? 0));
     }
 
+    public function testUndoLeavesAnItemsPriceSomebodyChangedAfterTheImport(): void
+    {
+        $sugar = $this->items->create(1, ['name' => 'Sugar', 'sku' => 'SUG', 'sale_price_minor' => 90, 'tax_category' => 'standard'], self::AMRO)['id'];
+        $import = $this->upload('items', "SKU,Sale price,Tax category\nSUG,0.95,zero\n");
+        $this->imports->check(1, 'items', $import['id'], ['mapping' => ['0' => 'sku', '1' => 'sale_price', '2' => 'tax_category']]);
+        $this->imports->run(1, 'items', $import['id'], self::AMRO);
+        $this->items->update(1, $sugar, ['sale_price_minor' => 99], self::AMRO);
+
+        $undone = $this->imports->undo(1, 'items', $import['id'], self::AMRO);
+
+        $row = $this->items->row(1, $sugar);
+        self::assertSame(99, (int) ($row['sale_price_minor'] ?? 0), 'the newer price stays');
+        self::assertSame('standard', $row['tax_category'] ?? null, 'what nobody touched goes back');
+        self::assertSame(1, $undone['summary']['kept']['changed']);
+        self::assertSame(['Sugar'], array_column($undone['summary']['kept']['rows'], 'name'));
+    }
+
     public function testOpeningStockGoesIntoTheNamedPlaceAtItsCostAndCanBeUndone(): void
     {
         $flour = $this->items->create(1, ['name' => 'Flour', 'sku' => 'FLR', 'unit' => 'kg'], self::AMRO)['variants'][0]['id'];

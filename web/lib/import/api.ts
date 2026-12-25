@@ -44,6 +44,8 @@ export interface ImportSummary {
   rows?: ImportSummaryRow[];
   fixes?: { row: number; column: string; from: string; to: string }[];
   tags?: string[];
+  /** After an undo: what stayed, up to 200 by name. Left out when everything went back. */
+  kept?: { changed: number; archived: number; rows: { name: string; result: 'changed' | 'archived' | string; reason: string }[] };
 }
 
 /** One import, as every kind's endpoints answer it. */

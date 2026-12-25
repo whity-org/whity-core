@@ -182,3 +182,54 @@ it('checks with the matching and runs on the kind’s path when nothing is missi
   expect(await screen.findByTestId('import-undo')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Go to things' })).toHaveAttribute('href', '/example');
 });
+
+describe('after an undo', () => {
+  const undoWith = async (summary: Record<string, unknown>) => {
+    GET.mockResolvedValue({ data: { data: [notes] }, response: new Response(null, { status: 200 }) });
+    apiFetch.mockImplementation(async (url: string) => {
+      const counts = { create: 2, update: 1, skip: 0, rows: [] };
+      if (url === '/api/v1/example/imports/notes') return json(job(), 201);
+      if (url.endsWith('/9/check')) return json(job({ status: 'checked', summary: counts }));
+      if (url.endsWith('/9/run')) return json(job({ status: 'imported', can_undo: true, summary: counts }));
+      if (url.endsWith('/9/undo')) return json(job({ status: 'undone', summary: { ...counts, ...summary } }));
+      return json(null, 404);
+    });
+    render(<ImportScreen />);
+    fireEvent.change(await screen.findByLabelText('Spreadsheet'), { target: { files: [new File(['Code\nA1'], 'notes.csv', { type: 'text/csv' })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-read'));
+    });
+    await screen.findByTestId('import-create', {}, { timeout: 3000 });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-run'));
+    });
+    const undo = await screen.findByTestId('import-undo');
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    return screen.findByTestId('import-undone');
+  };
+
+  it('says everything is as before when it is', async () => {
+    expect(await undoWith({})).toHaveTextContent('Everything is as it was before it.');
+    expect(screen.queryByTestId('import-kept-changed')).not.toBeInTheDocument();
+  });
+
+  it('counts and names what stayed', async () => {
+    const said = await undoWith({
+      kept: {
+        changed: 3,
+        archived: 1,
+        rows: [
+          { name: 'Northwind', result: 'changed', reason: 'Changed after the import' },
+          { name: 'Orbit', result: 'archived', reason: 'Something was added to it' },
+        ],
+      },
+    });
+    expect(said).not.toHaveTextContent('Everything is as it was before it.');
+    expect(screen.getByTestId('import-kept-changed')).toHaveTextContent('Changed after the import, so the newer values stay: 3');
+    expect(screen.getByTestId('import-kept-changed')).toHaveTextContent('Northwind');
+    expect(screen.getByTestId('import-kept-changed')).toHaveTextContent('And 2 more');
+    expect(screen.getByTestId('import-kept-archived')).toHaveTextContent('Orbit');
+  });
+});

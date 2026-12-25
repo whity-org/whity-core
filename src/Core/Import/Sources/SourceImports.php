@@ -9,6 +9,7 @@ use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Import\ImportJobRepository;
+use Whity\Core\Import\ImportUndo;
 
 /**
  * "Bring in from…" (WHIT-1585): another tool's export, on the one import
@@ -25,8 +26,9 @@ use Whity\Core\Import\ImportJobRepository;
  *    ({@see SourceLinks}), so bringing the same file in again skips every
  *    row it already brought in: never a second record.
  * 4. **Undo**, for 24 hours: what it made is removed (archived, for items
- *    and deals), what it filled in is put back and its links are forgotten,
- *    unless what it made is in use since (409).
+ *    and deals, and for a contact something was added to), what it filled in
+ *    is put back except where somebody changed it since, and its links are
+ *    forgotten, unless what it made is in the books or issued since (409).
  */
 final class SourceImports
 {
@@ -125,7 +127,8 @@ final class SourceImports
                 }
                 $action = $row['action'] === 'create' ? 'created' : 'linked';
                 $this->links->put($tenantId, $file->source, $file->file, $row['external_id'], $writer->entityType(), $done['entity_id'], $id);
-                $jobs->recordChange($tenantId, $id, $writer->entityType(), $done['entity_id'], $action, $done['before'], ['external_id' => $row['external_id']]);
+                $jobs->recordChange($tenantId, $id, $writer->entityType(), $done['entity_id'], $action, $done['before'], ['external_id' => $row['external_id']]
+                    + (isset($done['written']) ? [ImportUndo::WRITTEN => $done['written']] : []));
             }
             $jobs->markImported($tenantId, $id, self::summary($plan));
             $this->db->commit();
@@ -153,14 +156,17 @@ final class SourceImports
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
                 throw new SourceImportRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
             }
+            $undo = new ImportUndo($this->db, $tenantId, $job['imported_at']);
             foreach ($jobs->changes($tenantId, $id) as $change) {
-                $writer->undo($tenantId, $change['action'], $change['entity_id'], $change['before']);
+                $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
+                $writer->undo($tenantId, $change['action'], $change['entity_id'], $change['before'], is_array($written) ? $written : null, $undo);
                 $external = $change['extra']['external_id'] ?? null;
                 if (is_string($external)) {
                     $this->links->forget($tenantId, $file->source, $file->file, $external);
                 }
             }
-            $jobs->markUndone($tenantId, $id);
+            $kept = $undo->kept();
+            $jobs->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $job['summary']);
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {

@@ -6,6 +6,7 @@ namespace Whity\Core\Contacts\Import;
 
 use PDO;
 use Whity\Core\Import\ImportJobRepository;
+use Whity\Core\Import\ImportUndo;
 
 /**
  * The contacts' imports (WHIT-953), kept in the shared `import_jobs` and
@@ -63,22 +64,24 @@ final class ContactImportRepository
         $this->jobs->markImported($tenantId, $id, $summary);
     }
 
-    public function markUndone(int $tenantId, int $id): void
+    /** @param array<string, mixed>|null $summary */
+    public function markUndone(int $tenantId, int $id, ?array $summary = null): void
     {
-        $this->jobs->markUndone($tenantId, $id);
+        $this->jobs->markUndone($tenantId, $id, $summary);
     }
 
     /**
      * @param array<string, mixed>|null $before
      * @param list<int> $tagsAdded
+     * @param array<string, mixed>|null $written the changed fields as the import left them
      */
-    public function recordChange(int $tenantId, int $importId, int $contactId, string $action, ?array $before, array $tagsAdded): void
+    public function recordChange(int $tenantId, int $importId, int $contactId, string $action, ?array $before, array $tagsAdded, ?array $written = null): void
     {
-        $this->jobs->recordChange($tenantId, $importId, self::ENTITY, $contactId, $action, $before, ['tags_added' => $tagsAdded]);
+        $this->jobs->recordChange($tenantId, $importId, self::ENTITY, $contactId, $action, $before, ['tags_added' => $tagsAdded] + ($written === null ? [] : [ImportUndo::WRITTEN => $written]));
     }
 
     /**
-     * @return list<array{contact_id: int, action: string, before: ?array<string, mixed>, tags_added: list<int>}>
+     * @return list<array{contact_id: int, action: string, before: ?array<string, mixed>, tags_added: list<int>, written: ?array<mixed>}>
      */
     public function changes(int $tenantId, int $importId): array
     {
@@ -88,11 +91,13 @@ final class ContactImportRepository
                 continue;
             }
             $tags = $change['extra']['tags_added'] ?? [];
+            $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
             $out[] = [
                 'contact_id' => $change['entity_id'],
                 'action' => $change['action'],
                 'before' => $change['before'],
                 'tags_added' => is_array($tags) ? array_values(array_map('intval', $tags)) : [],
+                'written' => is_array($written) ? $written : null,
             ];
         }
 

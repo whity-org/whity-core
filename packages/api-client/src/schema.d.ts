@@ -6615,7 +6615,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours of it running
-         * @description Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.
+         * @description Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. `summary.kept` names what stayed.
          */
         post: operations["post_api_v1_contacts_imports_id_undo"];
         delete?: never;
@@ -11461,7 +11461,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import from another tool, within 24 hours
-         * @description What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
+         * @description What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
          */
         post: operations["post_api_v1_imports_from_source_file_id_undo"];
         delete?: never;
@@ -11782,7 +11782,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours
-         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; opening stock is reversed, unless that stock has moved since (409).
+         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; opening stock is reversed, unless that stock has moved since (409).
          */
         post: operations["post_api_v1_inventory_imports_kind_id_undo"];
         delete?: never;
@@ -30295,6 +30295,17 @@ export interface components {
                     to: string;
                 }[];
                 tags?: string[];
+                /** @description What stayed after an undo, up to 200 of them by name; left out when everything went back. */
+                kept?: {
+                    changed: number;
+                    archived: number;
+                    rows: {
+                        name: string;
+                        /** @enum {string} */
+                        result: "changed" | "archived";
+                        reason: string;
+                    }[];
+                };
             } | null;
             imported_at: string | null;
             undone_at: string | null;
@@ -36126,7 +36137,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description Counts, and up to 200 rows with what each does and why. */
+            /** @description Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -46086,7 +46097,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. */
+            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;

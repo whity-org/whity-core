@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Import\Sources;
 
+use Whity\Core\Import\ImportUndo;
+
 /**
  * What one kind of record does with the rows of a "Bring in from…" import
  * (WHIT-1585): contacts, deals, items, accounts or invoices.
@@ -16,7 +18,8 @@ namespace Whity\Core\Import\Sources;
  * make the same record. `$memory` lasts one plan, for what earlier rows hold.
  *
  * {@see apply()} writes a planned row and answers the record's id and, for
- * an update, its values before. {@see undo()} puts that back.
+ * an update, its values before and as written. {@see undo()} puts that back
+ * where nobody changed it since.
  */
 interface SourceWriter
 {
@@ -36,14 +39,16 @@ interface SourceWriter
 
     /**
      * @param array<string, mixed> $row a planned `create` or `update`
-     * @return array{entity_id: int, before: ?array<string, mixed>}
+     * @return array{entity_id: int, before: ?array<string, mixed>, written?: array<string, mixed>}
      */
     public function apply(int $tenantId, ?int $actor, SourceFile $file, array $row): array;
 
     /**
      * @param string $action `created` or `linked`
      * @param array<string, mixed>|null $before
+     * @param array<mixed>|null $written the same fields as the import left them; null when it didn't say
+     * @param ImportUndo $undo what every undo keeps to; tell it what stays
      * @throws SourceImportRejectedException when the record has moved on and can't be undone
      */
-    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void;
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void;
 }

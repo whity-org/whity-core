@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Import\Sources\Writers;
 
 use PDO;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceValues;
 use Whity\Core\Import\Sources\SourceWriter;
@@ -104,7 +105,7 @@ final class ItemWriter implements SourceWriter
         return ['entity_id' => (int) $item['id'], 'before' => null];
     }
 
-    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void
     {
         if ($action === 'created' && $this->items->row($tenantId, $entityId) !== null) {
             $this->items->archive($tenantId, $entityId, true, null);
