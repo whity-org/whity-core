@@ -103,6 +103,16 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $router->register('GET', '/api/entity-tags', static fn (): Response => $ran('read tags'), null, null, 'tags:read');
         $router->register('POST', '/api/entity-tags', static fn (): Response => $ran('tag'), null, null, 'tags:manage');
 
+        // A plugin's own address, whose record says which version it is.
+        $schema = ['parameters' => [], 'summary' => 'A note', 'mcp' => ['expose' => true]];
+        $router->register('GET', '/api/acme/notes/{id:\d+}', function (Request $request, array $params): Response {
+            $read = $this->pdo->prepare('SELECT title FROM acme_notes WHERE id = ?');
+            $read->execute([$params['id']]);
+            $title = $read->fetchColumn();
+            return $title === false ? Response::error('Not found', 404) : Response::json(['data' => ['title' => $title, '_version' => md5((string) $title)]]);
+        }, null, 'Acme\\Notes\\', 'notes:read', $schema);
+        $router->register('DELETE', '/api/acme/notes/{id:\d+}', static fn (Request $request, array $params): Response => $ran('delete note ' . $params['id']), null, 'Acme\\Notes\\', 'notes:manage', $schema);
+
         $this->deriver   = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), $router, static fn (string $m): null => null);
         $proposals       = new AgentProposalRepository($this->pdo);
         $this->authored  = new AuthoredToolRegistry();
@@ -232,6 +242,28 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
 
         $this->inbox->approve($this->asRana(), ['id' => (string) $same['id']]);
         self::assertSame('trashed', $state(6), 'a record nobody touched is changed as before');
+    }
+
+    /** WHIT-1986: the same for a tool made from a plugin's own address. */
+    public function testAnApprovedCallToAPluginsAddressIsNotMadeToARecordSomebodyChangedSince(): void
+    {
+        $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
+        $tool    = $this->deriver->toolNameForRoute('DELETE', '/api/acme/notes/{id:\d+}');
+        self::assertNotNull($tool);
+        $changed = $this->propose($tool, ['id' => 5]);
+        $gone    = $this->propose($tool, ['id' => 6]);
+        $this->pdo->exec("UPDATE acme_notes SET title = 'Open on Friday after all' WHERE id = 5");
+        $this->pdo->exec('DELETE FROM acme_notes WHERE id = 6');
+
+        foreach ([$changed, $gone] as $proposal) {
+            $answer = $this->inbox->approve($this->asRana(), ['id' => (string) $proposal['id']]);
+            self::assertStringContainsString('It changed after this was asked for', $answer->getBody());
+        }
+        self::assertSame([], $this->ran);
+
+        $again = $this->propose($tool, ['id' => 5]);
+        $this->inbox->approve($this->asRana(), ['id' => (string) $again['id']]);
+        self::assertSame(['delete note 5'], $this->ran, 'a record nobody touched since is changed as before');
     }
 
     public function testTheGrantScreenOffersThePermissionTheRouteChecks(): void
