@@ -147,6 +147,16 @@ final class CalendarInvitesRealEngineTest extends TestCase
         self::assertSame('Changed: Menu tasting', $this->email(0)->subject);
     }
 
+    public function testSomebodyWhoLeftHearsNoMoreOfTheEvent(): void
+    {
+        $id = $this->create([11, 12]);
+        $this->pdo->exec('DELETE FROM memberships WHERE tenant_id = 1 AND profile_id = 12');
+        $this->sent = [];
+        $this->service->cancelEvent(1, $id);
+
+        self::assertSame(['p11@examplebakery.test'], $this->recipients());
+    }
+
     public function testAddingSomeoneInvitesOnlyThem(): void
     {
         $id = $this->create([11]);

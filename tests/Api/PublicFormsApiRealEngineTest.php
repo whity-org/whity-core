@@ -254,7 +254,7 @@ final class PublicFormsApiRealEngineTest extends TestCase
     {
         $formId = $this->publishedForm();
 
-        $this->expectException(\JsonException::class);
+        $this->expectException(\Whity\Core\Form\FormRejectedException::class);
         (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $formId, 1, null, null, ['full_name' => 'Layla Haddad', 'count' => INF]);
     }
 

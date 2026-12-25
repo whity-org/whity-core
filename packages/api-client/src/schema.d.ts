@@ -8886,7 +8886,10 @@ export interface paths {
         get: operations["get_api_v1_document_route_templates_id"];
         put?: never;
         post?: never;
-        /** Discard a design. Routes already issued from it are untouched — they carry their own steps */
+        /**
+         * Discard a design. Routes already issued from it are untouched — they carry their own steps
+         * @description Refused (409) while the workspace's settings choose it for approvals: choose another one there first.
+         */
         delete: operations["delete_api_v1_document_route_templates_id"];
         options?: never;
         head?: never;
@@ -11085,6 +11088,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/frontend/features/{id}/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Say why a screen is missing, when its paid plugin is off here because it is not paid for
+         * @description data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.
+         */
+        get: operations["get_api_v1_frontend_features_id_unpaid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms": {
         parameters: {
             query?: never;
@@ -12322,7 +12345,7 @@ export interface paths {
         put?: never;
         /**
          * Set opening stock, or adjust stock with a reason
-         * @description `kind: opening` adds stock to a place. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
+         * @description `kind: opening` adds stock to a place; for an item that already moved there, a line worth more than the workspace's value is refused (409, code `needs_approval`): send an adjustment. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
          */
         post: operations["post_api_v1_inventory_stock_adjustments"];
         delete?: never;
@@ -12342,7 +12365,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a stock change
-         * @description Posts the same moves the other way, linked to the originals. A change can be undone once.
+         * @description Posts the same moves the other way, linked to the originals. A change can be undone once, within 24 hours. Goods received or delivered are not undone here (409, code `not_undoable`), nor is a change that puts on or takes off more than the workspace's value a line (409, code `needs_approval`): send an adjustment.
          */
         post: operations["post_api_v1_inventory_stock_batches_key_undo"];
         delete?: never;
@@ -12460,7 +12483,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a transfer on the way
-         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way.
+         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way. When a line is missing more than the workspace's value, nothing posts yet: `status` is `waiting_approval` until someone approves it; turned down, the transfer is on the way again.
          */
         post: operations["post_api_v1_inventory_transfers_id_receive"];
         delete?: never;
@@ -32875,7 +32898,7 @@ export interface components {
                 sign_capacity?: string | null;
                 /** @description On a signing step: whom the signer signs for, such as the workspace. At most 200 characters. */
                 sign_on_behalf_of?: string | null;
-                /** @description On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
+                /** @description On a `finalise` step: the document template to render with. It must be one you can open, or the document's own. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
                 final_template_id?: number | null;
             }[];
         };
@@ -34987,7 +35010,7 @@ export interface components {
             reference_assign?: "submit" | "approval";
             /** @description The public link asks visitors to sign in: only the workspace's members and customers can send it, under their own name, so it can be sent back to them for changes. */
             public_requires_sign_in?: boolean;
-            /** @description The document template a route's final document stage uses when it names none; null for none. */
+            /** @description The document template a route's final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen. */
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
@@ -38230,6 +38253,8 @@ export interface components {
         };
         MeEmailAddRequest: {
             email: string;
+            /** @description The current password, when the account has one. */
+            current_password?: string;
         };
         MeEmailListResponse: {
             data: components["schemas"]["MeEmail"][];
@@ -48033,6 +48058,16 @@ export interface components {
         };
         UiKitDemoTasksResponse: {
             data: components["schemas"]["UiKitDemoTask"][];
+        };
+        UnpaidFeatureResponse: {
+            data: {
+                /** @description The plugin's name, in the caller's language */
+                plugin: string;
+                /** @description The sentence to show, in the caller's language */
+                message: string;
+                /** @description The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it */
+                mayTurnOn: boolean;
+            } | null;
         };
         UnreadCountResponse: {
             unread_count: number;
@@ -85892,7 +85927,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The same external_ref was sent before */
+            /** @description The same external_ref was sent before; only its id, with `repeated`, when the caller can't see that deal */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -87248,7 +87283,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The lead made before with this external_ref */
+            /** @description The lead made before with this external_ref; only its id, with `repeated`, when the caller can't see that lead */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -96107,6 +96142,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chosen for approvals in the settings */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -107736,6 +107780,73 @@ export interface operations {
             };
         };
     };
+    get_api_v1_frontend_features_id_unpaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to tell the caller, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpaidFeatureResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_glossary_terms: {
         parameters: {
             query?: never;
@@ -114956,7 +115067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already undone */
+            /** @description Already undone, older than 24 hours, or not undoable here */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -123965,7 +124076,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Authentication required */
+            /** @description Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`) */
             401: {
                 headers: {
                     [name: string]: unknown;
