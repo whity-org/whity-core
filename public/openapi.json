@@ -71491,7 +71491,7 @@
                         }
                     },
                     "409": {
-                        "description": "details.code is `withdrawn`, `revised` or `signed`",
+                        "description": "details.code is `withdrawn`, `revised`, `signed` or `reviewed` (in review or approved)",
                         "content": {
                             "application/json": {
                                 "schema": {
