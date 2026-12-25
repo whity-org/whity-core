@@ -718,12 +718,10 @@ final class PublicBookingApiHandler
     private function guard(Request $request, string $prefix, RateLimitRule $rule, callable $work): Response
     {
         try {
-            $ip = ClientIp::fromRequest($request);
-            if ($ip !== null && $ip !== '') {
-                $limited = $rule->take($this->store, $prefix . $ip);
-                if ($limited !== null) {
-                    return $limited;
-                }
+            // An address that isn't known shares one count: a limit is never skipped.
+            $limited = $rule->take($this->store, $prefix . (ClientIp::limitKey($request) ?? RateLimitRule::IP_UNKNOWN));
+            if ($limited !== null) {
+                return $limited;
             }
 
             return $work();
