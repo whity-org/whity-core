@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { isPathHidden } from '@/lib/routes/hidden';
 import { hiddenIdsForGuard } from '@/lib/routes/hidden-cache';
 import { buildCsp, cspNonce } from '@/lib/csp';
-import { embedWorkspace, frameAncestorsFor } from '@/lib/booking/embed-policy';
+import { embedWorkspace, frameAncestorsFor, isEmbedPage } from '@/lib/booking/embed-policy';
 
 /**
  * The route guard for hidden pages (whity-org/whity-core#2386).
@@ -46,10 +46,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // WHIT-1445 (AP.24): the booking widget's page is the one page another site
   // may frame, and only the sites the workspace listed under Your website.
-  // next.config.ts leaves its framing headers to this.
+  // next.config.ts leaves its framing headers to this, so every such page gets
+  // a policy: nobody, unless its workspace is known and lists somebody.
+  if (isEmbedPage(request.nextUrl.pathname)) {
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  }
   const embedded = embedWorkspace(request.nextUrl.pathname);
   if (embedded !== null) {
-    response.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(embedded)}`);
+    response.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(embedded, request.headers)}`);
   }
 
   return response;
