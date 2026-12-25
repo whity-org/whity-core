@@ -305,6 +305,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1874: what waits for each person, once an hour; the job sends only in the
+        // workspace's daytime, on its work days, and at most once a day.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'documents-waiting-email-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {

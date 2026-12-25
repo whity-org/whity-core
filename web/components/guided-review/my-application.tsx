@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { EasyButton, EasyButtons, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyPage } from '@/components/easy/easy-parts';
@@ -106,6 +107,7 @@ export function MyApplication({ id, otherwise }: { id: number; otherwise: ReactN
 /** What happened, what is needed from them, and one way on. */
 function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Progress; reading: string }) {
   const t = useTranslation('documents');
+  const { date } = useDateDisplay();
   const last = (kind: Progress['notes'][number]['kind']) => progress.notes.findLast((note) => note.kind === kind)?.note ?? null;
   const see = <EasyButton label={t('myApplication.see', 'See what you sent')} href={reading} />;
   const words = (title: string, text: string | null) =>
@@ -172,8 +174,19 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
       </EasyPage>
     );
   }
+  // WHIT-1873: since when, so nobody opens this page every day to see if it moved. The
+  // line above names the stages; with several open at once, it is at the first.
+  const here = progress.stages.find((stage) => stage.status === 'current' && stage.kind !== 'finalise');
+  const since = here?.since ? date(here.since) : null;
   return (
     <EasyPage wide title={t('myApplication.reading', 'Your application is being read')}>
+      {since !== null && (
+        <p>
+          {here?.label
+            ? t('myApplication.reading.since', 'It has been at “{stage}” since {date}.', { stage: here.label, date: since })
+            : t('myApplication.reading.sinceHere', 'It has been at this step since {date}.', { date: since })}
+        </p>
+      )}
       <p>{t('myApplication.reading.line', 'Nothing is needed from you now. Whity tells you when there is news.')}</p>
       {notes}
       <EasyButtons>{see}</EasyButtons>

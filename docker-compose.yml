@@ -24,7 +24,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-whity_dev}
       POSTGRES_DB: ${DB_NAME:-whity_core}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -457,8 +457,8 @@ services:
     image: axllent/mailpit:latest
     container_name: whity_mailpit
     ports:
-      - "1025:1025"  # SMTP submission (host=mailpit inside the compose network)
-      - "8025:8025"  # web inbox UI
+      - "127.0.0.1:1025:1025"  # SMTP submission (host=mailpit inside the compose network)
+      - "127.0.0.1:8025:8025"  # web inbox UI
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
