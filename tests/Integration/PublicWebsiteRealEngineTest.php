@@ -311,7 +311,10 @@ final class PublicWebsiteRealEngineTest extends TestCase
             $sent = $handler->send($this->contactRequest(['name' => 'Ahmad', 'contact' => '+962 79 000 0000', 'message' => 'Hello', 'came_from' => $cameFrom]));
             self::assertSame(201, $sent->getStatusCode());
 
-            return (string) $this->pdo->query('SELECT body_text FROM messages ORDER BY id DESC LIMIT 1')->fetchColumn();
+            $stmt = $this->pdo->query('SELECT body_text FROM messages ORDER BY id DESC LIMIT 1');
+            self::assertNotFalse($stmt);
+
+            return (string) $stmt->fetchColumn();
         };
 
         self::assertStringContainsString("\nCame from: post-05\n\nHello", $text('post-05'));
