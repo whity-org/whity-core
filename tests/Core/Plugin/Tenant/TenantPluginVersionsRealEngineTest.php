@@ -77,7 +77,7 @@ final class TenantPluginVersionsRealEngineTest extends TestCase
         self::assertSame(201, $first->getStatusCode(), $first->getBody());
         $first = $this->json($first)['data'];
         self::assertSame('safe', $first['impact']['level']);
-        self::assertSame(['new_plugin'], array_column($first['impact']['changes'], 'change'));
+        self::assertSame(['new_plugin', 'record_type_added', 'move_added', 'permission_added', 'permission_added'], array_column($first['impact']['changes'], 'change'));
 
         $this->records->create(self::A, 'CakeOrders', 'order', 'draft', ['customer' => 'Example Bakery', 'paid' => true, 'pickup_on' => '2026-11-03'], self::MANAGER);
         $this->records->create(self::A, 'CakeOrders', 'order', 'draft', ['customer' => 'Example Café', 'pickup_on' => '2026-11-04'], self::MANAGER);

@@ -26,6 +26,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
 import { SsoLoginButtons, type SignUpHint, type SsoSignInInfo } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
+import { downloadBackupCodes } from '@/lib/backup-codes';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useRoleLabel } from '@whity/features/roles/use-role-label';
 import { oneEntryPerWorkspace, roleLabels } from '@/lib/workspace-memberships';
@@ -553,11 +554,7 @@ export default function LoginPage() {
   const handleEnrollmentComplete = (codes: string[]) => {
     // Auto-download backup codes, same as the in-settings wizard, since this
     // is the only time they're ever shown.
-    const text = codes.join('\n');
-    const element = document.createElement('a');
-    element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
-    element.setAttribute('download', 'whity-backup-codes.txt');
-    element.click();
+    downloadBackupCodes(codes);
 
     // confirm() enables 2FA but does not mint a session (WC-525) — the user
     // must sign in again, this time completing the normal requires_2fa

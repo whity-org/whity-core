@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whit
 import { useTranslation } from '@whity/features/i18n';
 import { EmailAddressesSettings } from '@/components/EmailAddressesSettings';
 import { MySettingsHeader } from '@/components/settings/scope';
+import { MyNameSettings } from '@/components/settings/my-name-settings';
 import { MyPhoneSettings } from '@/components/settings/my-phone-settings';
 import { ProfileForm } from '../profile-form';
 
@@ -18,6 +19,17 @@ export default function ProfileSettingsPage() {
         description={t('settings.profile.pageDescription', 'Your name and the email addresses on your account.')}
         scope="account"
       />
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('settings.name.title', 'Name')}</CardTitle>
+          <CardDescription>
+            {t('settings.name.description', 'What the people you work with see, in every workspace')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <MyNameSettings />
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>{t('settings.profile.title', 'Profile')}</CardTitle>

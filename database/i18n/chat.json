@@ -194,6 +194,7 @@
         "customer.assigned": "Assigned {name}",
         "customer.assignedLabel": "Assigned",
         "customer.close": "Close",
+        "customer.copied": "Copied on this conversation",
         "customer.kind": "Customer",
         "customer.noteOnly": "Only the team sees this",
         "customer.openContact": "Open contact",

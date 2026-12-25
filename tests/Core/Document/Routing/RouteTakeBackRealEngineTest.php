@@ -233,17 +233,21 @@ final class RouteTakeBackRealEngineTest extends TestCase
         self::assertNull($this->flow->opinions->forCoordinator(Flow::TENANT, Flow::HEAD, $id));
     }
 
-    public function testAStageWithNobodyIsSaidBeforeAndCanBeTakenBack(): void
+    public function testAStageThatDecidesWithNobodyIsSaidBeforeAndNothingMoves(): void
     {
         $this->flow->pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_MEMBER . ' WHERE profile_id = ' . Flow::HEAD);
         [, $route] = $this->flow->send();
         $next = $this->where($route)['next'];
         self::assertSame(['Head', 'decide', [], 0], [$next['stage'], $next['asks'], $next['people'], $next['total']]);
 
-        $this->forward($route);
-        self::assertSame('finished', $this->where($route)['now']['state']);
-        $this->takeBack($route);
+        // WHIT-1373: it waits where it is, rather than finishing with no decision.
+        $this->refused(fn () => $this->forward($route), 'Nobody can do “Head” now');
+        self::assertSame('waiting', $this->where($route)['now']['state']);
         self::assertTrue($this->flow->holds($route, Flow::COORDINATOR));
+
+        $this->flow->pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_HEAD . ' WHERE profile_id = ' . Flow::HEAD);
+        $this->forward($route);
+        self::assertTrue($this->flow->holds($route, Flow::HEAD));
     }
 
     public function testWhereItGoesIsSaidWithoutWritingAnything(): void
