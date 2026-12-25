@@ -229,12 +229,41 @@ export function InvitationsPanel({
   const statusLabel = (status: Invitation["status"]): string =>
     t(STATUS_LABELS[status].key, STATUS_LABELS[status].english);
 
+  // Only what the server knows (WHIT-2025): the mail service took the email, and
+  // the link was opened. Not that it arrived, nor who opened it.
+  const emailLine = (invitation: Invitation): string | null => {
+    if (invitation.status !== "pending") return null;
+    if (invitation.email_result === "failed") {
+      return t("invitations.email.failed", "The mail service refused the email. Choose Resend, or tell them another way.");
+    }
+    if (invitation.email_result !== "sent") return null;
+    if (invitation.opened_at) {
+      const date = dates.date(invitation.opened_at);
+      return date === null
+        ? t("invitations.email.opened", "The link was opened.")
+        : t("invitations.email.openedOn", "The link was opened on {date}.", { date });
+    }
+    const date = dates.date(invitation.emailed_at);
+    return date === null
+      ? t("invitations.email.waiting", "Email sent. Not opened yet. You could remind them another way.")
+      : t("invitations.email.waitingSince", "Email sent on {date}. Not opened yet. You could remind them another way.", { date });
+  };
+
   const columns: DataTableColumn<Invitation>[] = [
     {
       accessorKey: "email",
       header: t("invitations.table.email", "Email"),
       enableSorting: true,
       enableColumnFilter: true,
+      cell: (invitation) => {
+        const line = emailLine(invitation);
+        return (
+          <>
+            <bdi dir="ltr">{invitation.email}</bdi>
+            {line !== null && <span className="block whitespace-normal text-sm font-normal text-muted-foreground">{line}</span>}
+          </>
+        );
+      },
     },
     {
       accessorKey: "role_name", phone: "second",

@@ -15430,11 +15430,12 @@ final class CoreApiSchemas
             'InvitationCreateRequest' => self::object([
                 'email' => self::str() + ['description' => 'Email address to invite into this tenant.'],
                 'name' => self::str() + ['description' => 'What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called.'],
+                'note' => self::str() + ['description' => 'What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address.'],
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
                 'only_new' => self::bool() + ['description' => 'True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists.'],
-                'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept.'],
+                'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept.'],
             ], ['email']),
             // One invitation as an administrator sees it. Deliberately carries
             // NO profile id and no account-existence flag: a tenant admin may

@@ -34,8 +34,9 @@ jest.mock('@/components/sso-login-buttons', () => ({ SsoLoginButtons: () => null
 
 const GET = jest.fn();
 const POST = jest.fn();
+const OPENED = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => (a[0] === '/api/v1/invitations/opened' ? Promise.resolve(OPENED(...a)) : POST(...a)) },
 }));
 
 import { LanguageContext } from '@whity/features/i18n';

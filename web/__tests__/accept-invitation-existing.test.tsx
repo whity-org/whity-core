@@ -29,8 +29,9 @@ jest.mock('@/lib/auth-context', () => ({ useOptionalAuth: () => mockAuth }));
 
 const GET = jest.fn();
 const POST = jest.fn();
+const OPENED = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => (a[0] === '/api/v1/invitations/opened' ? Promise.resolve(OPENED(...a)) : POST(...a)) },
 }));
 
 import AcceptInvitationPage from '@/app/accept-invitation/page';
@@ -62,10 +63,24 @@ const accept = async () => userEvent.click(await screen.findByRole('button', { n
 
 describe('an invited person who already has an account', () => {
   beforeEach(() => {
-    [GET, POST, mockOpen, switchTenant, logout].forEach((mock) => mock.mockReset());
+    [GET, POST, OPENED, mockOpen, switchTenant, logout].forEach((mock) => mock.mockReset());
     mockAuth = undefined;
     GET.mockResolvedValue(ok(preview));
     POST.mockResolvedValue(ok({ status: 'joined', message: '', signed_in: false }));
+  });
+
+  it('tells once that the link was opened, and not when somebody else is signed in', async () => {
+    const { unmount } = render(<AcceptInvitationPage />);
+    await screen.findByRole('button', { name: 'Accept invitation' });
+    await waitFor(() => expect(OPENED).toHaveBeenCalledTimes(1));
+    expect(OPENED).toHaveBeenCalledWith('/api/v1/invitations/opened', { body: { token: 'abc' } });
+    unmount();
+
+    signedIn('Omar');
+    GET.mockResolvedValue(ok({ ...preview, reader: 'other' }));
+    render(<AcceptInvitationPage />);
+    await screen.findByText(/Omar is signed in on this browser/);
+    expect(OPENED).toHaveBeenCalledTimes(1);
   });
 
   it('opens the workspace they joined when they are signed in themselves', async () => {

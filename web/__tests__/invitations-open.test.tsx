@@ -131,3 +131,24 @@ test('on a phone the invitations have their own button to invite', async () => {
   // @ts-expect-error jsdom has none
   delete window.matchMedia;
 });
+
+test('what became of the email stands under a waiting address, and never more than is known', async () => {
+  const mail = (id: number, name: string, status: string, email_result: string | null, opened_at: string | null = null) => ({
+    ...row(id, `${name}@example.test`, status), email_result, emailed_at: email_result === 'sent' ? '2026-12-25 10:00:00' : null, opened_at,
+  });
+  list([
+    mail(1, 'waits', 'pending', 'sent'),
+    mail(2, 'opened', 'pending', 'sent', '2026-12-26 10:00:00'),
+    mail(3, 'failed', 'pending', 'failed'),
+    mail(4, 'off', 'pending', 'off'),
+    mail(5, 'unknown', 'pending', null),
+    mail(6, 'late', 'expired', 'sent'),
+  ]);
+  render(<InvitationsPanel />);
+  await screen.findByText('waits@example.test');
+  const under = (name: string) => screen.getByText(`${name}@example.test`).parentElement?.textContent?.replace(`${name}@example.test`, '');
+  expect(under('waits')).toMatch(/^Email sent on .*25.*\. Not opened yet\. You could remind them another way\.$/);
+  expect(under('opened')).toMatch(/^The link was opened on .*26.*\.$/);
+  expect(under('failed')).toMatch(/^The mail service refused the email\./);
+  expect(['off', 'unknown', 'late'].map(under)).toEqual(['', '', '']);
+});

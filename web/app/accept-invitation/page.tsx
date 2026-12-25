@@ -200,6 +200,17 @@ function AcceptInvitationInner() {
     })();
   }, [token]);
 
+  // WHIT-2025: the inviter's list says when the link was opened. The page tells
+  // it, since mail filters fetch links too. Not when somebody else is signed in
+  // here: that is often the inviter, looking at their own link.
+  const openedTold = useRef(false);
+  const toTell = status === 'form' && invitation !== null && invitation.reader !== 'other';
+  useEffect(() => {
+    if (!toTell || !token || openedTold.current) return;
+    openedTold.current = true;
+    void api.POST('/api/v1/invitations/opened', { body: { token } }).catch(() => undefined);
+  }, [toTell, token]);
+
   const tooMany = t('acceptInvitation.problem.busy', 'There were too many tries from your network, so your invitation wasn’t checked. Wait a few minutes and try again.');
   const notReached = t('acceptInvitation.problem.failed', 'We couldn’t check your invitation just now. The problem is on our side or in your connection, not in your link. Try again.');
   const problems: Record<Problem, string> = {

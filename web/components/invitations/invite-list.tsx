@@ -16,6 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@whity/ui/textarea";
 import { DialogFooter } from "@/components/ui/dialog";
 import { INVITE_LIST_MAX, parseInviteList } from "@/lib/invite-list";
+import { isInviteNoteUsable } from "@/lib/invite-note";
+import { InviteNote, useInviteNote } from "./invite-note";
 import type { InviteSend, RoleOption } from "./invite-dialogs";
 import { InviteRefused, MorePlaces, useInviteRefusal, type InviteRefusal } from "./invite-refusals";
 
@@ -75,6 +77,7 @@ export function InviteList({
   const refusalOf = useInviteRefusal();
   const [text, setText] = useState(initialText);
   const [role, setRole] = useState("");
+  const { note, write } = useInviteNote(roleOptions, role);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [problem, setProblem] = useState<InviteRefusal | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,6 +105,10 @@ export function InviteList({
     }
     if (role === "") {
       say(t("invitations.invite.validation.role", "Role is required"));
+      return;
+    }
+    if (!isInviteNoteUsable(note)) {
+      setProblem(refusalOf({ details: { field: "note" } }));
       return;
     }
     setBusy(true);
@@ -153,7 +160,7 @@ export function InviteList({
       put(index, { state: "sending", why: undefined });
       try {
         const { email, name } = rows[index];
-        const { data, error, response } = await send({ email, role, only_new: true, ...(name !== "" ? { name } : {}) });
+        const { data, error, response } = await send({ email, role, only_new: true, ...(name !== "" ? { name } : {}), ...(note.trim() !== "" ? { note: note.trim() } : {}) });
         if (error !== undefined || data === undefined) {
           const refusal = refusalOf(error, response);
           if (response?.status === 429) {
@@ -258,6 +265,7 @@ export function InviteList({
               </SelectContent>
             </Select>
           </div>
+          <InviteNote everyone note={note} onChange={write} />
         </>
       ) : (
         <ul className="max-h-72 divide-y overflow-y-auto" aria-label={t("invitations.list.people", "People in the list")}>

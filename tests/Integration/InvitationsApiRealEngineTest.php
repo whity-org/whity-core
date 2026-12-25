@@ -328,7 +328,7 @@ final class InvitationsApiRealEngineTest extends TestCase
     public function testAWrongAddressIsCorrectedWithTheRoleAndTheNameKept(): void
     {
         $this->onlyPlacesFor(99);
-        $wrong = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'name' => 'Sara', 'role' => 'admin']))['data'];
+        $wrong = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'name' => 'Sara', 'role' => 'admin', 'note' => 'Read three exams']))['data'];
         $this->onlyPlacesFor($this->placesUsed());
 
         $right = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmail.example', 'replaces' => $wrong['id']]);
@@ -336,7 +336,9 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame($wrong['role_id'], $this->decode($right)['data']['role_id']);
         $status = $this->pdo->query('SELECT email, status FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
         self::assertSame(['sara@gmial.example' => 'revoked', 'sara@gmail.example' => 'pending'], $status);
-        self::assertStringContainsString('Sara', (string) $this->pdo->query("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn());
+        $kept = (string) $this->pdo->query("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn();
+        self::assertStringContainsString('Sara', $kept);
+        self::assertStringContainsString('Read three exams', $kept);
 
         $oldLink = $this->preview($this->tokenFromMail(0));
         self::assertSame([404, 'invitation_withdrawn'], [$oldLink->getStatusCode(), $this->decode($oldLink)['details']['code'] ?? null]);
@@ -344,6 +346,16 @@ final class InvitationsApiRealEngineTest extends TestCase
 
         $gone = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'x@example.test', 'replaces' => $wrong['id']]);
         self::assertSame([409, 'invitation_gone'], [$gone->getStatusCode(), $this->decode($gone)['details']['code'] ?? null]);
+    }
+
+    public function testANoteIsPlainWordsOrIsRefused(): void
+    {
+        foreach (['See example.com', str_repeat('a', 301), ['x']] as $note) {
+            $refused = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'note@example.test', 'role' => 'user', 'note' => $note]);
+            self::assertSame([422, 'note'], [$refused->getStatusCode(), $this->decode($refused)['details']['field'] ?? null]);
+        }
+        self::assertSame([], $this->mailer->sent);
+        self::assertSame(201, $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'note@example.test', 'role' => 'user', 'note' => '  '])->getStatusCode());
     }
 
     public function testARefusedCorrectionLeavesTheOldInvitationAsItWas(): void

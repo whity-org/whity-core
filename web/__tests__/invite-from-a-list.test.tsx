@@ -8,7 +8,7 @@ import { InvitationsPanel } from '@/app/(protected)/admin/users/invitations-pane
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => true }) }));
 jest.mock('@/app/(protected)/admin/users/use-role-options', () => ({
-  useRoleOptions: () => ({ roleOptions: [{ value: 'user', label: 'User' }], isLoadingRoles: false }),
+  useRoleOptions: () => ({ roleOptions: [{ value: 'user', label: 'User' }, { value: 'cook', label: 'Cook', description: 'Bake the morning bread' }], isLoadingRoles: false }),
 }));
 const mockGet = jest.fn();
 const mockPost = jest.fn();
@@ -16,7 +16,7 @@ jest.mock('@/lib/api/client', () => ({
   api: { GET: (...args: unknown[]) => mockGet(...args), POST: (...args: unknown[]) => mockPost(...args) },
 }));
 
-type Body = { email: string; role: string; name?: string };
+type Body = { email: string; role: string; name?: string; note?: string };
 const sentTo = (): Body[] => mockPost.mock.calls.filter(([path]) => path === '/api/v1/invitations').map(([, options]) => options.body);
 const no = (status: number, details: unknown = {}) => ({ error: { error: 'English only', details }, response: { ok: false, status } });
 const yes = (delivery = 'sent', link?: string) => ({ data: { data: { id: 1, delivery, link } }, response: { ok: true, status: 201 } });
@@ -121,6 +121,26 @@ test('two presses send one email, and somebody invited in the meantime is said t
   expect(sentTo().map((body) => body.email)).toEqual(['a@example.test', 'b@example.test']);
   expect(within(line('b@example.test')).getByText(/Invited already/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Try the rest again/ })).toBeNull();
+});
+
+test('one note goes with everyone, starting from the role’s own description', async () => {
+  server({});
+  const { user } = await open('a@example.test\nb@example.test');
+  const note = screen.getByLabelText(/What will you ask of them all/);
+  expect(note).toHaveValue('');
+  await user.click(screen.getByRole('combobox', { name: 'Role for everyone in the list' }));
+  await user.click(await screen.findByRole('option', { name: 'Cook' }));
+  expect(note).toHaveValue('Bake the morning bread');
+  await user.type(note, ', see example.com');
+  await user.click(screen.getByRole('button', { name: 'Check the list' }));
+  expect(await screen.findByText(/with no web or email address/)).toBeInTheDocument();
+  expect(mockPost).not.toHaveBeenCalled();
+  await user.clear(note);
+  await user.type(note, 'Read three exams');
+  await user.click(screen.getByRole('button', { name: 'Check the list' }));
+  await user.click(await screen.findByRole('button', { name: 'Send the invitations (2)' }));
+  await screen.findByRole('button', { name: 'Done' });
+  expect(sentTo().map((body) => body.note)).toEqual(['Read three exams', 'Read three exams']);
 });
 
 test('more than fifty is refused before anything is asked', async () => {

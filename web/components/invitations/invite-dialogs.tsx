@@ -38,11 +38,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@whity/ui/select";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation, type TranslateFn } from "@whity/features/i18n";
 import { InviteList, type InviteCheck } from "./invite-list";
+import { InviteNote, useInviteNote } from "./invite-note";
 import { InviteRefused, PlacesUsed, useInviteRefusal, type InvitePlaces, type InviteRefusal } from "./invite-refusals";
 
 type SentInvitation = components["schemas"]["InvitationSentItem"];
@@ -53,6 +54,8 @@ export type InvitationDelivery = Pick<SentInvitation, "email" | "delivery" | "li
 export interface RoleOption {
   value: string;
   label: string;
+  /** The workspace's own words for it, to start the note from. */
+  description?: string;
 }
 
 const buildInviteSchema = (t: TranslateFn) =>
@@ -199,7 +202,7 @@ export function InviteLinkDialog({
 
 /**
  * The address was wrong: the old invitation is taken back, so nobody else can
- * use it, and a new one goes out with the same role and name.
+ * use it, and a new one goes out with the same role, name and note.
  */
 export function CorrectAddressDialog({
   invitation,
@@ -300,7 +303,7 @@ function CorrectAddressForm({
   );
 }
 
-export type InviteSend = (body: { email: string; role: string; name?: string; only_new?: boolean }) => Promise<{
+export type InviteSend = (body: { email: string; role: string; name?: string; note?: string; only_new?: boolean }) => Promise<{
   data?: { data: SentInvitation };
   error?: unknown;
   response: Response;
@@ -376,6 +379,8 @@ export function InviteModal({
     defaultValues: { email: "", name: "", role: "" },
   });
 
+  const { note, write, startAgain } = useInviteNote(roleOptions, useWatch({ control: form.control, name: "role" }));
+
   // Filled in, never sent: the person still chooses a role and presses Invite.
   useEffect(() => {
     if (isOpen && initialEmail && !holdsSeveral(initialEmail)) form.setValue("email", initialEmail);
@@ -393,6 +398,7 @@ export function InviteModal({
         email: values.email,
         role: values.role,
         ...(values.name.trim() !== "" ? { name: values.name.trim() } : {}),
+        ...(note.trim() !== "" ? { note: note.trim() } : {}),
       });
 
       if (error !== undefined || body === undefined || !response.ok) {
@@ -401,6 +407,7 @@ export function InviteModal({
       }
 
       form.reset();
+      startAgain();
       onSuccess(body.data);
     } catch {
       setRefusal(refusalOf(undefined));
@@ -561,6 +568,7 @@ export function InviteModal({
               )}
             />
 
+            <InviteNote note={note} onChange={write} />
             <PlacesUsed places={places} elsewhere={workspaceName !== undefined} />
             <InviteRefused refusal={refusal} elsewhere={workspaceName !== undefined} />
 

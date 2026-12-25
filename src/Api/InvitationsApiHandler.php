@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\ChosenName;
 use Whity\Core\Identity\InvitationMailer;
+use Whity\Core\Identity\InvitationNote;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RateLimit\RateLimited;
@@ -235,7 +236,7 @@ final class InvitationsApiHandler
                 return [$this->gone(), null];
             }
             // The same checks as for a new one: what they may not give, they may not pass on.
-            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name']];
+            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name'], 'note' => $body['note'] ?? $old['note']];
         }
 
         // WHIT-1980: optional, and only a suggestion; the person's own word wins.
@@ -244,6 +245,15 @@ final class InvitationsApiHandler
             $name = ChosenName::clean($body['name']);
             if ($name === null) {
                 return [Response::error('Enter a name of up to ' . ChosenName::MAX_LENGTH . ' characters', 422, ['field' => 'name']), null];
+            }
+        }
+
+        // WHIT-2025: what they will be asked to do; it goes into the email.
+        $note = null;
+        if (is_string($body['note'] ?? null) ? trim($body['note']) !== '' : ($body['note'] ?? null) !== null) {
+            $note = InvitationNote::clean($body['note']);
+            if ($note === null) {
+                return [Response::error('Use plain words, up to ' . InvitationNote::MAX_LENGTH . ' characters, with no web or email address', 422, ['field' => 'note']), null];
             }
         }
 
@@ -314,7 +324,7 @@ final class InvitationsApiHandler
                 return [$this->noPlace($seat), null];
             }
 
-            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed, $name);
+            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed, $name, $note);
             if ($ownTx && $this->db->inTransaction()) {
                 // Nothing was sent, so a wrong address isn't taken back either.
                 $result['result'] === InvitationService::INVITE_ALREADY_MEMBER ? $this->db->rollBack() : $this->db->commit();

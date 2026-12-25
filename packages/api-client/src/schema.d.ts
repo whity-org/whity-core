@@ -37079,6 +37079,8 @@ export interface components {
             email: string;
             /** @description What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called. */
             name?: string;
+            /** @description What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address. */
+            note?: string;
             /** @description Role to grant on acceptance, by name. Absent means the global `user` role. */
             role?: string;
             /** @description Role to grant on acceptance, by id (see GET /api/roles). */
@@ -37087,7 +37089,7 @@ export interface components {
             ou_id?: number;
             /** @description True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists. */
             only_new?: boolean;
-            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept. */
             replaces?: number;
         };
         InvitationItem: {

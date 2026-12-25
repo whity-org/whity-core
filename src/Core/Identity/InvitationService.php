@@ -723,7 +723,7 @@ final class InvitationService
      * A staff invitation still open here (expired ones too), for sending it
      * again or correcting its address; null for any other.
      *
-     * @return array{email: string, role_id: int, ou_id: int|null, name: string|null}|null
+     * @return array{email: string, role_id: int, ou_id: int|null, name: string|null, note: string|null}|null
      */
     public function openStaffInvitation(int $invitationId, int $tenantId): ?array
     {
@@ -737,13 +737,16 @@ final class InvitationService
         if ($row === false) {
             return null;
         }
-        $name = $this->decodeAnnotations($row['annotations'] ?? null)[self::INVITEE_NAME] ?? null;
+        $kept = $this->decodeAnnotations($row['annotations'] ?? null);
+        $name = $kept[self::INVITEE_NAME] ?? null;
+        $note = $kept[self::NOTE] ?? null;
 
         return [
             'email' => (string) $row['email'],
             'role_id' => (int) $row['role_id'],
             'ou_id' => $row['ou_id'] !== null ? (int) $row['ou_id'] : null,
             'name' => is_string($name) ? $name : null,
+            'note' => is_string($note) ? $note : null,
         ];
     }
 

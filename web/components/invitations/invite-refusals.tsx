@@ -45,6 +45,9 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
     if (details?.field === "email") {
       return said(t("invitations.invite.validation.email", "Invalid email address"));
     }
+    if (details?.field === "note") {
+      return said(t("invitations.note.refused", "Write what you will ask of them in plain words, up to 300 characters, with no web or email address."));
+    }
     if (response?.status === 429) {
       return said(t("invitations.refused.tooMany", "Too many invitations were sent just now. Try again later."));
     }
