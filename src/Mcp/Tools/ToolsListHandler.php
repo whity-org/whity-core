@@ -10,6 +10,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\AskFirst;
 use Whity\Mcp\Auth\McpScope;
 
 /**
@@ -34,6 +35,8 @@ final class ToolsListHandler implements MethodHandler
         // an installation with no tool-authoring plugin behaves exactly as it
         // did, rather than every caller having to pass an empty registry.
         private readonly ?AuthoredToolRegistry $authoredTools = null,
+        // WHIT-1892: which of the person's own apps ask before a change.
+        private readonly ?AskFirst $askFirst = null,
     ) {}
 
     /**
@@ -88,6 +91,7 @@ final class ToolsListHandler implements MethodHandler
      */
     public function listFor(?McpPrincipal $principal, ?int $tenantId): array
     {
+        $asks      = $principal !== null && $this->askFirst?->asks($principal) === true;
         $accessMap = $this->toolDeriver->buildAccessMap();
         $derived   = $this->toolDeriver->deriveTools();
         $tools     = [];
@@ -103,7 +107,7 @@ final class ToolsListHandler implements MethodHandler
             }
             $access = $accessMap[$name] ?? ['requiredRole' => null, 'requiredPermission' => null];
             if (self::inTokenToolsets($tool, $principal) && $this->callerCanUse($access, $principal, $tenantId)) {
-                $tool = self::withAgentMode($tool, $access, $principal);
+                $tool = self::withAgentMode($tool, $access, $principal, $asks);
                 if ($tool !== null) {
                     $tools[] = $tool;
                 }
@@ -130,7 +134,7 @@ final class ToolsListHandler implements MethodHandler
                 }
                 $access = $authoredAccess[$name] ?? ['requiredRole' => null, 'requiredPermission' => null];
                 if (self::inTokenToolsets($tool, $principal) && $this->callerCanUse($access, $principal, $tenantId)) {
-                    $tool = self::withAgentMode($tool, $access, $principal);
+                    $tool = self::withAgentMode($tool, $access, $principal, $asks);
                     if ($tool !== null) {
                         $tools[] = $tool;
                     }
@@ -175,20 +179,25 @@ final class ToolsListHandler implements MethodHandler
      * WHIT-753: for an agent, what its grant lets it do with the tool, as
      * `_meta` `dev.whity/agentMode` (`allow` or `ask`), so search can say ahead
      * of time what will need a person's approval. A tool the grant turns Off is
-     * left out, like any tool the caller can't use. Other callers: unchanged.
+     * left out, like any tool the caller can't use. A person's own app gets it
+     * too while it asks before it changes anything ($asks, WHIT-1892). Other
+     * callers: unchanged.
      *
      * @param array<string, mixed> $tool
      * @param array<string, mixed> $access
      * @return array<string, mixed>|null
      */
-    private static function withAgentMode(array $tool, array $access, ?McpPrincipal $principal): ?array
+    private static function withAgentMode(array $tool, array $access, ?McpPrincipal $principal, bool $asks): ?array
     {
-        if ($principal === null || !AgentScopeGrant::appliesTo($principal)) {
+        if ($principal === null || (!$asks && !AgentScopeGrant::appliesTo($principal))) {
             return $tool;
         }
-        $mode = self::agentModeFor($tool, $access, $principal);
+        $mode = AgentScopeGrant::appliesTo($principal) ? self::agentModeFor($tool, $access, $principal) : AgentScopeGrant::ALLOW;
         if ($mode === AgentScopeGrant::OFF) {
             return null;
+        }
+        if ($asks && AskFirst::changes($tool)) {
+            $mode = AgentScopeGrant::ASK;
         }
         $meta = is_array($tool['_meta'] ?? null) ? $tool['_meta'] : [];
         $meta[self::META_AGENT_MODE] = $mode;

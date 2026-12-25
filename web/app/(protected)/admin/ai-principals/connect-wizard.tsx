@@ -85,12 +85,12 @@ export function ConnectWizard({
   /** Called once a connection is issued (or the old one revoked), so the list can refresh. */
   onConnected: () => void;
   /**
-   * Renew an existing connection of the caller's: same name and scope, a new
-   * token. The old token keeps working until the new one first connects, and
+   * Renew an existing connection of the caller's: same name, scope and choice
+   * of asking first, a new token. The old token keeps working until the new one first connects, and
    * is revoked then — so the app is never left without a working key while
    * the user is still pasting the new setup.
    */
-  renew?: { jti: string; name: string; scope: string[] } | null;
+  renew?: { jti: string; name: string; scope: string[]; asksFirst?: boolean } | null;
   /** Open on this app's setup, for a link such as `?connect=gemini`. Only an app that signs in. */
   initialApp?: McpClientId | null;
 }) {
@@ -101,6 +101,8 @@ export function ConnectWizard({
   const [clientId, setClientId] = useState<McpClientId | null>(null);
   const [name, setName] = useState('');
   const [mode, setMode] = useState<AccessMode>('everything');
+  // Asking is where every new connection starts (WHIT-1892).
+  const [asksFirst, setAsksFirst] = useState(true);
   const [levels, setLevels] = useState<Record<string, AreaLevel>>({});
   const [info, setInfo] = useState<McpConnectInfo | null>(null);
   const [infoError, setInfoError] = useState(false);
@@ -220,6 +222,7 @@ export function ConnectWizard({
     setClientId(null);
     setName('');
     setMode('everything');
+    setAsksFirst(true);
     setLevels({});
     setPreview(null);
     setIssued(null);
@@ -243,20 +246,25 @@ export function ConnectWizard({
     }
     if (renew !== null) {
       // The access was chosen when the connection was made; renewing keeps it.
-      void create(id, renew.name, renew.scope);
+      void create(id, renew.name, renew.scope, renew.asksFirst ?? true);
       return;
     }
     setName(mcpClient(id).name);
     setStep('access');
   };
 
-  const create = async (id: McpClientId | null = clientId, issueName: string = name, issueScope: string[] | null = scope) => {
+  const create = async (
+    id: McpClientId | null = clientId,
+    issueName: string = name,
+    issueScope: string[] | null = scope,
+    issueAsks: boolean = asksFirst
+  ) => {
     if (issueScope === null || id === null) return;
     setSubmitting(true);
     try {
       const response = await apiFetch('/api/v1/mcp/tokens', {
         method: 'POST',
-        body: JSON.stringify({ name: issueName.trim() || mcpClient(id).name, scope: issueScope }),
+        body: JSON.stringify({ name: issueName.trim() || mcpClient(id).name, scope: issueScope, asksFirst: issueAsks }),
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { message?: string };
@@ -418,6 +426,29 @@ export function ConnectWizard({
               </div>
             )}
 
+            {mode !== 'readOnly' &&
+              (info.askFirstRequired === true ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('aiPrincipals.connect.ask.required', 'It asks you before it changes anything. This workspace requires that of every AI app.')}
+                </p>
+              ) : (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">{t('aiPrincipals.connect.ask.legend', 'When it wants to change something')}</legend>
+                  <RadioGroup value={asksFirst ? 'ask' : 'direct'} onValueChange={(value) => setAsksFirst(value === 'ask')} className="space-y-2">
+                    <AccessOption
+                      value="ask"
+                      title={t('aiPrincipals.connect.ask.yes', 'Ask me before changing anything')}
+                      help={t('aiPrincipals.connect.ask.yesHelp', 'Each change waits under Approvals until you say yes. Looking things up never asks.')}
+                    />
+                    <AccessOption
+                      value="direct"
+                      title={t('aiPrincipals.connect.ask.no', 'Change things without asking me')}
+                      help={t('aiPrincipals.connect.ask.noHelp', 'It creates, changes and deletes at once, in your name. You can change this later.')}
+                    />
+                  </RadioGroup>
+                </fieldset>
+              ))}
+
             <PreviewPanel scope={scope} tools={previewTools} loading={previewLoading} />
 
             {previewTools !== null && previewTools.length > 0 && (
@@ -526,7 +557,7 @@ export function ConnectWizard({
   );
 }
 
-function AccessOption({ value, title, help }: { value: AccessMode; title: string; help: string }) {
+function AccessOption({ value, title, help }: { value: AccessMode | 'ask' | 'direct'; title: string; help: string }) {
   const id = `mcp-access-${value}`;
   return (
     <label htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 hover:bg-muted">

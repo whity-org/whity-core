@@ -30,6 +30,8 @@ use Whity\Mcp\Tools\Undo\UndoSpec;
 use Whity\Mcp\Tools\Undo\UndoConflictException;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\AskFirst;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpScope;
 
@@ -90,12 +92,15 @@ final class ToolsCallHandler implements MethodHandler
         private readonly ?\Whity\Core\Usage\McpUsage $usage = null,
         // WHIT-1729: which connected app is calling, for a plugin's handler.
         // Null: handlers are told no app.
-        private readonly ?\Whity\Mcp\Auth\ConnectedApps $connectedApps = null,
+        private readonly ?ConnectedApps $connectedApps = null,
         // WHIT-1670: holds an authored tool on a guided toolset to its
         // read-only label. Null: labels are trusted, as before.
         private readonly ?ReadLabelGuard $readLabels = null,
         // WHIT-1766: where a person opens Approvals, told to an app that asked for a list.
         private readonly string $approvalsUrl = '/admin/approvals',
+        // WHIT-1892: whether a person's own app asks before it changes anything.
+        // Null: it doesn't, as before.
+        private readonly ?AskFirst $askFirst = null,
     ) {}
 
     /**
@@ -631,9 +636,10 @@ final class ToolsCallHandler implements MethodHandler
             if ($mode === AgentScopeGrant::OFF) {
                 throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
             }
-            if ($mode === AgentScopeGrant::ASK && !self::isProposalResult($stored)) {
-                throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
-            }
+        }
+        // Also for a person's own app that asks since (WHIT-1892).
+        if ((($mode ?? null) === AgentScopeGrant::ASK || $this->asksFirst($principal, $tool)) && !self::isProposalResult($stored)) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
         }
         $this->assertPersonMayCall($principal, $access);
     }
@@ -1009,7 +1015,8 @@ final class ToolsCallHandler implements MethodHandler
      */
     private function withUndo(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId, ?UndoSpec $spec, string $summary, ?string $permission, \Closure $execute): mixed
     {
-        if ($this->actions === null || !AgentScopeGrant::appliesTo($principal) || ($spec === null && $proposalId === null)) {
+        // A person's own app is recorded only for what they approved (WHIT-1892).
+        if ($this->actions === null || ($proposalId === null && (!AgentScopeGrant::appliesTo($principal) || $spec === null))) {
             return $execute();
         }
         $permissions = $permission !== null && $permission !== '' ? [$permission] : [];
@@ -1174,16 +1181,38 @@ final class ToolsCallHandler implements MethodHandler
         // write an AI app asks for into a proposal, whoever's app it is.
         $areaApproval = $this->writeNeedsApproval($toolset, $tool);
         if (!AgentScopeGrant::appliesTo($principal)) {
-            return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
+            if ($approved) {
+                return null;
+            }
+            // One question, whichever of the two asks for it. What an area
+            // holds for approval keeps running as it did; what the connection
+            // holds runs as the person's own app (WHIT-1892).
+            if ($areaApproval) {
+                return $this->propose($principal, $toolName, $arguments, $tool, $access);
+            }
+            return $this->asksFirst($principal, $tool)
+                ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind)
+                : null;
         }
         $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
         if ($mode === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
-        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval)) {
+        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval && !$this->asksFirst($principal, $tool))) {
             return null;
         }
         return $this->propose($principal, $toolName, $arguments, $tool, $access);
+    }
+
+    /**
+     * Whether this call waits because of who asks: the person's choice for the
+     * app, or the workspace's for all of them (WHIT-1892). Reads never wait.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private function asksFirst(McpPrincipal $principal, array $tool): bool
+    {
+        return $this->askFirst !== null && AskFirst::changes($tool) && $this->askFirst->asks($principal);
     }
 
     /**
@@ -1198,8 +1227,7 @@ final class ToolsCallHandler implements MethodHandler
         if ($this->authoredTools === null || $toolset === null) {
             return false;
         }
-        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
-        return !$readOnly && $this->authoredTools->writesNeedApproval($toolset);
+        return AskFirst::changes($tool) && $this->authoredTools->writesNeedApproval($toolset);
     }
 
     /**
@@ -1209,10 +1237,11 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $tool
      * @param array<string, mixed> $access
+     * @param string|null          $runsAs the kind of the person's own app the approved call runs as; null: an agent
      * @return array<string, mixed>
      * @throws McpException
      */
-    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access): array
+    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, ?string $runsAs = null): array
     {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
@@ -1244,15 +1273,16 @@ final class ToolsCallHandler implements MethodHandler
 
         // A card for what the record was before is another card.
         $hash    = McpCallKeys::hashArguments($version === null ? $arguments : ['call' => $arguments, 'version' => $version]);
-        $waiting = $this->proposals->findWaitingCall($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $toolName, $hash);
+        $asker   = ConnectedApps::askerOf($principal);
+        $waiting = $this->proposals->findWaitingCall($principal->tenantId, $asker, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
-            return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
+            return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
         $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         $id = $this->proposals->create(
             $principal->tenantId,
-            $principal->agentPrincipalId(),
+            $asker,
             $principal->userId,
             $toolName,
             $arguments,
@@ -1265,17 +1295,18 @@ final class ToolsCallHandler implements MethodHandler
             undoWindowSeconds: is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null,
             argumentsHash: $hash,
             itemVersion: $version,
+            principalKind: $runsAs,
         );
         if ($id === 0) {
             // An identical call stored its proposal between the lookup and now.
-            $waiting = $this->proposals->findWaitingCall($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $toolName, $hash);
+            $waiting = $this->proposals->findWaitingCall($principal->tenantId, $asker, $principal->userId, $toolName, $hash);
             if ($waiting === null) {
                 throw new McpException(ErrorCode::INTERNAL_ERROR, 'The proposal could not be stored.');
             }
-            return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
+            return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
-        return self::proposalResult($id, $summary, $permission !== null ? [$permission] : [], false);
+        return $this->proposalResult($id, $summary, $permission !== null ? [$permission] : [], false);
     }
 
     /**
@@ -1285,13 +1316,14 @@ final class ToolsCallHandler implements MethodHandler
      * @param list<string> $permissions
      * @return array<string, mixed>
      */
-    private static function proposalResult(int $id, string $summary, array $permissions, bool $alreadyWaiting): array
+    private function proposalResult(int $id, string $summary, array $permissions, bool $alreadyWaiting): array
     {
         $proposal = [
             'id'            => $id,
             'status'        => AgentProposalRepository::WAITING,
             'summary'       => $summary,
             'permissions'   => $permissions,
+            'approveAt'     => $this->approvalsUrl,
             'expiresInDays' => intdiv(AgentProposalRepository::LIFETIME_SECONDS, 86400),
         ];
         if ($alreadyWaiting) {
@@ -1303,9 +1335,13 @@ final class ToolsCallHandler implements MethodHandler
                 'type' => 'text',
                 'text' => (string) json_encode([
                     'proposal' => $proposal,
-                    'message'  => $alreadyWaiting
-                        ? 'Not done yet: you asked for this already and it is still waiting for the person you act for to approve it. Nothing new was added to their approvals.'
-                        : 'Not done yet: this needs the person you act for to approve it. They will see it in their approvals.',
+                    'message'  => ($alreadyWaiting
+                        ? 'Not done yet: you asked for this already and it is still waiting. Nothing new was added. '
+                        : 'Not done yet: nothing has changed. ')
+                        . "The person you act for approves or declines it in Whity, under Approvals: {$this->approvalsUrl} . "
+                        . 'Tell them it is waiting, and wait: do not call it again and do not try another way. '
+                        . "Afterwards get_proposal with id {$id} says what they decided. "
+                        . 'For the same change to several items, ask once with call_operation_for_list.',
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ]],
         ];
@@ -1417,8 +1453,11 @@ final class ToolsCallHandler implements MethodHandler
             return self::notAsked("Nothing was asked for. Fix these and send the whole list again.\n" . implode("\n", $problems));
         }
 
-        $app     = \Whity\Mcp\Auth\ConnectedApps::namedKeyOf($principal);
-        $agentId = $principal->agentPrincipalId();
+        $runsAs  = !AgentScopeGrant::appliesTo($principal) && !$this->writeNeedsApproval($toolset, $tool) && $this->asksFirst($principal, $tool)
+            ? $principal->principalKind
+            : null;
+        $app     = ConnectedApps::namedKeyOf($principal);
+        $agentId = ConnectedApps::askerOf($principal);
         $context = $this->contextFor($principal, $principal->tenantId);
         // Read before the previews: a change between the two is then caught, not missed.
         $versions = [];
@@ -1464,6 +1503,7 @@ final class ToolsCallHandler implements MethodHandler
             undoWindowSeconds: $undoWindow,
             argumentsHash: $hash,
             itemList: ['app' => $app, 'appName' => $context->app?->name, 'items' => $rows],
+            principalKind: $runsAs,
         );
         if ($id === 0) {
             // The same list was stored between the lookup and now.

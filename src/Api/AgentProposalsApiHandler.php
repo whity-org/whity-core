@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
@@ -20,9 +21,11 @@ use Whity\Core\Response;
 use Whity\Core\Security\GatedApproval;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\McpTokenService;
+use Whity\Mcp\Auth\SignedInPerson;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\Tools\Discovery\ApprovedResult;
@@ -42,7 +45,8 @@ use Whity\Mcp\Tools\ToolsCallHandler;
  *   POST /api/me/agent-proposals/bulk-approve    several Ordinary (tier-1) ones together (AQ.1)
  *
  * ONLY THE GRANTING PERSON DECIDES (owner decision 10), because approving runs
- * the operation as their delegate. Every query is scoped to the caller's
+ * the operation as their delegate, and only signed in: never through an AI app,
+ * an agent or an API key, also not another app of the same person (WHIT-1892). Every query is scoped to the caller's
  * tenant and to proposals made on their behalf; anyone else's id answers 404.
  *
  * These routes are deliberately NOT on the MCP surface: an agent must never be
@@ -78,6 +82,10 @@ final class AgentProposalsApiHandler
         private readonly ?McpTokenService $mcpTokens = null,
         // WHIT-1641: what each proposal acts on, in one line.
         private readonly ?ProposalSubjects $subjects = null,
+        // WHIT-1892: a connection its person removed runs nothing more.
+        private readonly ?ConnectedApps $connectedApps = null,
+        // WHIT-1892: nor does anything for a person who left the workspace.
+        private readonly ?ActiveTenantMembershipGuard $membership = null,
     ) {
     }
 
@@ -117,7 +125,7 @@ final class AgentProposalsApiHandler
     /** @param array<string, string> $params */
     public function approve(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->person($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -180,7 +188,7 @@ final class AgentProposalsApiHandler
      */
     public function identityCheck(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->person($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -216,7 +224,7 @@ final class AgentProposalsApiHandler
      */
     public function bulkApprove(Request $request): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->person($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -326,6 +334,13 @@ final class AgentProposalsApiHandler
             $scope = $live['scope'];
         }
 
+        if ($this->connectedApps?->isRemoved($tenantId, $profileId, (string) ($proposal['item_list']['app'] ?? $proposal['agent_principal_id'])) === true) {
+            return Response::error('This connection was disconnected, so nothing can run. Decline it, or connect again and ask again.', 409);
+        }
+        if ($this->membership?->allows(['profile_id' => $profileId, 'active_tenant_id' => $tenantId]) === false) {
+            return Response::error('You are not in this workspace any more, so nothing can run', 403);
+        }
+
         // Atomic: only the caller that moves it from waiting runs it.
         if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $arguments)) {
             return Response::error('This proposal is no longer waiting', 409);
@@ -335,7 +350,7 @@ final class AgentProposalsApiHandler
             $profileId,
             $profileId,
             $tenantId,
-            AgentScopeGrant::AGENT_KIND,
+            $proposal['principal_kind'] ?? AgentScopeGrant::AGENT_KIND,
             $scope,
             $proposal['agent_principal_id'],
         );
@@ -481,7 +496,7 @@ final class AgentProposalsApiHandler
     /** @param array<string, string> $params */
     public function decline(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->person($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -541,7 +556,7 @@ final class AgentProposalsApiHandler
             return Response::error('This proposal is no longer waiting', 409);
         }
         if ($proposal['preview_failed']) {
-            $agent = new McpPrincipal($profileId, $profileId, $tenantId, AgentScopeGrant::AGENT_KIND, $proposal['scope'], $proposal['agent_principal_id']);
+            $agent = new McpPrincipal($profileId, $profileId, $tenantId, $proposal['principal_kind'] ?? AgentScopeGrant::AGENT_KIND, $proposal['scope'], $proposal['agent_principal_id']);
             $list  = $proposal['item_list'];
             $diff  = null;
             if ($list === null) {
@@ -585,7 +600,7 @@ final class AgentProposalsApiHandler
      */
     public function takeBack(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->person($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -654,6 +669,17 @@ final class AgentProposalsApiHandler
     public static function hasImpactPlan(string $tool, mixed $diff): bool
     {
         return WorkspacePluginProposalDiffs::planOf($tool, $diff) !== null;
+    }
+
+    /**
+     * The person deciding. An AI app, an agent or an API key never decides, also not
+     * another app of the same person (WHIT-1892).
+     *
+     * @return array{0: int, 1: int}|Response
+     */
+    private function person(Request $request): array|Response
+    {
+        return SignedInPerson::is($request) ? $this->caller($request) : Response::error('Only a person signed in to Whity decides this', 403);
     }
 
     /** @return array{0: int, 1: int}|Response */
