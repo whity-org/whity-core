@@ -85687,7 +85687,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The same external_ref was sent before */
+            /** @description The same external_ref was sent before; only its id, with `repeated`, when the caller can't see that deal */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -87043,7 +87043,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The lead made before with this external_ref */
+            /** @description The lead made before with this external_ref; only its id, with `repeated`, when the caller can't see that lead */
             200: {
                 headers: {
                     [name: string]: unknown;

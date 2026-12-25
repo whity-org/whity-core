@@ -483,6 +483,26 @@ final class ProposalsRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO sales_quote_conversions (tenant_id, quote_id, target, target_id) SELECT 1, {$quoteId}, 'invoice', MAX(id) FROM acc_invoices");
     }
 
+    public function testAProposalsDealTitleIsShownToWhoSeesTheDeal(): void
+    {
+        TenantContext::setTenantId(1);
+        $handler = new ProposalsApiHandler($this->proposals, $this->rates, static fn (int $t, ?int $actor): DealViewer => DealViewer::person((int) $actor, true, false), new ProposalDelivery($this->proposals, 'https://app.example.com/'));
+        $title = static function (int $person, int $id) use ($handler): ?string {
+            $request = new Request('GET', '/api/proposals/' . $id, [], '');
+            $request->user = (object) ['profile_id' => $person];
+
+            return json_decode($handler->show($request, ['id' => (string) $id])->getBody(), true)['data']['deal_title'];
+        };
+        try {
+            $deal = $this->deals->create(1, DealViewer::everyone(), self::AMRO, ['title' => 'Bakery rollout', 'contact_id' => self::OWNER])['deal']['id'];
+            $id = $this->proposals->create(1, self::AMRO, ['catalog_id' => $this->catalogId, 'deal_id' => $deal, 'title' => 'Ordering app'])['proposal']['id'];
+            self::assertSame('Bakery rollout', $title(self::AMRO, $id));
+            self::assertNull($title(12, $id));
+        } finally {
+            TenantContext::reset();
+        }
+    }
+
     public function testTheRoutesFromDraftingToAnAcceptedPhase(): void
     {
         TenantContext::setTenantId(1);

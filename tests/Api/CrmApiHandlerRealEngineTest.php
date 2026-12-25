@@ -165,6 +165,35 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         self::assertSame(422, $this->call('updateSettings', 'PATCH', '/api/crm/settings', ['own_deals_only' => 'yes'])['status']);
     }
 
+    public function testAContactsTimelineAndARepeatedReferenceKeepToOwnDeals(): void
+    {
+        $this->actor = 11;
+        $deal = $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Amro\'s', 'contact_id' => 41, 'external_ref' => 'deal-1'])['body']['data'];
+        $lead = $this->call('createLead', 'POST', '/api/crm/leads', ['name' => 'Emad Nasser', 'external_ref' => 'lead-1'])['body']['data'];
+        self::assertSame(201, $this->call('createActivity', 'POST', '/api/crm/activities', ['kind' => 'note', 'body' => 'Price talk', 'deal_id' => $deal['id']])['status']);
+        self::assertSame(201, $this->call('createActivity', 'POST', '/api/crm/activities', ['kind' => 'note', 'body' => 'Opens at 7', 'contact_id' => 41])['status']);
+        $this->call('updateSettings', 'PATCH', '/api/crm/settings', ['own_deals_only' => true]);
+        $timeline = fn (): array => $this->call('contactTimeline', 'GET', '/api/crm/contacts/41/timeline', null, ['id' => '41'])['body']['data']['items'];
+        $notes = static fn (array $items): array => array_values(array_filter(array_map(static fn (array $i): ?string => $i['activity']['body'] ?? null, $items)));
+
+        $this->actor = 13;
+        $mine = $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Ahmad\'s', 'contact_id' => 41])['body']['data'];
+        $this->call('createActivity', 'POST', '/api/crm/activities', ['kind' => 'note', 'body' => 'My own', 'deal_id' => $mine['id']]);
+        $seen = $timeline();
+        self::assertEqualsCanonicalizing(['Opens at 7', 'My own'], $notes($seen), 'the note on a colleague\'s deal stays with that deal');
+        self::assertStringNotContainsString('Amro\'s', (string) json_encode($seen, JSON_UNESCAPED_SLASHES));
+
+        foreach (['createDeal' => ['deals', ['title' => 'Again', 'external_ref' => 'deal-1'], $deal['id']], 'createLead' => ['leads', ['name' => 'Again', 'external_ref' => 'lead-1'], $lead['id']]] as $method => [$path, $body, $id]) {
+            $again = $this->call($method, 'POST', '/api/crm/' . $path, $body);
+            self::assertSame(200, $again['status']);
+            self::assertSame(['data' => ['id' => $id], 'repeated' => true], $again['body'], 'made before by someone else: only its id');
+        }
+
+        $this->actor = 11;
+        self::assertSame('Amro\'s', $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Again', 'external_ref' => 'deal-1'])['body']['data']['title']);
+        self::assertContains('Price talk', $notes($timeline()));
+    }
+
     public function testALeadFromTheFormToAContact(): void
     {
         $created = $this->call('createLead', 'POST', '/api/crm/leads', ['name' => 'Emad Nasser', 'email' => 'emad@example.com', 'source' => 'form', 'external_ref' => 'form-1']);
