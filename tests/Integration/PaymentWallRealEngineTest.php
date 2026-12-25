@@ -120,6 +120,24 @@ final class PaymentWallRealEngineTest extends TestCase
         }
     }
 
+    /** The provider's callback passes; the workspace's own customer payments do not. */
+    public function testOnlyTheProvidersCallbackPassesUnderPayments(): void
+    {
+        $this->lapse(SubscriptionService::MODE_BLOCK_ALL);
+        $wall = new PaymentWall($this->subscriptions, enabled: true, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES, billingUrl: self::BILLING_URL);
+        $status = function (string $method, string $path) use ($wall): int {
+            TenantContext::reset();
+            TenantContext::setTenantId(self::TENANT);
+
+            return $wall->handle(new Request($method, $path), $this->next)->getStatusCode();
+        };
+
+        self::assertSame(200, $status('POST', '/api/v1/payments/webhook/example'));
+        foreach ([['GET', '/api/v1/payments/intents'], ['POST', '/api/v1/payments/intents/7/refunds'], ['GET', '/api/v1/payments/gateways']] as [$method, $path]) {
+            self::assertSame(402, $status($method, $path), $path);
+        }
+    }
+
     /**
      * AND THE ONE THAT SHIPPED BROKEN, NAMED. A regression here is not a failing
      * request — it is a billing page that loads, lists prices, and refuses to

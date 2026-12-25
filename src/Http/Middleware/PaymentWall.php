@@ -51,8 +51,10 @@ final class PaymentWall
      *
      *  - `/api/v1/subscription`, `/api/v1/billing` — where paying happens. Wall
      *    these and the payment that would lift the wall can never be made.
-     *  - `/api/v1/payments` — where a provider tells us they were paid. Wall it
-     *    and a tenant who HAS paid stays locked, having paid.
+     *  - `/api/v1/payments/webhook` — where a provider tells us they were paid.
+     *    Wall it and a tenant who HAS paid stays locked, having paid. The rest
+     *    of `/api/v1/payments` is the tenant's own customers' payments, and is
+     *    walled like its other work.
      *  - `/api/v1/me/capabilities` — what the caller may do. This one is subtler
      *    and it is the one that actually shipped broken: the billing screen asks
      *    it to decide whether to show a "pay" button, so walling it produced a
@@ -78,7 +80,7 @@ final class PaymentWall
     public const DEADLOCK_EXEMPT_PREFIXES = [
         '/api/v1/subscription',
         '/api/v1/billing',
-        '/api/v1/payments',
+        '/api/v1/payments/webhook',
         '/api/v1/me/capabilities',
         '/api/v1/auth/switch-tenant',
         '/api/v1/me/workspaces',
