@@ -298,7 +298,7 @@ export function InvitationsPanel({
       },
       {
         id: "created_at",
-        header: t("invitations.table.createdAt", "Sent"),
+        header: t("invitations.table.createdAt", "Invited"),
         value: (invitation) => invitation.created_at,
         enableSorting: true,
       },

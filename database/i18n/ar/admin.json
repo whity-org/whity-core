@@ -3336,7 +3336,7 @@
         "invitations.status.pending": "معلّقة",
         "invitations.status.revoked": "مسحوبة",
         "invitations.status.superseded": "مستبدَلة",
-        "invitations.table.createdAt": "تاريخ الإرسال",
+        "invitations.table.createdAt": "تاريخ الدعوة",
         "invitations.table.email": "البريد الإلكتروني",
         "invitations.table.expiresAt": "تنتهي الصلاحية",
         "invitations.table.role": "الدور",

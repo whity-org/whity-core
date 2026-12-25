@@ -3335,7 +3335,7 @@
         "invitations.status.pending": "Pending",
         "invitations.status.revoked": "Revoked",
         "invitations.status.superseded": "Replaced",
-        "invitations.table.createdAt": "Sent",
+        "invitations.table.createdAt": "Invited",
         "invitations.table.email": "Email",
         "invitations.table.expiresAt": "Expires",
         "invitations.table.role": "Role",
