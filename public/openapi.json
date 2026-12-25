@@ -16201,6 +16201,7 @@
                 "tags": [
                     "auth"
                 ],
+                "description": "The answer also asks the browser to drop what it cached (`Clear-Site-Data: \"cache\"`).",
                 "responses": {
                     "200": {
                         "description": "Always 200; cookies cleared",
@@ -35343,6 +35344,9 @@
                     "200": {
                         "description": "The file's bytes, with its type"
                     },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
+                    },
                     "401": {
                         "description": "Missing or invalid authentication",
                         "content": {
@@ -39774,6 +39778,9 @@
                 "responses": {
                     "200": {
                         "description": "The picture's bytes, with its type"
+                    },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
                     },
                     "401": {
                         "description": "Missing or invalid authentication",
@@ -66349,7 +66356,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff and a private immutable cache.",
+                "description": "Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.",
                 "parameters": [
                     {
                         "name": "id",
@@ -66391,6 +66398,9 @@
                                 }
                             }
                         }
+                    },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
                     },
                     "401": {
                         "description": "Missing or invalid authentication",
@@ -71056,6 +71066,9 @@
                             }
                         }
                     },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
+                    },
                     "401": {
                         "description": "Missing or invalid authentication",
                         "content": {
@@ -71234,6 +71247,9 @@
                                 }
                             }
                         }
+                    },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
                     },
                     "401": {
                         "description": "Missing or invalid authentication",
@@ -101436,6 +101452,9 @@
                                 }
                             }
                         }
+                    },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
                     },
                     "401": {
                         "description": "Missing or invalid authentication",
@@ -151306,6 +151325,9 @@
                                 }
                             }
                         }
+                    },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
                     },
                     "401": {
                         "description": "Missing or invalid authentication",

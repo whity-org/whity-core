@@ -2389,7 +2389,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout — revoke both auth tokens and clear cookies */
+        /**
+         * Logout — revoke both auth tokens and clear cookies
+         * @description The answer also asks the browser to drop what it cached (`Clear-Site-Data: "cache"`).
+         */
         post: operations["post_api_v1_auth_logout"];
         delete?: never;
         options?: never;
@@ -9245,7 +9248,7 @@ export interface paths {
         };
         /**
          * Download a file placed in an editor document
-         * @description Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff and a private immutable cache.
+         * @description Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.
          */
         get: operations["get_api_v1_document_sources_id_files_fileid_content"];
         put?: never;
@@ -75130,6 +75133,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -78731,6 +78741,13 @@ export interface operations {
         responses: {
             /** @description The picture's bytes, with its type */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -97898,6 +97915,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -101441,6 +101465,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -101583,6 +101614,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -124375,6 +124413,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -162663,6 +162708,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {

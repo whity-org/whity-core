@@ -362,6 +362,43 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         self::assertSame('"' . $artifact['checksum_sha256'] . '"', $res->getHeaders()['etag'] ?? null);
     }
 
+    /** The browser may keep a copy, but asks each time, and only a permitted caller is told it still holds. */
+    public function testACopyIsCheckedBeforeEachUseAndOnlyForSomebodyWhoMayOpenIt(): void
+    {
+        $this->fakeRender->pdfBytes = "%PDF-1.4\nfirst issue\n%%EOF";
+        $documentId = $this->issue(self::OWNER, 'Invoice');
+        $artifact = $this->artifactRepo->findLatestForDocument($documentId, self::TENANT);
+        self::assertNotNull($artifact);
+        $params = ['id' => (string) $documentId, 'artifactId' => (string) $artifact['id']];
+        $etag = '"' . $artifact['checksum_sha256'] . '"';
+
+        foreach (['content', 'artifactContent'] as $method) {
+            $first = $this->call($method, self::OWNER, $params);
+            self::assertSame('private, no-cache', $first->getHeaders()['cache-control'] ?? null, $method);
+
+            $again = $this->openWithCopy($method, self::OWNER, $params, $etag);
+            self::assertSame([304, '', $etag], [$again->getStatusCode(), $again->getBody(), $again->getHeaders()['etag'] ?? null]);
+            self::assertSame(404, $this->openWithCopy($method, self::VIEWER, $params, $etag)->getStatusCode());
+        }
+
+        // A corrected document: the old copy no longer stands for it.
+        $this->fakeRender->pdfBytes = "%PDF-1.4\ncorrected\n%%EOF";
+        self::assertSame(201, $this->call('rerender', self::OWNER, ['id' => (string) $documentId])->getStatusCode());
+        $current = $this->openWithCopy('content', self::OWNER, $params, $etag);
+        self::assertSame([200, "%PDF-1.4\ncorrected\n%%EOF"], [$current->getStatusCode(), $current->getBody()]);
+    }
+
+    /** @param array<string, string> $params */
+    private function openWithCopy(string $method, int $actorId, array $params, string $etag): Response
+    {
+        TenantContext::reset();
+        TenantContext::setTenantId(self::TENANT);
+        $req = new Request('GET', '/api/documents', ['If-None-Match' => $etag], '');
+        $req->user = (object) ['profile_id' => $actorId, 'active_tenant_id' => self::TENANT];
+
+        return $method === 'content' ? $this->handler->content($req, $params) : $this->handler->artifactContent($req, $params);
+    }
+
     // ── tenant isolation ─────────────────────────────────────────────────────
 
     public function testAnotherTenantCanNeitherSeeReadNorReRenderTheDocument(): void
