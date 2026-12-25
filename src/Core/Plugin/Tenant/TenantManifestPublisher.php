@@ -217,7 +217,7 @@ final class TenantManifestPublisher
     {
         $rows = $this->db->query('SELECT plugin_name FROM plugin_installs');
 
-        return [...$this->installedPluginNames, ...array_map('strval', $rows === false ? [] : $rows->fetchAll(PDO::FETCH_COLUMN))];
+        return array_values([...$this->installedPluginNames, ...array_map('strval', $rows === false ? [] : $rows->fetchAll(PDO::FETCH_COLUMN))]);
     }
 
     /**
