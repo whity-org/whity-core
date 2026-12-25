@@ -144,6 +144,16 @@ describe('an invited person who already has an account', () => {
     expect(await screen.findByText(/The password you choose here replaces the one it has/)).toBeInTheDocument();
   });
 
+  it('offers a way out when it cannot tell whether the reader is the invitee', async () => {
+    signedIn('Sara');
+    render(<AcceptInvitationPage />);
+    expect(await screen.findByRole('button', { name: 'Accept invitation' })).toBeInTheDocument();
+    expect(screen.queryByText(/signed in on this browser/)).toBeNull();
+    await accept();
+    expect(await screen.findByRole('button', { name: 'Sign out and continue' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Continue to sign in' })).toBeNull();
+  });
+
   it('says which password counts when the account was made meanwhile', async () => {
     GET.mockResolvedValue(ok({ ...preview, requires_password: true, existing_account: false, suggested_name: 'Sara' }));
     POST.mockResolvedValue(ok({ status: 'joined', message: '', signed_in: false, password_kept: true }));

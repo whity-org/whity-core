@@ -799,7 +799,7 @@ final class InvitationService
      * HERE and only here — the caller holds a valid single-use token, which is
      * the same proof of mailbox control a password-reset link demands.
      *
-     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, profile_id: int|null, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
+     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, profile_id: int|null, invitee_id: int|null, existing_account: bool, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
      *         null for an unknown, expired, revoked, superseded or already-used
      *         token; {@see self::whyNot()} says which.
      */
@@ -827,6 +827,11 @@ final class InvitationService
             // The name they go by in another workspace comes before this inviter's
             // word, which would otherwise replace it there too.
             'profile_id' => $profileId,
+            // Whoever has shown they hold the address: one an administrator typed
+            // is not enough, not even for that administrator's own workspace.
+            'invitee_id' => $this->profiles->provenOwner((string) $row['email']),
+            // Said only to somebody the link was emailed to.
+            'existing_account' => $profileId !== null && !$this->linkWasShown($row),
             'suggested_name' => $needsPassword
                 ? ($profileId !== null ? (new ChosenName($this->db))->real($profileId) : null) ?? $this->suggestedName($row)
                 : null,

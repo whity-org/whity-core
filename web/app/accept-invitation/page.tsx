@@ -404,7 +404,7 @@ function AcceptInvitationInner() {
                 <p className="text-sm text-muted-foreground">
                   {t(
                     'acceptInvitation.accountMade',
-                    'An account with this address was already made for you. The password you choose here replaces the one it has, and opens its other workspaces too.'
+                    'An account with this address was already made for you. The password you choose here replaces the one it has, everywhere you use it.'
                   )}
                 </p>
               )}
@@ -551,11 +551,14 @@ function AcceptInvitationInner() {
                   )}
             </AlertDescription>
           </Alert>
-          <Button asChild className="w-full">
-            <Link href={signInPath}>
-              {t('acceptInvitation.continue', 'Continue to sign in')}
-            </Link>
-          </Button>
+          {auth?.user ? (
+            // The sign-in page would send them back to the workspace they are in.
+            <SignOutAndContinue path={signInPath} />
+          ) : (
+            <Button asChild className="w-full">
+              <Link href={signInPath}>{t('acceptInvitation.continue', 'Continue to sign in')}</Link>
+            </Button>
+          )}
         </div>
       )}
 

@@ -267,7 +267,21 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
         }
         self::assertSame([[null, null], ['other', null], ['invitee', self::WORKSPACE]], $seen, 'only the invitee learns which workspace to open');
 
+        // Lina's administrator typed her address, so it isn't shown to be hers yet.
+        $signedIn = $this->profileOf('lina@example.test');
+        foreach ([self::WORKSPACE, self::OTHER] as $workspace) {
+            $data = $this->data($this->preview($this->service->invite($workspace, 'lina@example.test', $this->memberRole)['token']));
+            self::assertSame([null, null], [$data['reader'], $data['tenant_id']]);
+        }
+
         $signedIn = null;
+        $handed = $this->invite('omar@example.test');
+        $this->service->markLinkShown(self::WORKSPACE, $handed);
+        self::assertFalse($this->data($this->preview($handed))['existing_account'], 'whoever was handed the link is not told of the account');
+        foreach ([$this->preview($handed), $this->preview('no such link')] as $answer) {
+            self::assertSame('private, no-store', $answer->getHeaders()['cache-control'] ?? null);
+        }
+
         $account = fn (string $email): array => array_intersect_key($this->data($this->preview($this->invite($email))), ['requires_password' => 1, 'existing_account' => 1]);
         self::assertSame(['requires_password' => true, 'existing_account' => false], $account('new@example.test'));
         self::assertSame(['requires_password' => true, 'existing_account' => true], $account('lina@example.test'));

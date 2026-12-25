@@ -96,6 +96,12 @@ final class InvitationAcceptHandler
      */
     public function preview(Request $request): Response
     {
+        // It depends on who is signed in, so nobody keeps it, and nobody else gets it.
+        return $this->describe($request)->withHeaders(['Cache-Control' => 'private, no-store', 'Vary' => 'Cookie, Authorization']);
+    }
+
+    private function describe(Request $request): Response
+    {
         $throttled = $this->throttle($request);
         if ($throttled instanceof Response) {
             return $throttled;
@@ -116,17 +122,20 @@ final class InvitationAcceptHandler
         }
 
         $signedIn = $this->reader === null ? null : ($this->reader)($request);
-        $isInvitee = $signedIn !== null && $signedIn === $preview['profile_id'];
+        $isInvitee = $signedIn !== null && $signedIn === $preview['invitee_id'];
+        // Their account, but nobody has shown the address is theirs: neither the
+        // invitee nor somebody else, so the page says nothing about it.
+        $unproven = $signedIn !== null && !$isInvitee && $signedIn === $preview['profile_id'];
 
         return Response::json(['data' => [
             'email' => $preview['email'],
             'tenant_name' => $preview['tenant_name'],
             'tenant_names' => $preview['tenant_names'] === [] ? new \stdClass() : $preview['tenant_names'],
             'requires_password' => $preview['requires_password'],
-            'existing_account' => $preview['profile_id'] !== null,
+            'existing_account' => $preview['existing_account'],
             // Whether whoever is signed in on this browser is the person invited.
             // Only they learn which workspace to open, and see their own role there.
-            'reader' => $signedIn === null ? null : ($isInvitee ? 'invitee' : 'other'),
+            'reader' => $signedIn === null || $unproven ? null : ($isInvitee ? 'invitee' : 'other'),
             'tenant_id' => $isInvitee ? $preview['tenant_id'] : null,
             // WHIT-1168: off means a new invitee accepts by signing in with the
             // identity provider, never by choosing a password.

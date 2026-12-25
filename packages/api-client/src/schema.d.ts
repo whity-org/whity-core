@@ -37040,10 +37040,10 @@ export interface components {
                     en?: string;
                 };
                 requires_password: boolean;
-                /** @description The address has an account already. With `requires_password`, somebody else made it and the chosen password replaces its old one. */
+                /** @description The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one. */
                 existing_account: boolean;
                 /**
-                 * @description Whether the person signed in on this browser is the one invited; null when nobody is signed in.
+                 * @description Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.
                  * @enum {string|null}
                  */
                 reader: "invitee" | "other" | null;
