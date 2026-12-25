@@ -675,6 +675,33 @@ final class ToolsCallHandlerTest extends TestCase
         self::assertTrue($result['isError']);
     }
 
+    /** WHIT-2049: an app that reads `outcome: unknown` doesn't repeat the call by itself. */
+    public function testAToolTheDatabaseStoppedAfterASaveSaysTheOutcomeIsUnknown(): void
+    {
+        foreach ([true, false] as $caught) {
+            $router = new Router('');
+            $router->registerUnversioned('POST', '/api/stops', static function () use ($caught): Response {
+                \Whity\Core\Http\Outcome::done();
+                $e = new \PDOException('stopped');
+                $e->errorInfo = ['57014', 7, 'stopped'];
+                \Whity\Database\QueryLimits::note($e, new \Whity\Database\QueryLimits(25_000, 5_000));
+                if ($caught) {
+                    return Response::error('Database error', 500);
+                }
+                throw $e;
+            });
+            $deriver = new ToolDeriver([['method' => 'POST', 'path' => '/api/stops', 'schema' => ['summary' => 'Stops', 'mcp' => true]]]);
+            $handler = new ToolsCallHandler($deriver, $router, $this->roleChecker, $this->tokenValidator);
+
+            $result = ($handler)(['name' => 'post_api_stops', 'arguments' => []], self::BEARER);
+
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('Check whether it was saved', $result['content'][0]['text']);
+            self::assertStringContainsString('"outcome":"unknown"', $result['content'][0]['text']);
+            \Whity\Database\QueryLimits::takeStopped();
+        }
+    }
+
     public function testUnknownTool_doesNotRecordAuditLog(): void
     {
         /** @var MockObject&AuditLoggerInterface $audit */

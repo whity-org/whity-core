@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Http;
 
+use Whity\Core\Http\Outcome;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Observability\ErrorReference;
 use Whity\Database\QueryStopped;
@@ -70,7 +71,10 @@ final class FatalAnswer
         }
         $tooLong = str_starts_with($error['message'], 'Maximum execution time');
         $tooMuch = str_starts_with($error['message'], 'Allowed memory size') || str_starts_with($error['message'], 'Out of memory');
-        if ($tooLong) {
+        if (Outcome::changesThings($request)) {
+            // PHP can stop after the save, the email or the payment.
+            $answer = Outcome::unknown($request, $tooLong || $tooMuch ? 503 : 500, $tooLong ? 'took_too_long' : ($tooMuch ? 'too_much' : null));
+        } elseif ($tooLong) {
             $answer = (new QueryStopped(false, 0))->answer($request);
         } else {
             $arabic = $request->getLanguage() === 'ar';

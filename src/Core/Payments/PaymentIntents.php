@@ -10,6 +10,7 @@ use DateTimeZone;
 use Throwable;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Http\Outcome;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
 use Whity\Core\Tenant\TenantContext;
@@ -153,6 +154,7 @@ final class PaymentIntents
 
             return $id;
         });
+        Outcome::done();
         try {
             $result = $gateway->createIntent(new IntentRequest(
                 $tenantId,
@@ -734,6 +736,7 @@ final class PaymentIntents
         if (self::at($refund['created_at']) <= $this->now()->modify('-' . self::RETRY_HOURS . ' hours')) {
             throw PaymentRejectedException::coded('refund_unknown', 'It is too long ago to ask again. Look at your provider, then say here whether it happened.');
         }
+        Outcome::done();
         try {
             $result = $this->gateway($intent)->refund(self::ref($intent), $refund['amount_minor'], $refund['reason'], $intent['reference'] . ':refund:' . $refund['id']);
         } catch (Throwable $e) {
@@ -827,6 +830,7 @@ final class PaymentIntents
      */
     private function ask(PaymentGateway $gateway, IntentRef $ref, Closure $what, array $expected, string $message): IntentStatus
     {
+        Outcome::done();
         try {
             $status = $what();
         } catch (Throwable $e) {

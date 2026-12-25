@@ -362,6 +362,9 @@ final class HttpFetcher implements HttpClient
         if ($this->transport !== null) {
             return ($this->transport)($pinnedUrl, $options);
         }
+        if (($options['http']['method'] ?? 'GET') !== 'GET') {
+            Outcome::done();
+        }
         $http_response_header = [];
         $raw = @file_get_contents($pinnedUrl, false, stream_context_create($options), 0, max(0, $this->maxBytes));
         /** @var list<string> $lines */
