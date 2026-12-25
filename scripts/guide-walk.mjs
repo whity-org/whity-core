@@ -138,7 +138,7 @@ check(ownsWorkspace(first), 'the workspace is still there');
 
 step('Daily clean-ups');
 const cron = blocks('Cron-Operations.md', '## Overview')[0] ?? [];
-follow(cron.map((line) => line.replace(/^(\S+\s+){5}/, '').replace(/^cd \S+ && /, '')), first);
+follow(cron.map((line) => line.replace(/^([\d*]\S*\s+){5}/, '').replace(/^cd \S+ && /, '')), first);
 
 step('Back up');
 compose(first, 'exec', '-T', '-u', 'www-data', 'frankenphp', 'sh', '-c', 'echo kept > /app/storage/guide-walk.txt');

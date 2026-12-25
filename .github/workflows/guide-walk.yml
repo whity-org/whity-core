@@ -3,6 +3,7 @@
 # clean-up commands are read from docs/wiki, so a guide that no longer works
 # fails here. It uses the published `@whity/cli` and the two newest releases.
 # About 7 minutes. This repository is public, so GitHub's own runners only.
+# A failed weekly run opens or updates one issue (nightly-report.yml).
 name: Guide walk
 
 on:
