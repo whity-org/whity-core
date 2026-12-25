@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Db\DbBool;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -273,7 +274,7 @@ final class AiPrincipalsApiHandler
             'createdAt'     => isset($row['created_at']) ? (string) $row['created_at'] : null,
             'lastUsedAt'    => isset($row['last_used_at']) ? (string) $row['last_used_at'] : null,
             // WHIT-1892: null for an agent, which follows its grant.
-            'asksFirst'     => ($row['principal_kind'] ?? 'user') === 'user' ? (bool) ($row['asks_first'] ?? true) : null,
+            'asksFirst'     => ($row['principal_kind'] ?? 'user') === 'user' ? DbBool::of($row['asks_first'] ?? true) : null,
         ];
     }
 }

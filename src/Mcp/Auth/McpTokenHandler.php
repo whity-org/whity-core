@@ -7,6 +7,7 @@ namespace Whity\Mcp\Auth;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Db\DbBool;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -363,7 +364,7 @@ final class McpTokenHandler
             'tenant_id'     => $tenantId,
             'actor_user_id' => $profileId,
             'target_type'   => 'mcp_token',
-            'metadata'      => ['jti' => $jti, 'name' => $token['name'], 'before' => (bool) $token['asks_first'], 'after' => $asks],
+            'metadata'      => ['jti' => $jti, 'name' => $token['name'], 'before' => DbBool::of($token['asks_first']), 'after' => $asks],
         ]);
 
         return Response::json(['asksFirst' => $asks]);

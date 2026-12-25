@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Mcp\Auth;
 
 use PDO;
+use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Sdk\Hooks\Events;
@@ -134,7 +135,7 @@ final class ConnectedApps
                 'firstUsedAt' => self::utc((string) $row['first_used_at']),
                 'lastUsedAt'  => self::utc((string) $row['last_used_at']),
                 'revokedAt'   => $row['revoked_at'] === null ? null : self::utc((string) $row['revoked_at']),
-                'asksFirst'   => $row['kind'] === 'oauth' ? (bool) $row['asks_first'] : null,
+                'asksFirst'   => $row['kind'] === 'oauth' ? DbBool::of($row['asks_first']) : null,
             ];
         }
         return $apps;
@@ -187,7 +188,7 @@ final class ConnectedApps
         $this->db->prepare('UPDATE mcp_connected_apps SET asks_first = ' . ($asksFirst ? 'TRUE' : 'FALSE') . ' WHERE id = ? AND tenant_id = ? AND profile_id = ?')
             ->execute([$id, $tenantId, $profileId]);
 
-        return ['name' => (string) $row['name'], 'before' => (bool) $row['asks_first']];
+        return ['name' => (string) $row['name'], 'before' => DbBool::of($row['asks_first'])];
     }
 
     /**

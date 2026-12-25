@@ -6,6 +6,7 @@ namespace Whity\Mcp\Auth;
 
 use PDO;
 use Whity\Auth\JwtParser;
+use Whity\Core\Db\DbBool;
 
 /**
  * Business logic for MCP token lifecycle: issuance, listing, and revocation.
@@ -152,7 +153,7 @@ final class McpTokenService
 
         return array_values(array_map(function (array $row): array {
             // An agent follows its grant, so the choice is not its to show (WHIT-1892).
-            $row['asks_first'] = $row['principal_kind'] === 'user' ? (bool) $row['asks_first'] : null;
+            $row['asks_first'] = $row['principal_kind'] === 'user' ? DbBool::of($row['asks_first']) : null;
             $decoded = json_decode((string) $row['scope'], true);
             $row['scope'] = is_array($decoded) ? $decoded : [];
             return $row;

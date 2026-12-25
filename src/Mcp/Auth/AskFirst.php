@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Mcp\Auth;
 
 use PDO;
+use Whity\Core\Db\DbBool;
 use Whity\Core\Settings\TenantSettingsRepository;
 
 /**
@@ -90,6 +91,6 @@ final class AskFirst
         }
         $row = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return !is_array($row) || (bool) $row['asks_first'];
+        return !is_array($row) || DbBool::of($row['asks_first']);
     }
 }
