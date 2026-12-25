@@ -122,6 +122,25 @@ describe('An impact plan on the Approvals card', () => {
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
   });
 
+  it('says when a change is about who may do something', async () => {
+    serve([
+      proposal(
+        1,
+        plan({
+          changes: [
+            { effect: 'data', change: 'record_access', path: 'records.order.permissions.delete', message: 'Who may delete "order" records changes', messageAr: 'م' },
+            { effect: 'safe', change: 'move_added', path: 'records.task.lifecycle.moves.done', message: 'New move "done"', messageAr: 'م' },
+          ],
+        }),
+      ),
+    ]);
+    render(<ApprovalsPage />);
+    expect(await screen.findByText('Who may delete "order" records changes')).toBeInTheDocument();
+    expect(screen.getByText('Changes access')).toBeInTheDocument();
+    expect(screen.queryByText('Changes data')).not.toBeInTheDocument();
+    expect(screen.getByText('Safe')).toBeInTheDocument();
+  });
+
   it('turns Approve off when tests failed, and asks the agent to fix them by declining with the names', async () => {
     const failing = plan({ tests: { passed: 22, failed: 2, failures: [{ en: 'Orders with no notes keep an empty pickup time', ar: 'x' }, { en: 'Second', ar: 'y' }], ranAt: null } });
     let declined: unknown = null;

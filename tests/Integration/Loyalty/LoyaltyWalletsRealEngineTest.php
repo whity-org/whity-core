@@ -47,6 +47,10 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
         $this->now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Other Bakery', 'other-bakery')");
+        $this->pdo->exec(
+            "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+             VALUES (11, 'Amro Saleh', 'x', FALSE, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        );
         $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, kind, email, mobile, is_customer, is_supplier) VALUES (41, 1, 'Emad Nasser', 'person', '', '', true, false), (42, 1, 'Awss Haddad', 'person', '', '', true, false)");
         SchemaFromMigrations::syncSequences($this->pdo);
         $this->wallet = new FakeWalletPassIssuer([1 => [WalletPassIssuer::GOOGLE, WalletPassIssuer::APPLE]]);
@@ -86,7 +90,7 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
         $this->runJobs();
         self::assertSame([10, 9], [$this->shown($emad['id'])?->balance, $this->shown($emad['id'])?->nextRewardCost], 'with enough for all, the dearest');
         $reward = $this->loyalty->programs->rewards(1, $this->card)[1]['id'];
-        $given = $this->loyalty->accounts->redeem(1, ['reward_id' => $reward, 'contact_id' => self::EMAD], null);
+        $given = $this->loyalty->accounts->redeem(1, ['reward_id' => $reward, 'contact_id' => self::EMAD, 'checked' => 'name'], 11, true);
         $this->runJobs();
         self::assertSame(1, $this->shown($emad['id'])?->balance);
         $this->loyalty->accounts->reverse(1, $given['entry']['id'], [], null, true);
@@ -100,6 +104,25 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
         $this->runJobs();
         self::assertSame([0, null], [$this->shown($emad['id'])?->balance, $this->shown($emad['id'])?->expiresOn]);
         self::assertGreaterThan(0, $last['id']);
+    }
+
+    public function testANewCodeReachesTheSavedCardAndTheOldOneFindsNobody(): void
+    {
+        $emad = $this->earn(self::EMAD, 6);
+        $awss = $this->earn(self::AWSS, 2);
+        $this->loyalty->wallets->link(1, $emad['id'], 'apple');
+        $this->runJobs();
+
+        self::assertSame([$emad['id']], $this->loyalty->accounts->newCodes(1, [self::EMAD]));
+        $now = $this->loyalty->accounts->get(1, $emad['id']);
+        self::assertNotSame($emad['code'], $now['code']);
+        self::assertSame([6, 6], [$now['balance'], $now['lifetime']]);
+        self::assertNull($this->loyalty->accounts->idForCode(1, $emad['code']));
+        self::assertSame($emad['id'], $this->loyalty->accounts->idForCode(1, $now['code']));
+        $this->runJobs();
+        self::assertSame($now['code'], $this->shown($emad['id'])?->code);
+        self::assertSame($awss['code'], $this->loyalty->accounts->get(1, $awss['id'])['code'], 'nobody else\'s');
+        self::assertSame([], $this->loyalty->accounts->newCodes(2, [self::EMAD]), 'another workspace changes nothing');
     }
 
     public function testTheSameRequestSentAgainUpdatesNothing(): void

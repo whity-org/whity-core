@@ -68,6 +68,12 @@ export interface SwitchOptions {
   land?: boolean;
 }
 
+/** The one question about their name this person still gets (WHIT-1980). */
+export interface NameQuestionAsked {
+  kind: 'ask' | 'confirm';
+  name: string;
+}
+
 /** See {@link AuthContextType.session}. */
 export interface SessionEpoch {
   epoch: number;
@@ -85,6 +91,8 @@ interface AuthContextType {
    * when the rule starts being enforced (Unix seconds); otherwise null (WC-525).
    */
   twoFactorEnrollmentDeadline: number | null;
+  /** Null when there is nothing to ask (WHIT-1980). */
+  nameQuestion: NameQuestionAsked | null;
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
@@ -129,6 +137,12 @@ interface MeBody {
   user?: User;
   memberships?: unknown;
   two_factor_enrollment_deadline?: unknown;
+  name_question?: { kind?: unknown; name?: unknown } | null;
+}
+
+function nameQuestionOf(data: MeBody): NameQuestionAsked | null {
+  const { kind, name } = data.name_question ?? {};
+  return (kind === 'ask' || kind === 'confirm') && typeof name === 'string' ? { kind, name } : null;
 }
 
 function enrollmentDeadlineOf(data: MeBody): number | null {
@@ -187,6 +201,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [twoFactorEnrollmentDeadline, setTwoFactorEnrollmentDeadline] = useState<number | null>(null);
+  const [nameQuestion, setNameQuestion] = useState<NameQuestionAsked | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<SessionEpoch>({ epoch: 0, land: false });
@@ -202,7 +217,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const commit = useCallback(
     (nextUser: User | null, nextMemberships: Membership[] | null, opts: CommitOptions = {}): void => {
       setUser(nextUser);
-      if (nextUser === null) setTwoFactorEnrollmentDeadline(null);
+      if (nextUser === null) {
+        setTwoFactorEnrollmentDeadline(null);
+        setNameQuestion(null);
+      }
       if (nextMemberships !== null) setMemberships(nextMemberships);
       const next = identityOf(nextUser);
       const prev = identityRef.current;
@@ -241,6 +259,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           // workspace follows this one. That is what catches a sign-in that was
           // a full-page redirect (Whity ID, choosing another account).
           setTwoFactorEnrollmentDeadline(enrollmentDeadlineOf(data));
+          setNameQuestion(nameQuestionOf(data));
           // Back from a sign-in on another page (WHIT-1962).
           if (data.user) await saveLanguageChoice();
           commit(data.user ?? null, membershipsOf(data), { announce: 'signed-in', announceAlways: true });
@@ -302,6 +321,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           // Only the tab somebody signs in on; one that follows it is not where they chose.
           if (prev === null && nextUser !== null && opts.announce) await saveLanguageChoice();
           setTwoFactorEnrollmentDeadline(enrollmentDeadlineOf(data));
+          setNameQuestion(nameQuestionOf(data));
           const kind: SessionChangeKind =
             opts.kind ??
             (prev === null
@@ -472,6 +492,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     user,
     memberships,
     twoFactorEnrollmentDeadline,
+    nameQuestion,
     isLoading,
     error,
     login,
