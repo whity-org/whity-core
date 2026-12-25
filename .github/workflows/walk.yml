@@ -10,15 +10,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: tmp/demo-carry-src, path: src }
+        with: { ref: fix/demo-carry-goes-wrong, path: src }
       - name: Build the branch's web app, on the published server with its texts
         env: { TOKEN: '${{ github.token }}' }
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker build -q --build-arg WHITY_BUILD_COMMIT=$(git -C src rev-parse HEAD) -f src/web/Dockerfile -t carry-web src & W=$!
-          printf 'FROM ghcr.io/whity-org/whity-core:develop\nCOPY database/i18n /app/database/i18n\n' > App.Dockerfile
-          printf '*\n!database/i18n\n' > App.Dockerfile.dockerignore
-          docker build -q -f App.Dockerfile -t carry-app src
+          docker build -q -f src/Dockerfile -t carry-app src
           wait $W
       - name: Start it
         run: |

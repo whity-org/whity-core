@@ -36,7 +36,7 @@ async function lang(l){
     await test('confirm in the same browser',async p=>{const k=id(),name=`${x.name} ${k}`,email=`${k}@example.test`;await signUp(p,email,name);await says(p,x.here);
       let url;for(let n=0;n<30&&!url;n++){const s=await (await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent('to:'+email)}`)).json();for(const m of s.messages??[]){const b=await (await fetch(`${MAIL}/api/v1/message/${m.ID}`)).json();url??=/http:\/\/localhost:3960\/verify-email\?token=[^\s"<&)]+/.exec(b.Text+' '+b.HTML)?.[0]}if(!url)await new Promise(r=>setTimeout(r,1000))}
       if(!url)throw Error('no confirmation email');await p.goto(url);await p.waitForTimeout(2500);await signIn(p,email);await confirm(p);await p.waitForURL(u=>!u.pathname.startsWith('/setup'));if(made(name)!==1)throw Error('made '+made(name))});
-    await test('link opened again before confirming',async p=>{const k=id(),name=`${x.name} ${k}`,email=`${k}@example.test`;await signUp(p,email,name);await says(p,x.here);await signUp(p,email,name);await says(p,x.taken);if(made(name)!==1)throw Error('made '+made(name))});
+    await test('link opened again before confirming',async p=>{const k=id(),name=`${x.name} ${k}`,email=`${k}@example.test`;await signUp(p,email,name);await says(p,x.here);await p.goto('about:blank');await signUp(p,email,name);await says(p,x.taken);if(made(name)!==1)throw Error('made '+made(name))});
   } else {
     await test('link cut short',async p=>{await p.goto(link('x').slice(0,-9));await says(p,x.unreadable)});
     await test('link of another version',async p=>{await p.goto(link('x',{v:2}));await says(p,x.unreadable)});
