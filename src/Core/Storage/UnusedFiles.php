@@ -38,7 +38,7 @@ final class UnusedFiles
         ['document_suggestions', 'patch'],
     ];
 
-    /** @var array{text: list<array{0: string, 1: string}>, number: list<array{0: string, 1: string}>}|null */
+    /** @var array{text: list<array{0: string, 1: string}>, number: list<array{0: string, 1: string}>, list: list<array{0: string, 1: string}>}|null */
     private ?array $pluginColumns = null;
 
     public function __construct(
@@ -145,6 +145,13 @@ final class UnusedFiles
                 }
             }
         }
+        foreach ($plugins['list'] as [$table, $column]) {
+            // A list of numbers: one that only looks like this file's keeps it as well.
+            // @tenant-guard-ignore: as above.
+            if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE " . $this->contains($column) . ' LIMIT 1', [':name' => (string) $id])) {
+                return true;
+            }
+        }
         foreach ($plugins['number'] as [$table, $column]) {
             // @tenant-guard-ignore: as above.
             if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE CAST(t.\"{$column}\" AS TEXT) = :id LIMIT 1", [':id' => (string) $id])) {
@@ -174,9 +181,9 @@ final class UnusedFiles
     /**
      * The columns plugins keep things in: their own tables, and core's for
      * them. Text ones are searched; one named after a file, an attachment or an
-     * upload may hold the file's number.
+     * upload may hold the file's number, or a list of them.
      *
-     * @return array{text: list<array{0: string, 1: string}>, number: list<array{0: string, 1: string}>}
+     * @return array{text: list<array{0: string, 1: string}>, number: list<array{0: string, 1: string}>, list: list<array{0: string, 1: string}>}
      */
     private function pluginColumns(): array
     {
@@ -187,7 +194,7 @@ final class UnusedFiles
                 WHERE c.table_schema = current_schema()"
             : "SELECT m.name AS table_name, c.name AS column_name, c.type AS type
                  FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'");
-        $out = ['text' => [], 'number' => []];
+        $out = ['text' => [], 'number' => [], 'list' => []];
         foreach ($stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             [$table, $column] = [(string) $row['table_name'], (string) $row['column_name']];
             if ((CoreTables::isCoreTable($table) && !str_contains($table, 'plugin')) || str_contains($table . $column, '"')) {
@@ -197,7 +204,7 @@ final class UnusedFiles
                 $out['text'][] = [$table, $column];
             }
             if (preg_match('/file|attachment|upload/', (string) preg_replace('/profile/', '', strtolower($column))) === 1) {
-                $out['number'][] = [$table, $column];
+                $out[preg_match('/json|array/i', (string) $row['type']) === 1 ? 'list' : 'number'][] = [$table, $column];
             }
         }
 

@@ -690,14 +690,14 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
     public function testAFileAPluginMayUseStays(): void
     {
         $this->pdo->exec('PRAGMA foreign_keys = ON');
-        $this->pdo->exec('CREATE TABLE learnco_lessons (id INTEGER PRIMARY KEY, body TEXT, cover_file INTEGER)');
+        $this->pdo->exec('CREATE TABLE learnco_lessons (id INTEGER PRIMARY KEY, body TEXT, cover_file INTEGER, attachments JSON)');
         $keep = [];
-        foreach (['name', 'address', 'number', 'none'] as $how) {
+        foreach (['name', 'address', 'number', 'list', 'none'] as $how) {
             $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
             $url = (string) $this->data($this->upload(self::WRITER, $id, self::PNG . $how, "{$how}.png", 'image/png'))['url'];
             $file = $this->column("SELECT id FROM stored_files WHERE filename = '{$how}.png'")[0];
             $key = $this->column("SELECT storage_key FROM stored_files WHERE filename = '{$how}.png'")[0];
-            $this->pdo->prepare('INSERT INTO learnco_lessons (id, body, cover_file) VALUES (?, ?, ?)')->execute([
+            $this->pdo->prepare('INSERT INTO learnco_lessons (id, body, cover_file, attachments) VALUES (?, ?, ?, ?)')->execute([
                 $id,
                 match ($how) {
                     'name' => (string) $key,
@@ -705,12 +705,13 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
                     default => '',
                 },
                 $how === 'number' ? (int) $file : null,
+                $how === 'list' ? (string) json_encode([(int) $file]) : null,
             ]);
             $this->remove(self::WRITER, $id);
             $keep[] = "{$how}.png";
         }
-        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 3], $this->clean('+31 days'));
-        self::assertSame(array_slice($keep, 0, 3), $this->column('SELECT filename FROM stored_files ORDER BY id'));
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 4], $this->clean('+31 days'));
+        self::assertSame(array_slice($keep, 0, 4), $this->column('SELECT filename FROM stored_files ORDER BY id'));
     }
 
     /** @param list<array<string, mixed>> $blocks */
