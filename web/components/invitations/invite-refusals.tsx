@@ -2,6 +2,7 @@
 
 /** Why an invitation wasn't sent, and how many people the plan still has room for. */
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Alert, AlertDescription } from "@whity/ui/alert";
 import { Button } from "@whity/ui/button";
@@ -91,9 +92,12 @@ function OpenBilling() {
 }
 
 export function InviteRefused({ refusal, elsewhere = false }: { refusal: InviteRefusal | null; elsewhere?: boolean }) {
+  const shown = useRef<HTMLDivElement>(null);
+  // It is last in the form, so on a phone it can come out behind the buttons.
+  useEffect(() => shown.current?.scrollIntoView({ block: "center" }), [refusal]);
   if (refusal === null) return null;
   return (
-    <Alert variant="destructive">
+    <Alert ref={shown} variant="destructive">
       <AlertDescription>
         {refusal.text}
         {refusal.full && <MorePlaces elsewhere={elsewhere} />}
