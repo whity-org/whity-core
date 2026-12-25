@@ -88,7 +88,7 @@ secrets.
 2. **Email is off until you set it up.** Without it, invitations, password resets and notices aren't
    sent. Enter your SMTP server in the setup or in Settings.
 3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
-   workspaces". Then open the workspace switcher and choose "Create workspace". You become its owner.
+   workspaces" and choose "Save sign-up settings". Then open the workspace switcher and choose "Create workspace". You become its owner.
    From then on sign-in asks which one to open: your workspace is for daily work, System is for
    running Whity itself.
    Turn the setting off again if other people shouldn't make workspaces.
