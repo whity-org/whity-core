@@ -424,6 +424,19 @@ describe('UserRecordScreen — P.3 save bar and A.2 actions', () => {
     expect(setAccountStatus).toHaveBeenLastCalledWith(42, 'active');
   });
 
+  it('says who switched the account off, and offers no Reactivate then', async () => {
+    const user = userEvent.setup();
+    const off = { ...USER, accountStatus: 'inactive', switchedOffByInstallation: true };
+    renderRecord({
+      adapter: fakeAdapter({ getUser: jest.fn().mockResolvedValue(off), setAccountStatus: jest.fn() }),
+      standing: { suspend: jest.fn(), giveBack: jest.fn() },
+    });
+    expect(await screen.findByTestId('user-record-badge-deactivated')).toHaveAttribute('title', expect.stringContaining('Ask them to switch it on'));
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Suspend' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Reactivate' })).toBeNull();
+  });
+
   it('offers a workspace Suspend and never Deactivate, and Give access back to a suspended person', async () => {
     const user = userEvent.setup();
     const standing = { suspend: jest.fn(), giveBack: jest.fn() };

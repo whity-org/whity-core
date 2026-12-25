@@ -48168,6 +48168,8 @@ export interface components {
             kind?: "member" | "customer";
             /** @enum {string} */
             accountStatus?: "active" | "inactive";
+            /** @description The account is off and whoever runs the installation switched it off, so a workspace can not switch it on. */
+            switchedOffByInstallation?: boolean;
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
         };
@@ -48318,7 +48320,7 @@ export interface components {
             /** @description Organizational unit to move the user to. An explicit null removes them from their unit. */
             ou_id?: number | null;
             /**
-             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
+             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
              * @enum {string}
              */
             accountStatus?: "active" | "inactive";

@@ -256564,6 +256564,10 @@
                             "inactive"
                         ]
                     },
+                    "switchedOffByInstallation": {
+                        "type": "boolean",
+                        "description": "The account is off and whoever runs the installation switched it off, so a workspace can not switch it on."
+                    },
                     "authMethod": {
                         "type": "string",
                         "enum": [
@@ -257072,7 +257076,7 @@
                             "active",
                             "inactive"
                         ],
-                        "description": "`inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant."
+                        "description": "`inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant."
                     },
                     "allowLocalPasswordOnIdpAccount": {
                         "type": "boolean",

@@ -46,6 +46,8 @@ export interface UserRecord {
   status: string;
   /** The GLOBAL account switch (`profiles.status`): `active` | `inactive`. */
   accountStatus: string;
+  /** It is off and whoever runs the installation did that, so only they switch it on. */
+  switchedOffByInstallation?: boolean;
   /** Latest session activity in this workspace. Null when there is none. */
   lastActiveAt: string | null;
   twoStep: { enabled: boolean; required: boolean; requiredDirectly: boolean };

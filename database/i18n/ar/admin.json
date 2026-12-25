@@ -9379,6 +9379,7 @@
         "users.record.activity.title": "ما الذي تغيّر",
         "users.record.back": "العودة إلى المستخدمين",
         "users.record.badge.deactivated": "معطّل",
+        "users.record.badge.deactivated.byInstallation": "أوقف من يدير Whity لديكم هذا الحساب. اطلب منه إعادة تشغيله.",
         "users.record.badge.deactivated.hint": "الحساب موقوف على مستوى النظام كله، فلا يستطيع هذا الشخص تسجيل الدخول إلى أي مساحة عمل.",
         "users.record.badge.invited": "مدعوّ",
         "users.record.badge.suspended": "موقوف",

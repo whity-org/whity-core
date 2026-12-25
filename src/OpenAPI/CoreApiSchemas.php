@@ -5262,6 +5262,7 @@ final class CoreApiSchemas
             // into the other.
             'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
             'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive']],
+            'switchedOffByInstallation' => ['type' => 'boolean', 'description' => 'The account is off and whoever runs the installation switched it off, so a workspace can not switch it on.'],
             // #917: which authority holds this account's credentials.
             // 'local' = a password this platform stores; 'idp' = an external
             // identity provider and NO local password; 'both' = an external
@@ -11085,7 +11086,7 @@ final class CoreApiSchemas
                 // array_key_exists, not isset: an explicit null CLEARS the OU.
                 'ou_id' => self::reference('/api/ous', 'name', nullable: true) + ['description' => 'Organizational unit to move the user to. An explicit null removes them from their unit.'],
                 // WC-user-status: the admin deactivate/reactivate control.
-                'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive'], 'description' => '`inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.'],
+                'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive'], 'description' => '`inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.'],
                 // #917: permits `password` against an account whose credentials
                 // belong to an identity provider (`authMethod: 'idp'`), which is
                 // otherwise refused with 409. Taking it moves the account to

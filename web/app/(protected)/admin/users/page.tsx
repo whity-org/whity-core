@@ -462,8 +462,8 @@ export default function UsersPage() {
               {t('users.rowActions.suspend', 'Suspend')}
             </DropdownMenuItem>
           )}
-          {/* The whole account, in every workspace: off is for whoever runs the installation. */}
-          {canEdit && (me?.tenant_id === 0 || user.accountStatus === 'inactive') && (
+          {/* The whole account, in every workspace: off is for whoever runs the installation, and what they switched off they switch on. */}
+          {canEdit && (me?.tenant_id === 0 || (user.accountStatus === 'inactive' && !user.switchedOffByInstallation)) && (
             <DropdownMenuItem onClick={() => handleToggleAccountStatus(user)}>
               {user.accountStatus === 'inactive'
                 ? t('users.rowActions.reactivate', 'Reactivate')

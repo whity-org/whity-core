@@ -487,7 +487,7 @@ class UsersApiHandler
                 $stmt = $this->db->prepare(
                     "SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
                             m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
-                            p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
+                            p.status AS account_status, p.switched_off_at, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
                      FROM memberships m
@@ -523,7 +523,7 @@ class UsersApiHandler
                 $stmt = $this->db->prepare(
                     "SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
                             m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
-                            p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
+                            p.status AS account_status, p.switched_off_at, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
                      FROM memberships m
@@ -675,6 +675,8 @@ class UsersApiHandler
             // a profile blocks login everywhere it holds a membership, not just
             // in this tenant.
             'accountStatus' => (string)($row['account_status'] ?? 'active'),
+            // Off by whoever runs the installation, so only they switch it on (WHIT-2093).
+            'switchedOffByInstallation' => ($row['account_status'] ?? 'active') === 'inactive' && ($row['switched_off_at'] ?? null) !== null,
             // Which authority holds this account's credentials (#917,
             // profiles.auth_method — 'local' | 'idp' | 'both'). Surfaced
             // because the reporter's sharpest point was that an IdP-backed
@@ -1326,13 +1328,22 @@ class UsersApiHandler
             }
 
             // A whole account is switched off only by whoever runs the
-            // installation; a workspace suspends people here (WHIT-2091). One
-            // that is off already can still be switched on, as before.
+            // installation; a workspace suspends people here (WHIT-2091).
             if ($accountStatusChanged && $newAccountStatus === 'inactive' && $currentTenantId !== self::SYSTEM_TENANT_ID) {
                 return Response::error(
                     'Only whoever runs this Whity can switch off a whole account. Suspend this person here instead.',
                     403,
                     ['reason' => 'whole_account']
+                );
+            }
+
+            // What they switched off, they switch on. One that was off before
+            // that was recorded has no name on it, and its workspace may (WHIT-2093).
+            if ($accountStatusChanged && $newAccountStatus === 'active' && $currentTenantId !== self::SYSTEM_TENANT_ID && $this->switchedOffByInstallation($profileId)) {
+                return Response::error(
+                    'Whoever runs this Whity switched this account off, so only they can switch it on.',
+                    403,
+                    ['reason' => 'switched_off_by_installation']
                 );
             }
 
@@ -1420,13 +1431,13 @@ class UsersApiHandler
                         // session rows are stamped so the lists agree.
                         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
                         $this->db->prepare(
-                            'UPDATE profiles SET status = ?, token_epoch = token_epoch + 1, updated_at = NOW() WHERE id = ?'
-                        )->execute([$newAccountStatus, $profileId]);
+                            'UPDATE profiles SET status = ?, switched_off_at = NOW(), switched_off_by = ?, token_epoch = token_epoch + 1, updated_at = NOW() WHERE id = ?'
+                        )->execute([$newAccountStatus, is_object($request->user) ? ($request->user->profile_id ?? null) : null, $profileId]);
                         (new SessionService($this->db))->revokeAllForProfile($profileId);
                     } else {
                         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
                         $this->db->prepare(
-                            'UPDATE profiles SET status = ?, updated_at = NOW() WHERE id = ?'
+                            'UPDATE profiles SET status = ?, switched_off_at = NULL, switched_off_by = NULL, updated_at = NOW() WHERE id = ?'
                         )->execute([$newAccountStatus, $profileId]);
                     }
                 }
@@ -2463,7 +2474,7 @@ class UsersApiHandler
             $stmt = $this->db->prepare("
                 SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, m.contact_email, r.name AS role,
                        m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
-                       p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
+                       p.status AS account_status, p.switched_off_at, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
                 FROM memberships m
@@ -2479,7 +2490,7 @@ class UsersApiHandler
             $stmt = $this->db->prepare("
                 SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, m.contact_email, r.name AS role,
                        m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
-                       p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
+                       p.status AS account_status, p.switched_off_at, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
                 FROM memberships m
@@ -2631,8 +2642,18 @@ class UsersApiHandler
             'createdAt' => null,
             'status' => '',
             'accountStatus' => 'active',
+            'switchedOffByInstallation' => false,
             'authMethod' => AuthMethod::LOCAL,
         ];
+    }
+
+    private function switchedOffByInstallation(int $profileId): bool
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT switched_off_at FROM profiles WHERE id = ?');
+        $stmt->execute([$profileId]);
+
+        return !in_array($stmt->fetchColumn(), [false, null], true);
     }
 
     /**

@@ -16,6 +16,7 @@
  *   users.record.activity.role = role {role}
  *   users.record.back = Back to users
  *   users.record.badge.deactivated = Deactivated
+ *   users.record.badge.deactivated.byInstallation = Whoever runs this Whity switched the account off. Ask them to switch it on again.
  *   users.record.badge.deactivated.hint = The account is switched off globally, so this person cannot sign in to any tenant.
  *   users.record.badge.invited = Invited
  *   users.record.badge.suspended = Suspended
@@ -192,6 +193,7 @@ interface UserRecordFields {
   createdAt: string | null;
   /** `profiles.status` — the global account switch. */
   accountStatus: string;
+  switchedOffByInstallation: boolean;
   /** `memberships.status` in this tenant. */
   membershipStatus: string;
   /** How many memberships this person holds; null while that request is in flight. */
@@ -212,10 +214,15 @@ const userFacts = (roleLabel: (name: string) => string): RecordFactsFn<UserRecor
       key: 'deactivated',
       label: t('users.record.badge.deactivated', 'Deactivated'),
       tone: 'danger' as const,
-      title: t(
-        'users.record.badge.deactivated.hint',
-        'The account is switched off globally, so this person cannot sign in to any tenant.'
-      ),
+      title: user.switchedOffByInstallation
+        ? t(
+            'users.record.badge.deactivated.byInstallation',
+            'Whoever runs this Whity switched the account off. Ask them to switch it on again.'
+          )
+        : t(
+            'users.record.badge.deactivated.hint',
+            'The account is switched off globally, so this person cannot sign in to any tenant.'
+          ),
     });
   }
   if (user.membershipStatus === 'invited') {
@@ -643,6 +650,7 @@ export function UserRecordScreen({
     ouName,
     createdAt: current.createdAt,
     accountStatus: current.accountStatus,
+    switchedOffByInstallation: current.switchedOffByInstallation === true,
     membershipStatus: current.status,
     membershipCount,
     lastActive: dates.hidden
@@ -854,9 +862,9 @@ export function UserRecordScreen({
   ].filter((part): part is string => part !== null);
 
   const suspended = current.status === 'suspended';
-  // One that is off already can be switched on again by the workspace.
+  // One that is off can be switched on by the workspace, unless whoever runs the installation did it.
   const canDeactivate =
-    can(USERS_WRITE) && adapter.setAccountStatus !== undefined && (wholeAccounts || current.accountStatus === 'inactive');
+    can(USERS_WRITE) && adapter.setAccountStatus !== undefined && (wholeAccounts || (current.accountStatus === 'inactive' && current.switchedOffByInstallation !== true));
   const canSuspend = can(USERS_WRITE) && standing !== undefined && (suspended || current.status === 'active');
   const canDelete = can(USERS_DELETE) && adapter.deleteUser !== undefined;
   const canRequireTwoStep = can(SECURITY_MANAGE) && adapter.setTwoStepRequirement !== undefined;

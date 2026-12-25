@@ -873,6 +873,35 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $this->assertSame('active', (string) $this->profileColumn(207, 'status'));
     }
 
+    /** WHIT-2093: what whoever runs the installation switched off, only they switch on; who did it is kept. */
+    public function testAWorkspaceCannotSwitchOnWhatTheInstallationSwitchedOff(): void
+    {
+        $this->seedProfile(208, 'switched-off@example.com');
+        $this->seedMembership(208, 1, 2);
+        $handler = $this->handler();
+        $change = function (string $to, ?int $tenant) use ($handler): \Whity\Sdk\Http\Response {
+            MockRequestFactory::setTestTenant($tenant ?? 1);
+            $body = ['accountStatus' => $to];
+            $request = $tenant === null ? $this->authedRequest('PATCH', '/api/users/208', $body) : $this->authedRequest('PATCH', '/api/users/208', $body, $tenant);
+
+            return $handler->update($request, ['id' => '208']);
+        };
+
+        $this->assertSame(200, $change('inactive', 0)->getStatusCode());
+        $this->assertNotSame('', $this->profileColumn(208, 'switched_off_at'));
+        $this->assertSame('99', $this->profileColumn(208, 'switched_off_by'));
+
+        $refused = $change('active', null);
+        $this->assertSame(403, $refused->getStatusCode(), $refused->getBody());
+        $this->assertSame('switched_off_by_installation', json_decode($refused->getBody(), true)['details']['reason'] ?? null);
+        $this->assertSame('inactive', (string) $this->profileColumn(208, 'status'));
+        $shown = $handler->get($this->authedRequest('GET', '/api/users/208', []), ['id' => '208']);
+        $this->assertTrue(json_decode($shown->getBody(), true)['data']['switchedOffByInstallation'] ?? null);
+
+        $this->assertSame(200, $change('active', 0)->getStatusCode());
+        $this->assertSame(['', ''], [$this->profileColumn(208, 'switched_off_at'), $this->profileColumn(208, 'switched_off_by')]);
+    }
+
     /**
      * #2238: deactivating ends every session at once. The epoch moves (so
      * every token already issued fails its epoch check) and every session row
@@ -903,7 +932,7 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         ));
 
         $reactivate = $this->handler()->update(
-            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'active']),
+            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'active'], 0),
             ['id' => '204']
         );
         $this->assertSame(200, $reactivate->getStatusCode());
