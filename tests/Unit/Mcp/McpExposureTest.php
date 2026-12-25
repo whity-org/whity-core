@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit\Mcp;
 
 use PHPUnit\Framework\TestCase;
+use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\McpExposure;
 use Whity\Mcp\Tools\ToolDeriver;
+use Whity\Mcp\Tools\ToolSurface;
 use Whity\OpenAPI\CoreApiSchemas;
 
 /**
@@ -72,6 +75,9 @@ final class McpExposureTest extends TestCase
             'POST /api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',
             'PATCH /api/payments/gateways/{gateway}',
             'POST /api/webhooks/payments/{gateway}',
+            // A calendar feed address is a credential of its own.
+            'POST /api/calendar/staff/{profileId:\d+}/feed',
+            'DELETE /api/calendar/staff/{profileId:\d+}/feed',
             // WHIT-1778: only a person lets a role read visit records.
             'GET /api/roles/{id:\d+}/given-permissions',
             'POST /api/roles/{id:\d+}/given-permissions/identity-check',
@@ -123,6 +129,22 @@ final class McpExposureTest extends TestCase
         ] as $shown) {
             self::assertTrue($exposed[$shown] ?? false, "should be offered to agents: {$shown}");
         }
+    }
+
+    /** Q4: which version an agent reads is decided in document_read, so the editor's own read is a person's. */
+    public function testAnAgentReadsADocumentOnlyThroughDocumentRead(): void
+    {
+        $deriver = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), null, static fn (string $m): null => null);
+        $agent   = new McpPrincipal(1, 1, 1, AgentScopeGrant::AGENT_KIND, ['tools:call'], 'jti-writer');
+        $reads   = static function (string $tool) use ($deriver, $agent): bool {
+            $meta = $deriver->toolFor($tool)['_meta'] ?? [];
+
+            return AgentScopeGrant::permitsRead($agent, 'documents:read', $meta[ToolSurface::META_AGENT_POLICY] ?? null);
+        };
+
+        self::assertTrue($reads('document_read'));
+        self::assertFalse($reads('get_api_document_sources_id'));
+        self::assertTrue($deriver->isExposed('get_api_document_sources_id'), 'a person\'s own app still reads it');
     }
 
     /**

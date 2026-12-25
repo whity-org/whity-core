@@ -8,7 +8,8 @@ import { isResponsePath } from '@/lib/response-path';
 import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
-import { demoSetupPath } from '@/lib/demo-setup';
+import { demoEntry } from '@/lib/demo-setup';
+import { useDemoNotice } from '@/hooks/use-demo-notice';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useBranding } from '@/lib/branding-context';
@@ -152,6 +153,7 @@ export default function LoginPage() {
   const homePath = useHomePath();
   const { isAuthenticated, isLoading, refreshAuth } = useAuth();
   const { addToast } = useToast();
+  const demoText = useDemoNotice();
   const branding = useBranding();
   const t = useTranslation('auth');
   const roleLabel = useRoleLabel();
@@ -247,7 +249,10 @@ export default function LoginPage() {
   // website's demo (WHIT-1860), unless the person was on their way somewhere.
   const enter = async () => {
     const onTheWay = returnTo.next !== null || returnTo.form !== null;
-    router.push((await continueSignupPlugin()) ?? (onTheWay ? null : await demoSetupPath()) ?? destination);
+    const plugin = await continueSignupPlugin();
+    const demo = plugin === null && !onTheWay ? await demoEntry() : null;
+    if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
+    router.push(plugin ?? demo?.path ?? destination);
   };
   const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
   const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;

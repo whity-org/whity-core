@@ -469,6 +469,28 @@ final class RouteOpinionsRealEngineTest extends TestCase
         self::assertNotSame(404, $status(Flow::COORDINATOR));
     }
 
+    /** The preview of a printout theme prints a real response, office part included. */
+    public function testAReviewerDoesNotReadThePrintoutThroughTheThemePreview(): void
+    {
+        [$older, $olderRoute] = $this->flow->send();
+        [$newer, $newerRoute] = $this->flow->send();
+        $ask = fn (array $route) => $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
+        $api = new FormPrintoutsApiHandler($this->flow->pdo, $this->printouts(), null, null, static fn (): bool => true, fn (Request $request, int $tenantId, int $id): bool
+            => $this->flow->opinions->isOnlyReviewer($tenantId, 'form_submission', $id, (int) ($request->user->profile_id ?? 0)));
+        $status = static fn (int $who, array $body = []): int => $api->themePreview(Flow::request('POST', '/x', $who, $body))->getStatusCode();
+
+        $ask($newerRoute);
+        self::assertSame(404, $status(Flow::REVIEWER, ['submissionId' => $newer]));
+        // 503: let through, and no PDF service is wired here.
+        self::assertSame(503, $status(Flow::REVIEWER, ['submissionId' => $older]));
+        self::assertSame(503, $status(Flow::REVIEWER), 'the newest one they may see');
+        self::assertSame(503, $status(Flow::COORDINATOR, ['submissionId' => $newer]));
+
+        $ask($olderRoute);
+        self::assertSame(404, $status(Flow::REVIEWER), 'none is left for them');
+        self::assertSame(503, $status(Flow::COORDINATOR));
+    }
+
     public function testThePrintoutNamesTheHeadAndNobodyWhoPrepared(): void
     {
         $input = static fn (string $key): array => [['key' => $key, 'label' => ucfirst($key), 'label_ar' => null]];

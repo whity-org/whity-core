@@ -21,9 +21,15 @@ final class PushDeviceRepository
     /** A person keeps at most this many phones; the oldest goes when another is added. */
     public const MAX_PER_PERSON = 10;
 
-    /** Whether the device's session is still alive (or it was registered without one). */
+    /**
+     * Whether the device's session is still alive (or it was registered without
+     * one): not revoked, not expired, and not from before a password change, a
+     * two-step recovery or "log out others" (those raise profiles.token_epoch).
+     */
     // @tenant-guard-ignore: the device's own session by id; a phone's token is the person's, across workspaces.
-    private const LIVE = '(d.session_id IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.id = d.session_id AND s.revoked_at IS NULL AND s.expires_at > :now_live))';
+    private const LIVE = '(d.session_id IS NULL OR EXISTS (SELECT 1 FROM sessions s JOIN profiles p ON p.id = s.profile_id
+         WHERE s.id = d.session_id AND s.revoked_at IS NULL AND s.expires_at > :now_live
+           AND (s.token_epoch IS NULL OR s.token_epoch = p.token_epoch)))';
 
     public function __construct(private readonly PDO $db)
     {

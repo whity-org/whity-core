@@ -346,6 +346,10 @@ final class SubmissionValidator
         } else {
             throw self::refuse($field, 'not_a_number', ' must be a number');
         }
+        // "1e999" is too big to hold and reads as infinity, which JSON can't store.
+        if (is_float($value) && !is_finite($value)) {
+            throw self::refuse($field, 'not_a_number', ' must be a number');
+        }
 
         $min = self::numericRule($rules, 'min');
         if ($min !== null && $value < $min) {

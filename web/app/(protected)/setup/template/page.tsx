@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
@@ -18,7 +19,7 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { useHomePath, useRefreshBranding, useWorkspaceCurrency } from '@/lib/branding-context';
 import { useToast } from '@/lib/toast-context';
-import { demoTemplateKey, forgetDemoSetup, pendingDemoSetup } from '@/lib/demo-setup';
+import { DEMO_SETUP_DAYS, demoTemplateKey, forgetDemoSetup, pendingDemoSetup, takeDemoProblem, tellAlreadySetUp } from '@/lib/demo-setup';
 import { moneyText, parseMoney } from '@whity/ui/money/currency';
 import { TemplatePlan } from '@/components/workspace-templates/template-plan';
 
@@ -48,11 +49,15 @@ export default function TemplatePickerPage() {
   const router = useRouter();
   const homePath = useHomePath();
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: failed } = await api.GET('/api/v1/workspace/templates');
+    const { data: body, error: failed, response } = await api.GET('/api/v1/workspace/templates');
+    // Someone who may not set this workspace up: the server refuses the list and the setup alike.
+    if (response?.status === 403) return null;
     if (failed || !body) throw new Error(t('templates.loadError', 'The templates could not be loaded.'));
     // Only for a workspace that is still being started.
-    const demo = body.data.offerPicker ? pendingDemoSetup() : null;
-    return { ...body.data, demo, demoTheme: demo?.theme ? await findTheme(demo.theme) : null };
+    const waiting = pendingDemoSetup();
+    const demo = body.data.offerPicker ? waiting : null;
+    const notice = waiting === null ? takeDemoProblem() : demo === null && tellAlreadySetUp() ? ('already-set-up' as const) : null;
+    return { ...body.data, demo, notice, demoTheme: demo?.theme ? await findTheme(demo.theme) : null };
   }, []);
   // Undefined until the person opens or closes one: then the demo's is open.
   const [picked, setPicked] = useState<Template | null | undefined>(undefined);
@@ -92,6 +97,9 @@ export default function TemplatePickerPage() {
       router.push(template.hasSetup || template.offer ? templateSetupPath(template.key) : homePath);
       // The theme is drawn by the layout: fetch it again so the new look shows.
       if (template.theme && useTheme) router.refresh();
+    } catch {
+      // Lost halfway: setting it up again only adds what is missing (WHIT-1956).
+      setApplyError(t('templates.dropped', 'The connection dropped before it finished. Press Set it up again: it only adds what is missing.'));
     } finally {
       setApplying(false);
     }
@@ -121,8 +129,27 @@ export default function TemplatePickerPage() {
   if (loading) {
     return <LoadingRows label={t('templates.loading', 'Loading the templates')} headers={[t('templates.template', 'Template')]} />;
   }
-  if (error || !data) {
-    return <AreaError message={error ?? ''} retryLabel={t('plugins.tryAgain', 'Try again')} onRetry={() => void refetch()} />;
+  // Always a way on: a sign-in can lead here while the server isn't answering (WHIT-1956).
+  const toHome = (
+    <Button asChild variant="outline">
+      <Link href={homePath}>{t('templates.home', 'Go to the home page')}</Link>
+    </Button>
+  );
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <AreaError message={error} retryLabel={t('plugins.tryAgain', 'Try again')} onRetry={() => void refetch()} />
+        <div className="flex justify-center">{toHome}</div>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 px-4 py-16 text-center" data-testid="template-no-access">
+        <p className="text-foreground">{t('templates.noAccess', 'This workspace is set up by the people who manage its settings. You can start working right away.')}</p>
+        {toHome}
+      </div>
+    );
   }
 
   return (
@@ -134,6 +161,20 @@ export default function TemplatePickerPage() {
           'Pick the one closest to your business. It sets up the basics in a minute, free. It only adds what is missing, and you can change everything later.',
         )}
       />
+      {data.notice ? (
+        <Alert data-testid="demo-setup-notice">
+          <AlertDescription>
+            {data.notice === 'already-set-up'
+              ? t(
+                  'templates.demo.alreadySetUp',
+                  'This workspace is already set up, so what you built in the demo was not added. You can still pick a ready setup here: it only adds what is missing.',
+                )
+              : t('templates.demo.expired', 'What you built in the demo was kept for {days} days, and that time has passed. Pick the ready setup closest to it.', {
+                  days: DEMO_SETUP_DAYS,
+                })}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.templates.map((template) => (
           <li key={template.key}>
@@ -141,6 +182,7 @@ export default function TemplatePickerPage() {
           </li>
         ))}
       </ul>
+      {toHome}
 
       <Dialog open={chosen !== null} onOpenChange={(open) => !open && !applying && close()}>
         {chosen ? (

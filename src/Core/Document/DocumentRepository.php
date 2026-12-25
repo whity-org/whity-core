@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Document\Organizer\DocumentCriteria;
 use Whity\Core\Document\Organizer\DocumentOrder;
 use Whity\Core\Document\Organizer\DocumentSortField;
+use Whity\Core\Document\Routing\RouteVerdict;
 
 /**
  * Data-access for `documents` (#947 item 1) — the RECORD half of an issued
@@ -734,6 +735,7 @@ final class DocumentRepository
                 isset($row['routing_latest_verdict']) ? (string) $row['routing_latest_verdict'] : null,
                 isset($row['number_pattern']) && !isset($row['number']),
             ),
+            'approved'             => ($row['routing_latest_verdict'] ?? null) === RouteVerdict::APPROVED,
         ] + (
             // Present only on the single-document read - see findById(). The key
             // is added rather than defaulted so a consumer can tell "this read
