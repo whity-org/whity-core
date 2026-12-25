@@ -117,7 +117,7 @@ final class ChatDiscussRealEngineTest extends TestCase
         self::assertContains('Welcome, Awss', $seen);
 
         // Nor does answering a message hand over the one it quotes.
-        self::assertNull($this->chat->react(self::A, $awss, $id, $quote, "\u{1F44D}")['reply_to']);
+        self::assertNull($this->chat->react(self::A, $awss, $quote, "\u{1F44D}")['reply_to']);
     }
 
     public function testAnAssistantReadsNoFurtherBackThanThePersonItWorksFor(): void
