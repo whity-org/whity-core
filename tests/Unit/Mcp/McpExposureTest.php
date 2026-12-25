@@ -67,6 +67,8 @@ final class McpExposureTest extends TestCase
             'PATCH /api/connections/webhooks/{id:\d+}',
             'POST /api/connections/webhooks/{id:\d+}/secret',
             'POST /api/connections/webhooks/{id:\d+}/test',
+            // WHIT-2052: its input is a secret.
+            'PUT /api/notification-settings/{channel}/credentials',
             // WHIT-1518: agents read payments, and never move money.
             'POST /api/payments/intents',
             'POST /api/payments/intents/{id:\d+}/capture',

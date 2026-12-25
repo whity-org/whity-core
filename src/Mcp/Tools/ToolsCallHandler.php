@@ -7,6 +7,7 @@ namespace Whity\Mcp\Tools;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditContext;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\MeterService;
@@ -1183,22 +1184,18 @@ final class ToolsCallHandler implements MethodHandler
 
     /**
      * Strip keys whose names contain sensitive substrings from a flat argument
-     * map before the map is passed to the audit trail. Matches the same set of
-     * forbidden substrings as {@see \Whity\Core\Audit\AuditLogger}.
+     * map before the map is passed to the audit trail, by the rule of
+     * {@see AuditLogger::isSecretName()}.
      *
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
     private function redactArgs(array $args): array
     {
-        $forbidden = ['password', 'secret', 'token', 'code', 'hash', 'backup_code', 'two_factor_secret'];
         $clean = [];
         foreach ($args as $key => $value) {
-            $lower = strtolower((string) $key);
-            foreach ($forbidden as $needle) {
-                if (str_contains($lower, $needle)) {
-                    continue 2;
-                }
+            if (AuditLogger::isSecretName((string) $key)) {
+                continue;
             }
             $clean[$key] = is_array($value) ? $this->redactArgs($value) : $value;
         }

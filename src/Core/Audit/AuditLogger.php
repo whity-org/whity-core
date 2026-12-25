@@ -85,7 +85,31 @@ final class AuditLogger implements AuditLoggerInterface
         'hash',
         'backup_code',
         'two_factor_secret',
+        'passphrase',
+        'api_key',
+        'apikey',
+        'private_key',
     ];
+
+    /**
+     * Whether a value under this name may be a secret, so it is never kept
+     * (WHIT-2052). `credentials` counts as a whole word only: a number such as
+     * `credentials_revoked` says nothing secret.
+     */
+    public static function isSecretName(string $name): bool
+    {
+        $name = strtolower($name);
+        if ($name === 'credential' || $name === 'credentials') {
+            return true;
+        }
+        foreach (self::FORBIDDEN_METADATA_KEYS as $needle) {
+            if (str_contains($name, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private PDO $db;
 
@@ -539,18 +563,8 @@ final class AuditLogger implements AuditLoggerInterface
         $clean = [];
 
         foreach ($metadata as $key => $value) {
-            // PHP may surface a numeric-string key as an int; normalise to string
-            // before the case-insensitive forbidden-substring check.
-            $keyName = strtolower((string) $key);
-
-            $forbidden = false;
-            foreach (self::FORBIDDEN_METADATA_KEYS as $needle) {
-                if (str_contains($keyName, $needle)) {
-                    $forbidden = true;
-                    break;
-                }
-            }
-            if ($forbidden) {
+            // PHP may surface a numeric-string key as an int.
+            if (self::isSecretName((string) $key)) {
                 continue;
             }
 

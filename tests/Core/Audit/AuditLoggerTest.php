@@ -102,6 +102,10 @@ final class AuditLoggerTest extends TestCase
                 'backup_code' => '12345',
                 'totp_code' => '000111',
                 'access_token' => 'eyJ...',
+                'credentials' => 'made-up',
+                'private_key' => 'made-up',
+                'api_key' => 'made-up',
+                'credentials_revoked' => 2,
                 'nested' => ['secret' => 'x', 'keep' => 'ok'],
             ],
         ]);
@@ -110,10 +114,11 @@ final class AuditLoggerTest extends TestCase
 
         $this->assertArrayHasKey('email', $metadata);
         $this->assertSame('ok', $metadata['nested']['keep']);
-        foreach (['password', 'password_hash', 'two_factor_secret', 'backup_code', 'totp_code', 'access_token'] as $forbidden) {
+        foreach (['password', 'password_hash', 'two_factor_secret', 'backup_code', 'totp_code', 'access_token', 'credentials', 'private_key', 'api_key'] as $forbidden) {
             $this->assertArrayNotHasKey($forbidden, $metadata, "{$forbidden} must never be stored.");
         }
         $this->assertArrayNotHasKey('secret', $metadata['nested'], 'Nested secrets must be stripped too.');
+        $this->assertSame(2, $metadata['credentials_revoked'], 'a number is not a secret');
     }
 
     public function testRecordIsFailSoftOnWriteError(): void
