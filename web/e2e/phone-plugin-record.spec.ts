@@ -67,11 +67,12 @@ test.describe("A plugin's record on a phone", () => {
 
       await page.goto(LIST);
       await expect(page.getByText(name).first()).toBeVisible();
-      await expect(page.getByText(words.term, { exact: true }).first()).toBeVisible();
+      // The wide table's own heading is in the page too, hidden on a phone.
+      await expect(page.getByText(words.term, { exact: true }).locator('visible=true').first()).toBeVisible();
       await expectNothingSideways(page);
 
       const field = await openRecord(page, language, name);
-      await expect(page.locator('#crud-record-form').getByText(words.term).first()).toBeVisible();
+      await expect(page.locator('#crud-record-form').getByText(words.term).locator('visible=true').first()).toBeVisible();
       await field.fill(`${name}-MINE`);
       await somebodyElseSaves(page, name);
       await page.getByTestId('crud-record-save').click();
