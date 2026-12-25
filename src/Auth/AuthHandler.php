@@ -1003,6 +1003,17 @@ class AuthHandler
     }
 
     /**
+     * Whether a request made with a session gets its new tokens in the body: it
+     * asked for that and is not signed in by the browser's cookie. The cookie is
+     * out of reach for scripts on the page, so its session never comes back in a
+     * body they can read. Ask before the session is ended or renewed.
+     */
+    private function answersInBody(Request $request): bool
+    {
+        return self::isTokenMode($request) && $this->tokenValidator->validateAccessToken() === null;
+    }
+
+    /**
      * Mint the access + refresh session for a resolved (profile, tenant) pair and
      * either set the auth cookies (browser mode) or return the tokens in the JSON
      * body (token mode, WC-ddcd16ad). Shared by the single-membership login path,
@@ -1724,7 +1735,7 @@ class AuthHandler
     {
         // Require a full session (validated access token).
         // In token mode, fall back to Bearer header when the cookie is absent.
-        $tokenMode = self::isTokenMode($request);
+        $tokenMode = $this->answersInBody($request);
         $claims = $this->resolveAccessClaims($request);
         if ($claims === null) {
             return Response::error('Unauthorized', 401);
@@ -1893,7 +1904,7 @@ class AuthHandler
             return Response::error('Unauthorized', 401);
         }
 
-        $tokenMode = self::isTokenMode($request);
+        $tokenMode = $this->answersInBody($request);
 
         $profileId = isset($claims['profile_id']) && is_int($claims['profile_id'])
             ? $claims['profile_id']
@@ -2197,6 +2208,7 @@ class AuthHandler
         }
         $email = isset($claims['email']) && is_string($claims['email']) ? $claims['email'] : '';
         $currentJti = isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
+        $tokenMode = $this->answersInBody($request);
 
         // WC-525: check the 2FA-policy refusal gate BEFORE any destructive work
         // below. revokeAllExcept() + the epoch bump both take effect
@@ -2249,7 +2261,7 @@ class AuthHandler
             $email,
             $this->currentProfileTokenEpoch($profileId),
             $request,
-            self::isTokenMode($request),
+            $tokenMode,
             'auth.logout_others',
             [],
             rotateSessionFromJti: $currentJti !== '' ? $currentJti : null
@@ -2588,24 +2600,18 @@ class AuthHandler
         // Resolve the refresh token:
         //  - Cookie mode: read from the refresh_token cookie (classic browser flow).
         //  - Token mode (WC-ddcd16ad): read from Authorization: Bearer header or
-        //    the body field "refresh_token". Cookie is tried first so a browser
-        //    that accidentally sends both always goes through the cookie path.
+        //    the body field "refresh_token". Never from the cookie: the answer
+        //    is in the body, where a script on the page could read it.
         $rawToken = null;
         if ($tokenMode) {
-            // Accept from cookie first (safety), then Bearer, then body.
-            $claims = $this->tokenValidator->validateRefreshToken();
-            if ($claims === null) {
-                $authHeader = $request->getHeader('Authorization');
-                if ($authHeader !== null && preg_match('/^Bearer\s+(\S+)$/', $authHeader, $m) === 1) {
-                    $rawToken = $m[1];
-                }
-                if ($rawToken === null) {
-                    $rawToken = self::bodyToken($request, 'refresh_token');
-                }
-                $claims = $rawToken !== null
-                    ? $this->tokenValidator->validateRefreshTokenFromString($rawToken)
-                    : null;
+            $authHeader = $request->getHeader('Authorization');
+            if ($authHeader !== null && preg_match('/^Bearer\s+(\S+)$/', $authHeader, $m) === 1) {
+                $rawToken = $m[1];
             }
+            $rawToken ??= self::bodyToken($request, 'refresh_token');
+            $claims = $rawToken !== null
+                ? $this->tokenValidator->validateRefreshTokenFromString($rawToken)
+                : null;
         } else {
             $rawToken = CookieManager::getRefreshToken();
             $claims = $this->tokenValidator->validateRefreshToken();
