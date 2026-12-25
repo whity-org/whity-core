@@ -14,6 +14,7 @@ import { PICTURES, picture } from './support/pictures';
 
 const SUFFIX = Date.now().toString(36);
 const LINA: Credentials = { email: `lina-${SUFFIX}@example.com`, password: `Orbit-${SUFFIX}-walk-8` };
+const SAMI: Credentials = { email: `sami-${SUFFIX}@example.com`, password: `Orbit-${SUFFIX}-walk-9` };
 const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 const MINE = '/admin/x/my-form-submissions';
 const SWITCH = 'Email people once a day about what waits for them';
@@ -25,10 +26,10 @@ async function made(response: Awaited<ReturnType<APIRequestContext['post']>>): P
   return ((await response.json()) as { data: Record<string, unknown> }).data;
 }
 
-async function lina(browser: Browser, baseURL: string, language: Language, phone: boolean): Promise<{ context: BrowserContext; page: Page }> {
+async function lina(browser: Browser, baseURL: string, language: Language, phone: boolean, who: Credentials = LINA): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] }, ...(phone ? PHONE : {}) });
   const page = await context.newPage();
-  expect((await page.request.post('/api/v1/login', { data: LINA, headers: HEADERS })).status()).toBe(200);
+  expect((await page.request.post('/api/v1/login', { data: who, headers: HEADERS })).status()).toBe(200);
   expect((await speak(page, language)).ok()).toBe(true);
   return { context, page };
 }
@@ -134,6 +135,72 @@ test.describe('a form with files, from filling in to waiting', () => {
       await context.close();
     });
   }
+});
+
+test('going on without a file, a save that fails, and one message about moved requests, in Arabic on a phone @pictures', async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const api = await createAuthedApi(baseURL!);
+  await ensureUser(api, { ...LINA, role: 'user' });
+  await ensureUser(api, { ...SAMI, role: 'user' });
+  const admin = await findRoleIdByName(api, 'admin');
+  const sami = await lina(browser, baseURL!, 'ar', true, SAMI);
+  const me = (await (await sami.page.request.get('/api/v1/me')).json()) as { user: { id: number } };
+  const route = async (name: string, rule: Record<string, unknown>) => {
+    const id = (await made(await api.post('/api/v1/document-route-templates', { data: { name: `${name} ${SUFFIX}` } }))).id as number;
+    await made(await api.put(`/api/v1/document-route-templates/${id}/graph`, { data: { steps: [{ position: 1, ...rule, label: name }], edges: [] } }));
+    return id;
+  };
+  const first = await route('First desk', { rule_kind: 'role', rule_config: { role_id: admin } });
+  const second = await route('Second desk', { rule_kind: 'explicit', rule_config: { profile_ids: [me.user.id] } });
+  const id = (await made(await api.post('/api/v1/forms', { data: { form_key: `steps_${SUFFIX}`, name: { en: 'Grant in steps', ar: 'منحة على خطوات' }, route_template_id: first } }))).id as number;
+  await made(
+    await api.patch(`/api/v1/forms/${id}`, { data: { sections: [{ key: 'papers', title: { en: 'Papers', ar: 'الأوراق' } }, { key: 'about', title: { en: 'About', ar: 'عن الدراسة' } }] } })
+  );
+  for (const [key, section, en, ar] of [['plan', 'papers', 'The plan', 'الخطة'], ['topic', 'about', 'The topic', 'الموضوع']]) {
+    await made(await api.post(`/api/v1/forms/${id}/fields`, { data: { field_key: key, field_type: 'text', section_key: section, is_required: true, label: { en, ar } } }));
+  }
+  await made(await api.post(`/api/v1/forms/${id}/publish`));
+  await made(await api.post(`/api/v1/forms/${id}/member-access`));
+
+  const { context, page } = await lina(browser, baseURL!, 'ar', true);
+  await page.goto(`/forms/${id}`);
+  // WHIT-1959: on past what is missing.
+  await page.getByRole('button', { name: 'متابعة' }).click();
+  const goOn = page.getByRole('button', { name: 'تابع وأجب لاحقًا' });
+  await expect(goOn).toBeVisible();
+  await expectNothingSideways(page);
+  if (PICTURES) await picture(page, testInfo, 'form-go-on-ar-phone');
+  await goOn.click();
+
+  // WHIT-1958: the site is away for one save, and nobody types again.
+  let away = true;
+  await page.route(`**/me/forms/${id}/draft`, async (going) => {
+    if (away && going.request().method() === 'PUT') return going.fulfill({ status: 503, body: '{}' });
+    return going.continue();
+  });
+  await page.locator('#field-topic').fill('دراسة تجريبية');
+  await expect(page.getByText('لم تُحفظ تغييراتك الأخيرة بعد')).toBeVisible({ timeout: 10_000 });
+  if (PICTURES) await picture(page, testInfo, 'form-save-again-ar-phone');
+  const saved = page.waitForResponse((r) => r.url().endsWith(`/me/forms/${id}/draft`) && r.request().method() === 'PUT' && r.ok(), { timeout: 40_000 });
+  away = false;
+  await saved;
+  await expect(page.getByText('لم تُحفظ تغييراتك الأخيرة بعد')).toHaveCount(0);
+  await context.close();
+
+  // WHIT-1957: two requests move, one message.
+  const member = await createAuthedApi(baseURL!, LINA);
+  for (const topic of ['One', 'Two']) await made(await member.post(`/api/v1/me/forms/${id}/submissions`, { data: { data: { plan: 'A plan', topic } } }));
+  const sent = (await (await member.get(`/api/v1/me/form-submissions?form_id=${id}`)).json()) as { data: { id: number }[] };
+  const moved = await made(await api.post(`/api/v1/forms/${id}/route-moves`, { data: { route_template_id: second, submission_ids: sent.data.map((one) => one.id), apply: true } }));
+  expect((moved.items as { can_move: boolean }[]).map((one) => one.can_move)).toEqual([true, true]);
+  await sami.page.goto('/admin/inbox?tab=updates');
+  await expect(sami.page.getByText('نُقل إليك: طلبان')).toHaveCount(1);
+  await expectNothingSideways(sami.page);
+  if (PICTURES) await picture(sami.page, testInfo, 'inbox-moved-ar-phone');
+  await sami.context.close();
+  await api.post(`/api/v1/forms/${id}/archive`);
+  await member.dispose();
+  await api.dispose();
 });
 
 test('the daily email is off until an admin turns it on, and can be turned off again @pictures', async ({ page, adminApi }, testInfo) => {
