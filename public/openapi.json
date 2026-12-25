@@ -100437,7 +100437,7 @@
                         }
                     },
                     "401": {
-                        "description": "Authentication required",
+                        "description": "Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -221551,6 +221551,10 @@
                 "properties": {
                     "email": {
                         "type": "string"
+                    },
+                    "current_password": {
+                        "type": "string",
+                        "description": "The current password, when the account has one."
                     }
                 },
                 "required": [

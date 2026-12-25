@@ -9382,6 +9382,9 @@ $meEmailsHandler = new \Whity\Api\MeEmailsApiHandler(
     $emailVerificationProvider,
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
+    $db->getPdo(),
+    $twoFactorProofThrottle,
+    $accountSecurityMailer,
 );
 $router->register('GET',    '/api/me/emails',                              [$meEmailsHandler, 'list'],              null);
 $router->register('POST',   '/api/me/emails',                              [$meEmailsHandler, 'add'],               null);
