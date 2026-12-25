@@ -92,7 +92,7 @@ and [Node.js](https://nodejs.org/en/download) 22 or newer. **You don't need PHP:
 CLI run in containers. On Windows, type these commands in Git Bash, which comes with Git. Ports 1025, 3000,
 5432, 8000 and 8025 must be free.
 
-The first time takes 5 to 15 minutes, most of it downloads (the repository alone is about 660 MB).
+The first time takes 5 to 15 minutes, most of it downloads. The repository alone takes about 660 MB on your disk.
 
 ```bash
 git clone https://github.com/whity-org/whity-core.git
