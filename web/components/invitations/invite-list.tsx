@@ -271,14 +271,14 @@ export function InviteList({
         <ul className="max-h-72 divide-y overflow-y-auto" aria-label={t("invitations.list.people", "People in the list")}>
           {lines.map((line) => (
             <li key={line.email} className="space-y-1 py-2 text-sm" data-state={line.state}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="min-w-0 break-words font-medium">
+              <div>
+                <span className="block break-words font-medium">
                   {line.name !== "" && <bdi>{line.name} </bdi>}
                   <bdi dir="ltr" className={line.name !== "" ? "font-normal text-muted-foreground" : ""}>
                     {line.email}
                   </bdi>
                 </span>
-                <span className={["refused", "full", "mail"].includes(line.state) ? "text-destructive" : "text-muted-foreground"}>
+                <span className={["refused", "full", "mail"].includes(line.state) ? "text-destructive" : line.state === "sent" ? "font-medium" : "text-muted-foreground"}>
                   {words(line)}
                 </span>
               </div>
