@@ -9,11 +9,15 @@ use Whity\Database\Database;
 /**
  * How an address and a membership came to be (WHIT-1910).
  *
+ *  - `profile_emails.shown_by`: how the person showed they hold the address
+ *    (`link`, `code`, `provider`). NULL: nobody has. A row whose writer forgot to
+ *    say so is NULL too, so forgetting never makes an address proven. Rows from
+ *    before this column say `before`: they work as they did, and can be counted.
  *  - `profile_emails.vouched_by_tenant_id`: the workspace whose administrator
- *    typed the address when they made the account. Its owner can sign in with it
- *    as before; other workspaces wait until the person has shown they hold it.
- *    NULL means shown, or from before this column. No foreign key on purpose: a
- *    deleted workspace must not turn a typed address into a shown one.
+ *    typed the address or a password for the account. That workspace may rely on
+ *    its own word; others wait until the person has shown they hold the address.
+ *    No foreign key on purpose: a deleted workspace changes nothing about it.
+ *  - `password_resets.email`: the address a reset link was mailed to.
  *  - `memberships.added_to_existing`: an administrator added a person who
  *    already had an account, so how that person signs in stays theirs.
  *  - `invitations.link_shown`: the link was handed to the inviter instead of
@@ -25,7 +29,11 @@ class AddAddressAndMembershipOrigin
 {
     public static function up(Database $db): void
     {
+        // The default fills the rows that are there; new ones must say it themselves.
+        $db->exec("ALTER TABLE profile_emails ADD COLUMN IF NOT EXISTS shown_by VARCHAR(16) DEFAULT 'before'");
+        $db->exec('ALTER TABLE profile_emails ALTER COLUMN shown_by DROP DEFAULT');
         $db->exec('ALTER TABLE profile_emails ADD COLUMN IF NOT EXISTS vouched_by_tenant_id INTEGER');
+        $db->exec('ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS email VARCHAR(255)');
         $db->exec('ALTER TABLE memberships ADD COLUMN IF NOT EXISTS added_to_existing BOOLEAN NOT NULL DEFAULT FALSE');
         $db->exec('ALTER TABLE invitations ADD COLUMN IF NOT EXISTS link_shown BOOLEAN NOT NULL DEFAULT FALSE');
     }
@@ -34,6 +42,8 @@ class AddAddressAndMembershipOrigin
     {
         $db->exec('ALTER TABLE invitations DROP COLUMN IF EXISTS link_shown');
         $db->exec('ALTER TABLE memberships DROP COLUMN IF EXISTS added_to_existing');
+        $db->exec('ALTER TABLE password_resets DROP COLUMN IF EXISTS email');
         $db->exec('ALTER TABLE profile_emails DROP COLUMN IF EXISTS vouched_by_tenant_id');
+        $db->exec('ALTER TABLE profile_emails DROP COLUMN IF EXISTS shown_by');
     }
 }

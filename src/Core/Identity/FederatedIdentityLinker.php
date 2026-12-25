@@ -81,7 +81,7 @@ final class FederatedIdentityLinker
         if ($existing !== null) {
             $this->identities->touchLastLogin((int) $existing['id']);
             if ($ctx->isGlobalTrust() && $identity->hasVerifiedEmail()) {
-                (new ProfileProvisioner($this->db))->addressShown((int) $existing['profile_id'], (string) $identity->normalizedEmail());
+                (new ProfileProvisioner($this->db))->addressShown((int) $existing['profile_id'], (string) $identity->normalizedEmail(), ProfileProvisioner::SHOWN_BY_PROVIDER, (int) $existing['id']);
             }
             return ['status' => 'existing', 'profile_id' => (int) $existing['profile_id']];
         }
@@ -114,7 +114,7 @@ final class FederatedIdentityLinker
         ?array $profileEmail,
     ): array {
         if ($profileEmail !== null && $profileEmail['verified'] === true) {
-            (new ProfileProvisioner($this->db))->addressShown((int) $profileEmail['profile_id'], $email);
+            (new ProfileProvisioner($this->db))->addressShown((int) $profileEmail['profile_id'], $email, ProfileProvisioner::SHOWN_BY_PROVIDER);
             return $this->linkOrResolve($identity, $ctx, $email, (int) $profileEmail['profile_id'], null);
         }
         if ($profileEmail !== null) {
@@ -341,7 +341,8 @@ final class FederatedIdentityLinker
                  VALUES (:dn, '', :auth_method, false, NULL, 0, 0, NOW(), NOW())",
                 [':dn' => $displayName, ':auth_method' => AuthMethod::IDP]
             );
-            $this->emails->insert($profileId, $email, true, true);
+            // The workspace's own provider says so: its word, not proof elsewhere.
+            $this->emails->insert($profileId, $email, true, true, vouchedBy: $ctx->tenantId);
             $this->memberships->insert($profileId, $ctx->tenantId, $roleId);
             $linkId = $this->identities->link(
                 $profileId,
@@ -444,7 +445,7 @@ final class FederatedIdentityLinker
                  VALUES (:dn, '', :auth_method, false, NULL, 0, 0, NOW(), NOW())",
                 [':dn' => $displayName, ':auth_method' => AuthMethod::IDP]
             );
-            $this->emails->insert($profileId, $email, true, true);
+            $this->emails->insert($profileId, $email, true, true, shownBy: ProfileProvisioner::SHOWN_BY_PROVIDER);
             // Global-trust provision → global namespace (provider_id NULL).
             $linkId = $this->identities->link(
                 $profileId,

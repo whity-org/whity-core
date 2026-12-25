@@ -28,6 +28,10 @@ use Whity\Core\Db\DbBool;
  */
 final class ProfileProvisioner
 {
+    public const SHOWN_BY_LINK = 'link';
+    public const SHOWN_BY_CODE = 'code';
+    public const SHOWN_BY_PROVIDER = 'provider';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -48,9 +52,10 @@ final class ProfileProvisioner
      * @param int|null $vouchedBy the workspace whose administrator typed the address,
      *        when its owner has not shown they hold it ({@see self::provenOwner()}).
      *        Never changes an existing profile.
+     * @param string|null $shownBy how the person has just shown they hold it; null: they have not.
      * @return int The profile id, existing or new.
      */
-    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null, ?int $vouchedBy = null): int
+    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null, ?int $vouchedBy = null, ?string $shownBy = null): int
     {
         // WHIT-1590: one spelling, whatever the caller typed.
         $email = EmailAddress::normalise($email);
@@ -76,9 +81,9 @@ final class ProfileProvisioner
 
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, vouched_by_tenant_id, created_at)
-             VALUES (?, ?, true, true, ?, NOW())'
-        )->execute([$newId, $email, $vouchedBy]);
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, vouched_by_tenant_id, created_at)
+             VALUES (?, ?, true, true, ?, ?, NOW())'
+        )->execute([$newId, $email, $shownBy, $vouchedBy]);
 
         return $newId;
     }
@@ -122,32 +127,98 @@ final class ProfileProvisioner
     public function provenOwner(string $email, ?int $tenantId = null): ?int
     {
         $owner = $this->verifiedOwner($email);
-        $by = $owner === null ? null : $this->vouchedBy($email);
+        if ($owner === null) {
+            return null;
+        }
+        $origin = $this->originOf($email);
 
-        return $by === null || $by === $tenantId ? $owner : null;
+        return $origin['shown'] || ($tenantId !== null && $origin['by'] === $tenantId) ? $owner : null;
     }
 
-    /** The workspace that typed this confirmed address, or null when its owner has shown they hold it. */
+    /** The workspace that typed this address, while its owner has not shown they hold it; else null. */
     public function vouchedBy(string $email): ?int
+    {
+        return $this->originOf($email)['by'];
+    }
+
+    /** @return array{shown: bool, by: int|null} */
+    private function originOf(string $email): array
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $stmt = $this->db->prepare(
-            'SELECT vouched_by_tenant_id FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
+            'SELECT shown_by, vouched_by_tenant_id FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
         );
         $stmt->execute([EmailAddress::normalise($email)]);
-        $by = $stmt->fetchColumn();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $by === false || $by === null ? null : (int) $by;
+        return [
+            'shown' => $row !== false && $row['shown_by'] !== null,
+            'by' => $row === false || $row['vouched_by_tenant_id'] === null ? null : (int) $row['vouched_by_tenant_id'],
+        ];
     }
 
-    /** This person has just shown they hold the address: a code or link sent to it, or a trusted provider. */
-    public function addressShown(int $profileId, string $email): void
+    /**
+     * An administrator has set how this person signs in, so from now on the
+     * account is their word again: other workspaces wait until the person shows
+     * the address once more. Sign-in itself goes on as before.
+     */
+    public function typedByAdministrator(int $profileId, int $tenantId): void
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
-        $this->db->prepare(
-            'UPDATE profile_emails SET vouched_by_tenant_id = NULL
-              WHERE vouched_by_tenant_id IS NOT NULL AND verified = TRUE AND profile_id = ? AND ' . EmailAddress::MATCH
-        )->execute([$profileId, EmailAddress::normalise($email)]);
+        $this->db->prepare('UPDATE profile_emails SET shown_by = NULL, vouched_by_tenant_id = ? WHERE profile_id = ?')
+            ->execute([$tenantId, $profileId]);
+    }
+
+    /**
+     * This person has just shown they hold the address: a code or link sent to
+     * it, or a trusted provider. The one place that writes it.
+     *
+     * When somebody else could have been using the account until now, because
+     * they typed its address or password, everything they may have left on it
+     * ends in the same step ({@see AccountFreshStart}).
+     *
+     * @param string   $how      one of the SHOWN_BY_ values
+     * @param int|null $keepLink the linked sign-in this person has just used
+     * @return bool whether the account had such a fresh start
+     */
+    public function addressShown(int $profileId, string $email, string $how, ?int $keepLink = null): bool
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+            $stmt = $this->db->prepare(
+                'SELECT id, verified, vouched_by_tenant_id FROM profile_emails
+                  WHERE profile_id = ? AND shown_by IS NULL AND ' . EmailAddress::MATCH . ' LIMIT 1'
+            );
+            $stmt->execute([$profileId, EmailAddress::normalise($email)]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $fresh = false;
+            if ($row !== false) {
+                $write = $this->db->prepare(
+                    'UPDATE profile_emails SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL WHERE id = ? AND shown_by IS NULL'
+                );
+                $write->execute([$how, (int) $row['id']]);
+                // An address the person added and had not confirmed yet is only theirs.
+                $fresh = $write->rowCount() === 1
+                    && (DbBool::of($row['verified'] ?? false) || $row['vouched_by_tenant_id'] !== null);
+                if ($fresh) {
+                    (new AccountFreshStart($this->db))->begin($profileId, (int) $row['id'], $keepLink);
+                }
+            }
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $fresh;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

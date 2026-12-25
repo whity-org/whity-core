@@ -118,7 +118,7 @@ final class PasswordResetHandler
                     if ($this->service->findPendingApprovalForProfile($profileId) !== null) {
                         $this->notifyAwaitingApproval($email, $profileId, $ip, $emailKey, $emailCount);
                     } else {
-                        $token = $this->service->issue($profileId);
+                        $token = $this->service->issue($profileId, email: $email);
                         $this->mailer->sendResetLink($email, $token);
                         $this->audit->record('auth.password_reset.requested', [
                             'tenant_id'   => self::SYSTEM_TENANT_ID,

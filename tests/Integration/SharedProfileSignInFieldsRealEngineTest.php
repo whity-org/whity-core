@@ -128,6 +128,23 @@ final class SharedProfileSignInFieldsRealEngineTest extends TestCase
         $this->assertSame($before, $this->profileState(self::SHARED_PERSON));
     }
 
+    /** A customer of another workspace has records there, so their sign-in is not this workspace's to change. */
+    public function testACustomerOfAnotherWorkspaceKeepsTheirSignInTheirs(): void
+    {
+        $this->pdo->exec('DELETE FROM memberships WHERE profile_id = ' . self::SHARED_PERSON . ' AND tenant_id <> ' . self::TENANT_A);
+        $this->pdo->exec('INSERT INTO contacts (tenant_id, name, profile_id) VALUES (' . self::TENANT_B . ", 'Shared', " . self::SHARED_PERSON . ')');
+        $before = $this->profileState(self::SHARED_PERSON);
+
+        $this->assertSharedProfileRefusal($this->patch(self::TENANT_A, self::SHARED_PERSON, ['password' => self::NEW_PASSWORD]));
+        $this->assertSame($before, $this->profileState(self::SHARED_PERSON));
+
+        $this->pdo->exec('DELETE FROM contacts WHERE profile_id = ' . self::SHARED_PERSON);
+        $this->assertSame(200, $this->patch(self::TENANT_A, self::SHARED_PERSON, ['password' => self::NEW_PASSWORD])->getStatusCode());
+        $accounts = new \Whity\Core\Identity\ProfileProvisioner($this->pdo);
+        $this->assertNull($accounts->provenOwner('shared@b.example', self::TENANT_B), 'other workspaces wait for the person again');
+        $this->assertSame(self::SHARED_PERSON, $accounts->provenOwner('shared@b.example', self::TENANT_A));
+    }
+
     public function testAnAccountThisWorkspaceMadeStaysItsOwnAlsoWhenAddedAgain(): void
     {
         $add = function (): int {

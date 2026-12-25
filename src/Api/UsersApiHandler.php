@@ -1341,7 +1341,7 @@ class UsersApiHandler
                     // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); scoped to the target profile's PRIMARY email.
                     // #2651: an admin-overwritten address has not proven mailbox ownership, so mark verified = false.
                     $this->db->prepare(
-                        'UPDATE profile_emails SET email = ?, verified = false WHERE profile_id = ? AND is_primary = true'
+                        'UPDATE profile_emails SET email = ?, verified = false, shown_by = NULL WHERE profile_id = ? AND is_primary = true'
                     )->execute([$newEmail, $profileId]);
                 }
                 if ($passwordChanged) {
@@ -1373,6 +1373,9 @@ class UsersApiHandler
                         $newPasswordHash,
                         $idpOverrideUsed
                     );
+                }
+                if (($emailChanged || $passwordChanged) && $currentTenantId !== self::SYSTEM_TENANT_ID) {
+                    (new ProfileProvisioner($this->db))->typedByAdministrator($profileId, $currentTenantId);
                 }
                 if ($displayNameChanged) {
                     // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1); the shared-profile refusal above keeps this to the caller's own people
@@ -2488,7 +2491,7 @@ class UsersApiHandler
         // give a new tenant its first administrator. Kept as one implementation
         // rather than two: an identity written two slightly different ways is an
         // identity that eventually diverges.
-        return (new ProfileProvisioner($this->db))->findOrCreate($email, $passwordHash, null, $tenantId === self::SYSTEM_TENANT_ID ? null : $tenantId);
+        return (new ProfileProvisioner($this->db))->findOrCreate($email, $passwordHash, null, $tenantId);
     }
 
     /**
@@ -2573,15 +2576,27 @@ class UsersApiHandler
 
     /**
      * Whether this person's account is more than this workspace's: they belong to
-     * another one too, or had the account before an administrator here added them.
+     * another one, are a customer of another one, or had the account before an
+     * administrator here added them.
      */
     private function belongsToAnotherTenant(int $profileId, int $tenantId): bool
     {
         // Asks only whether another tenant exists for this profile, and returns nothing about it
         $stmt = $this->db->prepare('SELECT 1 FROM memberships WHERE profile_id = ? AND (tenant_id <> ? OR added_to_existing = TRUE) LIMIT 1');
         $stmt->execute([$profileId, $tenantId]);
+        if ($stmt->fetchColumn() !== false) {
+            return true;
+        }
+        foreach (['contacts' => 'profile_id', 'calendar_bookings' => 'customer_profile_id', 'customer_signups' => 'profile_id'] as $table => $column) {
+            // @tenant-guard-ignore: asks only whether another workspace has this person as a customer, and returns nothing about it
+            $stmt = $this->db->prepare("SELECT 1 FROM {$table} WHERE {$column} = ? AND tenant_id <> ? LIMIT 1");
+            $stmt->execute([$profileId, $tenantId]);
+            if ($stmt->fetchColumn() !== false) {
+                return true;
+            }
+        }
 
-        return $stmt->fetchColumn() !== false;
+        return false;
     }
 
     /**

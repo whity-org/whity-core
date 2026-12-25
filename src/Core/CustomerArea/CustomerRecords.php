@@ -60,7 +60,7 @@ final class CustomerRecords
     public function verifiedEmails(int $tenantId, int $profileId): array
     {
         // profile_emails is a sanctioned GLOBAL identity table (ADR 0005); the id is the caller's own, from their validated session.
-        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :pid AND verified = TRUE AND (vouched_by_tenant_id IS NULL OR vouched_by_tenant_id = :tid)');
+        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :pid AND verified = TRUE AND (shown_by IS NOT NULL OR vouched_by_tenant_id = :tid)');
         $stmt->execute([':pid' => $profileId, ':tid' => $tenantId]);
 
         return array_values(array_unique(array_map(

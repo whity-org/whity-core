@@ -851,7 +851,8 @@ final class SsoAuthHandler
             $others = \Whity\Core\Identity\WhityIdEmails::fromClaims($identity->claims, $identity->normalizedEmail());
             if ($others !== null) {
                 try {
-                    $this->whityIdEmails->sync($profileId, $others, $identity->normalizedEmail());
+                    $link = $this->identities?->findGlobalByIssuerSubject($identity->issuer, $identity->subject);
+                    $this->whityIdEmails->sync($profileId, $others, $identity->normalizedEmail(), $link === null ? null : (int) $link['id']);
                 } catch (\Throwable $e) {
                     \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
                 }
