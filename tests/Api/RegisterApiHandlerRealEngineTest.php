@@ -153,11 +153,13 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         ]);
         self::assertSame(201, $res->getStatusCode());
 
-        $language = $this->pdo->query(
-            "SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id
-              WHERE e.email = 'reader@example.test'"
-        )->fetchColumn();
-        self::assertSame($kept, $language ?: null);
+        $statement = $this->pdo->prepare(
+            'SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id
+              WHERE e.email = :email'
+        );
+        $statement->execute([':email' => 'reader@example.test']);
+        $language = $statement->fetchColumn();
+        self::assertSame($kept, is_string($language) ? $language : null);
     }
 
     /** @return array<string, array{mixed, ?string}> */

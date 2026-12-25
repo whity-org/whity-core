@@ -318,7 +318,11 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
 
     private function languageOf(int $profileId): ?string
     {
-        return $this->pdo->query('SELECT language_code FROM profiles WHERE id = ' . $profileId)->fetchColumn() ?: null;
+        $statement = $this->pdo->prepare('SELECT language_code FROM profiles WHERE id = :id');
+        $statement->execute([':id' => $profileId]);
+        $language = $statement->fetchColumn();
+
+        return is_string($language) ? $language : null;
     }
 
     public function testTheChosenNameIsCleanedAndNumberedWhenTaken(): void
