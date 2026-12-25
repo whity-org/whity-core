@@ -562,6 +562,7 @@ GET /api/chat/search
 DELETE /api/chat/status
 PUT /api/chat/status
 GET /api/chat/threads
+GET /api/frontend/features/{id}/unpaid
 GET /api/me/agents
 POST /api/me/agents/{id:\d+}/assignment
 GET /api/me/agents/{id:\d+}/assignment/grant
