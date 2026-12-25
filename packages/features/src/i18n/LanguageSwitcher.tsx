@@ -24,6 +24,7 @@
 import { useState, useCallback } from 'react'
 import { useCurrentLanguage } from './useCurrentLanguage'
 import { useI18nEnabled } from './useI18nEnabled'
+import { rememberLanguageChoice } from './localStorage'
 
 export interface LanguageSwitcherProps {
   variant?: 'buttons' | 'dropdown'
@@ -57,6 +58,8 @@ export function LanguageSwitcher({
       try {
         setIsSwitching(true)
         await setLanguage(code)
+        // Here and not in setLanguage: only a person picks from this list.
+        rememberLanguageChoice(code)
       } catch (err) {
         console.error('Failed to change language:', err)
       } finally {

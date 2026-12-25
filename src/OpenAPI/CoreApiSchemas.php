@@ -4640,6 +4640,7 @@ final class CoreApiSchemas
                     'tags' => ['languages'],
                     'request' => self::object([
                         'language_code' => self::str(nullable: true),
+                        'only_if_unset' => ['type' => 'boolean', 'description' => 'Save it only when the account has no language yet; the answer is the one the account has.'],
                     ], ['language_code']),
                     'responses' => [
                         200 => self::jsonResponse(
