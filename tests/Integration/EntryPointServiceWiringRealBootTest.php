@@ -918,11 +918,13 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
             foreach (['paidAccess', 'templateKeys', 'entitled', 'installLicence', 'cashCover'] as $part) {
                 $wired[$part] = (new \ReflectionProperty($web, $part))->getValue($web) !== null;
             }
-            whity_probe_emit(['jobs' => $activation === $web, 'wired' => $wired]);
+            $follows = (new \ReflectionProperty($runner, 'beforeJob'))->getValue($runner) !== null;
+            whity_probe_emit(['jobs' => $activation === $web, 'wired' => $wired, 'follows' => $follows]);
             PHP);
 
         self::assertTrue($result['jobs'], 'the job runner asks the object the web wiring built');
         self::assertNotContains(false, $result['wired'], 'which knows plans, templates, licences and cash payments');
+        self::assertTrue($result['follows'], 'and before each job it looks for plugins switched on or off');
     }
 
     // ─── probe plumbing ──────────────────────────────────────────────────────

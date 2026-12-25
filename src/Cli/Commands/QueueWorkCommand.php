@@ -486,6 +486,10 @@ final class QueueWorkCommand implements CliCommand
                 // WHIT-1125: pause while a paid plugin is read-only there.
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
+                // WHIT-2042: a plugin switched off for everybody counts from the next job.
+                if ($loaded->loader !== null) {
+                    $runner->setBeforeJob(PluginJobs::follow($registry, new \Whity\Core\Plugin\PluginTopologyEpoch($pdo), $loaded->loader, [$kernel['pluginLoader']], $this->logger));
+                }
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
                 if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {

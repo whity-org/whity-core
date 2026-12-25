@@ -10,6 +10,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Calendar\CalendarPlugins;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Messaging\MessageChannelRegistry;
+use Whity\Core\Plugin\PluginTopologyEpoch;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\Plugin\Workspace\PluginWorkspaceGate;
 use Whity\Core\PluginLoader;
@@ -50,10 +51,24 @@ declare(strict_types=1);
 
 namespace WsBakes;
 
+use Whity\Sdk\JobInterface;
 use Whity\Sdk\PluginInterface;
+use Whity\Sdk\PluginJobsInterface;
 
-final class Plugin implements PluginInterface
+final class Plugin implements PluginInterface, PluginJobsInterface
 {
+    public function getJobs(): array
+    {
+        return ['bake' => new class implements JobInterface {
+            public function handle(array $payload): array
+            {
+                $GLOBALS['wsbakes_baked'][] = $payload['batch'];
+
+                return [];
+            }
+        }];
+    }
+    public function getSubmittableJobs(): array { return []; }
     public function getName(): string { return 'WsBakes'; }
     public function getVersion(): string { return '1.0.0'; }
     public function getMigrations(): array { return []; }
@@ -126,6 +141,52 @@ PHP);
         TenantContext::setTenantId(self::CAFE);
         $this->assertArrayNotHasKey('seen_by', $hooks->dispatch('order.placed', []));
         $this->assertTrue($loader->isPluginOffForWorkspace('WsBakes', self::CAFE));
+    }
+
+    public function testASwitchWhileTheWorkerRunsCountsFromItsNextJob(): void
+    {
+        $GLOBALS['wsbakes_baked'] = [];
+        $hooks = new HookManager();
+        $registry = new JobRegistry();
+        $worker = PluginJobs::register($registry, self::$dir, hooks: $hooks, activation: $this->activation);
+        $this->assertNotNull($worker);
+        $epoch = new PluginTopologyEpoch($this->pdo);
+        $repo = new JobRepository($this->pdo);
+        $runner = new JobRunner($repo, $registry);
+        $runner->setWorkspaceActivation($this->activation);
+        $runner->setBeforeJob(PluginJobs::follow($registry, $epoch, $worker));
+        $run = static function (string $batch) use ($repo, $runner): void {
+            $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch]);
+            $runner->processNext();
+            TenantContext::reset();
+        };
+        // What the web app's own processes do meanwhile.
+        $web = new CodePluginActivation($this->pdo);
+
+        try {
+            $run('on');
+            $web->setEnabled(self::BAKERY, 'WsBakes', false);
+            $run('off in the workspace');
+            $web->setEnabled(self::BAKERY, 'WsBakes', true);
+            $run('on in the workspace');
+            $this->assertSame(['on', 'on in the workspace'], $GLOBALS['wsbakes_baked']);
+
+            $this->assertTrue($this->loader->disablePlugin('WsBakes\\Plugin'));
+            $epoch->bump();
+            $run('off for everybody');
+            $this->assertSame(['on', 'on in the workspace'], $GLOBALS['wsbakes_baked']);
+            TenantContext::setTenantId(self::BAKERY);
+            $this->assertArrayNotHasKey('seen_by', $hooks->dispatch('order.placed', []), 'its listeners are gone too');
+            TenantContext::reset();
+
+            $this->assertTrue($this->loader->reEnablePlugin('WsBakes\\Plugin'));
+            $epoch->bump();
+            $run('on for everybody');
+            $this->assertSame(['on', 'on in the workspace', 'on for everybody'], $GLOBALS['wsbakes_baked']);
+        } finally {
+            @unlink(self::$dir . '/WsBakes/' . PluginLoader::DIR_DISABLED_SENTINEL);
+            unset($GLOBALS['wsbakes_baked']);
+        }
     }
 
     public function testTheGateAnswersByNameClassAndToolset(): void

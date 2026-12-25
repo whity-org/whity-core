@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Plugin\PluginTopologyEpoch;
 use Whity\Core\PluginLoader;
 use Whity\Core\Router;
 
@@ -138,5 +139,45 @@ final class PluginJobs
         }
 
         return null;
+    }
+
+    /**
+     * What a running worker does before each job, so a plugin switched on or
+     * off for everybody counts from the next one, as it does for the next
+     * request (WHIT-2042). A job of a plugin that is off then has no handler,
+     * the same as in a worker that just started.
+     *
+     * @param PluginLoader       $loader The worker's own loader, whose handlers the registry holds.
+     * @param list<PluginLoader> $others Other loaders in this process: the web wiring's.
+     */
+    public static function follow(
+        JobRegistry $registry,
+        PluginTopologyEpoch $epoch,
+        PluginLoader $loader,
+        array $others = [],
+        ?LoggerInterface $logger = null,
+    ): \Closure {
+        // Behind on purpose: the first job checks what changed since the plugins loaded.
+        $seen = -1;
+
+        return static function () use ($registry, $epoch, $loader, $others, $logger, &$seen): void {
+            $now = $epoch->current();
+            if ($now <= $seen) {
+                return;
+            }
+            try {
+                clearstatcache();
+                foreach ([...$others, $loader] as $each) {
+                    $each->reload();
+                }
+                $registry->forgetPluginJobs();
+                $loader->collectJobs($registry);
+                $seen = $now;
+            } catch (Throwable $e) {
+                // Core's own jobs still run; the next job tries again.
+                $message = '[queue] plugins could not be reloaded: ' . $e->getMessage();
+                $logger !== null ? $logger->error($message, ['exception' => $e::class]) : error_log($message);
+            }
+        };
     }
 }
