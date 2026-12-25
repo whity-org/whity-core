@@ -2,7 +2,7 @@
 
 /**
  * The calls of a list an AI app asked for together (WHIT-1766): every one by
- * name, or by number with what it carries when nothing names it. While it waits
+ * name, or by number when nothing names it, with what it carries. While it waits
  * each has a tick, all on; afterwards each says what became of it.
  *
  * The list scrolls in its own box, so Approve stays within reach with 50 of
@@ -17,6 +17,7 @@ import { cn } from '@whity/ui/utils';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { OtherLanguages } from '@/components/agents/other-languages';
 import { otherTexts, proposalChanges, readableText } from '@/components/agents/proposal-changes';
+import { SentInFull } from '@/components/agents/sent-in-full';
 import type { AgentProposal } from '@/components/agents/proposals';
 
 export interface ListItemsProps {
@@ -92,20 +93,25 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
           const name = row.name ? readableText(row.name, language) : null;
           const id = `proposal-${proposal.id}-item-${row.item}`;
           // What the preview says, without the row that is the name already. With
-          // neither a preview nor a name, what the call carries.
+          // no preview, all the call carries: a name says which record, not what is
+          // done to it. Only the id goes, when the name stands for it (WHIT-2008).
+          const { id: record, ...rest } = (row.arguments ?? {}) as Record<string, unknown>;
+          const carried = name || record === undefined ? rest : { id: record, ...rest };
           const nameOthers = row.name ? otherTexts({ after: row.name }, language) : undefined;
-          const details =
-            name && !row.diff
-              ? []
-              : proposalChanges({ ...proposal, diff: row.diff, arguments: row.arguments }, language).filter(
-                  (change) => change.before != null || change.after !== name || JSON.stringify(change.others) !== JSON.stringify(nameOthers),
-                );
+          const details = proposalChanges({ ...proposal, diff: row.diff, arguments: carried }, language).filter(
+            (change) => change.before != null || change.after !== name || JSON.stringify(change.others) !== JSON.stringify(nameOthers),
+          );
           const body = (
             <span className="grid min-w-0 flex-1 gap-0.5 py-2">
               <span className="break-words">{name ? <bdi>{name}</bdi> : number}</span>
               {details.map((change, index) => (
                 <span key={index} className="text-sm break-words text-muted-foreground">
-                  {change.label}: {change.before != null && <>{change.before} → </>}
+                  {change.label}:{' '}
+                  {change.before != null && (
+                    <>
+                      <bdi>{change.before}</bdi> <span className="inline-block rtl:-scale-x-100">→</span>{' '}
+                    </>
+                  )}
                   <bdi>{change.after}</bdi>
                 </span>
               ))}
@@ -144,14 +150,15 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                   )}
                 </>
               )}
-              {others.length > 0 && (
-                <div className={cn('grid w-full min-w-0 gap-1 pb-2', choosing && 'ps-8')}>
+              {(others.length > 0 || row.diff) && (
+                <div className={cn('grid w-full min-w-0 gap-1 pb-2 empty:hidden', choosing && 'ps-8')}>
                   {others.map((one) => (
                     <div key={one.key} className="min-w-0">
                       {one.label !== null && <span className="text-sm text-muted-foreground">{one.label}</span>}
                       <OtherLanguages others={one.others} />
                     </div>
                   ))}
+                  <SentInFull call={{ tool: proposal.tool, diff: row.diff, arguments: row.arguments }} name={name ?? number} />
                 </div>
               )}
             </li>

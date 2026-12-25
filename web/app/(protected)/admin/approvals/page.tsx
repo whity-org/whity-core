@@ -60,6 +60,7 @@ import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
 import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
+import { SentInFull } from '@/components/agents/sent-in-full';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
@@ -231,7 +232,7 @@ function Approvals() {
     summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
     // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
     changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language)),
-    children: proposal.previewFailed ? <PreviewFailedLine /> : undefined,
+    children: proposal.previewFailed ? <PreviewFailedLine /> : proposal.items ? undefined : <SentInFull call={proposal} />,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
     // its window is open: past that, the card says it can't be undone.

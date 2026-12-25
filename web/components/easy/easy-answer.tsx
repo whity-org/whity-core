@@ -18,6 +18,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
 import { OtherLanguages } from '@/components/agents/other-languages';
 import { proposalChanges } from '@/components/agents/proposal-changes';
+import { SentInFull } from '@/components/agents/sent-in-full';
 import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { readDecided, routingHref, type DocumentRoute, type RouteVerdictName } from '@/components/documents/routing-wire';
@@ -182,8 +183,8 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
   const who = row.who ?? t('easy.agent', 'An agent');
   // The record it acts on is named above by its subject, not by its number.
   const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;
-  const all = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language);
-  const changes = all.slice(0, 6);
+  // All of them: Yes is on this page (WHIT-2008).
+  const changes = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language);
 
   const again = async () => {
     setBusy('preview');
@@ -255,9 +256,7 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
             })),
           ]}
         />
-        {all.length > changes.length && (
-          <p className="text-sm">{t('easy.answer.more', 'There is more in this request: {n} more.', { n: all.length - changes.length })}</p>
-        )}
+        {!proposal.previewFailed && <SentInFull call={proposal} />}
         <EasyLink href={`/admin/approvals?${WHOLE_PAGE}`} label={t('easy.answer.wholeRequest', 'See the whole request')} />
       </EasyCard>
       {proposal.previewFailed && problem === null && <EasyNote>{words.failed}</EasyNote>}
