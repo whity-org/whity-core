@@ -62,7 +62,7 @@ final class OperationRoutes implements OperationApprovals
         ) as $row) {
             $people[] = (int) $row['profile_id'];
         }
-        $what = ((string) $operation['kind'] === 'count' ? 'Stock count ' : 'Stock adjustment ') . (string) $operation['number'];
+        $what = OperationRouteSubject::nameFor((string) $operation['kind']) . ' ' . (string) $operation['number'];
         foreach (array_values(array_unique($people)) as $profileId) {
             try {
                 $this->notifications->dispatch($tenantId, $profileId, self::TYPE_NOBODY_CAN_APPROVE, [
@@ -94,11 +94,7 @@ final class OperationRoutes implements OperationApprovals
         };
         $templateId = (int) (($this->settings)($tenantId)[$key] ?? 0);
         $template = $templateId > 0 ? $this->templates->findById($templateId, $tenantId) : null;
-        $title = match ($kind) {
-            'count' => 'Stock count ',
-            'purchase' => 'Purchase order ',
-            default => 'Stock adjustment ',
-        } . (string) $operation['number'];
+        $title = ($kind === 'purchase' ? 'Purchase order' : OperationRouteSubject::nameFor($kind)) . ' ' . (string) $operation['number'];
         if ($template === null && $kind === 'purchase') {
             // A purchase order travels only the route the workspace chose; with
             // none, the person sending it confirms it directly (IV.12, IV.19).
@@ -118,7 +114,11 @@ final class OperationRoutes implements OperationApprovals
             $steps = [[
                 'rule_kind' => RoutingRuleRegistry::KIND_EXPLICIT,
                 'rule_config' => ['profile_ids' => $deciders],
-                'label' => $kind === 'count' ? 'Approve the count differences' : 'Approve the stock adjustment',
+                'label' => match ($kind) {
+                    'count' => 'Approve the count differences',
+                    'transfer' => 'Approve what is missing from the transfer',
+                    default => 'Approve the stock adjustment',
+                },
                 'decision' => true,
                 'decision_quorum' => RouteQuorum::FIRST,
             ]];

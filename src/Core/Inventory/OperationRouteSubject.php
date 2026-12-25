@@ -12,7 +12,8 @@ use Whity\Core\Document\Routing\RoutingRejectedException;
 /**
  * An adjustment, or a count's differences, travelling its route (WHIT-1233,
  * design 31 §4.2, register IV.14, IV.15, IV.19). Two subject types, one per
- * kind: `inventory.adjustment` and `inventory.count`.
+ * kind: `inventory.adjustment` and `inventory.count`. A transfer received with
+ * more missing than the workspace's value travels as an adjustment.
  *
  * Approved, the operation posts inside the route's own transaction, so a
  * refusal (a `stock.moving` veto) rolls the approval back and says why.
@@ -25,7 +26,7 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
     public const ADJUSTMENT = 'inventory.adjustment';
     public const COUNT = 'inventory.count';
 
-    private const KIND = [self::ADJUSTMENT => 'adjustment', self::COUNT => 'count'];
+    private const KIND = [self::ADJUSTMENT => ['adjustment', 'transfer'], self::COUNT => ['count']];
 
     public function __construct(
         private readonly string $type,
@@ -42,6 +43,16 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
         return $kind === 'count' ? self::COUNT : self::ADJUSTMENT;
     }
 
+    /** What people call the operation, before its number. */
+    public static function nameFor(string $kind): string
+    {
+        return match ($kind) {
+            'count' => 'Stock count',
+            'transfer' => 'Stock transfer',
+            default => 'Stock adjustment',
+        };
+    }
+
     public function type(): string
     {
         return $this->type;
@@ -51,7 +62,7 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
     {
         $op = $this->row($tenantId, $subjectId);
 
-        return $op === null ? null : ($op['kind'] === 'count' ? 'Stock count ' : 'Stock adjustment ') . (string) $op['number'];
+        return $op === null ? null : self::nameFor((string) $op['kind']) . ' ' . (string) $op['number'];
     }
 
     public function documentId(int $tenantId, int $subjectId): ?int
@@ -73,13 +84,13 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
 
         return [
             'number' => $op['number'],
-            'location_id' => $op['location_id'],
+            'location_id' => $op['location_id'] ?? $op['to_location_id'],
             'reason_code' => $op['reason_code'],
             'value_minor' => $op['value_minor'],
             'currency' => $op['currency'],
             'note' => $op['note'],
             'lines' => array_map(static fn (array $l): array => array_intersect_key($l, array_flip([
-                'variant_id', 'item_name', 'sku', 'unit', 'change', 'expected', 'counted', 'difference', 'reason_code', 'value_minor', 'currency',
+                'variant_id', 'item_name', 'sku', 'unit', 'quantity', 'received', 'change', 'expected', 'counted', 'difference', 'reason_code', 'value_minor', 'currency',
             ])), $op['lines']),
         ];
     }
@@ -125,6 +136,6 @@ final class OperationRouteSubject implements RouteSubjectProviderInterface, Rout
     {
         $row = $this->operations->row($tenantId, $id);
 
-        return $row !== null && $row['kind'] === self::KIND[$this->type] ? $row : null;
+        return $row !== null && in_array($row['kind'], self::KIND[$this->type], true) ? $row : null;
     }
 }

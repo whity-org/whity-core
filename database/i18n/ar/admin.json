@@ -3158,6 +3158,7 @@
         "inventory.receive.sentBack": "عاد {number} إلى حيث خرج.",
         "inventory.receive.serials": "الأرقام التسلسلية، رقم في كل سطر",
         "inventory.receive.title": "استلام {number}",
+        "inventory.receive.waiting": "{number} بانتظار الموافقة لأن الناقص كثير. تتحرك البضاعة بعد الموافقة.",
         "inventory.reorder.hint": "تحت الحد يظهر الموقع بالأحمر، ويقترح مساعد المخزون طلبًا. اتركه فارغًا إن لم ترد حدًّا.",
         "inventory.reorder.min": "حد الطلب",
         "inventory.reorder.title": "حدود إعادة الطلب",

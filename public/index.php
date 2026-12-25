@@ -7536,7 +7536,7 @@ $inventoryHandler = new \Whity\Api\InventoryApiHandler(
 // contacts use (import_jobs; design section 34 §6). Opening stock also needs
 // stock:adjust, checked in the handler.
 $inventoryImportHandler = new \Whity\Api\InventoryImportApiHandler(
-    new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers),
+    new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers, $inventoryOperations),
     $roleChecker,
 );
 $router->register('GET',    '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}',                         [$inventoryImportHandler, 'list'],       null, null, CorePermissions::INVENTORY_WRITE);

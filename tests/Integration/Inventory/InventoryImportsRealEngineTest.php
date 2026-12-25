@@ -16,6 +16,7 @@ use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\LocationService;
 use Whity\Core\Inventory\ReasonCatalog;
 use Whity\Core\Inventory\StockLedger;
+use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Inventory\UnitCatalog;
 
 /**
@@ -58,7 +59,8 @@ final class InventoryImportsRealEngineTest extends TestCase
         $locations = new LocationService($db, $workspace);
         $this->kitchen = $locations->create(1, ['name' => 'Central kitchen', 'code' => 'CK'])['id'];
         $this->shop = $locations->create(1, ['name' => ['en' => 'Shop', 'ar' => 'المحل']])['id'];
-        $this->imports = new InventoryImports($db, $workspace, $this->items, $this->ledger, static fn (int $t): string => 'USD');
+        $operations = new StockOperations($db, $workspace, $this->items, $units, $this->ledger, new ReasonCatalog($db, $workspace), static fn (int $t): array => []);
+        $this->imports = new InventoryImports($db, $workspace, $this->items, $this->ledger, static fn (int $t): string => 'USD', null, $operations);
     }
 
     public function testColumnsAreSuggestedFromEnglishAndArabicHeadings(): void
@@ -136,6 +138,25 @@ final class InventoryImportsRealEngineTest extends TestCase
         $this->imports->undo(1, 'opening_stock', $import['id'], self::AMRO);
         self::assertSame(0, $this->ledger->onHandSteps(1, $flour, $this->shop));
         self::assertSame(0, $this->ledger->onHandSteps(1, $flour, $this->kitchen));
+    }
+
+    public function testOpeningStockAboveTheApprovalValueIsImportedOnceUnlessUndone(): void
+    {
+        $this->items->create(1, ['name' => 'Flour', 'sku' => 'FLR', 'unit' => 'kg', 'purchase_price_minor' => 100], self::AMRO);
+        $import = function (string $kg): array {
+            $import = $this->upload('opening_stock', "SKU,Quantity\nFLR,{$kg}\n");
+
+            return $this->imports->check(1, 'opening_stock', $import['id'], ['mapping' => ['0' => 'sku', '1' => 'quantity'], 'location_id' => $this->kitchen]);
+        };
+        $first = $import('30');
+        self::assertSame(1, $first['summary']['create']);
+        $this->imports->run(1, 'opening_stock', $first['id'], self::AMRO);
+
+        self::assertSame(1, $import('30')['summary']['skip'], '$30.00 more is above the value of 25');
+        self::assertSame(1, $import('5')['summary']['create'], '$5.00 is not');
+
+        $this->imports->undo(1, 'opening_stock', $first['id'], self::AMRO);
+        self::assertSame(1, $import('30')['summary']['create'], 'undone, it can be imported again');
     }
 
     public function testOpeningStockThatHasMovedCannotBeUndone(): void
