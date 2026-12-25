@@ -6,6 +6,7 @@ namespace Whity\Cli\Commands;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Whity\Cli\StopSignal;
 use Whity\Core\Events\DomainEventStore;
 use Whity\Core\Events\EventRelay;
 use Whity\Core\Hooks\HookManager;
@@ -135,6 +136,8 @@ final class EventRelayCommand implements CliCommand, CommandHelp
      */
     public function execute(array $argv): int
     {
+        // Before the connection: a container's main process ignores a signal nobody listens for.
+        $stop = StopSignal::listen();
         // Connects here rather than in the constructor: `--help` must not need a
         // database, and CliRunner builds the command before it looks for it.
         $relay = $this->relay();
@@ -179,6 +182,10 @@ final class EventRelayCommand implements CliCommand, CommandHelp
                 ($this->sleeper)($opts['sleep']);
             }
 
+            if ($stop->asked()) {
+                $this->logger->info('[events:relay] asked to stop', ['relayed' => $relayed]);
+                break;
+            }
             if ($opts['maxRuntime'] > 0 && (time() - $startedAt) >= $opts['maxRuntime']) {
                 $this->logger->info('[events:relay] stopping (max-runtime reached)', ['seconds' => time() - $startedAt]);
                 break;

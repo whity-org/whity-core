@@ -222,12 +222,10 @@ services:
     profiles:
       - queue
     restart: unless-stopped
-    # WHIT-550: `exec` below makes php the container's main process, so
-    # `docker compose stop` sends SIGTERM to php itself instead of to a shell
-    # that ignores it, and the container stops at once instead of waiting out
-    # the timeout. The grace period is room for a clean shutdown before Docker
-    # sends SIGKILL (QueueWorkCommand explains why a hard stop is still safe).
-    stop_grace_period: 30s
+    # `exec` below makes php the container's main process, so `docker compose
+    # stop` sends SIGTERM to php itself (WHIT-550). It takes no new job and
+    # finishes the one it has; this is the time it gets (WHIT-2033).
+    stop_grace_period: 5m
     command:
       - sh
       - -c
@@ -271,7 +269,7 @@ services:
     # `docker compose stop` sends SIGTERM to php itself instead of to a shell
     # that ignores it, and the container stops at once instead of waiting out
     # the timeout. The grace period is room for a clean shutdown before Docker
-    # sends SIGKILL (QueueWorkCommand explains why a hard stop is still safe).
+    # sends SIGKILL.
     stop_grace_period: 30s
     command:
       - sh

@@ -27,6 +27,10 @@ use PDO;
  */
 final class JobRepository
 {
+    /** First half of the lock a worker holds on the job it runs; the second is the job's id. */
+    private const HOLD = 0x57484A42; // 'WHJB'
+    private const HOLD_IDS = 2147483647;
+
     private PDO $pdo;
 
     public function __construct(PDO $pdo)
@@ -167,19 +171,21 @@ final class JobRepository
      *
      * @param array<string, mixed> $result The handler's return value (stored for retained jobs).
      */
-    public function markCompleted(int $id, array $result = []): void
+    public function markCompleted(int $id, array $result = [], ?int $attempt = null): bool
     {
         // @tenant-guard-ignore: worker completes a retained job by id (system infra; cross-tenant queue).
         $retain = $this->pdo->prepare(
             "UPDATE jobs
                 SET status = 'completed', progress = 100, result = :result, completed_at = NOW(), reserved_at = NULL, updated_at = NOW()
-              WHERE id = :id AND retain_result = TRUE"
+              WHERE id = :id AND retain_result = TRUE" . self::stillMine($attempt)
         );
         $retain->execute([':result' => self::encode($result), ':id' => $id]);
 
         // @tenant-guard-ignore: worker removes a transient completed job by id (system infra; cross-tenant queue).
-        $discard = $this->pdo->prepare('DELETE FROM jobs WHERE id = :id AND retain_result = FALSE');
+        $discard = $this->pdo->prepare('DELETE FROM jobs WHERE id = :id AND retain_result = FALSE' . self::stillMine($attempt));
         $discard->execute([':id' => $id]);
+
+        return $retain->rowCount() + $discard->rowCount() > 0;
     }
 
     /**
@@ -298,39 +304,48 @@ final class JobRepository
     /**
      * Reschedule a failed job for another attempt after `backoffSeconds`.
      */
-    public function retry(int $id, int $backoffSeconds, string $error): void
+    public function retry(int $id, int $backoffSeconds, string $error, ?int $attempt = null): bool
     {
         $availableAt = date('Y-m-d H:i:s', time() + max(0, $backoffSeconds));
         // @tenant-guard-ignore: worker reschedules a failed job by id (system infra; cross-tenant queue).
         $stmt = $this->pdo->prepare(
             "UPDATE jobs
                 SET status = 'pending', reserved_at = NULL, available_at = :available_at, last_error = :error, updated_at = NOW()
-              WHERE id = :id"
+              WHERE id = :id" . self::stillMine($attempt)
         );
         $stmt->execute([':available_at' => $availableAt, ':error' => self::clampError($error), ':id' => $id]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**
      * Dead-letter an exhausted job (kept for inspection/replay).
      */
-    public function deadLetter(int $id, string $error): void
+    public function deadLetter(int $id, string $error, ?int $attempt = null): bool
     {
         // @tenant-guard-ignore: worker dead-letters an exhausted job by id (system infra; cross-tenant queue).
         $stmt = $this->pdo->prepare(
-            "UPDATE jobs SET status = 'dead', reserved_at = NULL, last_error = :error, updated_at = NOW() WHERE id = :id"
+            "UPDATE jobs SET status = 'dead', reserved_at = NULL, last_error = :error, updated_at = NOW() WHERE id = :id" . self::stillMine($attempt)
         );
         $stmt->execute([':error' => self::clampError($error), ':id' => $id]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**
      * Return lease-expired reserved jobs to `pending` (a worker crashed while
-     * holding them), or dead-letter those that have already reached
+     * holding them; one still on its job keeps it, see {@see hold()}), or dead-letter those that have already reached
      * `max_attempts` so poison-pill jobs cannot crash-loop forever (#2574).
      * Returns total rows transitioned (dead-lettered + re-queued).
      */
     public function reclaimExpired(int $visibilitySeconds): int
     {
         $cutoff = date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds));
+        $free = $this->driver() !== 'pgsql' ? '' : " AND NOT EXISTS (
+            SELECT 1 FROM pg_locks l
+             WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
+               AND l.database = (SELECT d.oid FROM pg_database d WHERE d.datname = current_database())
+               AND l.classid::bigint = " . self::HOLD . ' AND l.objid::bigint = jobs.id % ' . self::HOLD_IDS . ')';
         // @tenant-guard-ignore: reaper dead-letters exhausted lease-expired jobs across all tenants (system infra).
         $dead = $this->pdo->prepare(
             "UPDATE jobs
@@ -338,7 +353,7 @@ final class JobRepository
                     reserved_at = NULL,
                     last_error = COALESCE(NULLIF(last_error, ''), 'Worker crashed or lease expired after max attempts'),
                     updated_at = NOW()
-              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts >= max_attempts"
+              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts >= max_attempts" . $free
         );
         $dead->execute([':cutoff' => $cutoff]);
 
@@ -346,7 +361,7 @@ final class JobRepository
         $stmt = $this->pdo->prepare(
             "UPDATE jobs
                 SET status = 'pending', reserved_at = NULL, updated_at = NOW()
-              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts < max_attempts"
+              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts < max_attempts" . $free
         );
         $stmt->execute([':cutoff' => $cutoff]);
 
@@ -369,6 +384,60 @@ final class JobRepository
         $stmt->execute([':tenant_id' => $tenantId, ':key' => $key, ':cutoff' => date('Y-m-d H:i:s', time() - max(0, $quietSeconds))]);
 
         return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * Hold a job for as long as this worker works on it, however long that is
+     * (WHIT-2033). The lock lives in the worker's own database session: when the
+     * worker is gone the database lets go of it, and nothing has to be renewed
+     * in the middle of a slow job. Until then {@see reclaimExpired()} leaves the
+     * job alone. False when another worker is still on it.
+     */
+    public function hold(int $id): bool
+    {
+        if ($this->driver() !== 'pgsql') {
+            return true;
+        }
+        // A machine that lost its power says no goodbye: ask after a minute of silence.
+        $this->pdo->query("SELECT set_config('tcp_keepalives_idle', '60', false), set_config('tcp_keepalives_interval', '10', false), set_config('tcp_keepalives_count', '6', false)");
+        $stmt = $this->pdo->prepare('SELECT CASE WHEN pg_try_advisory_lock(:ns, :id) THEN 1 ELSE 0 END');
+        $stmt->execute([':ns' => self::HOLD, ':id' => $id % self::HOLD_IDS]);
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    /**
+     * Put back a job this worker took and couldn't {@see hold()}. It never ran
+     * here, so the try that {@see reserve()} counted is given back: a job must
+     * not end dead only because another worker is still on it.
+     */
+    public function giveBack(int $id, int $attempt, int $seconds): bool
+    {
+        // @tenant-guard-ignore: worker puts back a job it never started, by id (system infra; cross-tenant queue).
+        $stmt = $this->pdo->prepare(
+            "UPDATE jobs
+                SET status = 'pending', reserved_at = NULL, attempts = attempts - 1, available_at = :available_at, updated_at = NOW()
+              WHERE id = :id" . self::stillMine($attempt)
+        );
+        $stmt->execute([':available_at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $id]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function letGo(int $id): void
+    {
+        if ($this->driver() === 'pgsql') {
+            $this->pdo->prepare('SELECT pg_advisory_unlock(:ns, :id)')->execute([':ns' => self::HOLD, ':id' => $id % self::HOLD_IDS]);
+        }
+    }
+
+    /**
+     * A job is finished only by the worker that has it now: each time it is
+     * taken `attempts` goes up, so an older worker's number no longer fits.
+     */
+    private static function stillMine(?int $attempt): string
+    {
+        return $attempt === null ? '' : " AND status = 'reserved' AND attempts = " . $attempt;
     }
 
     public function inTransaction(): bool
