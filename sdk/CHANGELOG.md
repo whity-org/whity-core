@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 FOUND BY WHAT PEOPLE SAY (WHIT-2034): someone who tells their AI app "I want more customers" uses none of your operations' words, so search found nothing. A toolset in `getMcpToolsets()` can now bring its own: `'everydayWords' => ['en' => ['more customers', 'nobody visits my shop'], 'ar' => ['زبائن أكثر']]`, at most 40 sayings of 60 characters in each language. When all the words of a saying are in the search, in any order, `search_operations` also answers `areas`, with your toolset's title and description, and lists your operations when none matched by itself. The toolset's titles count as sayings. Only people who can use the toolset are shown it. `init_session` and the list of areas now show a plugin's titles too, where they showed its id.
 
 Additive: one optional key. Without it nothing changes but the titles. An older host ignores the key.
+## 1.276
+
+NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.
+
+Additive: a property without a label keeps the name made from its key, with one name everybody reads that one, and an older host ignores the marker. To use the class, require `^1.276`.
 
 ## 1.273
 

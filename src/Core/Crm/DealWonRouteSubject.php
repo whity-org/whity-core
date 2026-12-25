@@ -41,9 +41,13 @@ final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteS
     {
         return static function (int $tenantId, ?int $actor, array $deal, int $value) use ($router, $templates, $settings): ?int {
             $templateId = (int) ($settings($tenantId)[SettingsRegistry::CRM_WON_ROUTE_TEMPLATE_ID] ?? 0);
-            $template = $templateId > 0 ? $templates->findById($templateId, $tenantId) : null;
-            if ($template === null) {
+            if ($templateId <= 0) {
                 return null;
+            }
+            $template = $templates->findById($templateId, $tenantId);
+            if ($template === null) {
+                // Chosen but no longer there is not "none chosen", as for quotes.
+                throw new CrmRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']);
             }
             $steps = RouteTemplateInstantiation::toRouteSteps(
                 $templates->stepsFor((int) $template['id'], $tenantId),

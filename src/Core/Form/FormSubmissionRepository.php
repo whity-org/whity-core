@@ -506,13 +506,20 @@ final class FormSubmissionRepository
     }
 
     /**
-     * Answers that can't be written are an error, never an empty response.
+     * Answers that can't be written are refused, never kept as an empty response.
      *
      * @param array<string, mixed> $values
+     *
+     * @throws FormRejectedException
      */
     private static function encode(array $values): string
     {
-        return json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = json_encode($values, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new FormRejectedException('One of the answers has text that can’t be read. Type it again and send.');
+        }
+
+        return $json;
     }
 
     /**

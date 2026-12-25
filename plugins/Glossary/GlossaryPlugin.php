@@ -9,6 +9,7 @@ use Glossary\Migrations\CreateGlossaryTermsTable;
 use Glossary\Migrations\GrantGlossaryPermissionsToAdmin;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
+use Whity\Sdk\I18n\FieldLabel;
 use Whity\Sdk\I18n\LocalizedText;
 use Whity\Sdk\PluginFrontendInterface;
 use Whity\Sdk\PluginInterface;
@@ -155,15 +156,20 @@ final class GlossaryPlugin implements PluginInterface, PluginRequirementsInterfa
      */
     private static function components(): array
     {
+        // SDK 1.276: the same names in the list, the form and the record page.
+        $code = FieldLabel::of('Code', 'الرمز');
+        $term = FieldLabel::of('Term', 'المصطلح');
+        $definition = FieldLabel::of('Definition', 'التعريف');
+
         return [
             'GlossaryTerm' => [
                 'type' => 'object',
                 'required' => ['id', 'code', 'term', 'definition'],
                 'properties' => [
                     'id' => ['type' => 'integer'],
-                    'code' => ['type' => 'string'],
-                    'term' => LocalizedText::schema(),
-                    'definition' => LocalizedText::schema(),
+                    'code' => ['type' => 'string'] + $code,
+                    'term' => LocalizedText::schema() + $term,
+                    'definition' => LocalizedText::schema() + $definition,
                 ],
             ],
             'GlossaryTermListResponse' => [
@@ -195,9 +201,9 @@ final class GlossaryPlugin implements PluginInterface, PluginRequirementsInterfa
                 'type' => 'object',
                 'required' => ['code', 'term'],
                 'properties' => [
-                    'code' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64],
-                    'term' => LocalizedText::schema(),
-                    'definition' => LocalizedText::schema(),
+                    'code' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64] + $code,
+                    'term' => LocalizedText::schema() + $term,
+                    'definition' => LocalizedText::schema() + $definition,
                 ],
             ],
         ];
