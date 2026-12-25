@@ -39,6 +39,7 @@ import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
 import { CreateUserModal } from './create-modal';
 import { DeleteUserModal } from './delete-modal';
+import { addressesIn } from '@/lib/invite-list';
 import { InvitationsPanel } from './invitations-panel';
 import { MembershipsModal } from './memberships-modal';
 import { MakeStaffModal } from './make-staff-modal';
@@ -78,10 +79,13 @@ export default function UsersPage() {
   const [tab, setTab] = useState('people');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   // ⌘K `/invite` and `/new person` (WHIT-1069): the invite form, filled in
-  // with the first address typed. Nothing is sent until Invite is pressed.
+  // with every address typed, and the words it left out. Nothing is sent until Invite is pressed.
   useNewIntent('person', ({ text }) => {
-    setInviteEmail(text.split(/[\s,;]+/).find((part) => part.includes('@')) ?? '');
+    const asked = addressesIn(text);
+    setInviteEmail(asked.text);
+    setLeftOut(asked.leftOut);
     setTab('invitations');
     setIsInviteOpen(true);
   });
@@ -708,7 +712,7 @@ export default function UsersPage() {
         </TabsContent>
 
         <TabsContent value="invitations" className="mt-6">
-          <InvitationsPanel inviteOpen={isInviteOpen} onInviteOpenChange={setIsInviteOpen} inviteEmail={inviteEmail} />
+          <InvitationsPanel inviteOpen={isInviteOpen} onInviteOpenChange={setIsInviteOpen} inviteEmail={inviteEmail} leftOut={leftOut} />
         </TabsContent>
       </Tabs>
 

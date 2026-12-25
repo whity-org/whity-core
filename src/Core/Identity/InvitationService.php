@@ -686,6 +686,14 @@ final class InvitationService
         }
     }
 
+    /** Whether this address is somebody active in this workspace. Nothing about any other workspace. */
+    public function isActiveMember(int $tenantId, string $email): bool
+    {
+        $profileId = $this->profileIdForEmail($email);
+
+        return $profileId !== null && $this->membershipStatuses($profileId, $tenantId)['active'];
+    }
+
     /**
      * A staff invitation still open here (expired ones too), for sending it
      * again or correcting its address; null for any other.

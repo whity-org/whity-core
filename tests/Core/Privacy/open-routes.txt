@@ -360,6 +360,7 @@ POST /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export/identity-check
 GET /api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file
 POST /api/me/workspaces/{workspaceId:\d+}/invitations
+POST /api/me/workspaces/{workspaceId:\d+}/invitations/check
 GET /api/me/workspaces/{workspaceId:\d+}/owners
 POST /api/me/workspaces/{workspaceId:\d+}/owners/offers
 POST /api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check

@@ -15484,6 +15484,17 @@ final class CoreApiSchemas
                 ], ['limit', 'used', 'message']) + ['description' => 'Present when this invitation goes past the people the plan includes.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at', 'delivery']),
             'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
+            // POST /api/invitations/check: this workspace only, never whether an account exists.
+            'InvitationCheckRequest' => self::object([
+                'emails' => ['type' => 'array', 'items' => self::str(), 'minItems' => 1, 'maxItems' => 50],
+            ], ['emails']),
+            'InvitationCheckResponse' => self::dataEnvelope(self::object([
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'email' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['new', 'invited', 'member'], 'description' => '`invited`: an invitation is waiting, and a new one replaces it. `member`: here already.'],
+                ], ['email', 'state'])],
+                'places' => self::object(['limit' => self::int(), 'used' => self::int(), 'blocks' => self::bool()], ['limit', 'used', 'blocks']) + ['nullable' => true, 'description' => 'The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited.'],
+            ], ['people', 'places'])),
             'InvitationRevokedResponse' => self::dataEnvelope(self::object([
                 'id' => self::int(),
                 'status' => ['type' => 'string', 'enum' => ['revoked']],
@@ -16577,6 +16588,15 @@ final class CoreApiSchemas
                     409 => self::errorResponse('Already an active member there, or no staff place left'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/invitations/check', [
+                'summary' => 'What one of my workspaces knows about each address of a list, before inviting them',
+                'parameters' => [$workspaceId],
+                'request' => 'InvitationCheckRequest',
+                'responses' => [
+                    200 => self::jsonResponse('A line for each address, in the order sent', 'InvitationCheckResponse'),
+                    422 => self::errorResponse('No list, or more than 50 addresses'),
                 ] + $notYours + $paused + self::authErrors(),
             ]),
         ];
@@ -19005,6 +19025,15 @@ final class CoreApiSchemas
                     409 => self::errorResponse('Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/invitations/check', 'users:write', [
+                'summary' => 'What this workspace knows about each address of a list, before inviting them',
+                'tags' => ['invitations'],
+                'request' => 'InvitationCheckRequest',
+                'responses' => [
+                    200 => self::jsonResponse('A line for each address, in the order sent', 'InvitationCheckResponse'),
+                    422 => self::errorResponse('No list, or more than 50 addresses'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/invitations/{id:\d+}/resend', 'users:write', [

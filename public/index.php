@@ -2290,6 +2290,7 @@ $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 
 $router->register('POST', '/api/invitations/accept', [$invitationAcceptHandler, 'accept'], null);
 $router->register('GET',    '/api/invitations',                  [$invitationsHandler, 'list'],   null, null, CorePermissions::USERS_READ);
 $router->register('POST',   '/api/invitations',                  [$invitationsHandler, 'create'], null, null, CorePermissions::USERS_WRITE);
+$router->register('POST',   '/api/invitations/check',            [$invitationsHandler, 'check'],  null, null, CorePermissions::USERS_WRITE);
 $router->register('POST',   '/api/invitations/{id:\d+}/resend',  [$invitationsHandler, 'resend'], null, null, CorePermissions::USERS_WRITE);
 $router->register('DELETE', '/api/invitations/{id:\d+}',         [$invitationsHandler, 'revoke'], null, null, CorePermissions::USERS_WRITE);
 
@@ -9366,6 +9367,7 @@ $router->register('POST',   '/api/me/workspaces/invitations/{id:\d+}/decline', [
 $router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}',          [$meWorkspacesHandler, 'show'], null);
 $router->register('PATCH',  '/api/me/workspaces/{workspaceId:\d+}',          [$meWorkspacesHandler, 'update'], null);
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/invitations', [$invitationsHandler, 'create'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/invitations/check', [$invitationsHandler, 'check'], null);
 $router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}/owners',   [$workspaceOwnersHandler, 'list'], null);
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check', [$workspaceOwnersHandler, 'offerIdentityCheck'], null);
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/offers', [$workspaceOwnersHandler, 'offer'], null);

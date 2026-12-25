@@ -150,6 +150,57 @@ final class InvitationsApiHandler
         return Response::json(['data' => $send() + (array) (json_decode($response->getBody(), true)['data'] ?? [])], 201);
     }
 
+    /** The most addresses one list may hold. */
+    private const LIST_MAX = 50;
+
+    /**
+     * POST /api/v1/invitations/check — what is known in this workspace about
+     * each address of a list, before anything is sent (WHIT-2019). An address
+     * with an account elsewhere is `new`, like one nobody has: see
+     * {@see self::list()}. Also /api/v1/me/workspaces/{workspaceId}/invitations/check.
+     *
+     * @param array<string, string> $params
+     */
+    public function check(Request $request, array $params = []): Response
+    {
+        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+        $emails = JsonBody::parsed($request)['emails'] ?? null;
+        if (!is_array($emails) || $emails === [] || count($emails) > self::LIST_MAX || array_filter($emails, 'is_string') !== $emails) {
+            return Response::error('Send between 1 and ' . self::LIST_MAX . ' email addresses', 422, ['field' => 'emails']);
+        }
+
+        try {
+            $waiting = [];
+            foreach ($this->service->listForTenant($ctx['tenantId']) as $row) {
+                if ($row['status'] === InvitationService::STATUS_PENDING) {
+                    $waiting[strtolower($row['email'])] = true;
+                }
+            }
+            $people = [];
+            foreach ($emails as $email) {
+                $email = strtolower(trim($email));
+                $people[] = ['email' => $email, 'state' => match (true) {
+                    $this->service->isActiveMember($ctx['tenantId'], $email) => 'member',
+                    isset($waiting[$email]) => 'invited',
+                    default => 'new',
+                }];
+            }
+            $places = $this->places($ctx['tenantId']);
+
+            return Response::json(['data' => [
+                'people' => $people,
+                'places' => $places === null ? null : $places + ['blocks' => $this->seats?->enforcementMode($ctx['tenantId']) === \Whity\Core\Seat\SeatService::MODE_BLOCK],
+            ]])->withHeaders(['Cache-Control' => 'private, no-store']);
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[invitations] check failed', $e);
+
+            return Response::error('Failed to check the list', 500);
+        }
+    }
+
     /**
      * {@see self::create()} without the email, for a caller with more to write
      * in the same transaction: they send it once that is committed, so nobody

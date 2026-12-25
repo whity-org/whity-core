@@ -7,10 +7,7 @@
  */
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { useCapabilities } from "@/hooks/useCapabilities";
 import { api } from "@/lib/api/client";
-import { BILLING_VIEW } from "@/lib/capabilities";
 import type { components } from "@whity/api-client";
 import { useToast } from "@/lib/toast-context";
 import { Alert, AlertDescription } from "@whity/ui/alert";
@@ -45,92 +42,13 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation, type TranslateFn } from "@whity/features/i18n";
+import { InviteList, type InviteCheck } from "./invite-list";
+import { InviteRefused, PlacesUsed, useInviteRefusal, type InvitePlaces, type InviteRefusal } from "./invite-refusals";
 
 type SentInvitation = components["schemas"]["InvitationSentItem"];
 
 /** What became of an invitation email, whichever screen sent it. */
 export type InvitationDelivery = Pick<SentInvitation, "email" | "delivery" | "link" | "seats">;
-
-/** What the plan includes and what is used of it; null when nothing is limited. */
-export type InvitePlaces = { limit: number; used: number } | null | undefined;
-
-/** Why an invitation wasn't sent, in the reader's words. */
-export interface InviteRefusal {
-  text: string;
-  /** The plan is full: more room is bought on Billing. */
-  full: boolean;
-}
-
-export function useInviteRefusal(): (error: unknown, response?: Response) => InviteRefusal {
-  const t = useTranslation("admin");
-  return (error, response) => {
-    const details = (error as { details?: { code?: string; reason?: string; field?: string } } | undefined)?.details;
-    const said = (text: string): InviteRefusal => ({ text, full: false });
-    if (details?.code === "seat_limit") {
-      return {
-        text: t(
-          "invitations.refused.full",
-          "Every place on the plan is used. Take back a waiting invitation, or move to a larger plan. Nobody already here is removed.",
-        ),
-        full: true,
-      };
-    }
-    if (details?.code === "already_member") {
-      return said(t("invitations.refused.member", "This person is already in the workspace."));
-    }
-    if (details?.code === "invitation_gone") {
-      return said(t("invitations.refused.gone", "That invitation is no longer open. It was accepted, revoked or replaced."));
-    }
-    if (details?.reason === "exceeds_your_access") {
-      return said(t("invitations.refused.role", "This role can do things you cannot, so you cannot give it to anyone."));
-    }
-    if (details?.field === "email") {
-      return said(t("invitations.invite.validation.email", "Invalid email address"));
-    }
-    if (response?.status === 429) {
-      return said(t("invitations.refused.tooMany", "Too many invitations were sent just now. Try again later."));
-    }
-    return said(t("invitations.invite.error", "Failed to send the invitation"));
-  };
-}
-
-/** Billing, for whoever may open it, and only for the workspace on screen. */
-function OpenBilling() {
-  const t = useTranslation("admin");
-  const { hasPermission } = useCapabilities();
-  if (!hasPermission(BILLING_VIEW)) return null;
-  return (
-    <Button asChild variant="outline" size="sm" className="mt-2">
-      <Link href="/billing">{t("invitations.places.billing", "Open Billing")}</Link>
-    </Button>
-  );
-}
-
-export function InviteRefused({ refusal, elsewhere = false }: { refusal: InviteRefusal | null; elsewhere?: boolean }) {
-  if (refusal === null) return null;
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        {refusal.text}
-        {refusal.full && !elsewhere && <div><OpenBilling /></div>}
-      </AlertDescription>
-    </Alert>
-  );
-}
-
-function PlacesUsed({ places, elsewhere }: { places: InvitePlaces; elsewhere: boolean }) {
-  const t = useTranslation("admin");
-  if (!places) return null;
-  return (
-    <div className="text-sm text-muted-foreground">
-      {t("invitations.places.used", "{used} of {limit} places on the plan used", {
-        used: places.used,
-        limit: places.limit,
-      })}
-      {places.used >= places.limit && !elsewhere && <div><OpenBilling /></div>}
-    </div>
-  );
-}
 
 export interface RoleOption {
   value: string;
@@ -382,6 +300,14 @@ function CorrectAddressForm({
   );
 }
 
+export type InviteSend = (body: { email: string; role: string; name?: string }) => Promise<{
+  data?: { data: SentInvitation };
+  error?: unknown;
+  response: Response;
+}>;
+
+const holdsSeveral = (text: string): boolean => (text.match(/@/g) ?? []).length > 1;
+
 interface InviteModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -391,11 +317,13 @@ interface InviteModalProps {
   roleOptions: RoleOption[];
   isLoadingRoles?: boolean;
   /** Sends the invitation: into the current workspace, or into a named one. */
-  send: (body: { email: string; role: string; name?: string }) => Promise<{
-    data?: { data: SentInvitation };
-    error?: unknown;
-    response: Response;
-  }>;
+  send: InviteSend;
+  /** What the workspace knows about each address of a list. */
+  check: InviteCheck;
+  /** Some of a list were invited: reload what is behind the window. */
+  onListSent?: () => void;
+  /** Words of a quick command that aren't addresses. */
+  leftOut?: string[];
   /** The workspace they are invited to, when it isn't the one on screen. */
   workspaceName?: string;
   /** The plan's places there. */
@@ -416,11 +344,31 @@ export function InviteModal({
   send,
   workspaceName,
   places,
+  check,
+  onListSent,
+  leftOut = [],
 }: InviteModalProps) {
   const refusalOf = useInviteRefusal();
   const [refusal, setRefusal] = useState<InviteRefusal | null>(null);
   const t = useTranslation("admin");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // A list was pasted or asked for: its text. Null while one person is invited.
+  const [listText, setListText] = useState<string | null>(null);
+  const [isListBusy, setIsListBusy] = useState(false);
+  const close = () => {
+    setRefusal(null);
+    setListText(null);
+    onOpenChange(false);
+  };
+
+  // The window opens on a list when the quick command named several people.
+  const [openedWith, setOpenedWith] = useState<string | undefined>(undefined);
+  const opening = isOpen ? (initialEmail ?? "") : undefined;
+  if (opening !== openedWith) {
+    setOpenedWith(opening);
+    setListText(opening !== undefined && holdsSeveral(opening) ? opening : null);
+  }
 
   const schema = useMemo(() => buildInviteSchema(t), [t]);
   const form = useForm<InviteFormData>({
@@ -430,7 +378,7 @@ export function InviteModal({
 
   // Filled in, never sent: the person still chooses a role and presses Invite.
   useEffect(() => {
-    if (isOpen && initialEmail) form.setValue("email", initialEmail);
+    if (isOpen && initialEmail && !holdsSeveral(initialEmail)) form.setValue("email", initialEmail);
   }, [isOpen, initialEmail, form]);
 
   const onSubmit = async (values: InviteFormData) => {
@@ -465,8 +413,8 @@ export function InviteModal({
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        setRefusal(null);
-        onOpenChange(open);
+        if (open) onOpenChange(true);
+        else if (!isListBusy) close();
       }}
     >
       <DialogContent>
@@ -486,6 +434,29 @@ export function InviteModal({
           </DialogDescription>
         </DialogHeader>
 
+        {leftOut.length > 0 && (
+          <Alert variant="warning">
+            <AlertDescription>
+              {t("invitations.list.notAddresses", "Not an email address, so left out: {words}", {
+                words: leftOut.join(" · "),
+              })}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {listText !== null ? (
+          <InviteList
+            initialText={listText}
+            roleOptions={roleOptions}
+            isLoadingRoles={isLoadingRoles}
+            check={check}
+            send={send}
+            elsewhere={workspaceName !== undefined}
+            onSent={() => onListSent?.()}
+            onClose={close}
+            onBusy={setIsListBusy}
+          />
+        ) : (
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
@@ -501,9 +472,25 @@ export function InviteModal({
                       type="email"
                       placeholder="sara@example.com"
                       {...field}
+                      onPaste={(event) => {
+                        // This field keeps one line, so a pasted list would run together.
+                        const pasted = event.clipboardData.getData("text");
+                        if (!holdsSeveral(pasted)) return;
+                        event.preventDefault();
+                        setListText(pasted);
+                      }}
                     />
                   </FormControl>
                   <FormMessage />
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto justify-start p-0"
+                    onClick={() => setListText(field.value)}
+                  >
+                    {t("invitations.list.open", "Invite several people at once")}
+                  </Button>
                 </FormItem>
               )}
             />
@@ -581,10 +568,7 @@ export function InviteModal({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  setRefusal(null);
-                  onOpenChange(false);
-                }}
+                onClick={close}
               >
                 {t("invitations.invite.cancel", "Cancel")}
               </Button>
@@ -596,6 +580,7 @@ export function InviteModal({
             </DialogFooter>
           </form>
         </Form>
+        )}
       </DialogContent>
     </Dialog>
   );

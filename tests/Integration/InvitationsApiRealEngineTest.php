@@ -354,6 +354,44 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame('pending', $this->pdo->query('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
     }
 
+    /** WHIT-2019: what is known HERE about each address, before anything is sent. */
+    private function check(int $tenantId, int $actorId, mixed $emails): Response
+    {
+        return $this->handler->check($this->req($tenantId, $actorId, 'POST', '/api/invitations/check', ['emails' => $emails]));
+    }
+
+    public function testAListIsCheckedBeforeAnythingIsSent(): void
+    {
+        $this->onlyPlacesFor(9);
+        $here = $this->memberAddress();
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'waits@example.test', 'role' => 'user']);
+        $ranOut = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'late@example.test', 'role' => 'user']))['data']['id'];
+        $this->runOut($ranOut);
+        $sent = count($this->mailer->sent);
+
+        $answer = $this->check(self::TENANT_A, self::ADMIN_A, ['Waits@example.test', $here, 'late@example.test', 'bob@elsewhere.example', 'ghost@example.test']);
+        self::assertSame(200, $answer->getStatusCode(), $answer->getBody());
+        $data = $this->decode($answer)['data'];
+        self::assertSame(
+            ['waits@example.test' => 'invited', $here => 'member', 'late@example.test' => 'new', 'bob@elsewhere.example' => 'new', 'ghost@example.test' => 'new'],
+            array_column($data['people'], 'state', 'email'),
+            'an account in another workspace looks like nobody'
+        );
+        self::assertSame([9, true], [$data['places']['limit'], $data['places']['blocks']]);
+        self::assertCount($sent, $this->mailer->sent);
+    }
+
+    public function testAListIsAtMostFiftyAddresses(): void
+    {
+        $many = array_map(static fn (int $n): string => "p{$n}@example.test", range(1, 51));
+        self::assertSame(422, $this->check(self::TENANT_A, self::ADMIN_A, $many)->getStatusCode());
+        self::assertSame(200, $this->check(self::TENANT_A, self::ADMIN_A, array_slice($many, 1))->getStatusCode());
+        foreach (['x@example.test', [], [['a']], null] as $bad) {
+            self::assertSame(422, $this->check(self::TENANT_A, self::ADMIN_A, $bad)->getStatusCode());
+        }
+        self::assertSame(403, $this->check(self::TENANT_A, self::NOPERM_A, ['x@example.test'])->getStatusCode());
+    }
+
     public function testTheInviteResponseIsIdenticalForAKnownAndAnUnknownAddress(): void
     {
         $known = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);

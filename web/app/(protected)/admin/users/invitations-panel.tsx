@@ -32,13 +32,15 @@ import {
   CorrectAddressDialog,
   InviteLinkDialog,
   InviteModal,
-  InviteRefused,
-  useInviteRefusal,
   useReportDelivery,
   type InvitationDelivery,
+} from "@/components/invitations/invite-dialogs";
+import {
+  InviteRefused,
+  useInviteRefusal,
   type InvitePlaces,
   type InviteRefusal,
-} from "@/components/invitations/invite-dialogs";
+} from "@/components/invitations/invite-refusals";
 
 /**
  * Pending invitations, on the Users screen rather than a page of its own
@@ -101,11 +103,14 @@ export function InvitationsPanel({
   inviteOpen,
   onInviteOpenChange,
   inviteEmail,
+  leftOut,
 }: {
   inviteOpen?: boolean;
   onInviteOpenChange?: (open: boolean) => void;
   /** Filled into the invite form when it opens (⌘K `/invite`, WHIT-1069). */
   inviteEmail?: string;
+  /** What the quick command held besides addresses. */
+  leftOut?: string[];
 } = {}) {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
@@ -380,6 +385,9 @@ export function InvitationsPanel({
         roleOptions={roleOptions}
         isLoadingRoles={isLoadingRoles}
         send={(body) => api.POST("/api/v1/invitations", { body })}
+        check={(emails) => api.POST("/api/v1/invitations/check", { body: { emails } })}
+        onListSent={refetch}
+        leftOut={leftOut}
         onSuccess={(sent) => {
           setIsInviteOpen(false);
           reportDelivery(
