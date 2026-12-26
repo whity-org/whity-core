@@ -117,6 +117,11 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
                 ? t('inbox.item.jobStoppedIn', 'In {workspace}', { workspace: part('workspace') })
                 : t('inbox.item.jobStoppedTimes', 'In {workspace}, {times} times', { workspace: part('workspace'), times: ltr('times') }),
           };
+        case 'batch_failed':
+          return {
+            title: t('inbox.item.batchFailed', 'Making your documents stopped: {made} of {total} done', { made: ltr('made'), total: ltr('total') }),
+            subtitle: t('inbox.item.batchFailedWhy', 'Whoever runs Whity sees it too and can start it again. Those already made stay.'),
+          };
         case 'connection_failing':
           return {
             title: t('inbox.item.connectionFailing', 'Connection having trouble: {name}', { name: part('name') }),

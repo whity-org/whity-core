@@ -1104,6 +1104,8 @@
         "inbox.error.list": "Your inbox could not be loaded.",
         "inbox.from.public": "Public form",
         "inbox.incomplete": "Some items could not be loaded, so this list is not complete.",
+        "inbox.item.batchFailed": "Making your documents stopped: {made} of {total} done",
+        "inbox.item.batchFailedWhy": "Whoever runs Whity sees it too and can start it again. Those already made stay.",
         "inbox.item.addCost": "Add a cost to {name}",
         "inbox.item.addCostWhy": "Without one, this stock is not in the books",
         "inbox.item.checkDraft": "Check the draft \"{title}\" and send it",

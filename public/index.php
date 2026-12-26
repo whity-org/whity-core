@@ -8318,6 +8318,10 @@ $stoppedJobsHandler = new \Whity\Api\StoppedJobsApiHandler(
 $router->register('GET',  '/api/platform/stopped-jobs',                [$stoppedJobsHandler, 'list'],  null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('POST', '/api/platform/stopped-jobs/{id:[0-9A-Za-z]+}/run',   [$stoppedJobsHandler, 'run'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('POST', '/api/platform/stopped-jobs/{id:[0-9A-Za-z]+}/leave', [$stoppedJobsHandler, 'leave'], null, null, CorePermissions::SETTINGS_MANAGE);
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Document\Issuing\FailedBatchesInboxSource::KEY,
+    new \Whity\Core\Document\Issuing\FailedBatchesInboxSource($db->getPdo()),
+);
 $inboxSourceRegistry->registerCoreSource(\Whity\Core\Queue\StoppedJobsInboxSource::KEY, new \Whity\Core\Queue\StoppedJobsInboxSource(
     $stoppedJobs,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),

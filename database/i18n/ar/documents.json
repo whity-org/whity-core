@@ -1105,6 +1105,8 @@
         "inbox.error.list": "تعذّر تحميل وارداتك.",
         "inbox.from.public": "نموذج عام",
         "inbox.incomplete": "تعذّر تحميل بعض العناصر، فهذه القائمة غير كاملة.",
+        "inbox.item.batchFailed": "توقف إصدار مستنداتك: أُنجز {made} من {total}",
+        "inbox.item.batchFailedWhy": "يظهر ذلك أيضًا لمن يدير Whity، ويمكنه تشغيله مجددًا. وما صدر من المستندات باقٍ.",
         "inbox.item.addCost": "إضافة تكلفة: {name}",
         "inbox.item.addCostWhy": "من دونها لا يُسجَّل هذا المخزون في الدفاتر",
         "inbox.item.checkDraft": "راجع المسودة «{title}» وأرسلها",
