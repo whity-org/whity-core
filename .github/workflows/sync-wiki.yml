@@ -1,107 +1,58 @@
 name: Sync Wiki
 
+# GitHub's wiki from docs/wiki. Only a person starts it: without "publish" it
+# lists the pages that would change, with it they are public at once.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'docs/wiki/**'
-      - '.github/workflows/sync-wiki.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the pages (otherwise only list what would change)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: sync-wiki
 
 jobs:
-  sync-wiki:
+  list:
+    if: ${{ !inputs.publish }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+      - name: List what would change
+        run: |
+          git clone --quiet "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"
+          node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Setup Git credentials
+  publish:
+    # Only what is released.
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      # A wiki has no permission of its own: this is what lets the token push to it.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and push
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config --global user.email "action@github.com"
-          git config --global user.name "GitHub Action"
-
-          # Store credentials for later use
-          echo "WIKI_REPO_URL=https://github.com/${REPO}.wiki.git" >> $GITHUB_ENV
-          echo "GITHUB_TOKEN_VAR=${GITHUB_TOKEN}" >> $GITHUB_ENV
-
-      - name: Clone or init wiki repo
-        env:
-          WIKI_REPO_URL: ${{ env.WIKI_REPO_URL }}
-          GITHUB_TOKEN_VAR: ${{ env.GITHUB_TOKEN_VAR }}
-        run: |
-          # Create credentials file for git
-          cat > ~/.netrc << EOF
-          machine github.com
-          login github-actions[bot]
-          password ${GITHUB_TOKEN_VAR}
-          EOF
-          chmod 600 ~/.netrc
-
-          # Try to clone, if fails (wiki doesn't exist yet), init locally
-          git clone "${WIKI_REPO_URL}" wiki-repo 2>/dev/null || {
-            mkdir -p wiki-repo
-            cd wiki-repo
-            git init
-            git remote add origin "${WIKI_REPO_URL}"
-            cd ..
-          }
-
-      - name: Copy wiki documentation
-        run: |
-          # Copy all markdown files from docs/wiki to wiki-repo
-          cp docs/wiki/*.md wiki-repo/
-
-          # GitHub wiki convention: Home.md (not HOME.md)
-          if [ -f "wiki-repo/HOME.md" ]; then
-            mv wiki-repo/HOME.md wiki-repo/Home.md
-          fi
-
-      - name: Create wiki navigation
-        env:
-          REPO: ${{ github.repository }}
-        run: |
-          # Create sidebar for navigation
-          cat > wiki-repo/_Sidebar.md << 'SIDEBAR_EOF'
-          ## Whity Core Documentation
-
-          - [[Home]]
-          - [[Design-System-Overview]]
-          - [[Theme-Customization]]
-          - [[Shadcn-UI-Setup]]
-
-          ## Links
-
-          - [README](https://github.com/$REPO/blob/main/README.md)
-          - [CONTRIBUTING](https://github.com/$REPO/blob/main/CONTRIBUTING.md)
-          SIDEBAR_EOF
-
-      - name: Commit and push wiki
-        working-directory: wiki-repo
-        env:
-          WIKI_REPO_URL: ${{ env.WIKI_REPO_URL }}
-        run: |
-          git config user.email "action@github.com"
-          git config user.name "GitHub Action"
-
-          # Add all changes
-          git add .
-
-          # Commit with a safe message (no external input)
-          if ! git commit -m "docs: sync documentation from main repository"; then
-            echo "No changes to commit, wiki is up to date"
+          gh auth setup-git
+          git clone --quiet "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"
+          node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The wiki is up to date."
             exit 0
           fi
-
-          # Push to wiki repo (GitHub wiki uses master by default)
-          git push -u origin master 2>/dev/null || {
-            echo "Trying alternative push..."
-            git push -u origin main
-          } || {
-            echo "Warning: Could not push to wiki"
-            exit 0
-          }
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "The pages of docs/wiki at ${GITHUB_SHA}"
+          # A push that fails fails the job.
+          git push origin HEAD
