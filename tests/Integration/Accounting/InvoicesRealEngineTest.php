@@ -207,6 +207,27 @@ final class InvoicesRealEngineTest extends TestCase
         self::assertSame(2, Taxes::divRound(7, 4), '1.75 rounds to 2');
     }
 
+    /** WHIT-2154: what an approval checks the total with never disagrees with the invoice itself. */
+    public function testATotalNeverLooksWrongToWhoeverApprovesIt(): void
+    {
+        $amounts = new \Whity\Core\Agent\ProposalAmounts($this->pdo);
+        $wrong   = static fn (int $id): ?array => $amounts->of(1, '/api/accounting/invoices/{id}/send', ['id' => $id])['mismatch'] ?? null;
+        foreach ([false, true] as $inclusive) {
+            foreach (['0.333', '1', '2.5', '17.001'] as $quantity) {
+                foreach ([0, 1, 333, 1250, 10000] as $discount) {
+                    $id = $this->invoices->create(1, self::AMRO, ['contact_id' => 41, 'prices_include_tax' => $inclusive, 'lines' => [
+                        ['description' => 'Coffee', 'quantity' => $quantity, 'unit_price_minor' => 825, 'discount_bp' => $discount, 'tax_category' => 'standard'],
+                        ['description' => 'Tea', 'quantity' => $quantity, 'unit_price_minor' => 333, 'discount_bp' => $discount, 'tax_category' => 'standard'],
+                        ['description' => 'Bread', 'quantity' => '3', 'unit_price_minor' => 199, 'tax_category' => 'exempt'],
+                    ]])['invoice']['id'];
+                    self::assertNull($wrong($id), "{$quantity} at {$discount}");
+                }
+            }
+        }
+        $this->pdo->exec("UPDATE acc_invoices SET total_minor = total_minor + 1 WHERE id = {$id}");
+        self::assertNotNull($wrong($id), 'one cent is a difference');
+    }
+
     public function testIssuingNumbersFreezesAndPostsTheInvoice(): void
     {
         $draft = $this->draft();

@@ -9749,6 +9749,29 @@ final class CoreApiSchemas
                             // WHIT-812: once approved and run, what can be undone and until when.
                 'action' => ['allOf' => [SchemaBuilder::ref('AgentAction')], 'nullable' => true],
                 'items' => ['type' => 'array', 'nullable' => true, 'items' => SchemaBuilder::ref('AgentProposalItem'), 'description' => 'For a list: the calls it holds. Null for a proposal of one call'],
+                // WHIT-2154
+                'kind' => ['type' => 'string', 'nullable' => true, 'enum' => ['order', 'letter', 'message', 'money', 'change', null], 'description' => 'What kind of thing it is, decided by the server. `change` stays inside and can be undone. Null: not known, so show all of it before it is approved'],
+                'holdSeconds' => self::int(true) + ['description' => 'How long it waits before it goes when it is approved with `hold`; null when it can\'t wait'],
+                'goesAt' => self::str(true) + ['description' => 'Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once'],
+                'cameBack' => ['type' => 'string', 'nullable' => true, 'enum' => ['workspace_closed', 'person_out', 'agent_off', 'not_allowed', 'changed', 'total_mismatch', 'too_late', null], 'description' => 'It was approved and waited, could not go, and waits for you again. Nothing was sent'],
+                'fingerprint' => self::str(true) + ['description' => 'One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided'],
+                'outcome' => self::object([
+                    'state' => ['type' => 'string', 'enum' => ['held', 'ran', 'failed']],
+                    'until' => self::str(true) + ['description' => 'For `held`: when it goes (UTC)'],
+                ], ['state', 'until']) + ['description' => 'Only in the answer to an approval: whether it ran, or waits and until when'],
+                'amount' => self::object([
+                    'text' => self::str() + ['description' => 'In the record\'s own currency, such as "$522.00"'],
+                    'contact' => self::str(true),
+                    'unusual' => ['type' => 'array', 'items' => self::object([
+                        'code' => ['type' => 'string', 'enum' => ['first_time', 'much_larger'], 'description' => 'first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months. Only with at least 3 earlier ones in the same currency, and only for somebody who may read them'],
+                        'times' => self::int(),
+                        'largest' => self::str(),
+                    ], ['code'])],
+                    'mismatch' => self::object([
+                        'total' => self::str(),
+                        'lines' => self::str(),
+                    ], ['total', 'lines']) + ['nullable' => true, 'description' => 'The total is not what its lines add up to. Approving is refused'],
+                ], ['text', 'contact', 'unusual', 'mismatch']) + ['nullable' => true, 'description' => 'What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was'],
                 'agentPaused' => ['type' => 'boolean', 'description' => 'The agent is paused, so this can be declined but not approved until it is resumed'],
                 'toolInfo' => ['allOf' => [SchemaBuilder::ref('AgentToolInfo')], 'nullable' => true, 'description' => 'What it would run, in plain words'],
             ], ['id', 'agent', 'status', 'tool', 'tier', 'summary', 'arguments', 'diff', 'permissions', 'undoWindowSeconds', 'result', 'decidedAt', 'expiresAt', 'createdAt', 'action']),
@@ -22721,14 +22744,17 @@ final class CoreApiSchemas
                     'items' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'minItems' => 1, 'maxItems' => 50, 'description' => 'Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out.'],
                     // WHIT-1042: the tick on a destructive impact plan.
                     'acknowledgedDestructive' => ['type' => 'boolean', 'description' => 'Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost.'],
+                    // WHIT-2154
+                    'fingerprint' => ['type' => 'string', 'description' => 'The `fingerprint` of the card the person read. When it is something else by now nothing is approved (409, code changed).'],
+                    'hold' => ['type' => 'boolean', 'description' => 'Let it wait `holdSeconds` before it goes, so it can be taken back at `/take-back`. Only where the proposal has `holdSeconds`; ignored otherwise. Send it only when you show `goesAt` and a way to take it back.'],
                 ], [])
                 // WHIT-1042: the agent reads this back from get_proposal.
                 : self::object(['reason' => ['type' => 'string', 'maxLength' => 1000, 'description' => 'Why, for the agent to read back (optional), such as which tests to fix.']], []),
             'responses' => [
                 200 => self::jsonResponse('The proposal after the decision', 'AgentProposalResponse'),
                 404 => self::errorResponse('No such proposal made on your behalf'),
-                409 => self::errorResponse('The proposal is no longer waiting (decided or expired)'),
-            ] + ($editable ? [422 => self::errorResponse('An impact plan whose tests failed (code tests_failed), or a destructive one without acknowledgedDestructive (code acknowledge_destructive)')] : [])
+                409 => self::errorResponse('The proposal is no longer waiting (decided or expired)' . ($editable ? ', it is not what the person read (code changed), or what it acts on changed since the agent asked (code changed_since_asked)' : '')),
+            ] + ($editable ? [422 => self::errorResponse('An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), a total that is not what its lines add up to (code total_mismatch), or with `hold` an edit that can not be kept while it waits (code can_not_wait)'), 503 => self::errorResponse('With `hold`: it could not be put in line to go, so nothing was approved')] : [])
               + self::authErrors(),
         ];
 
@@ -22800,6 +22826,23 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('The proposal, waiting again', 'AgentProposalResponse'),
                         404 => self::errorResponse('No such proposal made on your behalf'),
                         409 => self::errorResponse('It was not declined by you just now, or it has run out of time'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-proposals/{id:\d+}/take-back',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take back an approval that has not gone yet',
+                    'description' => 'For one approved with `hold`, until `goesAt`. Nothing ran, and it waits for you again.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the proposal.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The proposal, waiting again', 'AgentProposalResponse'),
+                        404 => self::errorResponse('No such proposal made on your behalf'),
+                        409 => self::errorResponse('It has gone already, or it did not wait (code already_gone)'),
                     ] + self::authErrors(),
                 ],
             ],

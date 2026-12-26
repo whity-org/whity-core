@@ -674,7 +674,7 @@ final class PurchaseOrders
     }
 
     /** Basis points of an amount, rounded half up. */
-    private static function share(int $amount, int $bp): int
+    public static function share(int $amount, int $bp): int
     {
         return intdiv($amount * $bp + 5000, 10000);
     }

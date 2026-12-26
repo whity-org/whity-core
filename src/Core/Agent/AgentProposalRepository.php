@@ -34,7 +34,16 @@ final class AgentProposalRepository
 
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
-                             decided_at, expires_at, created_at, decline_reason, item_list, item_version, emptied_at';
+                             decided_at, expires_at, created_at, decline_reason, item_list, item_version, emptied_at,
+                             run_after, run_started_at, held, came_back';
+
+    /** The agent may have asked for the same again meanwhile, and only one waiting call may hold a hash. */
+    private const HASH_AGAIN = "arguments_hash = CASE WHEN EXISTS (
+                        SELECT 1 FROM agent_proposals again
+                         WHERE again.tenant_id = agent_proposals.tenant_id AND again.agent_principal_id = agent_proposals.agent_principal_id
+                           AND again.on_behalf_of_profile_id = agent_proposals.on_behalf_of_profile_id AND again.tool = agent_proposals.tool
+                           AND again.arguments_hash = agent_proposals.arguments_hash AND again.status = 'waiting'
+                    ) THEN NULL ELSE arguments_hash END";
 
     public function __construct(
         private readonly PDO $db,
@@ -395,14 +404,19 @@ final class AgentProposalRepository
      * who decided and, for an edit, the new arguments; for a decline, why, when
      * the person said (WHIT-1042). True only for the one caller that made the move.
      *
+     * With $held the approval waits before it runs (WHIT-2154): until when, and
+     * what the person decided, for {@see self::startHeld()} to hand back.
+     *
      * @param array<string, mixed>|null $arguments
+     * @param array{until: string, with: array<string, mixed>}|null $held
      */
-    public function decide(int $id, int $tenantId, int $profileId, string $status, ?array $arguments = null, ?string $declineReason = null): bool
+    public function decide(int $id, int $tenantId, int $profileId, string $status, ?array $arguments = null, ?string $declineReason = null, ?array $held = null): bool
     {
         $sql = 'UPDATE agent_proposals
-                   SET status = :status, decided_by_profile_id = :profile, decided_at = NOW()'
+                   SET status = :status, decided_by_profile_id = :profile, decided_at = NOW(), came_back = NULL'
             . ($arguments !== null ? ', arguments = :arguments' : '')
-            . ($declineReason !== null ? ', decline_reason = :reason' : '') . '
+            . ($declineReason !== null ? ', decline_reason = :reason' : '')
+            . ($held !== null ? ', run_after = :run_after, held = :held' : '') . '
                  WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile
                    AND status = :waiting AND expires_at > :now AND emptied_at IS NULL';
         $params = [
@@ -418,6 +432,10 @@ final class AgentProposalRepository
         }
         if ($declineReason !== null) {
             $params[':reason'] = $declineReason;
+        }
+        if ($held !== null) {
+            $params[':run_after'] = $held['until'];
+            $params[':held']      = self::encode($held['with'] === [] ? new \stdClass() : $held['with']);
         }
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
@@ -444,6 +462,92 @@ final class AgentProposalRepository
             ':profile' => $profileId, ':profile2' => $profileId,
             ':since' => gmdate('Y-m-d H:i:s', time() - self::TAKE_BACK_SECONDS), ':now' => gmdate('Y-m-d H:i:s'),
         ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Take an approval back while it still waits before it runs (WHIT-2154): the
+     * proposal waits for the person again, with a day at least to decide. True
+     * only when nothing of it had begun; {@see self::startHeld()} takes the same
+     * row, so exactly one of the two wins.
+     */
+    public function takeBackHeld(int $id, int $tenantId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals
+                SET status = :waiting, decided_by_profile_id = NULL, decided_at = NULL, run_after = NULL, held = NULL,
+                    ' . self::HASH_AGAIN . ',
+                    expires_at = CASE WHEN expires_at < :soon THEN :soon2 ELSE expires_at END
+              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile
+                AND status = :approved AND run_after IS NOT NULL AND run_started_at IS NULL AND emptied_at IS NULL'
+        );
+        $soon = gmdate('Y-m-d H:i:s', time() + 86400);
+        $stmt->execute([
+            ':waiting' => self::WAITING, ':approved' => self::APPROVED, ':id' => $id, ':tenant_id' => $tenantId,
+            ':profile' => $profileId, ':soon' => $soon, ':soon2' => $soon,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Give a claimed approval back to the person because it may not run any more:
+     * they lost the right, or it is no longer what they approved. Nothing of it has
+     * run, and `came_back` says why until they decide again. False when its outcome
+     * is known already or its hidden values are gone, so it can't wait again.
+     */
+    public function sendBackHeld(int $id, int $tenantId, string $reason): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals
+                SET status = :waiting, decided_by_profile_id = NULL, decided_at = NULL, run_after = NULL, run_started_at = NULL, held = NULL,
+                    came_back = :reason, ' . self::HASH_AGAIN . ',
+                    expires_at = CASE WHEN expires_at < :soon THEN :soon2 ELSE expires_at END
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :approved
+                AND run_started_at IS NOT NULL AND result IS NULL AND emptied_at IS NULL'
+        );
+        $soon = gmdate('Y-m-d H:i:s', time() + 86400);
+        $stmt->execute([
+            ':waiting' => self::WAITING, ':approved' => self::APPROVED, ':reason' => $reason, ':id' => $id, ':tenant_id' => $tenantId,
+            ':soon' => $soon, ':soon2' => $soon,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Claim an approval whose wait is over, to run it. True only for the one
+     * caller that made the move, so it goes out once at most. What the person
+     * decided is read before, and forgotten here.
+     */
+    public function startHeld(int $id, int $tenantId): bool
+    {
+        $now  = gmdate('Y-m-d H:i:s');
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals SET run_started_at = :started, held = NULL
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :approved
+                AND run_after <= :now AND run_started_at IS NULL'
+        );
+        $stmt->execute([':started' => $now, ':now' => $now, ':id' => $id, ':tenant_id' => $tenantId, ':approved' => self::APPROVED]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Record how an approval that waited ended, unless that is known already.
+     * True for the one caller that recorded it.
+     *
+     * @param array<string, mixed>|null $arguments what it ran with, when the person edited it
+     */
+    public function endHeld(int $id, int $tenantId, mixed $result, ?array $arguments = null): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals SET result = :result' . ($arguments !== null ? ', arguments = :arguments' : '') . '
+              WHERE id = :id AND tenant_id = :tenant_id AND run_started_at IS NOT NULL AND result IS NULL'
+        );
+        $stmt->execute([':result' => self::encode($result), ':id' => $id, ':tenant_id' => $tenantId]
+            + ($arguments !== null ? [':arguments' => self::encode($arguments === [] ? new \stdClass() : $arguments)] : []));
 
         return $stmt->rowCount() === 1;
     }
@@ -570,6 +674,12 @@ final class AgentProposalRepository
             // WHIT-2092: its secret fields were emptied, so it can't run again.
             'emptied'                 => isset($row['emptied_at']),
             'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
+            // WHIT-2154: approved, and waiting until then before it runs; null for one that ran at once.
+            'run_after'               => isset($row['run_after']) ? (string) $row['run_after'] : null,
+            'run_started_at'          => isset($row['run_started_at']) ? (string) $row['run_started_at'] : null,
+            // WHIT-2154: why an approval that waited came back to the person; null otherwise.
+            'came_back'               => isset($row['came_back']) ? (string) $row['came_back'] : null,
+            'held'                    => $json($row['held'] ?? null, null),
         ];
     }
 

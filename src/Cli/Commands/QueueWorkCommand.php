@@ -336,6 +336,21 @@ final class QueueWorkCommand implements CliCommand
                 false
             );
 
+            // WHIT-2154: sends what an approval held for half an hour. Through the web
+            // wiring's own handler, so every check of an approval is made again.
+            $registry->register(
+                \Whity\Core\Agent\HeldProposalJob::NAME,
+                new \Whity\Core\Agent\HeldProposalJob(static function (int $tenantId, int $proposalId, string $until): string {
+                    $approvals = \Whity\app(\Whity\Api\AgentProposalsApiHandler::class);
+                    if (!$approvals instanceof \Whity\Api\AgentProposalsApiHandler) {
+                        throw new \RuntimeException('The approvals are not registered in this worker.');
+                    }
+
+                    return $approvals->runHeld($tenantId, $proposalId, $until);
+                }, new \Whity\Core\Queue\QueueService($repo)),
+                false
+            );
+
             // WHIT-921: tries a route's final document again while the render
             // service was down. Internal: never API-submittable.
             $registry->register(

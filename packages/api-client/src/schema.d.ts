@@ -13784,6 +13784,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/agent-proposals/{id}/take-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back an approval that has not gone yet
+         * @description For one approved with `hold`, until `goesAt`. Nothing ran, and it waits for you again.
+         */
+        post: operations["post_api_v1_me_agent_proposals_id_take_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/agent-toolsets": {
         parameters: {
             query?: never;
@@ -27072,6 +27092,49 @@ export interface components {
             action: components["schemas"]["AgentAction"] | null;
             /** @description For a list: the calls it holds. Null for a proposal of one call */
             items?: components["schemas"]["AgentProposalItem"][] | null;
+            /**
+             * @description What kind of thing it is, decided by the server. `change` stays inside and can be undone. Null: not known, so show all of it before it is approved
+             * @enum {string|null}
+             */
+            kind?: "order" | "letter" | "message" | "money" | "change" | null;
+            /** @description How long it waits before it goes when it is approved with `hold`; null when it can't wait */
+            holdSeconds?: number | null;
+            /** @description Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once */
+            goesAt?: string | null;
+            /**
+             * @description It was approved and waited, could not go, and waits for you again. Nothing was sent
+             * @enum {string|null}
+             */
+            cameBack?: "workspace_closed" | "person_out" | "agent_off" | "not_allowed" | "changed" | "total_mismatch" | "too_late" | null;
+            /** @description One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided */
+            fingerprint?: string | null;
+            /** @description Only in the answer to an approval: whether it ran, or waits and until when */
+            outcome?: {
+                /** @enum {string} */
+                state: "held" | "ran" | "failed";
+                /** @description For `held`: when it goes (UTC) */
+                until: string | null;
+            };
+            /** @description What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was */
+            amount?: {
+                /** @description In the record's own currency, such as "$522.00" */
+                text: string;
+                contact: string | null;
+                unusual: {
+                    /**
+                     * @description first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months. Only with at least 3 earlier ones in the same currency, and only for somebody who may read them
+                     * @enum {string}
+                     */
+                    code: "first_time" | "much_larger";
+                    times?: number;
+                    largest?: string;
+                }[];
+                /** @description The total is not what its lines add up to. Approving is refused */
+                mismatch: {
+                    total: string;
+                    lines: string;
+                } | null;
+            } | null;
             /** @description The agent is paused, so this can be declined but not approved until it is resumed */
             agentPaused?: boolean;
             /** @description What it would run, in plain words */
@@ -122939,6 +123002,10 @@ export interface operations {
                     items?: number[];
                     /** @description Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost. */
                     acknowledgedDestructive?: boolean;
+                    /** @description The `fingerprint` of the card the person read. When it is something else by now nothing is approved (409, code changed). */
+                    fingerprint?: string;
+                    /** @description Let it wait `holdSeconds` before it goes, so it can be taken back at `/take-back`. Only where the proposal has `holdSeconds`; ignored otherwise. Send it only when you show `goesAt` and a way to take it back. */
+                    hold?: boolean;
                 };
             };
         };
@@ -122997,7 +123064,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The proposal is no longer waiting (decided or expired) */
+            /** @description The proposal is no longer waiting (decided or expired), it is not what the person read (code changed), or what it acts on changed since the agent asked (code changed_since_asked) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -123006,7 +123073,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description An impact plan whose tests failed (code tests_failed), or a destructive one without acknowledgedDestructive (code acknowledge_destructive) */
+            /** @description An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), a total that is not what its lines add up to (code total_mismatch), or with `hold` an edit that can not be kept while it waits (code can_not_wait) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -123017,6 +123084,15 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description With `hold`: it could not be put in line to go, so nothing was approved */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -123349,6 +123425,83 @@ export interface operations {
                 };
             };
             /** @description It is no longer waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_agent_proposals_id_take_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the proposal. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal, waiting again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such proposal made on your behalf */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It has gone already, or it did not wait (code already_gone) */
             409: {
                 headers: {
                     [name: string]: unknown;

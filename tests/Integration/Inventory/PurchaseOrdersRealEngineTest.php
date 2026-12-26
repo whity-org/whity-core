@@ -115,6 +115,24 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         self::assertSame([Events::INVENTORY_ORDER_CREATED], $this->events);
     }
 
+    /** WHIT-2154: what an approval checks the total with never disagrees with the order itself. */
+    public function testATotalNeverLooksWrongToWhoeverApprovesIt(): void
+    {
+        $amounts = new \Whity\Core\Agent\ProposalAmounts($this->pdo);
+        $wrong   = static fn (int $id): ?array => $amounts->of(1, '/api/inventory/purchase-orders/{id}/submit', ['id' => $id])['mismatch'] ?? null;
+        foreach ([['0.333', 'kg'], ['17.001', 'kg'], ['3', 'bag']] as [$quantity, $unit]) {
+            foreach ([0, 1, 333, 1250, 10000] as $discount) {
+                $id = $this->orders->create(1, self::AMRO, ['contact_id' => $this->mills, 'location_id' => $this->kitchen, 'lines' => [
+                    ['variant_id' => $this->flour, 'quantity' => $quantity, 'unit' => $unit, 'price_minor' => 1999, 'discount_bp' => $discount, 'tax_bp' => 1600],
+                    ['variant_id' => $this->flour, 'quantity' => '7', 'unit' => 'bag', 'tax_bp' => 475],
+                ]])['order']['id'];
+                self::assertNull($wrong($id), "{$quantity} {$unit} at {$discount}");
+            }
+        }
+        $this->pdo->exec("UPDATE inv_orders SET total_minor = total_minor + 1 WHERE id = {$id}");
+        self::assertNotNull($wrong($id), 'one cent is a difference');
+    }
+
     public function testAChangeThatMeetsAnOrderBeingSentIsRefused(): void
     {
         $order = $this->draft('5');

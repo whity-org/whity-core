@@ -9932,20 +9932,38 @@ $mcpToolsCallHandler->setRecordVersion(static fn (string $path, array $arguments
 $agentAssignments = new \Whity\Core\Agent\AgentAssignmentRepository($db->getPdo(), $mcpConnectionEvents);
 // WHIT-1641: what each proposal acts on ("INV-2026-0002 · $522.00 · Example
 // Bakery"), worked out on read from the route its tool runs.
-$agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects(
-    $db->getPdo(),
-    static function (string $tool) use ($toolDeriver): ?string {
-        $path = $toolDeriver->findDeclarationByName($tool)['path'] ?? null;
+$agentProposalRoute = static function (string $tool) use ($toolDeriver): ?string {
+    $path = $toolDeriver->findDeclarationByName($tool)['path'] ?? null;
 
-        return is_string($path) ? $path : null;
-    },
+    return is_string($path) ? $path : null;
+};
+$agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $agentProposalRoute);
+// WHIT-2154: what kind of thing each asks for and what is known about its amount,
+// and an approved order, letter or message that goes after half an hour, when the
+// app asks for that. The worker runs it through this same handler.
+$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo()), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
+$agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
+    $agentProposals,
+    $mcpToolsCallHandler,
+    $auditLogger,
+    $agentAssignments,
+    $agentActions,
+    $mcpToolCatalogue,
+    $gatedApproval,
+    $mcpTokenService,
+    $agentProposalSubjects,
+    $agentProposalChecks,
+    static fn (int $tenantId, int $proposalId, string $until) => \Whity\Core\Agent\HeldProposalJob::schedule($queueService, $tenantId, $proposalId, $until),
+    (new \Whity\Core\Agent\NotSentNotice($notificationDispatcher, $agentProposalSubjects, $db->getPdo()))->tell(...),
+    (new \Whity\Core\Agent\HeldStanding($db->getPdo()))->of(...),
 );
-$agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler($agentProposals, $mcpToolsCallHandler, $auditLogger, $agentAssignments, $agentActions, $mcpToolCatalogue, $gatedApproval, $mcpTokenService, $agentProposalSubjects);
+\Whity\register_service(\Whity\Api\AgentProposalsApiHandler::class, $agentProposalsHandler); // @phpstan-ignore-line
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/identity-check', [$agentProposalsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/approve',  [$agentProposalsHandler, 'approve'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline',  [$agentProposalsHandler, 'decline'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$agentProposalsHandler, 'takeBack'], null);
+$router->register('POST', '/api/me/agent-proposals/{id:\d+}/take-back', [$agentProposalsHandler, 'takeBackHeld'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/preview', [$agentProposalsHandler, 'previewAgain'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
 // WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
@@ -9958,6 +9976,7 @@ $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
     static fn (): array => \Whity\Core\Navigation\HiddenNavIds::all($settingsService),
     $mcpToolCatalogue,
     new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService),
+    $agentProposalChecks,
 );
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only
