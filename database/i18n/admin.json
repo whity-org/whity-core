@@ -7195,6 +7195,7 @@
         "settings.email.error.load": "Failed to load settings",
         "settings.email.error.save": "Failed to save email settings",
         "settings.email.error.unavailable": "Email is not available on this server yet.",
+        "settings.email.failures": "Emails that could not be sent in the last 24 hours: {count}. Last one: {when}. Send a test email below to check the settings.",
         "settings.email.goBack": "Go Back",
         "settings.email.notifications.description": "Which transactional emails this instance sends.",
         "settings.email.notifications.description.noTransport": "Which transactional emails this instance sends (requires a transport above).",
