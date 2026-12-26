@@ -336,31 +336,43 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         self::assertNotFalse($place);
         $at = $place->fetch(PDO::FETCH_ASSOC);
         self::assertIsArray($at);
-        $other = new PDO(
-            (string) preg_replace('/dbname=[^;]*/', 'dbname=' . $at['db'], $dsn),
-            (string) ($_ENV['PHPUNIT_PG_USER'] ?? (getenv('PHPUNIT_PG_USER') ?: 'whity')),
-            (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? (getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev')),
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+        // The phone renews in a process of its own, and commits only while the event is waiting for it.
+        $phone = proc_open(
+            [PHP_BINARY, '-r', <<<'PHP'
+                [, $dsn, $user, $password, $schema] = $argv;
+                $db = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+                $db->exec('SET search_path TO "' . $schema . '", public');
+                $db->beginTransaction();
+                $db->exec("UPDATE sessions SET access_jti = 'renewed-access', refresh_jti = 'renewed-refresh' WHERE refresh_jti = 'old-refresh'");
+                echo "renewed\n";
+                for ($i = 0; $i < 100; $i++) {
+                    usleep(100_000);
+                    if ((int) $db->query('SELECT COUNT(*) FROM pg_locks WHERE NOT granted')->fetchColumn() > 0) {
+                        break;
+                    }
+                }
+                $db->commit();
+                PHP,
+                (string) preg_replace('/dbname=[^;]*/', 'dbname=' . $at['db'], $dsn),
+                (string) ($_ENV['PHPUNIT_PG_USER'] ?? (getenv('PHPUNIT_PG_USER') ?: 'whity')),
+                (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? (getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev')),
+                (string) $at['schema'],
+            ],
+            [1 => ['pipe', 'w']],
+            $pipes,
         );
-        $other->exec('SET search_path TO "' . $at['schema'] . '", public');
-        $phone = new SessionService($other);
-        $ends = date('Y-m-d H:i:s', time() + 86400);
-        $token = fn (): string => $this->event('sessions.ended', 'sub-rania', [], ['jti' => 'evt-race', 'toe' => time() - 60]);
+        self::assertIsResource($phone);
+        self::assertSame("renewed\n", fgets($pipes[1]));
 
-        // The phone is renewing, stopped just before its commit.
-        $other->beginTransaction();
-        self::assertTrue($phone->rotate('old-refresh', 'renewed-access', 'renewed-refresh', $ends));
-        $this->pdo->exec("SET lock_timeout = '300ms'");
-        self::assertSame(503, $this->call($token())->getStatusCode(), 'it waits for the renewal, and Whity ID tries again');
-        $other->commit();
+        self::assertSame(202, $this->call($this->ended('sub-rania', time() - 60))->getStatusCode());
+        fclose($pipes[1]);
+        self::assertSame(0, proc_close($phone));
 
-        self::assertSame(202, $this->call($token())->getStatusCode());
         self::assertSame(0, $this->liveSessions($rania));
-        self::assertContains('renewed-access', $this->revoked());
-        self::assertContains('renewed-refresh', $this->revoked());
+        self::assertSame(['renewed-access', 'renewed-refresh'], $this->revoked(), 'the tokens it was just handed');
 
         // The other order: ended first, then the phone renews.
-        self::assertFalse($phone->rotate('renewed-refresh', 'again-access', 'again-refresh', $ends));
+        self::assertFalse((new SessionService($this->pdo))->rotate('renewed-refresh', 'again-access', 'again-refresh', date('Y-m-d H:i:s', time() + 86400)));
     }
 
     public function testASubjectNobodyIsLinkedToGetsTheSameAnswer(): void
