@@ -263,6 +263,7 @@ final class AuditSentences
      *   audit.sentence.payment_refunded = {actor} gave a customer money back
      *   audit.sentence.payment_settings_changed = {actor} changed how the workspace takes payments
      *   audit.sentence.payment_voided = {actor} let a payment go
+     *   audit.sentence.subscription_ended_elsewhere = {actor} noted that the subscription of {target} was ended at the payment provider
      *   audit.sentence.webhook_changed = {actor} changed webhook {target}
      *   audit.sentence.webhook_created = {actor} made webhook {target}
      *   audit.sentence.webhook_deleted = {actor} deleted webhook {target}
@@ -529,6 +530,7 @@ final class AuditSentences
         'payment.refunded' => '{actor} gave a customer money back',
         'payment.settings_changed' => '{actor} changed how the workspace takes payments',
         'payment.voided' => '{actor} let a payment go',
+        'subscription.ended_elsewhere' => '{actor} noted that the subscription of {target} was ended at the payment provider',
         'webhook.changed' => '{actor} changed webhook {target}',
         'webhook.created' => '{actor} made webhook {target}',
         'webhook.deleted' => '{actor} deleted webhook {target}',

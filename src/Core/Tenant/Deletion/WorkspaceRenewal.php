@@ -58,7 +58,8 @@ final class WorkspaceRenewal
     /**
      * Whether it has a subscription that nobody here can ask about or stop: the
      * payment plugin is off, as after an update, or it is blocked or gone. What
-     * Whity wrote down last is then all there is to go by.
+     * Whity wrote down last is then all there is to go by, until the plugin is
+     * on again or the operator says that they ended it at the payment provider.
      */
     public function isOutOfReach(PDO $db, int $tenantId): bool
     {

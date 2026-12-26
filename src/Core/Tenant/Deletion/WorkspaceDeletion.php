@@ -284,6 +284,9 @@ final class WorkspaceDeletion
         if ($blocks !== []) {
             throw new DeletionRefused(DeletionRefused::BLOCKED, $blocks);
         }
+        if ($this->renewal?->isOutOfReach($this->db, $tenantId) === true) {
+            throw new DeletionRefused(DeletionRefused::BILLING_OFF);
+        }
     }
 
     /** @throws DeletionRefused when it renews and could not be stopped */
@@ -298,9 +301,6 @@ final class WorkspaceDeletion
                 $this->renewal->stop($tenantId);
 
                 return true;
-            }
-            if ($this->renewal->isOutOfReach($this->db, $tenantId)) {
-                throw new \RuntimeException('It has a subscription, and no payment plugin is on to stop it.');
             }
             if (!$this->renewal->isTheOwnersToEnd($tenantId)) {
                 return false;

@@ -317,7 +317,7 @@ final class WorkspacePurge
         try {
             // One that Whity stopped when it closed ends by itself.
             if ($this->renewal?->isOutOfReach($this->db, $tenantId) === true && !DeletionProgress::of($this->db, $tenantId)->renewalStopped) {
-                return [new DeletionWait(DeletionWait::PAYMENT_SERVICE, 'It has a subscription, and no payment plugin is on that could say whether it would be charged again.')];
+                return [new DeletionWait(DeletionWait::SUBSCRIPTION, 'It has a subscription, and no payment plugin is on that could say whether it would be charged again.')];
             }
 
             return $this->renewal?->isTheOwnersToEnd($tenantId) === true
