@@ -114,13 +114,14 @@ function outcomeOf(response: Response, body: WizardBody): WizardOutcome {
   };
 }
 
-async function bearerCall(path: string, token: string, init: RequestInit): Promise<WizardOutcome> {
+async function bearerCall(path: string, token: string | null, init: RequestInit): Promise<WizardOutcome> {
   const response = await fetch(path, {
     ...init,
     headers: {
       ...(init.headers ?? {}),
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
     },
   });
   const body = (await response.json().catch(() => ({}))) as WizardBody;
@@ -136,8 +137,9 @@ interface TwoFactorSetupWizardProps {
    * (WC-525), where the caller holds a narrowly-scoped `two_factor_enrollment`
    * token (see TokenValidator::validateTwoFactorEnrollmentToken) rather than a
    * full session — there is no session to attach cookies/headers from yet.
+   * Null after a provider signed them in: the token is in a cookie then (WHIT-2136).
    */
-  bearerToken?: string;
+  bearerToken?: string | null;
 }
 
 export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onComplete, onCancel, bearerToken }) => {
@@ -157,7 +159,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
   // The enrollment token is not a session: that call deliberately stays outside
   // the session client (no cookies, no refresh) and carries the bearer instead.
   const callSetup = useCallback(async (): Promise<WizardOutcome> => {
-    if (bearerToken) {
+    if (bearerToken !== undefined) {
       return bearerCall('/api/v1/auth/2fa/setup', bearerToken, {
         method: 'POST',
       });
@@ -168,7 +170,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
 
   const callConfirm = useCallback(
     async (payload: { code: string; secret: string }): Promise<WizardOutcome> => {
-      if (bearerToken) {
+      if (bearerToken !== undefined) {
         return bearerCall('/api/v1/auth/2fa/confirm', bearerToken, {
           method: 'POST',
           headers: {
@@ -193,7 +195,7 @@ export const TwoFactorSetupWizard: React.FC<TwoFactorSetupWizardProps> = ({ onCo
         if (!outcome.ok) {
           const errorData = outcome.body;
           // The way in from the sign-in page lasts ten minutes; trying again can't renew it.
-          if (bearerToken && outcome.status === 401) {
+          if (bearerToken !== undefined && outcome.status === 401) {
             setError({ kind: 'expiredBefore' });
             return;
           }

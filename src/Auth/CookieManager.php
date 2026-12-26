@@ -232,6 +232,35 @@ class CookieManager
     }
 
     /**
+     * Set the cookie that lets somebody set up the code app their workspace
+     * requires, right after their provider signed them in (WHIT-2136).
+     *
+     * The callback answers with a redirect, so it cannot hand the login page the
+     * enrollment token a password sign-in gets in its body. NOT a session: good
+     * for setting up two-step sign-in only. Short-lived, HttpOnly, Path=/api.
+     *
+     * @param string $token     JWT of type 'two_factor_enrollment'.
+     * @param int    $expiresIn Expiration in seconds (the token's own ten minutes).
+     */
+    public static function setTwoFactorEnrollmentToken(string $token, int $expiresIn = 600): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('two_factor_enrollment_token', $token, $expiresIn, '/api'), false);
+    }
+
+    /** Get the code app set-up token from cookies, or null if absent. */
+    public static function getTwoFactorEnrollmentToken(): ?string
+    {
+        $value = $_COOKIE['two_factor_enrollment_token'] ?? null;
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /** Clear the code app set-up cookie (same Path as the setter). */
+    public static function clearTwoFactorEnrollmentToken(): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('two_factor_enrollment_token', '', 0, '/api'), false);
+    }
+
+    /**
      * Set the SSO flow-state cookie (WC-ae16).
      *
      * A short-lived (default 10 min) signed JWT carrying the OIDC flow secrets
