@@ -52,6 +52,7 @@ import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { IconArrowLeft, IconPuzzle } from '@tabler/icons-react';
+import { useProvidedBy } from '@/hooks/use-provided-by';
 import { useTranslation } from '@whity/features/i18n';
 
 /**
@@ -82,6 +83,7 @@ export default function PluginRecordPage() {
   // renders inside, and it shares its chrome — `feature.providedBy`, the
   // unavailable-feature card — with the feature page and the crud screens.
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
   const { features, isLoading } = usePluginFeatures();
 
   const goToFeature = useCallback(() => {
@@ -197,9 +199,7 @@ export default function PluginRecordPage() {
           </Button>
           <AdminHeader
             title={feature.label}
-            description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-              plugin: feature.plugin,
-            })}
+            description={providedBy(feature.plugin)}
           />
         </div>
         {/* THE BINDING. `record` is seeded into the master-detail context under

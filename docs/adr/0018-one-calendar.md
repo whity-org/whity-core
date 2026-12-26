@@ -42,7 +42,7 @@ As a result, meetings did not block bookings (#1933). Meeting guests got no cale
    A room is busy for its bookings and for busy events held in it. The calendar shows exactly what blocks a booking.
 5. **Who sees what** (owner):
    - colleagues see the titles of what they can open;
-   - someone else's time off reads "Away" and their synced events "Busy", without notes or place.
+   - someone else's time off reads "Away" and their synced events "Busy", without notes or place, whichever answer returns them. Only the person a synced event belongs to can change it or invite people to it; managing the calendar doesn't cover it.
 6. **Formal meetings keep their record.** Body, number, agenda, decisions (routed and signed), attendance and quorum stay in Convening. A meeting's date, place and guests live on its event (`calendar_events.meeting_id`). Meetings with only a start last 60 minutes by default (owner).
 7. **Time off is an event** of kind `time_off`, recorded and not approved (owner). Extra working hours become kind `open_hours`: not busy, never shown on the calendar, and only widening the person's hours. Days off and extra hours then share one table and one id space, so the time-off API (`/api/calendar/time-off`) answers as before. `calendar_availability_exceptions` is no longer read and is dropped in T8.
 8. **One invite and reminder path.** Every event with people sends:

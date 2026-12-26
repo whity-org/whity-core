@@ -65,6 +65,7 @@ services:
       # service worker, offline page. Empty leaves it on. The app.installable
       # system setting, once an operator saves it, wins over this.
       PWA_ENABLED: ${PWA_ENABLED:-}
+      REMOTE_WAITS: ${REMOTE_WAITS:-}
       # The reference plugins (HelloWorld, ExamplePlugin) run in development,
       # CI and e2e, which use HelloWorld; the release image turns them off
       # (#1831, docs/wiki/Plugin-Distribution.md).

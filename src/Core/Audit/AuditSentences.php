@@ -126,7 +126,11 @@ final class AuditSentences
      *   audit.sentence.email_verification_failed = An email confirmation failed
      *   audit.sentence.email_verification_requested = {actor} asked to confirm an email address
      *   audit.sentence.loyalty_balance_corrected = {actor} corrected {target}'s loyalty balance
+     *   audit.sentence.loyalty_code_renewed = {actor} got a new code for their loyalty card
      *   audit.sentence.loyalty_entry_undone = {actor} undid a loyalty entry of {target}
+     *   audit.sentence.loyalty_name_check_done = {actor} checked a customer's name before a reward
+     *   audit.sentence.loyalty_name_check_off = {actor} turned off asking for a customer's name before a reward
+     *   audit.sentence.loyalty_name_check_on = {actor} turned on asking for a customer's name before a reward
      *   audit.sentence.loyalty_program_changed = {actor} changed loyalty programme {target}
      *   audit.sentence.loyalty_program_created = {actor} made loyalty programme {target}
      *   audit.sentence.loyalty_reward_changed = {actor} changed loyalty reward {target}
@@ -399,7 +403,11 @@ final class AuditSentences
         'email.verification.failed' => 'An email confirmation failed',
         'email.verification.requested' => '{actor} asked to confirm an email address',
         'loyalty.balance.corrected' => "{actor} corrected {target}'s loyalty balance",
+        'loyalty.code.renewed' => '{actor} got a new code for their loyalty card',
         'loyalty.entry.undone' => '{actor} undid a loyalty entry of {target}',
+        'loyalty.name_check.done' => "{actor} checked a customer's name before a reward",
+        'loyalty.name_check.off' => "{actor} turned off asking for a customer's name before a reward",
+        'loyalty.name_check.on' => "{actor} turned on asking for a customer's name before a reward",
         'loyalty.program.changed' => '{actor} changed loyalty programme {target}',
         'loyalty.program.created' => '{actor} made loyalty programme {target}',
         'loyalty.reward.changed' => '{actor} changed loyalty reward {target}',

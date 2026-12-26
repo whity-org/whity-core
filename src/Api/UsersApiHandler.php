@@ -14,7 +14,6 @@ use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\PersonName;
-use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Http\InputLimits;
@@ -1624,7 +1623,8 @@ class UsersApiHandler
             // and stays unscoped.
             //
             // They let go of the same things as somebody who leaves: chats,
-            // open conversations, their agents and the calendar link.
+            // open conversations, their agents, the calendar link and the
+            // invitations that would bring them back in.
             $ownTransaction = !$this->db->inTransaction() && $this->db->beginTransaction();
             ($this->departure ?? new \Whity\Core\Tenant\MemberDeparture($this->db))->letGo($ownerTenantId, $profileId);
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {
@@ -1641,8 +1641,6 @@ class UsersApiHandler
             // truncated list is visibly truncated instead of quietly reporting
             // its own length as the total.
             $removedCount = $deleteStmt->rowCount();
-            // An invitation still waiting would bring them back in.
-            (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $ownerTenantId);
             if ($ownTransaction) {
                 $this->db->commit();
             }

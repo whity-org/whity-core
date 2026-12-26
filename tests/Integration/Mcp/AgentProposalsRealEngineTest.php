@@ -16,6 +16,7 @@ use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentRepository;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
 use Whity\Core\Request;
 use Whity\Core\Router;
@@ -68,12 +69,15 @@ final class AgentProposalsRealEngineTest extends TestCase
 
         $router = new Router('');
         $router->registerUnversioned('POST', '/api/forms', function (Request $request): Response {
-            $this->created[] = (array) json_decode($request->getBody(), true);
+            $this->created[] = $sent = (array) json_decode($request->getBody(), true);
+            if (($sent['name'] ?? null) === 'Refused') {
+                return Response::error('The server refused ' . $request->getBody(), 422, ['password' => $sent['password'] . ' is wrong']);
+            }
             return Response::json(['id' => count($this->created)], 201);
         }, null, null, 'forms:manage');
         $deriver = new ToolDeriver([[
             'method' => 'POST', 'path' => '/api/forms', 'requiredPermission' => 'forms:manage',
-            'schema' => ['summary' => 'Create a form', 'tags' => ['forms'], 'request' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string']], 'required' => ['name']]],
+            'schema' => ['summary' => 'Create a form', 'tags' => ['forms'], 'request' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'door' => ['type' => 'string', 'writeOnly' => true]], 'required' => ['name']]],
         ]], [], $router, static fn (string $m): null => null);
 
         $roles = $this->createMock(RoleChecker::class);
@@ -83,7 +87,7 @@ final class AgentProposalsRealEngineTest extends TestCase
             new McpPrincipal(self::RANA, self::RANA, self::TENANT, AgentScopeGrant::AGENT_KIND, ['tools:call'], 'jti-billing-assistant'),
         );
 
-        $this->proposals = new AgentProposalRepository($this->pdo);
+        $this->proposals = new AgentProposalRepository($this->pdo, secretFields: static fn (string $tool): array => SecretFields::markedIn($deriver->toolFor($tool)['inputSchema'] ?? []));
         $this->toolsCall = new ToolsCallHandler($deriver, $router, $roles, $tokens, proposals: $this->proposals);
         $this->inbox     = new AgentProposalsApiHandler($this->proposals, $this->toolsCall);
     }
@@ -227,6 +231,101 @@ final class AgentProposalsRealEngineTest extends TestCase
         $this->inbox->approve($this->as(self::RANA, '{"arguments":{"name":"Leave request"}}'), ['id' => (string) $id]);
 
         self::assertSame([['name' => 'Leave request']], $this->created);
+    }
+
+    /** WHIT-2052: the person sees that login details are sent, never what they are; the call still gets them. */
+    public function testLoginDetailsAreCoveredOnTheCardAndArriveWhenApproved(): void
+    {
+        $channels = [
+            'email'    => ['smtp_password' => 'made-up-1'],
+            'sms'      => ['credentials' => ['auth_token' => 'made-up-2']],
+            'whatsapp' => ['access_token' => 'made-up-3'],
+            'telegram' => ['config' => ['botToken' => 'made-up-4']],
+            'push'     => ['config' => '{"private_key":"made-up-5"}'],
+            'webhook'  => ['signing_secret' => 'made-up-6'],
+            'plugin'   => ['door' => 'made-up-7'],
+        ];
+        foreach ($channels as $channel => $secret) {
+            $arguments = ['name' => $channel] + $secret;
+            $id        = $this->ask($arguments);
+
+            $listed = json_decode($this->inbox->list($this->as(self::RANA))->getBody(), true)['data'][0];
+            self::assertStringNotContainsString('made-up', (string) json_encode($listed), $channel);
+            self::assertStringContainsString('•••', (string) json_encode($listed, JSON_UNESCAPED_UNICODE), $channel);
+            self::assertSame($channel, $listed['arguments']['name']);
+
+            // Edited on the card: the covered part comes back as it was shown.
+            $edited   = ['name' => $channel . ' two'] + $listed['arguments'];
+            $approved = $this->inbox->approve($this->as(self::RANA, (string) json_encode(['arguments' => $edited])), ['id' => (string) $id]);
+            self::assertSame(200, $approved->getStatusCode(), $approved->getBody());
+            self::assertStringNotContainsString('made-up', $approved->getBody(), $channel);
+            self::assertEquals(['name' => $channel . ' two'] + $secret, end($this->created), $channel);
+        }
+    }
+
+    /** WHIT-2052: dots that moved could stand for another secret, so nothing runs and the request keeps waiting. */
+    public function testAnEditThatMovedAHiddenValueRunsNothing(): void
+    {
+        $id    = $this->ask(['name' => 'Boxes', 'boxes' => [['name' => 'One', 'password' => 'made-up-1'], ['name' => 'Two', 'password' => 'made-up-2']]]);
+        $shown = json_decode($this->inbox->list($this->as(self::RANA))->getBody(), true)['data'][0]['arguments'];
+
+        foreach ([['boxes' => [$shown['boxes'][1]]], ['boxes' => array_reverse($shown['boxes'])], ['name' => '•••']] as $change) {
+            $answer = $this->inbox->approve($this->as(self::RANA, (string) json_encode(['arguments' => $change + $shown])), ['id' => (string) $id]);
+            self::assertSame(422, $answer->getStatusCode());
+            self::assertStringContainsString('Nothing ran', $answer->getBody());
+        }
+        self::assertSame([], $this->created);
+        self::assertSame('waiting', $this->stored($id, self::TENANT)['status']);
+    }
+
+    /** WHIT-2052: an operation may repeat the password it refused; what is kept and shown doesn't. */
+    public function testAnErrorThatRepeatsASecretIsKeptWithoutIt(): void
+    {
+        $id     = $this->ask(['name' => 'Refused', 'password' => 'made-up"1']);
+        $answer = $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id]);
+
+        self::assertSame('made-up"1', $this->created[0]['password'], 'the call itself gets it');
+        $kept = $this->stored($id, self::TENANT)['result'];
+        self::assertTrue($kept['isError']);
+        foreach ([$answer->getBody(), (string) json_encode($kept)] as $text) {
+            self::assertStringNotContainsString('made-up', $text);
+            self::assertStringContainsString('refused', $text);
+        }
+    }
+
+    /** WHIT-2052: the title of a request, and the email about it, say the operation and never what is sent. */
+    public function testTheSummaryAndTheEmailCarryNoValue(): void
+    {
+        $this->pdo->exec('INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at) VALUES (' . self::RANA . ", 'rana@example.test', true, true, CURRENT_TIMESTAMP)");
+        $id = $this->ask(['name' => 'made-up-name', 'password' => 'made-up-1', 'door' => 'made-up-2']);
+        self::assertSame('Create a form', $this->stored($id, self::TENANT)['summary']);
+
+        /** @var \ArrayObject<int, string> $mails */
+        $mails  = new \ArrayObject();
+        $mailer = new class ($mails) implements \Whity\Core\Mail\Mailer {
+            /** @param \ArrayObject<int, string> $mails */
+            public function __construct(private readonly \ArrayObject $mails)
+            {
+            }
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                $this->mails->append($subject . $textBody . $htmlBody);
+            }
+        };
+        $settings = new \Whity\Core\Settings\SettingsService(new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo), new \Whity\Core\Settings\TenantSettingsRepository($this->pdo));
+        $notifier = new \Whity\Core\Notification\AgentEmailNotifier(
+            $this->pdo,
+            $this->proposals,
+            new \Whity\Core\Identity\ProfileEmailRepository($this->pdo),
+            new \Whity\Core\Store\ArraySharedStore(),
+            new \Whity\Core\Mail\BrandedEmailSender($mailer, new \Whity\Core\Mail\EmailLayout(), $settings),
+            'https://app.example.test/admin/approvals',
+        );
+        self::assertTrue($notifier->proposalCreated(['tenant_id' => self::TENANT, 'proposal_id' => $id, 'on_behalf_of_profile_id' => self::RANA]));
+        self::assertCount(1, $mails);
+        self::assertStringContainsString('Create a form', (string) $mails[0]);
+        self::assertStringNotContainsString('made-up', (string) $mails[0]);
     }
 
     public function testDecliningRunsNothing(): void
