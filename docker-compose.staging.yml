@@ -361,6 +361,8 @@ services:
     # that could disagree with it.
     healthcheck:
       disable: true
+    # Time to finish the job it has when a deploy stops it (WHIT-2033).
+    stop_grace_period: 5m
     command:
       - sh
       - -c
@@ -401,6 +403,7 @@ services:
     # HookManager::dispatchAsync() records events into event_outbox that are
     # never delivered and the table grows without bound. It had reached 90 rows
     # with the oldest 505 hours old before this service existed.
+    stop_grace_period: 30s
     command:
       - sh
       - -c

@@ -42,6 +42,9 @@ final class FakeRenderServiceClient implements RenderServiceClientInterface
 
     public bool $throwOnRender = false;
 
+    /** Called when a flowing render begins: a test cuts the process off here. */
+    public ?\Closure $onFlow = null;
+
     /**
      * When set, the next render is REJECTED with this client-safe message
      * instead of succeeding — the double for the render service answering 422.
@@ -118,6 +121,9 @@ final class FakeRenderServiceClient implements RenderServiceClientInterface
      */
     public function renderFlow(array $payload): RenderedDocument
     {
+        if ($this->onFlow !== null) {
+            ($this->onFlow)();
+        }
         $this->calls[] = $payload;
         $this->flowCalls[] = $payload;
         $this->failIfConfigured();
