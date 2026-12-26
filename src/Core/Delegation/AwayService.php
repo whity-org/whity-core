@@ -6,6 +6,10 @@ namespace Whity\Core\Delegation;
 
 use PDO;
 use Whity\Core\Privacy\PrivatePeople;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\i18n\WorkspaceTimeZone;
 
 /**
  * "I'm away" (OR.1, `TplAway`): while a person is away, someone they trust
@@ -21,7 +25,7 @@ use Whity\Core\Privacy\PrivatePeople;
  * A message tells people who write to them. Coming back early ends it at once.
  *
  * It is in force from the start day up to (not including) the day they are
- * back. Whatever the delegate decides is recorded as theirs, on the away
+ * back, by the calendar where the workspace is ({@see dayIn()}). Whatever the delegate decides is recorded as theirs, on the away
  * person's behalf; anything above what the delegate may approve still waits
  * for the person (the callers check the delegate's own permissions).
  *
@@ -46,6 +50,17 @@ final class AwayService
     {
     }
 
+    /** Which day it is where the workspace is (WHIT-2104): "away from Sunday" starts at its own midnight. */
+    public function dayIn(int $tenantId, ?int $at = null): string
+    {
+        $zone = (new WorkspaceTimeZone(new SettingsService(
+            new GlobalSettingsRepository($this->db),
+            new TenantSettingsRepository($this->db),
+        )))->name($tenantId);
+
+        return (new \DateTimeImmutable('@' . ($at ?? time())))->setTimezone(new \DateTimeZone($zone))->format('Y-m-d');
+    }
+
     /**
      * The person's open period (not ended, not yet back), or null.
      *
@@ -53,6 +68,7 @@ final class AwayService
      */
     public function current(int $tenantId, int $profileId, ?string $today = null): ?array
     {
+        $today ??= $this->dayIn($tenantId);
         $stmt = $this->db->prepare(
             'SELECT ' . self::COLUMNS . '
                FROM away_periods a
@@ -61,7 +77,7 @@ final class AwayService
                 AND a.ended_at IS NULL AND a.back_on > :today
               ORDER BY a.id DESC LIMIT 1'
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId, ':today' => $today ?? self::today()]);
+        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId, ':today' => $today]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();
 
@@ -135,7 +151,7 @@ final class AwayService
         ?string $message,
         ?string $today = null,
     ): array|string {
-        $today ??= self::today();
+        $today ??= $this->dayIn($tenantId);
         if ($delegateProfileId === $profileId) {
             return 'self';
         }
@@ -202,9 +218,12 @@ final class AwayService
      */
     public function coveredBy(int $tenantId, int $delegateProfileId, string $cover, ?string $today = null): array
     {
-        $today ??= self::today();
+        // Asked on nearly every page. The workspace's day is read only when somebody's period
+        // is near it: no zone is more than a day from UTC.
+        $from = $today ?? gmdate('Y-m-d', time() + 86400);
+        $until = $today ?? gmdate('Y-m-d', time() - 86400);
         $stmt = $this->db->prepare(
-            "SELECT a.profile_id, a.covers FROM away_periods a
+            "SELECT a.profile_id, a.covers, a.starts_on, a.back_on FROM away_periods a
               WHERE a.tenant_id = :tenant_id AND a.delegate_profile_id = :delegate
                 AND a.ended_at IS NULL AND a.starts_on <= :today AND a.back_on > :today2
                 AND EXISTS (
@@ -221,14 +240,16 @@ final class AwayService
         $stmt->execute([
             ':tenant_id' => $tenantId,
             ':delegate' => $delegateProfileId,
-            ':today' => $today,
-            ':today2' => $today,
+            ':today' => $from,
+            ':today2' => $until,
             ':tenant_away' => $tenantId,
             ':tenant_delegate' => $tenantId,
         ]);
         $ids = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (in_array($cover, self::decodeCovers($row['covers']), true)) {
+            $today ??= $this->dayIn($tenantId);
+            if (substr((string) $row['starts_on'], 0, 10) <= $today && substr((string) $row['back_on'], 0, 10) > $today
+                && in_array($cover, self::decodeCovers($row['covers']), true)) {
                 $ids[] = (int) $row['profile_id'];
             }
         }
@@ -244,6 +265,15 @@ final class AwayService
         return in_array($profileId, $this->coveredBy($tenantId, $delegateProfileId, $cover, $today), true);
     }
 
+    /** Who decides $profileId's $cover today while they are away, or null: {@see coveredBy()} from the other side. */
+    public function standInFor(int $tenantId, int $profileId, string $cover): ?int
+    {
+        $day = $this->dayIn($tenantId);
+        $standIn = (int) ($this->inForceOn($tenantId, $profileId, $day)['delegate']['id'] ?? 0);
+
+        return $standIn > 0 && $this->decidesFor($tenantId, $standIn, $profileId, $cover, $day) ? $standIn : null;
+    }
+
     /**
      * Every away period in the workspace, newest first, for the Delegations list.
      *
@@ -251,6 +281,7 @@ final class AwayService
      */
     public function listForTenant(int $tenantId, int $limit = 100, ?string $today = null): array
     {
+        $today ??= $this->dayIn($tenantId);
         $stmt = $this->db->prepare(
             'SELECT ' . self::COLUMNS . ', p.display_name AS profile_name
                FROM away_periods a
@@ -311,9 +342,8 @@ final class AwayService
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private function present(array $row, ?string $today): array
+    private function present(array $row, string $today): array
     {
-        $today ??= self::today();
         $startsOn = substr((string) $row['starts_on'], 0, 10);
         $backOn = substr((string) $row['back_on'], 0, 10);
         $status = match (true) {
@@ -349,10 +379,5 @@ final class AwayService
         $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
 
         return $d !== false && $d->format('Y-m-d') === $value;
-    }
-
-    private static function today(): string
-    {
-        return gmdate('Y-m-d');
     }
 }
