@@ -475,18 +475,24 @@ final class AgentProposalsApiHandler
             return 'skipped';
         }
 
-        $kept = is_array($held['kept'] ?? null) ? array_values(array_filter($held['kept'], 'is_int')) : null;
-        // The edits were kept with their hidden values covered.
-        $edits     = is_array($held['arguments'] ?? null) ? $held['arguments'] : null;
-        $arguments = $edits === null ? null : SecretFields::restore($edits, (array) $proposal['arguments'], $proposal['secret_fields'] ?? []);
-
-        $back  = null;
-        $scope = [];
+        $kept      = is_array($held['kept'] ?? null) ? array_values(array_filter($held['kept'], 'is_int')) : null;
+        $arguments = null;
+        $back      = null;
+        $scope     = [];
         if ($proposal['emptied']) {
             // Its hidden values are gone, so it can't run nor wait again. Never with dots in their place.
             $back = HeldBack::TOO_LATE;
         } else {
-            [$scope, $back] = $this->mayGo($tenantId, $profileId, $proposal, $held, $until, $edits !== null && $arguments === null, $arguments, $kept);
+            try {
+                // The edits were kept with their hidden values covered.
+                $edits     = is_array($held['arguments'] ?? null) ? $held['arguments'] : null;
+                $arguments = $edits === null ? null : SecretFields::restore($edits, (array) $proposal['arguments'], $proposal['secret_fields'] ?? []);
+                [$scope, $back] = $this->mayGo($tenantId, $profileId, $proposal, $held, $until, $edits !== null && $arguments === null, $arguments, $kept);
+            } catch (\Throwable $e) {
+                // Nothing ran yet, so it is not "we don't know": back to the person.
+                ScrubbedErrorLog::failure("[AgentProposals] proposal {$id} could not be checked before it went", $e);
+                $back = HeldBack::NOT_CHECKED;
+            }
         }
         $result = null;
         if ($back === null) {

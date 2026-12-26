@@ -17,6 +17,8 @@ final class HeldBack
     public const CHANGED          = 'changed';
     public const TOTAL            = 'total_mismatch';
     public const TOO_LATE         = 'too_late';
+    /** An error in the checks, before anything ran. */
+    public const NOT_CHECKED      = 'not_checked';
     /** The operation itself said no; its answer is the result. */
     public const REFUSED = 'refused';
     /** Cut off halfway. Never tried again. */

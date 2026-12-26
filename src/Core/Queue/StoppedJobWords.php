@@ -85,6 +85,7 @@ final class StoppedJobWords
      */
     public const AGAIN = [
         'core.agents.decided_secrets',
+        'core.agents.held_proposal_sweep',
         'core.billing.reconcile_access',
         'core.calendar.attendance_auto_mark',
         'core.calendar.booking_hold_expiry',
@@ -109,6 +110,7 @@ final class StoppedJobWords
         'core.webhooks.prune',
         'core.workspace.exports-sweep',
         // These reach people, and note it before they do.
+        'core.agents.held_proposal',
         'core.calendar.booking_reminder',
         'core.calendar.event_reminder',
         'core.messages.deliver',
@@ -121,6 +123,8 @@ final class StoppedJobWords
         'core.account.fresh_start_email' => ['Email about a new start for an account', 'رسالة البداية الجديدة لحساب', self::SENT],
         'core.affiliate.accrue_commissions' => ['Commissions for referrals', 'عمولات الإحالات', self::WHOLE],
         'core.agents.daily_summary' => ['Daily summary of the agents', 'الملخص اليومي للمساعدين', self::SENT],
+        'core.agents.held_proposal' => ['Something approved that was to go after its wait', 'ما تمت الموافقة عليه وكان سيُرسل بعد انتظاره', self::WHOLE],
+        'core.agents.held_proposal_sweep' => ['Check for approved items that did not go', 'فحص ما تمت الموافقة عليه ولم يُرسل', self::NOTHING],
         'core.agents.decided_secrets' => ['Clean-up of secrets in finished AI app requests', 'تنظيف الأسرار من طلبات تطبيقات الذكاء الاصطناعي المنتهية', self::NOTHING],
         'core.audit.seal' => ['Seal of the activity log', 'ختم سجل النشاط', self::WHOLE],
         'core.billing.cash_reminders' => ['Reminders of cash payments', 'التذكير بالدفعات النقدية', self::SENT],

@@ -42,6 +42,25 @@ final class HeldProposalJob implements JobInterface
     }
 
     /**
+     * Queue one that was left behind again, for now ({@see HeldProposalSweepJob}).
+     *
+     * @param string $until when it was to go, in UTC
+     * @param string $round at most one new job for each round
+     */
+    public static function scheduleAgain(QueueService $queue, int $tenantId, int $proposalId, string $until, string $round): bool
+    {
+        return $queue->dispatch(
+            self::NAME,
+            ['tenant_id' => $tenantId, 'proposal_id' => $proposalId, 'until' => $until],
+            [
+                'tenant_id'       => $tenantId,
+                'idempotency_key' => 'agent-held:' . $proposalId . ':' . $until . ':left:' . $round,
+                'max_attempts'    => 3,
+            ],
+        ) !== null;
+    }
+
+    /**
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */

@@ -535,6 +535,29 @@ final class AgentProposalRepository
     }
 
     /**
+     * Approvals of every workspace that were to go more than $lateSeconds ago and
+     * have no outcome: never begun, or cut off that long ago. The oldest first.
+     *
+     * @return list<array{id: int, tenant_id: int, run_after: string}>
+     */
+    public function leftBehind(int $lateSeconds, int $limit): array
+    {
+        $late = gmdate('Y-m-d H:i:s', time() - $lateSeconds);
+        $stmt = $this->db->prepare(
+            'SELECT id, tenant_id, run_after FROM agent_proposals
+              WHERE status = :approved AND run_after IS NOT NULL AND result IS NULL
+                AND run_after <= :late AND (run_started_at IS NULL OR run_started_at <= :late2)
+              ORDER BY run_after, id LIMIT ' . max(1, $limit)
+        );
+        $stmt->execute([':approved' => self::APPROVED, ':late' => $late, ':late2' => $late]);
+
+        return array_map(
+            static fn (array $row): array => ['id' => (int) $row['id'], 'tenant_id' => (int) $row['tenant_id'], 'run_after' => (string) $row['run_after']],
+            array_values($stmt->fetchAll(PDO::FETCH_ASSOC)),
+        );
+    }
+
+    /**
      * Record how an approval that waited ended, unless that is known already.
      * True for the one caller that recorded it.
      *

@@ -27,10 +27,13 @@ final class AddAgentProposalWait
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS run_started_at TIMESTAMP');
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS held JSONB');
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS came_back VARCHAR(40)');
+        // The few that wait or were left behind, for the look every five minutes.
+        $db->exec('CREATE INDEX IF NOT EXISTS idx_agent_proposals_held ON agent_proposals(run_after, id) WHERE run_after IS NOT NULL AND result IS NULL');
     }
 
     public static function down(Database $db): void
     {
+        $db->exec('DROP INDEX IF EXISTS idx_agent_proposals_held');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS came_back');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS held');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS run_started_at');

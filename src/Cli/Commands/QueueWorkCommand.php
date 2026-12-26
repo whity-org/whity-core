@@ -350,6 +350,15 @@ final class QueueWorkCommand implements CliCommand
                 }, new \Whity\Core\Queue\QueueService($repo)),
                 false
             );
+            $registry->register(
+                \Whity\Core\Agent\HeldProposalSweepJob::NAME,
+                new \Whity\Core\Agent\HeldProposalSweepJob(
+                    static fn (): \Whity\Core\Agent\AgentProposalRepository => new \Whity\Core\Agent\AgentProposalRepository($pdo),
+                    new \Whity\Core\Queue\QueueService($repo),
+                    $workerLogger,
+                ),
+                false
+            );
 
             // WHIT-921: tries a route's final document again while the render
             // service was down. Internal: never API-submittable.

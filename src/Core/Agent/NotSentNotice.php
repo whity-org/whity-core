@@ -27,6 +27,7 @@ final class NotSentNotice
         HeldBack::CHANGED          => ['It changed after you approved it. Nothing was sent. Read it again before you approve it.', 'تغيّر بعد أن وافقتَ عليه. لم يُرسل شيء. اقرأه من جديد قبل أن توافق عليه.'],
         HeldBack::TOTAL            => ['Its total is no longer what its lines add up to. Nothing was sent. Send it back to be corrected.', 'لم يعد مجموعه مطابقًا لبنوده. لم يُرسل شيء. أعده ليُصحَّح.'],
         HeldBack::TOO_LATE         => ['It could not go at its time, and that was long ago. Nothing was sent. Check that you still want it.', 'تعذّر إرساله في موعده، وقد مضى على ذلك وقت طويل. لم يُرسل شيء. تأكد أنك ما زلت تريده.'],
+        HeldBack::NOT_CHECKED      => ['Something went wrong on our side before it could go. Nothing was sent, and it waits for you again.', 'حدث خطأ لدينا قبل أن يُرسل. لم يُرسل شيء، وهو بانتظارك من جديد.'],
         HeldBack::REFUSED          => ['It was refused when it was about to go. Open it to see why before you try again.', 'رُفض عندما كان على وشك الإرسال. افتحه لترى السبب قبل أن تحاول مرة أخرى.'],
         HeldBack::UNKNOWN          => ["We don't know if it went out. Check before you send it again.", 'لا نعلم إن كان قد أُرسل. تحقّق قبل أن ترسله مرة أخرى.'],
     ];

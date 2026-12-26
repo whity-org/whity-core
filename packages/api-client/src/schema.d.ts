@@ -27105,7 +27105,7 @@ export interface components {
              * @description It was approved and waited, could not go, and waits for you again. Nothing was sent
              * @enum {string|null}
              */
-            cameBack?: "workspace_closed" | "person_out" | "agent_off" | "not_allowed" | "changed" | "total_mismatch" | "too_late" | null;
+            cameBack?: "workspace_closed" | "person_out" | "agent_off" | "not_allowed" | "changed" | "total_mismatch" | "too_late" | "not_checked" | null;
             /** @description One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided */
             fingerprint?: string | null;
             /** @description Only in the answer to an approval: whether it ran, or waits and until when */

@@ -9753,7 +9753,7 @@ final class CoreApiSchemas
                 'kind' => ['type' => 'string', 'nullable' => true, 'enum' => ['order', 'letter', 'message', 'money', 'change', null], 'description' => 'What kind of thing it is, decided by the server. `change` stays inside and can be undone. Null: not known, so show all of it before it is approved'],
                 'holdSeconds' => self::int(true) + ['description' => 'How long it waits before it goes when it is approved with `hold`; null when it can\'t wait'],
                 'goesAt' => self::str(true) + ['description' => 'Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once'],
-                'cameBack' => ['type' => 'string', 'nullable' => true, 'enum' => ['workspace_closed', 'person_out', 'agent_off', 'not_allowed', 'changed', 'total_mismatch', 'too_late', null], 'description' => 'It was approved and waited, could not go, and waits for you again. Nothing was sent'],
+                'cameBack' => ['type' => 'string', 'nullable' => true, 'enum' => ['workspace_closed', 'person_out', 'agent_off', 'not_allowed', 'changed', 'total_mismatch', 'too_late', 'not_checked', null], 'description' => 'It was approved and waited, could not go, and waits for you again. Nothing was sent'],
                 'fingerprint' => self::str(true) + ['description' => 'One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided'],
                 'outcome' => self::object([
                     'state' => ['type' => 'string', 'enum' => ['held', 'ran', 'failed']],

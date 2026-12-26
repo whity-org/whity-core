@@ -39,6 +39,9 @@ final class HeldProposalsRealEngineTest extends TestCase
     private PDO $pdo;
     private AgentProposalRepository $proposals;
     private AgentProposalsApiHandler $inbox;
+    /** @var \Closure(PDO): AgentProposalsApiHandler the approvals, as another server has them */
+    private \Closure $inboxOn;
+    private bool $checksFail = false;
     private bool $mayRun = true;
     private bool $queueWorks = true;
     private ?\Closure $duringSend = null;
@@ -52,6 +55,8 @@ final class HeldProposalsRealEngineTest extends TestCase
     /** @var list<array{int, string}> */
     private array $told = [];
     private ?string $out = null;
+    /** @var list<string> */
+    private array $logged = [];
     /** @var list<string> */
     private array $mayNot = [];
 
@@ -104,11 +109,11 @@ final class HeldProposalsRealEngineTest extends TestCase
         });
 
         $this->proposals = new AgentProposalRepository($this->pdo);
-        $this->inbox = new AgentProposalsApiHandler(
-            $this->proposals,
-            new ToolsCallHandler($deriver, $router, $roles, $tokens, proposals: $this->proposals),
+        $this->inboxOn = fn (PDO $pdo): AgentProposalsApiHandler => new AgentProposalsApiHandler(
+            new AgentProposalRepository($pdo),
+            new ToolsCallHandler($deriver, $router, $roles, $tokens, proposals: new AgentProposalRepository($pdo)),
             $audit,
-            checks: new ProposalChecks(static fn (string $tool): ?string => $deriver->findDeclarationByName($tool)['path'] ?? null, new ProposalAmounts($this->pdo), may: fn (int $tenantId, int $profileId, string $permission): bool => !in_array($permission, $this->mayNot, true)),
+            checks: new ProposalChecks(static fn (string $tool): ?string => $deriver->findDeclarationByName($tool)['path'] ?? null, new ProposalAmounts($pdo), may: fn (int $tenantId, int $profileId, string $permission): bool => !in_array($permission, $this->mayNot, true)),
             queueHeld: function (int $tenantId, int $id, string $until): void {
                 if (!$this->queueWorks) {
                     throw new \RuntimeException('no queue');
@@ -118,8 +123,9 @@ final class HeldProposalsRealEngineTest extends TestCase
             tellNotSent: function (int $tenantId, int $profileId, array $proposal, string $why): void {
                 $this->told[] = [(int) $proposal['id'], $why];
             },
-            standing: fn (): ?string => $this->out,
+            standing: fn (): ?string => $this->checksFail ? throw new \RuntimeException('the checks broke') : $this->out,
         );
+        $this->inbox = ($this->inboxOn)($this->pdo);
     }
 
     protected function tearDown(): void
@@ -397,6 +403,138 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertSame([[$id, 'too_late']], $this->told);
     }
 
+    public function testApprovedWithNothingQueuedItIsFoundAndGoesOnce(): void
+    {
+        $id = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        self::assertSame(['queued' => 0, 'more' => false], $this->lookAgain(), 'it still waits');
+        $this->late($id, 300);
+        self::assertSame(['queued' => 0, 'more' => false], $this->lookAgain(), 'its own job may still be on it');
+        $this->late($id, 601);
+
+        self::assertSame(['queued' => 1, 'more' => false], $this->lookAgain());
+        self::assertSame(['queued' => 0, 'more' => false], $this->lookAgain(), 'one job for each in ten minutes');
+        self::assertSame([], $this->sent, 'looking sends nothing by itself');
+        $this->work();
+
+        self::assertSame([['id' => 12, 'heldRun' => true]], $this->sent);
+        self::assertSame(['agent.proposal.held', 'agent.proposal.approved'], $this->audited);
+        self::assertSame([], $this->told);
+        $this->pdo->exec('DELETE FROM jobs');
+        self::assertSame(['queued' => 0, 'more' => false], $this->lookAgain(), 'it has its outcome');
+    }
+
+    public function testItsOwnJobAndTheOneQueuedAgainSendItOnce(): void
+    {
+        $id = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        $until = $this->late($id, 700);
+        \Whity\Core\Agent\HeldProposalJob::schedule($this->queue(), self::TENANT, $id, $until, 0);
+        self::assertSame(1, $this->lookAgain()['queued']);
+        self::assertSame(2, (int) $this->scalar("SELECT COUNT(*) FROM jobs WHERE name = 'core.agents.held_proposal'"));
+        $this->work();
+
+        self::assertCount(1, $this->sent);
+        self::assertSame([], $this->told);
+    }
+
+    /** Two servers at the same moment, each with its own connection: the second waits for the row and then finds it taken. */
+    public function testTwoServersAtTheSameMomentSendItOnce(): void
+    {
+        $dsn = $_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN') ?: null;
+        if (!is_string($dsn)) {
+            self::markTestSkipped('Two connections to one PostgreSQL are needed.');
+        }
+        $database = $this->scalar('SELECT current_database()');
+        $schema   = $this->scalar('SELECT current_schema()');
+        $other = new PDO(
+            preg_match('/\bdbname=/i', $dsn) === 1 ? (string) preg_replace('/\bdbname=[^;]*/i', 'dbname=' . $database, $dsn) : rtrim($dsn, ';') . ';dbname=' . $database,
+            (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'),
+            (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC],
+        );
+        $other->exec('SET search_path TO "' . $schema . '", public');
+        $second = ($this->inboxOn)($other);
+        $id     = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        $until = $this->late($id, 700);
+
+        // The first has claimed it and not said so yet; the second reads it as free and tries too.
+        $this->pdo->beginTransaction();
+        $other->exec("SET lock_timeout = '300ms'");
+        $this->duringSend = function () use ($second, $id, $until): void {
+            try {
+                $second->runHeld(self::TENANT, $id, $until);
+                self::fail('The second one has to wait for the first.');
+            } catch (\PDOException $e) {
+                self::assertSame('55P03', $e->getCode(), 'it waits for the row');
+            }
+        };
+        self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $until));
+        $this->pdo->commit();
+        $other->exec('SET lock_timeout = 0');
+
+        self::assertSame('skipped', $second->runHeld(self::TENANT, $id, $until));
+        self::assertCount(1, $this->sent);
+        self::assertSame([], $this->told);
+    }
+
+    public function testBegunAndCutOffWithItsJobGoneItSaysSoAndIsNotSentAgain(): void
+    {
+        $id = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        $this->late($id, 700);
+        self::assertTrue($this->proposals->startHeld($id, self::TENANT));
+        self::assertSame(0, $this->lookAgain()['queued'], 'it may still be going');
+        $this->pdo->prepare('UPDATE agent_proposals SET run_started_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s', time() - 601), $id]);
+
+        self::assertSame(1, $this->lookAgain()['queued']);
+        $this->work();
+        self::assertSame([], $this->sent);
+        self::assertSame([[$id, 'unknown']], $this->told);
+        self::assertSame(AgentProposalsApiHandler::UNKNOWN_WORDS, $this->listed($id)['result']['content'][0]['text']);
+    }
+
+    public function testLeftBehindForMoreThanTwelveHoursItGoesBackToThePerson(): void
+    {
+        $id = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        $this->late($id, AgentProposalsApiHandler::HELD_TOO_LATE_SECONDS + 60);
+
+        self::assertSame(1, $this->lookAgain()['queued']);
+        $this->work();
+        self::assertSame([], $this->sent);
+        self::assertSame([[$id, 'too_late']], $this->told);
+        self::assertSame(['waiting', 'too_late'], [$this->listed($id)['status'], $this->listed($id)['cameBack']]);
+    }
+
+    public function testOneRoundTakesALimitedNumberAndSaysThatMoreWait(): void
+    {
+        $limit = \Whity\Core\Agent\HeldProposalSweepJob::LIMIT;
+        for ($i = 0; $i <= $limit; $i++) {
+            $id = $this->proposals->create(self::TENANT, 'jti-assistant', self::AMRO, 'post_api_accounting_invoices_id_send', ['id' => 1000 + $i], ['tools:call'], ['invoices:write'], 'Send an invoice');
+            $until = gmdate('Y-m-d H:i:s', time() - 700 - $i);
+            self::assertTrue($this->proposals->decide($id, self::TENANT, self::AMRO, 'approved', held: ['until' => $until, 'with' => []]));
+        }
+        self::assertSame($id, $this->proposals->leftBehind(600, 1)[0]['id'], 'the oldest first');
+
+        self::assertSame(['queued' => $limit, 'more' => true], $this->lookAgain());
+        self::assertStringContainsString('the rest wait for the next', implode("\n", $this->logged));
+    }
+
+    public function testAnErrorInTheChecksSendsItBackBecauseNothingRan(): void
+    {
+        $id = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        $until = $this->timePasses($id);
+        $this->checksFail = true;
+
+        self::assertSame('back', $this->inbox->runHeld(self::TENANT, $id, $until));
+        self::assertSame([], $this->sent);
+        self::assertSame([[$id, 'not_checked']], $this->told);
+        self::assertSame(['waiting', 'not_checked'], [$this->listed($id)['status'], $this->listed($id)['cameBack']]);
+    }
+
     public function testWhenItCanNotBeQueuedNothingIsApproved(): void
     {
         $this->queueWorks = false;
@@ -528,6 +666,51 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertSame(200, $response->getStatusCode(), $response->getBody());
 
         return json_decode($response->getBody(), true)['data'];
+    }
+
+    /** It was to go so long ago; answers when. */
+    private function late(int $id, int $seconds): string
+    {
+        $until = gmdate('Y-m-d H:i:s', time() - $seconds);
+        $this->pdo->prepare('UPDATE agent_proposals SET run_after = ? WHERE id = ?')->execute([$until, $id]);
+
+        return $until;
+    }
+
+    private function scalar(string $sql): string
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return (string) $stmt->fetchColumn();
+    }
+
+    private function queue(): \Whity\Core\Queue\QueueService
+    {
+        return new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($this->pdo));
+    }
+
+    /** @return array{queued: int, more: bool} */
+    private function lookAgain(): array
+    {
+        $logger = $this->createStub(\Psr\Log\LoggerInterface::class);
+        $logger->method('warning')->willReturnCallback(function (string $line): void {
+            $this->logged[] = $line;
+        });
+
+        return (new \Whity\Core\Agent\HeldProposalSweepJob(fn (): AgentProposalRepository => $this->proposals, $this->queue(), $logger))->handle([]);
+    }
+
+    /** The worker does everything that is queued. */
+    private function work(): void
+    {
+        $registry = new \Whity\Core\Queue\JobRegistry();
+        $registry->register(\Whity\Core\Agent\HeldProposalJob::NAME, new \Whity\Core\Agent\HeldProposalJob($this->inbox->runHeld(...), $this->queue()), false);
+        $runner = new \Whity\Core\Queue\JobRunner(new \Whity\Core\Queue\JobRepository($this->pdo), $registry);
+        while ($runner->processNext()) {
+            // the next one
+        }
+        TenantContext::setTenantId(self::TENANT);
     }
 
     /** The half hour is over; answers when it was to go. */
