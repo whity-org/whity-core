@@ -11,7 +11,6 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\WorkspaceRecipients;
 use Whity\Core\Notification\NotificationDispatcher;
-use Whity\Core\RBAC\CorePermissions;
 
 /**
  * Tells the workspace's administrators that something waits at a step nobody can
@@ -140,7 +139,7 @@ final class NobodyAtStepNotice
     /** @return list<int> the owners, and whoever may act on it */
     private function administrators(int $tenantId, bool $form): array
     {
-        return $this->recipients->ownersAndHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE);
+        return RouteAdministrators::people($this->recipients, $tenantId, $form);
     }
 
     private function formOf(int $tenantId, int $submissionId): int

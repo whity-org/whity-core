@@ -334,6 +334,10 @@ final class RoutingPresenter
             'on_behalf_of_profile_id' => $event['on_behalf_of_profile_id'] ?? null,
             // WHIT-2118: who a `handed_on` entry gave the step to.
             'asked_profile_ids' => $event['asked'] ?? [],
+            // WHIT-2133: whose it was, when an administrator moved it from somebody who could answer.
+            'moved_from_profile_ids' => $event['moved_from'] ?? [],
+            // WHIT-2133: whoever did this had moved the step to themselves.
+            'took_over' => $event['took_over'] ?? false,
         ];
     }
 

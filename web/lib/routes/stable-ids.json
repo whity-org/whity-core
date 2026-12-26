@@ -39,6 +39,7 @@
     "chat": "/chat",
     "private-chats": "/private-chats",
     "document-library": "/admin/document-library",
+    "waiting-approvals": "/admin/waiting-approvals",
     "document-sources": "/admin/document-sources",
     "saved-blocks": "/admin/document-sources/saved-blocks",
     "document-templates": "/admin/document-templates",
