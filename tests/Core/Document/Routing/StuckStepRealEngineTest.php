@@ -233,6 +233,62 @@ final class StuckStepRealEngineTest extends TestCase
         self::assertSame(1, $this->flow->count('SELECT COUNT(*) FROM document_route_recipients WHERE asked_by_event_id IS NOT NULL'));
     }
 
+    /** Two branches that both wait for somebody gone: moving one leaves the other where it can be moved too. */
+    public function testTwoStuckBranchesAreMovedOneAfterTheOther(): void
+    {
+        $this->flow->pdo->exec('UPDATE document_route_template_steps SET first_act_closes = FALSE WHERE position = 1');
+        [, $route] = $this->flow->send();
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+        self::assertTrue($this->flow->holds($route, Flow::HEAD) && $this->flow->holds($route, Flow::COORDINATOR_TWO));
+        $this->access('suspended', Flow::COORDINATOR_TWO, Flow::HEAD);
+
+        foreach ([[1, Flow::MEMBER], [2, Flow::REVIEWER]] as [$position, $to]) {
+            $step = $this->stepOf($route, $position);
+            self::assertSame($step, $this->get($route, 'where', Flow::COORDINATOR)['data']['stuck']['step_id'] ?? null);
+            $choices = $this->get($route, 'move-to', Flow::COORDINATOR)['data'];
+            self::assertSame($step, $choices['step_id']);
+            self::assertContains($to, array_column($choices['people'], 'id'));
+            $this->flow->router->moveTo(Flow::TENANT, Flow::COORDINATOR, $route, $step, $to, 'They left');
+            self::assertTrue($this->flow->holds($route, $to));
+        }
+        self::assertNull($this->get($route, 'where', Flow::COORDINATOR)['data']['stuck']);
+        self::assertTrue($this->flow->holds($route, Flow::MEMBER), 'the first branch is still theirs');
+    }
+
+    /** However large the workspace, one answer looks at a bounded number of people, and says there are more. */
+    public function testALargeWorkspaceIsNotReadWhole(): void
+    {
+        [, $route] = $this->named();
+        $this->access('suspended', Flow::HEAD);
+        $pdo = $this->flow->pdo;
+        $pdo->beginTransaction();
+        $person = $pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at) VALUES (?, ?, 'x', FALSE, 0, 0, NOW(), NOW())");
+        $member = $pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES (?, 1, ?, 'active', NOW())");
+        for ($i = 0; $i < 5000; $i++) {
+            $person->execute([10000 + $i, sprintf('Aaron %04d', $i)]);
+            $member->execute([10000 + $i, Flow::ROLE_MEMBER]);
+        }
+        $pdo->commit();
+        // Nobody of them fits: they all dealt with this route before.
+        $id = (int) $route['id'];
+        $step = $this->stepOf($route, 1);
+        $pdo->exec("INSERT INTO document_route_events (tenant_id, route_id, step_id, actor_profile_id, action, occurred_at)
+            SELECT 1, {$id}, {$step}, id, 'acknowledged', '2026-01-01 10:00:00' FROM profiles WHERE id >= 10000");
+        $pdo->exec("INSERT INTO document_route_recipients (tenant_id, route_id, step_id, profile_id, created_by_event_id, closed_by_event_id, role, created_at)
+            SELECT 1, {$id}, {$step}, actor_profile_id, id, id, 'step', '2026-01-01 10:00:00' FROM document_route_events WHERE actor_profile_id >= 10000");
+
+        $all = $this->get($route, 'move-to', Flow::COORDINATOR)['data'];
+        self::assertSame([[], true], [$all['people'], $all['more']], 'the first ones by name are looked at, no more');
+
+        $_GET['q'] = 'mEmber z';
+        try {
+            $found = $this->get($route, 'move-to', Flow::COORDINATOR)['data'];
+        } finally {
+            unset($_GET['q']);
+        }
+        self::assertSame([[['id' => Flow::MEMBER, 'name' => 'Member Zaid']], false], [$found['people'], $found['more']], 'a name finds anybody');
+    }
+
     public function testAgainWhenTheNewOnesCanNoLongerAnswerEither(): void
     {
         [, $route] = $this->flow->send();

@@ -24,7 +24,9 @@ use Whity\Database\Database;
  * the table to validate it; SQLite edits the stored definition, which is its
  * documented way to loosen a CHECK.
  *
- * Idempotent and reversible. down() refuses while the trail holds the verb.
+ * Idempotent and reversible. down() refuses while the trail holds the verb, so
+ * it never loses anything: with no such entry, `asked_by_event_id` is empty for
+ * every item, and going back drops an empty column.
  */
 final class AddRouteHandedOn
 {

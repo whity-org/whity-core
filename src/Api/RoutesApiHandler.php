@@ -46,6 +46,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceOwners;
+use Whity\Core\Text\SearchText;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Routing\ResolvedRecipient;
 
@@ -490,6 +491,9 @@ final class RoutesApiHandler
     /** People offered at once; a search narrows them. */
     private const MOVE_TO = 20;
 
+    /** People looked at for one answer, however large the workspace: each takes several questions. */
+    private const LOOKED_AT = 100;
+
     /**
      * GET /api/v1/routes/{routeId}/move-to?q=… — who a step nobody can answer may go to.
      *
@@ -509,16 +513,16 @@ final class RoutesApiHandler
             parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
             // From the path or from the server, as bySubject() reads it.
             $words = $query['q'] ?? $_GET['q'] ?? null;
-            $q = mb_strtolower(trim(is_string($words) ? $words : ''));
-            $stmt = $this->db->prepare(
-                "SELECT DISTINCT profile_id FROM memberships WHERE tenant_id = :tenant_id AND status = 'active' AND kind = 'member' ORDER BY profile_id"
-            );
-            $stmt->execute([':tenant_id' => $tenantId]);
-            $names = (new DocumentPeople($this->db))->names($tenantId, array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN))));
-            asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+            $q = SearchText::fold(is_string($words) ? $words : '');
+            $ids = $this->membersNamed($tenantId, $q);
+            $more = count($ids) > self::LOOKED_AT;
+            $ids = array_slice($ids, 0, self::LOOKED_AT);
+            $names = (new DocumentPeople($this->db))->names($tenantId, $ids);
             $deciders = $step['sent_back'] ? $this->router->askedToDecide($tenantId, $route) : [];
-            foreach ($names as $id => $name) {
-                if (in_array($id, $deciders, true) || ($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id, $callerId)
+            foreach ($ids as $id) {
+                $name = $names[$id] ?? null;
+                // Matched once more on the name that is shown: a private person's own name finds nobody.
+                if ($name === null || in_array($id, $deciders, true) || ($q !== '' && !str_contains(SearchText::fold($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id, $callerId)
                     || ($step['sent_back'] && !$this->mayOpenForm($tenantId, $route, $id))) {
                     continue;
                 }
@@ -531,6 +535,30 @@ final class RoutesApiHandler
         }
 
         return Response::json(['data' => ['step_id' => $step['step_id'] ?? null, 'people' => $people, 'more' => $more]]);
+    }
+
+    /**
+     * Members in the order of their names, one more than are looked at. Whoever has
+     * no name is found by their address, as {@see DocumentPeople::names()} shows it.
+     *
+     * @return list<int>
+     */
+    private function membersNamed(int $tenantId, string $folded): array
+    {
+        $name = "COALESCE(NULLIF(TRIM(p.display_name), ''), pe.email)";
+        $match = $folded === '' ? '' : ' AND ' . SearchText::sqlFold($name) . " LIKE :pattern ESCAPE '\\'";
+        $stmt = $this->db->prepare(
+            "SELECT p.id FROM profiles p
+               LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = TRUE
+              WHERE p.status <> 'inactive'
+                AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id
+                                                          AND m.status = 'active' AND m.kind = 'member'){$match}
+              ORDER BY LOWER({$name}), p.id
+              LIMIT " . (self::LOOKED_AT + 1)
+        );
+        $stmt->execute([':tenant_id' => $tenantId] + ($folded === '' ? [] : [':pattern' => SearchText::containsPattern($folded)]));
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /**
