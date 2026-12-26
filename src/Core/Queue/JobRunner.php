@@ -30,8 +30,9 @@ final class JobRunner
 {
     private const LAST_WAIT = 300;
 
-    /** A worker starts again at least every hour, so within two hours one has read the apps anew. */
+    /** How often a job without a handler is looked at again. */
     private const UNKNOWN_WAIT = 300;
+    /** A worker starts again at least every hour, so within two hours one has read the apps anew. */
     private const UNKNOWN_FOR = 7200;
 
     private JobRepository $repo;
@@ -58,6 +59,32 @@ final class JobRunner
     public function setWorkspaceActivation(\Whity\Core\Plugin\Workspace\CodePluginActivation $activation): void
     {
         $this->activation = $activation;
+    }
+
+    /** @var (\Closure(string): ?int)|null */
+    private ?\Closure $pluginJobsWaitUntil = null;
+
+    /** @param \Closure(string): ?int $until a plugin's slug, {@see \Whity\Core\PluginLoader::jobsWaitUntil()} */
+    public function setPluginJobsWaitUntil(\Closure $until): void
+    {
+        $this->pluginJobsWaitUntil = $until;
+    }
+
+    /**
+     * A job this worker has no code for never ran, so no try is lost while it waits:
+     *  - its plugin is turned off, as an update leaves it: up to a day after that (WHIT-2144);
+     *  - its plugin is blocked or removed: not at all;
+     *  - anything else, such as an app installed since this worker started or a job of a newer
+     *    version during an update: up to two hours after it was queued (WHIT-2143).
+     */
+    private function waits(string $name, int $id, int $attempt): bool
+    {
+        $slug = strstr($name, JobRegistry::NAMESPACE_SEPARATOR, true);
+        $until = $slug === false || $this->pluginJobsWaitUntil === null ? null : ($this->pluginJobsWaitUntil)($slug);
+
+        return $until === null
+            ? $this->repo->giveBack($id, $attempt, self::UNKNOWN_WAIT, self::UNKNOWN_FOR)
+            : $until > time() && $this->repo->giveBack($id, $attempt, self::UNKNOWN_WAIT);
     }
 
     /** What else to reset after every job: the web kernel's per-request reads (#2205). */
@@ -121,10 +148,8 @@ final class JobRunner
         $handler = $this->registry->get($name);
 
         if ($handler === null) {
-            // An app installed since this worker started, or a job of a newer version while an update is
-            // under way: the next worker knows it, so the job waits and no try is lost (WHIT-2143).
-            if ($this->repo->giveBack($id, $attempt, self::UNKNOWN_WAIT, self::UNKNOWN_FOR)) {
-                $this->logger->warning('This worker does not know the job yet; it waits', ['job' => $name, 'id' => $id]);
+            if ($this->waits($name, $id, $attempt)) {
+                $this->logger->warning('This worker has no code for the job; it waits', ['job' => $name, 'id' => $id]);
 
                 return;
             }
@@ -146,6 +171,14 @@ final class JobRunner
         $this->activation?->resetRequest();
         $source = $this->registry->sourceOf($name);
         if ($source !== null && $this->activation !== null && !$this->activation->isOn($source, (int) $job['tenant_id'])) {
+            if ($this->activation->isKilled($source)) {
+                // Blocked while this worker already had its code: as for one that never loaded it.
+                $this->logger->error('Job not run: its plugin is blocked', ['job' => $name, 'id' => $id]);
+                $this->repo->deadLetter($id, 'Its plugin is blocked', $attempt);
+                $this->resetAfterJob();
+
+                return;
+            }
             $this->logger->info('Job skipped: its plugin is off for this workspace', ['job' => $name, 'id' => $id, 'tenant_id' => (int) $job['tenant_id']]);
             $this->repo->markCompleted($id, ['skipped' => 'plugin_off'], $attempt);
             $this->resetAfterJob();
