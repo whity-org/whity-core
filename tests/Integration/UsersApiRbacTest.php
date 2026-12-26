@@ -249,10 +249,9 @@ final class UsersApiRbacTest extends TestCase
         $response = $this->dispatch(new Request('POST', "/api/users/{$target}/suspend", $this->auth($caller, 1)));
 
         $this->assertSame(200, $response->getStatusCode(), $response->getBody());
-        $this->assertSame(
-            ['suspended', 'active'],
-            $this->pdo->query("SELECT m.status, p.status FROM memberships m JOIN profiles p ON p.id = m.profile_id WHERE m.tenant_id = 1 AND p.id = {$target}")->fetch(PDO::FETCH_NUM)
-        );
+        $standing = $this->pdo->query("SELECT m.status, p.status FROM memberships m JOIN profiles p ON p.id = m.profile_id WHERE m.tenant_id = 1 AND p.id = {$target}");
+        $this->assertNotFalse($standing);
+        $this->assertSame(['suspended', 'active'], $standing->fetch(PDO::FETCH_NUM));
     }
 
     // ==================== users:delete gating ====================
