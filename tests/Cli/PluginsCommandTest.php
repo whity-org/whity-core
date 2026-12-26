@@ -147,7 +147,7 @@ class PluginsCommandTest extends TestCase
         });
 
         ob_start();
-        $code = $command->execute($flag === '' ? ['uninstall', 'HelloWorld', '--now'] : ['uninstall', 'HelloWorld', '--now', $flag]);
+        $code = $command->execute(['uninstall', 'HelloWorld', '--now', ...($flag === null ? [] : [$flag])]);
         $output = (string) ob_get_clean();
 
         $this->assertSame([$exit, $calls], [$code, count($sent)]);
