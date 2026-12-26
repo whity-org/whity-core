@@ -470,6 +470,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
             self::assertSame(422, $asked->getStatusCode());
             $details = json_decode($asked->getBody(), true)['details'];
             self::assertSame(['confirm_name', $this->plugin, 1, 1], [$details['reason'], $details['plugin'], $details['deletes']['files'], $details['deletes']['secrets']]);
+            self::assertSame([$this->table()], $details['deletes']['tables']);
         }
         self::assertSame('active', $this->mustBeListed()['status'], 'asking changes nothing');
         self::assertSame([1, [$one]], [$this->tableRows(), $this->secretsOf($slug)]);
@@ -1470,8 +1471,9 @@ namespace {$name};
 use Whity\\Sdk\\PluginDisplayNameInterface;
 use Whity\\Sdk\\PluginInterface;
 
-final class {$class} implements PluginInterface, PluginDisplayNameInterface{$roleInterface}
+final class {$class} implements PluginInterface, PluginDisplayNameInterface, \\Whity\\Sdk\\Tenant\\PluginTablesInterface{$roleInterface}
 {
+    public function getOwnedTables(): array { return ['{$table}' => self::SCOPE_GLOBAL]; }
     {$roleMethods}
     public function getDisplayName(): array { return ['en' => 'Shop orders', 'ar' => 'طلبات المتجر']; }
     public function getName(): string { return '{$name}'; }

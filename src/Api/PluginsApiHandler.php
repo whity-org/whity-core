@@ -897,7 +897,7 @@ class PluginsApiHandler
             $plugin = $loader->getPluginInstance($key);
 
             return $this->askForTheName($name, [
-                'tables' => $plugin instanceof PluginTablesInterface ? array_values($plugin->getTables()) : [],
+                'tables' => $plugin instanceof PluginTablesInterface ? array_keys($plugin->getOwnedTables()) : [],
                 'tables_stay' => $plugin === null,
                 'files' => $plan['files'],
                 'secrets' => $plan['secrets'],
