@@ -9,6 +9,7 @@ use Whity\Core\Messaging\MessageChannelRegistry;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
+use Whity\Core\Messaging\WebsiteRequests;
 use Whity\Core\Messaging\MessagingSettings;
 use Whity\Core\Messaging\Recipient;
 use Whity\Core\Messaging\SendOptions;
@@ -108,7 +109,9 @@ final class MessagesApiHandler
                 'messages' => array_map([MessagesPresenter::class, 'message'], $this->messaging->messages()->shown($tenantId, $messages)),
                 // C5 (UC.3): what "Send by" offers: the channels this customer
                 // wrote on, the one they last used first.
-                'send_by' => MessagesPresenter::sendBy($addresses),
+                'send_by' => MessagesPresenter::sendBy(array_filter($addresses, static fn (string $a): bool => !WebsiteRequests::is($a))),
+                // WHIT-2115: set when an answer here can't reach the person.
+                'website_request' => WebsiteRequests::forInbox($conversation, $messages),
             ]]);
         });
     }

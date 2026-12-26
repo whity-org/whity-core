@@ -185,6 +185,9 @@ final class MessagingService implements HostWiredService
         if ($address === null) {
             throw new MessagingException('This customer has not written on that channel, so there is no address to send to.');
         }
+        if (WebsiteRequests::is($address)) {
+            throw new MessagingException('This person wrote from the website form, so an answer here can\'t reach them. Write to the address they gave, shown with the request.');
+        }
         $channel = $this->channel($tenantId, $key);
 
         $lastOnChannel = $this->messages->lastInboundAt($tenantId, $conversationId, $key)
@@ -239,10 +242,11 @@ final class MessagingService implements HostWiredService
      *
      * @param int|null $conversationId Put it here (web chat knows its conversation).
      * @param int|null $customerProfileId The signed-in customer who wrote it.
+     * @param array<string, mixed> $meta What the team's side keeps with it (the website form's fields).
      *
      * @return array<string, mixed>|null the message
      */
-    public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null): ?array
+    public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null, array $meta = []): ?array
     {
         if (!$this->channels->has($channelKey)) {
             throw new MessagingException('Unknown channel.');
@@ -252,7 +256,7 @@ final class MessagingService implements HostWiredService
             return null;
         }
 
-        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId): ?array {
+        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId, $meta): ?array {
             if ($in->externalId !== null && $this->messages->hasExternalIdInTenant($tenantId, $in->externalId)) {
                 return null;
             }
@@ -305,6 +309,7 @@ final class MessagingService implements HostWiredService
                 'in_reply_to' => $in->inReplyTo,
                 'attachments_not_shown' => max(0, $in->attachmentsNotShown),
                 'source' => $copied ? MessageRepository::SOURCE_COPIED : 'customer',
+                'chat_meta' => $meta,
             ]);
             $this->conversations->touch($tenantId, $conversationId, true);
 

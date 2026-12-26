@@ -8,6 +8,8 @@ use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
 use Whity\Core\Messaging\WebChat\WebChatChannel;
+use Whity\Core\Messaging\WebsiteRequestEmails;
+use Whity\Core\Messaging\WebsiteRequests;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimitRule;
 use Whity\Core\RateLimit\RateLimits;
@@ -36,8 +38,14 @@ use Whity\Sdk\Messaging\InboundMessage;
  * NOTHING ABOUT THE SENDER IS TRUSTED. Anyone can type anyone's address, so the
  * message is filed as a website message, never on the email channel: it is not
  * linked to a customer with that address, it never joins that customer's email
- * thread, and a reply from the inbox does not email whoever was named. The
- * address the visitor gave is in the message, marked as not checked.
+ * thread, and an answer in the inbox is refused, with the address the visitor
+ * gave beside it, marked as not checked ({@see WebsiteRequests}).
+ *
+ * WHO HEARS. Once it is filed, two emails are queued (WHIT-2115): the request to
+ * the operator's `website.contact_email`, and, when `website.contact_confirm` is
+ * on, a fixed confirmation to the visitor: at most one a day to one address and
+ * {@see self::CONFIRMS_PER_HOUR} an hour in all, so the form can't be used to
+ * fill somebody's mailbox. {@see WebsiteRequestEmails} sends and retries them.
  *
  * ABUSE. Counted per address before anything is read: 5 an hour, IPv6 counted
  * per /64 (one connection holds a whole /64), and one shared bucket of 30 an
@@ -67,11 +75,12 @@ final class PublicContactApiHandler
     public const TOPICS = ['question', 'demo', 'partners', 'other'];
     private const TOPIC_LABEL = [
         'question' => 'A question',
-        'demo' => 'A demo',
+        'demo' => 'A call',
         'partners' => 'Partnering',
         'other' => 'Something else',
     ];
 
+    public const CONFIRMS_PER_HOUR = 60;
     private const MAX_NAME = 120;
     private const MAX_COMPANY = 200;
     private const MAX_CONTACT = 200;
@@ -84,6 +93,8 @@ final class PublicContactApiHandler
         private readonly TenantHostRepository $tenants,
         private readonly GlobalSettingsRepository $settings,
         private readonly SharedStoreInterface $store,
+        /** @var \Closure(string, array<string, mixed>, array<string, mixed>): ?int */
+        private readonly \Closure $enqueue,
     ) {
     }
 
@@ -137,7 +148,6 @@ final class PublicContactApiHandler
             return $form ? $this->back($lang, false) : $limited;
         }
 
-        $from = 'website:' . substr(hash('sha256', strtolower($fields['contact'])), 0, 24);
         $text = implode("\n", array_filter([
             'From the website contact form (' . self::TOPIC_LABEL[$fields['topic']] . ')',
             'Name: ' . $fields['name'],
@@ -152,12 +162,13 @@ final class PublicContactApiHandler
                 $tenantId,
                 WebChatChannel::KEY,
                 new InboundMessage(
-                    from: $from,
+                    from: WebsiteRequests::address($fields['contact']),
                     fromName: $fields['name'],
                     body: $text,
                     subject: 'Website: ' . self::TOPIC_LABEL[$fields['topic']],
                     externalId: $externalId,
                 ),
+                meta: [WebsiteRequests::META => $fields + ['language' => $lang]],
             );
         } catch (MessagingException $e) {
             error_log('[PublicContact] not filed: ' . $e->getMessage());
@@ -177,8 +188,34 @@ final class PublicContactApiHandler
                 ? $this->back($lang, false)
                 : Response::error('The message could not be saved. Please try again.', 500);
         }
+        $this->tell($tenantId, (int) ($saved['id'] ?? 0), $fields['contact']);
 
         return $form ? $this->back($lang, true) : self::saved();
+    }
+
+    /** Queues the emails about a filed request. The request is saved whatever happens here. */
+    private function tell(int $tenantId, int $messageId, string $contact): void
+    {
+        $kinds = [];
+        if (trim((string) ($this->settings->get(SettingsRegistry::WEBSITE_CONTACT_EMAIL) ?? '')) !== '') {
+            $kinds[] = WebsiteRequestEmails::ALERT;
+        }
+        if ($this->settings->get(SettingsRegistry::WEBSITE_CONTACT_CONFIRM) === 'true' && WebsiteRequests::isEmail($contact)
+            && $this->store->increment('contact:confirm:' . hash('sha256', strtolower($contact)), 86400) === 1
+            && $this->store->increment('contact:confirm-all', 3600) <= self::CONFIRMS_PER_HOUR) {
+            $kinds[] = WebsiteRequestEmails::CONFIRM;
+        }
+        foreach ($kinds as $kind) {
+            try {
+                ($this->enqueue)(
+                    WebsiteRequestEmails::JOB,
+                    ['tenant_id' => $tenantId, 'message_id' => $messageId, 'kind' => $kind, 'attempt' => 1],
+                    ['tenant_id' => $tenantId, 'idempotency_key' => WebsiteRequestEmails::key($kind, $messageId, 1)],
+                );
+            } catch (\Throwable $e) {
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[PublicContact] an email about a request could not be queued', $e);
+            }
+        }
     }
 
     /** A phone number typed with Arabic or Persian digits is the same number. */

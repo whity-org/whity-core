@@ -317,3 +317,50 @@ test('a customer on one channel gets no picker and no channel tags', async () =>
   expect(screen.queryByRole('button', { name: /Send by/ })).not.toBeInTheDocument();
   expect(screen.getByText('Send by Email')).toBeInTheDocument();
 });
+
+describe('a request from the website form (WHIT-2115)', () => {
+  const from = (website_request: unknown) =>
+    mockApiClient.mockImplementation((url: string, init?: RequestInit) =>
+      url === '/api/v1/messages/conversations/42' && !init?.method
+        ? json(200, {
+            data: {
+              ...conversation,
+              channel: 'webchat',
+              contact: { name: 'Sara', address: 'website:0123456789abcdef01234567' },
+              send_by: [],
+              website_request,
+              messages: [message({ id: 1, kind: 'inbound', body: 'Please call me', status: 'received' })],
+            },
+          })
+        : routes(url, init)
+    );
+
+  test('says an answer doesn’t reach them, gives the address to copy, and takes only a note', async () => {
+    const user = userEvent.setup();
+    from({ contact: 'sara@example.test', is_email: true, language: 'en' });
+    render(<Chat />);
+
+    const bar = await screen.findByRole('note');
+    expect(bar).toHaveTextContent('An answer here doesn’t reach Sara.');
+    expect(within(bar).getByRole('link', { name: 'Write an email' })).toHaveAttribute('href', 'mailto:sara@example.test');
+    await user.click(within(bar).getByRole('button', { name: 'Copy' }));
+    expect(await navigator.clipboard.readText()).toBe('sara@example.test');
+
+    expect(screen.queryByRole('textbox', { name: 'Your reply' })).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Your note' }), 'Wrote to her{enter}');
+    await waitFor(() => expect(mockApiClient).toHaveBeenCalledWith('/api/v1/messages/conversations/42/notes', expect.objectContaining({ method: 'POST' })));
+    expect(mockApiClient.mock.calls.some(([url]) => String(url).endsWith('/replies'))).toBe(false);
+    expect(document.body).not.toHaveTextContent('website:');
+  });
+
+  test('a phone number is called, and an older request points at its message', async () => {
+    from({ contact: '+962 7 9000 0000', is_email: false });
+    const { unmount } = render(<Chat />);
+    expect(await screen.findByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+962790000000');
+    unmount();
+
+    from({ contact: null, is_email: false });
+    render(<Chat />);
+    expect(await screen.findByRole('note')).toHaveTextContent('their address is in the message');
+  });
+});

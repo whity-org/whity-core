@@ -94,6 +94,8 @@ interface Opened {
   canReply: boolean;
   /** For a customer: what the answer goes by, in the server's word. */
   channel: string | null;
+  /** Set when they wrote from the website form: where to answer them instead (WHIT-2115). */
+  website?: { contact: string | null; is_email: boolean } | null;
 }
 
 function Conversation({ id, customer }: { id: number; customer: boolean }) {
@@ -124,8 +126,9 @@ function Conversation({ id, customer }: { id: number; customer: boolean }) {
           more: message.attachments_not_shown > 0 || Boolean(message.block),
         })),
         lastId: detail.messages.at(-1)?.id ?? 0,
-        canReply: mayReply,
+        canReply: mayReply && !detail.website_request,
         channel: detail.send_by?.[0]?.channel ?? null,
+        website: detail.website_request ?? null,
       };
     }
     const detail = await chat.show(id);
@@ -179,7 +182,7 @@ function Conversation({ id, customer }: { id: number; customer: boolean }) {
   if (opened.data === null) {
     return opened.error !== null ? <EasyFailed onRetry={() => void opened.refetch()} /> : <EasyLoading />;
   }
-  const { name, lines, canReply, channel } = opened.data;
+  const { name, lines, canReply, channel, website } = opened.data;
 
   if (sent !== null) {
     const undo = async () => {
@@ -284,7 +287,18 @@ function Conversation({ id, customer }: { id: number; customer: boolean }) {
         </>
       ) : (
         <>
-          <p>{t('easy.messages.readOnly', 'You can read this, but not write here.')}</p>
+          {website ? (
+            <>
+              <p>{t('easy.messages.website', '{name} wrote from your website. An answer here does not reach them. Write to them here:', { name })}</p>
+              {website.contact && (
+                <a dir="ltr" className="w-fit font-semibold break-all underline" href={website.is_email ? `mailto:${encodeURIComponent(website.contact).replace('%40', '@')}` : `tel:${website.contact.replace(/[^+\d]/g, '')}`}>
+                  {website.contact}
+                </a>
+              )}
+            </>
+          ) : (
+            <p>{t('easy.messages.readOnly', 'You can read this, but not write here.')}</p>
+          )}
           <EasyButtons>
             <EasyBack href={CHAT_PATH} />
           </EasyButtons>

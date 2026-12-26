@@ -461,6 +461,16 @@ final class CoreJobs
                 ),
                 $calendarLogger,
             ), false);
+            // WHIT-2115: the emails about a website request. Internal: the contact form queues them.
+            $registry->register(\Whity\Core\Messaging\Jobs\WebsiteRequestEmailJob::NAME, new \Whity\Core\Messaging\Jobs\WebsiteRequestEmailJob(
+                static fn (): \Whity\Core\Messaging\WebsiteRequestEmails => new \Whity\Core\Messaging\WebsiteRequestEmails(
+                    $coreSender,
+                    new \Whity\Core\Messaging\MessageRepository($pdo),
+                    new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
+                    static fn (string $name, array $payload, array $opts): ?int => $calendarQueue->dispatch($name, $payload, $opts),
+                    rtrim(\Whity\Core\Http\FrontendUrls::fromEnv()->base(), '/'),
+                )
+            ), false);
             // WHIT-2072: tells the team a customer wrote. Internal: filing the message queues it.
             $registry->register(\Whity\Core\Messaging\Jobs\NewMessageNoticeJob::NAME, new \Whity\Core\Messaging\Jobs\NewMessageNoticeJob(
                 static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $coreSender): \Whity\Core\Messaging\NewMessageNotice {

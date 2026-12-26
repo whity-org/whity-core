@@ -276,7 +276,7 @@ final class NewMessageNoticeRealEngineTest extends TestCase
         $globals = new GlobalSettingsRepository($this->pdo);
         $globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, $workspace);
 
-        return new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $globals, new ArraySharedStore());
+        return new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $globals, new ArraySharedStore(), static fn (): ?int => null);
     }
 
     /** @param array<string, mixed> $more */
