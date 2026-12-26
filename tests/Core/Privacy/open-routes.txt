@@ -399,6 +399,7 @@ POST /api/route-opinions/{id:\d+}/answer
 POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note
 GET /api/routes
+GET /api/routes/waiting
 POST /api/routes/{routeId:\d+}/actions
 GET /api/routes/{routeId:\d+}/ask
 POST /api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind
@@ -418,6 +419,7 @@ GET /api/routes/{routeId:\d+}/where
 GET /api/routes/{routeId:\d+}/move-to
 POST /api/routes/{routeId:\d+}/move-to
 POST /api/routes/{routeId:\d+}/end
+POST /api/routes/{routeId:\d+}/remind
 POST /api/screens/{featureId:[a-z0-9-]+}/print
 GET /api/search
 GET /api/search/types

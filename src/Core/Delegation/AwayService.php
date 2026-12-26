@@ -276,6 +276,30 @@ final class AwayService
     }
 
     /**
+     * Which of these people may be away: asked once for a whole page, so that who stands
+     * in ({@see standInFor()}) is asked only for them.
+     *
+     * @param list<int> $profileIds
+     * @return array<int, true>
+     */
+    public function maybeAway(int $tenantId, array $profileIds): array
+    {
+        if ($profileIds === []) {
+            return [];
+        }
+        $ids = array_values(array_unique($profileIds));
+        $stmt = $this->db->prepare(
+            'SELECT DISTINCT profile_id FROM away_periods
+              WHERE tenant_id = ? AND ended_at IS NULL AND starts_on <= ? AND back_on > ?
+                AND profile_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
+        );
+        // No zone is more than a day from UTC.
+        $stmt->execute([$tenantId, gmdate('Y-m-d', time() + 86400), gmdate('Y-m-d', time() - 86400), ...$ids]);
+
+        return array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
+    }
+
+    /**
      * Every away period in the workspace, newest first, for the Delegations list.
      *
      * @return list<array<string, mixed>>

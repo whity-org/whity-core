@@ -67,6 +67,9 @@ interface TrailEntry {
   occurred_at: string;
   /** WHIT-2118: who a `handed_on` entry gave the step to. */
   asked_profile_ids?: number[];
+  /** WHIT-2133: whose item was moved, and whether the actor had moved it to themselves. */
+  moved_from_profile_ids?: number[];
+  took_over?: boolean;
 }
 
 /** WHIT-921: what the route's final document stage did — the engine's act, not a person's. */
@@ -383,7 +386,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     title={
                       <span className="font-sans">
                         {entry.action === 'handed_on'
-                          ? handedOnText(t, preferArabic, (entry.asked_profile_ids ?? []).map(nameOf), entry.note !== null, entry.to_author)
+                          ? handedOnText(t, preferArabic, (entry.asked_profile_ids ?? []).map(nameOf), entry.note !== null, entry.to_author, (entry.moved_from_profile_ids ?? []).map(nameOf))
                           : trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
                         {entry.verdict !== null && (
                           <Badge variant={entry.verdict === 'approved' ? 'success' : 'secondary'} className="ms-2">
@@ -394,7 +397,8 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     }
                     meta={
                       <>
-                        <bdi>{entry.action === 'handed_on' && entry.note === null ? 'Whity' : nameOf(entry.actor_profile_id)}</bdi> · {dateTime(entry.occurred_at) ?? ''}
+                        <bdi>{entry.action === 'handed_on' && entry.note === null ? 'Whity' : nameOf(entry.actor_profile_id)}</bdi>
+                        {entry.took_over === true && <> · {t('record.trail.tookOver', 'Had moved it to themselves')}</>} · {dateTime(entry.occurred_at) ?? ''}
                       </>
                     }
                     detail={entry.note ?? undefined}

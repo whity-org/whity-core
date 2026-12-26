@@ -44,17 +44,24 @@ final class RouteApprovals
     /**
      * The approvals that stand on a route, oldest first.
      *
-     * @return list<array{profile_id: ?int, name: string, date: string, at: string, position: int, step: ?string}>
+     * `took_over`: they had moved the step to themselves (WHIT-2133).
+     *
+     * @return list<array{profile_id: ?int, name: string, date: string, at: string, position: int, step: ?string, took_over: bool}>
      */
     public function forRoute(int $tenantId, int $routeId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT e.id, e.actor_profile_id, e.verdict, e.occurred_at, s.position, s.label, p.display_name
+            "SELECT e.id, e.actor_profile_id, e.verdict, e.occurred_at, s.position, s.label, p.display_name,
+                    CASE WHEN EXISTS (SELECT 1 FROM document_route_recipients r
+                                        JOIN document_route_events h ON h.id = r.asked_by_event_id AND h.tenant_id = r.tenant_id AND h.action = 'handed_on'
+                                       WHERE r.tenant_id = e.tenant_id AND r.closed_by_event_id = e.id
+                                         AND r.profile_id = e.actor_profile_id AND h.actor_profile_id = e.actor_profile_id)
+                         THEN 1 ELSE 0 END AS took_over
                FROM document_route_events e
                JOIN document_route_steps s ON s.id = e.step_id AND s.tenant_id = e.tenant_id
                LEFT JOIN profiles p ON p.id = e.actor_profile_id
               WHERE e.tenant_id = :tenant_id AND e.route_id = :route_id AND e.verdict IS NOT NULL
-              ORDER BY e.id ASC'
+              ORDER BY e.id ASC"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
 
@@ -79,6 +86,7 @@ final class RouteApprovals
                 'at' => (string) $row['occurred_at'],
                 'position' => (int) $row['position'],
                 'step' => $row['label'] !== null ? (string) $row['label'] : null,
+                'took_over' => (int) $row['took_over'] === 1,
             ];
         }
 
@@ -86,14 +94,29 @@ final class RouteApprovals
     }
 
     /**
+     * A name as a printout lists it: whoever moved the approval to themselves is
+     * said to have done so, wherever the approval is printed (WHIT-2133).
+     *
+     * @param array{name: string, took_over: bool} $approval
+     */
+    public static function printedName(array $approval, bool $arabic): string
+    {
+        return $approval['name'] . ($approval['took_over'] ? ($arabic ? ' (نقل الموافقة إلى نفسه)' : ' (moved this approval to themselves)') : '');
+    }
+
+    /**
      * The approvals as merge values, for every approval and for each step's.
      *
-     * @param string $approvedMark What `mark` prints, in the template's language.
+     * @param bool $arabic the template's language
      * @return array<string, string|null>
      */
-    public function values(int $tenantId, int $routeId, string $approvedMark): array
+    public function values(int $tenantId, int $routeId, bool $arabic): array
     {
-        $all = $this->forRoute($tenantId, $routeId);
+        $approvedMark = $arabic ? 'تمت الموافقة' : 'Approved';
+        $all = array_map(
+            static fn (array $one): array => ['name' => $one['name'] === '' ? '' : self::printedName($one, $arabic)] + $one,
+            $this->forRoute($tenantId, $routeId),
+        );
         $byStep = [];
         foreach ($all as $approval) {
             $byStep[$approval['position']][] = $approval;
@@ -108,7 +131,7 @@ final class RouteApprovals
     }
 
     /**
-     * @param list<array{profile_id: ?int, name: string, date: string, at: string, position: int, step: ?string}> $approvals
+     * @param list<array{name: string, date: string, step: ?string, ...}> $approvals
      * @return array<string, string|null>
      */
     private static function list(string $prefix, array $approvals, string $approvedMark): array

@@ -121,11 +121,11 @@ final class RouteStepRepository
                  (tenant_id, route_id, position, rule_kind, rule_config, label,
                   decision, decision_quorum, satisfied_by, kind, allow_send_back,
                   sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
-                  opinion_role_id, opinion_days, first_act_closes, created_at)
+                  opinion_role_id, opinion_days, first_act_closes, answer_days, created_at)
              VALUES (:tenant_id, :route_id, :position, :rule_kind, :rule_config, :label,
                      :decision, :decision_quorum, :satisfied_by, :kind, :allow_send_back,
                      :sign_capacity, :sign_on_behalf_of, :final_template_id, :inputs, :exclude_named_in, :stamp_id,
-                     :opinion_role_id, :opinion_days, :first_act_closes, NOW())'
+                     :opinion_role_id, :opinion_days, :first_act_closes, :answer_days, NOW())'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId,
@@ -184,7 +184,7 @@ final class RouteStepRepository
             'SELECT id, tenant_id, route_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, kind, allow_send_back,
                     sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
-                    opinion_role_id, opinion_days, first_act_closes, created_at
+                    opinion_role_id, opinion_days, first_act_closes, answer_days, created_at
                FROM document_route_steps
               WHERE id = :id AND tenant_id = :tenant_id'
         );
@@ -205,7 +205,7 @@ final class RouteStepRepository
             'SELECT id, tenant_id, route_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, kind, allow_send_back,
                     sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
-                    opinion_role_id, opinion_days, first_act_closes, created_at
+                    opinion_role_id, opinion_days, first_act_closes, answer_days, created_at
                FROM document_route_steps
               WHERE tenant_id = :tenant_id AND route_id = :route_id
               ORDER BY position ASC'
@@ -249,7 +249,7 @@ final class RouteStepRepository
             'SELECT id, tenant_id, route_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, kind, allow_send_back,
                     sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
-                    opinion_role_id, opinion_days, first_act_closes, created_at
+                    opinion_role_id, opinion_days, first_act_closes, answer_days, created_at
                FROM document_route_steps
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND position > :position
               ORDER BY position ASC

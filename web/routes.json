@@ -1096,6 +1096,16 @@
       "since": "0.2.4"
     },
     {
+      "path": "/admin/waiting-approvals",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "waiting-approvals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.43"
+    },
+    {
       "path": "/admin/x/:featureId",
       "kind": "page",
       "area": "protected",

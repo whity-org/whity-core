@@ -254,6 +254,11 @@ final class RoutingNotifications
                 continue;
             }
 
+            // WHIT-2133: whoever moved it to themselves knows.
+            if (($payload['action'] ?? null) === RouteAction::HANDED_ON && (int) $recipient['profile_id'] === (int) ($payload['actor_profile_id'] ?? 0)) {
+                continue;
+            }
+
             $delivery = RouteSatisfaction::isDelivery($recipient['satisfied_by'] ?? null);
 
             $recipientChannels = $channels;

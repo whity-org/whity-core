@@ -347,8 +347,10 @@ final class RouteEventRepository
     }
 
     /**
-     * Who each entry that gave a step to somebody else asked (WHIT-2118). Read
-     * from the items it opened, never written on the entry.
+     * Who each entry that gave a step to somebody else asked (WHIT-2118), and from
+     * whom it moved it (WHIT-2133). Read from the items it opened and closed,
+     * never written on the entry. An approval also says when its giver had moved
+     * the step to themselves.
      *
      * @param list<array<string, mixed>> $events
      * @return list<array<string, mixed>>
@@ -361,16 +363,32 @@ final class RouteEventRepository
         }
         $marks = implode(', ', array_fill(0, count($ids), '?'));
         $stmt = $this->db->prepare(
-            "SELECT asked_by_event_id, profile_id FROM document_route_recipients
-              WHERE tenant_id = ? AND asked_by_event_id IN ({$marks}) ORDER BY id ASC"
+            "SELECT asked_by_event_id, closed_by_event_id, profile_id, role FROM document_route_recipients
+              WHERE tenant_id = ? AND (asked_by_event_id IN ({$marks}) OR closed_by_event_id IN ({$marks})) ORDER BY id ASC"
         );
-        $stmt->execute([$tenantId, ...$ids]);
+        $stmt->execute([$tenantId, ...$ids, ...$ids]);
         $asked = [];
+        $from = [];
+        $by = array_column($events, 'actor_profile_id', 'id');
+        $tookOver = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $asked[(int) $row['asked_by_event_id']][] = (int) $row['profile_id'];
+            $who = (int) $row['profile_id'];
+            $askedBy = (int) $row['asked_by_event_id'];
+            $closedBy = (int) $row['closed_by_event_id'];
+            if (in_array($askedBy, $ids, true)) {
+                $asked[$askedBy][] = $who;
+                $tookOver[$closedBy] = ($tookOver[$closedBy] ?? false) || ($row['role'] === RouteRecipientRepository::ROLE_STEP && ($by[$askedBy] ?? null) === $who && ($by[$closedBy] ?? null) === $who);
+            }
+            if (in_array($closedBy, $ids, true)) {
+                $from[$closedBy][] = $who;
+            }
         }
 
-        return array_map(static fn (array $event): array => $event + ['asked' => $asked[(int) $event['id']] ?? []], $events);
+        return array_map(static fn (array $event): array => $event + [
+            'asked' => $asked[(int) $event['id']] ?? [],
+            'moved_from' => $from[(int) $event['id']] ?? [],
+            'took_over' => $event['action'] !== RouteAction::HANDED_ON && ($tookOver[(int) $event['id']] ?? false),
+        ], $events);
     }
 
     /**

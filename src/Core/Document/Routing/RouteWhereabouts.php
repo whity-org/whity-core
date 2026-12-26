@@ -6,6 +6,7 @@ namespace Whity\Core\Document\Routing;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Delegation\AwayService;
 use Whity\Core\Privacy\PrivatePeople;
 
 /**
@@ -62,7 +63,7 @@ final class RouteWhereabouts
         }
         $last = $this->lastMoves($tenantId, $ids);
         $verdicts = $this->verdicts($tenantId, $ids);
-        $away = $this->awayAmong($tenantId, array_map(intval(...), array_column(array_merge(...$items), 'profile_id')));
+        $away = (new AwayService($this->db))->maybeAway($tenantId, array_map(intval(...), array_column(array_merge(...$items), 'profile_id')));
 
         $found = [];
         foreach ($ids as $id) {
@@ -397,9 +398,12 @@ final class RouteWhereabouts
             return $finished;
         }
         $stmt = $this->db->prepare(
-            'SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
+            // One an administrator moved to somebody else was not dealt with (WHIT-2133).
+            "SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
                JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = :tenant_id
-              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id'
+               LEFT JOIN document_route_events c ON c.id = r.closed_by_event_id AND c.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id
+                AND (c.id IS NULL OR c.action <> 'handed_on')"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $eventId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -503,30 +507,6 @@ final class RouteWhereabouts
         $stmt->execute([$tenantId, ...$routeIds]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
-    }
-
-    /**
-     * Which of these people may be away: asked once for a whole page, so that who stands
-     * in ({@see RouteRecipientRepository::standInFor()}) is asked only for them.
-     *
-     * @param list<int> $profileIds
-     * @return array<int, true>
-     */
-    private function awayAmong(int $tenantId, array $profileIds): array
-    {
-        if ($profileIds === []) {
-            return [];
-        }
-        $ids = array_values(array_unique($profileIds));
-        $stmt = $this->db->prepare(
-            'SELECT DISTINCT profile_id FROM away_periods
-              WHERE tenant_id = ? AND ended_at IS NULL AND starts_on <= ? AND back_on > ?
-                AND profile_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
-        );
-        // No zone is more than a day from UTC.
-        $stmt->execute([$tenantId, gmdate('Y-m-d', time() + 86400), gmdate('Y-m-d', time() - 86400), ...$ids]);
-
-        return array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
     }
 
     /**
