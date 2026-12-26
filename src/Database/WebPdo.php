@@ -7,6 +7,7 @@ namespace Whity\Database;
 use PDO;
 use PDOException;
 use PDOStatement;
+use Whity\Core\Http\Outcome;
 
 /**
  * The connection of the web workers (WHIT-2032). It opens with the limits of
@@ -27,7 +28,7 @@ final class WebPdo extends PDO
     {
         $this->now = $limits;
         parent::__construct($dsn . $limits->dsnOptions(), $user, $password, $options);
-        $this->setAttribute(PDO::ATTR_STATEMENT_CLASS, [WebStatement::class, [$this->note(...)]]);
+        $this->setAttribute(PDO::ATTR_STATEMENT_CLASS, [WebStatement::class, [$this->note(...), $this->ran(...)]]);
     }
 
     public function note(PDOException $e): void
@@ -35,10 +36,24 @@ final class WebPdo extends PDO
         QueryLimits::note($e, $this->inTransaction() ? $this->inTransaction ?? $this->now : $this->now);
     }
 
+    /** A change outside a transaction stays (WHIT-2049). What isn't surely a read counts as one. */
+    public function ran(string $sql): void
+    {
+        if ($this->inTransaction()
+            || preg_match('/^\s*\(*\s*(SELECT|VALUES|SHOW|EXPLAIN|SET|RESET|DISCARD|BEGIN|START|ROLLBACK)\b/i', $sql) === 1
+            || (preg_match('/^\s*WITH\b/i', $sql) === 1 && preg_match('/\b(INSERT|UPDATE|DELETE|MERGE)\b/i', $sql) !== 1)) {
+            return;
+        }
+        Outcome::done();
+    }
+
     public function exec(string $statement): int|false
     {
         try {
-            return parent::exec($statement);
+            $changed = parent::exec($statement);
+            $this->ran($statement);
+
+            return $changed;
         } catch (PDOException $e) {
             $this->note($e);
             throw $e;
@@ -48,7 +63,10 @@ final class WebPdo extends PDO
     public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
     {
         try {
-            return $fetchMode === null ? parent::query($query) : parent::query($query, $fetchMode, ...$fetchModeArgs);
+            $rows = $fetchMode === null ? parent::query($query) : parent::query($query, $fetchMode, ...$fetchModeArgs);
+            $this->ran($query);
+
+            return $rows;
         } catch (PDOException $e) {
             $this->note($e);
             throw $e;
@@ -65,7 +83,10 @@ final class WebPdo extends PDO
     public function commit(): bool
     {
         try {
-            return parent::commit();
+            $kept = parent::commit();
+            Outcome::done();
+
+            return $kept;
         } catch (PDOException $e) {
             $this->note($e);
             throw $e;
