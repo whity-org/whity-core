@@ -237,7 +237,7 @@ final class WorkspaceExportColumns
         'meetings' => 'id body_id meeting_number title scheduled_at held_at location status created_by_profile_id created_at',
         'memberships' => 'id profile_id role_id ou_id is_primary status created_at kind rejected_at contact_email added_to_existing',
         'messages' => 'id conversation_id kind author_profile_id by_agent source body_text body_html external_id in_reply_to status status_detail '
-            . 'attachments_not_shown send_after sent_at created_at chat_meta reply_to_message_id thread_root_id in_chat edited_at deleted_at pinned_at '
+            . 'attachments_not_shown send_after send_started_at sent_at created_at chat_meta reply_to_message_id thread_root_id in_chat edited_at deleted_at pinned_at '
             . 'pinned_by_profile_id changed_at channel channel_address client_id',
         'notification_templates' => 'id type channel locale subject body_text body_html created_at updated_at',
         'opening_hours' => 'id subject_type subject_id weekday on_date opens closes note created_at',
