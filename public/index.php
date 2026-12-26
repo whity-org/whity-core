@@ -9508,11 +9508,13 @@ $router->register('GET',    '/api/admin/mcp/tokens',       [$aiPrincipalsHandler
 $router->register('DELETE', '/api/admin/mcp/tokens/{jti}', [$aiPrincipalsHandler, 'revoke'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
 // WHIT-1670: the AI apps people connected; see them and remove one. The MCP
 // transport records them through its own copy of the same stateless service.
-$connectedAppsHandler = new \Whity\Api\ConnectedAppsApiHandler(new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager), $roleChecker);
+$connectedAppsHandler = new \Whity\Api\ConnectedAppsApiHandler(new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager, $auditLogger), $roleChecker);
 $router->register('GET',    '/api/mcp/apps',            [$connectedAppsHandler, 'listMine']);
 $router->register('DELETE', '/api/mcp/apps/{id}',       [$connectedAppsHandler, 'revokeMine']);
 $router->register('GET',    '/api/admin/mcp/apps',      [$connectedAppsHandler, 'listAll'],   null, null, CorePermissions::MCP_TOKENS_MANAGE);
 $router->register('DELETE', '/api/admin/mcp/apps/{id}', [$connectedAppsHandler, 'revokeAny'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
+$router->register('POST',   '/api/mcp/apps/{id}/allow',       [$connectedAppsHandler, 'allowMine']);
+$router->register('POST',   '/api/admin/mcp/apps/{id}/allow', [$connectedAppsHandler, 'allowAny'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
 
 // WC-c10b292e / WC-001754c6: build the ToolDeriver here, before both the
 // admin tool-catalogue endpoint and the MCP transport, so both share the
@@ -9973,8 +9975,8 @@ $mcpRecordTokenUse = static function (\Whity\Mcp\Auth\McpPrincipal $principal) u
 // for the wizard that is waiting for it.
 $mcpSignIns = new \Whity\Mcp\Connect\SignInConnections(new DatabaseSharedStore($db->getPdo()), $db->getPdo());
 // WHIT-1670: the AI apps people connected, recorded as they call; an app whose
-// access a person removed is refused until it signs in again.
-$mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager);
+// access a person removed is refused until it is allowed again.
+$mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager, $auditLogger);
 // WHIT-1366 (design section 36, M2): leaving one of my workspaces. Registered
 // here, once agents' assignments exist: the ones working for the person there
 // are switched off with them. No permission slug, so never on MCP or API keys.
@@ -10060,7 +10062,8 @@ $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/deletion/ident
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'start'], null);
 $router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'keep'], null);
 
-$mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
+$mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool|string => $mcpConnectedApps->admit($principal, $clientName, $split)
+    ?: $languageRegistry->translate($requestLanguage->resolve($principal->profileId), 'admin', \Whity\Mcp\Auth\ConnectedApps::REFUSED_KEY, $principal->tenantId);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
     $mcpSignIns->record($principal, $clientName);
 };
