@@ -231,18 +231,20 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
 
         self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
 
-        $names = $this->pdo->query('SELECT name FROM jobs ORDER BY name');
+        $names = $this->pdo->query('SELECT name FROM jobs');
         self::assertNotFalse($names);
+        $names = $names->fetchAll(PDO::FETCH_COLUMN);
+        sort($names);
         $left = [
             'address' => $keys->findLive((string) $mine['key']) !== null,
-            'jobs' => $names->fetchAll(PDO::FETCH_COLUMN),
+            'jobs' => $names,
             'switch' => (new CodePluginActivation($this->pdo))->isOn($this->plugin, $one),
         ];
         $granted = $this->pdo->query('SELECT COUNT(*) FROM plugin_agent_context_grants');
         self::assertNotFalse($granted);
         $left['granted'] = (int) $granted->fetchColumn();
 
-        self::assertSame(['address' => false, 'jobs' => ['core.work', $slug . 'x:send'], 'switch' => false, 'granted' => 0], $left);
+        self::assertSame(['address' => false, 'jobs' => [$slug . 'x:send', 'core.work'], 'switch' => false, 'granted' => 0], $left);
         self::assertNotNull($keys->findLive((string) $other['key']), "another plugin's address stays");
         self::assertTrue((new CodePluginActivation($this->pdo))->isOn($this->plugin . 'x', $one), "another plugin's switch stays");
     }
