@@ -777,6 +777,9 @@ class AuthHandler
      *                                     profile's own memberships (global-trust).
      * @param bool     $cookiesOnly        For a step that goes on from a browser's cookie: the
      *                                     session comes back in cookies, whatever the request asks.
+     * @param int|null $atEpoch            The `token_epoch` the person said yes at, for a step that
+     *                                     came later: a password change since then, or at this very
+     *                                     moment, leaves a session nobody can use. Null reads it now.
      */
     public function completeFederatedLogin(
         int $profileId,
@@ -785,6 +788,7 @@ class AuthHandler
         ?int $restrictToTenantId,
         bool $tenantTrust,
         bool $cookiesOnly = false,
+        ?int $atEpoch = null,
     ): Response {
         // A deactivated account (profiles.status = 'inactive') must never get a
         // session, whichever door it uses. Password login and refresh already
@@ -822,7 +826,7 @@ class AuthHandler
                 $profileId,
                 $restrictToTenantId,
                 $email,
-                $this->currentProfileTokenEpoch($profileId),
+                $atEpoch ?? $this->currentProfileTokenEpoch($profileId),
                 $request,
                 $tokenMode,
                 auditAction: 'auth.login.sso',
@@ -840,7 +844,7 @@ class AuthHandler
                 ?? Response::error('No active membership', 403);
         }
 
-        $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
+        $tokenEpoch = $atEpoch ?? $this->currentProfileTokenEpoch($profileId);
 
         if (count($memberships) > 1) {
             return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $tokenEpoch);

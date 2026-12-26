@@ -291,4 +291,24 @@ class CookieManager
     {
         header('Set-Cookie: ' . self::buildCookieHeader('sso_flow_token', '', 0, '/api'), false);
     }
+
+    /**
+     * Set the cookie behind "An app wants to sign in as you" (WHIT-2117). NOT a
+     * session: it opens that one page and takes one answer.
+     */
+    public static function setAppSignInToken(string $token, int $expiresIn): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('app_sign_in_token', $token, $expiresIn, '/api'), false);
+    }
+
+    public static function getAppSignInToken(): ?string
+    {
+        $value = $_COOKIE['app_sign_in_token'] ?? null;
+        return is_string($value) ? $value : null;
+    }
+
+    public static function clearAppSignInToken(): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('app_sign_in_token', '', 0, '/api'), false);
+    }
 }
