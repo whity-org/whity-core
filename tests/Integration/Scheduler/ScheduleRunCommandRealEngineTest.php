@@ -85,6 +85,22 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         self::assertSame(0, $this->command->execute([]));
     }
 
+    /** WHIT-2135: a pause of 60 seconds after the work made each round a little later, until a minute had none. */
+    public function testEachRoundStartsWithTheMinute(): void
+    {
+        $command = null;
+        $starts = [];
+        $command = new ScheduleRunCommand($this->schedules, new QueueService($this->jobs), $this->store, $this->jobs, null, static function (int $seconds) use (&$command, &$starts): void {
+            $starts[] = [$seconds, (time() + $seconds) % 60];
+            $command?->recycleAfterConnectionAge(0);
+        });
+        $command->execute([]);
+
+        self::assertCount(1, $starts);
+        self::assertContains($starts[0][1], [0, 1], 'a second may pass in between');
+        self::assertThat($starts[0][0], self::logicalAnd(self::greaterThan(0), self::lessThanOrEqual(60)));
+    }
+
     public function testATickWithNothingDueStillRecordsTheHeartbeat(): void
     {
         // WHIT-1013: no schedules at all, yet the tick is alive and must say so.

@@ -44,6 +44,9 @@ cannot be recovered.
 **Never add `-v` to `docker compose down` unless you mean to wipe everything.** It deletes the
 database volume and the stored files. Take a backup first ([Backups and Restore](Backups-and-Restore.md)).
 
+**Every page fails some time after the database password was changed.**
+The containers still have the old one. See [Changing the database password](DEPLOYMENT_GUIDE.md#changing-the-database-password).
+
 **On Windows, scheduled jobs (backups, deploys) don't run after a reboot.**
 Docker Desktop only starts once someone signs in to Windows. Sign in after a restart, or run
 Docker as a service.

@@ -28,6 +28,20 @@ belt-and-suspenders second line of defence.
 All schedule times are evaluated in **UTC**. (Per-tenant timezones are a future
 refinement.)
 
+## Core's own daily and monthly jobs
+
+Whity's own clean-ups and checks don't have a row in `scheduled_jobs`. Those that
+run once a day or once a month are listed in `Whity\Core\Scheduler\DatedJobs` with
+their time. Each is queued at the first tick at or after its time, so one that was
+missed, because the scheduler was being updated or the database was away, is queued
+when the scheduler is back:
+
+- once, and only for its latest time, however long the scheduler was away. A monthly
+  job more than three days late waits for the next month.
+- never twice, also with several schedulers or when a clock is set back. What was
+  queued last is kept in `app_settings`, in one transaction with the job.
+- the first start of an installation queues nothing of the past.
+
 ## Cron syntax
 
 Standard 5-field cron: `minute hour day-of-month month day-of-week`
@@ -46,7 +60,7 @@ Mon–Fri) · `0 3 1 * *` (03:00 on the 1st) · `30 0 * * 0` (00:30 Sundays).
 php public/index.php schedule:run --once            # one tick (cron-style)
 php public/index.php schedule:run --max-runtime=3600 # loop, recycle hourly (supervised)
 ```
-Options: `--sleep=<s>` (between ticks, default 60), `--lock-ttl=<s>` (per-minute
+Options: `--sleep=<s>` (a tick at each multiple of it, default 60: when the minute starts), `--lock-ttl=<s>` (per-minute
 lock TTL, default 300), `--job-retention=<s>` (completed-job GC window, default
 86400).
 
