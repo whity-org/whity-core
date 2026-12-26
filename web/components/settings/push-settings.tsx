@@ -129,6 +129,11 @@ export function PushSettings() {
       label: t('settings.push.kind.delivered', 'Documents sent to you'),
     },
     {
+      id: 'standing-in',
+      types: ['away.stand_in', 'away.stand_in_gone', 'away.stand_in_over'],
+      label: t('settings.push.kind.standingIn', 'Standing in for somebody who is away'),
+    },
+    {
       id: 'documents-opinions',
       types: [
         'document.opinion.requested',

@@ -211,8 +211,8 @@ final class AwayService
      *
      * #2221: only while BOTH people are still active staff here. A period can
      * run for a year; a person suspended or removed in the meantime must stop
-     * having their approvals made for them, and a delegate who has gone must
-     * stop making them, without anybody remembering to end the period.
+     * having their approvals made for them, and a delegate who has gone, or
+     * whose account was switched off, must stop making them, without anybody remembering to end the period.
      *
      * @return list<int> profile ids of the people away
      */
@@ -233,6 +233,7 @@ final class AwayService
                 )
                 AND EXISTS (
                     SELECT 1 FROM memberships m
+                      JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                      WHERE m.tenant_id = :tenant_delegate AND m.profile_id = a.delegate_profile_id
                        AND m.status = 'active' AND m.kind <> 'customer'
                 )"
@@ -323,14 +324,14 @@ final class AwayService
     }
 
     /**
-     * #2221: an active STAFF membership. A customer is never a delegate: the
+     * #2221: an active STAFF membership, and an account that isn't switched off. A customer is never a delegate: the
      * delegate sees and acts on the absent person's internal approvals.
      */
-    private function isActiveStaff(int $tenantId, int $profileId): bool
+    public function isActiveStaff(int $tenantId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
-            "SELECT 1 FROM memberships
-              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' AND kind <> 'customer'
+            "SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+              WHERE m.tenant_id = :tenant_id AND m.profile_id = :profile_id AND m.status = 'active' AND m.kind <> 'customer'
               LIMIT 1"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);

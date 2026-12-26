@@ -33,6 +33,7 @@ final class DatedJobsRealEngineTest extends TestCase
         \Whity\Core\Form\FormDraftRemindersJob::NAME,
         \Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME,
         \Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME,
+        \Whity\Core\Delegation\Jobs\StandInGoneJob::NAME,
         \Whity\Core\Calendar\AttendanceAutoMarkJob::NAME,
         \Whity\Core\Goals\KpiCountJob::NAME,
         \Whity\Core\Goals\GoalsDailyJob::NAME,

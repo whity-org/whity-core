@@ -248060,6 +248060,25 @@
                         "type": "integer",
                         "description": "How many more have it."
                     },
+                    "stand_ins": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "for": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "for",
+                                "name"
+                            ]
+                        },
+                        "description": "Who decides for one of the people named while they are away."
+                    },
                     "since": {
                         "type": "string",
                         "nullable": true,
@@ -248085,6 +248104,7 @@
                     "position",
                     "people",
                     "more",
+                    "stand_ins",
                     "since",
                     "outcome",
                     "instead"

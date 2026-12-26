@@ -45369,6 +45369,11 @@ export interface components {
             people: string[];
             /** @description How many more have it. */
             more: number;
+            /** @description Who decides for one of the people named while they are away. */
+            stand_ins: {
+                for: string;
+                name: string;
+            }[];
             /** @description When it got there (UTC). */
             since: string | null;
             /**

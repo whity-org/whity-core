@@ -140,17 +140,7 @@ final class NobodyAtStepNotice
     /** @return list<int> the owners, and whoever may act on it */
     private function administrators(int $tenantId, bool $form): array
     {
-        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE);
-        $owners = $this->db->prepare(
-            "SELECT o.profile_id FROM workspace_owners o
-              WHERE o.tenant_id = :tenant_id
-                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
-                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
-              ORDER BY o.profile_id LIMIT 50"
-        );
-        $owners->execute([':tenant_id' => $tenantId]);
-
-        return array_values(array_unique([...$people, ...array_map(intval(...), $owners->fetchAll(PDO::FETCH_COLUMN))]));
+        return $this->recipients->ownersAndHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE);
     }
 
     private function formOf(int $tenantId, int $submissionId): int
