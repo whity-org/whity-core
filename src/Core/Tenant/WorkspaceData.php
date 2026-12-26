@@ -48,7 +48,7 @@ final class WorkspaceData
             'usage_ledger',
         ],
         "One person's own, which nobody else in the workspace sees." => [
-            'assistant_tasks', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
+            'assistant_tasks', 'calendar_outside_syncs', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
             'form_draft_reminders', 'form_drafts', 'notifications', 'review_notes', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],

@@ -339,7 +339,7 @@ Planned: 0.2.28. Tracked in [#714](https://github.com/whity-org/whity-core/issue
 - Booking payment step (PluginBookingPaymentInterface, Calendar\BookingPaymentStep): require a payment such as a deposit before a booking is confirmed; core holds the slot as pending_payment and the plugin settles it through the Calendar\Bookings host service (SDK 1.98)
 - Busy times from outside core (PluginCalendarBusyInterface): read when free times are listed and again inside the lock before a booking is written; failures fail open (SDK 1.98)
 - Calendar\CalendarEvents host service: keep events from an outside calendar on a person's calendar, keyed by the plugin's own reference (SDK 1.98)
-- $ctx->calendar() (Calendar\WorkspaceCalendar): read one person's events, meetings, time off and bookings, keep outside events with place, notes and whole days, and change or cancel the person's own event as that person (SDK 1.284)
+- $ctx->calendar() (Calendar\WorkspaceCalendar): once the person switched it on themself, read their events, meetings, time off and bookings, keep outside events with place, notes and whole days, and change or cancel the person's own event as that person (SDK 1.284)
 - calendar.event.created|updated|deleted and booking.created|confirmed|rescheduled|cancelled|expired events with ids only (SDK 1.98)
 - Setup\WorkspaceSetup: set up booking rules, services, staff and hours through core routes, as the acting person (for packs) (SDK 1.108)
 - PluginWorkspaceTemplatesInterface: ready starts for one kind of business, offered after a workspace is created and applied by core as the person choosing them (SDK 1.116)

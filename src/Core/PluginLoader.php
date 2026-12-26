@@ -2379,6 +2379,25 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return $this->workspaceActivation !== null && !$this->workspaceActivation->isOn($pluginName, $tenantId);
     }
 
+    /**
+     * Whether the plugin loaded under this slug runs, and is on in this
+     * workspace, read-only included. False for one that was disabled or removed.
+     */
+    public function pluginIsOn(string $slug, int $tenantId): bool
+    {
+        foreach ($this->registeredPlugins as $info) {
+            try {
+                if (\Whity\Core\Plugin\PluginIdentity::slugOf($info['plugin']) === $slug) {
+                    return $this->workspaceActivation === null || $this->workspaceActivation->isVisible($info['plugin']->getName(), $tenantId);
+                }
+            } catch (\InvalidArgumentException) {
+                continue; // not one that could have written anything
+            }
+        }
+
+        return false;
+    }
+
     public function isToolsetOffForWorkspace(?string $toolset, ?int $tenantId = null): bool
     {
         if ($this->workspaceActivation === null || $toolset === null || $toolset === '') {

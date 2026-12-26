@@ -10,7 +10,7 @@ namespace Whity\Sdk\Calendar;
  */
 final class CalendarRefused extends \RuntimeException implements \Whity\Sdk\SdkException
 {
-    /** The person is not active staff of this workspace, or may no longer change their calendar. */
+    /** The person has not switched the sync on, is not active staff here, or may no longer see or change their calendar. */
     public const FORBIDDEN = 'forbidden';
     /** No such item on this person's calendar. */
     public const NOT_FOUND = 'not_found';

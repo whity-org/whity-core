@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Whity\Sdk\Calendar;
 
 use DateTimeImmutable;
+use Whity\Sdk\Http\Request;
 
 /**
  * One person's calendar in the workspace the call runs in, for a plugin that
  * keeps it in step with an outside one (SDK 1.284). Get it from
  * {@see \Whity\Sdk\Context\PluginScope::calendar()}.
  *
- * Every call names the person whose calendar it is and acts for that person
- * alone. Only somebody who is active staff here has one; anybody else reads as
- * an empty calendar and a write throws {@see CalendarRefused}.
+ * Core asks before every call: the person switched this plugin's sync on
+ * themself ({@see switchOn()}), is active staff here, and may see calendars. For
+ * anybody else the calendar reads as empty and a write throws
+ * {@see CalendarRefused}. Every write is in the activity log as the calendar
+ * sync of this person, without what the event says.
  *
  * Outside events are kept apart per plugin: you only find, change and remove
  * the ones you wrote, and {@see between()} never returns outside events, so an
@@ -22,11 +25,26 @@ use DateTimeImmutable;
 interface WorkspaceCalendar
 {
     /**
-     * Whether this person has a calendar here: they are active staff of this
-     * workspace. Ask before you read an empty calendar as "everything was
-     * deleted"; somebody who left reads as empty too.
+     * Whether you may sync this person's calendar now. Ask before you read an
+     * empty calendar as "everything was deleted"; somebody who left or never
+     * switched it on reads as empty too.
      */
     public function has(int $profileId): bool;
+
+    /**
+     * The person signed in to this request lets your plugin sync their
+     * calendar. Call it when they connect. There is no way to do it for
+     * somebody else: a job, an AI app and an API key are refused.
+     *
+     * @throws CalendarRefused
+     */
+    public function switchOn(Request $request): void;
+
+    /**
+     * End the sync for this person. Outside events you wrote that are still on
+     * their calendar go; their own events stay.
+     */
+    public function switchOff(int $profileId): void;
 
     /**
      * What is on the person's calendar touching `[from, to)`, earliest first.
