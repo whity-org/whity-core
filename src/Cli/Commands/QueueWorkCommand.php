@@ -32,7 +32,7 @@ use Whity\Database\Database;
  * `--max-runtime`, or the `--memory` ceiling — so a supervisor (docker
  * `restart: unless-stopped`) starts a fresh process, bounding memory growth in
  * the persistent worker. After a HARD kill mid-job the job's lease expires and
- * the reaper (`reclaimExpired`) returns it to `pending` for another attempt.
+ * the job is `stopped` ({@see JobRepository::stopAbandoned()}): the operator decides.
  * While its worker lives, a job is never given to another one, however long it
  * takes ({@see JobRepository::hold()}).
  *
@@ -514,6 +514,8 @@ final class QueueWorkCommand implements CliCommand
                 // WHIT-2042: a plugin switched off or updated for everybody counts from the next job.
                 // The kernel loaded the plugins' classes first, so its loader is the one to ask.
                 $outdated ??= PluginJobs::outdated((new \Whity\Core\Plugin\PluginTopologyEpoch($pdo))->current(...), $kernel['pluginLoader'], $kernel['pluginEpoch'], $this->logger);
+                // WHIT-2144: while an update has a plugin turned off, its jobs wait.
+                $runner->setPluginJobsWaitUntil(static fn (string $slug): ?int => $loaded->loader?->jobsWaitUntil($slug));
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
                 if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {
@@ -556,11 +558,10 @@ final class QueueWorkCommand implements CliCommand
                 break;
             }
 
-            // Periodically return lease-expired jobs (crashed workers) to pending.
+            // Periodically mark the jobs whose worker is gone: the operator decides about them.
             if (time() - $lastReclaim >= $opts['reclaim']) {
-                $reclaimed = $this->repo->reclaimExpired($opts['visibility']);
-                if ($reclaimed > 0) {
-                    $this->logger->info('[queue:work] reclaimed stuck jobs', ['count' => $reclaimed]);
+                foreach ($this->repo->stopAbandoned($opts['visibility']) as $stopped) {
+                    $this->logger->warning('[queue:work] a job was cut off and stays stopped', ['job' => $stopped['name'], 'id' => $stopped['id']]);
                 }
                 $lastReclaim = time();
             }

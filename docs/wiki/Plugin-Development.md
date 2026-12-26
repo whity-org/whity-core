@@ -1483,10 +1483,15 @@ connection recycling.
 [`JobInterface`](../../sdk/src/JobInterface.php) is the full contract; the two
 obligations that bite hardest:
 
-- **Be idempotent.** Delivery is at-least-once. A worker killed after your side
-  effect but before the completion write re-runs your handler.
+- **Be idempotent.** Your handler runs again after it threw. A job whose worker
+  was killed in the middle is not run again by itself: it stays stopped until
+  whoever runs the installation chooses Run again, and then your handler gets
+  the same payload a second time.
 - **Signal failure by throwing.** A return value is the job's result; an
-  exception is a retry (then a dead-letter).
+  exception is a retry. The last try comes at least five minutes after the one
+  before it. When that fails too, whoever runs the installation sees it in their
+  Inbox and under System statistics, with Run again and Leave it. The message of
+  your exception isn't shown there; it is in the worker's log.
 
 The host restores the enqueuing tenant's `TenantContext` before calling, so
 scope your queries to it — and note that the tenant-isolation conformance kit
@@ -1887,7 +1892,9 @@ $status = $documents->batch($batch->batchId); // status, counts, a result per it
 - **Nothing is issued in the call.** The batch is recorded and queued, and
   `queue:work` issues it a chunk at a time. `status` is `queued`, `running`,
   then `done`; `done` means every item has a result, so count `refused` and
-  `failed` or read `items`.
+  `failed` or read `items`. `failed` (SDK 1.290) means the worker gave up: nothing
+  is running, and the items without a result wait until the operator runs it
+  again. The person who sent the batch sees that in their Inbox.
 - **Each item is checked when it runs**, as the caller who sent the batch:
   a person needs `documents:issue` and is read with the permissions they hold
   then; a background plugin issues only from its own slots, where allowed.

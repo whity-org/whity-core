@@ -256,10 +256,43 @@ test('a failed reply says why and can be sent again', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() =>
     expect(mockApiClient).toHaveBeenCalledWith(
-      '/api/v1/messages/conversations/42/replies',
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ body: 'Confirmed' }) })
+      '/api/v1/messages/9/send-again',
+      expect.objectContaining({ method: 'POST' })
     )
   );
+});
+
+test('a message nobody could confirm: everyone reads it, only somebody who may write can press it', async () => {
+  let pressed = 0;
+  mockApiClient.mockImplementation((url: string, init?: RequestInit) => {
+    if (url === '/api/v1/messages/9/send-again') {
+      pressed += 1;
+      return json(409, { error: 'This message was already sent again, or it did not fail' });
+    }
+    return url === '/api/v1/messages/conversations/42' && !init?.method
+      ? json(200, {
+          data: {
+            ...conversation,
+            messages: [
+              message({ id: 9, kind: 'outbound', body: 'Confirmed', status: 'failed', status_detail: pressed > 0 ? 'sent_again' : 'cut_off' }),
+            ],
+          },
+        })
+      : routes(url, init);
+  });
+  canReply = false;
+  const { unmount } = render(<Chat />);
+  expect(await screen.findByText(/It may have arrived\. Send it again\?/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
+  unmount();
+
+  // Somebody else pressed it a moment earlier: said plainly, and not offered again.
+  canReply = true;
+  render(<Chat />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Send again' }));
+  await waitFor(() => expect(addToast).toHaveBeenCalledWith('It was already sent again.', 'info'));
+  expect(await screen.findByText('Sent again as a new message')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
 });
 
 test('a customer on two channels: messages name their channel, and Send by picks where the reply goes (UC.3)', async () => {

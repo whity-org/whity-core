@@ -37,7 +37,7 @@ final class JobsApiHandler
     private const MAX_KEY_LENGTH = 191;
 
     /** Valid values for the optional ?status= list filter. */
-    private const STATUSES = ['pending', 'reserved', 'dead', 'completed'];
+    private const STATUSES = ['pending', 'reserved', 'dead', 'completed', 'stopped'];
 
     private JobRepository $jobs;
     private JobRegistry $registry;

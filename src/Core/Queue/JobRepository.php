@@ -30,6 +30,8 @@ final class JobRepository
     /** First half of the lock a worker holds on the job it runs; the second is the job's id. */
     private const HOLD = 0x57484A42; // 'WHJB'
     private const HOLD_IDS = 2147483647;
+    /** Seconds before a job that was cut off runs again: after its first try, its second, and later ones. */
+    private const PAUSES = [60, 300, 1800];
 
     private PDO $pdo;
 
@@ -108,9 +110,8 @@ final class JobRepository
 
     /**
      * Atomically claim the next runnable job on a queue, or null when none is
-     * due. `attempts` is incremented on claim, so a worker that crashes before
-     * completing still consumes an attempt (and is eventually dead-lettered
-     * rather than looping forever). The returned array carries the decoded
+     * due. `attempts` is incremented on claim, and tells one worker's turn
+     * from the next ({@see stillMine()}). The returned array carries the decoded
      * payload + attempt counters the runner needs.
      *
      * @return array<string, mixed>|null
@@ -333,43 +334,53 @@ final class JobRepository
     }
 
     /**
-     * Return lease-expired reserved jobs to `pending` (a worker crashed while
-     * holding them; one still on its job keeps it, see {@see hold()}), or dead-letter those that have already reached
-     * `max_attempts` so poison-pill jobs cannot crash-loop forever (#2574).
-     * Returns total rows transitioned (dead-lettered + re-queued).
+     * Mark jobs whose worker was gone before they finished as `stopped`
+     * (WHIT-2033): killed, out of memory, no power, or cut off when a stop took
+     * longer than the container's stop time. Nobody knows how far such a job
+     * got, so it isn't run again by itself; {@see StoppedJobs} shows it to the
+     * operator. It keeps its key, or the scheduler would queue the same hour or
+     * day again. A job whose worker still lives is left alone, see {@see hold()}.
+     *
+     * The kinds that are safe to run twice ({@see StoppedJobWords::AGAIN}) do run
+     * again, up to their number of tries, after a pause that grows.
+     *
+     * @return list<array{id: int, name: string}> the ones that stay stopped
      */
-    public function reclaimExpired(int $visibilitySeconds): int
+    public function stopAbandoned(int $visibilitySeconds): array
     {
-        $cutoff = date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds));
         $free = $this->driver() !== 'pgsql' ? '' : " AND NOT EXISTS (
             SELECT 1 FROM pg_locks l
              WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
                AND l.database = (SELECT d.oid FROM pg_database d WHERE d.datname = current_database())
                AND l.classid::bigint = " . self::HOLD . ' AND l.objid::bigint = jobs.id % ' . self::HOLD_IDS . ')';
-        // @tenant-guard-ignore: reaper dead-letters exhausted lease-expired jobs across all tenants (system infra).
-        $dead = $this->pdo->prepare(
-            "UPDATE jobs
-                SET status = 'dead',
-                    reserved_at = NULL,
-                    last_error = COALESCE(NULLIF(last_error, ''), 'Worker crashed or lease expired after max attempts'),
-                    updated_at = NOW()
-              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts >= max_attempts" . $free
+        $cutoff = date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds));
+        $again = implode(',', array_fill(0, count(StoppedJobWords::AGAIN), '?'));
+        // @tenant-guard-ignore: looks for jobs without a worker across all tenants (system infra).
+        $harmless = $this->pdo->prepare(
+            "SELECT id, name, attempts, max_attempts FROM jobs WHERE status = 'reserved' AND reserved_at <= ?{$free} AND name IN ({$again})"
         );
-        $dead->execute([':cutoff' => $cutoff]);
+        $harmless->execute([$cutoff, ...StoppedJobWords::AGAIN]);
+        foreach ($harmless->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $attempts = (int) $row['attempts'];
+            if ($attempts < (int) $row['max_attempts']) {
+                $this->retry((int) $row['id'], self::PAUSES[max(1, min($attempts, count(self::PAUSES))) - 1], 'The worker was gone before it finished', $attempts);
+            } elseif (StoppedJobWords::sendsNothing((string) $row['name'])) {
+                $this->deadLetter((int) $row['id'], 'The worker was gone before it finished, each time', $attempts);
+            }
+        }
 
-        // @tenant-guard-ignore: reaper returns lease-expired reserved jobs to pending across all tenants (system infra).
+        // @tenant-guard-ignore: marks jobs without a worker across all tenants (system infra).
         $stmt = $this->pdo->prepare(
-            "UPDATE jobs
-                SET status = 'pending', reserved_at = NULL, updated_at = NOW()
-              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts < max_attempts" . $free
+            "UPDATE jobs SET status = 'stopped', updated_at = NOW()
+              WHERE status = 'reserved' AND reserved_at <= :cutoff{$free} RETURNING id, name"
         );
         $stmt->execute([':cutoff' => $cutoff]);
 
-        return $dead->rowCount() + $stmt->rowCount();
+        return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'name' => (string) $r['name']], array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /**
-     * Give free the key of a job that ended dead, and say whether there was one
+     * Give free the key of a job that ended dead or stopped, and say whether there was one
      * (WHIT-2036). Only for a key that means "one at a time": a key made of an
      * hour or a day must stay taken, or the scheduler queues that run again. The
      * dead row stays, and `$quietSeconds` must have passed since it was given
@@ -378,8 +389,8 @@ final class JobRepository
     public function releaseStopped(int $tenantId, string $key, int $quietSeconds): bool
     {
         $stmt = $this->pdo->prepare(
-            "UPDATE jobs SET idempotency_key = NULL
-              WHERE tenant_id = :tenant_id AND idempotency_key = :key AND status = 'dead' AND updated_at <= :cutoff"
+            "UPDATE jobs SET idempotency_key = NULL, status = 'dead', reserved_at = NULL, result = '{\"settled\":\"queued_again\"}'
+              WHERE tenant_id = :tenant_id AND idempotency_key = :key AND status IN ('dead', 'stopped') AND updated_at <= :cutoff"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':key' => $key, ':cutoff' => date('Y-m-d H:i:s', time() - max(0, $quietSeconds))]);
 
@@ -390,7 +401,7 @@ final class JobRepository
      * Hold a job for as long as this worker works on it, however long that is
      * (WHIT-2033). The lock lives in the worker's own database session: when the
      * worker is gone the database lets go of it, and nothing has to be renewed
-     * in the middle of a slow job. Until then {@see reclaimExpired()} leaves the
+     * in the middle of a slow job. Until then {@see stopAbandoned()} leaves the
      * job alone. False when another worker is still on it.
      */
     public function hold(int $id): bool
@@ -409,19 +420,27 @@ final class JobRepository
     /**
      * Put back a job this worker took and couldn't {@see hold()}. It never ran
      * here, so the try that {@see reserve()} counted is given back: a job must
-     * not end dead only because another worker is still on it.
+     * not end dead only because another worker is still on it. With `$youngerThan`
+     * only a job queued less than so many seconds ago.
      */
-    public function giveBack(int $id, int $attempt, int $seconds): bool
+    public function giveBack(int $id, int $attempt, int $seconds, ?int $youngerThan = null): bool
     {
         // @tenant-guard-ignore: worker puts back a job it never started, by id (system infra; cross-tenant queue).
         $stmt = $this->pdo->prepare(
             "UPDATE jobs
                 SET status = 'pending', reserved_at = NULL, attempts = attempts - 1, available_at = :available_at, updated_at = NOW()
-              WHERE id = :id" . self::stillMine($attempt)
+              WHERE id = :id" . self::stillMine($attempt) . ($youngerThan === null ? '' : ' AND created_at > :since')
         );
-        $stmt->execute([':available_at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $id]);
+        $stmt->execute([':available_at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $id] + ($youngerThan === null ? [] : [':since' => date('Y-m-d H:i:s', time() - $youngerThan)]));
 
         return $stmt->rowCount() > 0;
+    }
+
+    /** A later run did what the earlier ones of this kind could not: the operator needn't hear of those ({@see StoppedJobs}). */
+    public function recovered(int $tenantId, string $name): void
+    {
+        $this->pdo->prepare("UPDATE jobs SET result = :result, updated_at = NOW() WHERE tenant_id = :tenant_id AND name = :name AND status = 'dead' AND result IS NULL")
+            ->execute([':result' => self::encode(['settled' => 'later_run']), ':tenant_id' => $tenantId, ':name' => $name]);
     }
 
     public function letGo(int $id): void

@@ -242,6 +242,30 @@ final class MessageRepository
         return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
+    /**
+     * Note that a waiting message is being sent now. False when it isn't due, or
+     * when an earlier run noted it and never said how that ended.
+     */
+    public function startSending(int $tenantId, int $id): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE messages SET send_started_at = :now
+              WHERE tenant_id = :tid AND id = :id AND status = 'queued' AND send_started_at IS NULL
+                AND (send_after IS NULL OR send_after <= :due)"
+        );
+        $now = gmdate('Y-m-d H:i:s');
+        $stmt->execute([':now' => $now, ':due' => $now, ':tid' => $tenantId, ':id' => $id]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /** The channel said it didn't go: it may be tried again. */
+    public function notSent(int $tenantId, int $id): void
+    {
+        $this->db->prepare('UPDATE messages SET send_started_at = NULL WHERE tenant_id = :tid AND id = :id')
+            ->execute([':tid' => $tenantId, ':id' => $id]);
+    }
+
     public function markSent(int $tenantId, int $id, ?string $externalId): void
     {
         $stmt = $this->db->prepare(
@@ -257,6 +281,14 @@ final class MessageRepository
         $this->db->prepare(
             "UPDATE messages SET status = 'failed', status_detail = :detail WHERE tenant_id = :tid AND id = :id AND status = 'queued'"
         )->execute([':detail' => mb_substr($detail, 0, 500), ':tid' => $tenantId, ':id' => $id]);
+    }
+
+    /** Somebody sent a failed message again, as a new one: this one isn't offered any more. */
+    public function markSentAgain(int $tenantId, int $id): void
+    {
+        $this->db->prepare(
+            "UPDATE messages SET status_detail = :detail WHERE tenant_id = :tid AND id = :id AND status = 'failed'"
+        )->execute([':detail' => MessagingService::SENT_AGAIN, ':tid' => $tenantId, ':id' => $id]);
     }
 
     /** Cancel a message still waiting to be sent. False when it has gone or was never queued. */
