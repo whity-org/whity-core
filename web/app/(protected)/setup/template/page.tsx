@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
+import { useTextsReady } from '@/hooks/use-texts-ready';
 import { templateSetupPath } from '@/lib/workspace-template';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
@@ -45,6 +46,7 @@ type Template = components['schemas']['WorkspaceTemplateCard'];
  */
 export default function TemplatePickerPage() {
   const t = useTranslation('admin');
+  const textsReady = useTextsReady('admin');
   const language = useLanguageCode();
   const router = useRouter();
   const homePath = useHomePath();
@@ -126,8 +128,13 @@ export default function TemplatePickerPage() {
     setPicked(null);
   }
 
-  if (loading) {
-    return <LoadingRows label={t('templates.loading', 'Loading the templates')} headers={[t('templates.template', 'Template')]} />;
+  if (loading || !textsReady) {
+    return (
+      <LoadingRows
+        label={textsReady ? t('templates.loading', 'Loading the templates') : ''}
+        headers={[textsReady ? t('templates.template', 'Template') : '']}
+      />
+    );
   }
   // Always a way on: a sign-in can lead here while the server isn't answering (WHIT-1956).
   const toHome = (

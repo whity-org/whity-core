@@ -321,6 +321,24 @@ final class CodePluginActivation
         return $trialEndsAt !== null && strtotime($trialEndsAt) > ($this->clock)();
     }
 
+    /**
+     * Is it off here only because it is not paid for (WHIT-1960)? The operator
+     * offers it to workspaces, it is a paid plugin, and nothing covers it. A
+     * plugin the operator keeps for the system workspace, or that was
+     * withdrawn or that this installation has no licence for, is not: a
+     * workspace isn't told about those.
+     */
+    public function isOffUnpaid(string $pluginName, int $tenantId): bool
+    {
+        $state = $this->stateFor($pluginName, $tenantId);
+
+        return $state['state'] === self::STATE_OFF
+            && $state['reason'] === null
+            && $this->accessOf($pluginName) === self::CHOOSE
+            && $this->installLicenceOf($pluginName) !== 'unlicensed'
+            && !$this->mayTurnOn($pluginName, $tenantId);
+    }
+
     /** Has this workspace never had a trial of the plugin, and does it offer one? */
     public function trialAvailable(string $pluginName, int $tenantId): bool
     {
@@ -439,7 +457,33 @@ final class CodePluginActivation
             throw new \InvalidArgumentException('workspace_access must be one of: ' . implode(', ', self::ACCESS));
         }
         $free = $freeForAll ?? $this->isFreeForAll($pluginName);
+        $before = $this->accessOf($pluginName);
 
+        // Together with the core permissions it ends, so a failure leaves both as they were.
+        $owned = !$this->db->inTransaction();
+        if ($owned) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $this->writeAccess($pluginName, $access, $free, $profileId);
+            if ($access !== $before && $access !== self::ALL) {
+                $this->endCoreAccessWhereOff($pluginName, $access);
+            }
+            if ($owned) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($owned && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $this->access = null;
+            $this->states = [];
+            throw $e;
+        }
+    }
+
+    private function writeAccess(string $pluginName, string $access, bool $free, ?int $profileId): void
+    {
         $stmt = $this->db->prepare(
             'INSERT INTO code_plugin_access (plugin_name, workspace_access, free_for_all, updated_by_profile_id, updated_at)
              VALUES (:plugin, :access, :free, :profile, CURRENT_TIMESTAMP)
@@ -456,6 +500,26 @@ final class CodePluginActivation
         $stmt->execute();
         $this->access = null;
         $this->states = [];
+    }
+
+    /**
+     * The operator narrowed who may use the plugin: the core permissions
+     * approved for its roles end where it is off now, as they do when a
+     * workspace turns it off ({@see setEnabled()}).
+     */
+    private function endCoreAccessWhereOff(string $pluginName, string $access): void
+    {
+        $grants = new \Whity\Core\Plugin\PluginCoreGrants($this->db);
+        foreach ($grants->workspacesWithApprovals($pluginName) as $tenantId) {
+            // An approval for every workspace (0) stays while some may use it.
+            $off = $tenantId === self::SYSTEM_TENANT_ID
+                ? $access === self::OPERATOR
+                : !$this->isVisible($pluginName, $tenantId);
+            if ($off) {
+                $grants->removeAll($pluginName, $tenantId);
+            }
+        }
+        \Whity\Auth\RoleChecker::clearCache();
     }
 
     /**

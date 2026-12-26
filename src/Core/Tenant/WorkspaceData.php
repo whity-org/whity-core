@@ -30,7 +30,7 @@ final class WorkspaceData
         ],
         'Working data that means nothing once it is done.' => [
             'acc_balances', 'calendar_booking_reminders', 'calendar_busy_check_failures', 'calendar_holds', 'chat_link_previews',
-            'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'data_type_restore_states', 'deployments', 'device_events',
+            'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending', 'data_type_restore_states', 'deployments', 'device_events',
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
             'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
             'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds', 'route_finalisations',

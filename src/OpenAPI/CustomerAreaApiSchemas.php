@@ -174,6 +174,12 @@ final class CustomerAreaApiSchemas
                 'request' => 'CustomerAreaLoyaltyWallet',
                 'responses' => [200 => self::json('The address', self::data(SchemaBuilder::ref('CustomerAreaLoyaltyWalletLink')))] + $common + [503 => self::error('The card can\'t be made now')],
             ]),
+            $route('POST', '/loyalty/code', [
+                'summary' => 'Get new codes for the customer\'s loyalty cards',
+                'description' => 'For someone whose code was seen or copied. All their cards here get a new one and the old ones stop at once; what they have stays, and a card saved in a phone\'s wallet is updated. Three times a day. Refused with `no_card` when they don\'t collect here. Takes no body.',
+                'parameters' => [$handle],
+                'responses' => [200 => self::json('The programmes, with the new codes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common + [409 => $refused[409]],
+            ]),
             $route('GET', '/coupons', [
                 'summary' => 'The coupons the workspace gave the customer',
                 'description' => 'The ones they can use first, then those used or ended in the last 90 days. They type the code when they pay (WHIT-1552).',

@@ -6,6 +6,7 @@ namespace Whity\Core\Crm;
 
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RouteContentSheet;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteSubjectApprovedInterface;
 use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
@@ -55,17 +56,22 @@ final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteS
                 $templates->stepsFor((int) $template['id'], $tenantId),
                 $templates->edgesFor((int) $template['id'], $tenantId),
             );
-            $issued = $router->issueOnSubject(
-                $tenantId,
-                $actor,
-                self::TYPE,
-                (int) $deal['id'],
-                null,
-                trim('Won: ' . $deal['title']),
-                $steps,
-                (int) $template['id'],
-                (string) $template['name'],
-            );
+            try {
+                $issued = $router->issueOnSubject(
+                    $tenantId,
+                    $actor,
+                    self::TYPE,
+                    (int) $deal['id'],
+                    null,
+                    trim('Won: ' . $deal['title']),
+                    $steps,
+                    (int) $template['id'],
+                    (string) $template['name'],
+                );
+            } catch (RoutingRejectedException $e) {
+                // Said to whoever sends it, who can then ask for somebody to be put there (WHIT-1373).
+                throw new CrmRejectedException($e->clientMessage, 422, $e->nobodyAt === null ? [] : ['code' => 'nobody_at_step', 'step' => $e->nobodyAt]);
+            }
             unset($value);
 
             return (int) $issued['route']['id'];

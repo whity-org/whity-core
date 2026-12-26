@@ -79,6 +79,20 @@ final class McpOAuthAccessTokenRealEngineTest extends TestCase
         );
     }
 
+    public function testARenewedTokenSaysWhenThePersonAllowedTheApp(): void
+    {
+        $this->member($this->linkedProfile('sub-renewed'), 7);
+        $allowed = time() - 86400;
+
+        self::assertSame($allowed, $this->verifier()->verify($this->token(['sub' => 'sub-renewed', 'client_id' => 'client-claude', 'connected_at' => $allowed]))?->connectedAt);
+        $silent = $this->verifier()->verify($this->token(['sub' => 'sub-renewed', 'client_id' => 'client-claude', 'iat' => time() - 5]));
+        self::assertNotNull($silent);
+        self::assertNull($silent->connectedAt, 'a server that does not say: the token\'s own age is no answer');
+        $odd = $this->verifier()->verify($this->token(['sub' => 'sub-renewed', 'client_id' => 'client-claude', 'connected_at' => 'now']));
+        self::assertNotNull($odd);
+        self::assertNull($odd->connectedAt);
+    }
+
     public function testTheTenantClaimPicksTheWorkspace(): void
     {
         $profileId = $this->linkedProfile('sub-1');

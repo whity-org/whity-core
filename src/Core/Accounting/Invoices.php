@@ -437,6 +437,10 @@ final class Invoices
             if ($claimed !== 1) {
                 throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
             }
+            // WHIT-2013: the row is ours from here. What was checked above has to be what is posted.
+            if (self::content($this->get($tenantId, $id)) !== self::content($view)) {
+                throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
+            }
             $posted = $this->ledger->post($tenantId, $actor, [
                 'journal' => $side['journal'],
                 'date' => (string) $view['issue_date'],
@@ -468,6 +472,20 @@ final class Invoices
         }
 
         return $this->get($tenantId, $id);
+    }
+
+    /**
+     * What an invoice says, for telling whether it changed.
+     *
+     * @param array<string, mixed> $view
+     * @return array<string, mixed>
+     */
+    private static function content(array $view): array
+    {
+        return array_intersect_key($view, array_flip([
+            'contact_id', 'issue_date', 'supply_date', 'due_date', 'currency', 'prices_include_tax', 'notes', 'supplier_number',
+            'credits_invoice_id', 'net_minor', 'tax_minor', 'total_minor', 'lines',
+        ]));
     }
 
     /**

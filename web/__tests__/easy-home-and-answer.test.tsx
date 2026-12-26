@@ -52,7 +52,7 @@ import { EasyOr } from '@/components/easy/easy-parts';
 
 const suggestion = {
   id: 31, agent: { name: 'Sales agent', nameAr: null }, status: 'waiting', tool: 'x', tier: 1, summary: 'Send an invoice',
-  subject: 'INV-2026-0142', arguments: {}, diff: null, permissions: [], undoWindowSeconds: 1800, items: null, agentPaused: false,
+  subject: 'INV-2026-0142', arguments: {}, diff: null, permissions: ['contacts:write'], undoWindowSeconds: 1800, items: null, agentPaused: false,
 };
 const request = {
   id: '88', title: 'Purchase of flour', subtitle: 'Purchase request', timestamp: '2026-12-23 07:00:00', status: 'open', resource_type: 'document', resource_id: '12',
@@ -217,6 +217,18 @@ describe('answering an agent', () => {
     expect(await screen.findByRole('heading', { name: 'It is undone.' })).toBeInTheDocument();
   });
 
+  it('says a text also has another language, and opens it (WHIT-1965)', async () => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, arguments: { id: 5, name: { ar: 'خصم صغير', en: 'Small discount' }, note: { en: 'Hello' } } } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByText('Small discount')).toBeInTheDocument();
+    expect(screen.queryByText('5')).toBeNull();
+    expect(screen.getByText('There is no Arabic text.')).toBeInTheDocument();
+    expect(screen.queryByText('خصم صغير')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Also in Arabic' }));
+    expect(screen.getByText('خصم صغير')).toBeInTheDocument();
+  });
+
   it('says what went wrong and keeps the question', async () => {
     mockWaiting = waits(proposalRow);
     mockSearch = 'answer=proposal:31';
@@ -225,6 +237,28 @@ describe('answering an agent', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, do it' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The invoice changed.');
     expect(screen.getByRole('button', { name: 'Yes, do it' })).toBeEnabled();
+  });
+
+  it('shows every change where it offers Yes (WHIT-2039)', async () => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, arguments: { id: 5, name: 'Northwind', phone: '079 000 0000' }, diff: [{ field: 'name', before: 'North wind', after: 'Northwind' }, { field: 'phone', after: '079 000 0000' }] } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByRole('button', { name: 'Yes, do it' })).toBeInTheDocument();
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['About', 'Name', 'Phone']);
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['INV-2026-0142', 'Northwind', '079 000 0000']);
+  });
+
+  it.each([
+    ['more changes than fit', { arguments: { name: 'a', email: 'b', phone: 'c', notes: 'd' } }],
+    ['a change it has no word for', { arguments: { credit_limit: 500 } }],
+    ['something that can leave the workspace', { permissions: ['invoices:send'] }],
+  ])('has no Yes for %s, and opens the request (WHIT-2039)', async (_what, over) => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, ...over } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByRole('link', { name: 'Open the request' })).toHaveAttribute('href', '/admin/approvals?whole=1');
+    expect(screen.queryByRole('button', { name: 'Yes, do it' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'No, don’t do it' })).toBeInTheDocument();
   });
 
   it('sends anything that is not ordinary to its full page', async () => {

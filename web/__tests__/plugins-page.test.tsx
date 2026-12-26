@@ -404,6 +404,7 @@ describe('PluginsPage optimistic sidenav on disable', () => {
 
     const menu = await openRowMenu(user, 'HelloWorld');
     await user.click(within(menu).getByRole('menuitem', { name: 'Turn off' }));
+    await user.click(await screen.findByRole('button', { name: 'Turn off plugin' }));
 
     await waitFor(() => expect(mockApiPost).toHaveBeenCalled());
     // Optimistic removal targets the plugin's contributed nav hrefs...
@@ -426,6 +427,42 @@ describe('PluginsPage optimistic sidenav on disable', () => {
  * already gated on `plugins:read` — the same permission the server applies
  * before it will send `dropped` at all — so no extra gate is needed here.
  */
+describe('PluginsPage turning off a plugin with approved core permissions', () => {
+  it('says first that they end, and does nothing until confirmed', async () => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:disable']);
+    mockPluginList([ACTIVE_PLUGIN]);
+    mockApiPost.mockClear();
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    const menu = await openRowMenu(user, 'HelloWorld');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Turn off' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/Core permissions you approved for it end now\..*approve them again/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(mockApiPost).not.toHaveBeenCalled();
+  });
+
+  it('shows it when they could not be taken back', async () => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:disable']);
+    mockPluginList([ACTIVE_PLUGIN]);
+    mockApiPost.mockResolvedValue({ data: { data: { message: 'x', state: 'disabled', warning: 'x' } }, error: undefined });
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    const menu = await openRowMenu(user, 'HelloWorld');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Turn off' }));
+    await user.click(await screen.findByRole('button', { name: 'Turn off plugin' }));
+
+    await waitFor(() =>
+      expect(addToast).toHaveBeenCalledWith(expect.stringMatching(/could not be taken back yet/), 'warning', 10000)
+    );
+  });
+});
+
 describe('PluginsPage store Verified marks (WHIT-1014)', () => {
   it('shows Verified and who reviewed it only when the server says so', async () => {
     const user = userEvent.setup();
@@ -711,6 +748,25 @@ describe('PluginsPage rejected screens (#953)', () => {
           params: { path: { name: 'HelloWorld' } },
         }),
       );
+    });
+
+    it('closes and loads the list again when the files of the update are gone (WHIT-2116)', async () => {
+      const user = userEvent.setup();
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([
+        { ...ACTIVE_PLUGIN, install: { update_waiting: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: [] } } },
+      ]);
+      mockApiPost.mockResolvedValue({
+        error: { error: 'This update has to be fetched again. The plugin was not changed.', details: { reason: 'update_gone' } },
+      });
+
+      render(<PluginsPage />);
+      await user.click(await screen.findByRole('button', { name: 'Review access' }));
+      mockPluginList([ACTIVE_PLUGIN]);
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Allow and update' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/asks for more access/)).not.toBeInTheDocument());
     });
   });
 });

@@ -6,6 +6,7 @@ namespace Whity\Core\Report\Feed\Keys;
 
 use PDO;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Identity\MemberStanding;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\Tenant\TenantContext;
@@ -82,7 +83,7 @@ final class FeedGate
         }
         $tenantId = (int) $key['tenant_id'];
         $profileId = (int) $key['profile_id'];
-        if (!$this->isActiveMember($tenantId, $profileId)) {
+        if (!MemberStanding::active($this->pdo, $tenantId, $profileId)) {
             return new FeedRefusal(401, 'Unauthorized', 'This feed key\'s person is no longer in the workspace, so the key has stopped working.', null, true);
         }
         $can = ($this->permissionsFor)($profileId, $tenantId);
@@ -159,15 +160,5 @@ final class FeedGate
     public function release(FeedCaller $caller): void
     {
         $this->access->release($caller->keyId, $caller->tenantId);
-    }
-
-    private function isActiveMember(int $tenantId, int $profileId): bool
-    {
-        $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' LIMIT 1"
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
-
-        return $stmt->fetchColumn() !== false;
     }
 }

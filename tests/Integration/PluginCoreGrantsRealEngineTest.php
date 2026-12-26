@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PluginCoreGrantsApiHandler;
+use Whity\Api\RolesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Plugin\HostCorePermissionGrants;
@@ -109,10 +110,7 @@ final class PluginCoreGrantsRealEngineTest extends TestCase
     public function testRevokingTakesBackOnlyWhatTheApprovalAdded(): void
     {
         // An admin had already given hr calendar:write themselves.
-        $this->pdo->prepare(
-            'INSERT INTO role_permissions (role_id, permission_id, created_at)
-             SELECT ?, id, NOW() FROM permissions WHERE name = ?'
-        )->execute([$this->roleId('hr', self::TENANT), 'calendar:write']);
+        $this->rolePermission('hr', self::TENANT, 'calendar:write');
 
         $grants = new PluginCoreGrants($this->pdo);
         $grants->approve($this->plugin(), 'hr', self::TENANT, null, ['calendar:write', 'calendar:manage']);
@@ -120,6 +118,27 @@ final class PluginCoreGrantsRealEngineTest extends TestCase
 
         self::assertSame(['calendar:write'], $this->rolePermissions('hr', self::TENANT, core: true), 'the admin\'s own grant stays');
         self::assertFalse($grants->isGranted('AcmeLeave', 'hr', 'calendar:manage', self::TENANT));
+    }
+
+    public function testAnApprovalStillEndsAfterTheRoleWasSaved(): void
+    {
+        $grants = new PluginCoreGrants($this->pdo);
+        $grants->approve($this->plugin(), 'hr', self::TENANT, null, ['calendar:write']);
+        $this->rolePermission('hr', self::TENANT, 'users:read');
+
+        // The role editor sends the whole list back, one permission added and one gone.
+        TenantContext::setTenantId(self::TENANT);
+        $saved = (new RolesApiHandler($this->pdo, new HookManager()))->update(
+            new Request('PATCH', '/api/roles/x', ['Content-Type' => 'application/json'], (string) json_encode([
+                'permissions' => ['acme_leave:read', 'calendar:write', 'audit:read'],
+            ])),
+            ['id' => (string) $this->roleId('hr', self::TENANT)]
+        );
+        self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
+        self::assertSame(['audit:read', 'calendar:write'], $this->rolePermissions('hr', self::TENANT, core: true));
+
+        self::assertSame(['calendar:write'], $grants->revoke('AcmeLeave', 'hr', self::TENANT));
+        self::assertSame(['audit:read'], $this->rolePermissions('hr', self::TENANT, core: true), 'the approval ended, what the save added stays');
     }
 
     public function testTurningThePluginOffOrRemovingItTakesTheApprovalsAway(): void
@@ -221,6 +240,15 @@ final class PluginCoreGrantsRealEngineTest extends TestCase
         $request->user = (object) ['profile_id' => self::OPERATOR];
 
         return $request;
+    }
+
+    /** A permission somebody gave the role by hand. */
+    private function rolePermission(string $role, int $tenantId, string $permission): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO role_permissions (role_id, permission_id, created_at)
+             SELECT ?, id, NOW() FROM permissions WHERE name = ?'
+        )->execute([$this->roleId($role, $tenantId), $permission]);
     }
 
     private function roleId(string $name, int $tenantId): int

@@ -111,6 +111,7 @@ final class AuditSentences
      *   audit.sentence.auth_password_reset_submitted_for_approval = A password reset is waiting for approval
      *   audit.sentence.auth_refresh_failure = {actor} could not stay signed in
      *   audit.sentence.auth_refresh_token_reuse_detected = A used sign-in token was tried again for {actor}, so the session was ended
+     *   audit.sentence.auth_refresh_answer_lost = {actor}'s phone missed a sign-in renewal and was given a new one
      *   audit.sentence.auth_session_revoked = {actor} ended a session
      *   audit.sentence.auth_session_revoked_others = {actor} ended their other sessions
      *   audit.sentence.auth_two_factor_policy_enrollment_required = {actor} must set up two-step sign-in
@@ -125,7 +126,11 @@ final class AuditSentences
      *   audit.sentence.email_verification_failed = An email confirmation failed
      *   audit.sentence.email_verification_requested = {actor} asked to confirm an email address
      *   audit.sentence.loyalty_balance_corrected = {actor} corrected {target}'s loyalty balance
+     *   audit.sentence.loyalty_code_renewed = {actor} got a new code for their loyalty card
      *   audit.sentence.loyalty_entry_undone = {actor} undid a loyalty entry of {target}
+     *   audit.sentence.loyalty_name_check_done = {actor} checked a customer's name before a reward
+     *   audit.sentence.loyalty_name_check_off = {actor} turned off asking for a customer's name before a reward
+     *   audit.sentence.loyalty_name_check_on = {actor} turned on asking for a customer's name before a reward
      *   audit.sentence.loyalty_program_changed = {actor} changed loyalty programme {target}
      *   audit.sentence.loyalty_program_created = {actor} made loyalty programme {target}
      *   audit.sentence.loyalty_reward_changed = {actor} changed loyalty reward {target}
@@ -134,6 +139,9 @@ final class AuditSentences
      *   audit.sentence.loyalty_referral_attached = {actor} added who invited {target}
      *   audit.sentence.loyalty_referral_declined = {actor} refused the referral perks of {target}
      *   audit.sentence.loyalty_referrals_changed = {actor} changed how referrals work
+     *   audit.sentence.mcp_app_allowed = {actor} let AI app {target} in again
+     *   audit.sentence.mcp_app_refused = {actor}: AI app {target} tried again after its access was removed
+     *   audit.sentence.mcp_app_revoked = {actor} removed the access of AI app {target}
      *   audit.sentence.mcp_connection_created = {actor} connected an AI app
      *   audit.sentence.mcp_connection_revoked = {actor} disconnected an AI app
      *   audit.sentence.mcp_resources_read = {actor} read data through a connected AI app
@@ -247,6 +255,7 @@ final class AuditSentences
      *   audit.sentence.connection_deleted = {actor} deleted connection {target}
      *   audit.sentence.connection_disconnected = {actor} disconnected {target}
      *   audit.sentence.connection_paused = {actor} paused connection {target}
+     *   audit.sentence.connection_record_sent_again = {actor} sent a record again through connection {target}
      *   audit.sentence.connection_resumed = {actor} resumed connection {target}
      *   audit.sentence.connection_signed_in = {actor} signed in to connection {target} again
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
@@ -383,6 +392,7 @@ final class AuditSentences
         'auth.password_reset.submitted_for_approval' => 'A password reset is waiting for approval',
         'auth.refresh.failure' => '{actor} could not stay signed in',
         'auth.refresh_token_reuse_detected' => 'A used sign-in token was tried again for {actor}, so the session was ended',
+        'auth.refresh_answer_lost' => "{actor}'s phone missed a sign-in renewal and was given a new one",
         'auth.session.revoked' => '{actor} ended a session',
         'auth.session.revoked_others' => '{actor} ended their other sessions',
         'auth.two_factor_policy.enrollment_required' => '{actor} must set up two-step sign-in',
@@ -397,7 +407,11 @@ final class AuditSentences
         'email.verification.failed' => 'An email confirmation failed',
         'email.verification.requested' => '{actor} asked to confirm an email address',
         'loyalty.balance.corrected' => "{actor} corrected {target}'s loyalty balance",
+        'loyalty.code.renewed' => '{actor} got a new code for their loyalty card',
         'loyalty.entry.undone' => '{actor} undid a loyalty entry of {target}',
+        'loyalty.name_check.done' => "{actor} checked a customer's name before a reward",
+        'loyalty.name_check.off' => "{actor} turned off asking for a customer's name before a reward",
+        'loyalty.name_check.on' => "{actor} turned on asking for a customer's name before a reward",
         'loyalty.program.changed' => '{actor} changed loyalty programme {target}',
         'loyalty.program.created' => '{actor} made loyalty programme {target}',
         'loyalty.reward.changed' => '{actor} changed loyalty reward {target}',
@@ -406,6 +420,9 @@ final class AuditSentences
         'loyalty.referral.attached' => '{actor} added who invited {target}',
         'loyalty.referral.declined' => '{actor} refused the referral perks of {target}',
         'loyalty.referrals.changed' => '{actor} changed how referrals work',
+        'mcp.app.allowed' => '{actor} let AI app {target} in again',
+        'mcp.app.refused' => '{actor}: AI app {target} tried again after its access was removed',
+        'mcp.app.revoked' => '{actor} removed the access of AI app {target}',
         'mcp.connection.created' => '{actor} connected an AI app',
         'mcp.connection.revoked' => '{actor} disconnected an AI app',
         'mcp.resources.read' => '{actor} read data through a connected AI app',
@@ -507,6 +524,7 @@ final class AuditSentences
         'connection.deleted' => '{actor} deleted connection {target}',
         'connection.disconnected' => '{actor} disconnected {target}',
         'connection.paused' => '{actor} paused connection {target}',
+        'connection.record_sent_again' => '{actor} sent a record again through connection {target}',
         'connection.resumed' => '{actor} resumed connection {target}',
         'connection.signed_in' => '{actor} signed in to connection {target} again',
         'user.membership.removed' => '{actor} removed {target} from the workspace',

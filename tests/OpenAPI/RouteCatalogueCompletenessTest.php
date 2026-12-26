@@ -147,6 +147,8 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'DELETE /api/mcp/apps/{id}',
         'GET /api/admin/mcp/apps',
         'DELETE /api/admin/mcp/apps/{id}',
+        'POST /api/mcp/apps/{id}/allow',
+        'POST /api/admin/mcp/apps/{id}/allow',
         // WHIT-832: an agent credential's grant. Never declared: a declared
         // route becomes an MCP tool, and an agent must not reach its own grant.
         'GET /api/mcp/tokens/{jti}/grant',

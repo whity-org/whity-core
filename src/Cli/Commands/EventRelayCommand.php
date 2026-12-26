@@ -56,11 +56,13 @@ final class EventRelayCommand implements CliCommand, CommandHelp
      * third.
      *
      * @param \Closure(int): void|null $sleeper
+     * @param (\Closure(): bool)|null $outdated Whether the plugins changed since they were loaded: the relay then ends (WHIT-2042).
      */
     public function __construct(
         ?EventRelay $relay = null,
         ?LoggerInterface $logger = null,
         ?\Closure $sleeper = null,
+        private ?\Closure $outdated = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
         $this->relay = $relay;
@@ -88,6 +90,12 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         $this->database = $database;
         $this->resetRequest = $kernel['resetRequest'];
         $hooks = $kernel['hookManager'];
+        $this->outdated ??= \Whity\Core\Queue\PluginJobs::outdated(
+            (new \Whity\Core\Plugin\PluginTopologyEpoch($database->getPdo()))->current(...),
+            $kernel['pluginLoader'],
+            $kernel['pluginEpoch'],
+            $this->logger
+        );
         \Whity\register_service(Database::class, $database);
         \Whity\register_service(HookManager::class, $hooks);
 
@@ -147,6 +155,11 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         $this->logger->info('[events:relay] started', ['once' => $opts['once']]);
 
         while (true) {
+            // Before an event is taken, so it waits for the relay that starts next.
+            if ($this->outdated !== null && ($this->outdated)()) {
+                $this->logger->info('[events:relay] stopping (plugins changed)', ['relayed' => $relayed]);
+                break;
+            }
             if (time() - $lastReclaim >= $opts['reclaim']) {
                 $reclaimed = $relay->reclaimExpired($opts['visibility']);
                 if ($reclaimed > 0) {

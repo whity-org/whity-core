@@ -41,6 +41,9 @@ export function EmailAddressesSettings() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [newEmail, setNewEmail] = useState('');
+  // Asked for once the server says the account has a password.
+  const [passwordNeeded, setPasswordNeeded] = useState(false);
+  const [password, setPassword] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -76,9 +79,20 @@ export function EmailAddressesSettings() {
 
     setAdding(true);
     try {
-      const { error, response: res } = await api.POST('/api/v1/me/emails', { body: { email } });
+      const { error, response: res } = await api.POST('/api/v1/me/emails', {
+        body: passwordNeeded ? { email, current_password: password } : { email },
+      });
       if (!res.ok) {
-        const body = (error ?? {}) as { error?: string };
+        const body = (error ?? {}) as { error?: string; details?: { reason?: string } };
+        if (body.details?.reason === 'password_needed') {
+          setPasswordNeeded(true);
+          return;
+        }
+        if (body.details?.reason === 'password_wrong') {
+          setPassword('');
+          addToast(t('emails.add.passwordWrong', 'That is not your current password.'), 'error');
+          return;
+        }
         addToast(
           body.error ||
             t('emails.add.errorWithStatus', 'Failed to add email address ({status}).', {
@@ -93,6 +107,8 @@ export function EmailAddressesSettings() {
         'success'
       );
       setNewEmail('');
+      setPassword('');
+      setPasswordNeeded(false);
       await load();
     } catch {
       addToast(t('emails.add.error', 'Failed to add email address.'), 'error');
@@ -280,7 +296,7 @@ export function EmailAddressesSettings() {
         </ul>
       )}
 
-      <form onSubmit={(e) => void handleAdd(e)} className="flex gap-2 pt-2">
+      <form onSubmit={(e) => void handleAdd(e)} className="flex flex-wrap items-end gap-2 pt-2">
         <Input
           type="email"
           placeholder={t('emails.add.placeholder', 'Add another email address')}
@@ -290,7 +306,24 @@ export function EmailAddressesSettings() {
           className="max-w-sm"
           data-testid="email-add-input"
         />
-        <Button type="submit" variant="outline" disabled={adding || newEmail.trim() === ''} className="gap-2" data-testid="email-add-submit">
+        {passwordNeeded && (
+          <div className="w-full max-w-sm space-y-1">
+            <label htmlFor="email-add-password" className="text-sm font-medium text-foreground">
+              {t('emails.add.password', 'Enter your current password to add this address')}
+            </label>
+            <Input
+              id="email-add-password"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={adding}
+              data-testid="email-add-password"
+            />
+          </div>
+        )}
+        <Button type="submit" variant="outline" disabled={adding || newEmail.trim() === '' || (passwordNeeded && password === '')} className="gap-2" data-testid="email-add-submit">
           <IconPlus className="w-4 h-4" />
           {t('emails.add.submit', 'Add')}
         </Button>

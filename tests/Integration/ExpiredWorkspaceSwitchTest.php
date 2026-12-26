@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\LiveSession;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\AuthHandler;
 use Whity\Auth\JwtParser;
@@ -247,13 +248,13 @@ final class ExpiredWorkspaceSwitchTest extends TestCase
 
     private function switchAs(int $profileId, int $from, int $to): Response
     {
-        $_COOKIE['access_token'] = $this->jwt->create([
+        $_COOKIE['access_token'] = LiveSession::forAccess($this->pdo, $this->jwt, $this->jwt->create([
             'profile_id'       => $profileId,
             'active_tenant_id' => $from,
             'email'            => 'person@example.test',
             'role'             => 'admin',
             'token_epoch'      => 0,
-        ], 900, 'access');
+        ], 900, 'access'));
 
         return $this->auth->handleSwitchTenant(new Request(
             'POST',

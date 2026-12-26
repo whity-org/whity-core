@@ -87,6 +87,8 @@ final class SchemaLabels
         'itemLabel',
         // The caption on a `fieldArray`'s "Add another" button (SDK 1.113).
         'addLabel',
+        // The line of help under a form field (SDK 1.279).
+        'help',
     ];
 
     /**

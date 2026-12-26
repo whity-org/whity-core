@@ -639,6 +639,11 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         canChange={access.canWrite}
         canInvoice={access.canInvoice}
         onChanged={(changed, what) => {
+          if (what === 'timeChanged') {
+            setSheet((current) => (current === null ? null : { ...current, booking: changed }));
+            refetch();
+            return;
+          }
           setSheet((current) => (current === null ? null : { ...current, booking: changed, startWith: null, suggest: false }));
           setSelected(null);
           addToast(

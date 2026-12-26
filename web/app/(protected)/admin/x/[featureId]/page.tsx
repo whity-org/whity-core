@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
+import { api } from '@/lib/api/client';
+import { useFetch } from '@/hooks/useFetch';
 import type { PluginFeature } from '@/lib/plugin-features';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
 import {
@@ -18,9 +21,11 @@ import {
   PrintScreenButton,
 } from '@/components/plugin/blocks/print-snapshot';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { IconPuzzle } from '@tabler/icons-react';
+import { useProvidedBy } from '@/hooks/use-provided-by';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 
@@ -98,6 +103,7 @@ function PluginAccessBanner() {
  */
 function BlocksScreen({ feature, urlQuery }: { feature: PluginFeature; urlQuery: string }) {
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
   // One collector per screen, kept across renders.
   const [collector] = useState(() => new PrintCollector());
   const printable = feature.print?.printable !== false;
@@ -106,12 +112,60 @@ function BlocksScreen({ feature, urlQuery }: { feature: PluginFeature; urlQuery:
     <div className="space-y-8">
       <AdminHeader
         title={feature.label}
-        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-          plugin: feature.plugin,
-        })}
+        description={providedBy(feature.plugin)}
         action={printable ? <PrintScreenButton featureId={feature.id} collector={collector} /> : undefined}
       />
       {printable ? <PrintCollectorProvider collector={collector}>{renderer}</PrintCollectorProvider> : renderer}
+    </div>
+  );
+}
+
+/**
+ * WHIT-1960: a link to a screen that isn't there. When it belongs to a paid
+ * plugin that is off here because it is not paid for, the server's sentence
+ * says so, with the way to turn it on for whoever may pay. Anything else,
+ * known or not, reads as before.
+ */
+function MissingFeature({ featureId }: { featureId: string }) {
+  const t = useTranslation('plugin');
+  const { data: unpaid, loading } = useFetch(async () => {
+    const { data: body } = await api.GET('/api/v1/frontend/features/{id}/unpaid', { params: { path: { id: featureId } } });
+    return body?.data ?? null;
+  }, [featureId]);
+
+  if (loading) {
+    return <Skeleton className="h-64 w-full rounded-lg" />;
+  }
+  if (unpaid) {
+    return (
+      <div className="space-y-8">
+        <AdminHeader title={unpaid.plugin} description={unpaid.message} />
+        {unpaid.mayTurnOn ? (
+          <Button asChild>
+            <Link href="/admin/plugins">{t('access.openPlugins', 'Open Settings › Plugins')}</Link>
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <AdminHeader
+        title={t('feature.unavailable.title', 'Feature unavailable')}
+        description={t(
+          'feature.unavailable.description',
+          'This plugin feature could not be resolved.'
+        )}
+      />
+      <AccessDenied
+        title={t('feature.notAvailable.title', 'Not available')}
+        description={t(
+          'feature.notAvailable.description',
+          "The feature '{id}' does not exist or you do not have permission to use it.",
+          { id: featureId }
+        )}
+      />
     </div>
   );
 }
@@ -133,6 +187,7 @@ function PluginFeatureScreen() {
   // feature renders inside, and its header shares `feature.providedBy` with
   // ActionScreen/EmbedScreen — one key, one English string, translated once.
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
 
   if (isLoading) {
     return (
@@ -151,25 +206,7 @@ function PluginFeatureScreen() {
   // The server already filtered the list by permission, so "not in the list"
   // covers both unknown ids and features the user may not use.
   if (feature === undefined) {
-    return (
-      <div className="space-y-8">
-        <AdminHeader
-          title={t('feature.unavailable.title', 'Feature unavailable')}
-          description={t(
-            'feature.unavailable.description',
-            'This plugin feature could not be resolved.'
-          )}
-        />
-        <AccessDenied
-          title={t('feature.notAvailable.title', 'Not available')}
-          description={t(
-            'feature.notAvailable.description',
-            "The feature '{id}' does not exist or you do not have permission to use it.",
-            { id: featureId }
-          )}
-        />
-      </div>
-    );
+    return <MissingFeature featureId={featureId} />;
   }
 
   // A registered bespoke screen always wins — and is the only way to render
@@ -199,9 +236,7 @@ function PluginFeatureScreen() {
     <div className="space-y-8">
       <AdminHeader
         title={feature.label}
-        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-          plugin: feature.plugin,
-        })}
+        description={providedBy(feature.plugin)}
       />
       <div className="rounded-lg border border-dashed border-border bg-card p-10 text-center">
         <IconPuzzle size={32} className="mx-auto mb-3 text-muted-foreground" />

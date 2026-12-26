@@ -334,6 +334,10 @@
         "builder.settings.submit.hint": "Name what happens, such as “Send application”.",
         "builder.settings.title": "Title",
         "builder.settings.title.hint": "The heading people read. Leave it empty to show the form name.",
+        "builder.settings.usual": "How long an answer takes",
+        "builder.settings.usual.body": "The person who sent it sees this while they wait, so they know when to expect news.",
+        "builder.settings.usual.days": "Usual time, in working days",
+        "builder.settings.usual.hint": "Up to 60. Weekends and days you are closed are not counted. Leave it empty to say nothing.",
         "builder.status.closed": "Closed",
         "builder.status.draft": "Draft",
         "builder.status.open": "Open",
@@ -690,6 +694,10 @@
         "responses.error": "The responses could not be loaded.",
         "responses.error.one": "This response could not be loaded.",
         "responses.export": "Export responses",
+        "responses.late": "Taking longer than usual: {count}",
+        "responses.late.all": "Show all responses",
+        "responses.late.one": "Longer than usual",
+        "responses.late.only": "Show only these",
         "responses.loading": "Loading responses",
         "responses.no": "No",
         "responses.noAnswer": "No answer",
@@ -699,6 +707,7 @@
         "responses.routing.none": "Not sent anywhere",
         "responses.routing.notApproved": "Not approved",
         "responses.routing.sentBack": "Sent back for changes",
+        "responses.routing.waitingToStart": "Waiting for a reviewer",
         "responses.routing.with": "With {step}",
         "responses.routing.withdrawn": "Withdrawn",
         "responses.title": "Responses",
@@ -749,6 +758,11 @@
         "unfinished.reminders.how": "By email and in the app, 2 days after they last saved and once more after 7 days, then never again. The reminder opens the form where they stopped. They can stop it with one click, and nobody is reminded once they send it or the form closes.",
         "unfinished.reminders.switch": "Remind them to finish it",
         "unfinished.review": "Review, before sending",
-        "unfinished.title": "Started, not sent: {count}"
+        "unfinished.title": "Started, not sent: {count}",
+        "usual.few": "An answer usually takes {count} working days.",
+        "usual.longer": "This is taking longer than usual.",
+        "usual.many": "An answer usually takes {count} working days.",
+        "usual.one": "An answer usually takes 1 working day.",
+        "usual.two": "An answer usually takes 2 working days."
     }
 }
