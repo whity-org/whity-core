@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\InstallFromStoreApiHandler;
 use Whity\Api\PluginsApiHandler;
@@ -21,7 +22,9 @@ use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginRoleSeeder;
+use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\JobRunner;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -31,9 +34,11 @@ use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\JobInterface;
 use Whity\Storage\LocalStorageDriver;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
+use Whity\Storage\TenantStorageConfigRepository;
 
 /**
  * S7, WHIT-870, on the real schema (SQLite, or Postgres with PHPUNIT_PG_DSN):
@@ -560,7 +565,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
         self::assertSame(['workspaces' => 1, 'all' => false], $this->mustBeListed()['used_by']);
         $use->setAccess($this->plugin, $use::ALL);
-        self::assertSame((int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id <> 0')->fetchColumn(), $says());
+        self::assertSame((int) $this->rows('SELECT COUNT(*) AS n FROM tenants WHERE id <> 0')[0]['n'], $says());
         $use->setAccess($this->plugin, $use::OPERATOR);
         self::assertSame(0, $says());
     }
@@ -599,7 +604,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(["What Shop orders kept in one{$this->plugin} was deleted", 'حُذف معظم ما حفظته إضافة طلبات المتجر في two' . $this->plugin], [$gone[0]['subject'], $gone[2]['subject']]);
         self::assertStringNotContainsString('A few files stayed', $gone[0]['body']);
         self::assertStringEndsWith('بقيت ملفات قليلة، لأن إضافة أخرى بالاسم نفسه قد تستخدمها.', $gone[2]['body']);
-        self::assertSame([], $this->pdo->query("SELECT channel FROM notification_deliveries WHERE channel <> 'in_app'")->fetchAll(), 'in the Inbox only');
+        self::assertSame([], $this->rows("SELECT channel FROM notification_deliveries WHERE channel <> 'in_app'"), 'in the Inbox only');
     }
 
     /** The same moment is another day in Amman, and Jordan's December is كانون الأول. */
@@ -630,6 +635,68 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame([$one['admin'], "Shop orders was removed from one{$this->plugin}, with its data"], [$told[0]['to'], $told[0]['subject']]);
         self::assertStringContainsString("What you saved in it is deleted and can't be brought back.", $told[0]['body']);
         self::assertStringContainsString('حُذف ما حفظته فيها ولا يمكن استعادته.', $told[2]['body']);
+    }
+
+    /** The clean-up never touches a workspace's own bucket, so its notice says that those files are still there. */
+    #[TestWith([false, 'What Shop orders kept in one{plugin} was deleted, except files in your own storage', 'حُذف ما حفظته إضافة طلبات المتجر في two{plugin}، ما عدا الملفات في مساحة التخزين الخاصة بك'])]
+    #[TestWith([true, 'Shop orders was removed from one{plugin}, with its data', 'أُزيلت إضافة طلبات المتجر من two{plugin} مع بياناتها'])]
+    public function testAWorkspaceWithItsOwnStorageHearsThatItsFilesThereStay(bool $atOnce, string $english, string $arabic): void
+    {
+        [$files, $one, $two] = $this->usedInTwoWorkspaces();
+        foreach ([$one['id'], $two['id']] as $id) {
+            (new TenantStorageConfigRepository($this->pdo))->upsert($id, ['endpoint' => 'https://s3.example.com', 'region' => 'eu', 'bucket' => 'theirs', 'access_key' => 'k', 'secret_encrypted' => 'sealed']);
+        }
+        $stored = new PluginStoredData($this->pdo, static fn () => $files);
+        if ($atOnce) {
+            $this->plugins->setStoredData($stored);
+            self::assertSame(200, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+        } else {
+            $this->uninstall();
+            $this->notices();
+            (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: $stored))->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+        }
+
+        $told = $this->notices();
+        self::assertSame(str_replace('{plugin}', $this->plugin, [$english, $arabic]), [$told[0]['subject'], $told[2]['subject']]);
+        self::assertStringEndsWith(' Files in your own storage are still there; delete them yourselves if you want.', $told[0]['body']);
+        self::assertStringEndsWith(' الملفات في مساحة التخزين الخاصة بك ما زالت فيها، ويمكنك حذفها بنفسك إن أردت.', $told[2]['body']);
+    }
+
+    /**
+     * A known limit: removing at once doesn't stop a job of the plugin that is running. What the
+     * job saves after its folder was emptied stays, until a plugin of that name is removed again.
+     */
+    public function testWhatARunningJobSavesAfterTheCleanUpStays(): void
+    {
+        [$clean, $files, $slug, [$one]] = $this->storedData();
+        $files->put("tenants/{$one}/{$slug}/before.txt", 'x');
+        $jobs = new JobRepository($this->pdo);
+        $jobs->enqueue($one, $slug . ':sync', []);
+        $registry = new JobRegistry();
+        $purged = [];
+        $registry->register($slug . ':sync', new class (function () use ($clean, $files, $slug, $one, &$purged): void {
+            $purged = $clean->purge($this->loader, only: $this->plugin)['purged'];
+            $files->put("tenants/{$one}/{$slug}/after.txt", 'x');
+            $this->secret($one, $slug);
+        }) implements JobInterface {
+            public function __construct(private readonly \Closure $work)
+            {
+            }
+
+            public function handle(array $payload): array
+            {
+                ($this->work)();
+
+                return [];
+            }
+        });
+
+        self::assertTrue((new JobRunner($jobs, $registry))->processNext());
+
+        self::assertSame([$this->plugin], $purged, 'a running job does not hold up the clean-up');
+        self::assertSame(["tenants/{$one}/{$slug}/after.txt"], $files->list("tenants/{$one}/"));
+        self::assertSame([$one], $this->secretsOf($slug));
+        self::assertSame([], $this->rows("SELECT id FROM jobs WHERE name = '{$slug}:sync'"), 'and the job is not run again');
     }
 
     /** What failed is not told as done. Once it works, those who had it on hear it, though nobody heard the beginning. */
@@ -705,12 +772,21 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         return $id;
     }
 
+    /** @return list<array<string, mixed>> */
+    private function rows(string $sql): array
+    {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute();
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     private int $readUpTo = 0;
 
     /** @return list<array{to: int, subject: string, body: string}> the notices since the last look */
     private function notices(): array
     {
-        $new = $this->pdo->query("SELECT id, recipient_profile_id, subject, body FROM notifications WHERE id > {$this->readUpTo} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        $new = $this->rows("SELECT id, recipient_profile_id, subject, body FROM notifications WHERE id > {$this->readUpTo} ORDER BY id");
         $this->readUpTo = (int) (end($new)['id'] ?? $this->readUpTo);
 
         return array_map(static fn (array $n): array => ['to' => (int) $n['recipient_profile_id'], 'subject' => (string) $n['subject'], 'body' => (string) $n['body']], $new);

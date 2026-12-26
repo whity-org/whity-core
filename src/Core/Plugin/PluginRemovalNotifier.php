@@ -39,22 +39,30 @@ final class PluginRemovalNotifier
 
     private const WORDS = [
         'en' => [
-            'removed' => ['{plugin} was removed from {workspace}', 'Whoever runs this site removed it on {date}. Its screens are gone, and what you saved in it is kept until {end}. After that it is deleted for good. If you still need it, ask them before that day.'],
-            'back' => ['{plugin} is back in {workspace}, with everything you saved in it.', ''],
-            'back_some' => ['{plugin} is back in {workspace}.', ''],
-            'gone' => ['What {plugin} kept in {workspace} was deleted', 'It was removed on {date}, and its time to come back is over. Its data can\'t be brought back. Backup copies may still hold it until whoever runs this site deletes them.'],
-            'gone_most' => ['Most of what {plugin} kept in {workspace} was deleted', null],
-            'at_once' => ['{plugin} was removed from {workspace}, with its data', 'Whoever runs this site removed it on {date}. What you saved in it is deleted and can\'t be brought back. Backup copies may still hold it until they delete them.'],
+            'notices' => [
+                'removed' => ['{plugin} was removed from {workspace}', 'Whoever runs this site removed it on {date}. Its screens are gone, and what you saved in it is kept until {end}. After that it is deleted for good. If you still need it, ask them before that day.'],
+                'back' => ['{plugin} is back in {workspace}, with everything you saved in it.', ''],
+                'back_some' => ['{plugin} is back in {workspace}.', ''],
+                'gone' => ['What {plugin} kept in {workspace} was deleted', 'It was removed on {date}, and its time to come back is over. Its data can\'t be brought back. Backup copies may still hold it until whoever runs this site deletes them.'],
+                'gone_most' => ['Most of what {plugin} kept in {workspace} was deleted', null],
+                'at_once' => ['{plugin} was removed from {workspace}, with its data', 'Whoever runs this site removed it on {date}. What you saved in it is deleted and can\'t be brought back. Backup copies may still hold it until they delete them.'],
+                'gone_own' => ['What {plugin} kept in {workspace} was deleted, except files in your own storage', null],
+            ],
             'left' => 'A few files stayed, because another plugin with the same name may use them.',
+            'own' => 'Files in your own storage are still there; delete them yourselves if you want.',
         ],
         'ar' => [
-            'removed' => ['أُزيلت إضافة {plugin} من {workspace}', 'أزالها مشغّل المنصة في {date}. اختفت شاشاتها، ويبقى ما حفظته فيها حتى {end}. بعد ذلك يُحذف نهائيًا. إن كنت لا تزال تحتاج إليها فتواصل معه قبل ذلك اليوم.'],
-            'back' => ['عادت إضافة {plugin} إلى {workspace} بكل ما حفظته فيها.', ''],
-            'back_some' => ['عادت إضافة {plugin} إلى {workspace}.', ''],
-            'gone' => ['حُذف ما حفظته إضافة {plugin} في {workspace}', 'أُزيلت في {date} وانتهت مدة استعادتها، ولا يمكن استعادة بياناتها. قد تبقى في النسخ الاحتياطية إلى أن يحذفها مشغّل المنصة.'],
-            'gone_most' => ['حُذف معظم ما حفظته إضافة {plugin} في {workspace}', null],
-            'at_once' => ['أُزيلت إضافة {plugin} من {workspace} مع بياناتها', 'أزالها مشغّل المنصة في {date}. حُذف ما حفظته فيها ولا يمكن استعادته. قد يبقى في النسخ الاحتياطية إلى أن يحذفها.'],
+            'notices' => [
+                'removed' => ['أُزيلت إضافة {plugin} من {workspace}', 'أزالها مشغّل المنصة في {date}. اختفت شاشاتها، ويبقى ما حفظته فيها حتى {end}. بعد ذلك يُحذف نهائيًا. إن كنت لا تزال تحتاج إليها فتواصل معه قبل ذلك اليوم.'],
+                'back' => ['عادت إضافة {plugin} إلى {workspace} بكل ما حفظته فيها.', ''],
+                'back_some' => ['عادت إضافة {plugin} إلى {workspace}.', ''],
+                'gone' => ['حُذف ما حفظته إضافة {plugin} في {workspace}', 'أُزيلت في {date} وانتهت مدة استعادتها، ولا يمكن استعادة بياناتها. قد تبقى في النسخ الاحتياطية إلى أن يحذفها مشغّل المنصة.'],
+                'gone_most' => ['حُذف معظم ما حفظته إضافة {plugin} في {workspace}', null],
+                'at_once' => ['أُزيلت إضافة {plugin} من {workspace} مع بياناتها', 'أزالها مشغّل المنصة في {date}. حُذف ما حفظته فيها ولا يمكن استعادته. قد يبقى في النسخ الاحتياطية إلى أن يحذفها.'],
+                'gone_own' => ['حُذف ما حفظته إضافة {plugin} في {workspace}، ما عدا الملفات في مساحة التخزين الخاصة بك', null],
+            ],
             'left' => 'بقيت ملفات قليلة، لأن إضافة أخرى بالاسم نفسه قد تستخدمها.',
+            'own' => 'الملفات في مساحة التخزين الخاصة بك ما زالت فيها، ويمكنك حذفها بنفسك إن أردت.',
         ],
     ];
 
@@ -153,10 +161,15 @@ final class PluginRemovalNotifier
                 $settings = $this->settings->effective($workspace);
                 $language = str_starts_with(strtolower(trim((string) ($settings[SettingsRegistry::LOCALE] ?? 'en'))), 'ar') ? 'ar' : 'en';
                 $say = self::WORDS[$language];
-                [$subject, $body] = $say[$words];
-                $body ??= $say['gone'][1];
+                // The clean-up leaves a workspace's own bucket alone, so the notice must not say that all of it is gone.
+                $own = $type === self::GONE && $this->hasItsOwnStorage($workspace);
+                [$subject, $body] = $say['notices'][$own && $words === 'gone' ? 'gone_own' : $words];
+                $body ??= $say['notices']['gone'][1];
                 if ($stayed) {
                     $body .= ' ' . $say['left'];
+                }
+                if ($own) {
+                    $body .= ' ' . $say['own'];
                 }
                 $fill = [
                     '{plugin}' => $title[$language] ?? $plugin,
@@ -234,6 +247,15 @@ final class PluginRemovalNotifier
         $stmt->execute([':t' => $workspace]);
 
         return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /** Set up at some time, also when its plan no longer lets it use it: its files may still be there. */
+    private function hasItsOwnStorage(int $workspace): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM tenant_storage_config WHERE tenant_id = :tenant_id');
+        $stmt->execute([':tenant_id' => $workspace]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     private function nameOf(int $workspace): string

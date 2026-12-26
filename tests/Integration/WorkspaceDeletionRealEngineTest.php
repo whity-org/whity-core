@@ -477,8 +477,9 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame(200, $said->getStatusCode(), $said->getBody());
         self::assertSame(['canceled', 'sub_1', false], array_values(array_intersect_key(json_decode($said->getBody(), true)['data'], ['status' => 1, 'external_ref' => 1, 'out_of_reach' => 1])));
         self::assertSame([], $this->purge()->heldBy($this->northwind));
-        $log = $this->pdo->query("SELECT tenant_id, actor_user_id, target_id FROM audit_log WHERE action = 'subscription.ended_elsewhere'")->fetchAll(PDO::FETCH_NUM);
-        self::assertSame([[0, $this->lina, $this->northwind]], array_map(static fn (array $row): array => array_map('intval', $row), $log));
+        $log = $this->pdo->prepare("SELECT tenant_id, actor_user_id, target_id FROM audit_log WHERE action = 'subscription.ended_elsewhere'");
+        $log->execute();
+        self::assertSame([[0, $this->lina, $this->northwind]], array_map(static fn (array $row): array => array_map('intval', $row), $log->fetchAll(PDO::FETCH_NUM)));
     }
 
     /** @return array<string, mixed> */
