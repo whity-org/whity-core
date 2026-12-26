@@ -11,7 +11,7 @@ namespace Whity\Sdk\Connectors;
  * revision): core skips a record whose version it has already seen, so a page
  * read twice writes nothing twice. `gone` says it was deleted there: core
  * unlinks it and deletes nothing in Whity. `reference` is what the other side
- * kept of {@see OutboundRecord::$reference} (SDK 1.283): after a sync was cut
+ * kept of {@see OutboundRecord::$reference} (SDK 1.280): after a sync was cut
  * off, only that says surely that this is the record Whity sent.
  */
 final class OutsideRecord

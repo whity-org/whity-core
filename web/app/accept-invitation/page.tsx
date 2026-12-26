@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { isCustomerAreaPath, rememberCustomerAreaReturn } from '@/lib/customer-area-return';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
@@ -83,6 +84,12 @@ interface InvitationPreview {
   /** The same name by language, when the workspace gave more than one. */
   tenantNames: Record<string, string>;
   requiresPassword: boolean;
+  /** The address has an account; with `requiresPassword`, one somebody else made. */
+  existingAccount: boolean;
+  /** Whether the person signed in on this browser is the one invited. */
+  reader: 'invitee' | 'other' | null;
+  /** Only for the invitee themself, once signed in. */
+  tenantId: number | null;
   /** False when the server signs people in only through its identity provider (WHIT-1168). */
   passwordSignIn: boolean;
   inviterName: string | null;
@@ -96,6 +103,7 @@ function AcceptInvitationInner() {
   const token = searchParams.get('token');
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const roleWords = useRoleWords();
   const readerLanguage = useLanguageCode();
   useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
@@ -103,6 +111,7 @@ function AcceptInvitationInner() {
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [name, setName] = useState('');
   const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [passwordKept, setPasswordKept] = useState(false);
   const homePath = useHomePath();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -143,6 +152,9 @@ function AcceptInvitationInner() {
           tenantName: typeof data?.tenant_name === 'string' ? data.tenant_name : '',
           tenantNames: (data?.tenant_names ?? {}) as Record<string, string>,
           requiresPassword: data?.requires_password === true,
+          existingAccount: data?.existing_account === true || data?.requires_password !== true,
+          reader: data?.reader === 'invitee' || data?.reader === 'other' ? data.reader : null,
+          tenantId: typeof data?.tenant_id === 'number' ? data.tenant_id : null,
           passwordSignIn: data?.password_sign_in !== false,
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
           roleName: typeof data?.role_name === 'string' ? data.role_name : null,
@@ -222,7 +234,7 @@ function AcceptInvitationInner() {
       });
 
       if (response.status === 200) {
-        const answer = (accepted as { data?: { signed_in?: boolean; enrollment_token?: string } } | undefined)?.data;
+        const answer = (accepted as { data?: { signed_in?: boolean; enrollment_token?: string; password_kept?: boolean } } | undefined)?.data;
         if (answer?.signed_in === true) {
           // A full load: whoever was signed in here before is gone from every part of the app.
           setStatus('entering');
@@ -235,7 +247,8 @@ function AcceptInvitationInner() {
           return;
         }
         // Signed in already: the new workspace joins the switcher in every tab.
-        if (auth?.user) void auth.sessionChanged({ here: false });
+        if (auth?.user) await auth.sessionChanged({ here: false });
+        setPasswordKept(answer?.password_kept === true);
         setStatus('accepted');
         return;
       }
@@ -264,6 +277,15 @@ function AcceptInvitationInner() {
   };
 
   const workspace = invitation?.tenantNames[String(readerLanguage ?? 'en').slice(0, 2)] || (invitation?.tenantName ?? '');
+  const signInPath = areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login';
+  // Their own session goes on, unless they have just chosen a new password.
+  const joinedHere = invitation?.reader === 'invitee' && !invitation.requiresPassword && Boolean(auth?.user) ? invitation.tenantId : null;
+  const heldRole = invitation?.reader === 'invitee' ? (auth?.memberships.find((m) => m.tenant_id === invitation.tenantId)?.role ?? null) : null;
+  const ownRole = heldRole === null ? null : roleWords(heldRole);
+  const somebodyElse = invitation?.reader === 'other' && Boolean(auth?.user);
+  // Never their address: whoever opened this page may be somebody else.
+  const ownName = auth?.user?.display_name?.trim() ?? '';
+  const signedInName = ownName === '' || ownName.includes('@') ? null : ownName;
   // WHIT-1534: an invitation to a customer's own account reads as one, not as
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;
@@ -329,13 +351,25 @@ function AcceptInvitationInner() {
                   {t('acceptInvitation.invitedBy', 'Invited by {name}.', { name: invitation.inviterName })}
                 </span>
               )}
-              {invitation.roleName !== null && (
+              {(ownRole !== null || invitation.roleName !== null) && (
                 <span className="mt-1 block" data-testid="invitation-role">
-                  {t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName })}
+                  {ownRole !== null
+                    ? t('acceptInvitation.alreadyIn', 'You are in this workspace already. Your role: {role}. Accepting changes nothing.', { role: ownRole })
+                    : invitation.existingAccount
+                      ? t('acceptInvitation.role.offered', 'The role in this invitation: {role}.', { role: roleWords(invitation.roleName ?? '') })
+                      : t('acceptInvitation.role', 'Your role: {role}.', { role: roleWords(invitation.roleName ?? '') })}
                 </span>
               )}
             </AlertDescription>
           </Alert>
+          )}
+
+          {somebodyElse && (
+            <p className="text-sm text-muted-foreground" data-testid="invitation-somebody-else">
+              {signedInName !== null
+                ? t('acceptInvitation.somebodyElse', '{name} is signed in on this browser. This invitation is for {email}.', { name: signedInName, email: invitation.email })
+                : t('acceptInvitation.somebodyElse.unnamed', 'Somebody else is signed in on this browser. This invitation is for {email}.', { email: invitation.email })}
+            </p>
           )}
 
           {!invitation.passwordSignIn ? (
@@ -353,6 +387,14 @@ function AcceptInvitationInner() {
             </div>
           ) : invitation.requiresPassword ? (
             <>
+              {invitation.existingAccount && (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'acceptInvitation.accountMade',
+                    'An account with this address was already made for you. The password you choose here replaces the one it has, everywhere you use it.'
+                  )}
+                </p>
+              )}
               <div className="space-y-2">
                 <label htmlFor="name" className="text-sm font-medium">
                   {t('acceptInvitation.name.label', 'What do you want to be called?')}
@@ -451,11 +493,44 @@ function AcceptInvitationInner() {
         </p>
       )}
 
-      {status === 'accepted' && (
+      {status === 'accepted' && joinedHere !== null && (
+        <JoinedHere
+          said={
+            customer
+              ? t('acceptInvitation.customer.ready', 'Your account is ready.')
+              : t('acceptInvitation.joined', 'You’ve joined {workspace}.', { workspace })
+          }
+          role={customer ? null : ownRole}
+          open={customer ? t('acceptInvitation.customer.submit', 'Open my account') : t('acceptInvitation.open', 'Open {workspace}', { workspace })}
+          onOpen={async () => {
+            await auth?.switchTenant(joinedHere, { land: false });
+            openPage(areaPath ?? homePath);
+          }}
+          signInPath={signInPath}
+        />
+      )}
+
+      {status === 'accepted' && joinedHere === null && somebodyElse && (
+        <div className="space-y-4 text-center" data-testid="accept-invitation-somebody-else">
+          <Alert>
+            <AlertDescription>
+              {signedInName !== null
+                ? t('acceptInvitation.accepted.somebodyElse', 'Your invitation has been accepted. {name} is still signed in on this browser, so sign out first.', { name: signedInName })
+                : t('acceptInvitation.accepted.somebodyElse.unnamed', 'Your invitation has been accepted. Somebody else is still signed in on this browser, so sign out first.')}
+              {passwordKept && <span className="mt-1 block">{t('acceptInvitation.passwordKept', 'This account already has a password. Sign in with that one.')}</span>}
+            </AlertDescription>
+          </Alert>
+          <SignOutAndContinue path={signInPath} />
+        </div>
+      )}
+
+      {status === 'accepted' && joinedHere === null && !somebodyElse && (
         <div className="space-y-4 text-center" data-testid="accept-invitation-accepted">
           <Alert>
             <AlertDescription>
-              {customer
+              {passwordKept
+                ? t('acceptInvitation.passwordKept', 'This account already has a password. Sign in with that one.')
+                : customer
                 ? t('acceptInvitation.customer.accepted', 'Your account is ready. Sign in to open it.')
                 : t(
                     'acceptInvitation.accepted',
@@ -463,11 +538,14 @@ function AcceptInvitationInner() {
                   )}
             </AlertDescription>
           </Alert>
-          <Button asChild className="w-full">
-            <Link href={areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login'}>
-              {t('acceptInvitation.continue', 'Continue to sign in')}
-            </Link>
-          </Button>
+          {auth?.user ? (
+            // The sign-in page would send them back to the workspace they are in.
+            <SignOutAndContinue path={signInPath} />
+          ) : (
+            <Button asChild className="w-full">
+              <Link href={signInPath}>{t('acceptInvitation.continue', 'Continue to sign in')}</Link>
+            </Button>
+          )}
         </div>
       )}
 
@@ -517,6 +595,68 @@ function AcceptInvitationInner() {
     <AuthCardPage title={title} description={description}>
       {content}
     </AuthCardPage>
+  );
+}
+
+/** They are signed in as themselves: on to the workspace they have just joined. */
+function JoinedHere({ said, role, open, onOpen, signInPath }: { said: string; role: string | null; open: string; onOpen: () => Promise<void>; signInPath: string }) {
+  const t = useTranslation('auth');
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  return (
+    <div className="space-y-4 text-center" data-testid="accept-invitation-joined">
+      <Alert>
+        <AlertDescription>
+          <span className="block">{said}</span>
+          {role !== null && <span className="mt-1 block">{t('acceptInvitation.role', 'Your role: {role}.', { role })}</span>}
+        </AlertDescription>
+      </Alert>
+      {state === 'failed' && (
+        <p role="alert" className="text-sm text-destructive">
+          {t('acceptInvitation.open.failed', 'It didn’t open. Try again, or sign out and sign in again.')}
+        </p>
+      )}
+      <Button
+        className="w-full"
+        disabled={state === 'busy'}
+        onClick={() => {
+          setState('busy');
+          void onOpen().catch(() => setState('failed'));
+        }}
+      >
+        {open}
+      </Button>
+      {state === 'failed' && <SignOutAndContinue path={signInPath} />}
+    </div>
+  );
+}
+
+function SignOutAndContinue({ path }: { path: string }) {
+  const t = useTranslation('auth');
+  const auth = useOptionalAuth();
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  const go = async () => {
+    setState('busy');
+    try {
+      await auth?.logout({ confirmed: true });
+      openPage(path);
+    } catch {
+      setState('failed');
+    }
+  };
+
+  return (
+    <>
+      {state === 'failed' && (
+        <p role="alert" className="text-sm text-destructive">
+          {t('acceptInvitation.signOut.failed', 'Signing out didn’t work. Try again.')}
+        </p>
+      )}
+      <Button variant="outline" className="w-full" disabled={state === 'busy'} onClick={() => void go()}>
+        {t('acceptInvitation.signOut', 'Sign out and continue')}
+      </Button>
+    </>
   );
 }
 

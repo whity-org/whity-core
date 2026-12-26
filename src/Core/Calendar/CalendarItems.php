@@ -184,7 +184,7 @@ final class CalendarItems
     }
 
     /**
-     * An event as `GET /api/calendar/events` lists it (WHIT-1285, #2237):
+     * An event as every answer that returns one gives it (WHIT-1285, #2237):
      * another person's synced event or time off says only Busy or Away, with
      * no notes, place or link to where it came from, as on the grid.
      *

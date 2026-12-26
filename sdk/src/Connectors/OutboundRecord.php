@@ -7,7 +7,7 @@ namespace Whity\Sdk\Connectors;
 /**
  * One Whity record for {@see Connector::push()} (SDK 1.214).
  *
- * `reference` (SDK 1.283) keeps a new record from being made twice. It is
+ * `reference` (SDK 1.280) keeps a new record from being made twice. It is
  * random, says nothing about the workspace, a person or the record, and is the
  * same each time core sends that record. It is empty when the record is linked
  * already. Do one of these with it:
@@ -35,7 +35,7 @@ final class OutboundRecord
     /**
      * @param string|null          $externalId the other side's id when it is linked; null to make it there
      * @param array<string, mixed> $fields     already turned into the other side's fields by the job's mapper
-     * @param string               $reference  for a new record, the same random text on every try; empty for a linked one (SDK 1.283)
+     * @param string               $reference  for a new record, the same random text on every try; empty for a linked one (SDK 1.280)
      */
     public function __construct(
         public readonly int $whityId,

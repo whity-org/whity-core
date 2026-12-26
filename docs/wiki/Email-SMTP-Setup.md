@@ -23,7 +23,9 @@ app — it degrades to sending nothing.
 - All mail settings are **global-only** (system tenant, id 0). A regular tenant
   admin can never see or change them.
 - The **SMTP password is write-only**: it is stored encrypted at rest and is
-  never returned by any API or shown in the UI again.
+  never returned by any API or shown in the UI again. It belongs to the server it
+  was typed for: another host or port, or turning encryption off, clears it, and
+  it has to be entered again. With a username set and no password, nothing is sent.
 
 Mail settings live in the **`mail.*`** global settings and are edited by the
 operator (a superuser acting in the **system tenant, id 0**) via **Admin →
