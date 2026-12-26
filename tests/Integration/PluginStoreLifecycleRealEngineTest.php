@@ -391,6 +391,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $data = $this->update('1.1.0', ['acme:read']);
 
         self::assertSame('updated', $data['status']);
+        self::assertGreaterThan(0, (new \Whity\Core\Plugin\PluginTopologyEpoch($this->pdo))->current(), 'every other process lets go of the old version');
         self::assertSame('1.1.0', $data['version']);
         self::assertSame('1.1.0', $this->install()['version']);
         self::assertStringContainsString("'1.1.0'", $this->liveSource());

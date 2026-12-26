@@ -85,6 +85,22 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         self::assertSame(0, $this->command->execute([]));
     }
 
+    /** WHIT-2042: it holds the plugins it read its schedules from. */
+    public function testRecyclesWhenThePluginsChanged(): void
+    {
+        $command = new ScheduleRunCommand(
+            $this->schedules,
+            new QueueService($this->jobs),
+            $this->store,
+            $this->jobs,
+            null,
+            static function (int $seconds): void {},
+            outdated: static fn (): bool => true
+        );
+
+        self::assertSame(0, $command->execute([]));
+    }
+
     public function testATickWithNothingDueStillRecordsTheHeartbeat(): void
     {
         // WHIT-1013: no schedules at all, yet the tick is alive and must say so.

@@ -2778,6 +2778,24 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * The plugins whose files, or whose being on or off, changed since they were loaded here.
+     *
+     * @return list<string> their folder's name, or the file's for a plugin that is one file
+     */
+    public function changedOnDisk(): array
+    {
+        clearstatcache();
+        $now = $this->computeFingerprint();
+        $root = str_replace('\\', '/', (string) realpath($this->pluginDir)) . '/';
+        $names = [];
+        foreach (array_keys(array_diff_assoc($now, $this->fingerprint) + array_diff_assoc($this->fingerprint, $now)) as $path) {
+            $names[str_starts_with($path, $root) ? explode('/', substr($path, strlen($root)))[0] : $path] = true;
+        }
+
+        return array_map(strval(...), array_keys($names));
+    }
+
+    /**
      * Compute a fingerprint of every PHP file under the plugin directory
      *
      * @return array<string, string> Map of file path => "mtime:size" signature

@@ -21,6 +21,7 @@ use Whity\Core\Inventory\StockLedger;
 use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Hooks\Events;
 
 /**
@@ -210,16 +211,27 @@ final class LotsRealEngineTest extends TestCase
         $hooks = new HookManager();
         $heard = [];
         foreach ([Events::STOCK_LOT_EXPIRING, Events::STOCK_LOT_EXPIRED] as $event) {
-            $hooks->listen($event, function (array $data) use ($event, &$heard): array {
-                $heard[] = [$event, $data['code'], $data['on_hand']];
+            $hooks->listen($event, function (array $data, array $context) use ($event, &$heard): array {
+                $heard[] = [$event, $data['code'], $data['on_hand'], $context['tenant_id']];
 
                 return $data;
             });
         }
         $job = new LotExpiryJob($this->lots, $hooks, static fn (): string => '2026-12-01');
 
-        self::assertSame(['expiring' => 1, 'expired' => 1], $job->handle([]));
-        self::assertSame([[Events::STOCK_LOT_EXPIRED, 'OLD', '2'], [Events::STOCK_LOT_EXPIRING, 'SOON', '2']], $heard);
+        TenantContext::reset();
+        TenantContext::setTenantId(0);
+        try {
+            self::assertSame(['expiring' => 1, 'expired' => 1], $job->handle([]));
+            self::assertSame(0, TenantContext::getTenantId(), 'the job goes on where it was');
+        } finally {
+            TenantContext::reset();
+        }
+        self::assertSame(
+            [[Events::STOCK_LOT_EXPIRED, 'OLD', '2', 1], [Events::STOCK_LOT_EXPIRING, 'SOON', '2', 1]],
+            $heard,
+            'each is announced in the workspace whose batch it is'
+        );
         self::assertSame(['expiring' => 0, 'expired' => 0], $job->handle([]), 'a second run the same day says nothing again');
     }
 

@@ -13,10 +13,14 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Plan\HostWorkspaceAddons;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
+use Whity\Core\Queue\JobRegistry;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\JobRunner;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\JobInterface;
 
 /**
  * WHIT-1125: a paid plugin needs a plan or add-on that includes it, a trial,
@@ -220,6 +224,39 @@ PHP);
 
         $this->assertSame(['read_only', 'installation_unlicensed'], array_slice(array_values($this->activation->stateFor('WsPaid', self::BAKERY)), 0, 2));
         $this->assertSame('on', $this->activation->stateFor('WsPaid', 0)['state'], 'The operator still manages it');
+    }
+
+    public function testALicenceThatEndsWhileTheWorkerRunsCountsFromItsNextJob(): void
+    {
+        $this->entitled[self::BAKERY] = true;
+        $this->activation->setEnabled(self::BAKERY, 'WsPaid', true);
+        $ran = new \ArrayObject();
+        $registry = new JobRegistry();
+        $registry->registerFromSource('WsPaid', ['renew' => new class ($ran) implements JobInterface {
+            /** @param \ArrayObject<int, mixed> $ran */
+            public function __construct(private readonly \ArrayObject $ran)
+            {
+            }
+
+            public function handle(array $payload): array
+            {
+                $this->ran->append($payload['day']);
+
+                return [];
+            }
+        }]);
+        $repo = new JobRepository($this->pdo);
+        $runner = new JobRunner($repo, $registry);
+        $runner->setWorkspaceActivation($this->activation);
+
+        foreach (['licensed', 'unlicensed', 'licensed'] as $day => $licence) {
+            $this->licence = $licence;
+            $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsPaid', 'renew'), ['day' => $day]);
+            $runner->processNext();
+            TenantContext::reset();
+        }
+
+        $this->assertSame([0, 2], $ran->getArrayCopy());
     }
 
     private function inWorkspace(int $tenantId): void
