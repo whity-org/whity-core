@@ -13,6 +13,8 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Payments\CaptureMode;
 use Whity\Sdk\Payments\GatewayEvent;
@@ -587,6 +589,7 @@ final class PaymentIntents
     {
         return $this->within($tenantId, function () use ($tenantId, $id, $work): array {
             [$before, $after] = $this->store->db->transaction(function () use ($tenantId, $id, $work): array {
+                QueryLimits::duringTransaction($this->store->db->pdo, LongWork::Payments);
                 $before = $this->store->lock($tenantId, $id) ?? throw PaymentRejectedException::notFound();
                 $after = $work($before);
                 foreach (self::news($before, $after) as $event => $payload) {

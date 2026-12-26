@@ -101,6 +101,9 @@ services:
       DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-5}
       DB_MAX_LIFETIME: ${DB_MAX_LIFETIME:-1800}
       DB_PING_INTERVAL: ${DB_PING_INTERVAL:-5}
+      # How long one query of a web request may run, and wait for a lock (0 = no limit).
+      WEB_QUERY_TIMEOUT: ${WEB_QUERY_TIMEOUT:-25s}
+      WEB_LOCK_TIMEOUT: ${WEB_LOCK_TIMEOUT:-5s}
       # MUST be >= 32 chars outside development or the worker refuses to boot.
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>= 32 chars) for staging}
       # MUST be set outside development (AES-256-CBC key for stored TOTP secrets).

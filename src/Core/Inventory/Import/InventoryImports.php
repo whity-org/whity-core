@@ -19,6 +19,8 @@ use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Inventory\SupplierItems;
 use Whity\Core\Money\Currency;
 use Whity\Core\Money\MoneyException;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 
 /**
  * Importing items and opening stock from a spreadsheet (WHIT-1322, design
@@ -185,6 +187,7 @@ final class InventoryImports
     {
         $jobs = $this->jobs($kind);
         $this->db->transaction(function () use ($tenantId, $kind, $id, $actor, $jobs, $seesPurchases): void {
+            QueryLimits::duringTransaction($this->db->pdo, LongWork::Imports);
             $job = $jobs->find($tenantId, $id, true) ?? throw InventoryRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
                 throw new InventoryRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
@@ -213,6 +216,7 @@ final class InventoryImports
     {
         $jobs = $this->jobs($kind);
         $this->db->transaction(function () use ($tenantId, $id, $actor, $jobs): void {
+            QueryLimits::duringTransaction($this->db->pdo, LongWork::Imports);
             $job = $jobs->find($tenantId, $id, true) ?? throw InventoryRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
                 throw new InventoryRejectedException('Only an import that ran can be undone', 409);

@@ -1889,9 +1889,9 @@ final class BookingService
             return $id;
         });
         $event = $this->calendar->findEvent($tenantId, $id) ?? throw CalendarRejectedException::notFound('Event');
+        $this->reminders?->schedule($tenantId, $id);
         // ADR 0018: people invited hear about it (in-app, push, email with an .ics).
         $this->invites?->invited($tenantId, $id, array_column($event['people'], 'profile_id'));
-        $this->reminders?->schedule($tenantId, $id);
         $this->announce(CalendarEventNames::EVENT_CREATED, ['id' => $id, 'tenant_id' => $tenantId, 'profile_id' => $profileId]);
 
         return ['event' => $event, 'overlapping_bookings' => $this->overlapping($tenantId, $profileId, $when)];
