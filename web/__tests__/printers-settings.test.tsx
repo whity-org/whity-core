@@ -43,7 +43,7 @@ const overview = (over: Record<string, unknown> = {}) => ({
   on: true, computers: [computer()], jobs: [], roles: [{ id: 2, name: 'Counter staff', can_print: true }, { id: 3, name: 'Helper', can_print: false }], ...over,
 });
 
-let answers: Record<string, { status?: number; data?: unknown }>;
+let answers: Record<string, { status?: number; code?: string; data?: unknown }>;
 const calls = (method: string, path: string) =>
   mockApiFetch.mock.calls.filter(([p, init]) => p === `/api/v1/printing${path}` && ((init as RequestInit | undefined)?.method ?? 'GET') === method);
 const sent = (method: string, path: string) => JSON.parse((calls(method, path)[0][1] as { body: string }).body) as Record<string, unknown>;
@@ -55,7 +55,7 @@ beforeEach(() => {
   mockApiFetch.mockImplementation((path: string, init?: RequestInit) => {
     const found = answers[`${init?.method ?? 'GET'} ${path.replace('/api/v1/printing', '')}`];
     const status = found === undefined ? 404 : (found.status ?? 200);
-    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve({ data: found?.data ?? null }) });
+    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve({ data: found?.data ?? null, details: { code: found?.code } }) });
   });
   window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
@@ -191,4 +191,33 @@ it('saves the size of the labels, and only sizes a printer can hold', async () =
     kind: 'label', max_copies: null,
     label: { width_mm: 57.5, height_mm: 30, between: 'nothing', between_mm: 0, dpi: 203, darkness: 8, speed: 3, turned: false },
   });
+});
+
+it('says what is missing when no code can be made, and only offers to try again when that may help', async () => {
+  answers = { 'GET ': { data: overview({ computers: [] }) }, 'POST /codes': { status: 409, code: 'no_handle' } };
+  const { unmount } = render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('add-computer'));
+  expect(await screen.findByRole('link', { name: 'Go to my workspaces' })).toHaveAttribute('href', '/workspaces');
+  expect(screen.queryByText('Try again')).not.toBeInTheDocument();
+  unmount();
+  answers['POST /codes'] = { status: 500 };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('add-computer'));
+  expect(await screen.findByText('Try again')).toBeInTheDocument();
+});
+
+it('goes on looking until a computer that was just let in has sent its printers', async () => {
+  jest.useFakeTimers();
+  try {
+    answers = { 'GET ': { data: overview({ computers: [computer({ printers: [] })] }) } };
+    await act(async () => void render(<PrintersPage />));
+    answers['GET '] = { data: overview() };
+    await act(async () => void (await jest.advanceTimersByTimeAsync(3100)));
+    expect(screen.getByTestId('printer-4')).toBeInTheDocument();
+    const asked = calls('GET', '').length;
+    await act(async () => void (await jest.advanceTimersByTimeAsync(9000)));
+    expect(calls('GET', '')).toHaveLength(asked);
+  } finally {
+    jest.useRealTimers();
+  }
 });

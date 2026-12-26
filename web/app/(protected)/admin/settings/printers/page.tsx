@@ -51,7 +51,11 @@ export default function PrintersPage() {
   }, [allowed]);
   const { data, refetchSilent } = printing;
 
-  const watching = adding || (data?.jobs ?? []).some(isOpen) || (data?.computers ?? []).some((c) => c.status === 'waiting');
+  // A computer that was just let in sends its printers a moment later.
+  const watching =
+    adding ||
+    (data?.jobs ?? []).some(isOpen) ||
+    (data?.computers ?? []).some((c) => c.status === 'waiting' || (c.status === 'online' && c.printers.length === 0));
   useEffect(() => {
     if (!watching) return;
     const timer = setInterval(() => void refetchSilent(), LOOK_AGAIN_MS);

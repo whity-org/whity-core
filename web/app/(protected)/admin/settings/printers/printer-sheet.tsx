@@ -125,7 +125,7 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
 
           {kind !== 'document' && (
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium">{t('printers.edit.copies', 'Most copies in one go')}</span>
+              <span className="block text-sm font-medium">{t('printers.edit.copies', 'Most copies in one go')}</span>
               <Input value={copies} dir="ltr" inputMode="numeric" className="w-28" aria-invalid={copiesWrong} onChange={(e) => setCopies(e.target.value)} data-testid="printer-copies" />
               <span className="block text-sm text-muted-foreground">{t('printers.edit.copiesHint', 'From 1 to 1,000.')}</span>
             </label>

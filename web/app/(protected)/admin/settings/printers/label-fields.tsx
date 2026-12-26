@@ -53,7 +53,7 @@ export function LabelFields({ value, onChange }: { value: TypedLabel; onChange: 
   const t = useTranslation('admin');
   const number = (field: Numbers, text: string) => (
     <label className="block space-y-1.5">
-      <span className="text-sm font-medium">{text}</span>
+      <span className="block text-sm font-medium">{text}</span>
       <Input
         value={value[field]}
         dir="ltr"
