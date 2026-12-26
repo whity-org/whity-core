@@ -13,6 +13,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
+use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Core\Request;
@@ -399,6 +400,136 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame([['plugin' => $this->plugin, 'installed_version' => '1.0.0', 'latest_version' => '1.2.0']], $updates);
     }
 
+    /**
+     * An update that waits for a yes, then a newer one whose files could not all
+     * be written: the yes must never turn on half a package (WHIT-2116).
+     */
+    public function testAHalfWrittenUpdateNeverGoesLive(): void
+    {
+        $this->installFromStore('1.0.0', ['acme:read']);
+        $this->update('2.0.0', ['acme:read', 'acme:delete']);
+
+        $this->stageOneThatStopsPartway('3.0.0', ['acme:read', 'acme:delete', 'acme:export']);
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertStringNotContainsString("'3.0.0'", $this->liveSource(), 'nobody said yes to 3.0.0');
+        self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL, 'an update lands turned off');
+        self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/Migrations/Create' . $this->plugin . 'Items.php', 'all its files are there');
+        self::assertSame(200, $response->getStatusCode(), 'the version that was waiting is still the one that was');
+        self::assertStringContainsString("'2.0.0'", $this->liveSource());
+    }
+
+    public function testAYesToAnUpdateWhoseFilesAreGoneLeavesThePluginOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->update('2.0.0', ['acme:delete']);
+        $this->removeRecursive($this->pluginDir . '/' . PluginInstaller::PENDING_DIR);
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('active', $this->mustBeListed()['status'], 'nothing was replaced, so nothing is turned off');
+        self::assertNull($this->mustBeListed()['install']['update_waiting'], 'the page offers it again instead of a yes that leads nowhere');
+        self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
+        self::assertSame('waiting_approval', $this->update('2.0.0', ['acme:delete'])['status']);
+        self::assertSame(200, $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+    }
+
+    /** An update that waited where Whity put it before each had its own place (WHIT-2116). */
+    public function testAnUpdateWaitingInTheOldPlaceIsOfferedAgain(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        $waiting = $this->pluginDir . '/' . PluginInstaller::PENDING_DIR . '/';
+        self::assertTrue(rename($waiting . $this->plugin . '@' . $this->install()['pending_sha256'], $waiting . $this->plugin));
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('update_gone', $response->getBody());
+        self::assertNull($this->install()['pending_version']);
+        self::assertDirectoryDoesNotExist($waiting . $this->plugin);
+        self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
+    }
+
+    /** The old version was moved away and the new one can't be moved in: the old one is back, and on. */
+    public function testASwapThatFailsHalfwayPutsTheOldVersionBackOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        // The new version is one file, and a folder that can't be replaced has its place.
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => '2.0.0']];
+        $this->package = str_replace("'1.0.0'", "'2.0.0'", $this->liveSource());
+        $blocked = $this->pluginDir . '/' . $this->plugin . '.php.disabled';
+        mkdir($blocked);
+        file_put_contents($blocked . '/x.txt', 'x');
+
+        $response = $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode(), $response->getBody());
+        self::assertStringContainsString('could not be applied', $response->getBody());
+        self::assertStringContainsString("'1.0.0'", $this->liveSource());
+        self::assertFileDoesNotExist($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL);
+        self::assertSame('active', $this->mustBeListed()['status']);
+        self::assertSame('1.0.0', $this->install()['version']);
+    }
+
+    public function testARefusedOlderPackageLeavesTheWaitingUpdateAlone(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => '3.0.0']];
+        $this->package = $this->zip('0.9.0', []);
+        self::assertSame(422, $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin])->getStatusCode());
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertStringContainsString("'2.0.0'", $this->liveSource());
+    }
+
+    public function testAPluginDeletedWithAnUpdateWaitingCanBeInstalledAgain(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->update('2.0.0', ['acme:delete']);
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $job = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader);
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        $response = $this->installAs('1.0.0', allowUnsigned: true);
+
+        self::assertSame(201, $response->getStatusCode(), $response->getBody());
+    }
+
+    public function testTwoUpdatesFetchedAtOnceDoNotGoBackwards(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        // A newer one went in between this yes being read and applied.
+        $this->pdo->prepare('UPDATE plugin_installs SET version = ? WHERE plugin_name = ?')->execute(['3.0.0', $this->plugin]);
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('3.0.0', $this->install()['version']);
+        self::assertStringContainsString("'1.0.0'", $this->liveSource());
+    }
+
+    /**
+     * Stage a package that stops partway: the mark that keeps it turned off can't be written.
+     *
+     * @param list<string> $permissions
+     */
+    private function stageOneThatStopsPartway(string $version, array $permissions): void
+    {
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => $version]];
+        $this->package = $this->zip($version, $permissions, stops: true);
+        $response = $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin]);
+        self::assertGreaterThanOrEqual(400, $response->getStatusCode(), $response->getBody());
+    }
+
     /** @param list<string> $permissions */
     private function installFromStore(string $version, array $permissions, bool $failingDown = false): void
     {
@@ -577,7 +708,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     }
 
     /** @param list<string> $permissions */
-    private function zip(string $version, array $permissions, bool $failingDown = false, ?string $name = null): string
+    private function zip(string $version, array $permissions, bool $failingDown = false, ?string $name = null, bool $stops = false): string
     {
         $name ??= $this->plugin;
         $table = $this->table();
@@ -636,6 +767,9 @@ PHP;
         self::assertTrue($zip->open($path, \ZipArchive::CREATE));
         $zip->addFromString($name . '/' . $class . '.php', $plugin);
         $zip->addFromString($name . '/Migrations/' . $migration . '.php', $migrationSource);
+        if ($stops) {
+            $zip->addFromString($name . '/' . PluginLoader::DIR_DISABLED_SENTINEL . '/x.txt', 'x');
+        }
         $zip->close();
 
         return (string) file_get_contents($path);
