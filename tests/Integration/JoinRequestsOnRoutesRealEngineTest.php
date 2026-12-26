@@ -6,9 +6,13 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\RoutesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audience\ExplicitRuleResolver;
+use Whity\Core\Document\DocumentRepository;
+use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
@@ -19,6 +23,7 @@ use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
+use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
@@ -27,7 +32,12 @@ use Whity\Core\Group\GroupResolver;
 use Whity\Core\Group\GroupRuleResolver;
 use Whity\Core\Group\UserGroupRepository;
 use Whity\Core\Identity\CustomerSafeRole;
+use Whity\Core\i18n\LanguageRegistry;
+use Whity\Core\i18n\LanguageRepository;
+use Whity\Core\i18n\ServerLabels;
+use Whity\Core\i18n\TranslationRepository;
 use Whity\Core\RBAC\PermissionRegistry;
+use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -35,6 +45,8 @@ use Whity\Core\Signup\CustomerSignupRouteSubject;
 use Whity\Core\Signup\CustomerSignupRoutes;
 use Whity\Core\Signup\CustomerSignupService;
 use Whity\Core\Signup\WorkspaceSignupSettings;
+use Whity\Core\Tenant\StaticTenantContextAdapter;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 
 /**
@@ -45,6 +57,8 @@ use Whity\Database\Database;
  */
 final class JoinRequestsOnRoutesRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 10;
     private const AWSS = 11;
     private const EMAD = 12;
@@ -57,6 +71,8 @@ final class JoinRequestsOnRoutesRealEngineTest extends TestCase
     private CustomerSignupRoutes $routes;
     private WorkspaceSignupSettings $settings;
     private RouteRecipientRepository $recipients;
+    private RouteSubjectRegistry $subjects;
+    private RouteSubjectVersionRepository $versions;
 
     protected function setUp(): void
     {
@@ -72,7 +88,8 @@ final class JoinRequestsOnRoutesRealEngineTest extends TestCase
 
         $this->settings = new WorkspaceSignupSettings($this->pdo);
         $this->signups = new CustomerSignupService($this->pdo, $this->settings, CustomerSafeRole::make($this->pdo));
-        $subjects = new RouteSubjectRegistry();
+        $this->subjects = $subjects = new RouteSubjectRegistry();
+        $this->versions = new RouteSubjectVersionRepository($this->pdo);
         $subjects->register(new CustomerSignupRouteSubject($this->pdo, $this->signups));
 
         $rules = new RoutingRuleRegistry();
@@ -96,6 +113,7 @@ final class JoinRequestsOnRoutesRealEngineTest extends TestCase
             new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
             null,
             $subjects,
+            $this->versions,
         );
         $this->routes = new CustomerSignupRoutes(
             $this->pdo,
@@ -210,6 +228,65 @@ final class JoinRequestsOnRoutesRealEngineTest extends TestCase
         });
         $this->signups->joinVerified($this->tenant, self::IBRAHIM, 'ibrahim@example.com', 'Ibrahim Mansour', "<script>'");
         self::assertSame([0, null], [$heard, $this->q("SELECT referral_code FROM customer_signups WHERE profile_id = " . self::IBRAHIM)->fetchColumn() ?: null]);
+    }
+
+    /**
+     * WHIT-2039: the approval page carries what was sent, in the reader's
+     * language, for the people on the route and nobody else.
+     */
+    public function testThePeopleAskedReadWhoWantsToJoinAsItWasSent(): void
+    {
+        $signupId = $this->ask();
+        $this->pdo->exec("UPDATE customer_signups SET email = 'other@example.com' WHERE id = {$signupId}");
+
+        self::assertSame([], self::leftOutOf(new CustomerSignupRouteSubject($this->pdo, $this->signups), $this->tenant, $signupId));
+
+        $content = $this->page(self::AMRO, $signupId, 200)['data']['subject']['content'];
+        $read = array_column($content['rows'], 'value', 'label');
+        self::assertSame(['Ibrahim Mansour', 'ibrahim@example.com'], [$read['Name'] ?? null, $read['Email'] ?? null]);
+        self::assertNull($content['table']);
+
+        $arabic = $this->page(self::AWSS, $signupId, 200, 'ar')['data']['subject']['content'];
+        self::assertSame('البريد الإلكتروني', array_column($arabic['rows'], 'label', 'value')['ibrahim@example.com'] ?? null);
+
+        self::assertArrayNotHasKey('data', $this->page(self::EMAD, $signupId, 404));
+    }
+
+    /** @return array<string, mixed> */
+    private function page(int $caller, int $signupId, int $status, string $language = 'en'): array
+    {
+        $labels = new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter()), $language);
+        $noRights = $this->createMock(RoleChecker::class);
+        $noRights->method('hasPermissionForProfile')->willReturn(false);
+        $api = new RoutesApiHandler(
+            $this->pdo,
+            new RouteRepository($this->pdo),
+            new RouteStepRepository($this->pdo),
+            new RouteEventRepository($this->pdo),
+            $this->recipients,
+            new RouteEdgeRepository($this->pdo),
+            $this->router,
+            $this->subjects,
+            $this->versions,
+            new DocumentRepository($this->pdo),
+            // Only document subjects ask it.
+            (new \ReflectionClass(DocumentVisibilityPolicy::class))->newInstanceWithoutConstructor(),
+            $noRights,
+            labels: $labels,
+        );
+        $request = new Request('GET', '/api/v1/routes?subject_type=' . CustomerSignupRouteSubject::TYPE . '&subject_id=' . $signupId, [], '');
+        $request->user = (object) ['profile_id' => $caller];
+        TenantContext::setTenantId($this->tenant);
+        try {
+            $response = $api->bySubject($request);
+        } finally {
+            TenantContext::reset();
+        }
+        self::assertSame($status, $response->getStatusCode());
+        $body = json_decode($response->getBody(), true);
+        self::assertIsArray($body);
+
+        return $body;
     }
 
     private function ask(): int

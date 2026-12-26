@@ -6,6 +6,7 @@ namespace Tests\Integration\Crm;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Crm\CrmRejectedException;
 use Whity\Core\Crm\DealViewer;
@@ -13,6 +14,7 @@ use Whity\Core\Crm\DealWonRouteSubject;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Settings\SettingsRegistry;
@@ -27,6 +29,8 @@ use Whity\Database\SequenceCounters;
  */
 final class DealWinRouteRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -82,6 +86,12 @@ final class DealWinRouteRealEngineTest extends TestCase
         self::assertSame(550000, $pending['win_value_minor']);
         self::assertFalse($this->subject->isWithdrawn(1, $deal));
         self::assertSame(550000, $this->subject->snapshot(1, $deal)['value_minor'] ?? null);
+        // WHIT-2039: the person who approves the win reads its value.
+        $sheet = new RouteContentSheet();
+        $this->subject->describe(1, $this->subject->snapshot(1, $deal), $sheet);
+        $read = array_column($sheet->present()['rows'] ?? [], 'value', 'label');
+        self::assertSame(['Wedding catering', '$5,500.00'], [$read['Deal'] ?? null, $read['Value'] ?? null]);
+        self::assertSame(['owner_profile_id'], self::leftOutOf($this->subject, 1, $deal));
 
         try {
             $this->deals->win(1, DealViewer::everyone(), $deal, [], self::AMRO);

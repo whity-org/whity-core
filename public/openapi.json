@@ -246530,6 +246530,104 @@
                                         "nullable": true,
                                         "additionalProperties": true,
                                         "description": "On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`)."
+                                    },
+                                    "content": {
+                                        "type": "object",
+                                        "properties": {
+                                            "rows": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "label": {
+                                                            "type": "string"
+                                                        },
+                                                        "value": {
+                                                            "type": "string"
+                                                        },
+                                                        "kind": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "text",
+                                                                "number",
+                                                                "money",
+                                                                "date",
+                                                                "time"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "label",
+                                                        "value",
+                                                        "kind"
+                                                    ]
+                                                }
+                                            },
+                                            "table": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "columns": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "label": {
+                                                                    "type": "string"
+                                                                },
+                                                                "kind": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "text",
+                                                                        "number",
+                                                                        "money",
+                                                                        "date",
+                                                                        "time"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "label",
+                                                                "kind"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "rows": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "columns",
+                                                    "rows"
+                                                ],
+                                                "nullable": true
+                                            },
+                                            "unshown": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "What was recorded but cannot be written here, by its label"
+                                            },
+                                            "value_withheld": {
+                                                "type": "boolean",
+                                                "description": "The caller has not the right to see the amounts of this record, so they are left out"
+                                            }
+                                        },
+                                        "required": [
+                                            "rows",
+                                            "table",
+                                            "unshown",
+                                            "value_withheld"
+                                        ],
+                                        "nullable": true,
+                                        "description": "On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show."
                                     }
                                 },
                                 "required": [
@@ -246637,6 +246735,20 @@
                                                                 "properties": {
                                                                     "key": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string",
+                                                                        "description": "On anything but a form: what the value is called, in the caller's language"
+                                                                    },
+                                                                    "kind": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "text",
+                                                                            "number",
+                                                                            "money",
+                                                                            "date",
+                                                                            "time"
+                                                                        ]
                                                                     },
                                                                     "before": {
                                                                         "nullable": true
