@@ -1295,6 +1295,7 @@ Planned: 0.2.28.
 - Offline-host conformance kit (SDK 1.27)
 - $ctx->database(): the plugin's declared tables, every call held to the workspace by the host (WorkspaceTables) (SDK 1.151)
 - PluginCapabilitiesInterface: a plugin declares the context services and tables it uses and gets only those (SDK 1.151)
+- A migration's down() can tell the clean-up after an uninstall from a rollback (PluginScope::removingData) (SDK 1.287)
 
 **Missing**
 

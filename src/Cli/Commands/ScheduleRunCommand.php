@@ -251,12 +251,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->logger->error('[schedule:run] shared store prune failed', ['error' => $e->getMessage()]);
         }
 
-        // S.7: uninstalled plugins whose 30 days are over. Once an hour is plenty,
+        // S.7: uninstalled plugins whose 30 days are over. Once an hour is plenty
+        // (once a day while Whity's block is all that stops them),
         // and the queue worker does it because that's where plugin code is loaded.
-        if ($this->pluginRecords !== null && $this->pluginRecords->dueRemovals() !== []) {
+        $purgeWindow = $this->pluginRecords?->purgeWindow();
+        if ($purgeWindow !== null) {
             $this->queue->dispatch(\Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob::NAME, [], [
                 'tenant_id' => 0,
-                'idempotency_key' => 'plugins-purge-' . gmdate('YmdH'),
+                'idempotency_key' => 'plugins-purge-' . $purgeWindow,
             ]);
         }
 

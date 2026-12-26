@@ -41142,6 +41142,7 @@ export interface components {
                 removed_at: string;
                 purge_after: string;
                 purge_failed: boolean;
+                purge_blocked: boolean;
             }[];
         };
         PluginRoleApprovalResponse: {

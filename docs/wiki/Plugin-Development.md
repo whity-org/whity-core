@@ -749,6 +749,28 @@ final class CreateHelloGreetingsTable implements MigrationInterface
 Keep statements idempotent (`IF NOT EXISTS` / `IF EXISTS`) so the migration is
 safe to re-run, and always scope tenant data with a `tenant_id` column.
 
+### When `down()` should not lose records (SDK 1.285)
+
+`down()` runs for two reasons: an operator goes back a version, or the plugin was
+uninstalled and the 30 days Whity keeps its data are over. You may refuse the first
+while there are records. Never refuse the second: the person chose to remove the
+plugin, and a refusal leaves its data behind. `removingData()` tells them apart:
+
+```php
+public function down(\PDO $pdo): void
+{
+    $ctx = \Whity\app(\Whity\Sdk\PluginContext::class)->for(new \HelloWorld\HelloWorldPlugin());
+    $kept = (int) $pdo->query('SELECT COUNT(*) FROM hello_greetings')->fetchColumn();
+    if ($kept > 0 && !$ctx->removingData()) {
+        throw new \RuntimeException("{$kept} greetings would be lost. Nothing was removed.");
+    }
+    $pdo->exec('DROP TABLE IF EXISTS hello_greetings');
+}
+```
+
+Each migration's `down()` is its own transaction. If a clean-up stops halfway, the
+next run carries on with the steps that are left.
+
 ### See it work
 
 Restart Whity so it loads the new plugin, wait until it answers again, and run the migration:

@@ -15093,7 +15093,8 @@ final class CoreApiSchemas
                     'removed_at' => self::str(),
                     'purge_after' => self::str(),
                     'purge_failed' => self::bool(),
-                ], ['name', 'removed_at', 'purge_after', 'purge_failed'])],
+                    'purge_blocked' => self::bool(),
+                ], ['name', 'removed_at', 'purge_after', 'purge_failed', 'purge_blocked'])],
             ], ['data']),
             'PluginActionResponse' => self::object([
                 'data' => self::object([

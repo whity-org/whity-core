@@ -78,6 +78,11 @@ final class HostPluginScope implements PluginScope
         return $workspace !== null && $workspace > 0 ? $workspace : null;
     }
 
+    public function removingData(): bool
+    {
+        return PluginDataRemoval::isFor($this->plugin->getName());
+    }
+
     public function settings(): PluginSettingsStore
     {
         $this->allow(Service::SETTINGS);

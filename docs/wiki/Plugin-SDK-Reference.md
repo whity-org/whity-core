@@ -46,6 +46,7 @@ $ctx->calendar()->switchOn($request);                               // 1.285: on
 $ctx->calendar()->between($profileId, $from, $to);                  // 1.285: Calendar\WorkspaceCalendar, one person's calendar for a sync plugin
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
+$ctx->removingData();                         // 1.285: in down(), true only when an uninstalled plugin's data goes for good
 ```
 
 - **Declare what you use (1.151).** With `Contribute\PluginCapabilitiesInterface` the context gives only the services you list (`Context\Service`) and `database()` reaches only your listed tables; anything else throws `Context\ServiceNotDeclared` or `Database\TableRefused`. `log()`, `errors()` and `dates()` need no declaration.

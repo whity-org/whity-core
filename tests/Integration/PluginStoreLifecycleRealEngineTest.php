@@ -10,8 +10,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\InstallFromStoreApiHandler;
 use Whity\Api\PluginsApiHandler;
+use Whity\Cli\Commands\MigrationsCommand;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Exception\PluginAlreadyInstalled;
+use Whity\Core\Plugin\HostPluginContext;
+use Whity\Core\Plugin\PluginDataRemoval;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\PluginStoredData;
 use Whity\Core\Plugin\PublicForm\PublicFormKeyRepository;
@@ -21,6 +24,7 @@ use Whity\Core\Plugin\Trust\TrustedKeys;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
+use Whity\Core\PluginMigrationRunner;
 use Whity\Core\PluginRoleSeeder;
 use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
@@ -39,6 +43,8 @@ use Whity\Storage\LocalStorageDriver;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
 use Whity\Storage\TenantStorageConfigRepository;
+use Whity\Database\Database;
+use Whity\Sdk\PluginInterface;
 
 /**
  * S7, WHIT-870, on the real schema (SQLite, or Postgres with PHPUNIT_PG_DSN):
@@ -906,6 +912,180 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertTrue($this->data($this->plugins->removed(new Request('GET', '/x')))[0]['purge_failed']);
     }
 
+    /** WHIT-2087: a down() that keeps records refuses a rollback, and lets the clean-up through. */
+    public function testDataAPluginProtectsGoesWithTheCleanUpAndStaysOnARollback(): void
+    {
+        $this->installKeepingRecords();
+
+        // Going back a version, by the command an operator runs.
+        $migrate = new MigrationsCommand(Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400), $this->loader, $this->workDir);
+        ob_start();
+        try {
+            $exit = $migrate->execute(['rollback', '--plugin', $this->plugin]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+        self::assertNotSame(0, $exit, $output);
+        self::assertStringContainsString('records would be lost', $output);
+        self::assertSame(1, $this->tableRows(), 'nothing was lost');
+
+        // The same step by the host's runner, outside the clean-up.
+        try {
+            (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($this->instance());
+            self::fail('a rollback with records is refused');
+        } catch (\RuntimeException $refused) {
+            self::assertStringContainsString('records would be lost', $refused->getMessage());
+        }
+
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $result = $this->purge();
+
+        self::assertSame([$this->plugin], $result['purged']);
+        self::assertFalse($this->tableExists(), 'the data is gone');
+        self::assertDirectoryDoesNotExist($this->pluginDir . '/' . $this->plugin);
+        self::assertFalse(PluginDataRemoval::isFor($this->plugin), 'only while it runs');
+    }
+
+    /** WHIT-2087: stopped halfway, the clean-up carries on with what is left. */
+    public function testACleanUpThatStoppedHalfwayFinishesOnTheNextRun(): void
+    {
+        $stop = str_replace('\\', '/', $this->workDir) . '/stop';
+        touch($stop);
+        $this->installKeepingRecords("if (file_exists('{$stop}')) { throw new \\RuntimeException('stopped'); }");
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+
+        self::assertSame([$this->plugin], $this->purge()['failed']);
+        self::assertSame(['Create' . $this->plugin . 'Items'], $this->appliedSteps(), 'the newer step is undone, the older one is left');
+        self::assertSame(1, $this->tableRows());
+        self::assertFalse(PluginDataRemoval::isFor($this->plugin), 'a clean-up that failed leaves nothing set');
+
+        unlink($stop);
+        self::assertSame([$this->plugin], $this->purge()['purged']);
+        self::assertSame([], $this->appliedSteps());
+        self::assertFalse($this->tableExists());
+    }
+
+    /** WHIT-2087: stopped after the files went and before the row did. */
+    public function testACleanUpThatStoppedAfterTheFilesWentIsForgottenOnTheNextRun(): void
+    {
+        $this->installKeepingRecords();
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $row = $this->records->removal($this->plugin);
+        self::assertNotNull($row);
+        $this->purge();
+        $this->records->markRemoved($this->plugin, (string) $row['plugin_key'], '1.0.0', true, null);
+
+        self::assertSame([], $this->appliedSteps());
+        $this->freshLoader();
+
+        self::assertSame([$this->plugin], $this->purge()['purged']);
+        self::assertSame([], $this->records->removals());
+    }
+
+    /** WHIT-2087: without the plugin's code its data can't go, so nothing is forgotten. */
+    public function testACleanUpOfAPluginThatCannotBeLoadedFailsAndIsTriedAgain(): void
+    {
+        $this->installKeepingRecords();
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $steps = $this->appliedSteps();
+        $entry = $this->pluginDir . '/' . $this->plugin . '/' . $this->plugin . 'Plugin.php';
+        rename($entry, $entry . '.away');
+        $this->freshLoader();
+
+        self::assertSame(['purged' => [], 'failed' => [$this->plugin]], $this->purge());
+        self::assertSame($steps, $this->appliedSteps());
+        self::assertCount(2, $steps);
+        self::assertSame(1, $this->tableRows());
+        self::assertFileExists($entry . '.away');
+        $told = $this->data($this->plugins->removed(new Request('GET', '/x')))[0];
+        self::assertTrue($told['purge_failed'], 'the operator is told');
+        self::assertFalse($told['purge_blocked']);
+        self::assertSame('2099010105', $this->records->purgeWindow('2099-01-01 05:00:00'), 'tried every hour');
+        self::assertSame(0, $this->purgesLogged());
+
+        rename($entry . '.away', $entry);
+        $this->freshLoader();
+
+        self::assertSame(['purged' => [$this->plugin], 'failed' => []], $this->purge());
+        self::assertFalse($this->tableExists());
+        self::assertSame(1, $this->purgesLogged());
+    }
+
+    /** WHIT-2087: the sign is one plugin's, and only the clean-up gives it. */
+    public function testABlockedPluginIsNeverRunAndKeepsItsDataUntilItMayRunAgain(): void
+    {
+        $ran = $this->workDir . '/ran';
+        $this->installKeepingRecords("file_put_contents('{$ran}', 'down');");
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $steps = $this->appliedSteps();
+        // Loading the file at all would leave a mark.
+        $entry = $this->pluginDir . '/' . $this->plugin . '/' . $this->plugin . 'Plugin.php';
+        $source = (string) file_get_contents($entry);
+        file_put_contents($entry, $source . "\nfile_put_contents('{$ran}', 'loaded');\n");
+
+        [$trust, $sign] = $this->trust();
+        $list = static fn (int $sequence, array $revoked): string => $sign(PluginTrust::REVOCATIONS, [
+            'sequence' => $sequence, 'issued_at' => time(), 'expires_at' => time() + 7 * 86400, 'revoked' => $revoked,
+        ]);
+        self::assertTrue($trust->applyRevocationList($list(2, [['plugin' => $this->plugin, 'version' => '1.0.0', 'action' => 'kill', 'reason' => 'test']]))['ok']);
+
+        $log = new class () extends \Psr\Log\AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $message . ' ' . ($context['error'] ?? '');
+            }
+        };
+        // The first try is in a worker that loaded the plugin before it was blocked.
+        $blocked = ['purged' => [], 'failed' => [$this->plugin]];
+        self::assertNotNull($this->loader->getPluginInstance((string) $this->records->removals()[0]['plugin_key']));
+        $tries = [$this->purge($log)];
+        foreach ([1, 2] as $_) {
+            $this->loader = new PluginLoader($this->pluginDir, new Router(''));
+            $this->loader->setKillSwitch(fn (string $name): bool => (new CodePluginActivation($this->pdo))->isKilled($name));
+            $this->loader->load();
+            $tries[] = $this->purge($log);
+        }
+        self::assertSame([$blocked, $blocked, $blocked], $tries);
+
+        self::assertFileDoesNotExist($ran, 'its code never ran');
+        self::assertSame($steps, $this->appliedSteps());
+        self::assertSame(1, $this->tableRows());
+        self::assertFileExists($entry);
+        self::assertSame(0, $this->purgesLogged());
+        self::assertSame(['[plugins] purge not possible ' . PluginRecords::PURGE_BLOCKED], $log->lines, 'told once');
+        self::assertTrue($this->data($this->plugins->removed(new Request('GET', '/x')))[0]['purge_blocked']);
+        // Looked at once a day, not every hour.
+        self::assertSame('20990101', $this->records->purgeWindow('2099-01-01 05:00:00'));
+
+        // Whity allows it again: the next run finishes.
+        self::assertTrue($trust->applyRevocationList($list(3, []))['ok']);
+        file_put_contents($entry, $source);
+        $this->freshLoader();
+        self::assertSame(['purged' => [$this->plugin], 'failed' => []], $this->purge($log));
+        self::assertFalse($this->tableExists());
+        self::assertNull($this->records->purgeWindow('2099-01-01 05:00:00'));
+    }
+
+    public function testOnlyTheCleanUpSaysDataIsBeingRemoved(): void
+    {
+        PluginDataRemoval::during('Acme', static function (): void {
+            self::assertTrue(PluginDataRemoval::isFor('Acme'));
+            self::assertFalse(PluginDataRemoval::isFor('Bakery'));
+        });
+        self::assertFalse(PluginDataRemoval::isFor('Acme'));
+
+        $callers = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php' && str_contains((string) file_get_contents($file->getPathname()), 'PluginDataRemoval::during(')) {
+                $callers[] = $file->getFilename();
+            }
+        }
+        self::assertSame(['PurgeRemovedPluginsJob.php'], $callers);
+    }
+
     /**
      * WHIT-1308 (#2189): a code package with no signature from Whity is refused
      * before anything in it is unpacked, and the refusal is kept.
@@ -1187,6 +1367,69 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame([['plugin' => $this->plugin, 'installed_version' => '1.0.0', 'latest_version' => '1.2.0']], $updates);
     }
 
+    /** A plugin of two steps whose first keeps its records unless the host says they go. */
+    private function installKeepingRecords(string $first = ''): void
+    {
+        \Whity\register_service(\Whity\Sdk\PluginContext::class, new HostPluginContext());
+        $table = $this->table();
+        $this->installFromStore('1.0.0', [], down: <<<PHP
+            {$first}
+                    \$ctx = \\Whity\\app(\\Whity\\Sdk\\PluginContext::class)->for(new \\{$this->plugin}\\{$this->plugin}Plugin());
+                    \$removing = method_exists(\$ctx, 'removingData') && \$ctx->removingData();
+                    if (!\$removing && (int) \$pdo->query('SELECT COUNT(*) FROM {$table}')->fetchColumn() > 0) {
+                        throw new \\RuntimeException('records would be lost');
+                    }
+                    \$pdo->exec('DROP TABLE {$table}');
+            PHP, second: true);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(1, $this->tableRows());
+    }
+
+    /** @return array{purged: list<string>, failed: list<string>} */
+    private function purge(?\Psr\Log\LoggerInterface $log = null): array
+    {
+        return (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, new AuditLogger($this->pdo), $log ?? new \Psr\Log\NullLogger()))
+            ->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+    }
+
+    /** What a worker started later sees on disk. */
+    private function freshLoader(): void
+    {
+        $this->loader = new PluginLoader($this->pluginDir, new Router(''));
+        $this->loader->load();
+        $this->plugins = new PluginsApiHandler($this->pluginDir, $this->loader, $this->pdo);
+    }
+
+    private function purgesLogged(): int
+    {
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM audit_log WHERE action = 'plugin.purged'");
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function instance(): PluginInterface
+    {
+        $class = $this->plugin . '\\' . $this->plugin . 'Plugin';
+        $plugin = new $class();
+        self::assertInstanceOf(PluginInterface::class, $plugin);
+
+        return $plugin;
+    }
+
+    /** @return list<string> the plugin's steps still recorded */
+    private function appliedSteps(): array
+    {
+        $prefix = 'plugin:' . $this->plugin . ':';
+        $stmt = $this->pdo->prepare('SELECT migration_name FROM core_schema_migrations WHERE migration_name LIKE ? ORDER BY id');
+        $stmt->execute([$prefix . '%']);
+
+        /** @var list<string> $names */
+        $names = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        return array_map(static fn (string $name): string => substr($name, strlen($prefix)), $names);
+    }
+
     /**
      * An update that waits for a yes, then a newer one whose files could not all
      * be written: the yes must never turn on half a package (WHIT-2116).
@@ -1419,10 +1662,10 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     }
 
     /** @param list<string> $permissions */
-    private function installFromStore(string $version, array $permissions, bool $failingDown = false): void
+    private function installFromStore(string $version, array $permissions, bool $failingDown = false, ?string $down = null, bool $second = false): void
     {
         $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => $version]];
-        $this->package = $this->zip($version, $permissions, failingDown: $failingDown);
+        $this->package = $this->zip($version, $permissions, failingDown: $failingDown, down: $down, second: $second);
 
         $response = $this->store()->install(new Request('POST', '/x', [], (string) json_encode([
             'store_url' => self::STORE,
@@ -1605,7 +1848,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     }
 
     /** @param list<string> $permissions */
-    private function zip(string $version, array $permissions, bool $failingDown = false, ?string $name = null, bool $stops = false): string
+    private function zip(string $version, array $permissions, bool $failingDown = false, ?string $name = null, ?string $down = null, bool $second = false, bool $stops = false): string
     {
         $name ??= $this->plugin;
         $table = $this->table();
@@ -1617,7 +1860,9 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
             ? "public function getRoles(): array { return ['acme-sync' => []]; }\n"
                 . "    public function getRolePermissions(): array { return ['acme-sync' => {$permissionList}]; }"
             : '';
-        $down = $failingDown
+        $secondClass = 'Note' . $name . 'Items';
+        $steps = "\\{$name}\\Migrations\\{$migration}::class" . ($second ? ", \\{$name}\\Migrations\\{$secondClass}::class" : '');
+        $down ??= $failingDown
             ? "throw new \\RuntimeException('no');"
             : "\$pdo->exec('DROP TABLE IF EXISTS {$table}');";
 
@@ -1641,7 +1886,7 @@ final class {$class} implements PluginInterface, PluginDisplayNameInterface, \\W
     public function getRoutes(): array { return []; }
     public function getPermissions(): array { return {$permissionList}; }
     public function getHooks(): array { return []; }
-    public function getMigrations(): array { return [\\{$name}\\Migrations\\{$migration}::class]; }
+    public function getMigrations(): array { return [{$steps}]; }
 }
 PHP;
         $migrationSource = <<<PHP
@@ -1673,6 +1918,30 @@ PHP;
         self::assertTrue($zip->open($path, \ZipArchive::CREATE));
         $zip->addFromString($name . '/' . $class . '.php', $plugin);
         $zip->addFromString($name . '/Migrations/' . $migration . '.php', $migrationSource);
+        if ($second) {
+            $zip->addFromString($name . '/Migrations/' . $secondClass . '.php', <<<PHP
+<?php
+
+declare(strict_types=1);
+
+namespace {$name}\\Migrations;
+
+use Whity\\Sdk\\MigrationInterface;
+
+final class {$secondClass} implements MigrationInterface
+{
+    public function up(\\PDO \$pdo): void
+    {
+        \$pdo->exec('CREATE INDEX IF NOT EXISTS ix_{$table} ON {$table} (id)');
+    }
+
+    public function down(\\PDO \$pdo): void
+    {
+        \$pdo->exec('DROP INDEX IF EXISTS ix_{$table}');
+    }
+}
+PHP);
+        }
         if ($stops) {
             $zip->addFromString($name . '/' . PluginLoader::DIR_DISABLED_SENTINEL . '/x.txt', 'x');
         }

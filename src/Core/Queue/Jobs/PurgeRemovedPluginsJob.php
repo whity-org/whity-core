@@ -9,9 +9,11 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginCoreGrants;
+use Whity\Core\Plugin\PluginDataRemoval;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\PluginRemovalNotifier;
 use Whity\Core\Plugin\PluginStoredData;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRollback;
 use Whity\Core\PluginMigrationRunner;
@@ -21,9 +23,15 @@ use Whity\Sdk\JobInterface;
  * Ends the 30-day keep on uninstalled plugins (S.7, WHIT-870).
  *
  * For each removal whose time is up: run the plugin's migrations' down(), delete
- * what core stored for it (files and secrets), then remove its code and forget it. A plugin whose down() fails is left as it is,
- * with the reason on its row, and is tried again on the next run: half-deleted
- * data with no code left to finish the job is the worst place to stop.
+ * what core stored for it (files and secrets), then remove its code and forget it.
+ * A plugin whose down() fails, or whose code can't be loaded while its migrations
+ * are still recorded, is left as it is, with the reason on its row, and is tried
+ * again on the next run: half-deleted data with no code left to finish the job is
+ * the worst place to stop.
+ *
+ * A plugin Whity has blocked never runs, not even its down(): its files and
+ * records stay, the reason is noted once, and it is looked at again once a day
+ * ({@see PluginRecords::purgeWindow()}) until a version that may run is there.
  */
 final class PurgeRemovedPluginsJob implements JobInterface
 {
@@ -76,13 +84,33 @@ final class PurgeRemovedPluginsJob implements JobInterface
             $key = (string) $removal['plugin_key'];
             $audience = $notices->audience($removal, $atOnce);
 
+            // Asked afresh: this worker may have loaded the plugin before the block.
+            if ((new CodePluginActivation($this->pdo))->isKilled($name)) {
+                if ($removal['purge_error'] !== PluginRecords::PURGE_BLOCKED) {
+                    $this->logger->error('[plugins] purge not possible', ['plugin' => $name, 'error' => PluginRecords::PURGE_BLOCKED]);
+                    $records->notePurgeError($name, PluginRecords::PURGE_BLOCKED);
+                }
+                $failed[] = $name;
+                $reasons[$name] = PluginRecords::PURGE_BLOCKED;
+                continue;
+            }
+
+            $rollback = new PluginMigrationRollback($this->pdo);
+
             try {
                 $plugin = $loader->getPluginInstance($key);
                 $title = $loader->getDisplayNames()[$name] ?? null;
                 if ($plugin !== null) {
-                    (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin);
+                    // The one place that tells a plugin its data goes for good (WHIT-2087).
+                    PluginDataRemoval::during(
+                        $plugin->getName(),
+                        fn (): array => (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin),
+                    );
+                } elseif ($rollback->listMigrationsForPlugin($name) !== []) {
+                    // Forgetting it now would leave its data behind with nobody told.
+                    throw new \RuntimeException('The plugin could not be loaded, so its down() did not run.');
                 }
-                (new PluginMigrationRollback($this->pdo))->rollback($name);
+                $rollback->rollback($name);
                 // Before the code goes: a storage that doesn't answer is tried again on the next run.
                 $gone = $stored->remove($name, $this->others($name, $records, $loader));
                 $result = $loader->uninstallPlugin($key, $this->pdo);
