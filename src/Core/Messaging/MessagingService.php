@@ -547,7 +547,8 @@ final class MessagingService implements HostWiredService
         ?string $address = null,
     ): array {
         $body = self::cleanBody($body, $channel->capabilities()->maxBodyLength);
-        $hold = $byAgent ? self::AGENT_HOLD_SECONDS : 0;
+        // WHIT-2154: one that waited after its approval goes now, as the person was told.
+        $hold = $byAgent && !\Whity\Core\Agent\HeldRun::active() ? self::AGENT_HOLD_SECONDS : 0;
 
         $id = $this->messages->insert($tenantId, $conversationId, [
             'kind' => MessageRepository::KIND_OUTBOUND,

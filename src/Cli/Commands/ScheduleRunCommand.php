@@ -336,6 +336,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-2154: approvals that were to go and never did, every five minutes; each
+        // is claimed when it runs, so it goes once at most.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Agent\HeldProposalSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'agents-held-sweep-' . $bucket,
+            ]);
+        }
+
         // WHIT-1339: settled audit rows into the hash chain, every five minutes.
         if ((int) $now->format('i') % 5 === 0) {
             $this->queue->dispatch(\Whity\Core\Audit\AuditSealJob::NAME, [], [
