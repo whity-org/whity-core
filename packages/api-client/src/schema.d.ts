@@ -14227,6 +14227,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/form-submissions/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller has changed in a returned submission and not sent yet, or null
+         * @description Only the caller sees it: not the reviewers, not whoever manages the form.
+         */
+        get: operations["get_api_v1_me_form_submissions_id_changes"];
+        /**
+         * Keep the caller's unsent changes to a returned submission
+         * @description Not validated, like a draft. `true` for a file question keeps the file already attached. Refused with `details.reason` `changed_elsewhere` when another open page saved since: nothing is written then. Sending or withdrawing the submission deletes them.
+         */
+        put: operations["put_api_v1_me_form_submissions_id_changes"];
+        post?: never;
+        /**
+         * Throw away the caller's unsent changes
+         * @description Back to what was sent. Refused as a save is, with `page` and `seen` in the query.
+         */
+        delete: operations["delete_api_v1_me_form_submissions_id_changes"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/form-submissions/{id}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -34803,6 +34831,41 @@ export interface components {
             /** @description In the office's list only: whether it has waited for the office longer than the form says is usual. */
             late?: boolean;
         };
+        FormSubmissionChangesResponse: {
+            data: {
+                data: {
+                    [key: string]: unknown;
+                };
+                /** @description Each newly attached file still held, by its upload reference. */
+                files: {
+                    [key: string]: {
+                        filename: string | null;
+                        byte_size: number;
+                    };
+                };
+                step?: number | null;
+                version: string;
+                updated_at: string;
+            } | null;
+        };
+        FormSubmissionChangesSaveRequest: {
+            /** @description All the answers as they stand on the page, keyed by field key. */
+            data: {
+                [key: string]: unknown;
+            };
+            /** @description Which step the person is on. */
+            step?: number | null;
+            /** @description A random word this open page chose, 8 to 64 letters, digits or dashes. */
+            page: string;
+            /** @description The version this page last read or saved; null when there was none. */
+            seen?: string | null;
+        };
+        FormSubmissionChangesSavedResponse: {
+            data: {
+                version: string;
+                updated_at: string;
+            };
+        };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
             data: {
@@ -34900,6 +34963,10 @@ export interface components {
             };
             /** @description An optional note for the reviewers. */
             note?: string | null;
+            /** @description The open page this comes from, when it keeps unsent changes. Refused with `changed_elsewhere` if another page saved since. */
+            page?: string;
+            /** @description The version of the unsent changes that page last read or saved. */
+            seen?: string | null;
         };
         FormSubmissionResubmitResponse: {
             data: components["schemas"]["FormSubmission"];
@@ -124854,6 +124921,250 @@ export interface operations {
             };
             /** @description An answer failed validation */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unsent changes, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionChangesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSubmissionChangesSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description What is kept now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionChangesSavedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Changed on another open page, or not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query: {
+                /** @description The open page, as for a save. */
+                page: string;
+                /** @description The version that page last read or saved. */
+                seen?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Changed on another open page, or not waiting for the caller's changes */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

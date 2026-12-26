@@ -230,6 +230,9 @@ GET /api/me/form-drafts
 GET /api/me/form-submissions
 GET /api/me/form-submissions/{id:\d+}
 PUT /api/me/form-submissions/{id:\d+}
+DELETE /api/me/form-submissions/{id:\d+}/changes
+GET /api/me/form-submissions/{id:\d+}/changes
+PUT /api/me/form-submissions/{id:\d+}/changes
 GET /api/me/form-submissions/{id:\d+}/files/{fileId:\d+}
 GET /api/me/form-submissions/{id:\d+}/final-document
 POST /api/me/form-submissions/{id:\d+}/withdraw

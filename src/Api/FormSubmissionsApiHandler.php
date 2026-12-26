@@ -332,6 +332,12 @@ final class FormSubmissionsApiHandler
                 return Response::error("'note' must be text of 4000 characters or fewer", 422);
             }
 
+            // WHIT-2110: a page that keeps unsent changes says which one it is.
+            $place = isset($body['page']) ? FormSubmissionChangesApiHandler::place($body) : null;
+            if (isset($body['page']) && $place === null) {
+                return Response::error('page must name the open page, and seen the version it read', 422);
+            }
+
             // #2682: filter internal reference fields (profile_ref/ou_ref) so
             // resubmitMine() cannot be used as a membership/OU ID oracle.
             $fields = \Whity\Core\Form\PublicFormView::answerableFields(
@@ -363,6 +369,7 @@ final class FormSubmissionsApiHandler
                 $fields,
                 $answers,
                 is_string($note) && trim($note) !== '' ? trim($note) : null,
+                $place,
             );
 
             return Response::json([
@@ -370,7 +377,7 @@ final class FormSubmissionsApiHandler
                 'meta' => ['ignored_keys' => $result['ignored']],
             ]);
         } catch (FormRejectedException $e) {
-            $status = in_array($e->reason, ['not_sent_back', 'has_document'], true) ? 409 : 422;
+            $status = in_array($e->reason, ['not_sent_back', 'has_document', 'changed_elsewhere'], true) ? 409 : 422;
 
             return Response::error($e->clientMessage, $status, $e->details());
         } catch (\Exception $e) {

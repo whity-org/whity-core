@@ -188,6 +188,7 @@ form_draft_reminders.form_id -> forms CASCADE
 form_drafts.form_id -> forms CASCADE
 form_fields.form_id -> forms CASCADE
 form_guided_runs.form_id -> forms CASCADE
+form_submission_changes.submission_id -> form_submissions CASCADE
 form_submissions.booking_id -> calendar_bookings SET NULL
 form_submissions.contact_id -> contacts SET NULL
 form_submissions.document_id -> documents SET NULL

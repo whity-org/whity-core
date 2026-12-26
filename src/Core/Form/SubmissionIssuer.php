@@ -215,6 +215,8 @@ final class SubmissionIssuer
      * @param array<string, mixed>       $submission The author's own submission.
      * @param list<array<string, mixed>> $fields     The questions the author answers.
      * @param array<string, mixed>       $data       The RAW new answers.
+     * @param array{page: string, seen: string|null}|null $place The open page they come from (WHIT-2110):
+     *        refused when another page kept changes this one never showed.
      *
      * @return array{submission: array<string, mixed>, ignored: list<string>}
      *
@@ -228,6 +230,7 @@ final class SubmissionIssuer
         array $fields,
         array $data,
         ?string $note,
+        ?array $place = null,
     ): array {
         $submissionId = (int) $submission['id'];
         $route = $this->sentBackRoute($tenantId, $submissionId, $authorProfileId);
@@ -266,6 +269,11 @@ final class SubmissionIssuer
         }
 
         try {
+            $changes = new SubmissionChanges($this->db);
+            $changes->lock($tenantId, $submissionId);
+            if ($place !== null && !$changes->known($tenantId, $authorProfileId, $submissionId, $place['page'], $place['seen'])) {
+                throw new FormRejectedException('These changes were also edited on another open page', '', null, 'changed_elsewhere');
+            }
             $this->attach($tenantId, $authorProfileId, (int) $submission['form_id'], $submissionId, $fields, $values, $kept);
             $this->submissions->replaceValues($tenantId, $submissionId, $values);
 
@@ -282,6 +290,8 @@ final class SubmissionIssuer
                 );
             }
 
+            // What was sent is the answer now, so the unsent copy goes with it (WHIT-2110).
+            $changes->delete($tenantId, $submissionId);
             $fresh = $this->submissions->find($tenantId, $submissionId);
 
             if ($ownTransaction) {
