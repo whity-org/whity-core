@@ -88,7 +88,18 @@ final class JobRunner
             return false;
         }
 
-        $this->runReserved($job);
+        $id = (int) $job['id'];
+        if (!$this->repo->hold($id)) {
+            $this->repo->giveBack($id, (int) $job['attempts'], 60);
+            $this->logger->warning('Job left alone: another worker is still on it. It is tried again in a minute, and this doesn\'t count as a try', ['job' => $job['name'], 'id' => $id]);
+
+            return true;
+        }
+        try {
+            $this->runReserved($job);
+        } finally {
+            $this->repo->letGo($id);
+        }
 
         return true;
     }
@@ -99,12 +110,13 @@ final class JobRunner
     private function runReserved(array $job): void
     {
         $id = (int) $job['id'];
+        $attempt = (int) $job['attempts'];
         $name = (string) $job['name'];
         $handler = $this->registry->get($name);
 
         if ($handler === null) {
             $this->logger->error('No handler registered for job', ['job' => $name, 'id' => $id]);
-            $this->repo->deadLetter($id, 'No handler registered for job: ' . $name);
+            $this->repo->deadLetter($id, 'No handler registered for job: ' . $name, $attempt);
 
             return;
         }
@@ -122,7 +134,7 @@ final class JobRunner
         $source = $this->registry->sourceOf($name);
         if ($source !== null && $this->activation !== null && !$this->activation->isOn($source, (int) $job['tenant_id'])) {
             $this->logger->info('Job skipped: its plugin is off for this workspace', ['job' => $name, 'id' => $id, 'tenant_id' => (int) $job['tenant_id']]);
-            $this->repo->markCompleted($id, ['skipped' => 'plugin_off']);
+            $this->repo->markCompleted($id, ['skipped' => 'plugin_off'], $attempt);
             $this->resetAfterJob();
 
             return;
@@ -135,7 +147,7 @@ final class JobRunner
         $txBefore = $this->repo->inTransaction();
         try {
             $result = $handler->handle($payload);
-            $this->repo->markCompleted($id, $result);
+            $noted = $this->repo->markCompleted($id, $result, $attempt);
         } catch (\Throwable $e) {
             // #2575: if the handler opened a transaction that aborted (25P02),
             // roll it back before recording retry/dead-letter so PostgreSQL
@@ -144,10 +156,10 @@ final class JobRunner
                 $this->repo->rollBack();
             }
             $this->logger->error('Job failed', ['job' => $name, 'id' => $id, 'error' => $e->getMessage()]);
-            if ((int) $job['attempts'] >= (int) $job['max_attempts']) {
-                $this->repo->deadLetter($id, $e->getMessage());
+            if ($attempt >= (int) $job['max_attempts']) {
+                $noted = $this->repo->deadLetter($id, $e->getMessage(), $attempt);
             } else {
-                $this->repo->retry($id, self::backoffSeconds((int) $job['attempts']), $e->getMessage());
+                $noted = $this->repo->retry($id, self::backoffSeconds($attempt), $e->getMessage(), $attempt);
             }
         } finally {
             // Never leak per-job IN-MEMORY state into the next job
@@ -156,6 +168,9 @@ final class JobRunner
             // not the per-job runner's — and rolling back here would undo the
             // outcome write on a connection the caller manages transactionally.
             $this->resetAfterJob();
+        }
+        if (!$noted) {
+            $this->logger->warning('Job outcome not noted: the job was no longer this worker\'s', ['job' => $name, 'id' => $id]);
         }
     }
 
