@@ -34,12 +34,14 @@ final class IssuerJwtVerifier
      * @param string|OAuthIssuer $issuer A fixed issuer, or where to read it on each use (WHIT-1623).
      * @param string|null        $jwksUri With a fixed issuer, its key set's address; with an
      *                                    {@see OAuthIssuer}, ignored in favour of its own.
+     * @param int                $leewaySeconds How far the two clocks may be apart.
      */
     public function __construct(
         private readonly string|OAuthIssuer $issuer,
         private readonly HttpClient $http,
         private readonly JwksProvider $jwks,
         private readonly ?string $jwksUri = null,
+        private readonly int $leewaySeconds = IssuerTokenVerifier::DEFAULT_LEEWAY_SECONDS,
     ) {}
 
     /**
@@ -47,16 +49,21 @@ final class IssuerJwtVerifier
      * (optional; discovered otherwise). Given a resolver, built whenever the
      * resource is known, and off for as long as no issuer is configured.
      */
-    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, ?OAuthIssuer $issuer = null): ?self
-    {
+    public static function fromEnv(
+        ProtectedResource $resource,
+        HttpClient $http,
+        JwksProvider $jwks,
+        ?OAuthIssuer $issuer = null,
+        int $leewaySeconds = IssuerTokenVerifier::DEFAULT_LEEWAY_SECONDS,
+    ): ?self {
         if ($issuer !== null) {
-            return $resource->knowsResource() ? new self($issuer, $http, $jwks) : null;
+            return $resource->knowsResource() ? new self($issuer, $http, $jwks, null, $leewaySeconds) : null;
         }
         $fixed = $resource->issuer();
         if ($fixed === null) {
             return null;
         }
-        return new self($fixed, $http, $jwks, self::env('MCP_OAUTH_JWKS_URI'));
+        return new self($fixed, $http, $jwks, self::env('MCP_OAUTH_JWKS_URI'), $leewaySeconds);
     }
 
     /** The issuer every verified JWT comes from, or null while none is configured. */
@@ -93,6 +100,7 @@ final class IssuerJwtVerifier
                 $this->jwks,
                 static fn (string $url): ?array => $http->getJson($url),
                 $jwksUri,
+                $this->leewaySeconds,
             );
             $this->builtFor = $key;
         }

@@ -146,7 +146,7 @@ final class McpOAuthAccessTokenRealEngineTest extends TestCase
         $profileId = $this->linkedProfile('sub-1');
         $this->member($profileId, 7);
         $moment = time() - 30;
-        $this->pdo->prepare('UPDATE profiles SET signed_out_before = ? WHERE id = ?')->execute([$moment, $profileId]);
+        $this->pdo->prepare('UPDATE profiles SET signed_out_before_issuer = ? WHERE id = ?')->execute([$moment, $profileId]);
 
         self::assertNull($this->verifier()->verify($this->token(['sub' => 'sub-1', 'iat' => $moment])));
         self::assertNotNull($this->verifier()->verify($this->token(['sub' => 'sub-1', 'iat' => $moment + 1])));

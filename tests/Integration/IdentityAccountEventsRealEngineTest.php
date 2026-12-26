@@ -11,6 +11,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\JwtParser;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Auth\SessionService;
+use Whity\Auth\SignedOutBefore;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Http\HttpClient;
@@ -210,9 +211,11 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         $this->session($rania, 'new', 3, 10);
         $this->session($amro, 'amro', 3, 600);
         $this->device($rania, 'old-device', 600);
-        $this->device($rania, 'new-device', 10);
+        // Made by the old session after the change, before the event came.
+        $this->device($rania, 'gap-device', 20);
         $this->mcpToken($rania, 'old-ai', 600);
-        $this->mcpToken($rania, 'new-ai', 10);
+        $this->mcpToken($rania, 'gap-ai', 20);
+        $this->device($amro, 'amro-device', 600);
         $this->mcpToken($amro, 'amro-ai', 600);
         $epoch = $this->epoch($rania);
 
@@ -222,7 +225,7 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         self::assertSame(['new-refresh'], $this->liveRefreshes($rania), 'the newer sign-in stays');
         self::assertSame(1, $this->liveSessions($amro), 'nobody else is signed out');
         self::assertSame(
-            ['old-access', 'old-ai', 'old-device', 'old-refresh', 'other-workspace-access', 'other-workspace-refresh'],
+            ['gap-ai', 'gap-device', 'old-access', 'old-ai', 'old-device', 'old-refresh', 'other-workspace-access', 'other-workspace-refresh'],
             $this->revoked(),
             'access tokens too, at once',
         );
@@ -267,6 +270,51 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         self::assertSame(202, $this->call($this->ended('sub-rania', $moment - 3600))->getStatusCode());
 
         self::assertSame($moment, $this->rows('SELECT signed_out_before FROM profiles WHERE id = ?', $rania));
+    }
+
+    public function testAnOlderPasswordChangeArrivingLastLeavesWhatWasMadeSince(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $moment = time() - 60;
+        $this->call($this->ended('sub-rania', $moment));
+        $this->device($rania, 'paired-again', 0);
+
+        self::assertSame(202, $this->call($this->ended('sub-rania', $moment - 3600))->getStatusCode());
+
+        self::assertSame([], $this->revoked());
+    }
+
+    /** Whity ID's clock four minutes ahead: every time in the event is, not only its moment. */
+    public function testAnEventFromAClockAheadIsAccepted(): void
+    {
+        $ahead = time() + 240;
+        $claims = ['iat' => $ahead, 'exp' => $ahead + 300, 'toe' => $ahead];
+        foreach (['account.closed', 'sessions.ended'] as $i => $name) {
+            $person = $this->linkedProfile('sub-' . $i);
+            $this->session($person, 'old' . $i, 3, 600);
+
+            self::assertSame(202, $this->call($this->event($name, 'sub-' . $i, [], $claims))->getStatusCode(), $name);
+
+            self::assertSame(0, $this->liveSessions($person), $name);
+        }
+        // What Whity ID made counts by its clock, what was made here by ours.
+        self::assertLessThanOrEqual(time(), $this->rows('SELECT signed_out_before FROM profiles WHERE id = ?', $person));
+        self::assertSame($ahead, $this->rows('SELECT signed_out_before_issuer FROM profiles WHERE id = ?', $person));
+        self::assertTrue(SignedOutBefore::refusesIssuers($this->pdo, $person, $ahead - 5));
+        self::assertFalse(SignedOutBefore::refusesIssuers($this->pdo, $person, $ahead + 1));
+        self::assertFalse(SignedOutBefore::refuses($this->pdo, $person, time() + 1));
+    }
+
+    public function testAClockFurtherAheadIsRefusedAndNothingElseGetsTheRoom(): void
+    {
+        $this->linkedProfile('sub-rania');
+        $far = time() + 400;
+        $this->assertRefused($this->call($this->event('account.closed', 'sub-rania', [], ['iat' => $far, 'exp' => $far + 300])), 'authentication_failed');
+
+        $near = time() + 240;
+        $token = $this->event('account.closed', 'sub-rania', [], ['iat' => $near, 'exp' => $near + 300]);
+        $shared = new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider());
+        self::assertNull($shared->verify($token, self::AUDIENCE), 'every other place keeps its 30 seconds');
     }
 
     public function testAPasswordChangeOfAnUnknownPersonGetsTheSameAnswer(): void
@@ -457,7 +505,9 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
             $this->pdo,
         );
 
-        self::assertSame(202, $handler->receive($this->request($this->event('account.closed', 'sub-rania')))->getStatusCode());
+        self::assertSame(202, $handler->receive($this->request($this->event('account.closed', 'sub-rania', [], [
+            'iat' => time() + 240, 'exp' => time() + 540,
+        ])))->getStatusCode(), 'with the room for a clock that is ahead');
     }
 
     private function assertRefused(Response $response, string $err, string $why = ''): void
@@ -469,7 +519,7 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
     private function call(string $token): Response
     {
         $handler = new AccountEventsHandler(
-            new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider()),
+            new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider(), null, AccountEventsHandler::CLOCK_SKEW_SECONDS),
             self::AUDIENCE,
             $this->pdo,
             AccountEventsHandler::DEFAULT_CLIENT,

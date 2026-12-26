@@ -180,7 +180,7 @@ final class OAuthAccessTokenVerifier
         $profileId = (int) $link['profile_id'];
         // WHIT-2128: made before the person was signed out everywhere. A plain
         // 401, so the app signs in again.
-        if (SignedOutBefore::refuses($this->db, $profileId, $claims['iat'] ?? null)) {
+        if (SignedOutBefore::refusesIssuers($this->db, $profileId, $claims['iat'] ?? null)) {
             return null;
         }
         // WHIT-1532: a workspace agent's own resource stays in one workspace.

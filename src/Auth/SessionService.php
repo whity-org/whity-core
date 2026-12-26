@@ -631,7 +631,7 @@ final class SessionService
      * before the second $moment. The database converts it, in its own time
      * zone: a date made in PHP is right only while both happen to be on UTC.
      */
-    public function createdBy(int $moment): string
+    private function createdBy(int $moment): string
     {
         return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
             ? sprintf('created_at < CAST(to_timestamp(%d) AS TIMESTAMP)', $moment + 1)
