@@ -475,7 +475,10 @@ final class FormSubmissionRepository
         return $stmt->rowCount() === 1;
     }
 
-    /** End one for the workspace, because nobody is left to change it (WHIT-2132). The caller checks that. */
+    /**
+     * End one for the workspace, because nobody is left to change it (WHIT-2132). The
+     * caller checks that, and holds the transaction. Changes nobody sent go with it.
+     */
     public function markEnded(int $tenantId, int $id, int $endedBy): bool
     {
         $stmt = $this->db->prepare(
@@ -483,8 +486,12 @@ final class FormSubmissionRepository
               WHERE tenant_id = :tenant_id AND id = :id AND withdrawn_at IS NULL'
         );
         $stmt->execute([':ended_by' => $endedBy, ':tenant_id' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) {
+            return false;
+        }
+        (new SubmissionChanges($this->db))->delete($tenantId, $id);
 
-        return $stmt->rowCount() === 1;
+        return true;
     }
 
     /**

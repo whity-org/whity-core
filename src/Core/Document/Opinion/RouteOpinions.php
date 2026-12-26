@@ -891,6 +891,11 @@ final class RouteOpinions
             // Who asked, while they still hold it; otherwise whoever holds it now.
             $holders = $this->opinions->openHolders($tenantId, $opinion['route_id'], $opinion['step_id']);
             $to = in_array($opinion['requested_by'], $holders, true) ? [(int) $opinion['requested_by']] : $holders;
+            // WHIT-2104: while they are away it is on their stand-in's list, so the stand-in hears too.
+            foreach ($to as $holder) {
+                $to[] = $this->recipients->standInFor($tenantId, $opinion['step_id'], $holder);
+            }
+            $to = array_values(array_unique(array_filter($to, static fn (?int $id): bool => $id !== null && $id !== $opinion['reviewer_profile_id'])));
         }
         $about = [
             'opinion_id' => $opinion['id'],

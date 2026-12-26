@@ -2142,6 +2142,7 @@ $twoFactorHandler = new TwoFactorHandler($db->getPdo(), $totpService, $backupCod
 $authHandler->useLifecycle($workspaceLifecycle);
 $authHandler->setProofThrottle($twoFactorProofThrottle);
 $twoFactorHandler->setSecurityMailer($accountSecurityMailer);
+$twoFactorHandler->setSetupKeys(new \Whity\Auth\TwoFactorSetupKeys($totpService, new DatabaseSharedStore($db->getPdo())));
 $router->register('POST', '/api/auth/2fa/setup', $passwordRoute([$twoFactorHandler, 'setup']), null);
 $router->register('POST', '/api/auth/2fa/confirm', $passwordRoute([$twoFactorHandler, 'confirm']), null);
 $router->register('POST', '/api/auth/2fa/disable', [$twoFactorHandler, 'disable'], null);
@@ -2961,6 +2962,7 @@ $installFromStoreHandler = new \Whity\Api\InstallFromStoreApiHandler(
     $hostStoreLicence,
     null,
     $frontendUrls->base() !== '' ? $frontendUrls->base() . '/admin/plugins/store' : '',
+    new \Whity\Core\Plugin\PluginTopologyEpoch($db->getPdo()),
 );
 $router->register('POST', '/api/plugins/install-from-store', [$installFromStoreHandler, 'install'], null, null, CorePermissions::PLUGINS_INSTALL);
 // Decision 2: a workspace installs declarative plugins into itself. Data, not code.
@@ -4024,6 +4026,7 @@ $subscriptionHandler = new \Whity\Api\SubscriptionApiHandler(
 );
 $router->register('GET', '/api/tenants/{id:\d+}/subscription', [$subscriptionHandler, 'getForTenant'], null, null, CorePermissions::SUBSCRIPTIONS_MANAGE);
 $router->register('PUT', '/api/tenants/{id:\d+}/subscription', [$subscriptionHandler, 'setForTenant'], null, null, CorePermissions::SUBSCRIPTIONS_MANAGE);
+$router->register('POST', '/api/tenants/{id:\d+}/subscription/ended', [$subscriptionHandler, 'endedElsewhere'], null, null, CorePermissions::SUBSCRIPTIONS_MANAGE);
 $router->register('GET', '/api/subscription',                  [$subscriptionHandler, 'getSelf'],      null, null, CorePermissions::SETTINGS_READ);
 
 // 13a-storage. The platform STORAGE DRIVER, built once and shared.
@@ -5668,6 +5671,18 @@ $router->register('GET', '/api/me/form-submissions/{id:\d+}/final-document', [$f
 // sends it again. No permission, like the reads above: the route decides whose,
 // and the handler refuses unless the route is waiting for this person's changes.
 $router->register('PUT', '/api/me/form-submissions/{id:\d+}', [$formSubmissionsHandler, 'resubmitMine'], null);
+// WHIT-2110: what they have changed in it and not sent yet. Only theirs, never an app's.
+$formSubmissionChangesHandler = new \Whity\Api\FormSubmissionChangesApiHandler(
+    $db->getPdo(),
+    $formSubmissionRepository,
+    $formFieldRepository,
+    new \Whity\Core\Form\SubmissionChanges($db->getPdo()),
+    $submissionIssuer,
+    new \Whity\Core\Form\UnsentFiles($formUploadRepository)
+);
+$router->register('GET', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'show'], null);
+$router->register('PUT', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'save'], null);
+$router->register('DELETE', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'delete'], null);
 
 // WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
 $guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
@@ -6319,6 +6334,8 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     new \Whity\Core\Form\SubmissionNames($db->getPdo()),
     // WHIT-1859: and so does whoever gets an application on the easy review pages.
     $guidedReviewEmail,
+    // WHIT-2104: and whoever stands in for somebody away hears of it too.
+    $routeRecipientRepository,
 );
 $routingNotifications->subscribe($hookManager);
 $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
@@ -7197,6 +7214,8 @@ $router->register('POST',   '/api/connections/products/{id:\d+}/sign-in',    [$c
 $router->register('POST',   '/api/connections/products/{id:\d+}/accept',     [$connectionsHandler, 'accept'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/sync',       [$connectionsHandler, 'sync'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/unsure/{record:\d+}/send', [$connectionsHandler, 'sendAgain'], null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/unsure/{record:\d+}/link', [$connectionsHandler, 'linkFound'], null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/unsure/{record:\d+}/leave', [$connectionsHandler, 'leaveRecord'], null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/pause',      [$connectionsHandler, 'pause'],       null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/resume',     [$connectionsHandler, 'resume'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/disconnect', [$connectionsHandler, 'disconnect'],  null, null, CorePermissions::CONNECTIONS_MANAGE);
@@ -10130,6 +10149,8 @@ $workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
     static fn (): array => \Whity\Core\Tenant\Deletion\PurgeTables::describedBy($pluginLoader->getPlugins()),
 );
 $tenantsHandler->useDeletion($workspaceDeletion);
+// WHIT-2130: a subscription nobody here can stop, and the operator's word that it was ended.
+$subscriptionHandler->useRenewal(new \Whity\Core\Tenant\Deletion\WorkspaceRenewal($billingPortal), $auditLogger);
 \Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
     $db->getPdo(),
     $brandedEmailSender,
@@ -10997,6 +11018,14 @@ if ($isWorker) {
         // killed plugin out. Checked at most every 30 seconds per worker.
         if ($pluginLoader->holdsKilledPlugin()) {
             error_log("[FrankenPHP Worker] A loaded plugin was killed by the revocation list. Recycling worker.");
+            $db->disconnect();
+            break;
+        }
+
+        // WHIT-2123: a plugin was updated while this worker had it loaded. Only a
+        // fresh worker can run the new version.
+        if ($pluginLoader->holdsReplacedCode()) {
+            error_log("[FrankenPHP Worker] A loaded plugin was updated. Recycling worker.");
             $db->disconnect();
             break;
         }

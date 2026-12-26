@@ -71,6 +71,8 @@ export interface UnsureRecord {
   name: string | null;
   /** The other side has it more than once: a person keeps one there. */
   twice: boolean;
+  /** One there that looks like it: a person says whether it is the one. */
+  found: { id: string; name: string | null } | null;
   since: string | null;
 }
 
@@ -87,6 +89,8 @@ export interface ConnectionDetail extends ProductConnection {
   }[];
   links: number;
   unsure: UnsureRecord[];
+  /** Changes to linked records that got no answer three times. */
+  not_sent: UnsureRecord[];
   log: SyncLogLine[];
 }
 

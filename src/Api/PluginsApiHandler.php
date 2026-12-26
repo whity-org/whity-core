@@ -24,8 +24,13 @@ use Whity\Core\Exception\PluginPersistenceException;
 use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginRemovalNotifier;
+use Whity\Core\Plugin\PluginStoredData;
+use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
+use Whity\Sdk\Tenant\PluginTablesInterface;
 use Whity\Core\Plugin\StoreCatalogueEntry;
 use Whity\Core\Plugin\Store\StoreMarks;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Database\LongWork;
 use Whity\Database\QueryLimits;
 use Whity\Sdk\PluginRolesInterface;
@@ -90,6 +95,8 @@ class PluginsApiHandler
      * @param \PDO|null $pdo Optional database connection for migration rollback.
      * @param AuditLogger|null $auditLogger Optional audit sink (WC-220 upload/enable).
      */
+    private ?PluginStoredData $stored = null;
+
     public function __construct(
         string $pluginDir,
         ?PluginLoader $pluginLoader = null,
@@ -100,6 +107,12 @@ class PluginsApiHandler
         $this->pluginLoader = $pluginLoader;
         $this->auditLogger = $auditLogger;
         $this->records = $pdo !== null ? new PluginRecords($pdo) : null;
+    }
+
+    /** Where a plugin's files and secrets are, for a removal at once. Null: this installation's own. */
+    public function setStoredData(?PluginStoredData $stored): void
+    {
+        $this->stored = $stored;
     }
 
     public function setStoreMarks(?StoreMarks $storeMarks): void
@@ -189,6 +202,12 @@ class PluginsApiHandler
     private function installError(PluginInstallException $e, int $status): Response
     {
         return Response::error($e->clientMessage(), $status, $e->clientDetails());
+    }
+
+    private static function loadingTheNewVersion(): Response
+    {
+        // This worker holds the old code; the loop replaces it right after this answer.
+        return Response::error('Whity is still loading the new version. Try again in a few seconds.', 409, ['reason' => 'plugin_new_version_loading']);
     }
 
     /**
@@ -327,6 +346,12 @@ class PluginsApiHandler
             // Errors and file names describe the deployment, not the workspace
             // asking: a stack trace can carry paths and other workspaces' data.
             $operator = PluginOperatorGate::isOperator();
+            if ($operator && $this->pdo !== null) {
+                $use = new CodePluginActivation($this->pdo);
+                foreach ($plugins as $i => $plugin) {
+                    $plugins[$i]['used_by'] = self::usedBy($use, (string) $plugin['name']);
+                }
+            }
             if (!$operator) {
                 $plugins = array_map(
                     static function (array $plugin): array {
@@ -383,6 +408,9 @@ class PluginsApiHandler
             if ($loader !== null) {
                 $key = $this->resolvePluginKey($identifier);
                 if ($key !== null) {
+                    if ($loader->holdsReplacedCode($key)) {
+                        return self::loadingTheNewVersion();
+                    }
                     // WC-220: BEFORE the plugin serves traffic, apply its declared
                     // migrations that are not yet recorded. The plugin is still
                     // disabled here, so on a migration FAILURE we leave it disabled
@@ -591,6 +619,9 @@ class PluginsApiHandler
         }
 
         return $this->withPluginOperationLock($id, function () use ($id, $loader): Response {
+            if ($loader->holdsReplacedCode($id)) {
+                return self::loadingTheNewVersion();
+            }
             // #2520: run pending migrations and install/upgrade callbacks on /re-enable
             // just like /enable so a plugin is never activated without its schema.
             try {
@@ -671,7 +702,10 @@ class PluginsApiHandler
     /**
      * POST /api/plugins/{id}/uninstall - Uninstall (disable + rollback + remove) a plugin.
      *
-     * Accepts an optional JSON body: `{ "dry_run": true, "force": false }`.
+     * Accepts an optional JSON body: `{ "dry_run": true, "force": false, "now": true, "confirm": "Name" }`.
+     * With `now` the data goes at once, by the same clean-up that ends the 30 days. It needs the
+     * plugin's name in `confirm`; without it the answer is a 422 that says what would be deleted.
+     * Only a signed-in operator or the CLI may send `now`, never an API key or a connected app.
      * When dry_run is true the method returns the plan without mutating anything.
      * When force is true the directory is removed even if migration rollback had
      * errors.
@@ -715,9 +749,18 @@ class PluginsApiHandler
         }
 
         // S.7: uninstalling keeps everything for 30 days. Removing at once is an
-        // operator's CLI decision (`plugins uninstall --now`), never the pages'.
+        // operator's CLI decision (`plugin uninstall --now`), never the pages'.
         if (!$dryRun && !$now) {
             return $this->keepForThirtyDays($request, $identifier);
+        }
+
+        // It can't be undone, so an API key or a connected app never does it, whatever its person may do.
+        if (!$dryRun && !GivenPermissionsApiHandler::isSignedInPerson($request)) {
+            return Response::error('Only a person signed in to Whity, or someone at the server, can remove a plugin and its data at once.', 403, ['code' => 'person_only']);
+        }
+
+        if (!$dryRun && ($removal = $this->removalOf($identifier)) !== null) {
+            return $this->withPluginOperationLock($identifier, fn (): Response => $this->removeNow($request, $identifier, (string) $removal['plugin_name'], (string) $removal['plugin_key'], $body['confirm'] ?? null));
         }
 
         // Resolve the plugin's stable FQCN key if a loader is wired.
@@ -770,6 +813,15 @@ class PluginsApiHandler
                 ], 200);
             }
 
+            if ($this->pluginLoader !== null) {
+                return $this->withPluginOperationLock($identifier, fn (): Response => $this->removeNow($request, $identifier, $identifier, $identifier, $body['confirm'] ?? null));
+            }
+
+            // No plugins are loaded here, so its own clean-up can't run and its tables can't be known.
+            if (($body['confirm'] ?? null) !== $identifier) {
+                return $this->askForTheName($identifier, ['tables' => [], 'tables_stay' => true, 'files' => 0, 'secrets' => 0, 'left' => new \stdClass()]);
+            }
+
             $rollbackResult = $rollbackSvc->rollback($identifier);
             $errors = $rollbackResult['errors'];
 
@@ -816,25 +868,110 @@ class PluginsApiHandler
             return Response::json(['data' => $plan], 200);
         }
 
-        return $this->withPluginOperationLock($identifier, function () use ($identifier, $key, $force, $loader): Response {
-            // First, while the loader still knows the plugin's name. It is off
-            // from here on, also when its files can't be removed.
-            $warning = $this->endCoreAccess($identifier);
+        $name = $identifier;
+        foreach ($this->loaderMetadata() as $meta) {
+            if ($meta['id'] === $key) {
+                $name = $meta['name'];
+            }
+        }
+
+        return $this->withPluginOperationLock($identifier, fn (): Response => $this->removeNow($request, $identifier, $name, $key, $body['confirm'] ?? null));
+    }
+
+    /**
+     * Uninstall and clean up at once (WHIT-2108): the same steps as after the 30 days, so nothing
+     * is left that the usual way would delete. A clean-up that fails leaves the plugin uninstalled
+     * and kept, and can be asked for again.
+     */
+    private function removeNow(Request $request, string $identifier, string $name, string $key, mixed $confirm): Response
+    {
+        $loader = $this->pluginLoader;
+        if ($loader === null || $this->pdo === null || $this->records === null) {
+            return Response::error('Removing at once needs the plugins to be loaded', 503);
+        }
+        $job = new PurgeRemovedPluginsJob($this->pdo, static fn (): PluginLoader => $loader, $this->auditLogger, stored: $this->stored);
+
+        if ($confirm !== $name) {
             try {
-                $result = $loader->uninstallPlugin($key, $this->pdo, $force);
-            } catch (\Throwable $e) {
-                error_log('[PluginsApiHandler] uninstall failed: ' . $e->getMessage());
-                return Response::error('Uninstall failed', 500);
+                $plan = $job->preview($loader, $name);
+            } catch (\Throwable) {
+                return Response::error("The file storage doesn't answer, so nothing was removed. Try again later.", 503);
             }
+            $plugin = $loader->getPluginInstance($key);
 
-            if ($result['errors'] !== [] && !$force) {
-                return Response::json(['data' => $result + $warning], 409);
+            return $this->askForTheName($name, [
+                'tables' => $plugin instanceof PluginTablesInterface ? array_keys($plugin->getOwnedTables()) : [],
+                'tables_stay' => $plugin === null,
+                'files' => $plan['files'],
+                'secrets' => $plan['secrets'],
+                'left' => (object) $plan['left'],
+                ...self::usedBy(new CodePluginActivation($this->pdo), $name),
+            ]);
+        }
+
+        $atOnce = false;
+        if ($this->records->removal($name) === null) {
+            $atOnce = true;
+            $kept = $this->keepForThirtyDays($request, $identifier, tell: false);
+            if ($kept->getStatusCode() !== 200) {
+                return $kept;
             }
+        }
+        // While the loader still knows the plugin's name. Also when it is waiting out its 30 days: a first try may have failed.
+        $warning = $this->endCoreAccess($identifier);
+        // It runs the plugin's own clean-up, so it may take as long as its migrations do.
+        $result = QueryLimits::during($this->pdo, LongWork::PluginMigrations, static fn (): array => $job->purge($loader, only: $name, atOnce: $atOnce));
+        $this->bumpTopologyEpoch();
+        if ($result['purged'] !== [$name]) {
+            error_log('[PluginsApiHandler] uninstall failed: ' . ($result['reasons'][$name] ?? 'not found'));
 
-            $this->bumpTopologyEpoch();
+            return Response::json(['data' => [
+                'plugin' => $name,
+                'disabled' => true,
+                'migrations_rolled_back' => [],
+                'directory_removed' => false,
+                'errors' => ['The plugin could not remove its data. It is off, and what is left is kept. Run this again, or look in the server log for the reason.'],
+            ] + $warning], 409);
+        }
 
-            return Response::json(['data' => $result + $warning], 200);
-        });
+        return Response::json(['data' => [
+            'plugin' => $name,
+            'disabled' => true,
+            'migrations_rolled_back' => [],
+            'directory_removed' => true,
+            'errors' => [],
+            'files' => $result['removed'][$name]['files'],
+            'secrets' => $result['removed'][$name]['secrets'],
+            'left' => (object) $result['removed'][$name]['left'],
+        ] + $warning], 200);
+    }
+
+    /** @return array{workspaces: int, all: bool} how many workspaces have it on, and whether that is because it is on for everyone */
+    private static function usedBy(CodePluginActivation $use, string $name): array
+    {
+        return ['workspaces' => $use->workspacesUsing($name), 'all' => $use->accessOf($name) === CodePluginActivation::ALL];
+    }
+
+    /** @param array<string, mixed> $deletes */
+    private function askForTheName(string $name, array $deletes): Response
+    {
+        return Response::error("This deletes the plugin's data for good. Send its name in `confirm` to go on.", 422, [
+            'reason' => 'confirm_name',
+            'plugin' => $name,
+            'deletes' => $deletes,
+        ]);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function removalOf(string $identifier): ?array
+    {
+        foreach ($this->records?->removals() ?? [] as $row) {
+            if ($row['plugin_name'] === $identifier || $row['plugin_key'] === $identifier) {
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -988,13 +1125,18 @@ class PluginsApiHandler
         ]);
 
         if (DbBool::of($removal['was_active'])) {
-            return $this->enable($request, ['name' => (string) $removal['plugin_key']]);
+            $enabled = $this->enable($request, ['name' => (string) $removal['plugin_key']]);
+            if ($enabled->getStatusCode() === 200 && $this->pdo !== null) {
+                PluginRemovalNotifier::forInstallation($this->pdo)->back($removal, $this->pluginLoader?->getDisplayNames()[$name] ?? null);
+            }
+
+            return $enabled;
         }
 
         return Response::json(['data' => ['message' => "Plugin {$name} reinstalled", 'state' => 'disabled']], 200);
     }
 
-    private function keepForThirtyDays(Request $request, string $identifier): Response
+    private function keepForThirtyDays(Request $request, string $identifier, bool $tell = true): Response
     {
         if ($this->records === null) {
             return Response::error('Database connection unavailable', 503);
@@ -1043,6 +1185,9 @@ class PluginsApiHandler
         $warning = $this->endCoreAccess($identifier);
 
         $this->records->markRemoved($name, $key ?? $identifier, $version, $wasActive, PluginOperatorGate::actorProfile($request));
+        if ($tell && $this->pdo !== null) {
+            PluginRemovalNotifier::forInstallation($this->pdo)->removed($name, $this->pluginLoader?->getDisplayNames()[$name] ?? null);
+        }
         $this->auditLogger?->record('plugin.uninstalled', [
             'target_type' => 'plugin',
             'metadata' => ['plugin' => $name, 'version' => $version, 'kept_days' => PluginRecords::KEEP_DAYS],
@@ -1061,16 +1206,7 @@ class PluginsApiHandler
 
     private function isRemoved(string $identifier): bool
     {
-        if ($this->records === null) {
-            return false;
-        }
-        foreach ($this->records->removals() as $row) {
-            if ($row['plugin_name'] === $identifier || $row['plugin_key'] === $identifier) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->removalOf($identifier) !== null;
     }
 
     /**

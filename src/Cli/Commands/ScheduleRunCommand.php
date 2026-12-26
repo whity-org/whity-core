@@ -110,7 +110,7 @@ final class ScheduleRunCommand implements CliCommand
             $this->chatInvitesWaiting ??= static fn (): bool => \Whity\Core\Chat\Invites\ChatListInviteSending::anyWaiting($pdo);
             $this->pluginRecords ??= new \Whity\Core\Plugin\PluginRecords($pdo);
             $schedules ??= new ScheduledJobRepository($pdo);
-            $syncPluginSchedules ??= $this->pluginScheduleSync($schedules, new \Whity\Core\Plugin\PluginTopologyEpoch($pdo));
+            $syncPluginSchedules ??= $this->pluginScheduleSync($schedules, $pdo);
             $queue ??= new QueueService(new JobRepository($pdo));
             $store ??= new DatabaseSharedStore($pdo);
             $jobs ??= new JobRepository($pdo);
@@ -396,14 +396,16 @@ final class ScheduleRunCommand implements CliCommand
     /**
      * @return \Closure(): void
      */
-    private function pluginScheduleSync(ScheduledJobRepository $schedules, \Whity\Core\Plugin\PluginTopologyEpoch $epoch): \Closure
+    private function pluginScheduleSync(ScheduledJobRepository $schedules, \PDO $pdo): \Closure
     {
         $loader = null;
+        $epoch = new \Whity\Core\Plugin\PluginTopologyEpoch($pdo);
+        $killSwitch = \Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch(static fn (): \PDO => $pdo);
 
-        return function () use (&$loader, $schedules, $epoch): void {
+        return function () use (&$loader, $schedules, $epoch, $killSwitch): void {
             if ($loader === null) {
                 $loadedAt = $epoch->current();
-                $loader = \Whity\Core\Queue\PluginJobs::register(new \Whity\Core\Queue\JobRegistry(), null, $this->logger);
+                $loader = \Whity\Core\Queue\PluginJobs::register(new \Whity\Core\Queue\JobRegistry(), null, $this->logger, killSwitch: $killSwitch);
                 if ($loader !== null) {
                     $this->outdated = \Whity\Core\Queue\PluginJobs::outdated($epoch->current(...), $loader, $loadedAt, $this->logger);
                 }

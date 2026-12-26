@@ -11,6 +11,7 @@ use Whity\Core\Document\Routing\Jobs\WaitingEmailJob;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
+use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
@@ -187,6 +188,63 @@ final class WaitingEmailRealEngineTest extends TestCase
 
         self::assertCount(1, $this->to('rana'), 'it still waits for whoever is away');
         self::assertCount(2, $this->sent, 'the two coordinators and nobody else');
+    }
+
+    /** WHIT-2103: approved and not signed yet is somebody's work too, until they say it is ready. */
+    public function testACertificateStillToBeSignedWaitsForWhoeverApprovedIt(): void
+    {
+        $this->on();
+        $flow = $this->flow;
+        $template = $flow->template([], 'Guided');
+        $flow->templates->update($template, Flow::TENANT, 'Guided', null, true, true);
+        $flow->formId = $flow->form($template, 'guided_form');
+        [$submission, $route] = $this->send('2026-12-14 08:00:00');
+        $id = (int) $route['id'];
+        $flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+        $flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        $approved = fn (string $at) => $flow->pdo->exec("UPDATE document_route_events SET occurred_at = '{$at}' WHERE route_id = {$id} AND verdict IS NOT NULL");
+
+        $approved('2026-12-23 07:00:00');
+        self::assertSame(0, $this->hour(), 'Approved today: they have just seen it.');
+
+        $approved('2026-12-20 08:00:00');
+        self::assertSame(1, $this->hour());
+        [$mail] = $this->to('lina');
+        self::assertSame('A certificate waits for your signature', $mail['subject']);
+        self::assertStringContainsString('It was approved 3 days ago.', $mail['body']);
+        self::assertStringContainsString("/admin/routes/form_submission/{$submission}?at=paper", $mail['body']);
+
+        // Away the next day: whoever covers for them is told instead.
+        $this->clock = '2026-12-24 10:00:00';
+        self::assertIsArray((new AwayService($flow->pdo))->start(
+            Flow::TENANT, Flow::HEAD, Flow::MEMBER, '2026-12-24', '2026-12-30', [AwayService::FLOWS], null, '2026-12-24'
+        ));
+        self::assertSame(1, $this->hour());
+        self::assertCount(1, $this->to('zaid'));
+
+        $this->clock = '2026-12-28 10:00:00';
+        $flow->pdo->exec("UPDATE route_certificates SET told_at = CURRENT_TIMESTAMP, place = 'The office' WHERE route_id = {$id}");
+        self::assertSame(0, $this->hour());
+    }
+
+    /** Whoever sent the form covers for its approver: its certificate is not on their list, so the approver hears of it. */
+    public function testAStandInIsNotToldOfTheirOwnCertificate(): void
+    {
+        $this->on();
+        $flow = $this->flow;
+        $template = $flow->template([], 'Guided');
+        $flow->templates->update($template, Flow::TENANT, 'Guided', null, true, true);
+        $flow->formId = $flow->form($template, 'guided_form');
+        [, $route] = $this->send('2026-12-14 08:00:00');
+        $flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+        $flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        $flow->pdo->exec("UPDATE document_route_events SET occurred_at = '2026-12-20 08:00:00' WHERE verdict IS NOT NULL AND route_id = " . (int) $route['id']);
+        self::assertIsArray((new AwayService($flow->pdo))->start(
+            Flow::TENANT, Flow::HEAD, Flow::APPLICANT, '2026-12-22', '2026-12-30', [AwayService::FLOWS], null, '2026-12-22'
+        ));
+
+        self::assertSame(1, $this->hour());
+        self::assertSame('A certificate waits for your signature', $this->to('lina')[0]['subject']);
     }
 
     public function testArabicCountsAsArabicDoes(): void

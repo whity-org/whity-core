@@ -257,6 +257,12 @@ final class AccountEventsHandler
         $this->db->prepare('DELETE FROM profile_emails WHERE profile_id = ?')->execute([$profileId]);
         // @tenant-guard-ignore: the person's OWN memberships across every workspace; each keeps its row, only the address goes.
         $this->db->prepare('UPDATE memberships SET contact_email = NULL WHERE profile_id = ?')->execute([$profileId]);
+        // What they wrote in a form and never sent is nobody's record (WHIT-2110); the profile
+        // row stays, so no cascade takes it.
+        // @tenant-guard-ignore: the person's OWN unsent changes across every workspace.
+        $this->db->prepare('DELETE FROM form_submission_changes WHERE profile_id = ?')->execute([$profileId]);
+        // The person's OWN unsent drafts, across every workspace.
+        $this->db->prepare('DELETE FROM form_drafts WHERE profile_id = ?')->execute([$profileId]);
         (new SessionService($this->db))->revokeAllForProfile($profileId);
     }
 

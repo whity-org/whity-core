@@ -326,6 +326,22 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertSame(['workspace.export.failed'], $this->told($this->sara));
     }
 
+    public function testWhatAStoppedWorkerStoredIsRemoved(): void
+    {
+        $id = $this->exports->request($this->northwind, $this->sara);
+        self::assertTrue($this->exports->start($this->northwind, $id));
+        $key = "tenants/{$this->northwind}/exports/half.zip";
+        self::assertTrue($this->exports->storingAt($this->northwind, $id, $key));
+        $this->storage->put($key, 'half a copy');
+        self::assertCount(1, $this->storedCopies());
+
+        $this->now += 4 * 3600;
+        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): LocalStorageDriver => $this->storage, $this->notifier);
+        self::assertSame(['removed' => 0, 'given_up' => 1], $sweep->handle([]));
+        self::assertSame([], $this->storedCopies());
+        self::assertSame([], $this->exports->leftBehind(), 'and it is not looked for again');
+    }
+
     public function testATableNobodyLoadedOwnsIsNamed(): void
     {
         $this->pdo->exec('CREATE TABLE old_shop_orders (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL)');
