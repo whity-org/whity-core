@@ -419,6 +419,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private array $loadedContentHashes = [];
 
+    /** @var array<string, true> Plugins whose files were replaced after this worker loaded them. */
+    private array $replacedCode = [];
+
     /**
      * Set when {@see materializeClass()} sees an already-loaded plugin class
      * whose source changed on disk (WC-212).
@@ -671,6 +674,65 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return false;
+    }
+
+    /**
+     * Whether this worker loaded code of a plugin whose files were replaced since,
+     * as a store update does (WHIT-2123).
+     *
+     * PHP can't load a class twice, so this worker would go on with the old version,
+     * and turning the plugin on here would run the old version's migrations under the
+     * new version's name. The worker loop asks this after each response and starts a
+     * fresh worker, which loads what is on disk.
+     *
+     * @param ?string $pluginKey One plugin, or null for any.
+     */
+    public function holdsReplacedCode(?string $pluginKey = null): bool
+    {
+        return $pluginKey === null ? $this->replacedCode !== [] : isset($this->replacedCode[$pluginKey]);
+    }
+
+    /**
+     * Only `.php` files count, and a single file keeps its name when it is turned
+     * off, so switching a plugin on or off is not a replacement. In development the
+     * loader already asks for a fresh worker itself (WC-212).
+     *
+     * @param array<string, string> $before
+     * @param array<string, string> $after
+     */
+    private function noteReplacedCode(array $before, array $after): void
+    {
+        if (($_ENV['APP_ENV'] ?? 'production') === 'development') {
+            return;
+        }
+        $sources = static function (array $files): array {
+            $out = [];
+            foreach ($files as $path => $signature) {
+                $path = preg_replace('/\\.php\\.disabled$/', '.php', (string) $path) ?? (string) $path;
+                if (str_ends_with($path, '.php')) {
+                    $out[$path] = $signature;
+                }
+            }
+
+            return $out;
+        };
+        $before = $sources($before);
+        $after = $sources($after);
+        $changed = array_keys(array_diff_assoc($before, $after) + array_diff_assoc($after, $before));
+        foreach ($changed === [] ? [] : array_keys($this->loadedContentHashes) as $pluginKey) {
+            $path = $this->resolvePluginDirectory($pluginKey, self::installedName($pluginKey));
+            $real = $path === null ? false : realpath($path);
+            if ($real === false) {
+                continue; // removed: nothing here can turn it on again
+            }
+            $root = preg_replace('/\\.php\\.disabled$/', '.php', str_replace('\\', '/', $real));
+            foreach ($changed as $file) {
+                if ($file === $root || str_starts_with($file, $root . '/')) {
+                    $this->replacedCode[$pluginKey] = true;
+                    break;
+                }
+            }
+        }
     }
 
     /** The kill switch's answer for a plugin name; false when none is set or it fails. */
@@ -2740,6 +2802,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($current === $this->fingerprint) {
             return false;
         }
+        $this->noteReplacedCode($this->fingerprint, $current);
 
         // The set of plugin files changed. Drop the stale manifest cache so the
         // next discover() performs a full filesystem scan instead of trusting

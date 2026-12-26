@@ -202,6 +202,12 @@ class PluginsApiHandler
         return Response::error($e->clientMessage(), $status, $e->clientDetails());
     }
 
+    private static function loadingTheNewVersion(): Response
+    {
+        // This worker holds the old code; the loop replaces it right after this answer.
+        return Response::error('Whity is still loading the new version. Try again in a few seconds.', 409, ['reason' => 'plugin_new_version_loading']);
+    }
+
     /**
      * Response for a plugin lifecycle change that applied to THIS worker but could
      * not be persisted for other workers (WC-210 convergence). The raw filesystem
@@ -400,6 +406,9 @@ class PluginsApiHandler
             if ($loader !== null) {
                 $key = $this->resolvePluginKey($identifier);
                 if ($key !== null) {
+                    if ($loader->holdsReplacedCode($key)) {
+                        return self::loadingTheNewVersion();
+                    }
                     // WC-220: BEFORE the plugin serves traffic, apply its declared
                     // migrations that are not yet recorded. The plugin is still
                     // disabled here, so on a migration FAILURE we leave it disabled
@@ -607,6 +616,9 @@ class PluginsApiHandler
         }
 
         return $this->withPluginOperationLock($id, function () use ($id, $loader): Response {
+            if ($loader->holdsReplacedCode($id)) {
+                return self::loadingTheNewVersion();
+            }
             // #2520: run pending migrations and install/upgrade callbacks on /re-enable
             // just like /enable so a plugin is never activated without its schema.
             try {

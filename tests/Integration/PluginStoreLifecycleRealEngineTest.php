@@ -1217,6 +1217,39 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         return (int) $stmt->fetchColumn();
     }
 
+    /**
+     * A class can't be loaded twice in one process, so a server that still holds the old
+     * version must not turn it on under the new version's name (WHIT-2123).
+     */
+    public function testTheOldCodeIsNotTurnedOnUnderTheNewVersionsName(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->plugins->disable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(200, $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode(), 'off and on is no new version');
+        self::assertFalse($this->loader->holdsReplacedCode());
+
+        // Another length: both versions are written within one second here.
+        $this->update('1.10.0', []);
+
+        self::assertTrue($this->loader->holdsReplacedCode(), 'the worker loop starts a fresh one');
+        foreach ([$this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]), $this->plugins->reEnable(new Request('POST', '/x'), ['id' => $this->plugin . '\\' . $this->plugin . 'Plugin'])] as $response) {
+            self::assertSame(409, $response->getStatusCode(), $response->getBody());
+            self::assertStringContainsString('plugin_new_version_loading', $response->getBody());
+        }
+        self::assertSame('disabled', $this->mustBeListed()['status']);
+    }
+
+    /** A process that never ran the plugin turns the new version on at once. */
+    public function testAnUpdateOfAPluginThatWasNeverOnHereCanBeTurnedOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('1.1.0', []);
+
+        self::assertSame(200, $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+        self::assertSame('1.1.0', $this->mustBeListed()['version']);
+    }
+
     /** @param list<string> $permissions */
     private function installFromStore(string $version, array $permissions, bool $failingDown = false): void
     {
