@@ -243,6 +243,8 @@ final class AuditSentences
      *   audit.sentence.tenant_signup_settings_updated = {actor} changed the sign-up settings
      *   audit.sentence.tenant_updated = {actor} changed workspace {target}
      *   audit.sentence.user_created = {actor} added {target}
+     *   audit.sentence.user_access_given_back = {actor} gave {target} access to the workspace again
+     *   audit.sentence.user_suspended = {actor} suspended {target}
      *   audit.sentence.user_deleted = {actor} removed {target}
      *   audit.sentence.user_group_deleted = {actor} deleted a group
      *   audit.sentence.user_made_staff = {actor} made {target} staff
@@ -507,8 +509,10 @@ final class AuditSentences
         'tenant.signup.requested' => 'Someone asked to join as a customer',
         'tenant.signup.settings_updated' => '{actor} changed the sign-up settings',
         'tenant.updated' => '{actor} changed workspace {target}',
+        'user.access_given_back' => '{actor} gave {target} access to the workspace again',
         'user.created' => '{actor} added {target}',
         'user.deleted' => '{actor} removed {target}',
+        'user.suspended' => '{actor} suspended {target}',
         'user.made_staff' => '{actor} made {target} staff',
         'user.membership.added' => '{actor} added {target} to the workspace',
         'connection.accepted' => '{actor} accepted the first sync of connection {target}',

@@ -128,6 +128,8 @@ class EnforceTenantIsolation
         // resolve; InvitationAcceptHandler rate-limits per IP and answers one
         // generic message for every way a token can fail.
         '/api/v1/invitations/accept',
+        // WHIT-2025: that page notes it was opened. Rate-limited, one answer for every token.
+        '/api/v1/invitations/opened',
         // WHIT-915: the emailed link of a workspace customer sign-up. Like an
         // invitation, the token names its own tenant.
         '/api/v1/public/signup/confirm',

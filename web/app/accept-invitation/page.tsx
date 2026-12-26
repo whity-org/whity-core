@@ -186,16 +186,28 @@ function AcceptInvitationInner() {
     })();
   }, [token]);
 
+  // WHIT-2025: the inviter's list says when the link was opened. The page tells
+  // it, since mail filters fetch links too. Not when somebody else is signed in
+  // here: that is often the inviter, looking at their own link.
+  const openedTold = useRef(false);
+  const toTell = status === 'form' && invitation !== null && invitation.reader !== 'other';
+  useEffect(() => {
+    if (!toTell || !token || openedTold.current) return;
+    openedTold.current = true;
+    void api.POST('/api/v1/invitations/opened', { body: { token } }).catch(() => undefined);
+  }, [toTell, token]);
+
   const tooMany = t('acceptInvitation.problem.busy', 'There were too many tries from your network, so your invitation wasn’t checked. Wait a few minutes and try again.');
   const notReached = t('acceptInvitation.problem.failed', 'We couldn’t check your invitation just now. The problem is on our side or in your connection, not in your link. Try again.');
+  const tooLong = t('acceptInvitation.error.tooLong', 'This password is too long. Choose a shorter one');
   const problems: Record<Problem, string> = {
-    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it.'),
+    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it. If it still doesn’t open, ask whoever invited you for a new one.'),
     used: t('acceptInvitation.problem.used', 'This invitation has already been accepted. Sign in to continue.'),
     expired: t('acceptInvitation.problem.expired', 'This invitation has expired. Ask whoever invited you for a new one.'),
     replaced: t('acceptInvitation.problem.replaced', 'There is a newer invitation than this one. Use the link in the latest email.'),
     withdrawn: t('acceptInvitation.problem.withdrawn', 'This invitation was withdrawn or declined. Ask whoever invited you for a new one.'),
-    closed: t('acceptInvitation.problem.closed', 'This invitation can’t be used now. Ask whoever invited you.'),
-    suspended: t('acceptInvitation.suspended', 'Your access to this workspace has been suspended. Contact an administrator.'),
+    closed: t('acceptInvitation.problem.closed', 'This invitation can’t be used any more. Ask the workspace for a new one.'),
+    suspended: t('acceptInvitation.suspended', 'Your access to this workspace is suspended. Ask one of its administrators to give it back, then open the link again.'),
     seats: t('acceptInvitation.problem.seats', 'This workspace has reached its staff limit. Ask an administrator to make room, then open the link again.'),
     busy: tooMany,
     failed: notReached,
@@ -217,6 +229,11 @@ function AcceptInvitationInner() {
       }
       if (password.length < PASSWORD_MIN_LENGTH) {
         setError(t('acceptInvitation.error.tooShort', 'Password must be at least 12 characters'));
+        return;
+      }
+      // Counted as the server counts: an Arabic letter takes two of the 72.
+      if (new TextEncoder().encode(password).length > 72) {
+        setError(tooLong);
         return;
       }
       if (password !== confirmPassword) {
@@ -253,11 +270,16 @@ function AcceptInvitationInner() {
         return;
       }
       if (response.status === 422) {
-        const body = (failure ?? {}) as { error?: unknown };
+        // By its code, never the server's own sentence: that is English only.
+        const details = (failure as { details?: { code?: string; field?: string } } | undefined)?.details;
         setError(
-          typeof body?.error === 'string'
-            ? body.error
-            : t('acceptInvitation.error.weak', 'Please choose a stronger password')
+          details?.field === 'name'
+            ? t('acceptInvitation.error.nameWords', 'Write your name with letters')
+            : details?.code === 'password_known'
+              ? t('acceptInvitation.error.known', 'Many people use this password, or it has leaked somewhere. Choose another one')
+              : details?.code === 'password_long'
+                ? tooLong
+                : t('acceptInvitation.error.weak', 'Please choose a stronger password')
         );
         return;
       }
