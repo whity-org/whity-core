@@ -1299,6 +1299,17 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::DOCUMENTS_READ,
     ];
     $items[] = [
+        'id' => 'waiting-approvals',
+        'label' => 'Waiting for approval',
+        'href' => '/admin/waiting-approvals',
+        'icon' => 'clock',
+        'group' => 'documents',
+        'order' => 2,
+        // WHIT-2133: for whoever looks after what waits, owners included, whom
+        // no single permission describes. Mirrors GET /api/routes/waiting.
+        'visibleIf' => 'looks-after-approvals',
+    ];
+    $items[] = [
         'id' => 'document-sources',
         'label' => 'Notes and wiki',
         'href' => '/admin/document-sources',
@@ -2456,6 +2467,9 @@ $navigationHandler = new NavigationApiHandler($hookManager, $roleChecker, [
         return $privateChatHome instanceof \Whity\Core\Chat\PrivateChats\PrivateChatHome && $privateChatHome->inMenu($profileId, $tenantId);
     },
     'not-a-private-person' => static fn (int $profileId, int $tenantId): bool => !\Whity\Core\Privacy\PrivatePeople::includes($db->getPdo(), $profileId, $tenantId),
+    // WHIT-2133: whoever looks after what waits for an approval, of a form or of anything else.
+    'looks-after-approvals' => static fn (int $profileId, int $tenantId): bool => \Whity\Core\Document\Routing\RouteAdministrators::isOne($db->getPdo(), $roleChecker, $tenantId, $profileId, true)
+        || \Whity\Core\Document\Routing\RouteAdministrators::isOne($db->getPdo(), $roleChecker, $tenantId, $profileId, false),
     // WHIT-1519 (MK.2): a workspace that runs a platform.
     'owns-a-platform' => static fn (int $profileId, int $tenantId): bool => \Whity\Core\Platform\OwnedPlatform::of(new \Whity\Core\Inventory\InventoryDb($db->getPdo()), $tenantId) !== null,
 ], $settingsService);
@@ -6314,6 +6328,18 @@ $guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsServi
 (new \Whity\Core\Document\Routing\NobodyAtStepNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 // WHIT-2133: who had an approval, who sent it and, when an administrator took it themselves, the others, hear that it moved.
 (new \Whity\Core\Document\Routing\HandedOverNotice($db->getPdo(), $notificationDispatcher, $settingsService, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
+// WHIT-2133: everything that waits for an approval, for whoever looks after it. The handler checks who may.
+$waitingApprovalsHandler = new \Whity\Api\WaitingApprovalsApiHandler(
+    $db->getPdo(),
+    $roleChecker,
+    $routesHandler,
+    $documentRouter,
+    $settingsService,
+    new \Whity\Core\Document\Routing\RouteReminder($db->getPdo(), $notificationDispatcher, $settingsService),
+    new DatabaseSharedStore($db->getPdo()),
+);
+$router->register('GET',  '/api/routes/waiting',                                [$waitingApprovalsHandler, 'list'], null);
+$router->register('POST', '/api/routes/{routeId:\d+}/remind',                   [$waitingApprovalsHandler, 'remind'], null);
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //

@@ -136,17 +136,16 @@ final class LateAnswersJob implements JobInterface
             $rows = array_values($page->fetchAll(PDO::FETCH_ASSOC));
             $late = $time->late($tenantId, array_map(self::item(...), $rows));
             $claimed = $this->claim($tenantId, array_keys($late));
+            $instead = $repository->heardByStandIn($tenantId, array_values(array_map(
+                static fn (array $row): array => ['id' => (int) $row['id'], 'route_id' => (int) $row['route_id'], 'step_id' => (int) $row['step_id'], 'profile_id' => (int) $row['profile_id']],
+                array_filter($rows, static fn (array $row): bool => isset($claimed[(int) $row['id']]) && $late[(int) $row['id']] <= self::NEWS),
+            )), $standIns);
             foreach ($rows as $row) {
                 $after = (int) $row['id'];
                 if (!isset($claimed[$after]) || $late[$after] > self::NEWS) {
                     continue;
                 }
-                $holder = (int) $row['profile_id'];
-                $hears = $holder;
-                $standIns[$holder] ??= $repository->standIn($tenantId, $holder) ?? 0;
-                if ($standIns[$holder] !== 0 && !$repository->leavesOut($tenantId, (int) $row['step_id'], $standIns[$holder])) {
-                    $hears = $standIns[$holder];
-                }
+                $hears = $instead[$after] ?? (int) $row['profile_id'];
                 $key = (int) $row['route_id'];
                 $people[$hears][$key] = ['type' => (string) $row['subject_type'], 'id' => (int) $row['subject_id'], 'title' => trim((string) $row['title'])];
                 RouteAdministrators::isForm((string) $row['subject_type']) ? $forms[$key] = true : $documents[$key] = true;
@@ -217,7 +216,7 @@ final class LateAnswersJob implements JobInterface
             ];
         }
         $this->send($tenantId, $profileId, self::TYPE, $channels, $words, $count === 1
-            ? ['subject_type' => $one['type'], 'subject_id' => $one['id']]
+            ? ['subject_type' => $one['type'], 'subject_id' => $one['id'], 'url' => '/admin/routes/' . $one['type'] . '/' . $one['id']]
             : ['url' => '/admin/inbox']);
     }
 

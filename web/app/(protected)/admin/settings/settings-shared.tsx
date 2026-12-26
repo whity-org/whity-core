@@ -116,6 +116,8 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   'forms.guided_mode',
   // WHIT-1874: one email on work days of what waits for each person.
   'documents.waiting_email',
+  // WHIT-2133: after how many working days an approval is late.
+  'documents.answer_days',
 ];
 
 /**
@@ -277,6 +279,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.documents.waiting_email.help',
         'Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.'
+      ),
+    },
+    'documents.answer_days': {
+      label: t('settings.meta.documents.answer_days.label', 'Working days to answer an approval'),
+      help: t(
+        'settings.meta.documents.answer_days.help',
+        'After that it is shown as late. Whoever has it and the administrators are told once. 0 turns this off. A step in a route can have its own number.'
       ),
     },
     'easy_mode.start': {

@@ -9,6 +9,7 @@ jest.mock('@/lib/api/client', () =>
 );
 const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7 } }) }));
 
 import { handedOnText, RouteStuck } from '@/components/documents/route-stuck';
 import type { RouteWhere } from '@/components/documents/route-where';
@@ -120,6 +121,7 @@ describe('A step nobody can answer', () => {
       fallback.replace(/\{(\w+)\}/g, (_all, name: string) => String(vars[name]));
     expect(handedOnText(t, false, ['Awss Haddad', 'Ahmad Khalil'], false)).toBe('Asked Awss Haddad, Ahmad Khalil, because nobody at this step could answer');
     expect(handedOnText(t, false, ['Awss Haddad'], true)).toBe('Moved to Awss Haddad, because nobody at this step could answer');
+    expect(handedOnText(t, false, ['Awss Haddad'], true, false, ['Emad Nasser'])).toBe('Moved from Emad Nasser to Awss Haddad');
     expect(handedOnText(t, false, ['Awss Haddad'], true, true)).toBe('Given to Awss Haddad to change, because whoever sent it has no access any more');
   });
 });

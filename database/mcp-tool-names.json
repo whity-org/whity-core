@@ -2614,13 +2614,21 @@
     "en": "Act on your item on a route",
     "ar": "اتخاذ إجراء على عنصرك في مسار"
   },
+  "get_api_routes_waiting": {
+    "en": "See everything that waits for an approval",
+    "ar": "عرض كل ما ينتظر الموافقة"
+  },
+  "post_api_routes_routeid_remind": {
+    "en": "Remind somebody of what waits for them",
+    "ar": "تذكير شخص بما ينتظره"
+  },
   "get_api_routes_routeid_move_to": {
     "en": "See who can take over a step nobody can answer",
     "ar": "عرض من يستطيع تولي خطوة لا يستطيع أحد الرد عليها"
   },
   "post_api_routes_routeid_move_to": {
-    "en": "Give a step nobody can answer to somebody",
-    "ar": "إعطاء خطوة لا يستطيع أحد الرد عليها لشخص آخر"
+    "en": "Move an approval to somebody else",
+    "ar": "نقل موافقة إلى شخص آخر"
   },
   "post_api_routes_routeid_end": {
     "en": "End what was sent back to somebody who is gone",

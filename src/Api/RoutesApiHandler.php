@@ -140,7 +140,7 @@ final class RoutesApiHandler
 
         // WHIT-1871: a reviewer whose request ended opens a page that says so.
         $ended = $this->opinions?->endedFor($tenantId, $type, $subjectId, $callerId);
-        if (!$this->canView($tenantId, $callerId, $type, $subjectId, null, true)) {
+        if (!$this->mayRead($tenantId, $callerId, $type, $subjectId, null, true)) {
             return $ended === null
                 ? Response::error('Not found', 404)
                 : Response::json(['error' => 'Your opinion is no longer needed.', 'opinion_ended' => $ended], 410);
@@ -464,7 +464,7 @@ final class RoutesApiHandler
      * @param array<string, string> $params
      * @return array{0: int, 1: int, 2: array<string, mixed>}|Response
      */
-    private function movable(Request $request, array $params): array|Response
+    public function lookedAfter(Request $request, array $params): array|Response
     {
         $ctx = $this->context($request);
         if ($ctx instanceof Response) {
@@ -497,7 +497,7 @@ final class RoutesApiHandler
      */
     public function moveChoices(Request $request, array $params): Response
     {
-        $resolved = $this->movable($request, $params);
+        $resolved = $this->lookedAfter($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -560,7 +560,7 @@ final class RoutesApiHandler
      */
     public function moveTo(Request $request, array $params): Response
     {
-        $resolved = $this->movable($request, $params);
+        $resolved = $this->lookedAfter($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -633,7 +633,7 @@ final class RoutesApiHandler
      */
     public function end(Request $request, array $params): Response
     {
-        $resolved = $this->movable($request, $params);
+        $resolved = $this->lookedAfter($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -883,14 +883,14 @@ final class RoutesApiHandler
         $routeId = (int) ($params['routeId'] ?? 0);
         $route = $routeId > 0 ? $this->routes->findById($routeId, $tenantId) : null;
         if ($route === null
-            || !$this->canView($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user, $asReviewer)) {
+            || !$this->mayRead($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user, $asReviewer)) {
             return Response::error('Route not found', 404);
         }
 
         return [$tenantId, $callerId, $route];
     }
 
-    private function canView(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null, bool $asReviewer = false): bool
+    public function mayRead(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null, bool $asReviewer = false): bool
     {
         $effectiveUser = $mcpUser ?? \Whity\Mcp\Auth\McpCallerScope::active();
 

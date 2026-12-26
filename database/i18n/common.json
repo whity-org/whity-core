@@ -744,6 +744,7 @@
         "sidebar.item.translations": "Translations",
         "sidebar.item.userGroups": "User groups",
         "sidebar.item.users": "Users",
+        "sidebar.item.waitingApprovals": "Waiting for approval",
         "sidebar.item.websiteSettings": "Workspace settings",
         "sidebar.language": "Language",
         "sidebar.logout": "Sign out",

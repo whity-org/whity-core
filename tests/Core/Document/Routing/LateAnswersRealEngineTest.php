@@ -134,7 +134,11 @@ final class LateAnswersRealEngineTest extends TestCase
         $this->waitingSince('2026-12-02 08:00:00');
         $today = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         self::assertIsArray((new AwayService($this->flow->pdo))->start(Flow::TENANT, Flow::COORDINATOR, Flow::MEMBER, $today->format('Y-m-d'), $today->modify('+3 days')->format('Y-m-d'), [AwayService::FLOWS], null));
+        // Whoever sent it stands in for the other one, and must not answer it: they hear themselves.
+        self::assertIsArray((new AwayService($this->flow->pdo))->start(Flow::TENANT, Flow::COORDINATOR_TWO, Flow::APPLICANT, $today->format('Y-m-d'), $today->modify('+3 days')->format('Y-m-d'), [AwayService::FLOWS], null));
         $this->run_('2026-12-08 09:00');
+        self::assertCount(1, $this->subjects(Flow::COORDINATOR_TWO, LateAnswersJob::TYPE));
+        self::assertSame([], $this->subjects(Flow::APPLICANT, LateAnswersJob::TYPE));
         self::assertCount(1, $this->subjects(Flow::MEMBER, LateAnswersJob::TYPE));
         self::assertSame([], $this->subjects(Flow::COORDINATOR, LateAnswersJob::TYPE));
     }
@@ -161,6 +165,9 @@ final class LateAnswersRealEngineTest extends TestCase
     {
         $this->waitingSince('2026-12-02 08:00:00');
         $this->many(4998);
+        // Also while somebody stands in for the person who has them all.
+        $today = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        self::assertIsArray((new AwayService($this->flow->pdo))->start(Flow::TENANT, Flow::COORDINATOR, Flow::MEMBER, $today->format('Y-m-d'), $today->modify('+3 days')->format('Y-m-d'), [AwayService::FLOWS], null));
         self::assertSame(5000, $this->flow->count('SELECT COUNT(*) FROM document_route_recipients WHERE closed_by_event_id IS NULL'));
 
         $asked = [];
@@ -179,7 +186,7 @@ final class LateAnswersRealEngineTest extends TestCase
             return $pdo->prepare($sql);
         });
         self::assertSame(2, $this->run_('2026-12-08 09:00', $counting));
-        self::assertSame(['4999 answers are late'], $this->subjects(Flow::COORDINATOR, LateAnswersJob::TYPE));
+        self::assertSame(['4999 answers are late'], $this->subjects(Flow::MEMBER, LateAnswersJob::TYPE));
         self::assertSame(5000, $this->flow->count('SELECT COUNT(*) FROM document_route_recipients WHERE late_told_at IS NOT NULL'));
         // Eleven pages of at most 500, the last one empty.
         self::assertLessThan(120, count($asked), 'Not one query per item.');

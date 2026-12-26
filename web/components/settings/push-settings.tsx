@@ -115,8 +115,13 @@ export function PushSettings() {
     },
     {
       id: 'documents-waiting',
-      types: ['document.routing.awaiting', 'document.routing.taken_back', 'document.routing.changed', 'document.routing.return_asked', 'document.routing.moved'],
+      types: ['document.routing.awaiting', 'document.routing.reminder', 'document.routing.late', 'document.routing.taken_back', 'document.routing.changed', 'document.routing.return_asked', 'document.routing.moved'],
       label: t('settings.push.kind.awaiting', 'Documents waiting for you'),
+    },
+    {
+      id: 'documents-looked-after',
+      types: ['document.routing.late_summary', 'document.routing.took_over', 'document.routing.moved_away', 'document.routing.now_with'],
+      label: t('settings.push.kind.lookedAfter', 'Approvals that are late or moved to somebody else'),
     },
     {
       id: 'documents-sent',

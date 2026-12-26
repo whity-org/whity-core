@@ -911,6 +911,78 @@ final class RouteRecipientRepository
     }
 
     /**
+     * Who hears of these items instead of the person who has them, because that
+     * person is away (WHIT-2133). Never a stand-in who may not answer: whoever sent
+     * the item or changed it, or somebody the step leaves out. Then the person who
+     * is away hears themselves.
+     *
+     * Two queries however many items there are, one for each person who has them,
+     * and one more only for a step that leaves people out.
+     *
+     * @param list<array{id: int, route_id: int, step_id: int, profile_id: int}> $items
+     * @param array<int, int> $known stand-ins already looked up, 0 for none; kept for the next page
+     * @return array<int, int> item id => who hears, only where that is not the holder
+     */
+    public function heardByStandIn(int $tenantId, array $items, array &$known = []): array
+    {
+        $out = [];
+        foreach ($items as $item) {
+            $known[$item['profile_id']] ??= $this->standIn($tenantId, $item['profile_id']) ?? 0;
+            if ($known[$item['profile_id']] !== 0) {
+                $out[$item['id']] = $known[$item['profile_id']];
+            }
+        }
+        $steps = [];
+        foreach ($items as $item) {
+            if (isset($out[$item['id']])) {
+                $steps[$item['step_id']] = true;
+            }
+        }
+        if ($steps === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($steps), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT s.id, s.route_id, s.exclude_named_in, dr.created_by, d.created_by AS document_by, fs.submitted_by_profile_id AS form_by
+               FROM document_route_steps s
+               JOIN document_routes dr ON dr.id = s.route_id AND dr.tenant_id = s.tenant_id
+               LEFT JOIN documents d ON d.id = dr.document_id AND d.tenant_id = s.tenant_id
+               LEFT JOIN form_submissions fs ON dr.subject_type = 'form_submission' AND fs.id = dr.subject_id AND fs.tenant_id = s.tenant_id
+              WHERE s.tenant_id = ? AND s.id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, ...array_keys($steps)]);
+        $never = [];
+        $named = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            foreach (['created_by', 'document_by', 'form_by'] as $by) {
+                if ($row[$by] !== null) {
+                    $never[(int) $row['route_id']][(int) $row[$by]] = true;
+                }
+            }
+            $named[(int) $row['id']] = $row['exclude_named_in'] !== null;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT e.route_id, e.actor_profile_id
+               FROM document_route_events e
+               JOIN document_route_steps s ON s.route_id = e.route_id AND s.tenant_id = e.tenant_id
+              WHERE e.tenant_id = ? AND e.action IN (?, ?) AND e.actor_profile_id IS NOT NULL AND s.id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, RouteAction::RESUBMITTED, RouteAction::CHANGED, ...array_keys($steps)]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $never[(int) $row['route_id']][(int) $row['actor_profile_id']] = true;
+        }
+        foreach ($items as $item) {
+            $standIn = $out[$item['id']] ?? null;
+            if ($standIn !== null && (isset($never[$item['route_id']][$standIn])
+                || (($named[$item['step_id']] ?? false) && $this->leavesOut($tenantId, $item['step_id'], $standIn)))) {
+                unset($out[$item['id']]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * The open step items on a route this person answers for somebody who is
      * away. A step that leaves them out ({@see leavesOut()}) is not theirs to
      * answer for anybody else either. An item sent back to an author stays with

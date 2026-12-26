@@ -8026,6 +8026,10 @@ final class CoreApiSchemas
                 // WHIT-2118: who a `handed_on` entry gave the step to, because nobody at it
                 // could answer. Empty on every other entry.
                 'asked_profile_ids' => ['type' => 'array', 'items' => self::int()],
+                // WHIT-2133: on a `handed_on`, whose item an administrator moved.
+                'moved_from_profile_ids' => ['type' => 'array', 'items' => self::int()],
+                // The actor had moved it to themselves before answering it.
+                'took_over' => self::bool(),
                 // WHIT-922, on the audit page only: the hash of the entry before
                 // this one on the document, and this entry's own. Null on
                 // entries written before the chain began.
@@ -12637,6 +12641,36 @@ final class CoreApiSchemas
                     'can_end' => self::bool() + ['description' => 'Whether the caller may end what was sent back.'],
                 ], ['step_id', 'stage', 'sent_back', 'can_move', 'can_take_back', 'can_end']) + ['nullable' => true, 'description' => 'The step nobody can answer, because everybody it waits for lost their access. Null while somebody can.'],
             ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return', 'stuck'])),
+            'WaitingApprovalsResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingApproval')],
+                'pagination' => self::object(['page' => self::int(), 'per_page' => self::int(), 'total' => self::int()], ['page', 'per_page', 'total']),
+                'late' => self::int() + ['description' => 'How many are late, whatever is filtered.'],
+                'stuck' => self::int() + ['description' => 'How many nobody can answer.'],
+                'too_many' => self::bool() + ['description' => 'The search matched more titles than were looked at: type more of it.'],
+                'holders' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'Everybody something waits for, to filter by.'],
+            ], ['data', 'pagination', 'late', 'stuck', 'too_many', 'holders']),
+            'WaitingApproval' => self::object([
+                'route_id' => self::int(),
+                'step_id' => self::int(),
+                'subject_type' => self::str(),
+                'subject_id' => self::int(true) + ['description' => 'Null when the caller may not read the item.'],
+                'title' => self::str(true) + ['description' => 'Null when the caller may not read the item.'],
+                'stage' => self::str(true),
+                'since' => self::str(),
+                'late_by' => self::int() + ['description' => 'Working days over the time to answer. 0 when it is not late.'],
+                'stuck' => self::bool() + ['description' => 'Nobody it waits for has access any more.'],
+                'sent_back' => self::bool() + ['description' => 'It waits for whoever sent it, to change it, and they have no access any more.'],
+                'can_move' => self::bool() + ['description' => 'Whether the caller may give the whole step to somebody (`move-to` without `item_id`).'],
+                'can_end' => self::bool(),
+                'people' => ['type' => 'array', 'items' => self::object(['item_id' => self::int(), 'profile_id' => self::int(), 'name' => self::str(), 'since' => self::str(), 'late_by' => self::int(), 'can_answer' => self::bool() + ['description' => 'False when they have no access any more.'], 'can_remind' => self::bool(), 'can_hand_over' => self::bool()], ['item_id', 'profile_id', 'name', 'since', 'late_by', 'can_answer', 'can_remind', 'can_hand_over']), 'description' => 'At most 20 of the people it waits for.'],
+                'people_total' => self::int(),
+            ], ['route_id', 'step_id', 'subject_type', 'subject_id', 'title', 'stage', 'since', 'late_by', 'stuck', 'sent_back', 'can_move', 'can_end', 'people', 'people_total']),
+            'RouteRemindRequest' => self::object(['item_id' => self::int() + ['description' => 'The item of the person to remind, from the list of what waits.']], ['item_id']),
+            'RouteRemindResponse' => self::dataEnvelope(self::object([
+                'item_id' => self::int(),
+                'name' => self::str() + ['description' => 'Who was reminded.'],
+                'stands_in' => self::bool() + ['description' => 'They stand in for the person who has it, who is away.'],
+            ], ['item_id', 'name', 'stands_in'])),
             'RouteMoveChoicesResponse' => self::dataEnvelope(self::object([
                 'step_id' => self::int(true) + ['description' => 'The step to move. Null when somebody can answer.'],
                 'people' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
@@ -12646,6 +12680,7 @@ final class CoreApiSchemas
                 'step_id' => self::int(),
                 'profile_id' => self::int(),
                 'reason' => self::str() + ['description' => 'Why. It stays on the trail.'],
+                'item_id' => self::int(true) + ['description' => 'Moves one person\'s item, who may still answer it. Without it, a step nobody can answer moves.'],
             ], ['step_id', 'profile_id', 'reason']),
             'RouteMoveResponse' => self::dataEnvelope(self::object(['step_id' => self::int(), 'profile_id' => self::int()], ['step_id', 'profile_id'])),
             'RouteEndRequest' => self::object(['reason' => self::str() + ['description' => 'Why. It stays on the trail.']], ['reason']),
@@ -21824,17 +21859,61 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/routes/waiting',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What waits for an approval in this workspace, with whom and since when',
+                    'description' => 'Worst first: what nobody can answer, then the latest, then the oldest; 50 at a time. For a '
+                        . 'workspace owner, or somebody who may manage forms (forms) or change the workspace\'s settings '
+                        . '(anything else). The title only where the caller may read the item.',
+                    'tags' => ['documents'],
+                    'parameters' => [
+                        self::queryParam('q', 'string', 'Part of a title or of a name.'),
+                        self::queryParam('late', 'boolean', 'Only what is late.'),
+                        self::queryParam('person', 'integer', 'Only what waits for this person.'),
+                        self::queryParam('page', 'integer', '1-indexed page (default 1)'),
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('What waits', 'WaitingApprovalsResponse'),
+                        403 => self::errorResponse('Not somebody who looks after approvals'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/remind',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Remind somebody of what waits for them',
+                    'description' => 'For an administrator signed in to Whity, never an AI app or an API key. Once a day for one '
+                        . 'item, whoever sends it. While they are away, whoever stands in for them hears.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteRemindRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Reminded', 'RouteRemindResponse'),
+                        404 => self::errorResponse('Not found, or not visible to the caller'),
+                        409 => self::errorResponse('Answered just now, or reminded in the last day'),
+                        422 => self::errorResponse('It waits for the caller, or for somebody without access'),
+                        503 => self::errorResponse('It could not be sent'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/routes/{routeId:\d+}/move-to',
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Who a step nobody can answer may be given to',
                     'description' => 'For an administrator signed in to Whity, never an AI app or an API key: a workspace '
-                        . 'owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out '
-                        . 'whoever sent it and whoever the step leaves out.',
+                        . 'owner, or somebody who may manage forms (a form) or change the workspace\'s settings (anything else). Leaves out '
+                        . 'whoever sent it, whoever stands in for them, and whoever the step leaves out.',
                     'tags' => ['documents'],
                     'parameters' => [
                         ['name' => 'q', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Part of a name.'],
+                        self::queryParam('item_id', 'integer', 'Who one person\'s item may go to, from somebody who may still answer it.'),
                     ],
                     'responses' => [
                         200 => self::jsonResponse('Up to 20 people', 'RouteMoveChoicesResponse'),
@@ -21849,7 +21928,8 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Give a step nobody can answer to somebody',
-                    'description' => 'Only while everybody the step waits for has lost their access. What was already '
+                    'description' => 'While everybody the step waits for has lost their access; with `item_id`, from one person '
+                        . 'who may still answer. The person it was with, the new one and whoever sent it are told, without the reason. What was already '
                         . 'decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.',
                     'tags' => ['documents'],
                     'request' => 'RouteMoveRequest',
