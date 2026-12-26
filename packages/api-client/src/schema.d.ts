@@ -31583,6 +31583,8 @@ export interface components {
         };
         CustomerAreaMessageRequest: {
             message: string;
+            /** @description The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409. */
+            request_id?: string;
         };
         CustomerAreaMoveRequest: {
             /** @description The new start, with an offset or Z, from the free times. */
@@ -92279,6 +92281,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             can_start: boolean;
+                            /** @description The message POSTs take request_id (WHIT-2082). */
+                            takes_request_id?: boolean;
                             private_chats: boolean;
                             conversations: {
                                 id: number;

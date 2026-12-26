@@ -172,6 +172,21 @@ final class MessageRepository
     }
 
     /**
+     * The message filed under [externalId] anywhere in the workspace, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByExternalIdInTenant(int $tenantId, string $externalId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM messages m LEFT JOIN profiles p ON p.id = m.author_profile_id
+            WHERE m.tenant_id = :tid AND m.external_id = :e ORDER BY m.id LIMIT 1');
+        $stmt->execute([':tid' => $tenantId, ':e' => $externalId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : self::shape($row);
+    }
+
+    /**
      * Check whether an external message ID already exists anywhere in the tenant
      * (prevents duplicate conversations on concurrent webhook retries, #2537).
      */
