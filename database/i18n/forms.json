@@ -645,6 +645,7 @@
         "progress.final.waitingBodyOffice": "It has been approved. The final document is being made.",
         "progress.next": "Next: {stage}",
         "progress.notApproved": "Not approved",
+        "progress.note.askedEarlier": "Asked earlier",
         "progress.note.notApproved": "Why it was not approved",
         "progress.note.note": "Note",
         "progress.note.sentBack": "Changes asked for",
