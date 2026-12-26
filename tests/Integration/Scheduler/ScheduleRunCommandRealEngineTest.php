@@ -84,7 +84,7 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
                 }
             }
             $_ENV['DB_USER'] = (string) getenv('PHPUNIT_PG_USER');
-            $_ENV['DB_PASSWORD'] = (string) getenv('PHPUNIT_PG_PASSWORD');
+            $_ENV['DB_PASSWORD'] = (string) getenv('PHPUNIT_PG_PASSWORD') ?: 'none';
             $command = new ScheduleRunCommand();
         } finally {
             $_ENV = $before;
