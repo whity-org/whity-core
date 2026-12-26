@@ -133,7 +133,7 @@ final class JobRunnerRealEngineTest extends TestCase
         $this->registry->register('boom', $this->handler(static function (): void {
             throw new \RuntimeException('no answer');
         }));
-        foreach ([3 => [2, 300], 5 => [2, 4, 8, 300], 1 => []] as $tries => $waits) {
+        foreach ([2 => [2], 3 => [2, 300], 5 => [2, 4, 8, 300], 1 => []] as $tries => $waits) {
             $id = (int) $this->repo->enqueue(self::TENANT, 'boom', [], ['max_attempts' => $tries]);
             foreach ($waits as $wait) {
                 $this->runner->processNext();

@@ -11,7 +11,7 @@ import { StoppedJobs } from '@/components/admin/stopped-jobs';
 
 const answer = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body, headers: new Headers() });
 
-const job = (id: number, more: object = {}) => ({
+const job = (id: string, more: object = {}) => ({
   id,
   label: { en: 'Booking reminder', ar: 'تذكير بحجز' },
   done: { en: 'Some people may have got the message already.', ar: 'ربما وصلت الرسالة إلى بعض الأشخاص.' },
@@ -30,7 +30,7 @@ describe('StoppedJobs (WHIT-2033)', () => {
   });
 
   it('says what stopped, for whom, and runs it again after a question', async () => {
-    mockApiClient.mockResolvedValueOnce(answer({ data: [job(7, { times: 3 })] })).mockResolvedValue(answer({ data: { id: 7 } }));
+    mockApiClient.mockResolvedValueOnce(answer({ data: [job('7', { times: 3 })] })).mockResolvedValue(answer({ data: { id: '7' } }));
     const { container } = render(<StoppedJobs />);
 
     expect(await screen.findByText('Booking reminder')).toBeInTheDocument();
@@ -47,7 +47,7 @@ describe('StoppedJobs (WHIT-2033)', () => {
   });
 
   it('tells a job that failed each time from one that was cut off', async () => {
-    mockApiClient.mockResolvedValue(answer({ data: [job(7), job(9, { failed: true, started_at: null })] }));
+    mockApiClient.mockResolvedValue(answer({ data: [job('7'), job('9', { failed: true, started_at: null })] }));
     render(<StoppedJobs />);
 
     expect(await screen.findByText(/cut off$|cut off ·/)).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('StoppedJobs (WHIT-2033)', () => {
   });
 
   it('leaves one, and offers no second run where that is not safe', async () => {
-    mockApiClient.mockResolvedValueOnce(answer({ data: [job(8, { can_run: false })] })).mockResolvedValue(answer({ data: { id: 8 } }));
+    mockApiClient.mockResolvedValueOnce(answer({ data: [job('8', { can_run: false })] })).mockResolvedValue(answer({ data: { id: '8' } }));
     const { container } = render(<StoppedJobs />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Leave it' }));

@@ -46639,7 +46639,8 @@ export interface components {
             data: components["schemas"]["StampingContext"];
         };
         StoppedJob: {
-            id: number;
+            /** @description The newest job or event of the line. */
+            id: string;
             /** @description What kind of job it is. */
             label: {
                 en: string;
@@ -46662,7 +46663,7 @@ export interface components {
         };
         StoppedJobSettledResponse: {
             data: {
-                id: number;
+                id: string;
             };
         };
         StoppedJobsResponse: {
@@ -145230,7 +145231,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: number;
+                id: string;
             };
             cookie?: never;
         };
@@ -145306,7 +145307,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: number;
+                id: string;
             };
             cookie?: never;
         };

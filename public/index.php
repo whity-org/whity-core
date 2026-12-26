@@ -8307,6 +8307,7 @@ $stoppedJobs = new \Whity\Core\Queue\StoppedJobs(
         return false;
     },
     $auditLogger,
+    new \Whity\Core\Events\FailedEvents($db->getPdo()),
 );
 $stoppedJobsHandler = new \Whity\Api\StoppedJobsApiHandler(
     $stoppedJobs,
@@ -8315,8 +8316,8 @@ $stoppedJobsHandler = new \Whity\Api\StoppedJobsApiHandler(
     static fn (): \Whity\Core\Tenant\Deletion\WorkspacePurge => \Whity\Core\Tenant\Deletion\WorkspacePurge::forInstallation($db->getPdo(), $hookManager, static fn (): array => []),
 );
 $router->register('GET',  '/api/platform/stopped-jobs',                [$stoppedJobsHandler, 'list'],  null, null, CorePermissions::SETTINGS_MANAGE);
-$router->register('POST', '/api/platform/stopped-jobs/{id:\d+}/run',   [$stoppedJobsHandler, 'run'],   null, null, CorePermissions::SETTINGS_MANAGE);
-$router->register('POST', '/api/platform/stopped-jobs/{id:\d+}/leave', [$stoppedJobsHandler, 'leave'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('POST', '/api/platform/stopped-jobs/{id:[0-9A-Za-z]+}/run',   [$stoppedJobsHandler, 'run'],   null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('POST', '/api/platform/stopped-jobs/{id:[0-9A-Za-z]+}/leave', [$stoppedJobsHandler, 'leave'], null, null, CorePermissions::SETTINGS_MANAGE);
 $inboxSourceRegistry->registerCoreSource(\Whity\Core\Queue\StoppedJobsInboxSource::KEY, new \Whity\Core\Queue\StoppedJobsInboxSource(
     $stoppedJobs,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),

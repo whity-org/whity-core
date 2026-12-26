@@ -70,7 +70,7 @@ export function StoppedJobs() {
         {t('stoppedJobs.title', 'Jobs that didn’t finish')}
       </h2>
       <p className="text-sm text-muted-foreground">
-        {t('stoppedJobs.note', 'These jobs in the background were cut off, or failed each time they were tried. They don’t run again by themselves, so that nothing is sent or paid twice.')}
+        {t('stoppedJobs.note', 'These jobs in the background were cut off, or failed each time they were tried. They don’t run again by themselves, so that nothing is sent or paid twice. Failures of the last 14 days are here, also from before an update.')}
       </p>
       <ul className="divide-y divide-border rounded-lg border border-border" data-testid="stopped-jobs">
         {jobs.map((job) => (

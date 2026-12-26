@@ -7,17 +7,18 @@ namespace Whity\Core\Queue;
 use PDO;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Connectors\ConnectorSyncJob;
+use Whity\Core\Events\FailedEvents;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\Export\WorkspaceExportJob;
 
 /**
  * Jobs that were cut off (WHIT-2033) or failed on every try (WHIT-2143), for the
  * operator: over all workspaces, one line for each workspace and kind of job
- * however often it happened. A dead job is settled once it has a `result`. The
+ * however often it happened. Events that failed on every try stand among them. A dead job is settled once it has a `result`. The
  * operator runs them again or leaves them; nobody else. The kinds that are safe
  * to run twice went again by themselves ({@see StoppedJobWords::AGAIN}).
  *
- * @phpstan-type Stopped array{id: int, name: string, workspace: string, times: int, started_at: ?string, stopped_at: string, failed: bool, can_run: bool}
+ * @phpstan-type Stopped array{id: string, name: string, workspace: string, times: int, started_at: ?string, stopped_at: string, failed: bool, can_run: bool}
  */
 final class StoppedJobs
 {
@@ -37,6 +38,7 @@ final class StoppedJobs
         private readonly PDO $db,
         private readonly \Closure $known,
         private readonly ?AuditLogger $audit = null,
+        private readonly ?FailedEvents $events = null,
     ) {
     }
 
@@ -53,8 +55,8 @@ final class StoppedJobs
         );
         $stmt->execute([':itself' => self::BY_ITSELF[0], ':since' => self::since()]);
 
-        return array_map(fn (array $r): array => [
-            'id' => (int) $r['id'],
+        $jobs = array_map(fn (array $r): array => [
+            'id' => (string) $r['id'],
             'name' => (string) $r['name'],
             'workspace' => (string) $r['workspace'],
             'times' => (int) $r['times'],
@@ -63,6 +65,23 @@ final class StoppedJobs
             'failed' => $r['status'] === 'dead',
             'can_run' => $this->canRun((string) $r['name']),
         ], array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
+        $events = array_map(static fn (array $e): array => [
+            'id' => $e['id'],
+            'name' => StoppedJobWords::EVENT . $e['area'],
+            'workspace' => $e['workspace'],
+            'times' => $e['times'],
+            'started_at' => null,
+            'stopped_at' => $e['stopped_at'],
+            'failed' => true,
+            'can_run' => true,
+        ], $this->events?->list(self::since(), self::MOST) ?? []);
+        if ($events === []) {
+            return $jobs;
+        }
+        $all = [...$jobs, ...$events];
+        usort($all, static fn (array $a, array $b): int => strcmp($b['stopped_at'], $a['stopped_at']));
+
+        return array_slice($all, 0, self::MOST);
     }
 
     /**
@@ -70,13 +89,13 @@ final class StoppedJobs
      * again. `attempts` goes on, never back: it tells an old worker's turn from
      * the new one ({@see JobRepository::markCompleted()}).
      */
-    public function runAgain(int $id, int $actor): bool
+    public function runAgain(string $id, int $actor): bool
     {
         return $this->settle($id, $actor, 'job.run_again', "status = 'pending', max_attempts = max_attempts + attempts, reserved_at = NULL, available_at = NOW()", true);
     }
 
     /** Leave them: they never run, and the line goes. */
-    public function leave(int $id, int $actor): bool
+    public function leave(string $id, int $actor): bool
     {
         return $this->settle($id, $actor, 'job.left', "status = 'dead', reserved_at = NULL, result = '{\"settled\":\"left\"}'", false);
     }
@@ -92,8 +111,17 @@ final class StoppedJobs
     }
 
     /** All of the line the operator saw: the ones up to this id, never one that stopped since. */
-    private function settle(int $id, int $actor, string $action, string $set, bool $run): bool
+    private function settle(string $id, int $actor, string $action, string $set, bool $run): bool
     {
+        if (!ctype_digit($id)) {
+            $event = $this->events?->settle($id, $run, self::since());
+            if ($event === null) {
+                return false;
+            }
+            $this->note($action, $id, $actor, StoppedJobWords::EVENT . $event['area'], $event['tenant_id'], $event['times']);
+
+            return true;
+        }
         // @tenant-guard-ignore: the operator settles a line of any workspace; the callers check the system workspace.
         $stmt = $this->db->prepare("SELECT tenant_id, name, status FROM jobs WHERE id = :id AND (status = 'stopped' OR (status = 'dead' AND result IS NULL AND updated_at > :since))");
         $stmt->execute([':id' => $id, ':since' => self::since()]);
@@ -106,14 +134,19 @@ final class StoppedJobs
         if ($change->rowCount() === 0) {
             return false; // Somebody else was first.
         }
+        $this->note($action, $id, $actor, (string) $job['name'], (int) $job['tenant_id'], $change->rowCount());
+
+        return true;
+    }
+
+    private function note(string $action, string $id, int $actor, string $name, int $workspace, int $times): void
+    {
         $this->audit?->record($action, [
             'tenant_id' => SettingsService::SYSTEM_TENANT_ID,
             'actor_user_id' => $actor,
             'target_type' => 'job',
-            'target_id' => $id,
-            'metadata' => ['name' => StoppedJobWords::of((string) $job['name'])['label']['en'], 'job' => $job['name'], 'workspace' => (int) $job['tenant_id'], 'times' => $change->rowCount()],
+            'target_id' => ctype_digit($id) ? (int) $id : null,
+            'metadata' => ['name' => StoppedJobWords::of($name)['label']['en'], 'job' => $name, 'workspace' => $workspace, 'times' => $times] + (ctype_digit($id) ? [] : ['event' => $id]),
         ]);
-
-        return true;
     }
 }

@@ -48,13 +48,13 @@ final class StoppedJobsInboxSource implements InboxSource
             $label = StoppedJobWords::of($job['name'])['label'];
 
             return new InboxItem(
-                id: (string) $job['id'],
+                id: $job['id'],
                 title: ($job['failed'] ? 'Failed each time: ' : 'Stopped before it finished: ') . $label['en'],
                 subtitle: $job['workspace'],
                 timestamp: $job['stopped_at'],
                 status: 'waiting',
                 resourceType: 'job',
-                resourceId: (string) $job['id'],
+                resourceId: $job['id'],
                 meta: ['text' => $job['failed'] ? 'job_failed' : 'job_stopped', 'names' => $label, 'workspace' => $job['workspace'], 'times' => $job['times'], 'url' => '/admin/stats'],
             );
         }, $this->stopped->list());

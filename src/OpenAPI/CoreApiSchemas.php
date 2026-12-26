@@ -4016,7 +4016,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The stopped jobs, newest first', 'StoppedJobsResponse'),
                 ] + self::authErrors(),
             ]),
-            self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:\d+}/run', 'settings:manage', [
+            self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:[0-9A-Za-z]+}/run', 'settings:manage', [
                 'mcp' => ['expose' => false],
                 'summary' => 'Run a line of stopped jobs again (system tenant only)',
                 'tags' => ['platform-ops'],
@@ -4025,7 +4025,7 @@ final class CoreApiSchemas
                     409 => self::errorResponse('Not waiting any more, or may not run again'),
                 ] + self::authErrors(),
             ]),
-            self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:\d+}/leave', 'settings:manage', [
+            self::permissionRoute('POST', '/api/platform/stopped-jobs/{id:[0-9A-Za-z]+}/leave', 'settings:manage', [
                 'mcp' => ['expose' => false],
                 'summary' => 'Leave a line of stopped jobs: they never run (system tenant only)',
                 'tags' => ['platform-ops'],
@@ -14762,7 +14762,7 @@ final class CoreApiSchemas
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => ['string', 'integer']]],
             ], ['key', 'problem', 'fix', 'values']),
             'StoppedJob' => self::object([
-                'id' => self::int(),
+                'id' => self::str() + ['description' => 'The newest job or event of the line.'],
                 'label' => ['type' => 'object', 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar'], 'description' => 'What kind of job it is.'],
                 'done' => ['type' => 'object', 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar'], 'description' => 'What it may have done before it was cut off.'],
                 'workspace' => self::str(),
@@ -14775,7 +14775,7 @@ final class CoreApiSchemas
                 'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/StoppedJob']],
             ], ['data']),
             'StoppedJobSettledResponse' => self::object([
-                'data' => self::object(['id' => self::int()], ['id']),
+                'data' => self::object(['id' => self::str()], ['id']),
             ], ['data']),
             'PlatformChecksResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformCheck']],

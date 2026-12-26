@@ -22,6 +22,10 @@ final class StoppedJobWords
     public const DELETED = 'deleted';
     public const COPY = 'copy';
     public const UNKNOWN = 'unknown';
+    public const FOLLOWS = 'follows';
+
+    /** Before the area of an event ({@see \Whity\Core\Events\FailedEvents}); no job is called so. */
+    public const EVENT = '@event.';
 
     /** Workspaces named in one line; the rest is a number. */
     public const MOST_NAMED = 3;
@@ -59,6 +63,10 @@ final class StoppedJobWords
         self::COPY => [
             'en' => 'The copy isn’t finished. The owner is told within hours, and can ask for a new one.',
             'ar' => 'لم تكتمل النسخة. سيصل المالك إشعار خلال ساعات، ويمكنه طلب نسخة جديدة.',
+        ],
+        self::FOLLOWS => [
+            'en' => 'Part of what follows a change may be done already, such as a message or a new record. If it runs again, that part may be done twice.',
+            'ar' => 'ربما أُنجز جزء مما يتبع التغيير، مثل إرسال رسالة أو إنشاء سجل. إن شُغّل مجددًا فقد يتكرر ذلك الجزء.',
         ],
         self::UNKNOWN => [
             'en' => 'We don’t know what it had done. Check the app before you run it again.',
@@ -173,9 +181,43 @@ final class StoppedJobWords
         'core.workspace.purge' => ['Deletion of closed workspaces', 'حذف مساحات العمل المغلقة', self::DELETED],
     ];
 
+    /** @var array<string, array{0: string, 1: string}> the first word of an event's name => English, Arabic */
+    private const AREAS = [
+        'accounting' => ['Accounting', 'المحاسبة'],
+        'booking' => ['Bookings', 'الحجوزات'],
+        'calendar' => ['Calendar', 'التقويم'],
+        'catalogue' => ['Catalogue', 'الكتالوج'],
+        'contacts' => ['Contacts', 'جهات الاتصال'],
+        'crm' => ['Leads and deals', 'العملاء المحتملون والصفقات'],
+        'customer' => ['Customers', 'العملاء'],
+        'document' => ['Documents', 'المستندات'],
+        'form' => ['Forms', 'النماذج'],
+        'inventory' => ['Inventory', 'المخزون'],
+        'loyalty' => ['Loyalty', 'الولاء'],
+        'ou' => ['Units', 'الوحدات'],
+        'payment' => ['Payments', 'المدفوعات'],
+        'platform' => ['Vendors', 'البائعون'],
+        'proposals' => ['Proposals', 'عروض المشاريع'],
+        'referral' => ['Referrals', 'الإحالات'],
+        'role' => ['Roles', 'الأدوار'],
+        'route' => ['Approvals', 'الموافقات'],
+        'sales' => ['Quotes and orders', 'عروض الأسعار والطلبات'],
+        'stock' => ['Stock', 'الكميات'],
+        'submission' => ['Form answers', 'إجابات النماذج'],
+        'tenant' => ['Workspaces', 'مساحات العمل'],
+        'time' => ['Time', 'الوقت'],
+        'user' => ['People', 'الأشخاص'],
+    ];
+
     /** @return array{label: array{en: string, ar: string}, done: array{en: string, ar: string}} */
     public static function of(string $name): array
     {
+        if (str_starts_with($name, self::EVENT)) {
+            $area = substr($name, strlen(self::EVENT));
+            [$en, $ar] = self::AREAS[$area] ?? ["the app {$area}", "تطبيق {$area}"];
+
+            return ['label' => ['en' => "What follows a change in: {$en}", 'ar' => "ما يتبع تغييرًا في: {$ar}"], 'done' => self::DONE[self::FOLLOWS]];
+        }
         $job = self::JOBS[$name] ?? null;
         if ($job !== null) {
             return ['label' => ['en' => $job[0], 'ar' => $job[1]], 'done' => self::DONE[$job[2]]];

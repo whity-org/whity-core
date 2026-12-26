@@ -191,13 +191,14 @@ final class JobRunner
     }
 
     /**
-     * As {@see backoffSeconds()}, but the last try comes five minutes later at the
-     * earliest: with three tries they would all be over in six seconds, and a mail
-     * server that restarts would lose the message for good (WHIT-2143).
+     * As {@see backoffSeconds()}, but the last of three or more tries comes five
+     * minutes later at the earliest: three would all be over in six seconds, and a
+     * mail server that restarts would lose the message for good (WHIT-2143). The
+     * second try is always soon, for whoever is waiting for it.
      */
     private static function waitBeforeNext(int $attempt, int $maxAttempts): int
     {
-        return max(self::backoffSeconds($attempt), $attempt + 1 >= $maxAttempts ? self::LAST_WAIT : 0);
+        return max(self::backoffSeconds($attempt), $attempt >= 2 && $attempt + 1 >= $maxAttempts ? self::LAST_WAIT : 0);
     }
 
     /**

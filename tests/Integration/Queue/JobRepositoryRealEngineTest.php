@@ -121,7 +121,7 @@ final class JobRepositoryRealEngineTest extends TestCase
         self::assertCount(1, $this->repo->stopAbandoned(300));
         self::assertSame([], $this->repo->stopAbandoned(300));
         self::assertNull($this->repo->reserve(), 'nor afterwards: the operator decides');
-        self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain($id, 1));
+        self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain((string) $id, 1));
         $again = $this->repo->reserve();
         self::assertSame([$id, 2], [$again['id'] ?? null, $again['attempts'] ?? null]);
         self::assertTrue($this->repo->hold($id));
@@ -154,7 +154,7 @@ final class JobRepositoryRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
         self::assertCount(1, $this->repo->stopAbandoned(300));
         self::assertFalse($this->repo->markCompleted($id, [], 1), 'taken from it');
-        self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain($id, 1));
+        self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain((string) $id, 1));
         self::assertSame(2, $this->repo->reserve()['attempts'] ?? null);
 
         self::assertFalse($this->repo->markCompleted($id, [], 1));

@@ -14,6 +14,10 @@ use Whity\Auth\RoleChecker;
 use Whity\Cli\Commands\QueueWorkCommand;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Connectors\ConnectorSyncJob;
+use Whity\Core\Events\DomainEventStore;
+use Whity\Core\Events\EventRelay;
+use Whity\Core\Events\FailedEvents;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Queue\CoreJobs;
 use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
@@ -69,7 +73,7 @@ final class StoppedJobsRealEngineTest extends TestCase
                 }
             });
         }
-        $this->stopped = new StoppedJobs($this->pdo, fn (string $name): bool => $this->registry->get($name) !== null, new AuditLogger($this->pdo));
+        $this->stopped = new StoppedJobs($this->pdo, fn (string $name): bool => $this->registry->get($name) !== null, new AuditLogger($this->pdo), new FailedEvents($this->pdo));
     }
 
     protected function tearDown(): void
@@ -168,6 +172,51 @@ final class StoppedJobsRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE jobs SET updated_at = '" . date('Y-m-d H:i:s', time() - 15 * 86400) . "' WHERE id = {$old}");
         self::assertSame([], $this->lines());
         self::assertSame(409, $this->as('run', $old)->getStatusCode());
+    }
+
+    /** WHIT-2143: what listens to an event fails on all 25 tries. Until now only a line in the log said so. */
+    public function testEventsThatFailOnEveryTryAreOneLineForEachWorkspaceAndArea(): void
+    {
+        $store = new DomainEventStore($this->pdo);
+        $hooks = new HookManager();
+        $heard = [];
+        $hooks->listen('accounting.invoice.paid.async', function (array $data) use (&$heard): array {
+            if ($this->broken) {
+                throw new \RuntimeException('no answer from amira@example.com');
+            }
+            $heard[] = $data['invoice_id'];
+
+            return $data;
+        });
+        $relay = new EventRelay($store, $hooks);
+        $this->broken = true;
+        $first = $store->append(1, 'accounting.invoice.paid.async', ['invoice_id' => 1]);
+        $other = $store->append(1, 'accounting.bill.paid.async', ['invoice_id' => 2]);
+        $this->pdo->exec("UPDATE event_outbox SET max_attempts = 1 WHERE event_id = '{$first}'");
+        $store->fail($other, 25, 25, 30, 'no answer');
+        self::assertTrue($relay->relayNext());
+        $garage = $store->append(2, 'crm.deal.won.async', []);
+        $store->fail($garage, 25, 25, 30, 'no answer');
+
+        $lines = $this->lines();
+        self::assertCount(2, $lines);
+        $bakery = array_values(array_filter($lines, static fn (array $l): bool => $l['workspace'] === 'Example Bakery'))[0];
+        self::assertSame([max($first, $other), 2, true, true], [$bakery['id'], $bakery['times'], $bakery['failed'], $bakery['can_run']]);
+        self::assertSame('What follows a change in: Accounting', $bakery['label']['en']);
+        self::assertStringContainsString('may be done twice', $bakery['done']['en']);
+        self::assertStringNotContainsString('amira', (string) json_encode($lines));
+
+        self::assertSame(200, $this->as('leave', $garage)->getStatusCode());
+        self::assertSame(409, $this->as('run', $garage)->getStatusCode());
+        $this->broken = false;
+        self::assertSame(200, $this->as('run', $bakery['id'])->getStatusCode());
+        self::assertSame(409, $this->as('run', $bakery['id'])->getStatusCode(), 'pressed twice, run once');
+        self::assertSame([], $this->lines());
+        while ($relay->relayNext()) {
+            continue;
+        }
+        self::assertSame([1], $heard);
+        self::assertSame(['job.left', 'job.run_again'], $this->audited());
     }
 
     /** An app installed since the worker started: its job waits for the next worker, and only then counts as failed. */
@@ -322,10 +371,11 @@ final class StoppedJobsRealEngineTest extends TestCase
         $response = $this->as('list');
         self::assertSame(200, $response->getStatusCode());
 
-        return json_decode($response->getBody(), true)['data'];
+        // A job's id as the number the tests got; an event's stays a text.
+        return array_map(static fn (array $l): array => ['id' => ctype_digit($l['id']) ? (int) $l['id'] : $l['id']] + $l, json_decode($response->getBody(), true)['data']);
     }
 
-    private function as(string $what, ?int $id = null, int $profile = self::OPERATOR, string $type = 'access', int $tenant = 0): Response
+    private function as(string $what, int|string|null $id = null, int $profile = self::OPERATOR, string $type = 'access', int $tenant = 0): Response
     {
         $roles = $this->createStub(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $p, string $permission, ?int $t = null): bool => $p === self::OPERATOR && $permission === 'settings:manage');

@@ -8233,7 +8233,7 @@
         "stoppedJobs.gone": "Somebody dealt with this already",
         "stoppedJobs.leave": "Leave it",
         "stoppedJobs.leaveDone": "Left as it is",
-        "stoppedJobs.note": "These jobs in the background were cut off, or failed each time they were tried. They don’t run again by themselves, so that nothing is sent or paid twice.",
+        "stoppedJobs.note": "These jobs in the background were cut off, or failed each time they were tried. They don’t run again by themselves, so that nothing is sent or paid twice. Failures of the last 14 days are here, also from before an update.",
         "stoppedJobs.run": "Run again",
         "stoppedJobs.runDone": "It runs again in a moment",
         "stoppedJobs.runTitle": "Run this again?",

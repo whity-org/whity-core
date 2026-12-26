@@ -81,7 +81,7 @@ final class StoppedJobsApiHandler
             return $actor;
         }
 
-        return $this->stopped->runAgain((int) $params['id'], $actor) ? Response::json(['data' => ['id' => (int) $params['id']]]) : Response::error(self::GONE, 409);
+        return $this->stopped->runAgain($params['id'], $actor) ? Response::json(['data' => ['id' => $params['id']]]) : Response::error(self::GONE, 409);
     }
 
     /** @param array<string, string> $params */
@@ -92,7 +92,7 @@ final class StoppedJobsApiHandler
             return $actor;
         }
 
-        return $this->stopped->leave((int) $params['id'], $actor) ? Response::json(['data' => ['id' => (int) $params['id']]]) : Response::error(self::GONE, 409);
+        return $this->stopped->leave($params['id'], $actor) ? Response::json(['data' => ['id' => $params['id']]]) : Response::error(self::GONE, 409);
     }
 
     /** @return int|Response the person, or the refusal */
