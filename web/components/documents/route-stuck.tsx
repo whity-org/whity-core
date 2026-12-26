@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useId, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '@whity/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
@@ -16,6 +17,8 @@ import { Textarea } from '@whity/ui/textarea';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth-context';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { useToast } from '@/lib/toast-context';
 import { useTakeBack, type RouteWhere } from './route-where';
 
@@ -76,14 +79,23 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
           </Button>
         )}
       </div>
-      {moving && <MoveTo routeId={routeId} stepId={stuck.step_id} toChange={stuck.sent_back} onClose={() => setMoving(false)} onChanged={onChanged} />}
+      {moving && <MoveTo routeId={routeId} stepId={stuck.step_id} toChange={stuck.sent_back} onClose={() => setMoving(false)} onChanged={onChanged}
+          onEnd={
+            stuck.can_end
+              ? () => {
+                  setMoving(false);
+                  setEnding(true);
+                }
+              : undefined
+          }
+        />}
       {ending && <EndIt routeId={routeId} withdraws={stuck.can_move} onClose={() => setEnding(false)} onChanged={onChanged} />}
     </div>
   );
 }
 
 /** Ending what nobody is left to change. A form is withdrawn; a document stays. */
-function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: number; withdraws: boolean; onClose: () => void; onChanged: () => void }) {
+export function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: number; withdraws: boolean; onClose: () => void; onChanged: () => void }) {
   const t = useTranslation('documents');
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
@@ -152,26 +164,37 @@ function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: number; wi
   );
 }
 
-function MoveTo({
+/** Gives a step nobody can answer to somebody; with `from`, what one person still has (WHIT-2133). */
+export function MoveTo({
   routeId,
   stepId,
   toChange,
+  from,
   onClose,
   onChanged,
+  onEnd,
 }: {
   routeId: number;
   stepId: number;
   toChange: boolean;
+  from?: { itemId: number; name: string };
   onClose: () => void;
   onChanged: () => void;
+  /** Where it can be ended instead, offered when nobody may take it. */
+  onEnd?: () => void;
 }) {
   const t = useTranslation('documents');
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
+  const { user } = useAuth();
+  const { hasPermission } = useCapabilities();
+  const itemId = from?.itemId;
   const id = useId();
   const [words, setWords] = useState('');
   const [choices, setChoices] = useState<Choices | null>(null);
   const [failed, setFailed] = useState(false);
+  // Nobody at all may take it, whatever is searched for.
+  const [nobody, setNobody] = useState(false);
   const [chosen, setChosen] = useState<{ id: number; name: string } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -183,10 +206,11 @@ function MoveTo({
       () => {
         void (async () => {
           try {
-            const { data, response } = await api.GET('/api/v1/routes/{routeId}/move-to', { params: { path: { routeId }, query: words.trim() === '' ? {} : { q: words.trim() } } });
+            const { data, response } = await api.GET('/api/v1/routes/{routeId}/move-to', { params: { path: { routeId }, query: { ...(words.trim() === '' ? {} : { q: words.trim() }), ...(itemId === undefined ? {} : { item_id: itemId }) } } });
             if (!current) return;
             setFailed(!response.ok || data === undefined);
             setChoices(response.ok && data !== undefined ? data.data : null);
+            setNobody(response.ok && data !== undefined && words.trim() === '' && data.data.people.length === 0 && !data.data.more);
           } catch {
             if (current) setFailed(true);
           }
@@ -198,7 +222,7 @@ function MoveTo({
       current = false;
       clearTimeout(wait);
     };
-  }, [routeId, words]);
+  }, [routeId, itemId, words]);
 
   // Whoever was chosen stays in the list while the search changes.
   const people = choices === null ? [] : chosen !== null && !choices.people.some((one) => one.id === chosen.id) ? [chosen, ...choices.people] : choices.people;
@@ -211,14 +235,17 @@ function MoveTo({
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/move-to', {
         params: { path: { routeId } },
-        body: { step_id: stepId, profile_id: chosen.id, reason: reason.trim() },
+        body: { step_id: stepId, profile_id: chosen.id, reason: reason.trim(), ...(itemId === undefined ? {} : { item_id: itemId }) },
       });
       if (!response.ok) {
         const said = (error as { error?: unknown } | null | undefined)?.error;
         setRefusal(!arabic && typeof said === 'string' && said !== '' ? said : t('where.move.refused', 'It can’t go to them now. Somebody may have it already: close this and look again.'));
         return;
       }
-      addToast(t('where.move.done', 'Moved to {name}. They were told.', { name: chosen.name }), 'success');
+      addToast(
+        chosen.id === user?.id ? t('where.move.doneToYou', 'It is with you now.') : t('where.move.done', 'Moved to {name}. They were told.', { name: chosen.name }),
+        'success'
+      );
       onClose();
       onChanged();
     } catch {
@@ -238,10 +265,12 @@ function MoveTo({
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-slot="route-move-to">
         <DialogHeader>
-          <DialogTitle>{t('where.move', 'Move it to somebody')}</DialogTitle>
+          <DialogTitle>{from === undefined ? t('where.move', 'Move it to somebody') : t('where.handOver.title', 'Hand over from {name}', { name: from.name === '' ? t('where.somebody', 'Somebody') : from.name })}</DialogTitle>
           <DialogDescription>
             {toChange
               ? t('where.move.change', 'They can read and change all the answers, and send it again. The record shows who wrote what, your name and the reason.')
+              : from !== undefined
+              ? t('where.handOver.body', 'The new person answers it instead, and can read everything on it. The person who has it and whoever sent it are told, without the reason. Your name and the reason stay on record.')
               : t('where.move.body', 'They decide this step instead, and can read everything on it. Your name and the reason stay on record.')}
           </DialogDescription>
         </DialogHeader>
@@ -259,6 +288,24 @@ function MoveTo({
               <p className="text-sm text-error-text" role="alert">{t('where.move.noList', 'The people could not be loaded. Close this and try again.')}</p>
             ) : choices === null ? (
               <p className="text-sm text-muted-foreground" role="status">{t('where.move.loading', 'Loading people')}</p>
+            ) : nobody && chosen === null ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground" role="status">
+                  {t('where.move.nobodyHere', 'Nobody here may take it: the others sent it, dealt with it already, or are left out of this step. Somebody new can.')}
+                </p>
+                <div className="flex flex-wrap gap-2 max-sm:flex-col">
+                  {hasPermission('users:write') && (
+                    <Button variant="outline" className="max-sm:h-12" asChild>
+                      <Link href="/admin/users">{t('where.move.invite', 'Invite somebody')}</Link>
+                    </Button>
+                  )}
+                  {onEnd !== undefined && (
+                    <Button variant="outline" className="max-sm:h-12" onClick={onEnd}>
+                      {t('where.end', 'End it')}
+                    </Button>
+                  )}
+                </div>
+              </div>
             ) : people.length === 0 ? (
               <p className="text-sm text-muted-foreground" role="status">{t('where.move.nobody', 'Nobody found who can take it.')}</p>
             ) : (
@@ -278,12 +325,19 @@ function MoveTo({
             )}
             {choices?.more === true && <p className="text-xs text-muted-foreground">{t('where.move.more', 'There are more people. Search by name to find them.')}</p>}
           </div>
-          <div className="space-y-1">
-            <label htmlFor={`${id}-reason`} className="text-sm font-medium">
-              {t('where.move.reason', 'Why')}
-            </label>
-            <Textarea id={`${id}-reason`} dir="auto" rows={3} maxLength={MAX_REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
-          </div>
+          {chosen !== null && chosen.id === user?.id && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t('where.move.toYou', 'You are taking it yourself. The other administrators are told, and the record shows it beside your answer.')}
+            </p>
+          )}
+          {(!nobody || chosen !== null) && (
+            <div className="space-y-1">
+              <label htmlFor={`${id}-reason`} className="text-sm font-medium">
+                {t('where.move.reason', 'Why')}
+              </label>
+              <Textarea id={`${id}-reason`} dir="auto" rows={3} maxLength={MAX_REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
+            </div>
+          )}
           {refusal !== null && (
             <p className="text-sm text-error-text" role="alert">
               {refusal}
@@ -294,9 +348,11 @@ function MoveTo({
           <Button variant="outline" onClick={close}>
             {t('subject.cancel', 'Cancel')}
           </Button>
-          <Button loading={busy} disabled={busy || chosen === null || reason.trim() === ''} onClick={() => void move()}>
-            {t('where.move.go', 'Move it')}
-          </Button>
+          {(!nobody || chosen !== null) && (
+            <Button loading={busy} disabled={busy || chosen === null || reason.trim() === ''} onClick={() => void move()}>
+              {t('where.move.go', 'Move it')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -309,10 +365,12 @@ export function handedOnText(
   arabic: boolean,
   names: string[],
   byPerson: boolean,
-  toChange = false
+  toChange = false,
+  from: string[] = []
 ): string {
   const who = names.length === 0 ? t('where.somebody', 'Somebody') : names.join(arabic ? '، ' : ', ');
   if (toChange) return t('record.trail.action.givenToChange', 'Given to {names} to change, because whoever sent it has no access any more', { names: who });
+  if (byPerson && from.length > 0) return t('record.trail.action.movedFrom', 'Moved from {from} to {names}', { from: from.join(arabic ? '، ' : ', '), names: who });
   return byPerson
     ? t('record.trail.action.movedTo', 'Moved to {names}, because nobody at this step could answer', { names: who })
     : t('record.trail.action.askedInstead', 'Asked {names}, because nobody at this step could answer', { names: who });

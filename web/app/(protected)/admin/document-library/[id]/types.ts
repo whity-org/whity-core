@@ -101,6 +101,9 @@ export interface TrailEvent {
   to_ou_id: number | null;
   /** WHIT-2118: who a `handed_on` entry gave the step to. An older server sends none. */
   asked_profile_ids?: number[];
+  /** WHIT-2133: whose item was moved, and whether the actor had moved it to themselves. */
+  moved_from_profile_ids?: number[];
+  took_over?: boolean;
   note: string | null;
   /** S5: this row closed the route because the document was withdrawn. */
   withdrawal?: boolean;

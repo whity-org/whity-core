@@ -106,7 +106,7 @@ final class SettingsRegistryTest extends TestCase
              // WHIT-2151: what the Inbox and a form's responses start with.
              'lists.start_order',
              // WHIT-1874: one email on work days of what waits. Off.
-             'documents.waiting_email',
+             'documents.waiting_email', 'documents.answer_days',
              // WHIT-1812: easy mode's start and question.
              'easy_mode.start', 'easy_mode.ask',
              // #1730: whether the public check names who signed. Off.
@@ -390,7 +390,8 @@ final class SettingsRegistryTest extends TestCase
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 78 since WHIT-1874: documents.waiting_email.
         // 79 since WHIT-2151: lists.start_order.
-        self::assertCount(79, SettingsRegistry::tenantTextKeys());
+        // 80 since WHIT-2133: documents.answer_days.
+        self::assertCount(80, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -607,8 +608,9 @@ final class SettingsRegistryTest extends TestCase
         // 216 since WHIT-1988: loyalty.redeem_check.
         // 218 since WHIT-2115: website.contact_email and contact_confirm.
         // 219 since WHIT-2151: lists.start_order.
-        // 220 since WHIT-2155: printing.enabled.
-        self::assertCount(220, $describe);
+        // 220 since WHIT-2133: documents.answer_days.
+        // 221 since WHIT-2155: printing.enabled.
+        self::assertCount(221, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

@@ -21718,6 +21718,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What waits for an approval in this workspace, with whom and since when
+         * @description Worst first: what nobody can answer, then the latest, then the oldest; 50 at a time. For a workspace owner, or somebody who may manage forms (forms) or change the workspace's settings (anything else). The title only where the caller may read the item.
+         */
+        get: operations["get_api_v1_routes_waiting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/actions": {
         parameters: {
             query?: never;
@@ -21908,13 +21928,13 @@ export interface paths {
         };
         /**
          * Who a step nobody can answer may be given to
-         * @description For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out whoever sent it and whoever the step leaves out.
+         * @description For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or change the workspace's settings (anything else). Leaves out whoever sent it, whoever stands in for them, and whoever the step leaves out.
          */
         get: operations["get_api_v1_routes_routeid_move_to"];
         put?: never;
         /**
          * Give a step nobody can answer to somebody
-         * @description Only while everybody the step waits for has lost their access. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.
+         * @description While everybody the step waits for has lost their access; with `item_id`, from one person who may still answer. The person it was with, the new one and whoever sent it are told, without the reason. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.
          */
         post: operations["post_api_v1_routes_routeid_move_to"];
         delete?: never;
@@ -21982,6 +22002,26 @@ export interface paths {
         get: operations["get_api_v1_routes_routeid_pass_on"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remind somebody of what waits for them
+         * @description For an administrator signed in to Whity, never an AI app or an API key. Once a day for one item, whoever sends it. While they are away, whoever stands in for them hears.
+         */
+        post: operations["post_api_v1_routes_routeid_remind"];
         delete?: never;
         options?: never;
         head?: never;
@@ -33616,6 +33656,7 @@ export interface components {
                 opinion_role_id?: number | null;
                 opinion_days?: number;
                 first_act_closes?: boolean;
+                answer_days?: number | null;
                 /** @enum {string|null} */
                 kind?: "sign" | "stamp" | "finalise" | null;
                 /** @description On a stamp step: one of the company stamps of the workspace (GET /api/document-stamps). */
@@ -33695,6 +33736,7 @@ export interface components {
             opinion_role_id?: number | null;
             opinion_days?: number;
             first_act_closes?: boolean;
+            answer_days?: number | null;
             rejection_count: number;
         };
         DocumentSignature: {
@@ -34751,6 +34793,8 @@ export interface components {
             occurred_at: string;
             on_behalf_of_profile_id?: number | null;
             asked_profile_ids?: number[];
+            moved_from_profile_ids?: number[];
+            took_over?: boolean;
             prev_hash?: string | null;
             entry_hash?: string | null;
         };
@@ -45744,6 +45788,8 @@ export interface components {
             profile_id: number;
             /** @description Why. It stays on the trail. */
             reason: string;
+            /** @description Moves one person's item, who may still answer it. Without it, a step nobody can answer moves. */
+            item_id?: number | null;
         };
         RouteMoveResponse: {
             data: {
@@ -45912,6 +45958,19 @@ export interface components {
                 } | null;
             };
         };
+        RouteRemindRequest: {
+            /** @description The item of the person to remind, from the list of what waits. */
+            item_id: number;
+        };
+        RouteRemindResponse: {
+            data: {
+                item_id: number;
+                /** @description Who was reminded. */
+                name: string;
+                /** @description They stand in for the person who has it, who is away. */
+                stands_in: boolean;
+            };
+        };
         RouteStepInput: {
             /** @description Small letters, digits and _, up to 40 characters. Templates print it as `route.value.<key>`. */
             key: string;
@@ -46036,6 +46095,7 @@ export interface components {
             opinion_role_id?: number | null;
             opinion_days?: number;
             first_act_closes?: boolean;
+            answer_days?: number | null;
             canvas_x?: number;
             canvas_y?: number;
         };
@@ -49412,6 +49472,60 @@ export interface components {
             targets: components["schemas"]["UsersBulkTarget"][];
             /** @description Days before it is enforced. Default 0: from their next sign-in. */
             grace_period_days?: number;
+        };
+        WaitingApproval: {
+            route_id: number;
+            step_id: number;
+            subject_type: string;
+            /** @description Null when the caller may not read the item. */
+            subject_id: number | null;
+            /** @description Null when the caller may not read the item. */
+            title: string | null;
+            stage: string | null;
+            since: string;
+            /** @description Working days over the time to answer. 0 when it is not late. */
+            late_by: number;
+            /** @description Nobody it waits for has access any more. */
+            stuck: boolean;
+            /** @description It waits for whoever sent it, to change it, and they have no access any more. */
+            sent_back: boolean;
+            /** @description Whether the caller may give the whole step to somebody (`move-to` without `item_id`). */
+            can_move: boolean;
+            can_end: boolean;
+            /** @description At most 20 of the people it waits for. */
+            people: {
+                item_id: number;
+                profile_id: number;
+                name: string;
+                since: string;
+                late_by: number;
+                /** @description False when they have no access any more. */
+                can_answer: boolean;
+                /** @description Who answers for them while they are away. */
+                stand_in: string | null;
+                can_remind: boolean;
+                can_hand_over: boolean;
+            }[];
+            people_total: number;
+        };
+        WaitingApprovalsResponse: {
+            data: components["schemas"]["WaitingApproval"][];
+            pagination: {
+                page: number;
+                per_page: number;
+                total: number;
+            };
+            /** @description How many are late, whatever is filtered. */
+            late: number;
+            /** @description How many nobody can answer. */
+            stuck: number;
+            /** @description The search matched more titles than were looked at: type more of it. */
+            too_many: boolean;
+            /** @description Everybody something waits for, to filter by. */
+            holders: {
+                id: number;
+                name: string;
+            }[];
         };
         WaitingDeletion: {
             id: number;
@@ -165961,6 +166075,80 @@ export interface operations {
             };
         };
     };
+    get_api_v1_routes_waiting: {
+        parameters: {
+            query?: {
+                /** @description Part of a title or of a name. */
+                q?: string;
+                /** @description Only what is late. */
+                late?: boolean;
+                /** @description Only what waits for this person. */
+                person?: number;
+                /** @description 1-indexed page (default 1) */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What waits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingApprovalsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not somebody who looks after approvals */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_routes_routeid_actions: {
         parameters: {
             query?: never;
@@ -166777,6 +166965,8 @@ export interface operations {
             query?: {
                 /** @description Part of a name. */
                 q?: string;
+                /** @description Who one person's item may go to, from somebody who may still answer it. */
+                item_id?: number;
             };
             header?: never;
             path: {
@@ -167310,6 +167500,113 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_remind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteRemindRequest"];
+            };
+        };
+        responses: {
+            /** @description Reminded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteRemindResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Answered just now, or reminded in the last day */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It waits for the caller, or for somebody without access */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It could not be sent */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -178,7 +178,8 @@ export function DocumentTrail({ events, pagination, directory, onPageChange }: D
           const moved = event.from_ou_id !== null || event.to_ou_id !== null;
 
           // Nobody did it: the step's rule was asked again.
-          const who = event.action === 'handed_on' && event.note === null ? 'Whity' : personName(t, directory, event.actor_profile_id);
+          const name = event.action === 'handed_on' && event.note === null ? 'Whity' : personName(t, directory, event.actor_profile_id);
+          const who = event.took_over === true ? t('record.trail.tookOverBy', '{who} (had moved it to themselves)', { who: name }) : name;
           const when = dates.dateTime(event.occurred_at);
 
           return (
@@ -186,7 +187,7 @@ export function DocumentTrail({ events, pagination, directory, onPageChange }: D
               key={event.id}
               title={
                 event.action === 'handed_on'
-                  ? handedOnText(t, arabic, (event.asked_profile_ids ?? []).map((id) => personName(t, directory, id)), event.note !== null)
+                  ? handedOnText(t, arabic, (event.asked_profile_ids ?? []).map((id) => personName(t, directory, id)), event.note !== null, false, (event.moved_from_profile_ids ?? []).map((id) => personName(t, directory, id)))
                   : event.withdrawal === true && event.action !== 'taken_back'
                   ? t('record.trail.action.withdrawal', 'Withdrew the document, closing what was waiting on this route')
                   : actionLabel(t, event.action)
