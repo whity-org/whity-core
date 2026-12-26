@@ -509,9 +509,11 @@ Set `PHPUNIT_PG_DSN` and any test using `SchemaFromMigrations` runs against real
 PostgreSQL instead of SQLite — no code change:
 
 ```bash
+# A throwaway test database: never for real data. fsync is off, as in CI, so
+# each test's database copy takes about 1 s instead of about 8 s.
 docker run -d --name whity_test_pg -p 55432:5432 \
   -e POSTGRES_USER=whity -e POSTGRES_PASSWORD=whity_dev -e POSTGRES_DB=whity_core \
-  postgres:15-alpine
+  postgres:15-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off
 
 docker exec whity_frankenphp env \
   PHPUNIT_PG_DSN="pgsql:host=host.docker.internal;port=55432;dbname=whity_core" \
