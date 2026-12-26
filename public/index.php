@@ -9802,8 +9802,11 @@ $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
-// WHIT-2055: an approval to issue or send runs for the draft it was asked for.
-$mcpToolsCallHandler->setRecordVersion((new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...));
+// WHIT-2055: an approval to issue or send runs for the draft it was asked for,
+// and WHIT-1986: one that changes a record, for the record it was asked for.
+$draftVersion = (new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...);
+$recordVersion = $dataTypesHandler->versionForCall(...);
+$mcpToolsCallHandler->setRecordVersion(static fn (string $path, array $arguments, int $tenantId): ?string => $draftVersion($path, $arguments, $tenantId) ?? $recordVersion($path, $arguments, $tenantId));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
 // an agent must not be able to approve its own proposal.

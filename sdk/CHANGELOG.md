@@ -54,6 +54,13 @@ Additive in the types: one optional last argument on `Loyalty\Accounts::redeem()
 AN EMAIL THAT CAME BACK (WHIT-2073): `\Whity\app(TrackedEmails::class)->send($this, $tenantId, $to, $subject, $email, 'invoice-42')` sends as `WorkspaceEmails::send()` does, and when the other mail server returns the email, the host calls `emailReturned(Mail\ReturnedEmail $email)` on your plugin and on no other. It says the workspace, your reference, a reason code (`no_address`, `mailbox_full`, `mailbox_closed`, `too_large`, `not_delivered`) and the time; never the address or the text. Implement `Contribute\PluginReturnedEmailsInterface` and require `^1.282`. The report has to reach the workspace's inbound email address, so silence is not proof that an email arrived; it can come twice, and whoever got the email can forge one, so never delete or close anything because of it.
 
 Additive: one host service, one optional interface and one value object. `WorkspaceEmails` is unchanged; on an older host the new service is null, so send through that one.
+## 1.277
+
+TWO PEOPLE EDITING ONE RECORD (WHIT-1986): the later save replaced the earlier one without a word. `Http\RecordVersion` lets a plugin refuse it: put `RecordVersion::KEY => RecordVersion::of($record)` on each record you hand out, and where you save, answer `RecordVersion::conflict($current, $savedByName, $savedAt)` when `RecordVersion::matches($request, $version)` is false. Whity's record pages and edit forms send the version they opened in `If-Match`, show who saved, when and what, keep what was typed, and let the person choose. They send the version of `Sync\SyncController` too, and read its `409`.
+
+Records of workspace plugins (`/api/x/...`) carry `_version` and check it on a change, a move and a deletion. An AI app's change that waited for a yes is refused when the record changed since it was asked for: on a record type (trash, restore, retire, delete, bulk), and on your own `PUT`, `PATCH` and `DELETE` addresses where a `GET` of the same address answers with a version. A tool you write by hand is compared only when it names its `version` (SDK 1.249).
+
+Additive: a request without a version is saved as before, and a record without one is sent without. A plugin using the class requires `^1.277`.
 
 ## 1.276
 
