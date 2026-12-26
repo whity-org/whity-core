@@ -15,10 +15,11 @@ use Whity\Core\Exception\InvalidPluginStateTransitionException;
  * a counter of consecutive errors, and details of the most recent error so the
  * admin surface can report failures.
  *
- * When a plugin accumulates {@see self::MAX_CONSECUTIVE_ERRORS} consecutive
- * errors it is automatically transitioned to the {@see PluginState::Failed}
- * state, which the error boundary uses to short-circuit further invocations. A
- * successful invocation resets the consecutive-error counter.
+ * {@see self::MAX_CONSECUTIVE_ERRORS} errors in a row while a plugin loads make
+ * it {@see PluginState::Failed}, which is off for everyone. Errors of a running
+ * plugin never do (WHIT-1994): the boundary catches each one on its own, and one
+ * person's requests must not take the plugin from every workspace. They are
+ * counted for the plugin list only, and a success resets the count.
  *
  * This is worker-level (not request-level) state: it is acceptable to persist it
  * across requests within a single FrankenPHP worker, and it composes with
@@ -28,7 +29,7 @@ use Whity\Core\Exception\InvalidPluginStateTransitionException;
 class PluginLifecycle
 {
     /**
-     * Number of consecutive errors that trips a plugin into the failed state.
+     * Number of consecutive errors, while loading, that trips a plugin into the failed state.
      */
     public const int MAX_CONSECUTIVE_ERRORS = 3;
 
@@ -175,8 +176,8 @@ class PluginLifecycle
      * Record an error from a plugin invocation.
      *
      * Increments the consecutive-error counter and captures the error details.
-     * Once the counter reaches {@see self::MAX_CONSECUTIVE_ERRORS} the plugin is
-     * transitioned to the failed state. Errors recorded against an already
+     * Once the counter reaches {@see self::MAX_CONSECUTIVE_ERRORS} a plugin that is
+     * still loading is transitioned to the failed state. Errors recorded against an already
      * failed or disabled plugin are ignored (it is no longer being invoked).
      *
      * @param Throwable $error The throwable raised by the plugin.
@@ -196,7 +197,7 @@ class PluginLifecycle
             'at' => time(),
         ];
 
-        if ($this->consecutiveErrors >= self::MAX_CONSECUTIVE_ERRORS) {
+        if ($this->state !== PluginState::Active && $this->consecutiveErrors >= self::MAX_CONSECUTIVE_ERRORS) {
             $this->transitionTo(PluginState::Failed);
         }
     }

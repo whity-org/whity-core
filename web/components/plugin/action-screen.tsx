@@ -14,6 +14,7 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { IconAlertTriangle } from '@tabler/icons-react';
+import { useProvidedBy } from '@/hooks/use-provided-by';
 import { useTranslation } from '@whity/features/i18n';
 
 /**
@@ -64,6 +65,7 @@ function downloadBlob(blob: Blob, filename: string): void {
 export function ActionScreen({ feature }: { feature: PluginFeature }) {
   const { addToast } = useToast();
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
   const action = feature.action;
 
   const [texts, setTexts] = useState<Record<string, string>>({});
@@ -207,9 +209,7 @@ export function ActionScreen({ feature }: { feature: PluginFeature }) {
           key, one English string, translated once. */}
       <AdminHeader
         title={feature.label}
-        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-          plugin: feature.plugin,
-        })}
+        description={providedBy(feature.plugin)}
       />
 
       <div className="max-w-2xl space-y-5 rounded-lg border border-border bg-card p-6">

@@ -265,6 +265,23 @@ standalone one-click mutation. Inputs and `submitButton` are valid **only inside
 | `submitButton` | `label`, `requiredPermission?`, `variant?` | the form's trigger; only inside a `form` |
 | `actionButton` | `label`, `action: { method, endpoint }`, `requiredPermission?`, `confirm?`, `variant?` | standalone |
 
+### Help under a field
+
+Since SDK 1.279 every input in a form takes an optional `help`: one line under the field that says what to type or why it is asked.
+
+```php
+['type' => 'textInput', 'name' => 'rent', 'label' => ['en' => 'Rent', 'ar' => 'الأجرة'],
+    'help' => ['en' => 'For one month, as on the lease.', 'ar' => 'عن شهر واحد، كما في العقد.']],
+```
+
+- **Plain text**, or `{en, ar}` like the label, at most 200 characters in each language. It is shown as you write it, never as HTML or Markdown. With a longer one the screen is refused and doesn't show.
+- **Read out with the field**, and with the field's error when there is one (`aria-describedby`).
+- **Which text goes where:** `help` explains a form field. `hint` on a `stat` is the small line under a number, such as "last 24h". `placeholder` is an example inside an empty box and goes away when someone types, so don't put what they need to know there. `description` on a `secretField` is its help. For something about the whole form, put a `text` block above it.
+- `fieldArray` has no `help` of its own; its inputs do.
+- An older host shows the form without the line.
+
+On a `screen: 'crud'` form, use `FieldLabel::help()` instead: see [Translatable text](Plugin-Localized-Text.md#explain-a-field).
+
 **Submission & feedback:** POST/PUT a JSON object `{ name: value, … }` to the (versioned)
 endpoint. `2xx` → success; `422 { issues: [{ severity, message, item?, column? }] }` →
 render the validation report; any other failure → error. (The existing `screen:'action'`

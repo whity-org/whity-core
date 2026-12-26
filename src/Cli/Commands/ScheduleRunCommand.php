@@ -314,6 +314,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1373: what waits at a step whose people have all left, once an hour; its
+        // administrators are told at most once a week for each.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'documents-waiting-for-nobody-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {
@@ -470,6 +479,11 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'mcp-call-keys-prune-' . $bucket,
+            ]);
+            // WHIT-2092: secret fields of decided AI app requests.
+            $this->queue->dispatch(\Whity\Core\Agent\DecidedSecretsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'agent-decided-secrets-' . $bucket,
             ]);
         }
 

@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\LiveSession;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\AuthHandler;
 use Whity\Auth\JwtParser;
@@ -144,6 +145,8 @@ final class MultiRoleWorkspaceRealEngineTest extends TestCase
         $this->handler->useWorkspaceLogo(static fn (int $tenantId): array => $tenantId === self::BAKERY ? ['/logo.svg', '/logo-dark.svg'] : [null, null]);
 
         $this->authenticateAs($profileId, self::CAFE, 'sana@example.com');
+        // The session asking now is not what this is about.
+        $this->pdo->exec("DELETE FROM sessions WHERE refresh_jti NOT IN ('j1', 'j2', 'j3')");
         [$bakery, $cafe] = json_decode($this->handler->handleMe(new Request('GET', '/api/me', []))->getBody(), true)['memberships'];
 
         self::assertSame(['/logo.svg', '/logo-dark.svg', '2026-12-20T09:30:00Z'], [$bakery['logo_url'], $bakery['logo_dark_url'], $bakery['last_used_at']]);
@@ -237,13 +240,13 @@ final class MultiRoleWorkspaceRealEngineTest extends TestCase
 
     private function authenticateAs(int $profileId, int $tenantId, string $email): void
     {
-        $_COOKIE['access_token'] = $this->jwtParser->create([
+        $_COOKIE['access_token'] = LiveSession::forAccess($this->pdo, $this->jwtParser, $this->jwtParser->create([
             'profile_id'       => $profileId,
             'active_tenant_id' => $tenantId,
             'email'            => $email,
             'role'             => '',
             'token_epoch'      => 0,
-        ], 900, 'access');
+        ], 900, 'access'));
     }
 
     private function roleChecker(): RoleChecker

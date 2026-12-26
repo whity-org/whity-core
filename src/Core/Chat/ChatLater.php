@@ -555,10 +555,18 @@ final class ChatLater
     private function send(int $tenantId, int $profileId, int $id): ?bool
     {
         if (!$this->chat->repository()->isStaff($tenantId, $profileId)) {
-            // They left the workspace: nothing goes out in their name.
-            $this->drop($tenantId, $id);
+            // They left the workspace: nothing goes out in their name. Somebody
+            // suspended may come back, so theirs waits as not sent and only they
+            // send it then (WHIT-2113).
+            if (!$this->isSuspended($tenantId, $profileId)) {
+                $this->drop($tenantId, $id);
 
-            return null;
+                return null;
+            }
+            $this->db->prepare('UPDATE chat_scheduled SET failed_reason = :why WHERE tenant_id = :tid AND id = :id')
+                ->execute([':why' => 'Your access was paused when this was due.', ':tid' => $tenantId, ':id' => $id]);
+
+            return false;
         }
         try {
             // Read again: it may have been moved or deleted meanwhile.
@@ -581,6 +589,17 @@ final class ChatLater
 
             return false;
         }
+    }
+
+    /** Not somebody whose registration was turned down: that is stored as suspended too. */
+    private function isSuspended(int $tenantId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM memberships WHERE tenant_id = :tid AND profile_id = :pid AND kind = 'member' AND status = 'suspended' AND rejected_at IS NULL LIMIT 1"
+        );
+        $stmt->execute([':tid' => $tenantId, ':pid' => $profileId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     private function tell(int $tenantId, int $profileId, string $type, string $subject, string $subjectAr, string $body, string $url, int $chatId): void

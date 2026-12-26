@@ -11,7 +11,8 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { impactPlanBlocks, impactPlanOf, proposalChanges, recordsLost } from '@/components/agents/proposals';
+import { impactPlanBlocks, impactPlanOf, recordsLost } from '@/components/agents/proposals';
+import { proposalChanges } from '@/components/agents/proposal-changes';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7 } }) }));
@@ -120,6 +121,25 @@ describe('An impact plan on the Approvals card', () => {
     expect(screen.queryByText(/BakeryOrders/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
+
+  it('says when a change is about who may do something', async () => {
+    serve([
+      proposal(
+        1,
+        plan({
+          changes: [
+            { effect: 'data', change: 'record_access', path: 'records.order.permissions.delete', message: 'Who may delete "order" records changes', messageAr: 'م' },
+            { effect: 'safe', change: 'move_added', path: 'records.task.lifecycle.moves.done', message: 'New move "done"', messageAr: 'م' },
+          ],
+        }),
+      ),
+    ]);
+    render(<ApprovalsPage />);
+    expect(await screen.findByText('Who may delete "order" records changes')).toBeInTheDocument();
+    expect(screen.getByText('Changes access')).toBeInTheDocument();
+    expect(screen.queryByText('Changes data')).not.toBeInTheDocument();
+    expect(screen.getByText('Safe')).toBeInTheDocument();
   });
 
   it('turns Approve off when tests failed, and asks the agent to fix them by declining with the names', async () => {

@@ -14,9 +14,13 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
-import { proposalChanges, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
+import { useDateWords } from '@/components/agents/date-words';
+import { OtherLanguages } from '@/components/agents/other-languages';
+import { proposalChanges } from '@/components/agents/proposal-changes';
+import { SentInFull } from '@/components/agents/sent-in-full';
+import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { readDecided, routingHref, type DocumentRoute, type RouteVerdictName } from '@/components/documents/routing-wire';
 import {
@@ -174,11 +178,15 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
   const t = useTranslation('common');
   const step = useStep();
   const words = usePreviewFailedWords();
+  const language = useFormattingLocale();
+  const dates = useDateWords();
   const [busy, setBusy] = useState<'approve' | 'decline' | 'preview' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const who = row.who ?? t('easy.agent', 'An agent');
-  // Only a change the server previewed has words a person can read; the raw arguments don't.
-  const changes = Array.isArray(proposal.diff) ? proposalChanges(proposal).slice(0, 6) : [];
+  // The record it acts on is named above by its subject, not by its number.
+  const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;
+  // All of them: Yes is on this page (WHIT-2008).
+  const changes = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language, dates);
 
   const again = async () => {
     setBusy('preview');
@@ -241,9 +249,16 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
         <EasyFacts
           facts={[
             { label: t('easy.answer.about', 'About'), value: row.line ? <bdi>{row.line}</bdi> : null },
-            ...changes.map((change) => ({ label: change.label, value: <bdi>{change.after}</bdi> })),
+            ...changes.map((change) => ({ label: change.label, value: (
+                <>
+                  <bdi>{change.after}</bdi>
+                  <OtherLanguages others={change.others} />
+                </>
+              ),
+            })),
           ]}
         />
+        {!proposal.previewFailed && <SentInFull call={proposal} />}
         <EasyLink href={`/admin/approvals?${WHOLE_PAGE}`} label={t('easy.answer.wholeRequest', 'See the whole request')} />
       </EasyCard>
       {proposal.previewFailed && problem === null && <EasyNote>{words.failed}</EasyNote>}

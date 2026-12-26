@@ -234,6 +234,34 @@ class TokenValidator
     }
 
     /**
+     * A refresh token core already rotated away (WHIT-1981): every check of
+     * {@see validateRefreshTokenFromString()} except that its jti is revoked,
+     * which it must be. Used only to ask whether its answer was lost; the
+     * session row decides that ({@see SessionService::isLostAnswer()}).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function validateRotatedRefreshToken(string $token): ?array
+    {
+        $claims = $this->jwtParser->parse($token);
+        if ($claims === null || ($claims['type'] ?? null) !== 'refresh') {
+            return null;
+        }
+        $jti = $claims['jti'] ?? null;
+        if (!is_string($jti) || $jti === '' || !$this->isTokenRevoked($jti)) {
+            return null;
+        }
+        if (!$this->isTokenEpochCurrent($claims)) {
+            return null;
+        }
+        if (!$this->membershipGuard->allows($claims)) {
+            return null;
+        }
+
+        return $claims;
+    }
+
+    /**
      * Validate an MCP bearer token passed from the Authorization header.
      *
      * Checks: signature + expiry (via JwtParser), type='mcp', aud='mcp',

@@ -7,7 +7,9 @@ namespace Whity\Mcp\Tools;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditContext;
+use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\i18n\RequestLanguageResolver;
@@ -32,6 +34,7 @@ use Whity\Core\Agent\AgentActionRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpScope;
+use Whity\Http\Middleware\PaymentWall;
 
 /**
  * MCP tools/call handler (WC-2e6944d5, WC-b570dccd).
@@ -108,6 +111,22 @@ final class ToolsCallHandler implements MethodHandler
     public function setWorkspaceGate(\Whity\Core\Plugin\Workspace\PluginWorkspaceGate $gate): void
     {
         $this->workspaceGate = $gate;
+    }
+
+    /** The payment wall, asked on every call as the website is on every request. */
+    private ?PaymentWall $paymentWall = null;
+
+    public function setPaymentWall(PaymentWall $wall): void
+    {
+        $this->paymentWall = $wall;
+    }
+
+    /** @throws McpException */
+    private function assertPaid(int $tenantId, bool $isWrite, ?string $path = null): void
+    {
+        if ($this->paymentWall?->allowsCall($tenantId, $isWrite, $path) === false) {
+            throw new McpException(ErrorCode::FORBIDDEN, PaymentWall::CALL_REFUSED);
+        }
     }
 
     /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
@@ -361,7 +380,7 @@ final class ToolsCallHandler implements MethodHandler
      * deliberately marked open.
      *
      * @param array<string, mixed> $arguments
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string} $tool
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>, handler: callable, requiredRole: ?string, requiredPermission: ?string, plugin: string, annotations: ?array<string, bool|string>} $tool
      * @return array{content: list<array{type: string, text: string}>, isError?: bool}
      * @throws McpException On RBAC failure.
      */
@@ -401,6 +420,8 @@ final class ToolsCallHandler implements MethodHandler
         // BOTH are checked when both are set — an `elseif` here would silently
         // ignore the role whenever a permission was also declared, which reads
         // as "belt and braces" in the descriptor and would be one of them.
+
+        $this->assertPaid($tenantId, ($tool['annotations']['readOnlyHint'] ?? false) !== true);
 
         // The tenant the gate above was checked in, and the caller, handed to
         // the tool explicitly (SDK 1.46, #1419): without it a plugin's tool
@@ -553,6 +574,11 @@ final class ToolsCallHandler implements MethodHandler
             }
         }
 
+        $unpaid = $this->unpaidPlugin($principal, $toolName);
+        if ($unpaid !== null) {
+            return $unpaid;
+        }
+
         $key = self::idempotencyKeyOf($params);
         if ($key === null || $this->callKeys === null) {
             $this->countAgentWork($principal);
@@ -560,6 +586,54 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         return $this->runOnce($this->callKeys, $principal, $toolName, $arguments, $key, $surface->split);
+    }
+
+    private ?\Whity\Core\Plugin\Workspace\UnpaidPluginNotice $unpaidPlugins = null;
+
+    public function setUnpaidPluginNotice(\Whity\Core\Plugin\Workspace\UnpaidPluginNotice $notice): void
+    {
+        $this->unpaidPlugins = $notice;
+    }
+
+    /**
+     * The refusal for a tool of a paid plugin that is off here because it is
+     * not paid for (WHIT-1960), or null for any other tool. It says what the
+     * person can do, which "Unknown tool" does not, and comes before anything
+     * runs or is counted. A token kept to other toolsets is not told.
+     *
+     * @return array{content: list<array{type: string, text: string}>, isError: true}|null
+     */
+    private function unpaidPlugin(McpPrincipal $principal, string $toolName): ?array
+    {
+        if ($this->unpaidPlugins === null) {
+            return null;
+        }
+        if ($this->toolDeriver->findDeclarationByName($toolName) !== null) {
+            $toolset = $this->toolDeriver->isExposed($toolName) ? $this->toolDeriver->toolsetOf($toolName) : null;
+        } else {
+            $toolset = $this->authoredTools?->toolsetOf($toolName);
+        }
+        if ($toolset === null || !McpScope::of($principal)->allowsToolset($toolset, true)) {
+            return null;
+        }
+        $notice = $this->unpaidPlugins->forToolset($toolset, $principal->tenantId, $principal->userId, RequestContext::languageOf($this->languages, $principal->userId));
+        if ($notice === null) {
+            return null;
+        }
+        $this->auditLogger?->record('mcp.tools.call', [
+            'tenant_id'     => $principal->tenantId,
+            'actor_user_id' => $principal->userId,
+            'target_type'   => 'tool',
+            'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'outcome' => 'refused'],
+        ]);
+
+        return [
+            'content' => [
+                ['type' => 'text', 'text' => $notice['message']],
+                ['type' => 'text', 'text' => 'Tell the person this in your own answer, and do not call it again until they say it is on.'],
+            ],
+            'isError' => true,
+        ];
     }
 
     /**
@@ -627,7 +701,7 @@ final class ToolsCallHandler implements MethodHandler
                     'tenant_id'     => $principal->tenantId,
                     'actor_user_id' => $principal->userId,
                     'target_type'   => 'tool',
-                    'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true, 'args' => $this->redactArgs($arguments)]
+                    'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true] + $this->sent($toolName, $arguments)
                         + $end + self::took($since)
                         + ($split !== null ? ['split' => $split] : []),
                 ]);
@@ -970,8 +1044,7 @@ final class ToolsCallHandler implements MethodHandler
                             // than dispatching through the router, so "which
                             // route did this hit" has no answer for it.
                             'plugin' => $authored['plugin'],
-                            'args'   => $this->redactArgs($arguments),
-                        ] + $end + self::took($since),
+                        ] + $this->sent($toolName, $arguments) + $end + self::took($since),
                     ]);
                 }
             }
@@ -983,6 +1056,11 @@ final class ToolsCallHandler implements MethodHandler
         // outcome (RBAC denial, handler error, or success).
         try {
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
+            // WHIT-1988: something only a person does is refused now, not held for one to approve.
+            if (is_string($declaration['personOnlyReason'] ?? null)) {
+                $end = ['outcome' => 'refused'];
+                return self::notAsked($declaration['personOnlyReason']);
+            }
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
             $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPlugin === null ? null : ($this->recordPlugin)((string) ($declaration['path'] ?? ''), $arguments));
             if ($proposal !== null) {
@@ -1011,10 +1089,7 @@ final class ToolsCallHandler implements MethodHandler
                 'tenant_id'    => $principal->tenantId,
                 'actor_user_id' => $principal->userId,
                 'target_type'  => 'tool',
-                // Pre-strip at the call site (defense-in-depth). AuditLogger
-                // also sanitizes metadata before the INSERT, but future
-                // AuditLoggerInterface implementations may not.
-                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'args' => $this->redactArgs($arguments)] + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
+                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind] + $this->sent($toolName, $arguments) + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
             ]);
         }
     }
@@ -1099,7 +1174,7 @@ final class ToolsCallHandler implements MethodHandler
         $plain       = function (mixed $result) use ($principal, $toolName, $arguments, $proposalId, $summary, $permissions): mixed {
             if (is_array($result) && ($result['isError'] ?? false) !== true) {
                 try {
-                    $this->actions->record($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $proposalId, $toolName, $arguments, $summary, $permissions, null, null);
+                    $this->actions->record($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $proposalId, $toolName, SecretFields::cover($arguments), $summary, $permissions, null, null);
                 } catch (\Throwable $e) {
                     error_log("[mcp] recording {$toolName} failed (tenant {$principal->tenantId}): " . $e->getMessage());
                 }
@@ -1213,27 +1288,21 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
-     * Strip keys whose names contain sensitive substrings from a flat argument
-     * map before the map is passed to the audit trail. Matches the same set of
-     * forbidden substrings as {@see \Whity\Core\Audit\AuditLogger}.
+     * What the activity log keeps of a call's arguments: the number of the
+     * record it was about, and which of the operation's own fields were sent
+     * (WHIT-2052). Never a value, nor a name the operation doesn't have: the
+     * log is sealed, so nothing could be taken out of it later.
      *
-     * @param array<string, mixed> $args
-     * @return array<string, mixed>
+     * @param array<string, mixed> $arguments
+     * @return array{record?: int, fields: list<string>, other_fields?: int}
      */
-    private function redactArgs(array $args): array
+    private function sent(string $toolName, array $arguments): array
     {
-        $forbidden = ['password', 'secret', 'token', 'code', 'hash', 'backup_code', 'two_factor_secret'];
-        $clean = [];
-        foreach ($args as $key => $value) {
-            $lower = strtolower((string) $key);
-            foreach ($forbidden as $needle) {
-                if (str_contains($lower, $needle)) {
-                    continue 2;
-                }
-            }
-            $clean[$key] = is_array($value) ? $this->redactArgs($value) : $value;
-        }
-        return $clean;
+        $record = ProposalSubjects::idOf($arguments);
+
+        $schema = $this->toolDeriver->getToolInputSchema($toolName) ?? $this->authoredTool($toolName)['inputSchema'] ?? null;
+
+        return ($record !== null ? ['record' => $record] : []) + SecretFields::sent($arguments, is_array($schema) ? $schema : []);
     }
 
     /**
@@ -1450,6 +1519,9 @@ final class ToolsCallHandler implements MethodHandler
         $this->assertInTokenToolsets($principal, $toolset, $tool);
         if (AgentScopeGrant::appliesTo($principal) && ToolsListHandler::agentModeFor($tool, $access, $principal) === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
+        }
+        if (is_string($declaration['personOnlyReason'] ?? null)) {
+            return self::notAsked($declaration['personOnlyReason']);
         }
         if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
             return self::notAsked("{$toolName} only reads, so it needs no approval. Call it directly.");
@@ -1749,6 +1821,8 @@ final class ToolsCallHandler implements MethodHandler
                 throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
             }
         }
+
+        $this->assertPaid($tenantId, !in_array($method, ['GET', 'HEAD'], true), $versionedPath);
 
         // 7. Synthesize the HTTP Request from the tool arguments.
         $httpRequest = $this->buildRequest(
