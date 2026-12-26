@@ -37,6 +37,7 @@ final class BlockedPluginJobsRealEngineTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make();
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Northwind', 'northwind')");
         $this->jobs = new JobRepository($this->pdo);
         $this->registry = new JobRegistry();
         $this->ran = new \ArrayObject();
