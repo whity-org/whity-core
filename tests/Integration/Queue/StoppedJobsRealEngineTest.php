@@ -212,9 +212,7 @@ final class StoppedJobsRealEngineTest extends TestCase
         self::assertSame(200, $this->as('run', $bakery['id'])->getStatusCode());
         self::assertSame(409, $this->as('run', $bakery['id'])->getStatusCode(), 'pressed twice, run once');
         self::assertSame([], $this->lines());
-        while ($relay->relayNext()) {
-            continue;
-        }
+        self::assertSame([true, true, false], [$relay->relayNext(), $relay->relayNext(), $relay->relayNext()]);
         self::assertSame([1], $heard);
         self::assertSame(['job.left', 'job.run_again'], $this->audited());
     }
@@ -372,7 +370,7 @@ final class StoppedJobsRealEngineTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
 
         // A job's id as the number the tests got; an event's stays a text.
-        return array_map(static fn (array $l): array => ['id' => ctype_digit($l['id']) ? (int) $l['id'] : $l['id']] + $l, json_decode($response->getBody(), true)['data']);
+        return array_values(array_map(static fn (array $l): array => ['id' => ctype_digit($l['id']) ? (int) $l['id'] : $l['id']] + $l, json_decode($response->getBody(), true)['data']));
     }
 
     private function as(string $what, int|string|null $id = null, int $profile = self::OPERATOR, string $type = 'access', int $tenant = 0): Response
