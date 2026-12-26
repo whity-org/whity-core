@@ -33,6 +33,8 @@ POST /api/auth/refresh
 GET /api/auth/select-tenant
 POST /api/auth/select-tenant
 GET /api/auth/sso/email-addresses
+GET /api/auth/sso/native/confirm
+POST /api/auth/sso/native/confirm
 POST /api/auth/sso/native/exchange
 GET /api/auth/sso/providers
 GET /api/auth/sso/workspace
@@ -56,6 +58,7 @@ POST /api/identity/account-events
 GET /api/instance/status
 GET /api/invitations/accept
 POST /api/invitations/accept
+POST /api/invitations/opened
 GET /api/languages
 POST /api/login
 POST /api/login/2fa
@@ -362,6 +365,7 @@ POST /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export/identity-check
 GET /api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file
 POST /api/me/workspaces/{workspaceId:\d+}/invitations
+POST /api/me/workspaces/{workspaceId:\d+}/invitations/check
 GET /api/me/workspaces/{workspaceId:\d+}/owners
 POST /api/me/workspaces/{workspaceId:\d+}/owners/offers
 POST /api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check

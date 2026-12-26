@@ -228,6 +228,12 @@ function WorkspacePage({
             body,
           })
         }
+        check={(emails) =>
+          api.POST('/api/v1/me/workspaces/{workspaceId}/invitations/check', {
+            params: { path: { workspaceId: workspace.id } },
+            body: { emails },
+          })
+        }
         onSuccess={(sent) => {
           setInviting(false);
           reportDelivery(sent, t('myWorkspaces.invited', 'An invitation was sent to {email}.', { email: sent.email }));

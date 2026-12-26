@@ -2272,6 +2272,7 @@ $invitationMailer = new \Whity\Core\Identity\InvitationMailer(
     $brandedEmailSender,
     $invitationUrlBase,
     $db->getPdo(),
+    $settingsService,
 );
 $invitationsHandler = new \Whity\Api\InvitationsApiHandler(
     $db->getPdo(),
@@ -2294,8 +2295,10 @@ $invitationAcceptHandler->useReader($authHandler->signedInProfile(...));
 // shadowed by a future `/invitations/{something}` route.
 $router->register('GET',  '/api/invitations/accept', [$invitationAcceptHandler, 'preview'], null);
 $router->register('POST', '/api/invitations/accept', [$invitationAcceptHandler, 'accept'], null);
+$router->register('POST', '/api/invitations/opened', [$invitationAcceptHandler, 'opened'], null);
 $router->register('GET',    '/api/invitations',                  [$invitationsHandler, 'list'],   null, null, CorePermissions::USERS_READ);
 $router->register('POST',   '/api/invitations',                  [$invitationsHandler, 'create'], null, null, CorePermissions::USERS_WRITE);
+$router->register('POST',   '/api/invitations/check',            [$invitationsHandler, 'check'],  null, null, CorePermissions::USERS_WRITE);
 $router->register('POST',   '/api/invitations/{id:\d+}/resend',  [$invitationsHandler, 'resend'], null, null, CorePermissions::USERS_WRITE);
 $router->register('DELETE', '/api/invitations/{id:\d+}',         [$invitationsHandler, 'revoke'], null, null, CorePermissions::USERS_WRITE);
 
@@ -2330,6 +2333,9 @@ $router->register('POST',   '/api/users/{id:\d+}/memberships',                  
 $router->register('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}',   [$usersHandler, 'removeMembership'], null, null, CorePermissions::USERS_WRITE);
 // A customer (joined through the join link, WHIT-915) made staff with a role:
 // kind and role change together. A grant, so the same gate as one.
+// One workspace only, and undone the same way (WHIT-2091).
+$router->register('POST',   '/api/users/{id:\d+}/suspend',                          [$usersHandler, 'suspend'],          null, null, CorePermissions::USERS_WRITE);
+$router->register('POST',   '/api/users/{id:\d+}/give-access-back',                 [$usersHandler, 'giveAccessBack'],   null, null, CorePermissions::USERS_WRITE);
 $router->register('POST',   '/api/users/{id:\d+}/make-staff',                       [$usersHandler, 'makeStaff'],        null, null, CorePermissions::USERS_WRITE);
 
 // #910: the role record page gates its REGIONS separately — who may see a
@@ -8710,6 +8716,7 @@ $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
 // hub and the topics are what PluginScope::liveUpdates() publishes through.
 $pluginLiveTopics = new \Whity\Core\Realtime\PluginLiveTopics();
 \Whity\register_service(\Whity\Core\Realtime\RealtimeHub::class, $realtimeHub);
+(new \Whity\Core\Realtime\AccessEnded($realtimeHub, static fn (): PDO => $db->getPdo()))->subscribe($hookManager);
 \Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, $pluginLiveTopics);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
@@ -9288,6 +9295,15 @@ $oidcEngine = new \Whity\Auth\Oidc\OidcEngine(
     $jwtParser
 );
 $externalIdentityRepository = new \Whity\Core\Identity\ExternalIdentityRepository($db->getPdo());
+// WHIT-2117: a person says yes before an app on their device is signed in.
+$appSignInHandler = new \Whity\Api\AppSignInHandler(
+    $db->getPdo(),
+    $jwtParser,
+    new \Whity\Auth\NativeSignInCodes($db->getPdo()),
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    static fn (int $profileId): string => $requestLanguage->resolve($profileId),
+    $auditLogger,
+);
 $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     $oidcEngine,
     new \Whity\Core\Identity\IdentityProviderRepository($db->getPdo()),
@@ -9337,6 +9353,7 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     // WHIT-1547: the other proved addresses Whity ID sends (`whity_emails`),
     // so one account can join workspaces that accept only some email domains.
     new \Whity\Core\Identity\WhityIdEmails($db->getPdo(), $emailDomainPolicy, $auditLogger),
+    $appSignInHandler,
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
@@ -9351,6 +9368,8 @@ $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAu
 // listener for a token-mode session. Public like the rest of /auth/sso/
 // (EnforceTenantIsolation::PUBLIC_ROUTE_PREFIXES); the code is the credential.
 $router->register('POST', '/api/auth/sso/native/exchange', [$ssoAuthHandler, 'exchange'], null);
+$router->register('GET', '/api/auth/sso/native/confirm', [$appSignInHandler, 'show'], null);
+$router->register('POST', '/api/auth/sso/native/confirm', [$appSignInHandler, 'answer'], null);
 // WHIT-994: after a sign-in that found no workspace. Public like select-tenant:
 // the caller holds only the short-lived workspace_setup cookie the callback
 // set (no session). The POST creates their workspace only when every gate in
@@ -9438,6 +9457,7 @@ $router->register('POST',   '/api/me/workspaces/invitations/{id:\d+}/decline', [
 $router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}',          [$meWorkspacesHandler, 'show'], null);
 $router->register('PATCH',  '/api/me/workspaces/{workspaceId:\d+}',          [$meWorkspacesHandler, 'update'], null);
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/invitations', [$invitationsHandler, 'create'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/invitations/check', [$invitationsHandler, 'check'], null);
 $router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}/owners',   [$workspaceOwnersHandler, 'list'], null);
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check', [$workspaceOwnersHandler, 'offerIdentityCheck'], null);
 $router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/offers', [$workspaceOwnersHandler, 'offer'], null);
@@ -10815,7 +10835,7 @@ if ($isWorker) {
                 // streamer is not lost when merging headers.
                 $response = $response->withHeaders(array_merge(
                     $corsHeaders,
-                    SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders())
+                    SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders(), $request->getPath())
                 ));
 
                 // Send response to client
@@ -11009,7 +11029,7 @@ if ($isWorker) {
         // streamer is not lost when merging headers.
         $response = $response->withHeaders(array_merge(
             $corsHeaders,
-            SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders())
+            SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders(), $request->getPath())
         ));
 
         // Send response to client

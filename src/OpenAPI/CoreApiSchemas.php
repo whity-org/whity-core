@@ -369,7 +369,7 @@ final class CoreApiSchemas
                         'LoginResponse'
                     ),
                     202 => self::jsonResponse('2FA challenge — temp token set in cookie', 'Login2faRequiredResponse'),
-                    401 => self::errorResponse('Invalid credentials or unverified email'),
+                    401 => self::errorResponse('Invalid credentials or unverified email. After the right password only: `details.reason` is `access_paused` when the person is suspended in every workspace they belong to'),
                     429 => self::errorResponse('Too many attempts'),
                 ],
             ],
@@ -775,6 +775,7 @@ final class CoreApiSchemas
                     self::queryParam('ou_id', 'string', 'Only people in one of these organizational units, comma-separated.'),
                     self::queryParam('two_step', 'string', '`on` or `off`: whether the person has two-step turned on.'),
                     self::queryParam('account_status', 'string', '`active` or `inactive`. Both are listed when omitted.'),
+                    self::queryParam('membership_status', 'string', '`suspended` lists the people whose access to this workspace is suspended, instead of those who have access (`active`, the default).'),
                 ],
                 'responses' => [
                     200 => self::jsonResponse('The users visible to the caller\'s tenant', 'UserListResponse'),
@@ -904,6 +905,29 @@ final class CoreApiSchemas
                     404 => self::errorResponse('User, tenant or role not found'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/users/{id:\d+}/suspend', 'users:write', [
+                'mcp' => ['agentPolicy' => 'propose'],
+                'summary' => 'Suspend a person in this workspace',
+                'description' => 'They are signed out of this workspace and may not use it until their access is given back. '
+                    . 'Their keys and connected apps are refused meanwhile. Other workspaces are not affected.',
+                'tags' => ['users'],
+                'responses' => [
+                    200 => self::jsonResponse('Whether they may come in now', 'UserStandingResponse'),
+                    404 => self::errorResponse('User not found'),
+                    409 => self::errorResponse('An owner of the workspace, the caller themselves, or suspended already'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/users/{id:\d+}/give-access-back', 'users:write', [
+                'mcp' => ['agentPolicy' => 'propose'],
+                'summary' => 'Give a suspended person their access to this workspace back',
+                'description' => 'They get the roles they had, so the caller must hold what those roles give.',
+                'tags' => ['users'],
+                'responses' => [
+                    200 => self::jsonResponse('Whether they may come in now', 'UserStandingResponse'),
+                    404 => self::errorResponse('User not found'),
+                    409 => self::errorResponse('Not suspended, or no staff seat left'),
+                ] + self::authErrors(),
+            ]),
             self::adminRoute('POST', '/api/users/{id:\d+}/make-staff', [
                 'summary' => 'Make a customer staff, with the role given',
                 'tags' => ['users'],
@@ -992,7 +1016,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Deletion confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role has active user assignments'),
+                    409 => self::errorResponse('Somebody has the role (`role_in_use`), or a waiting invitation gives it (`role_invited`)'),
                 ] + self::authErrors(),
             ]),
             // #882: the record page's "12 users hold this role, most recently
@@ -5244,6 +5268,7 @@ final class CoreApiSchemas
             // into the other.
             'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
             'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive']],
+            'switchedOffByInstallation' => ['type' => 'boolean', 'description' => 'The account is off and whoever runs the installation switched it off, so a workspace can not switch it on.'],
             // #917: which authority holds this account's credentials.
             // 'local' = a password this platform stores; 'idp' = an external
             // identity provider and NO local password; 'both' = an external
@@ -10934,6 +10959,10 @@ final class CoreApiSchemas
             'User' => $user,
             'UserListResponse' => self::paginatedListEnvelope('User'),
             'UserResponse' => self::dataEnvelope(SchemaBuilder::ref('User')),
+            'UserStandingResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['active', 'suspended']],
+            ], ['id', 'status'])),
             'UserMakeStaffRequest' => self::object([
                 'role_id' => self::int() + ['description' => 'The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not.'],
                 'role' => self::str() + ['description' => 'The staff role by name, instead of role_id.'],
@@ -11069,7 +11098,7 @@ final class CoreApiSchemas
                 // array_key_exists, not isset: an explicit null CLEARS the OU.
                 'ou_id' => self::reference('/api/ous', 'name', nullable: true) + ['description' => 'Organizational unit to move the user to. An explicit null removes them from their unit.'],
                 // WC-user-status: the admin deactivate/reactivate control.
-                'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive'], 'description' => '`inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.'],
+                'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive'], 'description' => '`inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.'],
                 // #917: permits `password` against an account whose credentials
                 // belong to an identity provider (`authMethod: 'idp'`), which is
                 // otherwise refused with 409. Taking it moves the account to
@@ -15523,10 +15552,12 @@ final class CoreApiSchemas
             'InvitationCreateRequest' => self::object([
                 'email' => self::str() + ['description' => 'Email address to invite into this tenant.'],
                 'name' => self::str() + ['description' => 'What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called.'],
+                'note' => self::str() + ['description' => 'What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address.'],
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
-                'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept.'],
+                'only_new' => self::bool() + ['description' => 'True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists.'],
+                'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept.'],
             ], ['email']),
             // One invitation as an administrator sees it. Deliberately carries
             // NO profile id and no account-existence flag: a tenant admin may
@@ -15548,6 +15579,9 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
+                'email_result' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'off', 'failed', null], 'description' => 'The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.'],
+                'emailed_at' => self::str(true) + ['description' => 'When the mail server took it (UTC).'],
+                'opened_at' => self::str(true) + ['description' => 'When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InvitationItem')],
@@ -15577,6 +15611,17 @@ final class CoreApiSchemas
                 ], ['limit', 'used', 'message']) + ['description' => 'Present when this invitation goes past the people the plan includes.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at', 'delivery']),
             'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
+            // POST /api/invitations/check: this workspace only, never whether an account exists.
+            'InvitationCheckRequest' => self::object([
+                'emails' => ['type' => 'array', 'items' => self::str(), 'minItems' => 1, 'maxItems' => 50, 'description' => 'The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited.'],
+            ], ['emails']),
+            'InvitationCheckResponse' => self::dataEnvelope(self::object([
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'email' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['new', 'invited', 'member'], 'description' => '`invited`: an invitation is waiting. `member`: here already.'],
+                ], ['email', 'state'])],
+                'places' => self::object(['limit' => self::int(), 'used' => self::int(), 'blocks' => self::bool()], ['limit', 'used', 'blocks']) + ['nullable' => true, 'description' => 'The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited.'],
+            ], ['people', 'places'])),
             'InvitationRevokedResponse' => self::dataEnvelope(self::object([
                 'id' => self::int(),
                 'status' => ['type' => 'string', 'enum' => ['revoked']],
@@ -15611,6 +15656,7 @@ final class CoreApiSchemas
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
             // account it is ignored, never applied.
+            'InvitationOpenedRequest' => self::object(['token' => self::str()], ['token']),
             'InvitationAcceptRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
@@ -16672,6 +16718,16 @@ final class CoreApiSchemas
                     409 => self::errorResponse('Already an active member there, or no staff place left'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/invitations/check', [
+                'summary' => 'What one of my workspaces knows about each address of a list, before inviting them',
+                'parameters' => [$workspaceId],
+                'request' => 'InvitationCheckRequest',
+                'responses' => [
+                    200 => self::jsonResponse('A line for each address, in the order sent', 'InvitationCheckResponse'),
+                    422 => self::errorResponse('No list, or more than 50 addresses'),
+                    429 => self::errorResponse('Too many lists checked'),
                 ] + $notYours + $paused + self::authErrors(),
             ]),
         ];
@@ -19051,6 +19107,22 @@ final class CoreApiSchemas
                     ],
                 ],
             ],
+            [
+                'method' => 'POST',
+                'path' => '/api/invitations/opened',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The invitation page was opened in a browser (public, rate-limited)',
+                    'description' => 'Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.',
+                    'tags' => ['invitations'],
+                    'request' => 'InvitationOpenedRequest',
+                    'responses' => [
+                        204 => ['description' => 'Heard'],
+                        429 => self::errorResponse('Too many attempts'),
+                    ],
+                ],
+            ],
             self::ungatedRoute('GET', '/api/team-invitations', [
                 'summary' => 'Whether I may invite my team, and the invitations I sent',
                 'description' => 'For a person who is only a customer in this workspace (#1872). '
@@ -19097,9 +19169,19 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
+                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/invitations/check', 'users:write', [
+                'summary' => 'What this workspace knows about each address of a list, before inviting them',
+                'tags' => ['invitations'],
+                'request' => 'InvitationCheckRequest',
+                'responses' => [
+                    200 => self::jsonResponse('A line for each address, in the order sent', 'InvitationCheckResponse'),
+                    422 => self::errorResponse('No list, or more than 50 addresses'),
+                    429 => self::errorResponse('Too many lists checked'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/invitations/{id:\d+}/resend', 'users:write', [

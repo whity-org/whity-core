@@ -59,6 +59,7 @@ class CookieManager
     public static function setAccessToken(string $token, int $expirySeconds = 900): void
     {
         header('Set-Cookie: ' . self::buildCookieHeader('access_token', $token, $expirySeconds, '/api'), false);
+        self::clearTwoFactorEnrollmentToken();
     }
 
     /**
@@ -87,6 +88,7 @@ class CookieManager
     public static function clearAccessToken(): void
     {
         header('Set-Cookie: ' . self::buildCookieHeader('access_token', '', 0, '/api'), false);
+        self::clearTwoFactorEnrollmentToken();
     }
 
     /**
@@ -232,6 +234,45 @@ class CookieManager
     }
 
     /**
+     * Set the cookie that lets somebody set up the code app their workspace
+     * requires, right after their provider signed them in (WHIT-2136).
+     *
+     * The callback answers with a redirect, so it cannot hand the login page the
+     * enrollment token a password sign-in gets in its body. NOT a session: good
+     * for setting up two-step sign-in only. Short-lived, HttpOnly, Path=/api.
+     *
+     * @param string $token     JWT of type 'two_factor_enrollment'.
+     * @param int    $expiresIn Expiration in seconds (the token's own ten minutes).
+     */
+    public static function setTwoFactorEnrollmentToken(string $token, int $expiresIn = 600): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('two_factor_enrollment_token', $token, $expiresIn, '/api'), false);
+    }
+
+    /** Get the code app set-up token from cookies, or null if absent. */
+    public static function getTwoFactorEnrollmentToken(): ?string
+    {
+        $value = $_COOKIE['two_factor_enrollment_token'] ?? null;
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * Clear the code app set-up cookie (same Path as the setter), where the browser has one.
+     *
+     * Also on every sign-in and sign-out, and when another set-up begins: on a shared
+     * computer the next person must not go on with the set-up somebody else left (WHIT-2136).
+     */
+    public static function clearTwoFactorEnrollmentToken(): void
+    {
+        if (self::getTwoFactorEnrollmentToken() === null) {
+            return;
+        }
+        // Gone for the rest of this request too.
+        unset($_COOKIE['two_factor_enrollment_token']);
+        header('Set-Cookie: ' . self::buildCookieHeader('two_factor_enrollment_token', '', 0, '/api'), false);
+    }
+
+    /**
      * Set the SSO flow-state cookie (WC-ae16).
      *
      * A short-lived (default 10 min) signed JWT carrying the OIDC flow secrets
@@ -261,5 +302,25 @@ class CookieManager
     public static function clearSsoFlowToken(): void
     {
         header('Set-Cookie: ' . self::buildCookieHeader('sso_flow_token', '', 0, '/api'), false);
+    }
+
+    /**
+     * Set the cookie behind "An app wants to sign in as you" (WHIT-2117). NOT a
+     * session: it opens that one page and takes one answer.
+     */
+    public static function setAppSignInToken(string $token, int $expiresIn): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('app_sign_in_token', $token, $expiresIn, '/api'), false);
+    }
+
+    public static function getAppSignInToken(): ?string
+    {
+        $value = $_COOKIE['app_sign_in_token'] ?? null;
+        return is_string($value) ? $value : null;
+    }
+
+    public static function clearAppSignInToken(): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('app_sign_in_token', '', 0, '/api'), false);
     }
 }

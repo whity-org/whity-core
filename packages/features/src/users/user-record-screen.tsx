@@ -16,6 +16,7 @@
  *   users.record.activity.role = role {role}
  *   users.record.back = Back to users
  *   users.record.badge.deactivated = Deactivated
+ *   users.record.badge.deactivated.byInstallation = Whoever runs this Whity switched the account off. Ask them to switch it on again.
  *   users.record.badge.deactivated.hint = The account is switched off globally, so this person cannot sign in to any tenant.
  *   users.record.badge.invited = Invited
  *   users.record.badge.suspended = Suspended
@@ -95,6 +96,10 @@
  *   users.record.reactivate = Reactivate
  *   users.record.reactivated = {name} was reactivated
  *   users.record.status.error = Failed to update this person
+ *   users.record.suspend = Suspend
+ *   users.record.giveAccessBack = Give access back
+ *   users.record.history.suspended = Suspended
+ *   users.record.history.accessGivenBack = Access given back
  *   users.record.tab.access = Access
  *   users.record.tab.history = History
  *   users.record.tab.overview = Overview
@@ -188,6 +193,7 @@ interface UserRecordFields {
   createdAt: string | null;
   /** `profiles.status` — the global account switch. */
   accountStatus: string;
+  switchedOffByInstallation: boolean;
   /** `memberships.status` in this tenant. */
   membershipStatus: string;
   /** How many memberships this person holds; null while that request is in flight. */
@@ -208,10 +214,15 @@ const userFacts = (roleLabel: (name: string) => string): RecordFactsFn<UserRecor
       key: 'deactivated',
       label: t('users.record.badge.deactivated', 'Deactivated'),
       tone: 'danger' as const,
-      title: t(
-        'users.record.badge.deactivated.hint',
-        'The account is switched off globally, so this person cannot sign in to any tenant.'
-      ),
+      title: user.switchedOffByInstallation
+        ? t(
+            'users.record.badge.deactivated.byInstallation',
+            'Whoever runs this Whity switched the account off. Ask them to switch it on again.'
+          )
+        : t(
+            'users.record.badge.deactivated.hint',
+            'The account is switched off globally, so this person cannot sign in to any tenant.'
+          ),
     });
   }
   if (user.membershipStatus === 'invited') {
@@ -272,6 +283,10 @@ function historySentence(entry: UserActivityEntry, t: UsersTranslate, roleLabel:
       return t('users.record.history.updated', 'Details changed');
     case 'user.deleted':
       return t('users.record.history.deleted', 'Removed from the workspace');
+    case 'user.suspended':
+      return t('users.record.history.suspended', 'Suspended');
+    case 'user.access_given_back':
+      return t('users.record.history.accessGivenBack', 'Access given back');
     case 'user.membership.added':
       return t('users.record.history.roleAdded', 'Given the role {role}', { role });
     case 'user.membership.removed':
@@ -322,6 +337,9 @@ export function UserRecordScreen({
   t: injectedT,
   onNotify,
   onBack,
+  removal,
+  standing,
+  wholeAccounts = false,
   className,
 }: UserRecordScreenProps) {
   const t: UsersTranslate = injectedT ?? identityTranslate;
@@ -556,11 +574,17 @@ export function UserRecordScreen({
     }
   };
 
+  const askToDelete = (open: boolean) => {
+    setConfirmingDelete(open);
+    removal?.onOpenChange(open);
+  };
+
   const handleDelete = async () => {
     if (!current || adapter.deleteUser === undefined) return;
     try {
       await adapter.deleteUser(current.id);
       onNotify?.(t('users.record.delete.success', '{name} was deleted', { name: current.name }), 'success');
+      await removal?.afterwards();
       onBack();
     } catch (error) {
       onNotify?.(
@@ -626,6 +650,7 @@ export function UserRecordScreen({
     ouName,
     createdAt: current.createdAt,
     accountStatus: current.accountStatus,
+    switchedOffByInstallation: current.switchedOffByInstallation === true,
     membershipStatus: current.status,
     membershipCount,
     lastActive: dates.hidden
@@ -836,7 +861,11 @@ export function UserRecordScreen({
     form.displayName.trim() !== current.displayName ? t('users.record.changed.name', 'name') : null,
   ].filter((part): part is string => part !== null);
 
-  const canDeactivate = can(USERS_WRITE) && adapter.setAccountStatus !== undefined;
+  const suspended = current.status === 'suspended';
+  // One that is off can be switched on by the workspace, unless whoever runs the installation did it.
+  const canDeactivate =
+    can(USERS_WRITE) && adapter.setAccountStatus !== undefined && (wholeAccounts || (current.accountStatus === 'inactive' && current.switchedOffByInstallation !== true));
+  const canSuspend = can(USERS_WRITE) && standing !== undefined && (suspended || current.status === 'active');
   const canDelete = can(USERS_DELETE) && adapter.deleteUser !== undefined;
   const canRequireTwoStep = can(SECURITY_MANAGE) && adapter.setTwoStepRequirement !== undefined;
 
@@ -924,7 +953,7 @@ export function UserRecordScreen({
         icon={<Avatar name={current.name || current.email} size={40} />}
         className={className}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -950,7 +979,7 @@ export function UserRecordScreen({
                   : t('users.record.twoStep.require', 'Require two-step')}
               </Button>
             )}
-            {(canDeactivate || canDelete) && (
+            {(canDeactivate || canSuspend || canDelete) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -963,6 +992,13 @@ export function UserRecordScreen({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {canSuspend && (
+                    <DropdownMenuItem onClick={() => (suspended ? standing?.giveBack(current) : standing?.suspend(current))}>
+                      {suspended
+                        ? t('users.record.giveAccessBack', 'Give access back')
+                        : t('users.record.suspend', 'Suspend')}
+                    </DropdownMenuItem>
+                  )}
                   {canDeactivate && (
                     <DropdownMenuItem
                       onClick={() =>
@@ -975,7 +1011,7 @@ export function UserRecordScreen({
                     </DropdownMenuItem>
                   )}
                   {canDelete && (
-                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
+                    <DropdownMenuItem variant="destructive" onClick={() => askToDelete(true)}>
                       {t('users.record.delete', 'Delete')}
                     </DropdownMenuItem>
                   )}
@@ -1023,7 +1059,7 @@ export function UserRecordScreen({
       />
       <ConfirmAction
         open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
+        onOpenChange={askToDelete}
         title={t('users.record.delete.title', 'Delete {name}?', { name: current.name })}
         description={t(
           'users.record.delete.description',
@@ -1032,7 +1068,9 @@ export function UserRecordScreen({
         confirmLabel={t('users.record.delete.confirm', 'Delete person')}
         cancelLabel={t('users.record.delete.cancel', 'Cancel')}
         onConfirm={handleDelete}
-      />
+      >
+        {removal?.content}
+      </ConfirmAction>
     </>
   );
 }
