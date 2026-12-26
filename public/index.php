@@ -7158,6 +7158,7 @@ $router->register('DELETE', '/api/connections/products/{id:\d+}',            [$c
 $router->register('POST',   '/api/connections/products/{id:\d+}/sign-in',    [$connectionsHandler, 'signIn'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/accept',     [$connectionsHandler, 'accept'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/sync',       [$connectionsHandler, 'sync'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/unsure/{record:\d+}/send', [$connectionsHandler, 'sendAgain'], null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/pause',      [$connectionsHandler, 'pause'],       null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/resume',     [$connectionsHandler, 'resume'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
 $router->register('POST',   '/api/connections/products/{id:\d+}/disconnect', [$connectionsHandler, 'disconnect'],  null, null, CorePermissions::CONNECTIONS_MANAGE);
