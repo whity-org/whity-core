@@ -119,7 +119,9 @@ final class ConversationReadersTest extends TestCase
         'MessageRepository::applyStatus' => 2,
         'MessageRepository::cancel' => 1,
         'MessageRepository::conversationForExternalIds' => 1,
+        'MessageRepository::findByExternalIdInTenant' => 1,
         'MessageRepository::hasExternalIdInTenant' => 1,
+        'MessageRepository::wasSent' => 1,
         // Count for one person in one private chat, which PrivateGroups or PrivateDirects found by its kind.
         'PrivateChatLines::writtenLately' => 1,
         'PrivateChatLines::unread' => 1,

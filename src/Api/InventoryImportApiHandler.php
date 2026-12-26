@@ -20,7 +20,8 @@ use Whity\Http\JsonBody;
  * `/api/inventory/imports/{kind}` where kind is `items`, `opening_stock` or
  * `supplier_prices`. The router gates every route on `inventory:write`, as
  * setting a supplier price by hand does (IM.7); opening stock also needs
- * `stock:adjust`, as typing it by hand does.
+ * `stock:adjust`, as typing it by hand does. A purchase price also needs
+ * `purchases:read`, as seeing one does (WHIT-2066).
  */
 final class InventoryImportApiHandler
 {
@@ -42,21 +43,21 @@ final class InventoryImportApiHandler
         return $this->run($request, $params, function (int $tenantId, string $kind, ?int $actor) use ($request): Response {
             [$fileName, $bytes] = self::file($request);
 
-            return Response::json(['data' => $this->imports->upload($tenantId, $kind, $actor, $fileName, $bytes)], 201);
+            return Response::json(['data' => $this->imports->upload($tenantId, $kind, $actor, $fileName, $bytes, $this->seesPurchases($tenantId, $actor))], 201);
         });
     }
 
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run($request, $params, fn (int $tenantId, string $kind): Response => Response::json(['data' => $this->imports->show($tenantId, $kind, (int) $params['id'])]));
+        return $this->run($request, $params, fn (int $tenantId, string $kind, ?int $actor): Response => Response::json(['data' => $this->imports->show($tenantId, $kind, (int) $params['id'], $this->seesPurchases($tenantId, $actor))]));
     }
 
     /** @param array<string, string> $params */
     public function check(Request $request, array $params): Response
     {
-        return $this->run($request, $params, fn (int $tenantId, string $kind): Response => Response::json([
-            'data' => $this->imports->check($tenantId, $kind, (int) $params['id'], JsonBody::parsed($request)),
+        return $this->run($request, $params, fn (int $tenantId, string $kind, ?int $actor): Response => Response::json([
+            'data' => $this->imports->check($tenantId, $kind, (int) $params['id'], JsonBody::parsed($request), $this->seesPurchases($tenantId, $actor)),
         ]));
     }
 
@@ -64,7 +65,7 @@ final class InventoryImportApiHandler
     public function runImport(Request $request, array $params): Response
     {
         return $this->run($request, $params, fn (int $tenantId, string $kind, ?int $actor): Response => Response::json([
-            'data' => $this->imports->run($tenantId, $kind, (int) $params['id'], $actor),
+            'data' => $this->imports->run($tenantId, $kind, (int) $params['id'], $actor, $this->seesPurchases($tenantId, $actor)),
         ]));
     }
 
@@ -72,15 +73,15 @@ final class InventoryImportApiHandler
     public function undo(Request $request, array $params): Response
     {
         return $this->run($request, $params, fn (int $tenantId, string $kind, ?int $actor): Response => Response::json([
-            'data' => $this->imports->undo($tenantId, $kind, (int) $params['id'], $actor),
+            'data' => $this->imports->undo($tenantId, $kind, (int) $params['id'], $actor, $this->seesPurchases($tenantId, $actor)),
         ]));
     }
 
     /** @param array<string, string> $params */
     public function skippedCsv(Request $request, array $params): Response
     {
-        return $this->run($request, $params, function (int $tenantId, string $kind) use ($params): Response {
-            $csv = $this->imports->skippedCsv($tenantId, $kind, (int) $params['id']);
+        return $this->run($request, $params, function (int $tenantId, string $kind, ?int $actor) use ($params): Response {
+            $csv = $this->imports->skippedCsv($tenantId, $kind, (int) $params['id'], $this->seesPurchases($tenantId, $actor));
 
             return new Response(200, $csv, [
                 'Content-Type' => 'text/csv; charset=utf-8',
@@ -122,6 +123,11 @@ final class InventoryImportApiHandler
 
             return Response::error('Something went wrong with the import. Try again.', 500);
         }
+    }
+
+    private function seesPurchases(int $tenantId, ?int $actor): bool
+    {
+        return $this->may($tenantId, $actor, CorePermissions::PURCHASES_READ);
     }
 
     private function may(int $tenantId, ?int $actor, string $permission): bool

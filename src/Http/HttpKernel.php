@@ -9,6 +9,7 @@ use Whity\Sdk\Http\Response;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Http\AfterResponse;
+use Whity\Core\Http\Outcome;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Observability\ErrorReference;
 use Whity\Core\Observability\HandledServerError;
@@ -253,6 +254,7 @@ class HttpKernel
             // that took too long, the person reads that in plain words, however
             // the handler dealt with it (WHIT-2032).
             QueryLimits::takeStopped();
+            Outcome::start();
             try {
                 $response = $pipeline($request);
                 $stopped = QueryLimits::takeStopped();
@@ -358,7 +360,12 @@ class HttpKernel
             $this->route = $matchedRoute['path'];
 
             // Extract handler, params, and the role/permission requirements.
-            $handler = $matchedRoute['handler'];
+            $run = $matchedRoute['handler'];
+            $handler = static function (Request $asked, array $given) use ($run): mixed {
+                Outcome::start();
+
+                return $run($asked, $given);
+            };
             $params = $matchedRoute['params'];
             $requiredRole = $matchedRoute['requiredRole'];
             $requiredPermission = $matchedRoute['requiredPermission'] ?? null;

@@ -6678,7 +6678,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours of it running
-         * @description Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.
+         * @description Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.
          */
         post: operations["post_api_v1_contacts_imports_id_undo"];
         delete?: never;
@@ -11564,7 +11564,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import from another tool, within 24 hours
-         * @description What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
+         * @description What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
          */
         post: operations["post_api_v1_imports_from_source_file_id_undo"];
         delete?: never;
@@ -11885,7 +11885,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours
-         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; opening stock is reversed, unless that stock has moved since (409).
+         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; opening stock is reversed, unless that stock has moved since (409).
          */
         post: operations["post_api_v1_inventory_imports_kind_id_undo"];
         delete?: never;
@@ -22080,6 +22080,26 @@ export interface paths {
         patch: operations["patch_api_v1_saved_blocks_id"];
         trace?: never;
     };
+    "/api/v1/saved-blocks/{id}/files/{fileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a file placed in a saved block
+         * @description Readable exactly when the saved block is. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.
+         */
+        get: operations["get_api_v1_saved_blocks_id_files_fileid_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/saved-blocks/{id}/usage": {
         parameters: {
             query?: never;
@@ -30462,6 +30482,29 @@ export interface components {
                     to: string;
                 }[];
                 tags?: string[];
+                /** @description What stayed after an undo, up to 200 of them by name; left out when everything went back. */
+                kept?: {
+                    changed: number;
+                    archived: number;
+                    rows: {
+                        name: string;
+                        /** @enum {string} */
+                        result: "changed" | "archived";
+                        reason: string;
+                    }[];
+                };
+                /** @description Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added. */
+                archived?: {
+                    by_undo: number;
+                    by_hand: number;
+                    rows: {
+                        row: number;
+                        name: string;
+                        contact_id: number;
+                        /** @enum {string} */
+                        result: "by_undo" | "by_hand";
+                    }[];
+                };
             } | null;
             imported_at: string | null;
             undone_at: string | null;
@@ -30488,6 +30531,8 @@ export interface components {
             default_kind?: "customer" | "supplier" | "both";
             /** @description Tags added to every imported contact. */
             add_tags?: string[];
+            /** @description Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         ContactImportListItem: {
             id: number;
@@ -31643,6 +31688,8 @@ export interface components {
         };
         CustomerAreaMessageRequest: {
             message: string;
+            /** @description The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409. */
+            request_id?: string;
         };
         CustomerAreaMoveRequest: {
             /** @description The new start, with an offset or Z, from the free times. */
@@ -36309,7 +36356,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description Counts, and up to 200 rows with what each does and why. */
+            /** @description Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -36451,7 +36498,7 @@ export interface components {
             shelf_life_days?: number | null;
             /** @description Selling price in the currency's minor units (cents, or fils with three decimals). */
             sale_price_minor?: number | null;
-            /** @description Usual buying price in the currency's minor units. */
+            /** @description Usual buying price in the currency's minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one. */
             purchase_price_minor?: number | null;
             /** @description The workspace's currency when left out and a price is set. */
             currency?: string | null;
@@ -38757,6 +38804,8 @@ export interface components {
             /** @enum {string} */
             status: "received" | "queued" | "sent" | "delivered" | "read" | "failed" | "cancelled" | "noted";
             status_detail?: string | null;
+            /** @description Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English. */
+            status_reason?: string | null;
             attachments_not_shown?: number;
             /** @description Booking times, a form or a payment link the team sent (UC.5). Only the team sees it; the customer got words and the link. */
             block?: components["schemas"]["ChatCustomerBlock"] | null;
@@ -45410,11 +45459,12 @@ export interface components {
             quote_number?: string | null;
             deal_title?: string | null;
             delivered_percent?: number | null;
-            invoiced_minor?: number;
+            invoiced_minor?: number | null;
             /** @description Whether it can still be changed or cancelled. */
             can_change?: boolean;
             lines: components["schemas"]["SalesOrderLine"][];
             deliveries: components["schemas"]["SalesDelivery"][];
+            /** @description Null, like `invoiced_minor`, for somebody without `invoices:read`. */
             invoices: {
                 id: number;
                 number?: string | null;
@@ -45422,7 +45472,7 @@ export interface components {
                 issue_date?: string | null;
                 currency: string;
                 total_minor: number;
-            }[];
+            }[] | null;
         };
         SalesOrderCancelRequest: {
             /** @description Why it was cancelled, kept on the order. Optional. */
@@ -46427,7 +46477,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. */
+            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -46452,6 +46502,8 @@ export interface components {
              * @enum {string|null}
              */
             tax?: "standard" | "zero" | null;
+            /** @description Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         Splash: {
             id: number;
@@ -92588,6 +92640,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             can_start: boolean;
+                            /** @description The message POSTs take request_id (WHIT-2082). */
+                            takes_request_id?: boolean;
                             private_chats: boolean;
                             conversations: {
                                 id: number;
@@ -167106,6 +167160,92 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_saved_blocks_id_files_fileid_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                fileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored bytes, with the content type they were stored under */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "application/pdf": string;
+                };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Saved block or file not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The stored file could not be read from storage */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

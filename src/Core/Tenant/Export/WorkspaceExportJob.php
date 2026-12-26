@@ -63,6 +63,7 @@ final class WorkspaceExportJob implements JobInterface
                     $exports->alive($tenantId, $id);
                 }
             });
+            ExportPackage::clearLeftBehind($this->temporary);
             $package = new ExportPackage($this->temporary);
             if ($package->freeSpace() < $exporter->spaceNeeded($tenantId)) {
                 return $this->failed($exports, $tenantId, $id, WorkspaceExports::FAILURE_NO_SPACE);

@@ -146,6 +146,44 @@ final class ContactRepository
     }
 
     /**
+     * The archived contacts with the same email, tax number or phone (either
+     * of a contact's two) as these fields, or the same name when asked.
+     *
+     * @param array<string, mixed> $fields
+     * @return list<array<string, mixed>>
+     */
+    public function archivedLike(int $tenantId, array $fields, bool $byName): array
+    {
+        $text = static fn (string $field): string => trim((string) ($fields[$field] ?? ''));
+        $any = [];
+        $params = [':tenant_id' => $tenantId];
+        foreach (['email' => true, 'tax_number' => true, 'name' => $byName] as $field => $use) {
+            if ($use && $text($field) !== '') {
+                $any[] = $field === 'tax_number' ? 'tax_number = :tax_number' : 'LOWER(' . $field . ') = LOWER(:' . $field . ')';
+                $params[':' . $field] = $text($field);
+            }
+        }
+        foreach (['mobile', 'phone'] as $field) {
+            if ($text($field) !== '') {
+                $any[] = 'mobile = :' . $field . '1 OR phone = :' . $field . '2';
+                $params[':' . $field . '1'] = $params[':' . $field . '2'] = $text($field);
+            }
+        }
+        if ($any === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM contacts
+              WHERE tenant_id = :tenant_id AND archived_at IS NOT NULL AND (' . implode(' OR ', $any) . ')
+              ORDER BY id LIMIT 100'
+        );
+        $stmt->execute($params);
+
+        /** @var list<array<string, mixed>> */
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * @param array{kind?: ?string, tag_id?: ?int, q?: ?string, archived?: bool, ids?: ?list<int>, extra?: list<array{0: string, 1: array<string, mixed>}>} $filter
      * @return list<array<string, mixed>>
      */

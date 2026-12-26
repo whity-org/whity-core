@@ -74,6 +74,28 @@ final class DocumentSourceFileStore
     }
 
     /**
+     * Delete a document. Other content that shows its files keeps them, and
+     * the rest go within 30 days ({@see StoredFiles::deleteWith()}).
+     *
+     * @param \Closure(): bool $delete deletes the document, and says whether it went
+     * @param callable(int): bool $couldOpen whether this person can open the document
+     */
+    public function deleteWith(int $tenantId, int $sourceId, \Closure $delete, callable $couldOpen): bool
+    {
+        return StoredFiles::deleteWith($this->db, $tenantId, StoredFiles::DOCUMENT_SOURCE, $sourceId, function () use ($tenantId, $sourceId, $delete, $couldOpen): bool {
+            $this->contents()->release($tenantId, $sourceId, $couldOpen);
+
+            return $delete();
+        });
+    }
+
+    /** The files that content names, for content taken over from another document. */
+    public function contents(): DocumentContentFiles
+    {
+        return new DocumentContentFiles($this->db);
+    }
+
+    /**
      * One file of one document of one tenant. A file id alone is never a
      * capability: it is bound to the document the caller was already allowed
      * to see.
@@ -92,6 +114,27 @@ final class DocumentSourceFileStore
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;
+    }
+
+    /**
+     * A file of a saved block this person may see: shared with the workspace,
+     * or their own. Null for `$savedBlockId` finds it in any such block.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findInSavedBlock(int $fileId, ?int $savedBlockId, int $tenantId, int $callerId): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT s.id, s.saved_block_id, f.storage_key, f.content_type, f.byte_size, f.checksum_sha256, f.filename
+               FROM document_source_files s
+               JOIN stored_files f ON f.id = s.stored_file_id AND f.tenant_id = s.tenant_id
+               JOIN saved_blocks b ON b.id = s.saved_block_id AND b.tenant_id = s.tenant_id
+              WHERE s.id = :id AND s.tenant_id = :tenant_id AND (b.sharing = 'workspace' OR b.owner_profile_id = :caller)"
+        );
+        $stmt->execute([':id' => $fileId, ':tenant_id' => $tenantId, ':caller' => $callerId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) && ($savedBlockId === null || (int) $row['saved_block_id'] === $savedBlockId) ? $row : null;
     }
 
     /**

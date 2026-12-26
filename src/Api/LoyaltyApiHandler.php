@@ -254,7 +254,8 @@ final class LoyaltyApiHandler
     private function recordEntry(string $action, int $tenantId, ?int $actor, array $result): void
     {
         $this->record($action, $tenantId, $actor, 'loyalty_account', $result['account']['id'], [
-            'name' => $result['account']['contact']['name'], 'entry_id' => $result['entry']['id'], 'points' => $result['entry']['points'], 'note' => $result['entry']['note'],
+            // Ids and points only: the name and the note stay in the customer's history, not in a log that outlives them.
+            'entry_id' => $result['entry']['id'], 'points' => $result['entry']['points'],
         ]);
     }
 
