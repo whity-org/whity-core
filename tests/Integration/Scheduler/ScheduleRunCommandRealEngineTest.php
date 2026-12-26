@@ -51,6 +51,20 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         );
     }
 
+    /** Without the settings the hourly, daily and monthly jobs can't be kept, and stopping them must be seen (WHIT-2135). */
+    public function testAStartWithoutTheSettingsSaysThatTheDatedJobsStop(): void
+    {
+        $errors = [];
+        $logger = $this->createStub(\Psr\Log\LoggerInterface::class);
+        $logger->method('error')->willReturnCallback(static function (string $line) use (&$errors): void {
+            $errors[] = $line;
+        });
+        foreach ([null, new GlobalSettingsRepository($this->pdo)] as $globals) {
+            (new ScheduleRunCommand($this->schedules, new QueueService($this->jobs), new ArraySharedStore(), $this->jobs, $logger, static function (int $seconds): void {}, globals: $globals))->execute(['--once']);
+        }
+        self::assertSame(['[schedule:run] started without the global settings: no hourly, daily or monthly job will be queued'], $errors);
+    }
+
     public function testTickEnqueuesDueScheduleUnderItsTenantAndAdvancesNextRun(): void
     {
         $id = $this->schedules->register(self::TENANT, 'demo.job', '*/5 * * * *', ['x' => 1]);

@@ -45,6 +45,10 @@ when the scheduler is back:
   the update that brought this counts as one: a job due in the very minutes of that
   update waits for its next time, once.
 
+Some hourly jobs only act where it is a certain hour, such as the daily summaries at
+18:00. They look at the clock when they run. When the scheduler was away for all of that
+hour in a time zone, that day's summary isn't sent there; the next one is the day after.
+
 ## Cron syntax
 
 Standard 5-field cron: `minute hour day-of-month month day-of-week`

@@ -138,6 +138,10 @@ final class ScheduleRunCommand implements CliCommand
         $startedAt = time();
 
         $this->logger->info('[schedule:run] started', ['once' => $opts['once']]);
+        if ($this->globals === null) {
+            // Never in production, where the constructor makes them; said aloud because nothing else would show it.
+            $this->logger->error('[schedule:run] started without the global settings: no hourly, daily or monthly job will be queued');
+        }
 
         while (true) {
             try {
