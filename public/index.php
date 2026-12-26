@@ -10772,7 +10772,7 @@ if ($isWorker) {
                 // streamer is not lost when merging headers.
                 $response = $response->withHeaders(array_merge(
                     $corsHeaders,
-                    SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders())
+                    SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders(), $request->getPath())
                 ));
 
                 // Send response to client
@@ -10955,7 +10955,7 @@ if ($isWorker) {
         // streamer is not lost when merging headers.
         $response = $response->withHeaders(array_merge(
             $corsHeaders,
-            SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders())
+            SecurityHeaders::respectingHandlerCsp($securityHeaders, $response->getHeaders(), $request->getPath())
         ));
 
         // Send response to client

@@ -167,12 +167,17 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString("frame-ancestors 'none'", $page);
         $this->assertStringNotContainsString('script-src', $page);
 
-        $own = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page]);
+        $own = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page], \Whity\Api\AppSignInHandler::PAGE);
         $this->assertArrayNotHasKey('Content-Security-Policy', $own, 'the page\'s own policy is the one sent');
         $this->assertSame('DENY', $own['X-Frame-Options'] ?? null);
 
-        $other = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page . "; script-src 'self'"]);
+        $other = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page . "; script-src 'self'"], \Whity\Api\AppSignInHandler::PAGE);
         $this->assertStringContainsString('sandbox', $other['Content-Security-Policy'] ?? '');
+
+        foreach (['', '/api/v1/plugins/shop/page', \Whity\Api\AppSignInHandler::PAGE . '/x'] as $elsewhere) {
+            $same = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page], $elsewhere);
+            $this->assertStringContainsString('sandbox', $same['Content-Security-Policy'] ?? '', 'the same words from another page: ' . $elsewhere);
+        }
     }
 
     public function testRespectingHandlerCspKeepsTheDefaultWhenResponseHasNone(): void

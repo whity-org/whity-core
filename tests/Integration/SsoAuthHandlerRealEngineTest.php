@@ -1538,6 +1538,78 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertSame(1, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
     }
 
+    /** The older page says it is no longer waiting, and the newer one still works. */
+    public function testASecondSignInMakesTheFirstPagesAnswerWorthless(): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $this->runCallback();
+        $first = $this->checkOnPage();
+        $this->primeNativeFlow();
+        $this->runCallback();
+        $second = $this->checkOnPage();
+
+        self::assertSame(410, $this->answerApp($first)->getStatusCode());
+        self::assertSame(410, $this->answerApp($first, 'cancel')->getStatusCode());
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
+        self::assertArrayHasKey('code', $this->loopbackQuery($this->answerApp($second)));
+    }
+
+    /** @return array<string, array{string, bool}> what happens while the page is open, and whether Continue still answers */
+    public static function whileThePageIsOpen(): array
+    {
+        return [
+            'password changed or signed out everywhere' => ['UPDATE profiles SET token_epoch = token_epoch + 1 WHERE id = %d', false],
+            'suspended' => ["UPDATE memberships SET status = 'suspended' WHERE profile_id = %d", true],
+            'removed' => ['DELETE FROM memberships WHERE profile_id = %d', true],
+            'switched off' => ["UPDATE profiles SET status = 'inactive' WHERE id = %d", true],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('whileThePageIsOpen')]
+    public function testWhatChangesWhileThePageIsOpenCounts(string $change, bool $answers): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $this->runCallback();
+        $check = $this->checkOnPage();
+        $this->pdo->exec(sprintf($change, $this->profileId));
+
+        $answer = $this->answerApp($check);
+        if (!$answers) {
+            self::assertSame(410, $answer->getStatusCode());
+            self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
+
+            return;
+        }
+        $session = $this->exchange($this->loopbackQuery($answer)['code']);
+        self::assertSame(403, $session->getStatusCode());
+        self::assertStringNotContainsString('access_token', $session->getBody());
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM sessions'));
+    }
+
+    public function testThePagesCookieOpensNothingElse(): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $this->runCallback();
+        $token = $_COOKIE['app_sign_in_token'];
+        $tokens = new \Whity\Auth\TokenValidator($this->jwtParser, $this->pdo);
+        $_COOKIE = ['access_token' => $token, 'refresh_token' => $token, 'tenant_select_token' => $token, 'sso_flow_token' => $token];
+
+        self::assertNull($tokens->validateAccessToken(), 'a session');
+        self::assertNull($tokens->validateRefreshToken(), 'a refresh');
+        self::assertNull($tokens->validateRefreshTokenFromString($token), 'an app\'s refresh');
+        self::assertNull($tokens->validateAccessTokenFromBearer($token), 'a Bearer');
+        self::assertNull($tokens->validateBearerForMcp($token), 'an AI app');
+        self::assertNull($tokens->validateDeviceToken($token), 'a paired device');
+        self::assertNull($tokens->validateTwoFactorEnrollmentToken($token), 'setting up a second step');
+        $auth = new AuthHandler($this->pdo, $this->jwtParser, null, null, null, new NullLogger(), new AuditLogger($this->pdo, new NullLogger()), null);
+        self::assertSame(401, $auth->handleSelectTenant(new Request('POST', '/api/v1/auth/select-tenant', [], '{"tenant_id":1}'))->getStatusCode(), 'choosing a workspace');
+        self::assertStringContainsString('error', $this->location($this->runCallback()), 'a sign-in under way');
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM sessions'));
+    }
+
     public function testNativeCallbackSendsAOneTimeCodeToTheLoopbackAndSetsNoSession(): void
     {
         $this->linkIdentity();

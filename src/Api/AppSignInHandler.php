@@ -95,6 +95,8 @@ final class AppSignInHandler
             'provider_key' => $providerKey,
             'tenant_id' => $tenantId,
             'tenant_trust' => $tenantTrust,
+            // A password change or "sign out everywhere" meanwhile ends the question too.
+            'token_epoch' => $this->epochOf($profileId),
             'port' => $target['port'],
             'challenge' => $target['challenge'],
             'state' => $target['state'],
@@ -109,7 +111,7 @@ final class AppSignInHandler
     public function show(Request $request, array $params = []): Response
     {
         $asked = $this->asked();
-        if ($asked === null || $this->isSpent($asked['jti'])) {
+        if ($asked === null || $this->isSpent($asked['jti']) || $asked['token_epoch'] !== $this->epochOf($asked['profile_id'])) {
             return $this->gone($asked['profile_id'] ?? null);
         }
         $words = $this->words($asked['profile_id'], $language);
@@ -134,7 +136,7 @@ final class AppSignInHandler
             return $this->gone($asked['profile_id'] ?? null);
         }
         CookieManager::clearAppSignInToken();
-        if (!$this->spend($asked['jti'], $asked['exp'])) {
+        if (!$this->spend($asked['jti'], $asked['exp']) || $asked['token_epoch'] !== $this->epochOf($asked['profile_id'])) {
             return $this->gone($asked['profile_id']);
         }
         // Anything but Continue is a no.
@@ -160,7 +162,7 @@ final class AppSignInHandler
     /**
      * What waits for an answer, from the signed cookie; null when nothing does.
      *
-     * @return array{jti: string, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, port: int, challenge: string, state: string, check: string}|null
+     * @return array{jti: string, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, token_epoch: int, port: int, challenge: string, state: string, check: string}|null
      */
     private function asked(): ?array
     {
@@ -174,7 +176,7 @@ final class AppSignInHandler
                 return null;
             }
         }
-        foreach (['exp', 'profile_id', 'provider_id', 'tenant_id', 'port'] as $number) {
+        foreach (['exp', 'profile_id', 'provider_id', 'tenant_id', 'token_epoch', 'port'] as $number) {
             if (!is_int($claims[$number] ?? null)) {
                 return null;
             }
@@ -183,7 +185,7 @@ final class AppSignInHandler
             return null;
         }
 
-        /** @var array{jti: string, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, port: int, challenge: string, state: string, check: string} $claims */
+        /** @var array{jti: string, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, token_epoch: int, port: int, challenge: string, state: string, check: string} $claims */
         return $claims;
     }
 
@@ -219,6 +221,16 @@ final class AppSignInHandler
         return (string) (parse_url($this->appUrl, PHP_URL_HOST) ?: 'Whity');
     }
 
+    private function epochOf(int $profileId): int
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT token_epoch FROM profiles WHERE id = ?');
+        $stmt->execute([$profileId]);
+        $epoch = $stmt->fetchColumn();
+
+        return $epoch === false ? -1 : (int) $epoch;
+    }
+
     private function nameOf(int $profileId): string
     {
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
@@ -243,7 +255,7 @@ final class AppSignInHandler
     {
         $words = $this->words($profileId, $language);
         // Nobody known, so no language either: say it in both.
-        $other = $profileId !== null ? '' : '<div lang="ar" dir="rtl"><h1>' . self::e(self::WORDS['ar']['gone']) . '</h1><p>' . self::e(self::WORDS['ar']['again']) . '</p></div>';
+        $other = $profileId !== null ? '' : '<div lang="ar" dir="rtl"><h2>' . self::e(self::WORDS['ar']['gone']) . '</h2><p>' . self::e(self::WORDS['ar']['again']) . '</p></div>';
 
         return $this->page($language, $words['gone'], '<p>' . self::e($words['again']) . '</p>' . $other, 410);
     }
@@ -258,9 +270,9 @@ final class AppSignInHandler
             . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;background:var(--background);color:var(--foreground);'
             . 'font:400 17px/1.6 "Noto Sans","Noto Sans Arabic",system-ui,sans-serif}'
             . 'main{width:100%;max-width:420px;padding:24px;background:var(--card);border:1px solid var(--border);border-radius:16px;overflow-wrap:anywhere}'
-            . 'h1{margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600}p{margin:0 0 16px}strong{font-weight:600}.who span{color:var(--muted-foreground)}'
+            . 'h1,h2{margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600}p{margin:0 0 16px}strong{font-weight:600}.who span{color:var(--muted-foreground)}'
             . '.who{margin:0 0 16px;padding:12px 16px;border:1px solid var(--border);border-radius:12px;font-weight:600}.who span{display:block;font-size:15px;font-weight:400}'
-            . 'form{display:grid;gap:12px}button{min-height:48px;padding:0 16px;font:inherit;font-weight:600;color:var(--foreground);background:transparent;'
+            . 'form{display:grid;gap:12px}button{min-height:52px;padding:0 16px;font:inherit;font-weight:600;color:var(--foreground);background:transparent;'
             . 'border:1px solid var(--border);border-radius:11px;cursor:pointer}button.main{color:var(--primary-foreground);background:var(--primary);border-color:var(--primary)}'
             . 'button:focus-visible{outline:3px solid var(--primary);outline-offset:3px}';
 
