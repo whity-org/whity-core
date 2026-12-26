@@ -141,6 +141,6 @@ into the dispatcher itself.
 
 - [ADR-0006: MCP Server Architecture](0006-mcp-server-architecture.md)
 - [JSON-RPC 2.0 specification](https://www.jsonrpc.org/specification)
-- [MCP specification 2025-03-26](https://spec.modelcontextprotocol.io/)
+- [MCP specification 2025-03-26](https://modelcontextprotocol.io/specification/2025-03-26)
 - `logiscape/mcp-sdk-php` — evaluated and rejected (see above)
 - `datto/json-rpc` — evaluated and rejected (see above)
