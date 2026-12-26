@@ -10888,9 +10888,9 @@ if ($isWorker) {
         // built at the start holds the old connection's handle, so this worker would go on
         // failing. One after the other, so that they don't all start again at once.
         if ($keepRunning && $db->firstConnectionIsGone()) {
-            error_log("[FrankenPHP Worker] The database connection was replaced. Recycling worker.");
             $db->disconnect();
             WorkerRuntime::waitForTurn(sys_get_temp_dir() . '/whity-worker-turn.lock');
+            error_log("[FrankenPHP Worker] The database connection was replaced. Recycling worker.");
             break;
         }
 
