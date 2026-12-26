@@ -21484,6 +21484,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/move-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who a step nobody can answer may be given to
+         * @description For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out whoever sent it and whoever the step leaves out.
+         */
+        get: operations["get_api_v1_routes_routeid_move_to"];
+        put?: never;
+        /**
+         * Give a step nobody can answer to somebody
+         * @description Only while everybody the step waits for has lost their access. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.
+         */
+        post: operations["post_api_v1_routes_routeid_move_to"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/notes": {
         parameters: {
             query?: never;
@@ -34005,7 +34029,7 @@ export interface components {
             step_id?: number | null;
             actor_profile_id?: number | null;
             /** @enum {string} */
-            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked";
+            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked" | "handed_on";
             from_ou_id?: number | null;
             to_ou_id?: number | null;
             note?: string | null;
@@ -34019,6 +34043,7 @@ export interface components {
             resume_from?: "sender" | "start" | null;
             occurred_at: string;
             on_behalf_of_profile_id?: number | null;
+            asked_profile_ids?: number[];
             prev_hash?: string | null;
             entry_hash?: string | null;
         };
@@ -44761,6 +44786,30 @@ export interface components {
         RouteFinalisationResponse: {
             data: components["schemas"]["RouteFinalisation"];
         };
+        RouteMoveChoicesResponse: {
+            data: {
+                /** @description The step to move. Null when somebody can answer. */
+                step_id: number | null;
+                people: {
+                    id: number;
+                    name: string;
+                }[];
+                /** @description There are more people than these: search for them by name. */
+                more: boolean;
+            };
+        };
+        RouteMoveRequest: {
+            step_id: number;
+            profile_id: number;
+            /** @description Why. It stays on the trail. */
+            reason: string;
+        };
+        RouteMoveResponse: {
+            data: {
+                step_id: number;
+                profile_id: number;
+            };
+        };
         RouteNow: {
             /**
              * @description `with_author`: back with the person who sent it, for changes.
@@ -45125,6 +45174,15 @@ export interface components {
                 } | null;
                 /** @description Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet. */
                 can_ask_return: boolean;
+                /** @description The step nobody can answer, because everybody it waits for lost their access. Null while somebody can. */
+                stuck: {
+                    step_id: number;
+                    stage: string | null;
+                    /** @description Whether the caller may give it to somebody else. */
+                    can_move: boolean;
+                    /** @description Whether the caller sent the document and may take it back with `taken_back`, which ends this route. */
+                    can_take_back: boolean;
+                } | null;
             };
         };
         RoutesBySubjectResponse: {
@@ -101110,7 +101168,7 @@ export interface operations {
                              * @description Only at the `stage`, `described` and `signed` disclosure levels
                              * @enum {string}
                              */
-                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked";
+                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked" | "handed_on";
                             /** @description Date only, and only at the `stage` level */
                             stage_on?: string | null;
                             /** @description Only at `described`, and only when the template has a public name: what kind of document it is. Never its title. */
@@ -163505,6 +163563,165 @@ export interface operations {
             };
             /** @description There is no final document to try again */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_move_to: {
+        parameters: {
+            query?: {
+                /** @description Part of a name. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 20 people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteMoveChoicesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_move_to: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Moved, and they were told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteMoveResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody can answer, the person can't take it, or no reason was given */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

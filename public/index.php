@@ -5715,6 +5715,9 @@ $router->register('GET',  '/api/routes',                                        
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
 // WHIT-1856: who gets it next, who has it now, and whether the caller can take it back.
 $router->register('GET',  '/api/routes/{routeId:\d+}/where',                    [$routesHandler, 'where'],     null);
+// WHIT-2118: an administrator gives a step nobody can answer to somebody. The handler checks who may.
+$router->register('GET',  '/api/routes/{routeId:\d+}/move-to',                  [$routesHandler, 'moveChoices'], null);
+$router->register('POST', '/api/routes/{routeId:\d+}/move-to',                  [$routesHandler, 'moveTo'],    null);
 $guidedReviewEmail->subscribe($hookManager);
 // Subscribed further down, beside the other emails of a form.
 $formSentBackEmail = new \Whity\Core\Form\FormSentBackEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base(), $guidedReviewEmail);

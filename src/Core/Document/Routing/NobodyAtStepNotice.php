@@ -57,7 +57,7 @@ final class NobodyAtStepNotice
     }
 
     /** @return int how many people were told */
-    public function tell(int $tenantId, string $subjectType, int $subjectId, string $title, string $step, bool $started): int
+    public function tell(int $tenantId, string $subjectType, int $subjectId, string $title, string $step, bool $started, bool $namesPeople = false): int
     {
         $form = $subjectType === FormSubmissionRouteSubject::TYPE;
         // A form that has not started has no route to show: it is in the form's Responses.
@@ -80,7 +80,9 @@ final class NobodyAtStepNotice
         $who = $step === '' ? 'Nobody can do its next step now.' : "Nobody can do “{$step}” now.";
         $whoAr = $step === '' ? 'لا أحد يستطيع تنفيذ خطوته التالية الآن.' : "لا أحد يستطيع تنفيذ «{$step}» الآن.";
         [$then, $thenAr] = $started
-            ? ['Give somebody this role, or move it to another route.', 'امنح شخصًا هذا الدور، أو انقله إلى مسار آخر.']
+            ? ($namesPeople
+                ? ['Open it and choose “Move it to somebody”.', 'افتحه واختر «انقله إلى شخص آخر».']
+                : ['Give somebody this role and it goes to them within the hour, or open it and choose “Move it to somebody”.', 'امنح شخصًا هذا الدور فيصل إليه خلال ساعة، أو افتحه واختر «انقله إلى شخص آخر».'])
             : ['Give somebody this role, then choose “Move to another route” in the form’s Responses.', 'امنح شخصًا هذا الدور، ثم اختر «النقل إلى مسار آخر» من ردود النموذج.'];
 
         $url = $formId > 0 ? '/admin/x/forms-builder/' . $formId : '/admin/routes/' . rawurlencode($subjectType) . '/' . $subjectId;

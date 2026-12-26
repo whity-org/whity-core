@@ -7991,7 +7991,7 @@ final class CoreApiSchemas
                 // any one step.
                 'step_id' => self::int(true),
                 'actor_profile_id' => self::int(true),
-                'action' => ['type' => 'string', 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back', 'changed', 'return_asked']],
+                'action' => ['type' => 'string', 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted', 'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back', 'changed', 'return_asked', 'handed_on']],
                 'from_ou_id' => self::int(true),
                 // Null whenever the act named no SINGLE unit - a tenant-wide
                 // fan-out has no destination, and naming one would make the
@@ -8019,6 +8019,9 @@ final class CoreApiSchemas
                 // Merge map A2: the person who was away, when the actor decided
                 // for them ("Awss Haddad for Amro Saleh"). Null otherwise.
                 'on_behalf_of_profile_id' => self::int(true),
+                // WHIT-2118: who a `handed_on` entry gave the step to, because nobody at it
+                // could answer. Empty on every other entry.
+                'asked_profile_ids' => ['type' => 'array', 'items' => self::int()],
                 // WHIT-922, on the audit page only: the hash of the entry before
                 // this one on the document, and this entry's own. Null on
                 // entries written before the chain began.
@@ -12618,7 +12621,24 @@ final class CoreApiSchemas
                 'return_asked' => self::object(['by' => self::str(true), 'at' => self::str(), 'mine' => self::bool()], ['by', 'at', 'mine'])
                     + ['nullable' => true, 'description' => 'Who asked the people who have it now to return it.'],
                 'can_ask_return' => self::bool() + ['description' => 'Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet.'],
-            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return'])),
+                'stuck' => self::object([
+                    'step_id' => self::int(),
+                    'stage' => self::str(true),
+                    'can_move' => self::bool() + ['description' => 'Whether the caller may give it to somebody else.'],
+                    'can_take_back' => self::bool() + ['description' => 'Whether the caller sent the document and may take it back with `taken_back`, which ends this route.'],
+                ], ['step_id', 'stage', 'can_move', 'can_take_back']) + ['nullable' => true, 'description' => 'The step nobody can answer, because everybody it waits for lost their access. Null while somebody can.'],
+            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return', 'stuck'])),
+            'RouteMoveChoicesResponse' => self::dataEnvelope(self::object([
+                'step_id' => self::int(true) + ['description' => 'The step to move. Null when somebody can answer.'],
+                'people' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'more' => self::bool() + ['description' => 'There are more people than these: search for them by name.'],
+            ], ['step_id', 'people', 'more'])),
+            'RouteMoveRequest' => self::object([
+                'step_id' => self::int(),
+                'profile_id' => self::int(),
+                'reason' => self::str() + ['description' => 'Why. It stays on the trail.'],
+            ], ['step_id', 'profile_id', 'reason']),
+            'RouteMoveResponse' => self::dataEnvelope(self::object(['step_id' => self::int(), 'profile_id' => self::int()], ['step_id', 'profile_id'])),
             'RouteOpinionsResponse' => self::dataEnvelope(self::object([
                 'can_ask' => self::bool(),
                 'default_days' => self::int(),
@@ -21792,6 +21812,44 @@ final class CoreApiSchemas
                 ],
             ],
             [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/move-to',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Who a step nobody can answer may be given to',
+                    'description' => 'For an administrator signed in to Whity, never an AI app or an API key: a workspace '
+                        . 'owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out '
+                        . 'whoever sent it and whoever the step leaves out.',
+                    'tags' => ['documents'],
+                    'parameters' => [
+                        ['name' => 'q', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Part of a name.'],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('Up to 20 people', 'RouteMoveChoicesResponse'),
+                        404 => self::errorResponse('Not found, or not visible to the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/move-to',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Give a step nobody can answer to somebody',
+                    'description' => 'Only while everybody the step waits for has lost their access. What was already '
+                        . 'decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteMoveRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Moved, and they were told', 'RouteMoveResponse'),
+                        404 => self::errorResponse('Not found, or not visible to the caller'),
+                        422 => self::errorResponse('Somebody can answer, the person can\'t take it, or no reason was given'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
                 'method' => 'POST',
                 'path' => '/api/routes/{routeId:\d+}/actions',
                 'requiredRole' => null,
@@ -22617,7 +22675,7 @@ final class CoreApiSchemas
                                                 'type' => 'string',
                                                 'description' => 'Only at the `stage`, `described` and `signed` disclosure levels',
                                                 'enum' => ['issued', 'forwarded', 'acknowledged', 'returned', 'noted',
-                                                    'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back', 'changed', 'return_asked'],
+                                                    'sent_back', 'resubmitted', 'signed', 'stamped', 'declined', 'taken_back', 'changed', 'return_asked', 'handed_on'],
                                             ],
                                             'stage_on' => [
                                                 'type' => 'string',

@@ -7,6 +7,7 @@ namespace Whity\Api;
 use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Opinion\RouteOpinions;
@@ -39,6 +40,7 @@ use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Sdk\Routing\ResolvedRecipient;
 
 /**
@@ -50,6 +52,8 @@ use Whity\Sdk\Routing\ResolvedRecipient;
  *   POST /api/v1/routes/{routeId}/actions              act on a route
  *   GET  /api/v1/routes/{routeId}/where                who gets it next, who has
  *                                                      it now, taking it back (WHIT-1856)
+ *   GET  /api/v1/routes/{routeId}/move-to              who a step nobody can answer may go to (WHIT-2118)
+ *   POST /api/v1/routes/{routeId}/move-to              an administrator gives it to one of them
  *   GET  /api/v1/routes/{routeId}/files/{fileId}       a file on the subject
  *   GET  /api/v1/routes/{routeId}/final-document       the PDF its finalise step made (WHIT-921)
  *   POST /api/v1/routes/{routeId}/final-document/retry another try at it
@@ -403,7 +407,140 @@ final class RoutesApiHandler
             'changed' => $whereabouts->changed($tenantId, $routeId),
             'return_asked' => $asked === null ? null : ['by' => $asked['by'], 'at' => $asked['at'], 'mine' => $asked['profile_id'] === $callerId],
             'can_ask_return' => $mayAsk && $whereabouts->returnAsked($tenantId, $routeId, $callerId) === null,
+            'stuck' => $this->stuck($request, $tenantId, $callerId, $route),
         ]]);
+    }
+
+    /**
+     * The step nobody can answer any more, and what the caller may do about it
+     * (WHIT-2118). Null while somebody can.
+     *
+     * @param array<string, mixed> $route
+     * @return array{step_id: int, stage: ?string, can_move: bool, can_take_back: bool}|null
+     */
+    private function stuck(Request $request, int $tenantId, int $callerId, array $route): ?array
+    {
+        $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
+
+        return $step === null ? null : [
+            'step_id' => $step['step_id'],
+            'stage' => $step['label'] !== '' ? $step['label'] : null,
+            'can_move' => $this->mayMove($request, $tenantId, $callerId, $route),
+            'can_take_back' => $this->router->mayTakeBackStuck($tenantId, $callerId, $route),
+        ];
+    }
+
+    /**
+     * Whoever hears that nobody can do a step: the workspace's owners, and whoever
+     * may manage forms (a form) or route documents (anything else). A person
+     * signed in to Whity, never an AI app or an API key.
+     *
+     * @param array<string, mixed> $route
+     */
+    private function mayMove(Request $request, int $tenantId, int $callerId, array $route): bool
+    {
+        return GivenPermissionsApiHandler::isSignedInPerson($request)
+            && ($this->roleChecker->hasPermissionForProfile(
+                $callerId,
+                $route['subject_type'] === FormSubmissionRouteSubject::TYPE ? CorePermissions::FORMS_MANAGE : CorePermissions::DOCUMENTS_ROUTE,
+                $tenantId,
+            ) || (new WorkspaceOwners($this->db))->isOwner($tenantId, $callerId));
+    }
+
+    /**
+     * The route, for somebody who may move its step.
+     *
+     * @param array<string, string> $params
+     * @return array{0: int, 1: int, 2: array<string, mixed>}|Response
+     */
+    private function movable(Request $request, array $params): array|Response
+    {
+        $resolved = $this->visibleRoute($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        if (!GivenPermissionsApiHandler::isSignedInPerson($request)) {
+            return Response::error('Only a person signed in to Whity can do this.', 403, ['code' => 'person_only']);
+        }
+
+        return $this->mayMove($request, ...$resolved)
+            ? $resolved
+            : Response::error('Only an administrator can move this to somebody.', 403);
+    }
+
+    /** People offered at once; a search narrows them. */
+    private const MOVE_TO = 20;
+
+    /**
+     * GET /api/v1/routes/{routeId}/move-to?q=… — who a step nobody can answer may go to.
+     *
+     * @param array<string, string> $params
+     */
+    public function moveChoices(Request $request, array $params): Response
+    {
+        $resolved = $this->movable($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, , $route] = $resolved;
+        $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
+        $people = [];
+        $more = false;
+        if ($step !== null) {
+            parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
+            // From the path or from the server, as bySubject() reads it.
+            $words = $query['q'] ?? $_GET['q'] ?? null;
+            $q = mb_strtolower(trim(is_string($words) ? $words : ''));
+            $stmt = $this->db->prepare(
+                "SELECT DISTINCT profile_id FROM memberships WHERE tenant_id = :tenant_id AND status = 'active' AND kind = 'member' ORDER BY profile_id"
+            );
+            $stmt->execute([':tenant_id' => $tenantId]);
+            $names = (new DocumentPeople($this->db))->names($tenantId, array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN))));
+            asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+            foreach ($names as $id => $name) {
+                if (($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayTakeOver($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)) {
+                    continue;
+                }
+                if (count($people) === self::MOVE_TO) {
+                    $more = true;
+                    break;
+                }
+                $people[] = ['id' => $id, 'name' => $name];
+            }
+        }
+
+        return Response::json(['data' => ['step_id' => $step['step_id'] ?? null, 'people' => $people, 'more' => $more]]);
+    }
+
+    /**
+     * POST /api/v1/routes/{routeId}/move-to {step_id, profile_id, reason}
+     *
+     * @param array<string, string> $params
+     */
+    public function moveTo(Request $request, array $params): Response
+    {
+        $resolved = $this->movable($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, $callerId, $route] = $resolved;
+        $body = json_decode($request->getBody(), true);
+        $stepId = is_array($body) ? ($body['step_id'] ?? null) : null;
+        $profileId = is_array($body) ? ($body['profile_id'] ?? null) : null;
+        $reason = is_array($body) && is_string($body['reason'] ?? null) ? trim($body['reason']) : '';
+        if (!is_int($stepId) || !is_int($profileId)) {
+            return Response::error('Choose who it goes to.', 422, ['field' => 'profile_id']);
+        }
+        if (mb_strlen($reason) > DocumentRoutingApiHandler::MAX_NOTE_LENGTH) {
+            return Response::error('The reason is too long.', 422, ['field' => 'reason']);
+        }
+        try {
+            $this->router->moveTo($tenantId, $callerId, $route, $stepId, $profileId, $reason);
+        } catch (RoutingRejectedException $e) {
+            return RoutingPresenter::refused($e);
+        }
+
+        return Response::json(['data' => ['step_id' => $stepId, 'profile_id' => $profileId]]);
     }
 
     /**

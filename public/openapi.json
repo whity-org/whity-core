@@ -70232,7 +70232,8 @@
                                                         "declined",
                                                         "taken_back",
                                                         "changed",
-                                                        "return_asked"
+                                                        "return_asked",
+                                                        "handed_on"
                                                     ]
                                                 },
                                                 "stage_on": {
@@ -152100,6 +152101,207 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/move-to": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_move_to",
+                "summary": "Who a step nobody can answer may be given to",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out whoever sent it and whoever the step leaves out.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Part of a name."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Up to 20 people",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteMoveChoicesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not visible to the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_move_to",
+                "summary": "Give a step nobody can answer to somebody",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Only while everybody the step waits for has lost their access. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteMoveRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Moved, and they were told",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteMoveResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not visible to the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Somebody can answer, the person can't take it, or no reason was given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/notes": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_notes",
@@ -208155,7 +208357,8 @@
                             "declined",
                             "taken_back",
                             "changed",
-                            "return_asked"
+                            "return_asked",
+                            "handed_on"
                         ]
                     },
                     "from_ou_id": {
@@ -208206,6 +208409,12 @@
                     "on_behalf_of_profile_id": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "asked_profile_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
                     },
                     "prev_hash": {
                         "type": "string",
@@ -244946,6 +245155,94 @@
                     "data"
                 ]
             },
+            "RouteMoveChoicesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "step_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The step to move. Null when somebody can answer."
+                            },
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "name"
+                                    ]
+                                }
+                            },
+                            "more": {
+                                "type": "boolean",
+                                "description": "There are more people than these: search for them by name."
+                            }
+                        },
+                        "required": [
+                            "step_id",
+                            "people",
+                            "more"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "RouteMoveRequest": {
+                "type": "object",
+                "properties": {
+                    "step_id": {
+                        "type": "integer"
+                    },
+                    "profile_id": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why. It stays on the trail."
+                    }
+                },
+                "required": [
+                    "step_id",
+                    "profile_id",
+                    "reason"
+                ]
+            },
+            "RouteMoveResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "step_id": {
+                                "type": "integer"
+                            },
+                            "profile_id": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "step_id",
+                            "profile_id"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "RouteNow": {
                 "type": "object",
                 "properties": {
@@ -246197,6 +246494,34 @@
                             "can_ask_return": {
                                 "type": "boolean",
                                 "description": "Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet."
+                            },
+                            "stuck": {
+                                "type": "object",
+                                "properties": {
+                                    "step_id": {
+                                        "type": "integer"
+                                    },
+                                    "stage": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "can_move": {
+                                        "type": "boolean",
+                                        "description": "Whether the caller may give it to somebody else."
+                                    },
+                                    "can_take_back": {
+                                        "type": "boolean",
+                                        "description": "Whether the caller sent the document and may take it back with `taken_back`, which ends this route."
+                                    }
+                                },
+                                "required": [
+                                    "step_id",
+                                    "stage",
+                                    "can_move",
+                                    "can_take_back"
+                                ],
+                                "nullable": true,
+                                "description": "The step nobody can answer, because everybody it waits for lost their access. Null while somebody can."
                             }
                         },
                         "required": [
@@ -246207,7 +246532,8 @@
                             "sent",
                             "changed",
                             "return_asked",
-                            "can_ask_return"
+                            "can_ask_return",
+                            "stuck"
                         ]
                     }
                 },
