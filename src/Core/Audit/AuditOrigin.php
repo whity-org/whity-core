@@ -112,6 +112,13 @@ final class AuditOrigin
     public const PLUGIN_METADATA_KEY = '_plugin';
 
     /**
+     * True on a row about a workspace written by somebody acting from the
+     * System workspace (WHIT-2127), so its people see it was no colleague.
+     * Writer-owned like the rest.
+     */
+    public const PLATFORM_ADMIN_METADATA_KEY = '_platform_admin';
+
+    /**
      * What a recorded command name may look like: a lower-case verb, optionally
      * namespaced (`queue:work`), and short.
      *

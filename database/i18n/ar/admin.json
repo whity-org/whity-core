@@ -672,6 +672,7 @@
         "approvals.view.one": "واحد تلو الآخر",
         "audit.actor.agent": "مساعد",
         "audit.actor.agentFor": "{agent} لصالح {person}",
+        "audit.actor.platform": "{name} (مسؤول المنصة)",
         "audit.actor.plugin": "إضافة",
         "audit.actor.someone": "شخص ما",
         "audit.actor.system": "Whity",

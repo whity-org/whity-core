@@ -124,7 +124,7 @@ final class AuditPresenter
      * are the plugin's, and count as values.
      *
      * @param array<string, mixed> $row
-     * @return array<string, string>
+     * @return array<string, string|true>
      */
     private static function factsOf(array $row): array
     {
@@ -143,6 +143,9 @@ final class AuditPresenter
         $channel = $metadata[AuditOrigin::METADATA_KEY] ?? null;
         if (in_array($channel, [AuditOrigin::CHANNEL_CLI, AuditOrigin::CHANNEL_API_KEY, AuditOrigin::CHANNEL_JOB], true)) {
             $facts[AuditOrigin::METADATA_KEY] = $channel;
+        }
+        if (($metadata[AuditOrigin::PLATFORM_ADMIN_METADATA_KEY] ?? null) === true) {
+            $facts[AuditOrigin::PLATFORM_ADMIN_METADATA_KEY] = true;
         }
 
         return $facts;
@@ -203,6 +206,9 @@ final class AuditPresenter
         $metadata = self::metadataOf($row);
 
         $actor = $this->actorOf($row, $tenantId, $metadata, $names, $agents);
+        if (($metadata[AuditOrigin::PLATFORM_ADMIN_METADATA_KEY] ?? null) === true) {
+            $actor['name'] = strtr($this->label('audit.actor.platform', '{name} (platform administrator)'), ['{name}' => $actor['name']]);
+        }
         $target = $this->targetOf($row, $tenantId, $metadata, $names, $targets);
 
         $known = AuditSentences::template($action);

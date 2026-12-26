@@ -107,6 +107,14 @@ An empty actor column therefore has two readings, and they are distinguished by 
 | A pre-auth HTTP action (failed login) | `NULL` | client IP | absent |
 | An operator's shell command | `NULL` | `NULL` | `"cli"` (+ `_origin_command`) |
 
+### A platform administrator in somebody's workspace
+
+A row about a workspace written by somebody acting from the System workspace carries `"_platform_admin": true` (WHIT-2127). The writer sets it, from the request's own workspace and actor; a payload that brings the key loses it. The screen, the downloads and the API's `actor.name` then read "Sara Example (platform administrator)".
+
+The row stands in the workspace it is about. `role.updated` and `role.deleted` name the role's owner in `tenant_id`; for a role shared by all workspaces they carry `used_in_workspaces`, and each of those gets the row beside the System workspace's own (the list itself is never stored). What is done to a person's account (`AuditLogger::recordAboutPerson()`) is in every workspace they are active staff in, never where they are only a customer.
+
+It does not record looking, and rows from before stay as they were.
+
 Web rows are unchanged — the absence of `_origin` is what "this came from an HTTP request" means, and it is also what every row written before #844 means. If the CLI ever authenticates a real operator (an `--as` flag, a dedicated CLI service principal), `AuditContext` will carry them and the row records **both** the actor and the origin; the origin describes the process, never the person.
 
 **Out of scope, deliberately:** `seed` and `migrate` build no kernel and dispatch no hooks, so a bootstrap writes no audit rows. Fixture data is not activity, and hundreds of actor-less `user.created` rows on day one would bury the first genuine administrator action.
@@ -120,7 +128,7 @@ Web rows are unchanged — the absence of `_origin` is what "this came from an H
 - **Filters** (query params): `action`, `actor` (actor_user_id), `target_type`, `from`/`to` (inclusive `created_at` bounds), `page`, `per_page` (default 25, max 100).
 - **Ordering**: newest first (`created_at DESC, id DESC`).
 - **Response**: `{ data: [...], pagination: { page, perPage, total, totalPages } }`.
-- **A connected AI app** (a call over MCP) reads that something was done, when and by whom, on every one of these reads, its person's own activity included. `metadata` then has at most `tool`, `outcome` and `_origin`, `ipAddress` is null, and a record is named only when core can look it up. A private person, and the connection they named, has no name (WHIT-1844). Web screens and API keys read the rows whole. A plugin's own entries, read while it runs for an AI app, have no `metadata` (WHIT-1849).
+- **A connected AI app** (a call over MCP) reads that something was done, when and by whom, on every one of these reads, its person's own activity included. `metadata` then has at most `tool`, `outcome`, `_origin` and `_platform_admin`, `ipAddress` is null, and a record is named only when core can look it up. A private person, and the connection they named, has no name (WHIT-1844). Web screens and API keys read the rows whole. A plugin's own entries, read while it runs for an AI app, have no `metadata` (WHIT-1849).
 
 See the OpenAPI spec (`public/openapi.json`) for the full request/response contract.
 

@@ -634,7 +634,7 @@ class TenantsApiHandler
                 return Response::error('Unauthorized: Cannot update other tenants', 403);
             }
 
-            return $this->applyUpdate($id, JsonBody::parsed($request), $this->callerProfileId($request), $this->isSystemUser());
+            return $this->applyUpdate($id, JsonBody::parsed($request), $this->callerProfileId($request), $this->isSystemUser(), ['tenant_id' => $id]);
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] update failed: ' . $e->getMessage());
             return Response::error('Failed to update tenant', 500);

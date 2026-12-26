@@ -158,10 +158,8 @@ final class TwoFactorRecoveryApprovalsApiHandler
             }
 
             if ($result['stage'] === 'first') {
-                $this->audit->record('auth.2fa_recovery.first_approved', [
+                $this->audit->recordAboutPerson('auth.2fa_recovery.first_approved', $result['profile_id'], [
                     'actor_user_id' => $ctx['userId'],
-                    'target_type'   => 'profile',
-                    'target_id'     => $result['profile_id'],
                     'metadata'      => ['request_id' => $requestId, 'identity_check' => $method],
                 ]);
 
@@ -236,10 +234,8 @@ final class TwoFactorRecoveryApprovalsApiHandler
                 return Response::error('No pending 2FA-recovery request found for that id', 404);
             }
 
-            $this->audit->record('auth.2fa_recovery.rejected', [
+            $this->audit->recordAboutPerson('auth.2fa_recovery.rejected', $result['profile_id'], [
                 'actor_user_id' => $ctx['userId'],
-                'target_type'   => 'profile',
-                'target_id'     => $result['profile_id'],
             ]);
 
             return Response::json(['data' => ['id' => $requestId, 'status' => 'rejected']], 200);
@@ -293,10 +289,8 @@ final class TwoFactorRecoveryApprovalsApiHandler
                 return Response::error('No such profile in your tenant', 404);
             }
 
-            $this->audit->record('auth.2fa_recovery.forced', [
+            $this->audit->recordAboutPerson('auth.2fa_recovery.forced', $result['profile_id'], [
                 'actor_user_id' => $ctx['userId'],
-                'target_type'   => 'profile',
-                'target_id'     => $result['profile_id'],
                 'metadata'      => ['request_id' => $result['request_id'], 'identity_check' => $method],
             ]);
 
@@ -358,21 +352,15 @@ final class TwoFactorRecoveryApprovalsApiHandler
         // Two distinct, separately-auditable steps per the brief: the 2FA was
         // actually cleared, and a follow-up reset was issued+sent — never
         // collapsed into one vague "approved" entry.
-        $this->audit->record('auth.2fa_recovery.approved', [
+        $this->audit->recordAboutPerson('auth.2fa_recovery.approved', $targetProfileId, [
             'actor_user_id' => $actorUserId,
-            'target_type'   => 'profile',
-            'target_id'     => $targetProfileId,
             'metadata'      => ['identity_check' => $method],
         ]);
-        $this->audit->record('auth.2fa_recovery.two_factor_cleared', [
+        $this->audit->recordAboutPerson('auth.2fa_recovery.two_factor_cleared', $targetProfileId, [
             'actor_user_id' => $actorUserId,
-            'target_type'   => 'profile',
-            'target_id'     => $targetProfileId,
         ]);
-        $this->audit->record('auth.2fa_recovery.reset_link_sent', [
+        $this->audit->recordAboutPerson('auth.2fa_recovery.reset_link_sent', $targetProfileId, [
             'actor_user_id' => $actorUserId,
-            'target_type'   => 'profile',
-            'target_id'     => $targetProfileId,
         ]);
     }
 
