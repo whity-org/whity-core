@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.279
+
+A LINE OF HELP UNDER A FORM FIELD (WHIT-1995): a form had no place to explain a field, so a plugin put a paragraph above the form. On a block screen every input now takes `help`, plain text or `{en, ar}` like its `label`. On a `screen: 'crud'` form add `I18n\FieldLabel::help('Printed on the label.', 'يُطبع على الملصق.')` to the property in the request body; it is the OpenAPI marker `x-whity-help`. The line stands under the field and is linked to it, together with the field's error, so a screen reader reads both. It is shown as written, never as HTML or Markdown, with at most 200 characters in each language (`FieldLabel::HELP_MAX_LENGTH`): a longer one is refused.
+
+Additive: a field without help is drawn exactly as before, and an older host shows the form without the line.
+
 ## 1.278
 
 WHOSE CARD IS IT (WHIT-1988): a customer's code shows whose card it is, not who holds it. Before a reward, someone now asks the customer their name. In code that hands rewards over, show the person at the counter "Ask for their name", then `$account->contactName` and `$account->mobileEnd` (the last 3 digits of the mobile), and after they say it matches call `redeem($account->id, $rewardId, $ref, $profileId, checked: Accounts::CHECKED_NAME)`. Without `checked` it is refused with `LoyaltyRefused::NEEDS_CHECK` and nothing is handed over. `$account->needsCheck` is false where the workspace turned the check off. Ask an open question, and never pass `checked` when nobody asked. **Only a person can check a name:** `$profileId` must be the person signed in to Whity whose request it is, and core keeps who it was. A job, a schedule, an event listener told later, a public address, an API key and an AI app get `LoyaltyRefused::PERSON_ONLY`. Earning never needs it. `FakeLoyaltyAccounts` does the same; `needsCheck: false` turns it off `names:` and `mobileEnds:` say whose cards they are, and `personIsHere: false` acts as a job or an app.

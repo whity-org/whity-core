@@ -112,6 +112,26 @@ final class GlobalSettingsRepository
         return (int) ($this->get($key) ?? '1');
     }
 
+    /** Run $work in one transaction, or in the caller's when one is open. */
+    public function atomically(\Closure $work): void
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $work();
+            if ($own) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     /**
      * Delete a single global setting, clearing the override so the registry
      * default applies again. Returns the number of rows removed (0 when absent).

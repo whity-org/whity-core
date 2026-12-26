@@ -103,8 +103,9 @@ permissions:
 # guard and check that ran before still runs, on the same triggers.
 # ---------------------------------------------------------------------------
 
-# Every job has a limit of about three times its usual length, so a hang frees the machine
-# (WHIT-2001). The ones that run test suites stop a little earlier by themselves and name the
+# Every job has a limit, so a hang frees the machine (WHIT-2001): about three times its usual
+# length, and 15 minutes more, because GitHub once took 10 minutes over a checkout (WHIT-2096).
+# The ones that run test suites stop earlier by themselves, counting only the tests, and name the
 # tests they hung on: scripts/ci-paratest.sh and web/jest.unfinished-reporter.mjs.
 jobs:
   # Detect which side of the codebase changed so single-sided PRs skip the jobs
@@ -119,7 +120,7 @@ jobs:
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     # On a nightly or manual run (`all`) there is no diff to filter on, and
     # paths-filter would compare develop with itself and find nothing, so every
     # area is forced on instead.
@@ -325,7 +326,7 @@ jobs:
     # itself reads `strategy.job-total`, so only this label is manual.
     name: Tests shard ${{ matrix.shard }}/3 (SQLite${{ needs.changes.outputs.coverage == 'true' && ', coverage' || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 33
 
     strategy:
       # One shard's failure must not cancel the others: a red run should report
@@ -434,7 +435,7 @@ jobs:
     needs: [changes, test]
     if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.coverage == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -519,7 +520,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.desktop_host == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 23
 
     steps:
       - name: Checkout code
@@ -779,7 +780,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.desktop_host == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code with full history
@@ -816,7 +817,7 @@ jobs:
     name: No change notes deleted that the pull request did not add
     if: github.event_name == 'pull_request' && github.base_ref == 'develop'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code with full history
@@ -839,7 +840,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -873,7 +874,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.sdk_coverage == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -893,7 +894,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.i18n == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -938,7 +939,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.date_display == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -975,7 +976,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     services:
       postgres:
@@ -1338,7 +1339,7 @@ jobs:
     # PR learns about a Postgres-only bug on the PR instead of in the queue.
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 33
 
     strategy:
       fail-fast: false
@@ -1478,7 +1479,7 @@ jobs:
     needs: [changes, postgres-integration, postgres-dialect]
     if: always() && needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -1537,7 +1538,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.watchdog == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -1562,7 +1563,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Checkout code
@@ -2064,7 +2065,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 23
 
     defaults:
       run:
@@ -2204,7 +2205,7 @@ jobs:
     # request that changed only that reached the merge queue before this check saw it (WHIT-1827).
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 27
 
     defaults:
       run:
@@ -2242,7 +2243,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     defaults:
       run:
@@ -2354,7 +2355,7 @@ jobs:
       - web-tests
       - web-build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 

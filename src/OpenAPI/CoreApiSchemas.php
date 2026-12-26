@@ -3890,6 +3890,8 @@ final class CoreApiSchemas
             self::permissionRoute('PUT', '/api/notification-settings/{channel}/credentials', 'notification_settings:manage', [
                 'summary' => 'Set or clear a channel\'s provider credentials (write-only, encrypted at rest)',
                 'tags' => ['notifications'],
+                // Never a tool: its input is a secret.
+                'mcp' => ['expose' => false],
                 'request' => 'NotificationCredentialsRequest',
                 'responses' => [
                     204 => ['description' => 'Credentials stored or cleared'],
@@ -4574,7 +4576,7 @@ final class CoreApiSchemas
                 'tags' => ['settings'],
                 'request' => 'SettingsUpdateRequest',
                 'responses' => [
-                    200 => self::jsonResponse('The recomputed global defaults', 'SettingsValueMapResponse'),
+                    200 => self::jsonResponse('The recomputed global defaults', 'GlobalSettingsUpdateResponse'),
                     422 => self::errorResponse('Validation failed (unknown key or invalid value)'),
                 ] + self::authErrors(),
             ]),
@@ -9001,6 +9003,7 @@ final class CoreApiSchemas
                 'sent_at' => self::str(true),
                 'created_at' => self::str(),
                 'channel' => self::str(true) + ['description' => 'The channel this message came or went on; one conversation can span channels (C5).'],
+                'copied_from' => self::str(true) + ['description' => 'Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer\'s.'],
             ], ['id', 'conversation_id', 'kind', 'body', 'status', 'created_at']),
             'MessagingConversationListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('MessagingConversation')],
@@ -15137,6 +15140,10 @@ final class CoreApiSchemas
                 'global' => SchemaBuilder::ref('SettingsValueMap'),
                 'registry' => ['type' => 'array', 'items' => SchemaBuilder::ref('SettingsRegistryEntry')],
             ], ['global', 'registry'])),
+            'GlobalSettingsUpdateResponse' => self::object([
+                'data' => SchemaBuilder::ref('SettingsValueMap'),
+                'mail_password_cleared' => ['type' => 'boolean', 'description' => 'True when the mail server moved: its stored password is gone and has to be entered again.'],
+            ], ['data']),
             // PATCH response — the recomputed value map (effective or global).
             'SettingsValueMapResponse' => self::dataEnvelope(SchemaBuilder::ref('SettingsValueMap')),
             // PATCH request — a `settings` object of key => value (string or null

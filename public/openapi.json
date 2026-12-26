@@ -147609,7 +147609,7 @@
                 "tags": [
                     "remote"
                 ],
-                "description": "After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.",
+                "description": "After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`. Only a few callers wait at once, each person with one computer and one phone. One that finds no place gets an empty answer at once, or 429, and asks again after `Retry-After`; frames that are already there always come at once.",
                 "parameters": [
                     {
                         "name": "after",
@@ -147708,6 +147708,16 @@
                     },
                     "423": {
                         "description": "This computer is revoked or its sign-in has expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "No place to wait for a frame; see Retry-After",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -157823,7 +157833,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/SettingsValueMapResponse"
+                                    "$ref": "#/components/schemas/GlobalSettingsUpdateResponse"
                                 }
                             }
                         }
@@ -196485,6 +196495,10 @@
                         },
                         "description": "Only on a single contact."
                     },
+                    "link_waits": {
+                        "type": "boolean",
+                        "description": "The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it."
+                    },
                     "kind": {
                         "type": "string",
                         "enum": [
@@ -197006,7 +197020,11 @@
                     "profile_id": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Link to a person in the workspace; null unlinks."
+                        "description": "Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all."
+                    },
+                    "link_confirmed": {
+                        "type": "boolean",
+                        "description": "True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills."
                     },
                     "kind": {
                         "type": "string",
@@ -212351,6 +212369,21 @@
                     "data"
                 ]
             },
+            "GlobalSettingsUpdateResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/SettingsValueMap"
+                    },
+                    "mail_password_cleared": {
+                        "type": "boolean",
+                        "description": "True when the mail server moved: its stored password is gone and has to be entered again."
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "GlossaryTerm": {
                 "type": "object",
                 "required": [
@@ -224444,6 +224477,11 @@
                         "type": "string",
                         "nullable": true,
                         "description": "The channel this message came or went on; one conversation can span channels (C5)."
+                    },
+                    "copied_from": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's."
                     }
                 },
                 "required": [

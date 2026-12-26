@@ -122,7 +122,9 @@ export function groupByDay(proposals: AgentProposal[], now: Date = new Date()): 
   return groups;
 }
 
-function csvCell(value: string): string {
+/** Quoted where CSV needs it. A cell that a spreadsheet would run as a formula gets an apostrophe, as the server's exports do. */
+function csvCell(raw: string): string {
+  const value = /^[\p{C}\p{Z}]*[=+\-@＝＋－＠]/u.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 

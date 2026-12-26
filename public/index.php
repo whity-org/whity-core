@@ -3322,7 +3322,7 @@ $translationsHandler = new \Whity\Api\TranslationsApiHandler(
     new \Whity\Core\Tenant\StaticTenantContextAdapter(),
     $roleChecker,
     $languageRegistry,
-    static fn (?int $tenantId): array => $pluginLoader->getPluginRoleNames($tenantId)
+    static fn (?int $tenantId): array => \Whity\Core\RBAC\CoreRoleNames::ALL + $pluginLoader->getPluginRoleNames($tenantId)
 );
 // Registered BEFORE the two-segment public bundle route so a literal path can
 // never be read as a {language_code} — the segment counts differ, but the
@@ -6665,7 +6665,7 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
 $customFieldRepository = new \Whity\Core\CustomFields\CustomFieldRepository($db->getPdo());
 $customFieldService = new \Whity\Core\CustomFields\CustomFieldService($db->getPdo(), $customFieldRepository, $customFieldRecordTypes);
 $contactEvents = new \Whity\Core\Contacts\ContactEvents($hookManager);
-$contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService, $contactEvents);
+$contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService, $contactEvents, $auditLogger);
 $contactImportService = new \Whity\Core\Contacts\Import\ContactImportService(
     $db->getPdo(),
     $contactRepository,
@@ -8700,6 +8700,8 @@ $remoteHandler = new \Whity\Api\RemoteApiHandler(
     rtrim((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/') . '/.well-known/mercure',
     null,
     $logger,
+    \Whity\Core\Remote\WaitingPlaces::fromEnv($db->getPdo(), $_ENV)->take(...),
+    new DatabaseSharedStore($db->getPdo(), relaxedCounterCommits: true),
 );
 $router->register('POST',   '/api/remote/desktop/codes',                 [$remoteHandler, 'storeCode'],       null);
 $router->register('GET',    '/api/remote/desktop/pairings',              [$remoteHandler, 'desktopPairings'], null);
@@ -9976,6 +9978,7 @@ $mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManage
 // WHIT-1366 (design section 36, M2): leaving one of my workspaces. Registered
 // here, once agents' assignments exist: the ones working for the person there
 // are switched off with them. No permission slug, so never on MCP or API keys.
+$usersHandler->useDeparture(new \Whity\Core\Tenant\MemberDeparture($db->getPdo(), $agentAssignments));
 $leaveWorkspaceHandler = new \Whity\Api\LeaveWorkspaceApiHandler(
     $workspaceFromPath,
     new \Whity\Core\Tenant\WorkspaceLeaving(
