@@ -167,7 +167,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
      *   --now      Delete its data at once instead of after 30 days. Says what goes, and asks for the
      *              plugin's name to be typed.
      *   --confirm=<name>  The same answer, for a script.
-     *   --force    Remove directory even if migration rollback had errors.
+     *   --force    With --now it no longer drops the code of a plugin whose clean-up failed.
      *
      * @param array<int, string> $argv
      */
@@ -565,6 +565,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
         echo "  reload                                Reload discovered plugins\n";
         echo "  uninstall <id> [--dry-run]            Uninstall a plugin; its data is kept for 30 days\n";
         echo "  uninstall <id> --now [--confirm=<name>]  Delete its data at once; says what goes and asks for its name\n";
+        echo "                                        (--force no longer drops the code of a plugin whose clean-up failed: it stays, so you can try again)\n";
         echo "  agent-context [list]                  Plugins whose MCP prompts and resources may reach AI agents\n";
         echo "  agent-context grant <name>            Let this Verified plugin's prompts and resources reach AI agents\n";
         echo "  agent-context revoke <name>           Stop them, at once\n";
@@ -581,14 +582,22 @@ class PluginsCommand extends BaseCommand implements CliCommand
     {
         $tables = array_map(strval(...), (array) ($deletes['tables'] ?? []));
         echo "This deletes '{$name}' and its data for good, in every workspace. It can't be reinstalled with its data.\n";
+        if (isset($deletes['workspaces'])) {
+            echo '  Used in      : ' . match ((int) $deletes['workspaces']) {
+                0 => 'no workspace',
+                1 => '1 workspace',
+                default => (int) $deletes['workspaces'] . ' workspaces',
+            } . "\n";
+        }
         echo '  Its code     : yes' . "\n";
         echo '  Tables       : ' . match (true) {
             ($deletes['tables_stay'] ?? false) === true => 'its code does not load, so its tables stay',
             $tables === [] => 'whatever its own clean-up removes (it lists none)',
             default => count($tables) . ' (' . implode(', ', $tables) . ')',
         } . "\n";
-        echo '  Files        : ' . (int) ($deletes['files'] ?? 0) . "\n";
-        echo '  Secrets      : ' . (int) ($deletes['secrets'] ?? 0) . "\n";
+        echo '  Files        : about ' . (int) ($deletes['files'] ?? 0) . "\n";
+        echo '  Secrets      : about ' . (int) ($deletes['secrets'] ?? 0) . "\n";
+        echo "  Counted now. What people add before you answer is deleted too.\n";
         $this->sayWhatStays((array) ($deletes['left'] ?? []));
         echo "Without --now it is kept for 30 days first.\n";
     }

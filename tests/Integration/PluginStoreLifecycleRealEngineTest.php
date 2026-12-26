@@ -362,10 +362,62 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(503, $this->removeNow([])->getStatusCode(), 'what would go is not known');
     }
 
-    /** @param array<string, mixed> $more */
-    private function removeNow(array $more): Response
+    /** It can't be undone: a key or an app is refused even with the right name, a person is not. */
+    public function testOnlyAPersonRemovesAtOnce(): void
     {
-        return $this->plugins->uninstall(new Request('POST', '/x', [], (string) json_encode(['now' => true] + $more)), ['id' => $this->plugin]);
+        [, $files] = $this->storedData();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $right = ['confirm' => $this->plugin];
+        $refused = [
+            'nobody' => $this->removeNow($right, null),
+            'an AI app' => $this->removeNow($right, (object) ['profile_id' => 1, 'type' => 'mcp']),
+            'an agent' => $this->removeNow($right, (object) ['profile_id' => 1, 'principal_kind' => \Whity\Mcp\Auth\McpPrincipal::KIND_AGENT]),
+            'inside an AI app call' => \Whity\Mcp\Auth\McpCallerScope::runAs((object) ['profile_id' => 1], fn () => $this->removeNow($right)),
+        ];
+        \Whity\Core\ApiKeys\ActiveApiKey::set(new \Whity\Core\ApiKeys\ActiveApiKey(1, self::OPERATOR, 1, 'personal', 'k', [], null));
+        try {
+            $refused['an API key'] = $this->removeNow($right);
+            $refused['an API key that only asks'] = $this->removeNow([]);
+        } finally {
+            \Whity\Core\ApiKeys\ActiveApiKey::reset();
+        }
+
+        foreach ($refused as $who => $response) {
+            self::assertSame(403, $response->getStatusCode(), $who);
+            self::assertStringContainsString('person_only', $response->getBody(), $who);
+        }
+        self::assertTrue($this->tableExists(), 'nothing went');
+        self::assertNotNull($this->records->removal($this->plugin));
+        self::assertSame(200, $this->removeNow($right)->getStatusCode());
+        self::assertFalse($this->tableExists());
+    }
+
+    public function testRemovingAtOnceSaysHowManyWorkspacesUseIt(): void
+    {
+        [, $files, , [$one, $two]] = $this->storedData();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $use = new \Whity\Core\Plugin\Workspace\CodePluginActivation($this->pdo);
+        $says = fn (): int => json_decode($this->removeNow([])->getBody(), true)['details']['deletes']['workspaces'];
+
+        $use->setAccess($this->plugin, $use::CHOOSE);
+        self::assertSame(0, $says());
+        $use->setEnabled(self::OPERATOR, $this->plugin, true);
+        $use->setEnabled($one, $this->plugin, true);
+        $use->setEnabled($two, $this->plugin, false);
+        self::assertSame(1, $says(), 'not the system workspace, not the one that turned it off');
+        $use->setAccess($this->plugin, $use::ALL);
+        self::assertSame((int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id <> 0')->fetchColumn(), $says());
+        $use->setAccess($this->plugin, $use::OPERATOR);
+        self::assertSame(0, $says());
+    }
+
+    /** @param array<string, mixed> $more */
+    private function removeNow(array $more, ?object $user = new \stdClass()): Response
+    {
+        $request = new Request('POST', '/x', [], (string) json_encode(['now' => true] + $more));
+        $request->user = $user;
+
+        return $this->plugins->uninstall($request, ['id' => $this->plugin]);
     }
 
     /** A folder core starts to use must be on the list, or a plugin of that name would take it along. */

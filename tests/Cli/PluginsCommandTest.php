@@ -143,7 +143,7 @@ class PluginsCommandTest extends TestCase
 
             return ($body['confirm'] ?? null) === 'HelloWorld'
                 ? Response::json(['data' => ['plugin' => 'HelloWorld', 'errors' => [], 'files' => 12, 'secrets' => 1, 'left' => ['7' => ['files' => 3, 'secrets' => 0]]]])
-                : Response::error('Say its name.', 422, ['reason' => 'confirm_name', 'plugin' => 'HelloWorld', 'deletes' => ['tables' => ['hello_notes'], 'tables_stay' => false, 'files' => 12, 'secrets' => 1, 'left' => ['7' => ['files' => 3, 'secrets' => 0]]]]);
+                : Response::error('Say its name.', 422, ['reason' => 'confirm_name', 'plugin' => 'HelloWorld', 'deletes' => ['tables' => ['hello_notes'], 'tables_stay' => false, 'files' => 12, 'secrets' => 1, 'left' => ['7' => ['files' => 3, 'secrets' => 0]], 'workspaces' => 4]]);
         });
 
         ob_start();
@@ -158,6 +158,8 @@ class PluginsCommandTest extends TestCase
     /** @return iterable<string, array{?string, ?string, int, int, string}> */
     public static function answers(): iterable
     {
+        yield 'says how many use it' => [null, null, 1, 1, '4 workspaces'];
+        yield 'says about' => [null, null, 1, 1, 'about 12'];
         yield 'typed right' => ['HelloWorld', null, 0, 2, 'its data is deleted'];
         yield 'typed wrong' => ['helloworld', null, 1, 1, 'Nothing was removed'];
         yield 'nobody there' => [null, null, 1, 1, '--confirm=HelloWorld'];

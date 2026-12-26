@@ -28,6 +28,7 @@ use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Sdk\Tenant\PluginTablesInterface;
 use Whity\Core\Plugin\StoreCatalogueEntry;
 use Whity\Core\Plugin\Store\StoreMarks;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Sdk\PluginRolesInterface;
 
 /**
@@ -676,6 +677,7 @@ class PluginsApiHandler
      * Accepts an optional JSON body: `{ "dry_run": true, "force": false, "now": true, "confirm": "Name" }`.
      * With `now` the data goes at once, by the same clean-up that ends the 30 days. It needs the
      * plugin's name in `confirm`; without it the answer is a 422 that says what would be deleted.
+     * Only a signed-in operator or the CLI may send `now`, never an API key or a connected app.
      * When dry_run is true the method returns the plan without mutating anything.
      * When force is true the directory is removed even if migration rollback had
      * errors.
@@ -722,6 +724,11 @@ class PluginsApiHandler
         // operator's CLI decision (`plugin uninstall --now`), never the pages'.
         if (!$dryRun && !$now) {
             return $this->keepForThirtyDays($request, $identifier);
+        }
+
+        // It can't be undone, so an API key or a connected app never does it, whatever its person may do.
+        if (!$dryRun && !GivenPermissionsApiHandler::isSignedInPerson($request)) {
+            return Response::error('Only a person signed in to Whity, or someone at the server, can remove a plugin and its data at once.', 403, ['code' => 'person_only']);
         }
 
         if (!$dryRun && ($removal = $this->removalOf($identifier)) !== null) {
@@ -869,6 +876,7 @@ class PluginsApiHandler
                 'files' => $plan['files'],
                 'secrets' => $plan['secrets'],
                 'left' => (object) $plan['left'],
+                'workspaces' => (new CodePluginActivation($this->pdo))->workspacesUsing($name),
             ]);
         }
 

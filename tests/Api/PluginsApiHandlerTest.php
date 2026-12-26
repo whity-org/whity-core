@@ -378,6 +378,7 @@ class PluginsApiHandlerTest extends TestCase
             ['Content-Type' => 'application/json'],
             (string) json_encode(['dry_run' => false, 'force' => false, 'now' => true, 'confirm' => 'ExecuteUninstallPlugin'])
         );
+        $request->user = (object) ['profile_id' => 1];
 
         $response = $apiHandler->uninstall($request, ['id' => 'ExecuteUninstallPlugin']);
 
@@ -484,10 +485,9 @@ class PluginsApiHandlerTest extends TestCase
 
         // No loader: forces the filesystem-fallback path.
         $apiHandler = new PluginsApiHandler($this->tempDir, null, $pdo);
-        $response = $apiHandler->uninstall(
-            new Request('POST', '/api/plugins/Foo/uninstall', [], (string) json_encode(['now' => true, 'confirm' => 'Foo'])),
-            ['id' => 'Foo']
-        );
+        $request = new Request('POST', '/api/plugins/Foo/uninstall', [], (string) json_encode(['now' => true, 'confirm' => 'Foo']));
+        $request->user = (object) ['profile_id' => 1];
+        $response = $apiHandler->uninstall($request, ['id' => 'Foo']);
 
         $this->assertSame(200, $response->getStatusCode());
         $payload = json_decode($response->getBody(), true);
@@ -575,6 +575,7 @@ class PluginsApiHandlerTest extends TestCase
             ['Content-Type' => 'application/json'],
             (string) json_encode(['dry_run' => false, 'force' => false, 'now' => true, 'confirm' => 'SignalUninstallPlugin'])
         );
+        $request->user = (object) ['profile_id' => 1];
 
         $response = $apiHandler->uninstall($request, ['id' => 'SignalUninstallPlugin']);
 
@@ -634,6 +635,7 @@ PHP;
             ['Content-Type' => 'application/json'],
             (string) json_encode(['dry_run' => false, 'now' => true, 'confirm' => 'DirUninstallPlugin'])
         );
+        $request->user = (object) ['profile_id' => 1];
 
         $response = $apiHandler->uninstall($request, ['id' => 'DirUninstallPlugin']);
 
