@@ -979,7 +979,7 @@ export interface paths {
         };
         /**
          * Money at a glance
-         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.
+         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit beside the whole month before, and money in and out over the last six months. With `invoices:read` also the customers to ask first, and with `bills:read` the bills to pay next. Minor units of the base currency.
          */
         get: operations["get_api_v1_accounting_overview"];
         put?: never;
@@ -25924,11 +25924,17 @@ export interface components {
                 total_minor: number;
                 late_minor: number;
                 late_count: number;
+                not_due_minor: number;
+                /** @description Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this. */
+                credit_minor: number;
             };
             to_pay: {
                 total_minor: number;
                 late_minor: number;
                 late_count: number;
+                not_due_minor: number;
+                /** @description Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this. */
+                credit_minor: number;
             };
             sales_tax: {
                 due_minor: number;
@@ -25942,6 +25948,16 @@ export interface components {
                 running_costs_minor?: number;
                 net_profit_minor: number;
             };
+            /** @description The whole month before this one, or null when nothing was posted in it. */
+            last_month: {
+                from: string;
+                to: string;
+                income_minor: number;
+                cost_of_sales_minor?: number;
+                gross_profit_minor?: number;
+                running_costs_minor?: number;
+                net_profit_minor: number;
+            } | null;
             cash_flow: {
                 month: string;
                 from: string;
@@ -25952,6 +25968,30 @@ export interface components {
                 net_minor: number;
                 closing_minor?: number;
             }[];
+            /** @description Up to three open invoices: the oldest late first, then due soonest. Null without `invoices:read`. */
+            ask_first: {
+                id: number;
+                number: string | null;
+                contact_id: number;
+                contact_name: string;
+                due_date: string | null;
+                /** @description Days until it is due; below zero when it is late. */
+                due_in_days: number | null;
+                owed_minor: number;
+                currency: string;
+            }[] | null;
+            /** @description Up to three open bills, in the same order. Null without `bills:read`. */
+            pay_next: {
+                id: number;
+                number: string | null;
+                contact_id: number;
+                contact_name: string;
+                due_date: string | null;
+                /** @description Days until it is due; below zero when it is late. */
+                due_in_days: number | null;
+                owed_minor: number;
+                currency: string;
+            }[] | null;
         };
         AccountingPayment: {
             id: number;
@@ -31725,6 +31765,8 @@ export interface components {
         };
         CustomerAreaMessageRequest: {
             message: string;
+            /** @description The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409. */
+            request_id?: string;
         };
         CustomerAreaMoveRequest: {
             /** @description The new start, with an offset or Z, from the free times. */
@@ -38877,6 +38919,8 @@ export interface components {
             /** @enum {string} */
             status: "received" | "queued" | "sent" | "delivered" | "read" | "failed" | "cancelled" | "noted";
             status_detail?: string | null;
+            /** @description Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English. */
+            status_reason?: string | null;
             attachments_not_shown?: number;
             /** @description Booking times, a form or a payment link the team sent (UC.5). Only the team sees it; the customer got words and the link. */
             block?: components["schemas"]["ChatCustomerBlock"] | null;
@@ -92502,6 +92546,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             can_start: boolean;
+                            /** @description The message POSTs take request_id (WHIT-2082). */
+                            takes_request_id?: boolean;
                             private_chats: boolean;
                             conversations: {
                                 id: number;

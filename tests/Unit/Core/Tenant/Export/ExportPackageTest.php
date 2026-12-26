@@ -42,6 +42,26 @@ final class ExportPackageTest extends TestCase
         self::assertSame([], array_diff(scandir($this->root) ?: [], ['.', '..']));
     }
 
+    /** WHIT-2076: a worker that was stopped never tidied up after itself. */
+    public function testTheNextCopyClearsWhatAStoppedOneLeft(): void
+    {
+        $old = $this->root . '/whity-export-old';
+        $other = $this->root . '/something-else';
+        foreach ([$old, $other] as $directory) {
+            mkdir($directory, 0700);
+            file_put_contents($directory . '/0', 'records');
+            touch($directory, time() - 90000);
+        }
+
+        ExportPackage::clearLeftBehind($this->root);
+
+        self::assertDirectoryDoesNotExist($old);
+        self::assertFileExists($other . '/0', 'only its own folders');
+        self::assertCount(1, glob($this->root . '/whity-export-*') ?: [], 'the one being made stays');
+        unlink($other . '/0');
+        rmdir($other);
+    }
+
     public function testOnlyWhatIsNotCompressedYetIsCompressed(): void
     {
         $long = str_repeat('the same words ', 500);

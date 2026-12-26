@@ -18,6 +18,7 @@ use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Http\HttpFetcher;
 use Whity\Core\Identity\CustomerGradePermissions;
 use Whity\Core\Identity\CustomerSafeRole;
@@ -59,9 +60,11 @@ final class EmailCodeSignInRealEngineTest extends TestCase
 
     /** @var list<array{to: string, subject: string, body: string}> */
     private array $sent = [];
+    private EmailSignInCodeMailer $mail;
 
     protected function setUp(): void
     {
+        AfterResponse::reset();
         CustomerGradePermissions::reset();
         TenantContext::reset();
         $this->now = time();
@@ -102,10 +105,11 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         $database = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
         $database->forceConnect();
 
+        $this->mail = new EmailSignInCodeMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings));
         $this->handler = new EmailCodeSignInHandler(
             $this->pdo,
             new EmailSignInCodes($this->pdo, fn (): int => $this->now),
-            new EmailSignInCodeMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings)),
+            $this->mail,
             new AuthHandler(
                 $this->pdo,
                 new JwtParser('test-secret-key-padded-for-hs256-min-32-byte-key'),
@@ -196,6 +200,45 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         $guess = $this->verify($this->decode($unknown)['data']['challenge'], '123456');
         self::assertSame(401, $guess->getStatusCode());
         self::assertSame('credentials', $guess->getHeaders()['x-auth-refusal'] ?? null, 'the client must not send it again');
+    }
+
+    /** The email leaves after the answer, so the time an answer takes is the same for every address. */
+    public function testTheEmailIsSentOnlyOnceTheAnswerHasGoneOut(): void
+    {
+        $this->joinAs('known@uni.example');
+        $this->sent = [];
+
+        $answer = $this->handler->request($this->post('/api/v1/auth/email-code', ['email' => 'known@uni.example']));
+        self::assertSame(202, $answer->getStatusCode());
+        self::assertSame([], $this->sent, 'nothing is sent while the person waits');
+
+        AfterResponse::run(false);
+        self::assertSame(['known@uni.example'], array_column($this->sent, 'to'));
+    }
+
+    /** The request's workspace, address and person are cleared by then: the email still says what it said before. */
+    public function testTheEmailSentAfterTheAnswerIsTheOneOfTheWorkspaceAsked(): void
+    {
+        (new TenantHostRepository($this->pdo))->setBrandingHost(self::TENANT, 'learn.example.edu');
+        (new TenantHostRepository($this->pdo))->setBrandingHost(self::OTHER, 'other.example.edu');
+        TenantContext::setTenantId(self::TENANT);
+        $answer = $this->handler->request(new Request(
+            'POST',
+            '/api/v1/auth/email-code',
+            ['Host' => 'learn.example.edu', 'Content-Type' => 'application/json'],
+            (string) json_encode(['email' => 'new@uni.example', 'language' => 'ar'])
+        ));
+        self::assertSame(202, $answer->getStatusCode(), $answer->getBody());
+
+        // What the kernel clears before the deferred work runs.
+        TenantContext::reset();
+        \Whity\Core\Audit\AuditContext::reset();
+        AfterResponse::run(false);
+        self::assertCount(1, $this->sent);
+
+        $this->mail->send('new@uni.example', $this->code(), 'tenant-a', 'ar');
+        self::assertSame($this->sent[1], $this->sent[0]);
+        self::assertStringContainsString('رمزك في tenant-a', $this->sent[0]['subject']);
     }
 
     public function testTheSignInPageSaysWhenAnAddressIsOutsideTheDomainsButStillSendsToAnAccount(): void
@@ -436,7 +479,10 @@ final class EmailCodeSignInRealEngineTest extends TestCase
 
     private function request(string $email, ?string $form = null): Response
     {
-        return $this->handler->request($this->post('/api/v1/auth/email-code', ['email' => $email] + ($form === null ? [] : ['form' => $form])));
+        $answer = $this->handler->request($this->post('/api/v1/auth/email-code', ['email' => $email] + ($form === null ? [] : ['form' => $form])));
+        AfterResponse::run(false);
+
+        return $answer;
     }
 
     private function verify(string $challenge, string $code, ?string $name = null): Response

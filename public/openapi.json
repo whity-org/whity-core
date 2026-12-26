@@ -7044,7 +7044,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.",
+                "description": "What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit beside the whole month before, and money in and out over the last six months. With `invoices:read` also the customers to ask first, and with `bills:read` the bills to pay next. Minor units of the base currency.",
                 "responses": {
                     "200": {
                         "description": "The overview",
@@ -58463,6 +58463,10 @@
                                             "properties": {
                                                 "can_start": {
                                                     "type": "boolean"
+                                                },
+                                                "takes_request_id": {
+                                                    "type": "boolean",
+                                                    "description": "The message POSTs take request_id (WHIT-2082)."
                                                 },
                                                 "private_chats": {
                                                     "type": "boolean"
@@ -182021,12 +182025,21 @@
                             },
                             "late_count": {
                                 "type": "integer"
+                            },
+                            "not_due_minor": {
+                                "type": "integer"
+                            },
+                            "credit_minor": {
+                                "type": "integer",
+                                "description": "Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this."
                             }
                         },
                         "required": [
                             "total_minor",
                             "late_minor",
-                            "late_count"
+                            "late_count",
+                            "not_due_minor",
+                            "credit_minor"
                         ]
                     },
                     "to_pay": {
@@ -182040,12 +182053,21 @@
                             },
                             "late_count": {
                                 "type": "integer"
+                            },
+                            "not_due_minor": {
+                                "type": "integer"
+                            },
+                            "credit_minor": {
+                                "type": "integer",
+                                "description": "Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this."
                             }
                         },
                         "required": [
                             "total_minor",
                             "late_minor",
-                            "late_count"
+                            "late_count",
+                            "not_due_minor",
+                            "credit_minor"
                         ]
                     },
                     "sales_tax": {
@@ -182060,6 +182082,40 @@
                         ]
                     },
                     "this_month": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "income_minor": {
+                                "type": "integer"
+                            },
+                            "cost_of_sales_minor": {
+                                "type": "integer"
+                            },
+                            "gross_profit_minor": {
+                                "type": "integer"
+                            },
+                            "running_costs_minor": {
+                                "type": "integer"
+                            },
+                            "net_profit_minor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "income_minor",
+                            "net_profit_minor"
+                        ]
+                    },
+                    "last_month": {
+                        "nullable": true,
+                        "description": "The whole month before this one, or null when nothing was posted in it.",
                         "type": "object",
                         "properties": {
                             "from": {
@@ -182130,6 +182186,102 @@
                                 "net_minor"
                             ]
                         }
+                    },
+                    "ask_first": {
+                        "nullable": true,
+                        "description": "Up to three open invoices: the oldest late first, then due soonest. Null without `invoices:read`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "number": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "contact_id": {
+                                    "type": "integer"
+                                },
+                                "contact_name": {
+                                    "type": "string"
+                                },
+                                "due_date": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "due_in_days": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "Days until it is due; below zero when it is late."
+                                },
+                                "owed_minor": {
+                                    "type": "integer"
+                                },
+                                "currency": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "number",
+                                "contact_id",
+                                "contact_name",
+                                "due_date",
+                                "due_in_days",
+                                "owed_minor",
+                                "currency"
+                            ]
+                        }
+                    },
+                    "pay_next": {
+                        "nullable": true,
+                        "description": "Up to three open bills, in the same order. Null without `bills:read`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "number": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "contact_id": {
+                                    "type": "integer"
+                                },
+                                "contact_name": {
+                                    "type": "string"
+                                },
+                                "due_date": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "due_in_days": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "Days until it is due; below zero when it is late."
+                                },
+                                "owed_minor": {
+                                    "type": "integer"
+                                },
+                                "currency": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "number",
+                                "contact_id",
+                                "contact_name",
+                                "due_date",
+                                "due_in_days",
+                                "owed_minor",
+                                "currency"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -182140,7 +182292,10 @@
                     "to_pay",
                     "sales_tax",
                     "this_month",
-                    "cash_flow"
+                    "last_month",
+                    "cash_flow",
+                    "ask_first",
+                    "pay_next"
                 ]
             },
             "AccountingPayment": {
@@ -201252,6 +201407,13 @@
                     "message": {
                         "type": "string",
                         "maxLength": 4000
+                    },
+                    "request_id": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9-]{16,64}$",
+                        "description": "The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409."
                     }
                 },
                 "required": [
@@ -225138,6 +225300,11 @@
                     "status_detail": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "status_reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English."
                     },
                     "attachments_not_shown": {
                         "type": "integer"

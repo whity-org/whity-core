@@ -11,6 +11,7 @@ use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Http\Outcome;
 use Whity\Database\LongWork;
 use Whity\Database\QueryLimits;
 use Whity\Http\HttpKernel;
@@ -88,6 +89,32 @@ final class QueryLimitsTest extends TestCase
         self::assertStringStartsWith('استغرق هذا وقتًا طويلًا فأوقفناه.', json_decode($answer->getBody(), true)['error']);
     }
 
+    /** WHIT-2049: "try again" only where nothing can have been saved, sent or paid. */
+    public function testAfterSomethingWasDoneItSaysToCheckFirst(): void
+    {
+        foreach (['57014' => 'took_too_long', '55P03' => 'busy'] as $state => $reason) {
+            $handler = static function (bool $done) use ($state): Response {
+                if ($done) {
+                    Outcome::done();
+                }
+                self::stop((string) $state);
+
+                return Response::error('Database error', 500);
+            };
+            Outcome::done(); // left over from the request before
+            [$undone] = $this->ask(static fn (): Response => $handler(false), 'en', 'POST');
+            self::assertSame(['reason' => $reason], json_decode($undone->getBody(), true)['details']);
+
+            [$unknown] = $this->ask(static fn (): Response => $handler(true), 'en', 'POST');
+            $body = json_decode($unknown->getBody(), true);
+            self::assertSame('This was stopped. Check whether it was saved before you try again.', $body['error']);
+            self::assertSame(['reason' => $reason, 'outcome' => 'unknown'], $body['details']);
+
+            [$looked] = $this->ask(static fn (): Response => $handler(true), 'en');
+            self::assertSame(['reason' => $reason], json_decode($looked->getBody(), true)['details']);
+        }
+    }
+
     public function testWaitingForALockHasItsOwnSentence(): void
     {
         [$answer, $log] = $this->ask(static function (): Response {
@@ -122,12 +149,12 @@ final class QueryLimitsTest extends TestCase
     }
 
     /** @return array{Response, string} the answer and what was logged */
-    private function ask(callable $handler, string $language): array
+    private function ask(callable $handler, string $language, string $method = 'GET'): array
     {
         $router = new Router('');
-        $router->register('GET', '/report/{id}', $handler);
+        $router->register($method, '/report/{id}', $handler);
         $kernel = new HttpKernel($router, new RbacMiddleware($this->createStub(JwtParser::class), $this->createStub(RoleChecker::class)));
-        $request = new Request('GET', '/report/77');
+        $request = new Request($method, '/report/77');
         $request->setAttribute(Request::ATTR_LANGUAGE, $language);
         $file = (string) tempnam(sys_get_temp_dir(), 'whity');
         $before = ini_set('error_log', $file);

@@ -640,6 +640,24 @@ export function CustomerChat({
 }
 
 /** Two ticks for a reply that left: in the main colour once the customer has read it (UC.11). */
+/** Why an email came back, in the reader's language; null when the server gave no code we know. */
+function returnedWhy(reason: string | null | undefined, t: TranslateFn): string | null {
+  switch (reason) {
+    case 'returned.no_address':
+      return t('messages.returned.no_address', 'the email came back, this address does not exist.');
+    case 'returned.mailbox_full':
+      return t('messages.returned.mailbox_full', 'the email came back, the mailbox is full.');
+    case 'returned.mailbox_closed':
+      return t('messages.returned.mailbox_closed', 'the email came back, this mailbox takes no email.');
+    case 'returned.too_large':
+      return t('messages.returned.too_large', 'the email came back, it was too large.');
+    case 'returned.not_delivered':
+      return t('messages.returned.not_delivered', 'the email came back, the other mail server could not deliver it.');
+    default:
+      return null;
+  }
+}
+
 function Ticks({ status, t }: { status: Message['status']; t: TranslateFn }) {
   if (status !== 'sent' && status !== 'delivered' && status !== 'read') return null;
   const read = status === 'read';
@@ -775,7 +793,7 @@ function CustomerMessageItem({
           <div className="flex flex-wrap items-center gap-2 text-xs text-error-text">
             <Icon name="error" size={14} />
             {message.status_detail
-              ? t('messages.state.failedWhy', 'Not sent: {reason}', { reason: message.status_detail })
+              ? t('messages.state.failedWhy', 'Not sent: {reason}', { reason: returnedWhy(message.status_reason, t) ?? message.status_detail })
               : t('messages.state.failed', 'Not sent')}
             {onRetry && (
               <Button type="button" variant="outline" size="sm" onClick={onRetry}>

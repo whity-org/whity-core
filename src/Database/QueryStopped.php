@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Database;
 
+use Whity\Core\Http\Outcome;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
@@ -29,6 +30,9 @@ final class QueryStopped
 
     public function answer(Request $request): Response
     {
+        if (Outcome::mayBeDone($request)) {
+            return Outcome::unknown($request, 503, $this->waitedForLock ? 'busy' : 'took_too_long');
+        }
         $arabic = $request->getLanguage() === 'ar';
         if ($this->waitedForLock) {
             return Response::error(

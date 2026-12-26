@@ -67,6 +67,7 @@ final class StreamSmtpConnection implements SmtpConnection
 
     public function write(string $data): void
     {
+        \Whity\Core\Http\Outcome::done();
         $written = @fwrite($this->stream, $data);
         if ($written === false || $written < strlen($data)) {
             throw new MailException('SMTP write failed');

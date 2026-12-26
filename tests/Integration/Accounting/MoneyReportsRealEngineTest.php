@@ -351,6 +351,83 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertCount(6, $overview['cash_flow']);
     }
 
+    /** WHIT-2146: this month beside the whole month before, and null when that one is empty. */
+    public function testTheOverviewSetsTheWholeMonthBeforeBesideThisOne(): void
+    {
+        $this->year2025();
+
+        $april = $this->reports->overview(1, '2025-04-20');
+        self::assertSame(-300000, $april['this_month']['net_profit_minor']);
+        self::assertSame(
+            ['from' => '2025-03-01', 'to' => '2025-03-31', 'income_minor' => 1000000, 'net_profit_minor' => 1000000],
+            array_intersect_key($april['last_month'], ['from' => 1, 'to' => 1, 'income_minor' => 1, 'net_profit_minor' => 1])
+        );
+        self::assertNull($this->reports->overview(1, '2025-03-15')['last_month'], 'nothing was posted in February');
+        self::assertNull($this->reports->overview(2, '2025-04-20')['last_month'], 'nor anything in another workspace');
+    }
+
+    /**
+     * WHIT-2146: who to ask first and what to pay next are the documents due
+     * first, three at most, only what is still owed, and only for someone who
+     * may read them.
+     */
+    public function testTheOverviewNamesWhatIsDueFirst(): void
+    {
+        $this->documents();
+        $all = $this->reports->overview(1, '2025-07-20', true, true);
+
+        self::assertSame(['INV-3', 'INV-1', 'INV-2'], array_column($all['ask_first'], 'number'), 'the oldest late first, then due soonest');
+        self::assertSame([-18, -6, 4], array_column($all['ask_first'], 'due_in_days'));
+        self::assertSame([1420000, 600000, 1640000], array_column($all['ask_first'], 'owed_minor'), 'less what was paid and credited');
+        self::assertSame('Fernlight Clinic', $all['ask_first'][0]['contact_name']);
+        self::assertSame('JOD', $all['ask_first'][0]['currency']);
+        self::assertSame(['SUP-9', 'BILL-2'], array_column($all['pay_next'], 'number'), 'the supplier\'s own number when there is one');
+        self::assertSame([0, 9], array_column($all['pay_next'], 'due_in_days'));
+
+        self::assertSame(2, $all['to_collect']['late_count']);
+        self::assertSame($all['to_collect']['total_minor'], $all['to_collect']['late_minor'] + $all['to_collect']['not_due_minor'] - $all['to_collect']['credit_minor']);
+
+        $nobody = $this->reports->overview(1, '2025-07-20');
+        self::assertNull($nobody['ask_first']);
+        self::assertNull($nobody['pay_next']);
+        $billsOnly = $this->reports->overview(1, '2025-07-20', false, true);
+        self::assertNull($billsOnly['ask_first']);
+        self::assertCount(2, $billsOnly['pay_next']);
+
+        $other = $this->reports->overview(2, '2025-07-20', true, true);
+        self::assertSame(['OTHER-1'], array_column($other['ask_first'], 'number'), 'only its own');
+        self::assertSame([], $other['pay_next'], 'none is an empty list, not null');
+    }
+
+    /** Invoices and bills of two workspaces, as on 20 July 2025. */
+    private function documents(): void
+    {
+        $this->pdo->exec(
+            "INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES
+             (41, 1, 'Example Cafe', true, false), (42, 1, 'Fernlight Clinic', true, false),
+             (43, 1, 'Northwind Flour', false, true), (51, 2, 'Orbit Packaging', true, false)"
+        );
+        $insert = $this->pdo->prepare(
+            'INSERT INTO acc_invoices (tenant_id, kind, number, supplier_number, contact_id, issue_date, due_date, status, currency, total_minor, paid_minor, credited_minor, issued_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'JOD\', ?, ?, ?, ?)'
+        );
+        foreach ([
+            [1, 'sale', 'INV-1', null, 41, '2025-06-14', '2025-07-14', 'partly_paid', 918000, 300000, 18000],
+            [1, 'sale', 'INV-2', null, 41, '2025-06-24', '2025-07-24', 'issued', 1640000, 0, 0],
+            [1, 'sale', 'INV-3', null, 42, '2025-06-02', '2025-07-02', 'issued', 1420000, 0, 0],
+            [1, 'sale', 'INV-4', null, 42, '2025-06-25', '2025-07-25', 'issued', 100000, 0, 0],
+            [1, 'sale', 'INV-5', null, 42, '2025-05-01', '2025-05-31', 'paid', 500000, 500000, 0],
+            [1, 'sale', null, null, 42, '2025-05-01', '2025-05-31', 'draft', 500000, 0, 0],
+            [1, 'sale', 'INV-6', null, 42, '2025-07-21', '2025-07-21', 'issued', 100000, 0, 0],
+            [1, 'sale_credit', 'CN-1', null, 42, '2025-05-01', '2025-05-31', 'issued', 100000, 0, 0],
+            [1, 'purchase', 'BILL-1', 'SUP-9', 43, '2025-06-20', '2025-07-20', 'issued', 208800, 0, 0],
+            [1, 'purchase', 'BILL-2', null, 43, '2025-06-29', '2025-07-29', 'issued', 278400, 0, 0],
+            [2, 'sale', 'OTHER-1', null, 51, '2025-01-01', '2025-01-31', 'issued', 900000, 0, 0],
+        ] as $d) {
+            $insert->execute([...$d, $d[7] === 'draft' ? null : $d[5] . ' 09:00:00']);
+        }
+    }
+
     /**
      * 2025 for Example Bakery, in dinars (thousandths):
      * - March: sold for 1,000 into the bank;
