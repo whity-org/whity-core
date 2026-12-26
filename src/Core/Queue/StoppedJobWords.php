@@ -148,6 +148,7 @@ final class StoppedJobWords
         'core.connectors.prune' => ['Clean-up of the sync log', 'تنظيف سجل المزامنة', self::NOTHING],
         'core.connectors.sync' => ['Sync with a connected product', 'المزامنة مع منتج متصل', self::OUTSIDE],
         'core.crm.deals_quiet' => ['Notices about quiet deals', 'إشعارات الصفقات الساكنة', self::SENT],
+        'core.delegation.stand_in_gone' => ['Notices that a stand-in is gone', 'إشعارات عن نائب لم يعد متاحًا', self::WHOLE],
         'core.device_events.prune' => ['Clean-up of device events', 'تنظيف أحداث الأجهزة', self::NOTHING],
         'core.diagnostics.echo' => ['Test of the queue', 'اختبار قائمة الانتظار', self::NOTHING],
         'core.documents.waiting_for_nobody' => ['Notices about steps nobody can do', 'إشعارات الخطوات التي لا أحد لها', self::SENT],
