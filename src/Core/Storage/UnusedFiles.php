@@ -153,8 +153,9 @@ final class UnusedFiles
             }
         }
         foreach ($plugins['number'] as [$table, $column]) {
-            // Not by workspace, as above.
-            if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE CAST(t.\"{$column}\" AS TEXT) = :id LIMIT 1", [':id' => (string) $id])) {
+            // Not by workspace, as above. A plugin may write a list of numbers into plain text too.
+            $value = "CAST(t.\"{$column}\" AS TEXT)";
+            if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE {$value} = :id OR ({$value} LIKE '[%' AND " . $this->contains($column) . ') LIMIT 1', [':id' => (string) $id, ':name' => (string) $id])) {
                 return true;
             }
         }

@@ -373,7 +373,7 @@ final class FeedDatasetsRealEngineTest extends TestCase
         $this->invoices->update(1, $bill['id'], ['lines' => [['description' => 'Sugar', 'unit_price_minor' => 4000, 'ou_id' => 10]]]);
         $this->granted = array_merge($this->granted, [
             CorePermissions::BILLS_READ, CorePermissions::DEALS_READ, CorePermissions::LEADS_READ, CorePermissions::CALENDAR_READ,
-            CorePermissions::QUOTES_READ, CorePermissions::INVENTORY_READ, CorePermissions::USERS_READ,
+            CorePermissions::QUOTES_READ, CorePermissions::INVENTORY_READ, CorePermissions::PURCHASES_READ, CorePermissions::USERS_READ,
         ]);
 
         $bills = $this->rows('Bills');
