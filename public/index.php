@@ -10590,6 +10590,7 @@ $pluginLoader->setLicenceSales($hostLicenceSales);
 // WHIT-2042: read before the plugins load, so a long-running process notices a change made meanwhile.
 $pluginEpochAtLoad = defined('WHITY_HOST_KERNEL_BOOT') ? (new \Whity\Core\Plugin\PluginTopologyEpoch($globalSettingsRepository))->current() : 0;
 // Code plugins' template slots and record types as merge fields (SDK 1.56, WHIT-742).
+$documentFieldRegistry->followPluginSwitch($codePluginActivation->isVisible(...));
 $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
 $pluginLoader->load();
 // WHIT-1461: a plugin's WorkspaceReports, listed beside core's money reports.
