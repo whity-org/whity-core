@@ -8077,6 +8077,7 @@ $accountingReportsHandler = new \Whity\Api\AccountingReportsApiHandler(
     $accountingDb,
     $accountingWorkspace,
     static fn (int $tenantId, int $profileId): bool => $accountingYearOwners->isOwner($tenantId, $profileId),
+    static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
 );
 $router->register('GET',    '/api/accounting/overview',                           [$accountingReportsHandler, 'overview'],           null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/branches',                           [$accountingReportsHandler, 'branches'],           null, null, CorePermissions::ACCOUNTING_READ);
