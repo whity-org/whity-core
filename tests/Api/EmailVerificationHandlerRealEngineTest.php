@@ -15,6 +15,7 @@ use Whity\Auth\TokenValidator;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Api\EmailVerificationHandler;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\AssignableRole;
 use Whity\Core\Identity\EmailVerificationService;
 use Whity\Core\Identity\MembershipRepository;
@@ -46,6 +47,7 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        AfterResponse::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->service = new EmailVerificationService($this->pdo);
         $this->emails = new ProfileEmailRepository($this->pdo);
@@ -194,9 +196,12 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
 
     private function request(string $email): \Whity\Sdk\Http\Response
     {
-        return $this->handler->request(
+        $answer = $this->handler->request(
             new Request('POST', '/api/email/request-verification', [], (string) json_encode(['email' => $email]))
         );
+        AfterResponse::run(false);
+
+        return $answer;
     }
 
     private function confirm(string $token): \Whity\Sdk\Http\Response
@@ -246,6 +251,21 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
         ));
 
         self::assertSame(1, $this->auditCount('email.verification.requested'));
+    }
+
+    /** The email leaves after the answer, so the time an answer takes is the same for every address. */
+    public function testTheEmailIsSentOnlyOnceTheAnswerHasGoneOut(): void
+    {
+        $this->seedEmail('later@acme.test', false);
+
+        $answer = $this->handler->request(
+            new Request('POST', '/api/email/request-verification', [], (string) json_encode(['email' => 'later@acme.test']))
+        );
+        self::assertSame(202, $answer->getStatusCode());
+        self::assertSame([], $this->mailer->sent, 'nothing is sent while the person waits');
+
+        AfterResponse::run(false);
+        self::assertSame(['later@acme.test'], array_column($this->mailer->sent, 'to'));
     }
 
     public function testRequestForUnknownEmailIsGeneric202AndSendsNothing(): void
