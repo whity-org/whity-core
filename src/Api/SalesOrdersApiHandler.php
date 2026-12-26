@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Crm\DealViewer;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
@@ -28,9 +29,11 @@ final class SalesOrdersApiHandler
 {
     private const MAX_PER_PAGE = 200;
 
+    /** @param (\Closure(int, ?int): DealViewer)|null $viewer which deals a person sees; all when left out */
     public function __construct(
         private readonly SalesOrders $orders,
         private readonly ?RoleChecker $roleChecker = null,
+        private readonly ?\Closure $viewer = null,
     ) {
     }
 
@@ -55,23 +58,23 @@ final class SalesOrdersApiHandler
             $body = JsonBody::parsed($request);
             $result = $this->orders->create($tenantId, $actor, $body, [
                 'idempotency_key' => self::key($body),
-            ]);
+            ], $this->viewer($tenantId, $actor));
 
-            return Response::json(['data' => $result['order']], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $result['order'])], $result['repeated'] ? 200 : 201);
         });
     }
 
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run($request, 'order', fn (int $tenantId): Response => Response::json(['data' => $this->orders->get($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'order', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->seen($tenantId, $actor, $this->orders->get($tenantId, (int) $params['id']))]));
     }
 
     /** @param array<string, string> $params */
     public function update(Request $request, array $params): Response
     {
         return $this->run($request, 'order', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->orders->update($tenantId, (int) $params['id'], $actor, JsonBody::parsed($request)),
+            'data' => $this->seen($tenantId, $actor, $this->orders->update($tenantId, (int) $params['id'], $actor, JsonBody::parsed($request), $this->viewer($tenantId, $actor))),
         ]));
     }
 
@@ -94,7 +97,7 @@ final class SalesOrdersApiHandler
                 ['idempotency_key' => self::key($body)],
             );
 
-            return Response::json(['data' => $result['order'], 'delivery' => $result['delivery']], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $result['order']), 'delivery' => $result['delivery']], $result['repeated'] ? 200 : 201);
         });
     }
 
@@ -112,7 +115,7 @@ final class SalesOrdersApiHandler
             }
             $result = $this->orders->invoice($tenantId, (int) $params['id'], $actor, $lines, ['idempotency_key' => self::key($body)]);
 
-            return Response::json(['data' => $result['order'], 'invoice' => $result['invoice']], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $result['order']), 'invoice' => $result['invoice']], $result['repeated'] ? 200 : 201);
         });
     }
 
@@ -122,7 +125,7 @@ final class SalesOrdersApiHandler
         return $this->run($request, 'order', function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
 
-            return Response::json(['data' => $this->orders->cancel($tenantId, (int) $params['id'], $actor, is_string($body['reason'] ?? null) ? $body['reason'] : '')]);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $this->orders->cancel($tenantId, (int) $params['id'], $actor, is_string($body['reason'] ?? null) ? $body['reason'] : ''))]);
         });
     }
 
@@ -140,6 +143,20 @@ final class SalesOrdersApiHandler
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    private function viewer(int $tenantId, ?int $actor): DealViewer
+    {
+        return $this->viewer === null ? DealViewer::everyone() : ($this->viewer)($tenantId, $actor);
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array<string, mixed>
+     */
+    private function seen(int $tenantId, ?int $actor, array $order): array
+    {
+        return $this->orders->seenBy($tenantId, $order, $this->viewer($tenantId, $actor));
+    }
 
     private function may(int $tenantId, int $profileId, string $permission): bool
     {

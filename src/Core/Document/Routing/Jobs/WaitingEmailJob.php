@@ -130,7 +130,7 @@ final class WaitingEmailJob implements JobInterface
               WHERE r.tenant_id = :tenant_id AND r.role = :role AND r.closed_by_event_id IS NULL
                 AND r.created_at < :today AND dr.superseded_by_route_id IS NULL
                 AND d.withdrawn_at IS NULL AND fs.withdrawn_at IS NULL
-                AND EXISTS (SELECT 1 FROM memberships m
+                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                              WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
                 AND NOT EXISTS (SELECT 1 FROM route_opinions o
                                  WHERE o.tenant_id = r.tenant_id AND o.route_id = r.route_id AND o.step_id = r.step_id

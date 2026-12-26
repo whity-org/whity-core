@@ -75,6 +75,8 @@ final class McpExposureTest extends TestCase
             'POST /api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',
             'PATCH /api/payments/gateways/{gateway}',
             'POST /api/webhooks/payments/{gateway}',
+            // WHIT-2060: a channel's credentials are a person's to type.
+            'PUT /api/notification-settings/{channel}/credentials',
             // A calendar feed address is a credential of its own.
             'POST /api/calendar/staff/{profileId:\d+}/feed',
             'DELETE /api/calendar/staff/{profileId:\d+}/feed',

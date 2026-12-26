@@ -243,12 +243,15 @@ final class FederatedIdentityLinker
         int $roleId,
     ): array {
         // #2663: SSO JIT onboarding must respect the workspace's staff seat cap.
-        if ($this->seats !== null && !$this->seats->decide($ctx->tenantId, $profileId)->allowed) {
-            return ['status' => 'refused_no_account'];
-        }
-
-        try {
+        $add = function () use ($profileId, $ctx, $roleId): void {
             $this->memberships->insert($profileId, $ctx->tenantId, $roleId);
+        };
+        try {
+            if ($this->seats === null) {
+                $add();
+            } elseif (!$this->seats->takeSeat($ctx->tenantId, $profileId, $add)) {
+                return ['status' => 'refused_no_account'];
+            }
         } catch (\PDOException $e) {
             // ONLY a duplicate membership is benign here — proceed to link. Any
             // other DB error (bad role FK, connection, etc.) must surface, not be

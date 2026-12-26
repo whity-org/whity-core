@@ -302,6 +302,24 @@ final class MailSettingsApiRealEngineTest extends TestCase
         self::assertSame(422, $response->getStatusCode(), $response->getBody());
     }
 
+    public function testATestSendSaysThatThePasswordIsMissing(): void
+    {
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+        $settings = new SettingsService($this->globals, new TenantSettingsRepository($this->pdo));
+        $settings->setGlobal('mail.transport', 'smtp');
+        $settings->setGlobal('mail.smtp.host', '127.0.0.1');
+        $settings->setGlobal('mail.smtp.port', '1');
+        $settings->setGlobal('mail.smtp.username', 'mail@example-bakery.test');
+        $settings->setGlobal('mail.from_address', 'mail@example-bakery.test');
+
+        $response = $this->handler->test(
+            $this->req('POST', '/api/settings/mail/test', ['to' => 'friend@example-bakery.test'], self::USER_FULL, self::SYSTEM_TENANT)
+        );
+
+        self::assertSame(502, $response->getStatusCode());
+        self::assertStringContainsString('the password for this mail server is missing', $response->getBody());
+    }
+
     // ==================== helpers ====================
 
     private function makeHandler(): MailSettingsApiHandler

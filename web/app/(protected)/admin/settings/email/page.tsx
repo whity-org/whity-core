@@ -317,6 +317,12 @@ function EmailSettingsForm({
   const transport = valueOf(MAIL_KEYS.transport);
   const dirty = Object.keys(draft).length > 0;
   const hasPassword = status?.has_smtp_password ?? false;
+  // Only once the status is really known: a failed load says nothing about the password.
+  const passwordMissing =
+    Boolean(status) &&
+    status !== NO_MAIL_STATUS &&
+    !hasPassword &&
+    (global?.[MAIL_KEYS.username] ?? '').trim() !== '';
   const authMode = valueOf(MAIL_KEYS.authMode);
   const provider = valueOf(MAIL_KEYS.oauthProvider);
   const oauth = status?.oauth ?? NO_MAIL_STATUS.oauth;
@@ -363,14 +369,24 @@ function EmailSettingsForm({
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
+      const { data: saved, error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
       if (patchError) {
         setFieldErrors(fieldErrorsFrom(patchError));
         throw new Error(
           errorMessage(patchError, t('settings.email.error.save', 'Failed to save email settings'))
         );
       }
-      addToast(t('settings.email.saved', 'Email settings saved.'), 'success');
+      if (saved?.mail_password_cleared) {
+        addToast(
+          t(
+            'settings.email.saved.passwordCleared',
+            'Email settings saved. The mail server changed, so enter its password again.'
+          ),
+          'warning'
+        );
+      } else {
+        addToast(t('settings.email.saved', 'Email settings saved.'), 'success');
+      }
       setDraft({});
       refetch();
       refetchStatus();
@@ -695,6 +711,16 @@ function EmailSettingsForm({
                     : t('settings.email.smtp.password.status.unset', 'Not set')}
                 </Badge>
               </div>
+              {passwordMissing && (
+                <Alert variant="warning" data-testid="email-password-missing">
+                  <AlertDescription>
+                    {t(
+                      'settings.email.smtp.password.missing',
+                      'Email is not going out. Enter the password for this mail server, or remove the username if it needs no sign-in.'
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
               <div className="flex items-center gap-2">
                 <Input
                   id="email-smtp-password"

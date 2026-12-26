@@ -41,6 +41,16 @@ export interface SchemaObject {
    */
   'x-whity-localized-text'?: boolean;
   /**
+   * WHIT-1985: what people call this property (SDK `FieldLabel`): one name, or
+   * one per language. Without it the name is made from the key.
+   */
+  'x-whity-label'?: string | { ar?: string; en?: string };
+  /**
+   * WHIT-1995: a line of help under the field on the forms (SDK
+   * `FieldLabel::help`): plain text, written like the label.
+   */
+  'x-whity-help'?: string | { ar?: string; en?: string };
+  /**
    * Marks an FK/reference property: instead of a bare number/text input, the
    * generic form renders a DROPDOWN populated from the `resource` collection —
    * each row's `valueField` is the submitted value, `labelField` the display
@@ -110,10 +120,19 @@ export type CrudFieldKind =
   | 'localized-text'
   | 'reference';
 
+/** A name or a line of help a plugin declared for a property, by language. */
+export type DeclaredNames = { ar?: string; en?: string };
+
 /** A single create/edit form field derived from a request-body schema. */
 export interface CrudField {
   name: string;
   label: string;
+  /** Present when the plugin named it: {@link withReaderLabels} picks one. */
+  names?: DeclaredNames;
+  /** The line under the field, for the reader: {@link withReaderLabels} sets it. */
+  help?: string;
+  /** Present when the plugin wrote help for the field. */
+  helpTexts?: DeclaredNames;
   kind: CrudFieldKind;
   required: boolean;
   /** Present for `kind: "select"` — the enum values as strings. */
@@ -128,6 +147,8 @@ export interface CrudField {
 export interface CrudColumn {
   key: string;
   label: string;
+  /** Present when the plugin named it: {@link withReaderLabels} picks one. */
+  names?: DeclaredNames;
   /** WC-532: the cell value is a {@link LocalizedTextValue}, not a string. */
   isLocalizedText?: boolean;
   /** Present when the column is an FK — the cell resolves id → label via this. */
@@ -308,6 +329,83 @@ export function humanizeKey(key: string): string {
     .join(' ');
 }
 
+/** The most characters a line of help may have (SDK `FieldLabel::HELP_MAX_LENGTH`). */
+const HELP_MAX_LENGTH = 200;
+
+/**
+ * The names declared on a property, or null. Read from the property itself
+ * first: a `$ref` next to a label would otherwise lose it.
+ */
+function declaredNames(
+  raw: SchemaObject | undefined,
+  prop: SchemaObject,
+  marker: 'x-whity-label' | 'x-whity-help' = 'x-whity-label'
+): DeclaredNames | null {
+  const declared: unknown = raw?.[marker] ?? prop[marker];
+  if (typeof declared === 'string') {
+    return declared.trim() === '' ? null : { en: declared };
+  }
+  if (typeof declared !== 'object' || declared === null) {
+    return null;
+  }
+  const { ar, en } = declared as Record<string, unknown>;
+  const names: DeclaredNames = {};
+  if (typeof ar === 'string' && ar.trim() !== '') {
+    names.ar = ar;
+  }
+  if (typeof en === 'string' && en.trim() !== '') {
+    names.en = en;
+  }
+  return names.ar === undefined && names.en === undefined ? null : names;
+}
+
+/** The help declared on a property, without a text longer than the SDK allows. */
+function declaredHelp(raw: SchemaObject | undefined, prop: SchemaObject): DeclaredNames | null {
+  const texts = declaredNames(raw, prop, 'x-whity-help');
+  if (texts === null) {
+    return null;
+  }
+  const short = Object.entries(texts).filter(([, text]) => [...text].length <= HELP_MAX_LENGTH);
+  return short.length === 0 ? null : Object.fromEntries(short);
+}
+
+/** The text for this reader, else the other language's. */
+function readerText(texts: DeclaredNames, dir: 'ltr' | 'rtl'): string | undefined {
+  return dir === 'rtl' ? texts.ar ?? texts.en : texts.en ?? texts.ar;
+}
+
+/** The field with its declared name and help for this reader. */
+function readerField(field: CrudField, dir: 'ltr' | 'rtl'): CrudField {
+  const named = readerLabel(field, dir);
+  return field.helpTexts === undefined ? named : { ...named, help: readerText(field.helpTexts, dir) };
+}
+
+/** The declared name for this reader, else the other language's, else `label`. */
+function readerLabel<T extends { label: string; names?: DeclaredNames }>(
+  item: T,
+  dir: 'ltr' | 'rtl'
+): T {
+  const { names } = item;
+  if (names === undefined) {
+    return item;
+  }
+  return { ...item, label: readerText(names, dir) ?? item.label };
+}
+
+/**
+ * The model with every column and field named for the reader. Applied where the
+ * screens render, so changing the language renames them without a new fetch,
+ * and the list, its filters, a print and the record page can't disagree.
+ */
+export function withReaderLabels(model: CrudModel, dir: 'ltr' | 'rtl'): CrudModel {
+  return {
+    ...model,
+    columns: model.columns.map((column) => readerLabel(column, dir)),
+    createFields: model.createFields.map((field) => readerField(field, dir)),
+    editFields: model.editFields.map((field) => readerField(field, dir)),
+  };
+}
+
 /** Extract the dereferenced application/json schema from a content map. */
 function jsonSchema(
   spec: OpenApiSpec,
@@ -431,6 +529,14 @@ function fieldsFromOperation(
       kind,
       required: required.includes(name),
     };
+    const names = declaredNames(raw, prop);
+    if (names !== null) {
+      field.names = names;
+    }
+    const helpTexts = declaredHelp(raw, prop);
+    if (helpTexts !== null) {
+      field.helpTexts = helpTexts;
+    }
     if (kind === 'select' && prop.enum !== undefined) {
       field.options = prop.enum.map((value) => String(value));
     }
@@ -479,6 +585,10 @@ function columnsFrom(
       continue;
     }
     const column: CrudColumn = { key, label: humanizeKey(key) };
+    const names = declaredNames(raw, prop);
+    if (names !== null) {
+      column.names = names;
+    }
     if (isLocalizedTextSchema(prop)) {
       column.isLocalizedText = true;
     }

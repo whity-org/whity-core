@@ -268,6 +268,12 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** A customer getting new codes for their loyalty cards in one workspace (WHIT-1988): rarely needed twice. */
+    public static function loyaltyNewCodePerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('loyalty_new_code.person', 3, self::DAY);
+    }
+
     /** Private chats in one's own customer area, per person (WHIT-1745): an open chat asks four times a minute. */
     public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
     {
@@ -584,5 +590,11 @@ final class RateLimits
     public static function chatLinkPreview(): RateLimitRule
     {
         return RateLimitRule::keyed('chat.link_preview', 300, self::HOUR);
+    }
+
+    /** Empty answers for one phone or computer that found no place to wait; past it, it is told to pause (WHIT-2079). */
+    public static function remoteWithoutAPlace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('remote.no_place', 1, 2);
     }
 }

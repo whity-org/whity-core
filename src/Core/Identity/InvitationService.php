@@ -803,6 +803,30 @@ final class InvitationService
     }
 
     /**
+     * Withdraw what still waits here for this person, at any of their confirmed
+     * addresses: somebody taken out of a workspace doesn't come back with a link
+     * sent before. Inviting them again is a new decision.
+     */
+    public function revokeWaitingFor(int $profileId, int $tenantId): int
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE invitations
+                SET status = :revoked, revoked_at = NOW(), updated_at = NOW()
+              WHERE tenant_id = :tenant_id AND status IN (:pending, :not_sent)
+                AND LOWER(email) IN (SELECT LOWER(pe.email) FROM profile_emails pe WHERE pe.profile_id = :profile_id AND pe.verified = TRUE)'
+        );
+        $stmt->execute([
+            ':revoked' => self::STATUS_REVOKED,
+            ':tenant_id' => $tenantId,
+            ':pending' => self::STATUS_PENDING,
+            ':not_sent' => self::STATUS_NOT_SENT,
+            ':profile_id' => $profileId,
+        ]);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * The invitations a tenant administrator can see, newest first.
      *
      * Carries NO profile id and no account-existence flag: a tenant
@@ -1264,12 +1288,15 @@ final class InvitationService
 
             // WHIT-1428: the contact the invitation named is now this person,
             // so their bookings and bills show in their account at once. Never
-            // over a contact already linked to someone else.
-            if ($byStaff) {
+            // over a contact already linked to someone else, never to somebody
+            // on the staff, and not while a changed address waits for a colleague
+            // or once the contact has another address than the one invited.
+            if ($byStaff && (new \Whity\Core\Contacts\ContactLinks($this->db))->mayLinkByAddress($tenantId, $profileId)) {
                 $this->db->prepare(
                     'UPDATE contacts SET profile_id = :profile_id, updated_at = NOW()
-                      WHERE id = :id AND tenant_id = :tenant_id AND (profile_id IS NULL OR profile_id = :same)'
-                )->execute([':profile_id' => $profileId, ':id' => $contactId, ':tenant_id' => $tenantId, ':same' => $profileId]);
+                      WHERE id = :id AND tenant_id = :tenant_id AND (profile_id IS NULL OR profile_id = :same)
+                        AND link_waits_since IS NULL AND LOWER(email) = LOWER(:email)'
+                )->execute([':profile_id' => $profileId, ':id' => $contactId, ':tenant_id' => $tenantId, ':same' => $profileId, ':email' => (string) $invitation['email']]);
             }
 
             $result = $this->finish($ownTx, [

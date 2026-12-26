@@ -6,6 +6,7 @@ namespace Whity\Core\Http;
 
 use Whity\Sdk\Http\Outbound\HttpFailure;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
+use Whity\Sdk\Http\Outbound\TimedCall;
 
 /**
  * SSRF-guarded outbound HTTP client (WC-ae16 / OIDC engine).
@@ -22,7 +23,8 @@ use Whity\Sdk\Http\Outbound\AddressPolicy;
  *     link-local (e.g. 169.254.169.254) or reserved address blocks the request.
  * Redirects are disabled (max_redirects 0) so a 30x cannot bounce a vetted host
  * to an internal one, TLS peer verification is on, and responses are size- and
- * time-bounded.
+ * time-bounded: `timeoutSeconds` for each part of the answer, three times that
+ * for the whole call ({@see TimedCall}).
  *
  * PINNED (WHIT-1303, #2188): the host is resolved ONCE, the addresses are
  * checked, and the request connects to that checked address, with the original
@@ -38,7 +40,7 @@ final class HttpFetcher implements HttpClient
      *        addresses; the system's DNS by default. Tests pass their own.
      * @param (\Closure(string, array<string, mixed>): array{0: string|false, 1: list<string>})|null $transport
      *        (pinned url, stream context options) => [body or false, response
-     *        header lines]; file_get_contents by default. Tests pass their own.
+     *        header lines]; a real request by default. Tests pass their own.
      */
     public function __construct(
         private readonly int $timeoutSeconds = 5,
@@ -361,6 +363,25 @@ final class HttpFetcher implements HttpClient
     {
         if ($this->transport !== null) {
             return ($this->transport)($pinnedUrl, $options);
+        }
+        if (TimedCall::possible()) {
+            $http = $options['http'];
+            $headers = array_values(array_filter(explode("\r\n", (string) $http['header'])));
+            // The name goes back into the URL, so it is what the certificate is checked against.
+            $parts = parse_url($pinnedUrl);
+            $authority = 'https://' . substr($headers[0], strlen('Host: '));
+            $end = strcspn($pinnedUrl, '/?#', strlen('https://')) + strlen('https://');
+            $answer = TimedCall::send(
+                (string) $http['method'],
+                $authority . substr($pinnedUrl, $end),
+                array_slice($headers, 1),
+                ($http['content'] ?? '') !== '' ? (string) $http['content'] : null,
+                trim((string) ($parts['host'] ?? ''), '[]'),
+                $this->timeoutSeconds,
+                max(1, $this->maxBytes),
+            );
+
+            return $answer === null || $answer['timed_out'] ? [false, []] : [$answer['body'], $answer['lines']];
         }
         $http_response_header = [];
         $raw = @file_get_contents($pinnedUrl, false, stream_context_create($options), 0, max(0, $this->maxBytes));

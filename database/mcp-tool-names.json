@@ -2864,10 +2864,6 @@
     "en": "Change how a notification channel sends messages",
     "ar": "تغيير إعدادات قناة إشعارات"
   },
-  "put_api_notification_settings_channel_credentials": {
-    "en": "Set or clear the sign-in details of a notification channel",
-    "ar": "ضبط بيانات دخول قناة إشعارات أو مسحها"
-  },
   "put_api_opening_hours_type_id": {
     "en": "Set opening hours",
     "ar": "تحديد أوقات العمل"
@@ -3988,6 +3984,14 @@
     "en": "Get what a customer has in every loyalty programme",
     "ar": "عرض ما لدى عميل في كل برامج الولاء"
   },
+  "get_api_loyalty_settings": {
+    "en": "Get how rewards are handed over",
+    "ar": "عرض طريقة تسليم المكافآت"
+  },
+  "patch_api_loyalty_settings": {
+    "en": "Change how rewards are handed over",
+    "ar": "تعديل طريقة تسليم المكافآت"
+  },
   "post_api_loyalty_earn": {
     "en": "Add stamps or points",
     "ar": "إضافة أختام أو نقاط"
@@ -4123,5 +4127,99 @@
   "delete_api_whity_id_connection": {
     "en": "Disconnect from Whity ID",
     "ar": "فصل الربط بـ Whity ID"
+  },
+  "post_api_users_bulk_role": {
+    "en": "Change the main role of several people at once",
+    "ar": "تغيير الدور الأساسي لعدة أشخاص دفعة واحدة"
+  },
+  "post_api_users_bulk_require_two_step": {
+    "en": "Require two-step sign-in for several people",
+    "ar": "إلزام عدة أشخاص بالتحقق بخطوتين"
+  },
+  "put_api_users_id_two_step_requirement": {
+    "en": "Require two-step sign-in for one person",
+    "ar": "إلزام شخص واحد بالتحقق بخطوتين"
+  },
+  "delete_api_users_id_two_step_requirement": {
+    "en": "Stop requiring two-step sign-in for one person",
+    "ar": "إلغاء إلزام شخص واحد بالتحقق بخطوتين"
+  },
+  "post_api_2fa_policies_remind": {
+    "ar": "تذكير شخص بإعداد التحقق بخطوتين"
+  },
+  "get_api_audit_logs_export": {
+    "en": "Download the matching audit entries as a file",
+    "ar": "تنزيل سجلات التدقيق المطابقة في ملف"
+  },
+  "get_api_audit_logs_facets": {
+    "en": "List the people, agents and areas the audit log can be filtered by",
+    "ar": "عرض الأشخاص والمساعدين والمجالات التي يمكن تصفية سجل التدقيق بها"
+  },
+  "post_api_billing_change_plan": {
+    "ar": "نقل اشتراك مساحة العمل إلى باقة أخرى"
+  },
+  "post_api_delegations_id_restore": {
+    "en": "Undo taking back a delegation, soon after",
+    "ar": "التراجع عن سحب تفويض بعد وقت قصير من سحبه"
+  },
+  "get_api_form_submissions_id_files_fileid": {
+    "en": "Download a file attached to a form response",
+    "ar": "تنزيل ملف مرفق برد على نموذج"
+  },
+  "get_api_forms_id_responses_export": {
+    "ar": "تنزيل ردود نموذج في ملف CSV"
+  },
+  "get_api_forms_id_responses_summary": {
+    "en": "Summarise a form's responses",
+    "ar": "عرض ملخص ردود نموذج"
+  },
+  "get_api_platform_renderer": {
+    "en": "Check that document rendering works",
+    "ar": "التحقق من عمل خدمة إخراج المستندات"
+  },
+  "get_api_plugins_removed": {
+    "en": "List plugins uninstalled in the last 30 days",
+    "ar": "عرض الإضافات التي أُزيلت خلال آخر 30 يومًا"
+  },
+  "post_api_plugins_revocations": {
+    "en": "Load a signed list of blocked plugins",
+    "ar": "تحميل قائمة موقّعة بالإضافات المحظورة"
+  },
+  "get_api_plugins_trust_status": {
+    "en": "Check that plugins can be verified here",
+    "ar": "التحقق من إمكان توثيق الإضافات هنا"
+  },
+  "get_api_plugins_updates": {
+    "en": "List newer versions of installed plugins",
+    "ar": "عرض الإصدارات الأحدث من الإضافات المثبّتة"
+  },
+  "post_api_plugins_name_reinstall": {
+    "ar": "استعادة إضافة مُزالة خلال 30 يومًا من إزالتها"
+  },
+  "post_api_plugins_name_update": {
+    "en": "Update a plugin, or wait for approval when it asks for new access",
+    "ar": "تحديث إضافة، أو انتظار الموافقة إن طلبت صلاحيات جديدة"
+  },
+  "post_api_plugins_name_update_approve": {
+    "en": "Approve the new access a plugin update asks for, and update it",
+    "ar": "الموافقة على الصلاحيات الجديدة التي يطلبها تحديث إضافة وتطبيقه"
+  },
+  "post_api_plugins_name_update_reject": {
+    "en": "Refuse a waiting plugin update",
+    "ar": "رفض تحديث إضافة بانتظار الموافقة"
+  },
+  "get_api_user_groups_usage": {
+    "en": "See how many people each group has, and where it is used",
+    "ar": "عرض عدد الأشخاص في كل مجموعة وأين تُستخدم"
+  },
+  "post_api_workspace_plugins_install_from_store": {
+    "en": "Install a plugin from the store into this workspace, turned off",
+    "ar": "تثبيت إضافة من المتجر في مساحة العمل هذه وهي متوقفة"
+  },
+  "post_api_workspace_plugins_plugin_disable": {
+    "ar": "إيقاف إضافة في مساحة العمل هذه"
+  },
+  "post_api_workspace_plugins_plugin_enable": {
+    "ar": "تشغيل إضافة في مساحة العمل هذه"
   }
 }

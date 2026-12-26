@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useContext, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { WorkspaceBrand } from '@/lib/branding-context';
@@ -10,9 +10,10 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { LanguageContext, useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { isCustomerAreaPath, rememberCustomerAreaReturn } from '@/lib/customer-area-return';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
@@ -21,6 +22,7 @@ import { useHomePath } from '@/lib/branding-context';
 import { NAME_MAX_LENGTH } from '@/lib/my-name';
 import { openPage } from '@/lib/open-page';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { useLinkLanguage } from '@/lib/use-link-language';
 
 /**
  * Invitation landing page (WHIT-417). This is where the link a tenant
@@ -96,28 +98,12 @@ interface InvitationPreview {
   forChats: boolean;
 }
 
-/**
- * The page opens in the email's language (`lang` in its link) for somebody who
- * isn't signed in: this is often their first visit, so nothing else says it.
- * They can still switch, and a person's own setting is never touched.
- */
-function useLinkLanguage(wanted: string | null, signedIn: boolean | null) {
-  const language = useContext(LanguageContext);
-  const applied = useRef(false);
-  useEffect(() => {
-    if (applied.current || !language || language.isLoading || signedIn === null) return;
-    applied.current = true;
-    if (!signedIn && wanted !== null && wanted !== language.currentLanguage && language.availableLanguages.some((l) => l.code === wanted)) {
-      void language.setLanguage(wanted).catch(() => undefined);
-    }
-  }, [language, signedIn, wanted]);
-}
-
 function AcceptInvitationInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const roleWords = useRoleWords();
   const readerLanguage = useLanguageCode();
   useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
@@ -316,7 +302,8 @@ function AcceptInvitationInner() {
   const signInPath = areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login';
   // Their own session goes on, unless they have just chosen a new password.
   const joinedHere = invitation?.reader === 'invitee' && !invitation.requiresPassword && Boolean(auth?.user) ? invitation.tenantId : null;
-  const ownRole = invitation?.reader === 'invitee' ? (auth?.memberships.find((m) => m.tenant_id === invitation.tenantId)?.role ?? null) : null;
+  const heldRole = invitation?.reader === 'invitee' ? (auth?.memberships.find((m) => m.tenant_id === invitation.tenantId)?.role ?? null) : null;
+  const ownRole = heldRole === null ? null : roleWords(heldRole);
   const somebodyElse = invitation?.reader === 'other' && Boolean(auth?.user);
   // Never their address: whoever opened this page may be somebody else.
   const ownName = auth?.user?.display_name?.trim() ?? '';
@@ -391,8 +378,8 @@ function AcceptInvitationInner() {
                   {ownRole !== null
                     ? t('acceptInvitation.alreadyIn', 'You are in this workspace already. Your role: {role}. Accepting changes nothing.', { role: ownRole })
                     : invitation.existingAccount
-                      ? t('acceptInvitation.role.offered', 'The role in this invitation: {role}.', { role: invitation.roleName ?? '' })
-                      : t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName ?? '' })}
+                      ? t('acceptInvitation.role.offered', 'The role in this invitation: {role}.', { role: roleWords(invitation.roleName ?? '') })
+                      : t('acceptInvitation.role', 'Your role: {role}.', { role: roleWords(invitation.roleName ?? '') })}
                 </span>
               )}
             </AlertDescription>

@@ -31,6 +31,7 @@ jest.mock('@/lib/api/client', () => ({
 
 import CounterPage from '@/app/(protected)/sales/loyalty/customers/[id]/page';
 import LoyaltyPage from '@/app/(protected)/sales/loyalty/page';
+import ProgramsPage from '@/app/(protected)/sales/loyalty/programs/page';
 import ProgramPage from '@/app/(protected)/sales/loyalty/programs/[id]/page';
 
 const ok = (data: unknown, status = 200) => ({ data: { data }, error: undefined, response: new Response(null, { status }) });
@@ -49,17 +50,20 @@ const entry = (over: Record<string, unknown> = {}) => ({
 
 let cards: unknown[] = [];
 let entries: unknown[] = [];
+let redeemCheck = 'name';
 
 beforeEach(() => {
   jest.clearAllMocks();
   permissions = ['loyalty:read', 'loyalty:write'];
   cards = [{ program: program(), account: account(9), rewards: [reward()] }];
   entries = [entry()];
+  redeemCheck = 'name';
   GET.mockImplementation(async (path: string) => {
-    if (path === '/api/v1/loyalty/contacts/{id}') return ok({ contact, programs: cards });
+    if (path === '/api/v1/loyalty/contacts/{id}') return ok({ contact, redeem_check: redeemCheck, programs: cards });
     if (path === '/api/v1/loyalty/members/{id}/entries') return ok({ entries, more: false });
     if (path === '/api/v1/loyalty/programs/{id}') return ok({ ...program({ status: 'draft' }), rewards: [reward()], members: 0 });
     if (path === '/api/v1/loyalty/programs') return ok([]);
+    if (path === '/api/v1/loyalty/settings') return ok({ redeem_check: redeemCheck });
     if (path === '/api/v1/loyalty/members') return { data: { data: [], meta: { total: 0, limit: 50, offset: 0 } }, response: new Response() };
     return ok([]);
   });
@@ -118,12 +122,47 @@ it('works the points out from what they spent where the programme counts it', as
   expect(bodyOf(0)).not.toHaveProperty('points');
 });
 
-it('hands over a reward, and Undo in the toast reverses that entry', async () => {
+it('asks for the name before a reward, and hands nothing over when it does not match', async () => {
+  await counter();
+  await click(screen.getByTestId('loyalty-hand-over'));
+
+  const dialog = screen.getByTestId('loyalty-name-check');
+  expect(within(dialog).getByRole('heading')).toHaveTextContent('Ask for their name');
+  expect(within(dialog).getByText('Emad Nasser')).toBeInTheDocument();
+  expect(within(dialog).getByText('001')).toBeInTheDocument();
+  await click(within(dialog).getByRole('button', { name: 'It doesn’t match' }));
+  expect(screen.queryByTestId('loyalty-name-check')).not.toBeInTheDocument();
+  expect(POST).not.toHaveBeenCalled();
+});
+
+it('hands over at once where the workspace turned the name check off', async () => {
+  redeemCheck = 'off';
   POST.mockResolvedValue(ok({ entry: entry({ id: 71, kind: 'redeem', points: -9 }), account: account(0) }));
   await counter();
   await click(screen.getByTestId('loyalty-hand-over'));
 
-  expect(POST).toHaveBeenCalledWith('/api/v1/loyalty/redeem', { body: { reward_id: 5, contact_id: 42, external_ref: expect.any(String) } });
+  expect(screen.queryByTestId('loyalty-name-check')).not.toBeInTheDocument();
+  expect(bodyOf(0)).not.toHaveProperty('checked');
+});
+
+it('lets only someone who manages loyalty turn the name check off', async () => {
+  PATCH.mockResolvedValue(ok({ redeem_check: 'off' }));
+  await open(<ProgramsPage />);
+  expect(await screen.findByRole('switch', { name: 'Ask for the customer’s name before a reward' })).toBeDisabled();
+
+  permissions.push('loyalty:manage');
+  await open(<ProgramsPage />);
+  await click((await screen.findAllByRole('switch'))[1]);
+  expect(PATCH).toHaveBeenCalledWith('/api/v1/loyalty/settings', { body: { redeem_check: 'off' } });
+});
+
+it('hands over a reward, and Undo in the toast reverses that entry', async () => {
+  POST.mockResolvedValue(ok({ entry: entry({ id: 71, kind: 'redeem', points: -9 }), account: account(0) }));
+  await counter();
+  await click(screen.getByTestId('loyalty-hand-over'));
+  await click(screen.getByRole('button', { name: 'It matches' }));
+
+  expect(POST).toHaveBeenCalledWith('/api/v1/loyalty/redeem', { body: { reward_id: 5, contact_id: 42, checked: 'name', external_ref: expect.any(String) } });
   await act(async () => addToast.mock.calls[0][3].onClick());
   expect(POST).toHaveBeenLastCalledWith('/api/v1/loyalty/entries/{id}/reverse', { params: { path: { id: 71 } }, body: { external_ref: expect.any(String) } });
 });
@@ -133,6 +172,7 @@ it('says in plain words that someone else just gave it, and reads the balance ag
   await counter();
   cards = [{ program: program(), account: account(0), rewards: [reward({ ready: false })] }];
   await click(screen.getByTestId('loyalty-hand-over'));
+  await click(screen.getByTestId('loyalty-name-matches'));
 
   expect(await screen.findByText(/They don’t have enough for this reward/)).toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId('loyalty-balance')).toHaveTextContent('0 stamps'));

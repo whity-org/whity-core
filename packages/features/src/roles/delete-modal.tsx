@@ -39,6 +39,7 @@ import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { IconAlertCircle, IconAlertTriangle } from '@tabler/icons-react';
 import type { Role, RolesAdapter, RolesTranslate } from './types';
+import { useRoleDescription, useRoleLabel } from './use-role-label';
 
 interface DeleteRoleModalProps {
   isOpen: boolean;
@@ -63,6 +64,8 @@ export function DeleteRoleModal({
   onNotify,
 }: DeleteRoleModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
+  const roleLabel = useRoleLabel();
+  const roleDescription = useRoleDescription();
 
   const handleDelete = async () => {
     try {
@@ -124,10 +127,10 @@ export function DeleteRoleModal({
         <div className="space-y-3 py-4">
           <div className="rounded-lg bg-muted p-3">
             <div className="text-sm font-medium text-foreground">
-              {role.name}
+              {roleLabel(role.name)}
             </div>
             <div className="text-xs text-muted-foreground">
-              {role.description}
+              {roleDescription(role.description)}
             </div>
             {role.permissionCount && (
               <div className="text-xs text-muted-foreground mt-2">
