@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use PDO;
+use Whity\Core\Db\DbBool;
 use Whity\Core\Learning\Enrolments;
 use Whity\Core\Learning\Items;
 use Whity\Core\Learning\LearnerData;
@@ -107,7 +108,7 @@ final class CustomerLearning
             return Response::json(['data' => []]);
         }
         $in = implode(',', array_fill(0, count($courses), '?'));
-        $stmt = $this->db->prepare("SELECT id, handle, title, summary, languages FROM learn_courses WHERE tenant_id = ? AND id IN ({$in}) ORDER BY id");
+        $stmt = $this->db->prepare("SELECT id, handle, title, summary, languages, timed_only FROM learn_courses WHERE tenant_id = ? AND id IN ({$in}) ORDER BY id");
         $stmt->execute([$tenantId, ...array_keys($courses)]);
 
         return Response::json(['data' => array_map(static fn (array $c): array => [
@@ -116,6 +117,8 @@ final class CustomerLearning
             'title' => json_decode((string) $c['title'], true, 8, JSON_THROW_ON_ERROR),
             'summary' => json_decode((string) $c['summary'], true, 8, JSON_THROW_ON_ERROR),
             'languages' => json_decode((string) $c['languages'], true, 4, JSON_THROW_ON_ERROR),
+            // Timed tests only: the phone offers no tutor mode and keeps no keys.
+            'timed_only' => DbBool::of($c['timed_only']),
         ], $stmt->fetchAll(PDO::FETCH_ASSOC))]);
     }
 
@@ -123,10 +126,12 @@ final class CustomerLearning
     private function content(Request $request, int $tenantId, array $contactIds, int $courseId): Response
     {
         $contactId = $this->enrolments->learnerIn($tenantId, $courseId, $contactIds);
-        $timed = self::query($request, 'mode') === 'timed';
+        $timedOnly = $this->practice->timedOnly($tenantId, $courseId);
+        // A timed-only course gives no keys whatever the mode asked.
+        $timed = $timedOnly || self::query($request, 'mode') === 'timed';
         $items = $this->items->published($tenantId, $courseId, !$timed);
         $structure = $this->structure($tenantId, $courseId);
-        $body = ['course_id' => $courseId, 'with_keys' => !$timed] + $structure + ['items' => $items];
+        $body = ['course_id' => $courseId, 'with_keys' => !$timed, 'timed_only' => $timedOnly] + $structure + ['items' => $items];
         $etag = '"' . hash('sha256', json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) . '"';
         if ($request->getHeader('If-None-Match') === $etag) {
             return new Response(304, '', ['ETag' => $etag]);

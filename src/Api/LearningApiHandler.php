@@ -91,8 +91,14 @@ final class LearningApiHandler
     public function updateCourse(Request $request, array $params): Response
     {
         return $this->run($request, function (int $t, ?int $me) use ($request, $params): Response {
-            $course = $this->courses->save($t, self::id($params['id'] ?? ''), JsonBody::parsed($request), $me);
+            $id = self::id($params['id'] ?? '');
+            $before = $this->courses->find($t, $id);
+            $course = $this->courses->save($t, $id, JsonBody::parsed($request), $me);
             $this->record($t, $me, 'learn.course_changed', 'learn_course', $course['id']);
+            if ($course['timed_only'] && !$before['timed_only']) {
+                // Phones drop the keys the next time they open the course.
+                $course['note'] = 'Learners who already opened this course may still have its answers on their phones until they open it again.';
+            }
 
             return Response::json(['data' => $course]);
         });

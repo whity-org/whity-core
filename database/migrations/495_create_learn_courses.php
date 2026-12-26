@@ -33,6 +33,7 @@ final class CreateLearnCourses
                 languages TEXT NOT NULL DEFAULT '["en"]',
                 status VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
                 settings TEXT NOT NULL DEFAULT '{}',
+                timed_only BOOLEAN NOT NULL DEFAULT FALSE,
                 created_by_profile_id INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP

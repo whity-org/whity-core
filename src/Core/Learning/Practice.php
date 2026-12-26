@@ -79,6 +79,9 @@ final class Practice
         if (strlen($filtersJson) > self::MAX_FILTERS_BYTES || !self::shallow($filters, self::MAX_FILTERS_DEPTH)) {
             throw LearningRefused::field('filters', 'Filters are at most ' . self::MAX_FILTERS_BYTES . ' bytes and ' . self::MAX_FILTERS_DEPTH . ' levels deep');
         }
+        if ($mode === 'tutor' && $this->timedOnly($tenantId, $courseId)) {
+            throw LearningRefused::field('mode', 'This course has timed tests only');
+        }
         if ($timeLimit !== null && ($timeLimit < 1 || $timeLimit > self::MAX_TIME_LIMIT)) {
             throw LearningRefused::field('time_limit_s', 'A time limit is 1 to ' . self::MAX_TIME_LIMIT . ' seconds');
         }
@@ -191,6 +194,10 @@ final class Practice
         $session = $sessionId === null ? null : $this->session($tenantId, $contactId, $sessionId);
         if ($session !== null && (int) $session['course_id'] !== $courseId) {
             throw LearningRefused::notFound('Test');
+        }
+        if ($session === null && $this->timedOnly($tenantId, $courseId)) {
+            // Marked at once, an answer outside a test would tell its key.
+            throw LearningRefused::field('session_uuid', 'In this course every answer belongs to a timed test');
         }
         $existing = $this->responseByUuid($tenantId, $clientUuid);
         if ($existing === null) {
@@ -575,6 +582,18 @@ final class Practice
             'struck' => is_array($struck) ? $struck : [],
             'version' => (int) ($r['version'] ?? 0),
         ];
+    }
+
+    /**
+     * A course whose keys reach a learner only after their hand-in is
+     * recorded: no tutor mode, no keys in content, no answer outside a test.
+     */
+    public function timedOnly(int $tenantId, int $courseId): bool
+    {
+        $stmt = $this->db->prepare('SELECT timed_only FROM learn_courses WHERE tenant_id = :t AND id = :c');
+        $stmt->execute([':t' => $tenantId, ':c' => $courseId]);
+
+        return $this->bool($stmt->fetchColumn());
     }
 
     /** @param array<string, mixed> $s */

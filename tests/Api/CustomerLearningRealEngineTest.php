@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\CustomerLearning;
+use Whity\Core\Learning\Courses;
 use Whity\Core\Learning\Enrolments;
 use Whity\Core\Learning\Items;
 use Whity\Core\Learning\LearnerData;
@@ -247,6 +248,58 @@ final class CustomerLearningRealEngineTest extends TestCase
             'course_id' => 1, 'client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000303', 'session_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000009999',
             'item_id' => $this->item, 'item_version_id' => $this->version, 'answer' => ['choices' => ['b']], 'seconds' => 30,
         ])->getStatusCode(), 'a test that does not exist');
+    }
+
+    public function testATimedOnlyCourseGivesNoKeysBeforeTheHandInWhateverIsAsked(): void
+    {
+        (new Courses($this->pdo))->save(1, 1, ['timed_only' => true], 12);
+        $keyless = static function (string $body, string $why): void {
+            self::assertStringNotContainsString('answer_key', $body, $why);
+            self::assertStringNotContainsString('The usual range', $body, $why . ': no reasons');
+            self::assertStringNotContainsString('"correct"', $body, $why . ': nothing about right or wrong');
+        };
+
+        $courses = array_values(self::data($this->call('GET', 'courses', [self::AHMAD])));
+        self::assertIsArray($courses[0] ?? null);
+        self::assertTrue($courses[0]['timed_only'], 'the phone offers timed tests only');
+        foreach (['', '?mode=tutor', '?mode=timed', '?mode=exam', '?mode=', '?mode[]=tutor', '?mode=TUTOR'] as $mode) {
+            $r = $this->call('GET', 'courses/1/content' . $mode, [self::AHMAD]);
+            self::assertSame(200, $r->getStatusCode(), $mode);
+            self::assertFalse(self::data($r)['with_keys'], "content{$mode}");
+            $keyless($r->getBody(), "content{$mode}");
+        }
+
+        $tutor = $this->call('POST', 'sessions', [self::AHMAD], ['course_id' => 1, 'client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000601', 'mode' => 'tutor', 'item_version_ids' => [$this->version]]);
+        self::assertSame(422, $tutor->getStatusCode(), 'no tutor test: it shows the answer after each question');
+        $loose = $this->call('POST', 'responses', [self::AHMAD], ['client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000602', 'course_id' => 1, 'item_id' => $this->item, 'item_version_id' => $this->version, 'answer' => ['choices' => ['b']]]);
+        self::assertSame(422, $loose->getStatusCode(), 'an answer outside a test would be marked at once');
+
+        $session = self::data($this->call('POST', 'sessions', [self::AHMAD], ['course_id' => 1, 'client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000603', 'mode' => 'timed', 'item_version_ids' => [$this->version], 'time_limit_s' => 600]));
+        $answer = $this->call('POST', 'responses', [self::AHMAD], ['client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000604', 'course_id' => 1, 'session_uuid' => $session['client_uuid'], 'item_id' => $this->item, 'item_version_id' => $this->version, 'answer' => ['choices' => ['b']]]);
+        self::assertSame(201, $answer->getStatusCode(), $answer->getBody());
+        $keyless($answer->getBody(), 'the answer\'s reply');
+        $state = $this->call('GET', 'courses/1/state', [self::AHMAD]);
+        $keyless($state->getBody(), 'the state route');
+        self::assertNull(self::data($state)['states'][0]['last_correct']);
+        self::assertSame(0, self::data($this->call('GET', 'courses/1/results', [self::AHMAD]))['overall']['total'], 'results');
+        $download = $this->data->export(1, [self::AHMAD]);
+        self::assertNull($download['answers'][0]['correct'], "the learner's own download");
+        self::assertSame(409, $this->call('GET', 'sessions/' . $session['id'] . '/review', [self::AHMAD])->getStatusCode(), 'no review before the hand-in');
+
+        $this->call('PATCH', 'sessions/' . $session['id'], [self::AHMAD], ['state' => 'submitted', 'time_used_s' => 60], ['If-Match' => '"1"']);
+        $review = self::data($this->call('GET', 'sessions/' . $session['id'] . '/review', [self::AHMAD]));
+        self::assertSame(['correct' => ['b']], $review['items'][0]['answer_key'], 'after the hand-in: that test\'s questions');
+        self::assertCount(1, $review['items']);
+        self::assertTrue($this->data->export(1, [self::AHMAD])['answers'][0]['correct'], 'and the download says so then');
+        $keyless($this->call('GET', 'courses/1/content', [self::AHMAD])->getBody(), 'content after a hand-in still has no keys');
+    }
+
+    public function testAPracticeCourseStaysAsItIs(): void
+    {
+        $content = self::data($this->call('GET', 'courses/1/content', [self::AHMAD]));
+        self::assertTrue($content['with_keys']);
+        self::assertFalse($content['timed_only']);
+        self::assertSame(201, $this->call('POST', 'sessions', [self::AHMAD], ['course_id' => 1, 'client_uuid' => '8a1f0c52-4e7b-4c55-9e7e-000000000701', 'mode' => 'tutor', 'item_version_ids' => [$this->version]])->getStatusCode());
     }
 
     public function testALearnerEnrolledAgainStillHearsOfTheRemoval(): void

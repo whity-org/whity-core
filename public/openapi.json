@@ -93592,6 +93592,10 @@
                                             "published",
                                             "archived"
                                         ]
+                                    },
+                                    "timed_only": {
+                                        "type": "boolean",
+                                        "description": "Timed tests only: no learner gets a question's answer, reasons or explanation before their hand-in is recorded. Off by default. Turning it on can't take answers back from phones that already opened the course; they drop them the next time they open it."
                                     }
                                 },
                                 "required": [
@@ -93844,6 +93848,10 @@
                                             "published",
                                             "archived"
                                         ]
+                                    },
+                                    "timed_only": {
+                                        "type": "boolean",
+                                        "description": "Timed tests only: no learner gets a question's answer, reasons or explanation before their hand-in is recorded. Off by default. Turning it on can't take answers back from phones that already opened the course; they drop them the next time they open it."
                                     }
                                 }
                             }
@@ -94646,7 +94654,7 @@
                 "tags": [
                     "learning"
                 ],
-                "description": "A teacher sees the groups they teach; `learn_results:read_all` sees everyone. An assistant or plugin sees a code for each learner, not a name, unless the workspace turns names on, and nothing for a group under five learners.",
+                "description": "Each learner's `timed_tests` says how many timed tests the school timed, how many were timed on the phone (started offline), and how many answers came late. The school times a test's start and hand-in; an answer's own time comes from the phone (how long it waited before it was sent). A teacher sees the groups they teach; `learn_results:read_all` sees everyone. An assistant or plugin sees a code for each learner, not a name, unless the workspace turns names on, and nothing for a group under five learners.",
                 "parameters": [
                     {
                         "name": "id",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Learning;
 
 use PDO;
+use Whity\Core\Db\DbBool;
 
 /**
  * Courses, their topics (facets and values) and skills (design 57, section
@@ -39,7 +40,10 @@ final class Courses
     }
 
     /**
-     * @param array<string, mixed> $in handle, title, summary, languages, status
+     * `timed_only`: no learner gets a question's key, reasons or explanation
+     * before their hand-in is recorded (no tutor mode, no keys in content).
+     *
+     * @param array<string, mixed> $in handle, title, summary, languages, status, timed_only
      *
      * @return array<string, mixed>
      */
@@ -48,7 +52,7 @@ final class Courses
         $fields = [];
         if ($id === null || array_key_exists('handle', $in)) {
             $handle = $in['handle'] ?? null;
-            if (!is_string($handle) || preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $handle) !== 1) {
+            if (!is_string($handle) || preg_match('/^[a-z0-9][a-z0-9-]{0,63}\z/', $handle) !== 1) {
                 throw LearningRefused::field('handle', 'A short name of lower-case letters, digits and dashes');
             }
             $taken = $this->db->prepare('SELECT 1 FROM learn_courses WHERE tenant_id = :t AND handle = :h AND id <> :i');
@@ -76,6 +80,12 @@ final class Courses
                 throw LearningRefused::field('status', 'A course is a draft, published or archived');
             }
             $fields['status'] = $in['status'];
+        }
+        if (array_key_exists('timed_only', $in)) {
+            if (!is_bool($in['timed_only'])) {
+                throw LearningRefused::field('timed_only', 'Give true or false');
+            }
+            $fields['timed_only'] = $in['timed_only'] ? 1 : 0;
         }
         if ($id === null) {
             $cols = array_keys($fields);
@@ -227,6 +237,7 @@ final class Courses
             'summary' => json_decode((string) $r['summary'], true, 8, JSON_THROW_ON_ERROR),
             'languages' => json_decode((string) $r['languages'], true, 4, JSON_THROW_ON_ERROR),
             'status' => (string) $r['status'],
+            'timed_only' => DbBool::of($r['timed_only'] ?? false),
         ];
     }
 }

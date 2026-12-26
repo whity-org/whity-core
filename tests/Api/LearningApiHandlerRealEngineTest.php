@@ -117,6 +117,25 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         return is_array($j['data'] ?? null) ? $j['data'] : $j;
     }
 
+    public function testTurningTimedOnlyOnTellsTheTeacherAboutCopiesAlreadyLoaded(): void
+    {
+        $course = $this->course();
+        $on = self::data($this->handler->updateCourse(self::as(new Request('PATCH', "/api/learn/courses/{$course}", [], (string) json_encode(['timed_only' => true])), self::AMRO), ['id' => (string) $course]));
+        self::assertTrue($on['timed_only']);
+        self::assertStringContainsString('may still have its answers on their phones', (string) $on['note']);
+        $again = self::data($this->handler->updateCourse(self::as(new Request('PATCH', "/api/learn/courses/{$course}", [], (string) json_encode(['title' => ['en' => 'Renamed']])), self::AMRO), ['id' => (string) $course]));
+        self::assertArrayNotHasKey('note', $again, 'said once, when it is turned on');
+        $bad = $this->handler->updateCourse(self::as(new Request('PATCH', "/api/learn/courses/{$course}", [], (string) json_encode(['timed_only' => 'yes'])), self::AMRO), ['id' => (string) $course]);
+        self::assertSame(422, $bad->getStatusCode());
+    }
+
+    private static function as(Request $r, int $profile): Request
+    {
+        $r->user = (object) ['profile_id' => $profile, 'tenant_id' => 1];
+
+        return $r;
+    }
+
     private function waiting(int $item): int
     {
         return (int) self::one($this->pdo, 'SELECT MAX(id) FROM learn_item_versions WHERE item_id = ' . $item);
