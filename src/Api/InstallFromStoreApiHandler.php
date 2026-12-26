@@ -700,7 +700,11 @@ final class InstallFromStoreApiHandler
     ): Response {
         // Looked at before anything is turned off: what can't be replaced keeps running.
         if (!$installer->isStaged($name, $sha256)) {
-            return Response::error('No update is staged for this plugin.', 409);
+            // Its files are gone, or wait where an older Whity put them: offered anew.
+            $installer->discardStagedUpdate($name);
+            $this->records?->clearPending($name);
+
+            return Response::error('This update has to be fetched again. The plugin was not changed.', 409, ['reason' => 'update_gone']);
         }
         // Another update may have gone in while this one was fetched.
         $now = $this->records?->install($name)['version'] ?? null;
@@ -722,13 +726,16 @@ final class InstallFromStoreApiHandler
                 }
             }
             $installer->applyStagedUpdate($name, $sha256);
-        } catch (PluginPackageInvalid $e) {
-            foreach ($turnedOff as $id) {
-                $loader->reEnablePlugin($id);
-            }
-
-            return Response::error($e->clientMessage(), 409, $e->clientDetails());
         } catch (\Throwable $e) {
+            // Still staged: the old files are the ones in place, so they go on as they were.
+            if ($installer->isStaged($name, $sha256)) {
+                foreach ($turnedOff as $id) {
+                    $loader?->reEnablePlugin($id);
+                }
+            }
+            if ($e instanceof PluginPackageInvalid) {
+                return Response::error($e->clientMessage(), 409, $e->clientDetails());
+            }
             error_log('[InstallFromStore] update apply failed: ' . $e->getMessage());
             return Response::error('The update could not be applied.', 500);
         }

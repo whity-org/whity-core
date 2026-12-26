@@ -430,6 +430,49 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
 
         self::assertSame(409, $response->getStatusCode());
         self::assertSame('active', $this->mustBeListed()['status'], 'nothing was replaced, so nothing is turned off');
+        self::assertNull($this->mustBeListed()['install']['update_waiting'], 'the page offers it again instead of a yes that leads nowhere');
+        self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
+        self::assertSame('waiting_approval', $this->update('2.0.0', ['acme:delete'])['status']);
+        self::assertSame(200, $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+    }
+
+    /** An update that waited where Whity put it before each had its own place (WHIT-2116). */
+    public function testAnUpdateWaitingInTheOldPlaceIsOfferedAgain(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        $waiting = $this->pluginDir . '/' . PluginInstaller::PENDING_DIR . '/';
+        self::assertTrue(rename($waiting . $this->plugin . '@' . $this->install()['pending_sha256'], $waiting . $this->plugin));
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('update_gone', $response->getBody());
+        self::assertNull($this->install()['pending_version']);
+        self::assertDirectoryDoesNotExist($waiting . $this->plugin);
+        self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
+    }
+
+    /** The old version was moved away and the new one can't be moved in: the old one is back, and on. */
+    public function testASwapThatFailsHalfwayPutsTheOldVersionBackOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        // The new version is one file, and a folder that can't be replaced has its place.
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => '2.0.0']];
+        $this->package = str_replace("'1.0.0'", "'2.0.0'", $this->liveSource());
+        $blocked = $this->pluginDir . '/' . $this->plugin . '.php.disabled';
+        mkdir($blocked);
+        file_put_contents($blocked . '/x.txt', 'x');
+
+        $response = $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode(), $response->getBody());
+        self::assertStringContainsString('could not be applied', $response->getBody());
+        self::assertStringContainsString("'1.0.0'", $this->liveSource());
+        self::assertFileDoesNotExist($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL);
+        self::assertSame('active', $this->mustBeListed()['status']);
+        self::assertSame('1.0.0', $this->install()['version']);
     }
 
     public function testARefusedOlderPackageLeavesTheWaitingUpdateAlone(): void
