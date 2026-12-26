@@ -6,10 +6,12 @@ namespace Whity\Sdk\Context;
 
 use Whity\Sdk\Audit\AuditTrail;
 use Whity\Sdk\Calendar\WorkspaceBookings;
+use Whity\Sdk\Calendar\WorkspaceCalendar;
 use Whity\Sdk\Calendar\WorkspaceTimeOff;
 use Whity\Sdk\Contacts\WorkspaceContacts;
 use Whity\Sdk\Database\WorkspaceTables;
 use Whity\Sdk\Delegation\WorkspaceAway;
+use Whity\Sdk\Documents\DocumentFiles;
 use Whity\Sdk\Documents\PluginDocumentStore;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpClient;
@@ -141,6 +143,19 @@ interface PluginScope
     public function bookings(): WorkspaceBookings;
 
     /**
+     * One person's calendar in this workspace, for a plugin that keeps it in
+     * step with an outside one (SDK 1.285): read what is on it, keep outside
+     * events on it, and change or cancel the person's own events.
+     */
+    public function calendar(): WorkspaceCalendar;
+
+    /**
+     * The issued documents one person may see here, and their PDFs, read only
+     * (SDK 1.285).
+     */
+    public function documentFiles(): DocumentFiles;
+
+    /**
      * Tell open screens in this workspace that this plugin's data changed
      * (SDK 1.223, #2862): the topics it declared with
      * {@see \Whity\Sdk\Contribute\PluginLiveTopicsInterface}, heard only by
@@ -160,4 +175,14 @@ interface PluginScope
      * today's date (SDK 1.273, WHIT-1951). Needs no declaration.
      */
     public function dates(): WorkspaceDates;
+
+    /**
+     * Whether this plugin's data is being removed for good: it was uninstalled
+     * and the days the host keeps the data are over (SDK 1.285, WHIT-2087).
+     *
+     * For a migration's `down()` that refuses to lose records. True only while
+     * the host's own clean-up runs `down()` for this plugin; false on a
+     * rollback and everywhere else. Needs no declaration.
+     */
+    public function removingData(): bool;
 }

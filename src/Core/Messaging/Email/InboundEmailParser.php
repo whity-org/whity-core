@@ -66,6 +66,55 @@ final class InboundEmailParser
     }
 
     /**
+     * What this email reports about one we sent, or null when it is an
+     * ordinary email. Only the standard form counts (RFC 3464): a mail that
+     * merely looks or reads like a report stays a message somebody can answer.
+     */
+    public static function returned(string $raw): ?ReturnedEmail
+    {
+        if ($raw === '' || strlen($raw) > self::MAX_RAW_BYTES) {
+            return null;
+        }
+        [$headers, $body] = self::split(str_replace("\r\n", "\n", $raw));
+        [$type, $params] = self::contentType($headers['content-type'] ?? '');
+        if ($type !== 'multipart/report' || strtolower($params['report-type'] ?? '') !== 'delivery-status' || !isset($params['boundary'])) {
+            return null;
+        }
+
+        $messageId = null;
+        $failed = false;
+        $told = false;
+        $status = '';
+        foreach (self::parts($body, $params['boundary']) as $part) {
+            [$partHeaders, $partBody] = self::split($part);
+            $partType = self::contentType($partHeaders['content-type'] ?? 'text/plain')[0];
+            $content = ltrim(self::decodeBody($partBody, $partHeaders['content-transfer-encoding'] ?? '', 'utf-8'), "\n");
+            if ($partType === 'message/delivery-status') {
+                $told = true;
+                // One block of fields for the report, then one for each recipient. Ours has one.
+                foreach (preg_split('/\n[ \t]*\n/', $content) ?: [] as $block) {
+                    $fields = self::split(trim($block, "\n"))[0];
+                    if (strtolower(trim(self::withoutComment($fields['action'] ?? ''))) === 'failed') {
+                        $failed = true;
+                        $status = preg_match('/^[245]\.\d{1,3}\.\d{1,3}/', trim($fields['status'] ?? ''), $m) === 1 ? $m[0] : '';
+                    }
+                }
+            } elseif ($messageId === null && in_array($partType, ['message/rfc822', 'text/rfc822-headers', 'message/rfc822-headers', 'message/global', 'message/global-headers'], true)) {
+                $messageId = self::ids(self::split($content)[0]['message-id'] ?? '')[0] ?? null;
+            }
+        }
+        // Some servers leave the original out and only answer to it.
+        $messageId ??= self::ids($headers['in-reply-to'] ?? '')[0] ?? null;
+
+        return $told && $messageId !== null ? new ReturnedEmail($messageId, $failed, $status) : null;
+    }
+
+    private static function withoutComment(string $value): string
+    {
+        return (string) preg_replace('/\([^)]*\)/', '', $value);
+    }
+
+    /**
      * Strip `Re:`, `Fwd:` and their Arabic forms from the front of a subject,
      * however many there are.
      */

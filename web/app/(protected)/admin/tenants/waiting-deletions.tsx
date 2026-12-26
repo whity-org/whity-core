@@ -6,6 +6,7 @@
  * whatever page or search the list is on.
  */
 
+import Link from 'next/link';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { components } from '@whity/api-client';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -38,6 +39,8 @@ function useReasonText() {
         return t('tenants.waiting.renewal', 'Something it pays for would be charged again. An owner has to end it at the payment provider first.');
       case 'payment_service':
         return t('tenants.waiting.paymentService', 'The payment service does not answer. Whity tries again every hour.');
+      case 'subscription':
+        return t('tenants.waiting.subscription', 'It has a subscription, and no payment plugin is on that could stop it. Turn the payment plugin on. If it is gone for good, end the subscription at the payment provider, then say so on the workspace’s page under Plan and billing.');
       case 'kept':
         return t('tenants.waiting.kept', 'An owner had kept it, and a restored backup closed it again. It is not deleted. An owner can open it again from My workspaces.');
       case 'late':
@@ -87,6 +90,11 @@ export function WaitingDeletions({ waiting }: { waiting: WaitingDeletion[] }) {
                 {it.reasons.map((reason) => (
                   <li key={reason.code}>
                     <p>{reasonText(reason.code)}</p>
+                    {reason.code === 'subscription' && (
+                      <Link href={`/admin/tenants/${it.id}`} className="mt-1 inline-block text-sm font-medium underline underline-offset-4">
+                        {t('tenants.waiting.openWorkspace', 'Open {name}', { name })}
+                      </Link>
+                    )}
                     {reason.details.length > 0 && (
                       <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                         <span>{t('tenants.waiting.details', 'For whoever fixes it:')}</span>

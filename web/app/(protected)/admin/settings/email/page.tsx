@@ -19,6 +19,7 @@ import {
   IconMail,
   IconSend,
 } from '@tabler/icons-react';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import {
   SETTINGS_MANAGE,
@@ -111,11 +112,14 @@ interface MailStatus {
     has_refresh_token: boolean;
     state: OAuthState;
   };
+  /** Emails that could not be sent in the last 24 hours. */
+  failures: { count: number; last_at: string } | null;
 }
 
 const NO_MAIL_STATUS: MailStatus = {
   has_smtp_password: false,
   oauth: { has_client_secret: false, has_refresh_token: false, state: 'not_connected' },
+  failures: null,
 };
 
 /** Where the connection stands, in plain words, with what to do about it. */
@@ -254,6 +258,7 @@ function EmailSettingsForm({
   addToast: ReturnType<typeof useToast>['addToast'];
 }) {
   const t = useTranslation('admin');
+  const dates = useDateDisplay();
 
   const { data, error, refetch } = useFetch(async () => {
     const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
@@ -271,7 +276,11 @@ function EmailSettingsForm({
     const payload =
       body && typeof body === 'object' ? (body as { data?: unknown }).data : undefined;
     if (!payload || typeof payload !== 'object') return NO_MAIL_STATUS;
-    const { has_smtp_password, oauth } = payload as { has_smtp_password?: unknown; oauth?: Partial<MailStatus['oauth']> };
+    const { has_smtp_password, oauth, failures } = payload as {
+      has_smtp_password?: unknown;
+      oauth?: Partial<MailStatus['oauth']>;
+      failures?: MailStatus['failures'];
+    };
     return {
       has_smtp_password: Boolean(has_smtp_password),
       oauth: {
@@ -279,6 +288,7 @@ function EmailSettingsForm({
         has_refresh_token: Boolean(oauth?.has_refresh_token),
         state: oauth?.state ?? 'not_connected',
       },
+      failures: failures ?? null,
     };
   }, []);
 
@@ -317,6 +327,12 @@ function EmailSettingsForm({
   const transport = valueOf(MAIL_KEYS.transport);
   const dirty = Object.keys(draft).length > 0;
   const hasPassword = status?.has_smtp_password ?? false;
+  // Only once the status is really known: a failed load says nothing about the password.
+  const passwordMissing =
+    Boolean(status) &&
+    status !== NO_MAIL_STATUS &&
+    !hasPassword &&
+    (global?.[MAIL_KEYS.username] ?? '').trim() !== '';
   const authMode = valueOf(MAIL_KEYS.authMode);
   const provider = valueOf(MAIL_KEYS.oauthProvider);
   const oauth = status?.oauth ?? NO_MAIL_STATUS.oauth;
@@ -363,14 +379,24 @@ function EmailSettingsForm({
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
+      const { data: saved, error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
       if (patchError) {
         setFieldErrors(fieldErrorsFrom(patchError));
         throw new Error(
           errorMessage(patchError, t('settings.email.error.save', 'Failed to save email settings'))
         );
       }
-      addToast(t('settings.email.saved', 'Email settings saved.'), 'success');
+      if (saved?.mail_password_cleared) {
+        addToast(
+          t(
+            'settings.email.saved.passwordCleared',
+            'Email settings saved. The mail server changed, so enter its password again.'
+          ),
+          'warning'
+        );
+      } else {
+        addToast(t('settings.email.saved', 'Email settings saved.'), 'success');
+      }
       setDraft({});
       refetch();
       refetchStatus();
@@ -528,6 +554,17 @@ function EmailSettingsForm({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {status?.failures && (
+            <Alert variant="warning" data-testid="email-failures">
+              <AlertDescription>
+                {t(
+                  'settings.email.failures',
+                  'Emails that could not be sent in the last 24 hours: {count}. Last one: {when}. Send a test email below to check the settings.',
+                  { count: status.failures.count, when: dates.dateTime(status.failures.last_at) ?? '' }
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           {control(MAIL_KEYS.transport)}
           {transport === 'none' && (
             <Alert variant="info" data-testid="email-transport-note">
@@ -695,6 +732,16 @@ function EmailSettingsForm({
                     : t('settings.email.smtp.password.status.unset', 'Not set')}
                 </Badge>
               </div>
+              {passwordMissing && (
+                <Alert variant="warning" data-testid="email-password-missing">
+                  <AlertDescription>
+                    {t(
+                      'settings.email.smtp.password.missing',
+                      'Email is not going out. Enter the password for this mail server, or remove the username if it needs no sign-in.'
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
               <div className="flex items-center gap-2">
                 <Input
                   id="email-smtp-password"

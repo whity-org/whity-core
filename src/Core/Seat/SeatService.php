@@ -129,16 +129,8 @@ final class SeatService
             $statuses[] = MembershipRepository::STATUS_INVITED;
         }
 
+        $count = $this->members($tenantId, $statuses);
         $placeholders = implode(',', array_fill(0, count($statuses), '?'));
-        $stmt = $this->db->prepare(
-            "SELECT COUNT(DISTINCT m.profile_id) FROM memberships m
-               JOIN profiles p ON p.id = m.profile_id
-              WHERE m.tenant_id = ? AND m.status IN ({$placeholders})
-                AND " . self::STAFF_ONLY
-        );
-        $stmt->execute([$tenantId, ...$statuses]);
-
-        $count = (int) $stmt->fetchColumn();
 
         if ($this->countsInvited($tenantId)) {
             // #2663: pending staff invitations live in `invitations` (not `memberships`),
@@ -224,8 +216,10 @@ final class SeatService
      *        Note that re-activating a SUSPENDED member does need a seat: a
      *        suspended membership holds none, so bringing it back takes one.
      *        That is the same rule read from the other side, not an exception.
+     * @param string|null $email The same, for a caller that knows only the
+     *        address: a waiting invitation holds a place too (WHIT-2018).
      */
-    public function decide(int $tenantId, ?int $profileId = null): SeatDecision
+    public function decide(int $tenantId, ?int $profileId = null, ?string $email = null): SeatDecision
     {
         if ($tenantId === self::SYSTEM_TENANT_ID) {
             return SeatDecision::allowed(self::MODE_OFF, -1, 0);
@@ -244,7 +238,9 @@ final class SeatService
         $used = $this->used($tenantId);
 
         // Somebody who already holds a seat here is not taking another one.
-        if ($profileId !== null && $this->holdsSeat($tenantId, $profileId)) {
+        if (($profileId !== null && $this->holdsSeat($tenantId, $profileId))
+            || ($email !== null && $this->addressHoldsSeat($tenantId, $email))
+        ) {
             return SeatDecision::allowed($mode, $limit, $used);
         }
 
@@ -258,6 +254,83 @@ final class SeatService
         return $mode === self::MODE_BLOCK
             ? SeatDecision::blocked($mode, $limit, $used)
             : SeatDecision::warned($mode, $limit, $used);
+    }
+
+    /**
+     * May somebody who was invited come in now?
+     *
+     * Whoever is in counts, and whoever an administrator added and has not signed in
+     * yet, where those hold a place at all: nothing asks again when they come in.
+     * Other open invitations have taken no place. With them counted, one free place
+     * and two people invited to it let neither of them in (WHIT-2025).
+     */
+    public function mayComeIn(int $tenantId): bool
+    {
+        if ($tenantId === self::SYSTEM_TENANT_ID || $this->enforcementMode($tenantId) !== self::MODE_BLOCK) {
+            return true;
+        }
+        $limit = $this->limit($tenantId);
+        $statuses = [MembershipRepository::STATUS_ACTIVE];
+        if ($this->countsInvited($tenantId)) {
+            $statuses[] = MembershipRepository::STATUS_INVITED;
+        }
+
+        return $limit === EntitlementRegistry::UNLIMITED || $this->members($tenantId, $statuses) < $limit;
+    }
+
+    /**
+     * The limit and what is used of it, to show before somebody invites; null
+     * when nothing is limited here.
+     *
+     * @return array{limit: int, used: int}|null
+     */
+    public function places(int $tenantId): ?array
+    {
+        if ($tenantId === self::SYSTEM_TENANT_ID || $this->enforcementMode($tenantId) === self::MODE_OFF) {
+            return null;
+        }
+        $limit = $this->limit($tenantId);
+
+        return $limit === EntitlementRegistry::UNLIMITED ? null : ['limit' => $limit, 'used' => $this->used($tenantId)];
+    }
+
+    /** The same question for an address: {@see self::used()} already counts it, as a member or as invited. */
+    private function addressHoldsSeat(int $tenantId, string $email): bool
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare('SELECT DISTINCT profile_id FROM profile_emails WHERE LOWER(email) = LOWER(?)');
+        $stmt->execute([$email]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $profileId) {
+            if ($this->holdsSeat($tenantId, (int) $profileId)) {
+                return true;
+            }
+        }
+        if (!$this->countsInvited($tenantId)) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM invitations
+              WHERE tenant_id = ? AND LOWER(email) = LOWER(?) AND status = 'pending' AND kind = 'member' AND expires_at > ?
+              LIMIT 1"
+        );
+        $stmt->execute([$tenantId, $email, gmdate('Y-m-d H:i:s')]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** @param non-empty-list<string> $statuses */
+    private function members(int $tenantId, array $statuses): int
+    {
+        $placeholders = implode(',', array_fill(0, count($statuses), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(DISTINCT m.profile_id) FROM memberships m
+               JOIN profiles p ON p.id = m.profile_id
+              WHERE m.tenant_id = ? AND m.status IN ({$placeholders})
+                AND " . self::STAFF_ONLY
+        );
+        $stmt->execute([$tenantId, ...$statuses]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     /** Does this profile already occupy a seat in this tenant? */

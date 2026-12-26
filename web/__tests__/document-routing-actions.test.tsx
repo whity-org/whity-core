@@ -678,6 +678,12 @@ describe('RouteActPanel says where it goes', () => {
     expect(posted()).toEqual({ action: 'return_asked' });
   });
 
+  it('tells a stand-in why their own request waits', async () => {
+    answer({ now, take_back: null, sent: null, own_request_with: 'Awss Haddad' });
+    show(false);
+    expect(await screen.findByText('You sent this, so you can’t answer it for Awss Haddad. It waits for them until they are back.')).toBeInTheDocument();
+  });
+
   it('says that it was asked for already', async () => {
     const late = { ...mine, can: false, reason: 'acted', by: 'Awss Haddad', at: '2026-08-20T11:00:00Z' };
     answer({ now, take_back: late, sent: null, can_ask_return: false, return_asked: { by: 'Me', at: '2026-08-20T12:00:00Z', mine: true } });

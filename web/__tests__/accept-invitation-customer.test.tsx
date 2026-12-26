@@ -34,8 +34,9 @@ jest.mock('@/components/sso-login-buttons', () => ({ SsoLoginButtons: () => null
 
 const GET = jest.fn();
 const POST = jest.fn();
+const OPENED = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => (a[0] === '/api/v1/invitations/opened' ? Promise.resolve(OPENED(...a)) : POST(...a)) },
 }));
 
 import { LanguageContext } from '@whity/features/i18n';
@@ -87,7 +88,7 @@ describe('the invitation page (WHIT-1534)', () => {
     GET.mockResolvedValue(ok({ ...preview, customer_account: false, customer_area_path: null }));
     render(<AcceptInvitationPage />);
 
-    expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: user.');
+    expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: Member.');
     expect(screen.getByText('Accept your invitation')).toBeInTheDocument();
     expect(screen.queryByTestId('public-shell')).toBeNull();
   });
@@ -101,7 +102,7 @@ describe('the invitation page (WHIT-1534)', () => {
     [404, 'invitation_expired', 'has expired'],
     [404, 'invitation_replaced', 'newer invitation'],
     [404, 'invitation_withdrawn', 'withdrawn or declined'],
-    [404, 'invitation_closed', 'can’t be used now'],
+    [404, 'invitation_closed', 'can’t be used any more. Ask the workspace'],
     [404, undefined, 'isn’t an invitation link we know'],
     [429, undefined, 'wasn’t checked'],
     [500, undefined, 'not in your link'],

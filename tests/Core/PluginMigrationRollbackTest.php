@@ -86,6 +86,19 @@ class PluginMigrationRollbackTest extends TestCase
         $this->assertContains('plugin:HelloWorld:AddHelloColumn', $list);
     }
 
+    /** WHIT-2087: "_" in a name is that character, not any. */
+    public function testAnotherPluginsRecordsAreNotMatchedByAnUnderscoreInTheName(): void
+    {
+        $this->insertMigration('plugin:my_shop:CreateTable');
+        $this->insertMigration('plugin:my-shop:CreateTable');
+        $this->insertMigration('plugin:my%shop:CreateTable');
+
+        $this->assertSame(['plugin:my_shop:CreateTable'], $this->service->listMigrationsForPlugin('my_shop'));
+        $this->assertSame(['plugin:my_shop:CreateTable'], $this->service->rollback('my_shop')['rolled_back']);
+        $this->assertSame(['plugin:my%shop:CreateTable'], $this->service->listMigrationsForPlugin('my%shop'));
+        $this->assertSame(['plugin:my-shop:CreateTable'], $this->service->listMigrationsForPlugin('my-shop'));
+    }
+
     public function testRollbackReturnsRowsInReverseIdOrder(): void
     {
         $this->insertMigration('plugin:Ordered:First');

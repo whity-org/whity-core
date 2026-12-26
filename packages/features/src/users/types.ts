@@ -15,6 +15,8 @@
  * page without removing the role edit modal.
  */
 
+import type { ReactNode } from 'react';
+
 /**
  * One person, as `GET /api/users/{id}` describes them in the caller's tenant.
  *
@@ -44,6 +46,8 @@ export interface UserRecord {
   status: string;
   /** The GLOBAL account switch (`profiles.status`): `active` | `inactive`. */
   accountStatus: string;
+  /** It is off and whoever runs the installation did that, so only they switch it on. */
+  switchedOffByInstallation?: boolean;
   /** Latest session activity in this workspace. Null when there is none. */
   lastActiveAt: string | null;
   twoStep: { enabled: boolean; required: boolean; requiredDirectly: boolean };
@@ -146,7 +150,7 @@ export interface UsersAdapter {
   sendPasswordResetLink(id: number): Promise<void>;
   /** Require two-step of this person, or remove the policy naming them. */
   setTwoStepRequirement?(id: number, tenantId: number, required: boolean): Promise<void>;
-  /** Switch the account on or off. Optional: a host that omits it gets no Deactivate. */
+  /** Switch the whole account on or off, in every workspace. Off is for whoever runs the installation ({@link UserRecordScreenProps.wholeAccounts}). */
   setAccountStatus?(id: number, status: 'active' | 'inactive'): Promise<void>;
   /** Remove the person from this workspace. Optional: a host that omits it gets no Delete. */
   deleteUser?(id: number): Promise<void>;
@@ -174,6 +178,8 @@ export interface UserRecordScreenProps {
   adapter: UsersAdapter;
   /** The person this page is about — the route's dynamic segment. */
   userId: number;
+  /** The caller runs the installation, so they may switch a whole account off. */
+  wholeAccounts?: boolean;
   /** Resolved, fail-closed capability check. */
   can: (capability: string) => boolean;
   /** Optional translator; defaults to identity (keys render as literals). */
@@ -187,5 +193,12 @@ export interface UserRecordScreenProps {
   ) => void;
   /** Navigate back to the users list (host-supplied, same seam as the roles page). */
   onBack: () => void;
+  /**
+   * Suspending in this workspace, and ending that: the host asks, does it and shows the page anew.
+   * Left out, neither is offered.
+   */
+  standing?: { suspend: (person: UserRecord) => void; giveBack: (person: UserRecord) => void };
+  /** What the host settles together with a removal: shown in its window, and done once the person is removed. */
+  removal?: { onOpenChange: (open: boolean) => void; content: ReactNode; afterwards: () => Promise<void> };
   className?: string;
 }

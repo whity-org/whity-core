@@ -6,6 +6,7 @@ namespace Tests\Core\Convening;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\RefusedStatement;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Audience\ExplicitRuleResolver;
 use Whity\Core\Convening\AgendaRepository;
@@ -31,10 +32,12 @@ use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Group\GroupResolver;
 use Whity\Core\Group\GroupRuleResolver;
 use Whity\Core\Group\UserGroupRepository;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Database\SequenceCounters;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * Real-engine tests for the CONVENING seam: a body's decision answering a
@@ -92,6 +95,7 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
     private DecisionRepository $decisions;
     private InvitationRepository $invitations;
     private DecisionRecorder $recorder;
+    private HookManager $hooks;
     private DocumentRouter $router;
     private RouteRecipientRepository $recipients;
 
@@ -138,7 +142,7 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
                 new GlobalSettingsRepository($this->pdo),
                 new TenantSettingsRepository($this->pdo)
             ),
-            null
+            $this->hooks = new HookManager()
         );
 
         $this->recorder = new DecisionRecorder(
@@ -153,7 +157,8 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
                 $routes,
                 $steps,
                 $this->recipients
-            )
+            ),
+            $this->hooks
         );
 
         $this->boardId = $this->bodies->create(
@@ -225,6 +230,40 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
             'the decision must point at the trail entry it produced, or "approved and advanced" is '
             . 'indistinguishable from "approved and nothing happened"'
         );
+    }
+
+    /** WHIT-2032: a listener emails the next person, which no rollback undoes. */
+    public function testTheNextPersonIsToldOnlyOnceTheDecisionIsKept(): void
+    {
+        $documentId = $this->seedDocument();
+        $this->issueGateReaching($documentId, self::CHAIR);
+        $item = $this->heldMeetingWithItem($this->boardId, $documentId);
+        $told = [];
+        $this->hooks->listen(Events::DOCUMENT_ROUTE_ACTED, function (array $data) use (&$told): array {
+            $told[] = $this->pdo->inTransaction();
+
+            return $data;
+        });
+        $decide = fn (): array => $this->recorder->record(
+            self::TENANT,
+            $item,
+            DecisionVerdict::APPROVED,
+            'Meets the published criteria.',
+            '2026-03-04 10:00:00',
+            self::CHAIR
+        );
+
+        RefusedStatement::on($this->pdo, 'INSERT INTO meeting_decisions');
+        try {
+            $decide();
+            self::fail('The decision was not saved.');
+        } catch (\PDOException) {
+        }
+        self::assertSame([], $told, 'nobody hears of a decision that was taken back');
+
+        $this->pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [\PDOStatement::class]);
+        $decide();
+        self::assertSame([false], $told, 'told once, after it was kept');
     }
 
     // -- 2. a rejection goes somewhere an approval never does ---------------
@@ -602,6 +641,44 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
         self::assertIsArray($event);
         self::assertSame(self::SECRETARY, (int) $event['actor_profile_id'], 'the trail names who acted');
         self::assertSame(self::CHAIR, (int) $event['on_behalf_of_profile_id'], 'and whom they acted for');
+    }
+
+    /** WHIT-2139: whoever sent the document decides nothing on it for the chair, in a meeting either. */
+    public function testADelegateWhoSentTheDocumentDoesNotCarryTheDecisionForTheChair(): void
+    {
+        self::assertIsArray((new \Whity\Core\Delegation\AwayService($this->pdo))->start(
+            self::TENANT,
+            self::CHAIR,
+            self::ISSUER,
+            gmdate('Y-m-d'),
+            gmdate('Y-m-d', time() + 3 * 86400),
+            [\Whity\Core\Delegation\AwayService::FLOWS],
+            null,
+        ));
+        $decide = function (int $documentId): array {
+            return $this->recorder->record(
+                self::TENANT,
+                $this->heldMeetingWithItem($this->boardId, $documentId),
+                DecisionVerdict::APPROVED,
+                null,
+                '2026-03-04 10:00:00',
+                self::ISSUER
+            )['routing'];
+        };
+        $own = $this->seedDocument();
+        $ownRoute = $this->issueGateReaching($own, self::CHAIR);
+        $result = $decide($own);
+        self::assertFalse($result['applied']);
+        self::assertSame(DecisionRouteBridge::NO_OPEN_ITEM, $result['reason']);
+        self::assertSame([], $this->rowsAtPosition($own, $ownRoute, 2), 'it still waits for the chair');
+
+        // What somebody else sent, they decide for the chair as before.
+        $other = $this->seedDocument();
+        $otherRoute = $this->issueGateReaching($other, self::CHAIR);
+        $this->pdo->exec('UPDATE documents SET created_by = ' . self::MEMBER . " WHERE id = {$other}");
+        $this->pdo->exec('UPDATE document_routes SET created_by = ' . self::MEMBER . ' WHERE id = ' . (int) $otherRoute['id']);
+        self::assertTrue($decide($other)['applied']);
+        self::assertNotSame([], $this->rowsAtPosition($other, $otherRoute, 2));
     }
 
     public function testABodyMemberHoldingTheItemIsNotActedForByTheRecorder(): void

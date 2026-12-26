@@ -105,6 +105,16 @@ test('somebody who already sent it chooses where to go', async () => {
   expect(openPage).toHaveBeenCalledWith('/admin/x/my-form-submissions');
 });
 
+test('somebody suspended hears that their access is paused, not that the code is wrong', async () => {
+  verifyAnswers = [{ status: 401, body: { error: 'x', details: { reason: 'access_paused' } } }];
+  await renderForm();
+  await askFor('new@uni.example');
+  await typeCode('111111');
+
+  expect(await screen.findByText('Your access is paused. Ask your workspace’s administrator.')).toBeInTheDocument();
+  expect(screen.queryByText(/That code is not right/)).toBeNull();
+});
+
 test('a wrong code clears the boxes and says what to do', async () => {
   verifyAnswers = [{ status: 401, body: { error: 'no' } }];
   await renderForm();

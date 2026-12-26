@@ -46,17 +46,12 @@ final class QueueRoutingReliabilityRealEngineTest extends TestCase
         $this->pdo->prepare("UPDATE jobs SET status = 'reserved', attempts = 1, reserved_at = :at WHERE id = :id")
             ->execute([':at' => $expiredAt, ':id' => $retriableId]);
 
-        $count = $repo->reclaimExpired(300);
-        self::assertSame(2, $count);
+        self::assertCount(2, $repo->stopAbandoned(300));
 
-        $stmt = $this->pdo->prepare('SELECT status FROM jobs WHERE id = :id');
-        $stmt->execute([':id' => $exhaustedId]);
-        // Exhausted poison-pill job must be dead-lettered, not re-queued (#2574).
-        self::assertSame('dead', $stmt->fetchColumn());
-
-        $stmt->execute([':id' => $retriableId]);
-        // Under-limit job returns to pending.
-        self::assertSame('pending', $stmt->fetchColumn());
+        $stmt = $this->pdo->prepare('SELECT status FROM jobs WHERE id IN (:one, :two)');
+        $stmt->execute([':one' => $exhaustedId, ':two' => $retriableId]);
+        // Neither is queued again: a job that takes its worker down can't do it in a loop (#2574, WHIT-2033).
+        self::assertSame(['stopped', 'stopped'], $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function testDomainEventStoreReclaimExpiredDeadLettersExhaustedPoisonPills(): void

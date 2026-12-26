@@ -145,7 +145,8 @@ final class SubmissionProgress
                 continue;
             }
             if ($item['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
-                if ($item['closed_by_event_id'] === null) {
+                // The viewer's own, when somebody else was given it too (WHIT-2132).
+                if ($item['closed_by_event_id'] === null && ($openAuthorItem === null || $openAuthorItem['profile_id'] !== $viewerProfileId)) {
                     $openAuthorItem = $item;
                 }
                 continue;
@@ -283,7 +284,8 @@ final class SubmissionProgress
 
         $notes = [];
         foreach ($noted as $event) {
-            if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
+            // Why it was given to somebody else is for the administrators (WHIT-2132).
+            if (!DbBool::of($event['to_author'] ?? false) || $event['action'] === RouteAction::HANDED_ON || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
                 continue;
             }
             $stepId = $event['step_id'];

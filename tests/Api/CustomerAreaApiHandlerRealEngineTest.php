@@ -402,6 +402,131 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(409, $this->call('leave', 'example-bakery', [], 'POST', [])['status']);
     }
 
+    /** A new address on a contact with bills opens them only once somebody who may read them says so. */
+    public function testAChangedAddressWaitsForAColleagueWhenThereAreBills(): void
+    {
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch) VALUES (71, 'Lina', 'x', false, 0, 0)");
+        $this->pdo->exec("INSERT INTO memberships (tenant_id, profile_id, role_id, status, kind) SELECT 1, 71, role_id, 'active', 'customer' FROM memberships WHERE profile_id = 31 AND tenant_id = 1 LIMIT 1");
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES (71, 'second@example.test', true, true, 'link')");
+        $contacts = new \Whity\Core\Contacts\ContactService(new \Whity\Core\Contacts\ContactRepository($this->pdo), new \Whity\Core\Contacts\ContactTags($this->pdo));
+        $bills = function (): array {
+            $this->as(71);
+            $this->call('area', 'example-bakery');
+
+            return $this->call('bills', 'example-bakery')['body']['data']['bills'] ?? [];
+        };
+
+        $changed = $contacts->update(1, 61, ['email' => 'second@example.test'], static fn (string $p): bool => $p === 'contacts:write', 11);
+        self::assertNull($changed['profile_id']);
+        self::assertTrue($changed['link_waits']);
+        self::assertSame([], $bills());
+        foreach ([['profile_id' => 71], ['link_confirmed' => true]] as $try) {
+            try {
+                $contacts->update(1, 61, $try, static fn (string $p): bool => $p === 'contacts:write', 11);
+                self::fail('confirmed without the rights');
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame([], $bills());
+            }
+        }
+        // Not by the person whose address it is either, even with every right.
+        foreach ([['profile_id' => 71], ['link_confirmed' => true]] as $try) {
+            try {
+                $contacts->update(1, 61, $try, static fn (string $p): bool => true, 71);
+                self::fail('confirmed their own address');
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame([], $bills());
+            }
+        }
+        self::assertFalse($contacts->update(1, 61, ['link_confirmed' => true], static fn (string $p): bool => true, 51)['link_waits']);
+        self::assertNotSame([], $bills());
+
+        // A contact without any keeps the short way: its address is enough.
+        $new = $contacts->create(1, ['name' => 'Lina', 'email' => 'first@example.test'], 11)['id'];
+        self::assertFalse($contacts->update(1, $new, ['email' => 'second@example.test'], null, 11)['link_waits']);
+        // A proposal alone is something to protect too.
+        $this->pdo->exec("INSERT INTO prop_catalogs (id, tenant_id, name, currency) VALUES (901, 1, 'Cakes', 'USD')");
+        $this->pdo->exec("INSERT INTO prop_proposals (tenant_id, title, catalog_id, contact_id, currency, valid_until) VALUES (1, 'Wedding cake', 901, {$new}, 'USD', '2030-01-01')");
+        self::assertTrue($contacts->update(1, $new, ['email' => 'third@example.test'], null, 11)['link_waits']);
+
+        // So are points on a loyalty card; an empty card is not.
+        $member = $contacts->create(1, ['name' => 'Lina', 'email' => 'fourth@example.test'], 11)['id'];
+        $this->pdo->exec("INSERT INTO loy_programs (id, tenant_id, kind, name, names, earn_rules) VALUES (901, 1, 'points', 'Cake club', '{}', '{}')");
+        $this->pdo->exec("INSERT INTO loy_accounts (tenant_id, program_id, contact_id, code, balance) VALUES (1, 901, {$member}, 'CARD00000901', 0)");
+        self::assertFalse($contacts->update(1, $member, ['email' => 'fifth@example.test'], null, 11)['link_waits']);
+        $this->pdo->exec("UPDATE loy_accounts SET balance = 40 WHERE contact_id = {$member}");
+        self::assertTrue($contacts->update(1, $member, ['email' => 'sixth@example.test'], null, 11)['link_waits']);
+    }
+
+    /** Whoever keeps the contacts doesn't get a customer's bills by it: a colleague makes the link, and it is written down. */
+    public function testStaffDoNotBecomeACustomerByEditingTheContact(): void
+    {
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by) VALUES (11, 'amro@example.test', true, true, 'link')");
+        $contacts = new \Whity\Core\Contacts\ContactService(
+            new \Whity\Core\Contacts\ContactRepository($this->pdo),
+            new \Whity\Core\Contacts\ContactTags($this->pdo),
+            null,
+            null,
+            new \Whity\Core\Audit\AuditLogger($this->pdo),
+        );
+        $this->as(11);
+
+        try {
+            $contacts->update(1, 61, ['profile_id' => 11], null, 11);
+            self::fail('linked to themselves');
+        } catch (\Whity\Core\Contacts\ContactRejectedException $e) {
+            self::assertSame('profile_id', $e->extra['field']);
+        }
+        $contacts->update(1, 61, ['email' => 'amro@example.test', 'profile_id' => null], null, 11);
+        $this->call('area', 'example-bakery');
+        self::assertSame(404, $this->quoteStatus());
+        self::assertSame([], $this->call('bills', 'example-bakery')['body']['data']['bills']);
+
+        // Every right but one is not enough; with all of them the link opens nothing new.
+        foreach (\Whity\Core\Contacts\ContactLinks::OPENS as $missing) {
+            try {
+                $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== $missing, 11);
+                self::fail('linked without ' . $missing);
+            } catch (\Whity\Core\Contacts\ContactRejectedException) {
+                self::assertSame(404, $this->quoteStatus());
+            }
+        }
+        // The address was changed to Amro's own, so somebody else confirms it first.
+        try {
+            $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
+            self::fail('confirmed their own address');
+        } catch (\Whity\Core\Contacts\ContactRejectedException) {
+            self::assertSame(404, $this->quoteStatus());
+        }
+        $contacts->update(1, 61, ['link_confirmed' => true], static fn (string $p): bool => true, 51);
+        $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 11);
+        self::assertSame(200, $this->quoteStatus());
+        $contacts->update(1, 61, ['profile_id' => null], null, 11);
+
+        // A colleague may say that this customer works here too, when they may read it all themselves.
+        try {
+            $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => $p !== 'invoices:read', 51);
+            self::fail('linked by somebody who may not read the bills');
+        } catch (\Whity\Core\Contacts\ContactRejectedException $e) {
+            self::assertSame(['field' => 'profile_id', 'missing' => ['invoices:read']], $e->extra);
+            self::assertStringContainsString('See invoices and credit notes', $e->getMessage());
+        }
+        $contacts->update(1, 61, ['profile_id' => 11], static fn (string $p): bool => true, 51);
+        self::assertSame(200, $this->quoteStatus());
+        $contacts->update(1, 61, ['profile_id' => 11, 'name' => 'Amro Saleh'], null, 11);
+        $log = $this->pdo->query("SELECT action, actor_user_id FROM audit_log WHERE target_type = 'contact' ORDER BY id");
+        self::assertNotFalse($log);
+        self::assertSame(
+            [['contact.unlinked', 11], ['contact.address_confirmed', 51], ['contact.linked', 11], ['contact.unlinked', 11], ['contact.linked', 51]],
+            array_map(static fn (array $r): array => [$r[0], (int) $r[1]], $log->fetchAll(PDO::FETCH_NUM)),
+        );
+    }
+
+    /** @phpstan-impure the contact changes between calls */
+    private function quoteStatus(): int
+    {
+        return $this->call('quote', 'example-bakery', ['id' => '71'])['status'];
+    }
+
     public function testASessionConfinedToAnotherWorkspaceIsTreatedAsSignedOut(): void
     {
         $this->as(31, [TenantConfinement::CLAIM => 2]);
@@ -875,6 +1000,58 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         $email = $this->scalar("SELECT email FROM profile_emails WHERE profile_id = {$profileId}");
         $this->claims = ['profile_id' => $profileId, 'email' => is_string($email) ? $email : '', 'type' => 'access'] + $extra;
         TenantContext::reset();
+    }
+
+    /**
+     * WHIT-2082: the phone sends a message again after a lost answer with the
+     * same `request_id`; it is one message, the first comes back, and the id
+     * is never shown. Other words under it are refused; a bad id is refused.
+     */
+    public function testAMessageSentAgainWithItsRequestIdIsOneMessage(): void
+    {
+        (new \Whity\Core\Messaging\MessagingSettings($this->pdo, new \Whity\Core\Security\EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1')))->save(1, true, null, null);
+        $this->as(31);
+        $list = $this->call('conversations', 'example-bakery');
+        self::assertTrue($list['body']['data']['takes_request_id'] ?? null, 'the phone learns it may send again safely');
+
+        $id = 'f0e1d2c3-b4a5-4968-8776-655443322110';
+        $first = $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'A reward was used and it was not me.', 'request_id' => $id]);
+        $again = $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'A reward was used and it was not me.', 'request_id' => $id]);
+        self::assertSame([201, 201], [$first['status'], $again['status']]);
+        self::assertSame($first['body']['data'], $again['body']['data']);
+        self::assertStringNotContainsString($id, (string) json_encode([$first, $again]));
+        self::assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM messages'));
+
+        self::assertSame(409, $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'Other words', 'request_id' => $id])['status']);
+        self::assertSame(422, $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'Hi', 'request_id' => 'short'])['status']);
+        self::assertSame(422, $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'Hi', 'request_id' => 'has_underscore_0123456789'])['status']);
+
+        $conversation = (string) $first['body']['data']['conversation_id'];
+        $reply = ['message' => 'Are you open today?', 'request_id' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'];
+        $r1 = $this->call('sendMessage', 'example-bakery', ['id' => $conversation], 'POST', $reply);
+        $r2 = $this->call('sendMessage', 'example-bakery', ['id' => $conversation], 'POST', $reply);
+        self::assertSame([201, 201], [$r1['status'], $r2['status']]);
+        self::assertSame($r1['body']['data']['id'], $r2['body']['data']['id']);
+        self::assertSame(2, (int) $this->scalar('SELECT COUNT(*) FROM messages'));
+
+        // The same id and words sent to another conversation of Ahmad's is
+        // not the first message: refused, nothing filed there.
+        $other = (new \Whity\Core\Messaging\ConversationRepository($this->pdo))->create(1, 'webchat', 'profile:31', 'Ahmad Khalil', 'Another chat', 31);
+        $elsewhere = $this->call('sendMessage', 'example-bakery', ['id' => (string) $other], 'POST', $reply);
+        self::assertSame(409, $elsewhere['status']);
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM messages WHERE conversation_id = {$other}"));
+        // Writing to the workspace names no conversation: the same press is
+        // the message it filed, wherever that went.
+        $start = $this->call('startConversation', 'example-bakery', [], 'POST', $reply);
+        self::assertSame(201, $start['status']);
+        self::assertSame($r1['body']['data']['id'], $start['body']['data']['message']['id']);
+        self::assertSame((int) $conversation, $start['body']['data']['conversation_id']);
+        self::assertSame(2, (int) $this->scalar('SELECT COUNT(*) FROM messages'));
+
+        $shown = $this->call('conversation', 'example-bakery', ['id' => $conversation]);
+        self::assertSame(200, $shown['status']);
+        self::assertStringNotContainsString('aaaaaaaa-bbbb', (string) json_encode($shown));
+        self::assertStringNotContainsString($id, (string) json_encode($shown));
     }
 
     /**

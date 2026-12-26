@@ -78,6 +78,9 @@ final class FormSubmissionWithdrawalApiHandler
                 return $this->refusal($tenantId, $id, $profileId);
             }
 
+            // WHIT-2110: changes they had not sent go too.
+            (new \Whity\Core\Form\SubmissionChanges($this->db))->delete($tenantId, $id);
+
             $submission = $this->submissions->find($tenantId, $id, $profileId);
             $documentId = $submission['document_id'] ?? null;
             $document = is_int($documentId) ? $this->documents->findById($documentId, $tenantId) : null;
@@ -140,6 +143,10 @@ final class FormSubmissionWithdrawalApiHandler
         $submission = $this->submissions->find($tenantId, $id, $profileId);
         if ($submission === null) {
             return Response::error('Submission not found', 404);
+        }
+        // WHIT-2132: somebody who changes it instead of them reads it, and no more.
+        if ($submission['submitted_by_profile_id'] !== $profileId) {
+            return Response::error('Only whoever sent it can withdraw it.', 403, ['reason' => 'not_yours']);
         }
 
         // #2204: also when the document it produced was withdrawn on its own.

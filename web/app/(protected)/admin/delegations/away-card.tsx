@@ -209,7 +209,7 @@ export function AwayCard({ people, onChanged }: { people: AwayPerson[]; onChange
             <div className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div>{t('away.above', 'Anything they can’t approve')}</div>
-                <div className="text-sm text-muted-foreground">{t('away.aboveHint', 'More than their own permissions allow: waits for you')}</div>
+                <div className="text-sm text-muted-foreground">{t('away.aboveHint', 'More than their own permissions allow, or something they sent themselves: waits for you')}</div>
               </div>
               <Badge variant="outline">{t('away.waits', 'Waits')}</Badge>
             </div>

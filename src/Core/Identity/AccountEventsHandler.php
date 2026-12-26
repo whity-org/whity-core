@@ -240,14 +240,15 @@ final class AccountEventsHandler
 
     /**
      * "Deleted person": the row stays so what they did keeps an author, and
-     * nothing that names or reaches them does. Signed out and switched off.
+     * nothing that names or reaches them does. Signed out and switched off, and
+     * no workspace can switch it on again.
      */
     private function anonymise(int $profileId): void
     {
         // profiles is a sanctioned GLOBAL table (ADR 0005 §1); a deleted Whity ID is deleted for every workspace.
         $this->db->prepare(
             "UPDATE profiles
-                SET display_name = ?, phone = NULL, phone_source = NULL, status = 'inactive',
+                SET display_name = ?, phone = NULL, phone_source = NULL, status = 'inactive', switched_off_at = NOW(),
                     two_factor_enabled = FALSE, two_factor_secret = NULL,
                     token_epoch = token_epoch + 1, updated_at = NOW()
               WHERE id = ?"
@@ -256,6 +257,12 @@ final class AccountEventsHandler
         $this->db->prepare('DELETE FROM profile_emails WHERE profile_id = ?')->execute([$profileId]);
         // @tenant-guard-ignore: the person's OWN memberships across every workspace; each keeps its row, only the address goes.
         $this->db->prepare('UPDATE memberships SET contact_email = NULL WHERE profile_id = ?')->execute([$profileId]);
+        // What they wrote in a form and never sent is nobody's record (WHIT-2110); the profile
+        // row stays, so no cascade takes it.
+        // @tenant-guard-ignore: the person's OWN unsent changes across every workspace.
+        $this->db->prepare('DELETE FROM form_submission_changes WHERE profile_id = ?')->execute([$profileId]);
+        // The person's OWN unsent drafts, across every workspace.
+        $this->db->prepare('DELETE FROM form_drafts WHERE profile_id = ?')->execute([$profileId]);
         (new SessionService($this->db))->revokeAllForProfile($profileId);
     }
 

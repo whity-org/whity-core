@@ -313,7 +313,7 @@ final class ToolsCallHandlerTest extends TestCase
 
         $db = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
         $db->exec('CREATE TABLE mcp_connected_apps (id INTEGER PRIMARY KEY, tenant_id INT, profile_id INT, app_key TEXT, name TEXT, kind TEXT, address TEXT,
-                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
+                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, revoked_by TEXT, refused_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
         $apps = new ConnectedApps($db);
         $apps->admit(new McpPrincipal(self::USER_ID, self::USER_ID, self::TENANT_ID, 'user', ['tools:call'], 'jti-abc'), 'Claude', null);
         $handler = new ToolsCallHandler($this->toolDeriver, $this->router, $this->roleChecker, $this->tokenValidator, connectedApps: $apps);
@@ -676,6 +676,33 @@ final class ToolsCallHandlerTest extends TestCase
         $result  = ($handler)(['name' => 'get_api_throws', 'arguments' => []], self::BEARER);
 
         self::assertTrue($result['isError']);
+    }
+
+    /** WHIT-2049: an app that reads `outcome: unknown` doesn't repeat the call by itself. */
+    public function testAToolTheDatabaseStoppedAfterASaveSaysTheOutcomeIsUnknown(): void
+    {
+        foreach ([true, false] as $caught) {
+            $router = new Router('');
+            $router->registerUnversioned('POST', '/api/stops', static function () use ($caught): Response {
+                \Whity\Core\Http\Outcome::done();
+                $e = new \PDOException('stopped');
+                $e->errorInfo = ['57014', 7, 'stopped'];
+                \Whity\Database\QueryLimits::note($e, new \Whity\Database\QueryLimits(25_000, 5_000));
+                if ($caught) {
+                    return Response::error('Database error', 500);
+                }
+                throw $e;
+            });
+            $deriver = new ToolDeriver([['method' => 'POST', 'path' => '/api/stops', 'schema' => ['summary' => 'Stops', 'mcp' => true]]]);
+            $handler = new ToolsCallHandler($deriver, $router, $this->roleChecker, $this->tokenValidator);
+
+            $result = ($handler)(['name' => 'post_api_stops', 'arguments' => []], self::BEARER);
+
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('Check whether it was saved', $result['content'][0]['text']);
+            self::assertStringContainsString('"outcome":"unknown"', $result['content'][0]['text']);
+            \Whity\Database\QueryLimits::takeStopped();
+        }
     }
 
     public function testUnknownTool_doesNotRecordAuditLog(): void

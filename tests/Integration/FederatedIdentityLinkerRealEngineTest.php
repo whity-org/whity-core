@@ -382,8 +382,13 @@ final class FederatedIdentityLinkerRealEngineTest extends TestCase
         $this->seedMembership($pid, $tenant, 'suspended');
 
         $r = $this->linker->resolveForLogin($this->identity('sub-susp', 'suspended@acme.com', true), $this->tenantCtx($tenant));
-        self::assertSame('refused_no_account', $r['status']);
+        self::assertSame(['status' => 'refused_suspended', 'profile_id' => $pid], $r, 'the provider proved the address, so they are told (WHIT-2106)');
         self::assertNull($this->identities->findByProviderSubject(self::TENANT_PROVIDER_ID, 'sub-susp'));
+
+        // A registration that was turned down is stored as suspended too.
+        $this->pdo->exec("UPDATE memberships SET rejected_at = CURRENT_TIMESTAMP WHERE profile_id = {$pid}");
+        $r = $this->linker->resolveForLogin($this->identity('sub-susp', 'suspended@acme.com', true), $this->tenantCtx($tenant));
+        self::assertSame(['status' => 'refused_no_account'], $r);
     }
 
     public function testTenantRefusesVerifiedEmailOfNonMember(): void

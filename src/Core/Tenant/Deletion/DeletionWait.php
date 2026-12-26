@@ -20,6 +20,8 @@ final class DeletionWait implements \Stringable
     /** Its date was over long before anybody looked. */
     public const LATE = 'late';
     public const PAYMENT_SERVICE = 'payment_service';
+    /** It has a subscription, and no payment plugin is on that could stop it (WHIT-2130). */
+    public const SUBSCRIPTION = 'subscription';
     /** The file storage does not answer. */
     public const STORAGE = 'storage';
     /** A plugin asked to wait. */
@@ -33,7 +35,7 @@ final class DeletionWait implements \Stringable
     public const BUSY = 'busy';
 
     public const SHOWN = [
-        ...DeletionBlocks::ALL, self::PLUGIN_TABLE, self::LINKED, self::KEPT, self::LATE, self::PAYMENT_SERVICE,
+        ...DeletionBlocks::ALL, self::PLUGIN_TABLE, self::LINKED, self::KEPT, self::LATE, self::PAYMENT_SERVICE, self::SUBSCRIPTION,
         self::STORAGE, self::PLUGIN, self::FILES, self::ROWS, self::ERROR,
     ];
 

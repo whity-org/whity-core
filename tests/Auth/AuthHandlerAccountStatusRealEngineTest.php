@@ -10,7 +10,10 @@ use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\AuthHandler;
 use Whity\Auth\JwtParser;
+use Whity\Auth\LoginThrottleService;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Request;
+use Whity\Core\Store\ArraySharedStore;
 
 /**
  * Real-engine tests for the WC-user-status login gate: a profile whose
@@ -38,7 +41,7 @@ final class AuthHandlerAccountStatusRealEngineTest extends TestCase
         $this->pdo->exec("INSERT OR IGNORE INTO tenants (id, name) VALUES (1, 'tenant-one')");
 
         $this->jwtParser = new JwtParser('test-secret-key-padded-for-hs256-min-32-byte-key');
-        $this->authHandler = new AuthHandler($this->pdo, $this->jwtParser, null, null, null, new NullLogger());
+        $this->authHandler = new AuthHandler($this->pdo, $this->jwtParser, null, null, null, new NullLogger(), new AuditLogger($this->pdo), new LoginThrottleService(new ArraySharedStore()));
     }
 
     public function testActiveProfileCanLogIn(): void
@@ -88,7 +91,137 @@ final class AuthHandlerAccountStatusRealEngineTest extends TestCase
         $this->assertSame($wrongPasswordBody['error'] ?? null, $inactiveBody['error'] ?? null);
     }
 
+    /**
+     * WHIT-2106: somebody suspended everywhere hears it after the right password,
+     * and only then. The first two stay word for word the same.
+     */
+    public function testAccessThatIsPausedIsSaidAfterTheRightPasswordOnly(): void
+    {
+        $lina = $this->seedProfile('lina@example.com', 1, 'active');
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$lina}");
+
+        $paused = $this->login('lina@example.com');
+        $this->assertSame([401, "Your access is paused. Ask your workspace's administrator.", ['reason' => 'access_paused']], $this->said($paused));
+        $headers = array_change_key_case($paused->getHeaders());
+        $this->assertSame('credentials', $headers['x-auth-refusal'] ?? null, 'the app shows it instead of trying again');
+        $this->assertArrayNotHasKey('set-cookie', $headers);
+        $this->assertSame(0, $this->howMany('SELECT COUNT(*) FROM sessions'), 'no session');
+
+        $nobody = $this->login('nobody@example.com', 'wrong');
+        $wrong = $this->login('lina@example.com', 'wrong');
+        $this->assertSame([401, 'Invalid credentials', null], $this->said($wrong));
+        $this->assertSame([$nobody->getBody(), $nobody->getHeaders()], [$wrong->getBody(), $wrong->getHeaders()], 'the wrong password says nothing');
+        $this->assertSame(1, $this->howMany("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.login.failure' AND CAST(metadata AS TEXT) LIKE '%access_paused%'"));
+        $this->assertSame(0, $this->howMany("SELECT COUNT(*) FROM audit_log WHERE CAST(metadata AS TEXT) LIKE '%lina@%'"), 'the person is their id');
+    }
+
+    /** With a second step on, it isn't asked for: there is nothing behind it. */
+    public function testNoSecondStepIsAskedForWhenAccessIsPaused(): void
+    {
+        $lina = $this->seedProfile('lina@example.com', 1, 'active');
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = TRUE, two_factor_secret = 'x' WHERE id = {$lina}");
+        $this->assertSame(202, $this->login('lina@example.com')->getStatusCode());
+
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$lina}");
+        $this->assertSame([401, 'access_paused'], [$this->login('lina@example.com')->getStatusCode(), $this->said($this->login('lina@example.com'))[2]['reason'] ?? null]);
+    }
+
+    /** Every other way of having nowhere to go stays as quiet as a wrong password. */
+    public function testNobodyElseWithoutAWorkspaceIsToldApart(): void
+    {
+        $changes = [
+            'invited' => "UPDATE memberships SET status = 'invited' WHERE profile_id = %d",
+            'turned-down' => "UPDATE memberships SET status = 'suspended', rejected_at = CURRENT_TIMESTAMP WHERE profile_id = %d",
+            'left' => 'DELETE FROM memberships WHERE profile_id = %d',
+            'switched-off' => "UPDATE memberships SET status = 'suspended' WHERE profile_id = %d",
+            'unconfirmed' => "UPDATE memberships SET status = 'suspended' WHERE profile_id = %d",
+        ];
+        foreach ($changes as $who => $sql) {
+            $id = $this->seedProfile($who . '@example.com', 1, $who === 'switched-off' ? 'inactive' : 'active');
+            $this->pdo->exec(sprintf($sql, $id));
+            if ($who === 'unconfirmed') {
+                $this->pdo->exec("UPDATE profile_emails SET verified = FALSE WHERE profile_id = {$id}");
+            }
+            $this->assertSame([401, 'Invalid credentials', null], $this->said($this->login($who . '@example.com')), $who);
+        }
+    }
+
+    public function testSuspendedInOneWorkspaceTheyComeInToTheOther(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name) VALUES (2, 'tenant-two')");
+        $lina = $this->seedProfile('lina@example.com', 1, 'active');
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) SELECT profile_id, 2, role_id, 'suspended', created_at FROM memberships WHERE profile_id = {$lina}");
+
+        $this->assertSame(200, $this->login('lina@example.com')->getStatusCode());
+    }
+
+    /** It counts as a wrong try: the right password neither gets more tries nor clears the ones before it. */
+    public function testItCountsAsAWrongTry(): void
+    {
+        $lina = $this->seedProfile('lina@example.com', 1, 'active');
+        $this->seedProfile('sara@example.com', 1, 'active');
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$lina}");
+
+        $answers = [];
+        for ($i = 0; $i < 11; $i++) {
+            $answers['lina'][] = $this->login('lina@example.com', $i % 2 === 0 ? null : 'wrong')->getStatusCode();
+            $answers['sara'][] = $this->login('sara@example.com', 'wrong')->getStatusCode();
+        }
+
+        $this->assertSame(array_merge(array_fill(0, 10, 401), [429]), $answers['lina']);
+        $this->assertSame($answers['sara'], $answers['lina'], 'the same limits as for anybody');
+    }
+
+    /** The limit answers first, so guessing on never learns that the last guess was right. */
+    public function testAfterTooManyWrongTriesTheRightPasswordSaysNothing(): void
+    {
+        $lina = $this->seedProfile('lina@example.com', 1, 'active');
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$lina}");
+        for ($i = 0; $i < 10; $i++) {
+            $this->assertSame(401, $this->login('lina@example.com', 'wrong')->getStatusCode());
+        }
+
+        $right = $this->login('lina@example.com');
+        $this->assertSame(429, $right->getStatusCode());
+        $this->assertStringNotContainsString('paused', $right->getBody());
+        $this->assertSame($this->login('lina@example.com', 'wrong')->getBody(), $right->getBody());
+    }
+
+    /**
+     * The sign-in page offers a new password after any 401 (WHIT-2094), so the
+     * answer for an address with no account must be the very one a wrong
+     * password gets: same status, body and headers.
+     */
+    public function testAnAddressWithoutAnAccountIsAnsweredLikeAWrongPassword(): void
+    {
+        $this->seedProfile('known@example.com', 1, 'active');
+
+        $known = $this->login('known@example.com', 'totally-wrong-password');
+        $unknown = $this->login('nobody@example.com', 'totally-wrong-password');
+
+        $this->assertSame(401, $known->getStatusCode());
+        $this->assertSame($known->getStatusCode(), $unknown->getStatusCode());
+        $this->assertSame($known->getBody(), $unknown->getBody());
+        $this->assertSame($known->getHeaders(), $unknown->getHeaders());
+    }
+
     // ==================== Helpers ====================
+
+    /** @return array{0: int, 1: mixed, 2: mixed} */
+    private function said(\Whity\Core\Response $answer): array
+    {
+        $body = json_decode($answer->getBody(), true);
+
+        return [$answer->getStatusCode(), $body['error'] ?? null, $body['details'] ?? null];
+    }
+
+    private function howMany(string $sql): int
+    {
+        $rows = $this->pdo->query($sql);
+        $this->assertNotFalse($rows);
+
+        return (int) $rows->fetchColumn();
+    }
 
     private function login(string $email, ?string $password = null): \Whity\Core\Response
     {

@@ -7,6 +7,7 @@ namespace Tests\Core\Events;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Whity\Auth\RoleChecker;
+use Whity\Cli\Commands\EventRelayCommand;
 use Whity\Core\Audit\Actor;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Events\DomainEventStore;
@@ -129,6 +130,21 @@ final class EventRelayTest extends TestCase
         )->execute([':id' => $id, ':t' => $tenantId, ':m' => $maxAttempts, ':a' => $now, ':c' => $now, ':u' => $now]);
 
         return $id;
+    }
+
+    /** WHIT-2042: the event waits for the relay that starts next, with the plugins as they are now. */
+    public function testARelayWhosePluginsChangedEndsWithoutTakingAnEvent(): void
+    {
+        $this->pdo->exec('INSERT INTO tenants (id) VALUES (1)');
+        $id = $this->appendEvent(1, 'order.placed.async');
+        $relay = fn (bool $changed): EventRelayCommand => new EventRelayCommand($this->relay, null, static function (): void {
+        }, static fn (): bool => $changed);
+
+        $this->expectOutputString("Relayed 0 event(s).\nRelayed 1 event(s).\n");
+        self::assertSame(0, $relay(true)->execute([]), 'it ends by itself, without --once');
+        self::assertSame('pending', $this->outboxRow($id)['status']);
+        self::assertSame(0, $relay(false)->execute(['--once']));
+        self::assertSame('relayed', $this->outboxRow($id)['status']);
     }
 
     /**

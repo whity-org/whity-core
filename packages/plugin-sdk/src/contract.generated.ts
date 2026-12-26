@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.278.0";
+export const SDK_VERSION = "1.285.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -434,6 +434,7 @@ export const BLOCK_CONTRACT = {
       "defaultFrom": { kind: "contextPath", required: false },
       "sensitive": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "secretField": {
@@ -457,6 +458,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "richTextInput": {
@@ -470,6 +472,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "numberInput": {
@@ -485,6 +488,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "select": {
@@ -498,6 +502,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "checkbox": {
@@ -509,6 +514,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "bool", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "slider": {
@@ -523,6 +529,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "dateInput": {
@@ -535,6 +542,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "fileInput": {
@@ -547,6 +555,7 @@ export const BLOCK_CONTRACT = {
       "required": { kind: "bool", required: false },
       "encoding": { kind: "enum", required: false, values: ["base64"] },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "colorInput": {
@@ -559,6 +568,7 @@ export const BLOCK_CONTRACT = {
       "defaultFrom": { kind: "contextPath", required: false },
       "swatches": { kind: "stringList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "timeInput": {
@@ -573,6 +583,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "weeklyHours": {
@@ -585,6 +596,7 @@ export const BLOCK_CONTRACT = {
       "required": { kind: "bool", required: false },
       "default": { kind: "hoursList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "checkboxGroup": {
@@ -597,6 +609,7 @@ export const BLOCK_CONTRACT = {
       "required": { kind: "bool", required: false },
       "default": { kind: "stringList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "bilingualText": {
@@ -609,6 +622,7 @@ export const BLOCK_CONTRACT = {
       "arLabel": { kind: "string", required: false },
       "enLabel": { kind: "string", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "referenceSelect": {
@@ -626,6 +640,7 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "defaultFrom": { kind: "contextPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "ouScopePicker": {
@@ -640,6 +655,7 @@ export const BLOCK_CONTRACT = {
       "required": { kind: "bool", required: false },
       "placeholder": { kind: "string", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "help": { kind: "string", required: false },
     },
   },
   "submitButton": {

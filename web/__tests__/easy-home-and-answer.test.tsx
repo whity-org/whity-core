@@ -28,6 +28,7 @@ jest.mock('@/lib/capabilities-context', () => ({ useCapabilitiesContext: () => (
 
 let mockWaiting: { data: unknown[]; counts: { total: number }; unavailable: string[] };
 let mockRoutes: unknown[];
+let mockReviews: unknown[] = [];
 let mockDocument: () => { ok: boolean; facts?: unknown };
 const mockPost = jest.fn();
 let mockInbox: unknown[] = [];
@@ -38,6 +39,7 @@ jest.mock('@/lib/api/client', () => ({
     GET: async (path: string) => {
       if (path === '/api/v1/documents/{id}') return { response: { ok: mockDocument().ok }, data: { data: { key_facts: mockDocument().facts } } };
       if (path === '/api/v1/me/easy-mode') return { response: { ok: true }, data: { data: mockEasy } };
+      if (path === '/api/v1/me/reviews') return { response: { ok: true }, data: { data: mockReviews } };
       return { response: { ok: true }, data: path === '/api/v1/me/waiting' ? mockWaiting : { data: mockRoutes } };
     },
     POST: (...args: unknown[]) => mockPost(...args),
@@ -52,7 +54,7 @@ import { EasyOr } from '@/components/easy/easy-parts';
 
 const suggestion = {
   id: 31, agent: { name: 'Sales agent', nameAr: null }, status: 'waiting', tool: 'x', tier: 1, summary: 'Send an invoice',
-  subject: 'INV-2026-0142', arguments: {}, diff: null, permissions: [], undoWindowSeconds: 1800, items: null, agentPaused: false,
+  subject: 'INV-2026-0142', arguments: {}, diff: null, permissions: ['contacts:write'], undoWindowSeconds: 1800, items: null, agentPaused: false,
 };
 const request = {
   id: '88', title: 'Purchase of flour', subtitle: 'Purchase request', timestamp: '2026-12-23 07:00:00', status: 'open', resource_type: 'document', resource_id: '12',
@@ -69,6 +71,7 @@ beforeEach(() => {
   mockMenu = {};
   mockCan = [];
   mockInbox = [];
+  mockReviews = [];
   mockEasy = { actions: [], next: [] };
   mockWaiting = waits();
   mockRoutes = [{ id: 5, steps: [{ id: 6, decision: true, kind: 'decide', inputs: [] }] }];
@@ -105,11 +108,39 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
+  it('puts the oldest first across core and plugins for who chose that (WHIT-2151)', async () => {
+    const application = { ...requestRow, at: '2026-12-23 09:00:00', item: { ...request, meta: { ...request.meta, subject_type: 'form_submission', document_id: null, sent_at: '2026-12-01 08:00:00' } } };
+    mockEasy = { actions: [], next: [{ plugin: 'salons', source: '/api/salons/easy-next' }] };
+    mockPluginRoute = async () => ({ ok: true, status: 200, json: async () => ({ data: [{ id: '1', title: 'A salon request', line: null, action: 'Open', path: '/x', kind: 'waiting', at: '2026-12-10T08:00:00Z' }] }) });
+    const newest = { ...waits(application), order: 'newest' };
+    mockWaiting = { ...newest, order: 'oldest' } as typeof mockWaiting;
+    const { unmount } = render(<EasyHome greeting="Good morning, Amro" />);
+    expect(await screen.findByRole('heading', { name: 'Purchase of flour' })).toBeInTheDocument();
+    unmount();
+
+    // Newest first goes by the day it came, which is also after the salon's.
+    mockWaiting = { ...newest, data: [{ ...application, at: '2026-12-02 09:00:00' }] } as typeof mockWaiting;
+    render(<EasyHome greeting="Good morning, Amro" />);
+    expect(await screen.findByRole('heading', { name: 'A salon request' })).toBeInTheDocument();
+  });
+
   it('counts what waits as the list does', async () => {
     mockWaiting = waits(requestRow, proposalRow);
     render(<EasyAnswer />);
     // Home: one next and "1 more thing is waiting".
     expect(await screen.findByRole('heading', { name: '2 things are waiting for you' })).toBeInTheDocument();
+  });
+
+  it('leads to a certificate still to be signed, which the Inbox does not list', async () => {
+    mockReviews = [{
+      route_id: 5, subject_type: 'form_submission', subject_id: 14, headline: 'Orbit study', form: {}, reference: null, applicant: 'Huda Saleh',
+      sent_at: '2026-12-20 08:00:00', since: '2026-12-21 08:00:00', state: 'certificate', from: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null,
+    }];
+    render(<EasyHome greeting="Hello" />);
+    expect(await screen.findByRole('heading', { name: 'Orbit study' })).toBeInTheDocument();
+    expect(screen.getByText('Approved. Print the certificate and sign it')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the certificate' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=paper');
+    expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
   });
 
   it('says so when nothing waits, with no filled button', async () => {
@@ -237,6 +268,28 @@ describe('answering an agent', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, do it' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The invoice changed.');
     expect(screen.getByRole('button', { name: 'Yes, do it' })).toBeEnabled();
+  });
+
+  it('shows every change where it offers Yes (WHIT-2039)', async () => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, arguments: { id: 5, name: 'Northwind', phone: '079 000 0000' }, diff: [{ field: 'name', before: 'North wind', after: 'Northwind' }, { field: 'phone', after: '079 000 0000' }] } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByRole('button', { name: 'Yes, do it' })).toBeInTheDocument();
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['About', 'Name', 'Phone']);
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['INV-2026-0142', 'Northwind', '079 000 0000']);
+  });
+
+  it.each([
+    ['more changes than fit', { arguments: { name: 'a', email: 'b', phone: 'c', notes: 'd' } }],
+    ['a change it has no word for', { arguments: { credit_limit: 500 } }],
+    ['something that can leave the workspace', { permissions: ['invoices:send'] }],
+  ])('has no Yes for %s, and opens the request (WHIT-2039)', async (_what, over) => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, ...over } });
+    mockSearch = 'answer=proposal:31';
+    render(<EasyAnswer />);
+    expect(await screen.findByRole('link', { name: 'Open the request' })).toHaveAttribute('href', '/admin/approvals?whole=1');
+    expect(screen.queryByRole('button', { name: 'Yes, do it' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'No, don’t do it' })).toBeInTheDocument();
   });
 
   it('sends anything that is not ordinary to its full page', async () => {

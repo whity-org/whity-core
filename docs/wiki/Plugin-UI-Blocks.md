@@ -265,6 +265,23 @@ standalone one-click mutation. Inputs and `submitButton` are valid **only inside
 | `submitButton` | `label`, `requiredPermission?`, `variant?` | the form's trigger; only inside a `form` |
 | `actionButton` | `label`, `action: { method, endpoint }`, `requiredPermission?`, `confirm?`, `variant?` | standalone |
 
+### Help under a field
+
+Since SDK 1.279 every input in a form takes an optional `help`: one line under the field that says what to type or why it is asked.
+
+```php
+['type' => 'textInput', 'name' => 'rent', 'label' => ['en' => 'Rent', 'ar' => 'الأجرة'],
+    'help' => ['en' => 'For one month, as on the lease.', 'ar' => 'عن شهر واحد، كما في العقد.']],
+```
+
+- **Plain text**, or `{en, ar}` like the label, at most 200 characters in each language. It is shown as you write it, never as HTML or Markdown. With a longer one the screen is refused and doesn't show.
+- **Read out with the field**, and with the field's error when there is one (`aria-describedby`).
+- **Which text goes where:** `help` explains a form field. `hint` on a `stat` is the small line under a number, such as "last 24h". `placeholder` is an example inside an empty box and goes away when someone types, so don't put what they need to know there. `description` on a `secretField` is its help. For something about the whole form, put a `text` block above it.
+- `fieldArray` has no `help` of its own; its inputs do.
+- An older host shows the form without the line.
+
+On a `screen: 'crud'` form, use `FieldLabel::help()` instead: see [Translatable text](Plugin-Localized-Text.md#explain-a-field).
+
 **Submission & feedback:** POST/PUT a JSON object `{ name: value, … }` to the (versioned)
 endpoint. `2xx` → success; `422 { issues: [{ severity, message, item?, column? }] }` →
 render the validation report; any other failure → error. (The existing `screen:'action'`
@@ -375,6 +392,30 @@ derives it from the OpenAPI document the plugin already publishes: the row's Edi
 navigates to `/admin/x/{featureId}/{recordId}`, and the page renders the record's own fields
 — as a form when the caller may `PATCH` it, and as a description list, with the reason, when
 they may not.
+
+**Two people can have the same record open.** Since SDK 1.285 the later save can be refused
+instead of replacing the earlier one. The page then says who saved and when, shows what they
+changed, keeps everything that was typed, and offers "Save mine" and "Use their version". A
+field only the other person changed keeps their value, also with "Save mine". Your plugin takes
+part in two places:
+
+```php
+use Whity\Sdk\Http\RecordVersion;
+
+// Every record you hand out carries its version.
+$public += [RecordVersion::KEY => RecordVersion::of($public)];
+
+// Where you save: in one transaction, read the row with FOR UPDATE, then compare.
+$current = $this->toPublic($row);
+if (!RecordVersion::matches($request, $current[RecordVersion::KEY])) {
+    return RecordVersion::conflict($current, $savedByName, $savedAt); // null when you don't know
+}
+```
+
+The page sends the version in `If-Match`. A request without one is saved as before, so an app
+that doesn't know about versions keeps working, and a plugin that hands out none sees no change.
+A `form` block does the same when it saves to the address it loaded from. Tables on
+`Sync\SyncController` and the records of workspace plugins need nothing: they have versions.
 
 **An id the resource does not know keeps its URL and says so.** The host cannot answer
 "does this record exist?" — only the plugin's own endpoint can — so a record page never

@@ -29,8 +29,9 @@ jest.mock('@/lib/auth-context', () => ({ useOptionalAuth: () => mockAuth }));
 
 const GET = jest.fn();
 const POST = jest.fn();
+const OPENED = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => (a[0] === '/api/v1/invitations/opened' ? Promise.resolve(OPENED(...a)) : POST(...a)) },
 }));
 
 import AcceptInvitationPage from '@/app/accept-invitation/page';
@@ -62,10 +63,24 @@ const accept = async () => userEvent.click(await screen.findByRole('button', { n
 
 describe('an invited person who already has an account', () => {
   beforeEach(() => {
-    [GET, POST, mockOpen, switchTenant, logout].forEach((mock) => mock.mockReset());
+    [GET, POST, OPENED, mockOpen, switchTenant, logout].forEach((mock) => mock.mockReset());
     mockAuth = undefined;
     GET.mockResolvedValue(ok(preview));
     POST.mockResolvedValue(ok({ status: 'joined', message: '', signed_in: false }));
+  });
+
+  it('tells once that the link was opened, and not when somebody else is signed in', async () => {
+    const { unmount } = render(<AcceptInvitationPage />);
+    await screen.findByRole('button', { name: 'Accept invitation' });
+    await waitFor(() => expect(OPENED).toHaveBeenCalledTimes(1));
+    expect(OPENED).toHaveBeenCalledWith('/api/v1/invitations/opened', { body: { token: 'abc' } });
+    unmount();
+
+    signedIn('Omar');
+    GET.mockResolvedValue(ok({ ...preview, reader: 'other' }));
+    render(<AcceptInvitationPage />);
+    await screen.findByText(/Omar is signed in on this browser/);
+    expect(OPENED).toHaveBeenCalledTimes(1);
   });
 
   it('opens the workspace they joined when they are signed in themselves', async () => {
@@ -75,7 +90,7 @@ describe('an invited person who already has an account', () => {
     await accept();
 
     expect(await screen.findByText('You’ve joined Nour Clinic.')).toBeInTheDocument();
-    expect(screen.getByText('Your role: viewer.')).toBeInTheDocument();
+    expect(screen.getByText('Your role: Viewer.')).toBeInTheDocument();
     expect(screen.queryByText(/Sign in to continue/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open Nour Clinic' }));
     await waitFor(() => expect(mockOpen).toHaveBeenCalledWith('/dashboard'));
@@ -126,14 +141,14 @@ describe('an invited person who already has an account', () => {
 
   it('shows the real role to the person themselves only', async () => {
     const { unmount } = render(<AcceptInvitationPage />);
-    expect(await screen.findByText('The role in this invitation: editor.')).toBeInTheDocument();
+    expect(await screen.findByText('The role in this invitation: Editor.')).toBeInTheDocument();
     expect(screen.queryByText(/Your role/)).toBeNull();
     unmount();
 
     signedIn('Sara', [{ tenant_id: 7, tenant_name: 'Nour Clinic', role: 'viewer' }]);
     GET.mockResolvedValue(ok({ ...preview, reader: 'invitee', tenant_id: 7 }));
     render(<AcceptInvitationPage />);
-    expect(await screen.findByText('You are in this workspace already. Your role: viewer. Accepting changes nothing.')).toBeInTheDocument();
+    expect(await screen.findByText('You are in this workspace already. Your role: Viewer. Accepting changes nothing.')).toBeInTheDocument();
     expect(screen.queryByText(/editor/)).toBeNull();
   });
 
@@ -158,7 +173,7 @@ describe('an invited person who already has an account', () => {
     GET.mockResolvedValue(ok({ ...preview, requires_password: true, existing_account: false, suggested_name: 'Sara' }));
     POST.mockResolvedValue(ok({ status: 'joined', message: '', signed_in: false, password_kept: true }));
     render(<AcceptInvitationPage />);
-    expect(await screen.findByText('Your role: editor.')).toBeInTheDocument();
+    expect(await screen.findByText('Your role: Editor.')).toBeInTheDocument();
     expect(screen.queryByText(/replaces the one it has/)).toBeNull();
     await userEvent.type(screen.getByLabelText('Choose a password'), 'a long and unusual passphrase');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'a long and unusual passphrase');

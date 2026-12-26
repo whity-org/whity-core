@@ -32,8 +32,14 @@ use Whity\Sdk\Messaging\OutboundMessage;
 final class MessagingService implements HostWiredService
 {
     public const DELIVER_JOB = 'core.messages.deliver';
+    public const NOTICE_JOB = 'core.messages.notice';
     public const AGENT_HOLD_SECONDS = 300;
     public const MAX_DELIVERY_ATTEMPTS = 3;
+    /** `status_detail` of a message whose sending was cut off: it may have arrived (WHIT-2033). */
+    public const CUT_OFF = 'cut_off';
+
+    /** `status_detail` of a failed message somebody sent again, as a new message. */
+    public const SENT_AGAIN = 'sent_again';
     private const PAGE = 200;
 
     /**
@@ -184,6 +190,9 @@ final class MessagingService implements HostWiredService
         if ($address === null) {
             throw new MessagingException('This customer has not written on that channel, so there is no address to send to.');
         }
+        if (WebsiteRequests::is($address)) {
+            throw new MessagingException('This person wrote from the website form, so an answer here can\'t reach them. Write to the address they gave, shown with the request.');
+        }
         $channel = $this->channel($tenantId, $key);
 
         $lastOnChannel = $this->messages->lastInboundAt($tenantId, $conversationId, $key)
@@ -238,10 +247,11 @@ final class MessagingService implements HostWiredService
      *
      * @param int|null $conversationId Put it here (web chat knows its conversation).
      * @param int|null $customerProfileId The signed-in customer who wrote it.
+     * @param array<string, mixed> $meta What the team's side keeps with it (the website form's fields).
      *
      * @return array<string, mixed>|null the message
      */
-    public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null): ?array
+    public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null, array $meta = []): ?array
     {
         if (!$this->channels->has($channelKey)) {
             throw new MessagingException('Unknown channel.');
@@ -251,7 +261,7 @@ final class MessagingService implements HostWiredService
             return null;
         }
 
-        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId): ?array {
+        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId, $meta): ?array {
             if ($in->externalId !== null && $this->messages->hasExternalIdInTenant($tenantId, $in->externalId)) {
                 return null;
             }
@@ -261,9 +271,14 @@ final class MessagingService implements HostWiredService
             // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
             // on any channel (a conversation closed within 30 days reopens, Q11);
             // then the older per-channel matches.
-            $conversationId ??= $this->threadByIds($tenantId, $in)
+            $known = $conversationId !== null;
+            $byReply = $known ? null : $this->threadByIds($tenantId, $in);
+            // WHIT-2051: answering a thread is not owning it. Somebody it was copied to is filed
+            // there under their own address; the thread, and the team's answers, stay the other person's.
+            $copied = $byReply !== null && !$this->contacts->isTheirs($tenantId, $byReply, $in->from, $contactId, $customerProfileId);
+            $conversationId ??= $byReply
                 ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
-                ?? $this->threadFor($tenantId, $channelKey, $in);
+                ?? $this->threadFor($tenantId, $channelKey, $in, $contactId, $customerProfileId);
             $isNew = $conversationId === null;
             if ($conversationId === null) {
                 $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
@@ -275,7 +290,7 @@ final class MessagingService implements HostWiredService
                     $subject !== '' ? $subject : null,
                     $customerProfileId
                 );
-            } elseif ($customerProfileId !== null) {
+            } elseif ($customerProfileId !== null && !$copied && ($known || $this->contacts->isOnlyTheirs($tenantId, $conversationId, $in->from, $contactId))) {
                 $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
             }
 
@@ -283,8 +298,10 @@ final class MessagingService implements HostWiredService
                 return null;
             }
 
-            $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
-            $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+            if (!$copied) {
+                $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
+                $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+            }
 
             $id = $this->messages->insert($tenantId, $conversationId, [
                 'channel' => $channelKey,
@@ -296,7 +313,8 @@ final class MessagingService implements HostWiredService
                 'external_id' => $in->externalId,
                 'in_reply_to' => $in->inReplyTo,
                 'attachments_not_shown' => max(0, $in->attachmentsNotShown),
-                'source' => 'customer',
+                'source' => $copied ? MessageRepository::SOURCE_COPIED : 'customer',
+                'chat_meta' => $meta,
             ]);
             $this->conversations->touch($tenantId, $conversationId, true);
 
@@ -318,14 +336,104 @@ final class MessagingService implements HostWiredService
                 // The customer's message is filed whatever a bot does.
             }
         }
+        // WHIT-2072: the team is told in the background, after a bot gave the
+        // conversation to somebody. The message is filed whatever happens to it.
+        // Not of an answer from somebody it was copied to: that may not be the customer.
+        if (($filed['source'] ?? null) === MessageRepository::SOURCE_COPIED) {
+            return $filed;
+        }
+        try {
+            ($this->enqueue)(
+                self::NOTICE_JOB,
+                ['tenant_id' => $tenantId, 'message_id' => (int) ($filed['id'] ?? 0)],
+                ['tenant_id' => $tenantId, 'idempotency_key' => 'message-notice:' . (int) ($filed['id'] ?? 0)],
+            );
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[messages] the notice about a new message could not be queued', $e);
+        }
 
         return $filed;
+    }
+
+    /**
+     * The id a signed-in customer's app gives one message (`request_id`,
+     * WHIT-2082), as the message's external id: the same id again is the same
+     * message, as for the website form's (WHIT-2072). Scoped to the person,
+     * so two customers' ids never meet.
+     */
+    public static function customerRequestId(int $profileId, string $requestId): string
+    {
+        return 'customer-app:' . $profileId . ':' . $requestId;
+    }
+
+    /**
+     * A customer's message sent again with its external id: the first one,
+     * when the words are the same. Other words under the same id throw
+     * {@see RequestIdConflict}, and so does a first one in another
+     * conversation than [conversationId] when one is given: a reply to one
+     * conversation is never answered with another's message. Null when
+     * nothing is filed under it.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function sentBefore(int $tenantId, string $externalId, string $body, ?int $conversationId = null): ?array
+    {
+        $first = $this->messages->findByExternalIdInTenant($tenantId, $externalId);
+        if ($first === null) {
+            return null;
+        }
+        if ($conversationId !== null && (int) $first['conversation_id'] !== $conversationId) {
+            throw new RequestIdConflict();
+        }
+        if ((string) ($first['body_text'] ?? '') !== self::cleanBody($body, InboundEmailParser::MAX_BODY_CHARS, true)) {
+            throw new RequestIdConflict();
+        }
+
+        return $first;
     }
 
     /** A provider's delivery news. Moves a message's status forward only. */
     public function applyStatus(int $tenantId, string $channelKey, DeliveryStatusUpdate $update): int
     {
         return $this->messages->applyStatus($tenantId, $update->externalId, $update->status, $update->detail);
+    }
+
+    /**
+     * Send a message that failed, or that nobody knows the end of, once more as
+     * a new message. Two people who press it at once make one: the row is held
+     * while it is done, and the second finds it already sent again.
+     *
+     * @return array<string, mixed>|null the new message; null when there is nothing to send again
+     */
+    public function sendAgain(int $tenantId, int $messageId, int $authorProfileId): ?array
+    {
+        $new = $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $authorProfileId): ?array {
+            $old = $this->messages->find($tenantId, $messageId);
+            if (
+                $old === null || $old['kind'] !== MessageRepository::KIND_OUTBOUND
+                || $old['status'] !== 'failed' || $old['status_detail'] === self::SENT_AGAIN
+            ) {
+                return null;
+            }
+            $meta = is_string($old['chat_meta'] ?? null) ? json_decode((string) $old['chat_meta'], true) : null;
+            $new = $this->reply(
+                $tenantId,
+                (int) $old['conversation_id'],
+                $authorProfileId,
+                (string) $old['body_text'],
+                meta: is_array($meta) ? $meta : [],
+                sendBy: is_string($old['channel'] ?? null) && $old['channel'] !== '' ? $old['channel'] : null,
+            );
+            $this->messages->markSentAgain($tenantId, $messageId);
+
+            return $new;
+        });
+        if ($new !== null) {
+            // Told again now that it is kept: browsers that looked earlier saw the old state.
+            $this->noticeChange($tenantId, (int) $new['conversation_id']);
+        }
+
+        return $new;
     }
 
     /** Stop a message that has not left yet (an agent's held reply). */
@@ -341,7 +449,11 @@ final class MessagingService implements HostWiredService
      */
     public function deliver(int $tenantId, int $messageId, int $attempt = 1): string
     {
-        return $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $attempt): string {
+        // Noted, and kept, before anything goes out: a worker that is gone half-way
+        // leaves the note, and then nobody sends the message a second time.
+        $first = $this->messages->startSending($tenantId, $messageId);
+
+        return $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $attempt, $first): string {
             $message = $this->messages->find($tenantId, $messageId);
             if ($message === null || $message['status'] !== 'queued' || $message['kind'] !== MessageRepository::KIND_OUTBOUND) {
                 return 'skipped';
@@ -357,6 +469,13 @@ final class MessagingService implements HostWiredService
 
                     return 'skipped';
                 }
+            }
+
+            // Asked again: one that was held a moment ago may just have come due.
+            if (!$first && !$this->messages->startSending($tenantId, $messageId)) {
+                $this->messages->markFailed($tenantId, $messageId, self::CUT_OFF);
+
+                return 'failed';
             }
 
             $conversation = $this->conversations->find($tenantId, (int) $message['conversation_id']);
@@ -400,6 +519,7 @@ final class MessagingService implements HostWiredService
                 return 'sent';
             }
             if ($outcome->retryable && $attempt < self::MAX_DELIVERY_ATTEMPTS) {
+                $this->messages->notSent($tenantId, $messageId);
                 $this->queueDelivery($tenantId, $messageId, 60 * $attempt, $attempt + 1);
 
                 return 'retry';
@@ -523,18 +643,16 @@ final class MessagingService implements HostWiredService
     }
 
     /** The older per-channel matches: by sender and subject (email), or the address's open conversation. */
-    private function threadFor(int $tenantId, string $channelKey, InboundMessage $in): ?int
+    private function threadFor(int $tenantId, string $channelKey, InboundMessage $in, ?int $contactId, ?int $customerProfileId): ?int
     {
         if ($channelKey === 'email') {
             $subject = InboundEmailParser::baseSubject($in->subject);
             $match = $subject !== '' ? $this->conversations->findBySubject($tenantId, $channelKey, $in->from, $subject) : null;
-
-            return $match !== null ? (int) $match['id'] : null;
+        } else {
+            $match = $this->conversations->findOpenForContact($tenantId, $channelKey, $in->from);
         }
 
-        $open = $this->conversations->findOpenForContact($tenantId, $channelKey, $in->from);
-
-        return $open !== null ? (int) $open['id'] : null;
+        return $match !== null && $this->contacts->isTheirs($tenantId, (int) $match['id'], $in->from, $contactId, $customerProfileId) ? (int) $match['id'] : null;
     }
 
     /**

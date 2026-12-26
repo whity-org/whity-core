@@ -35,7 +35,7 @@ final class StandInGoneJob implements JobInterface
     {
         // A platform job over every workspace: each row carries its own tenant_id, and only that workspace is told
         $stmt = $this->db->prepare(
-            "SELECT a.id, a.tenant_id, a.profile_id, a.delegate_profile_id, a.back_on FROM away_periods a
+            "SELECT a.id, a.tenant_id, a.profile_id, a.delegate_profile_id, a.starts_on, a.back_on FROM away_periods a
               WHERE a.id > :after AND a.ended_at IS NULL AND a.back_on > :until
                 AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                              WHERE m.tenant_id = a.tenant_id AND m.profile_id = a.profile_id AND m.status = 'active' AND m.kind <> 'customer')
@@ -56,20 +56,38 @@ final class StandInGoneJob implements JobInterface
             foreach ($rows as $row) {
                 $after = (int) $row['id'];
                 $tenantId = (int) $row['tenant_id'];
+                $startsOn = substr((string) $row['starts_on'], 0, 10);
                 $backOn = substr((string) $row['back_on'], 0, 10);
+                $key = "stand-in-gone:{$tenantId}:{$after}";
+                $counted = false;
                 try {
+                    $today = $away->dayIn($tenantId);
                     // Counted before telling, so two runs at once never tell anybody twice.
-                    if ($backOn <= $away->dayIn($tenantId)
-                        || $this->store->increment("stand-in-gone:{$tenantId}:{$after}", (AwayService::MAX_DAYS + 34) * 86400) > 1) {
+                    if ($backOn <= $today || $this->store->increment($key, self::until($backOn)) > 1) {
                         continue;
                     }
-                    $told += $this->notice->gone($tenantId, $after, (int) $row['profile_id'], (int) $row['delegate_profile_id'], $backOn);
+                    $counted = true;
+                    $heard = $this->notice->gone($tenantId, $after, (int) $row['profile_id'], (int) $row['delegate_profile_id'], $startsOn, $backOn, $startsOn <= $today);
+                    $told += $heard;
+                    if ($heard === 0) {
+                        // Nobody could be told: the next run tries again.
+                        $this->store->delete($key);
+                    }
                 } catch (Throwable $e) {
+                    if ($counted) {
+                        $this->store->delete($key);
+                    }
                     ScrubbedErrorLog::failure('[away] telling that a stand-in can not act any more failed', $e);
                 }
             }
         } while (count($rows) === $this->page);
 
         return ['told' => $told];
+    }
+
+    /** Seconds until the period is over in every time zone: how long "told" is remembered. A period may start long after today. */
+    private static function until(string $backOn): int
+    {
+        return max(0, (int) strtotime($backOn . ' UTC') - time()) + 2 * 86400;
     }
 }

@@ -115,6 +115,7 @@ final class AwayApiHandler
         }
         [$tenantId, $profileId] = $caller;
 
+        $before = $this->away->current($tenantId, $profileId);
         if (!$this->away->end($tenantId, $profileId)) {
             return Response::error('You aren\'t away', 404);
         }
@@ -123,6 +124,13 @@ final class AwayApiHandler
             'target_type' => 'profile',
             'target_id'   => $profileId,
         ]);
+        try {
+            if ($before !== null) {
+                $this->notice?->over($tenantId, $before);
+            }
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[away] telling a stand-in that it is over failed', $e);
+        }
 
         return Response::json(['data' => null], 200);
     }

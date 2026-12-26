@@ -27,6 +27,10 @@ const known = routes.routes
   .filter((r) => r.kind === 'page' && r.area === 'protected' && !r.path.includes(':'))
   .map((r) => r.path);
 
+// The store's list comes from another server, app.whity.dev by default, which may be restarting. When
+// that is all a page got wrong, its second try waits a minute (WHIT-2096). It still has to work then.
+const OUTSIDE = 'HTTP 502 /api/v1/plugins/store/catalog';
+
 const problems = [];
 let opened = 0;
 const browser = await chromium.launch();
@@ -90,6 +94,7 @@ for (const { who, email, pages } of PEOPLE) {
     if (found.length === 0) continue;
     // Once more: a busy runner can miss a page. What it missed is still printed.
     console.log(`  ${who} ${path}, first try: ${found.join('; ')}`);
+    if (found.every((what) => what === OUTSIDE)) await new Promise((done) => setTimeout(done, 60_000));
     found = await open(path, true);
     if (found.length > 0) problems.push({ who, path, found });
   }

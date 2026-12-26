@@ -101,7 +101,7 @@ final class PublicBookingApiHandler
             $workspace = $this->workspace($request, $params) ?? throw CalendarRejectedException::notFound('Booking page');
             $tenantId = $workspace['id'];
             $settings = $this->booking->settingsFor($tenantId);
-            $staff = array_values(array_filter($this->calendar->listStaff($tenantId), static fn (array $s): bool => $s['bookable']));
+            $staff = $this->calendar->listBookable($tenantId);
             $bookable = array_map(static fn (array $s): int => $s['profile_id'], $staff);
             $services = [];
             // WHIT-1445 (AP.26): a deposit needs a payment provider; without one the booking is a request.
@@ -161,7 +161,7 @@ final class PublicBookingApiHandler
                 // WHIT-1298 (#2203): false when booking is refused until an admin
                 // sets up the bot check, so the page says so up front.
                 'bot_check_ready' => $this->bot->isReady(),
-            ]]);
+            ]])->withHeaders(['Cache-Control' => 'public, no-cache']);
         });
     }
 
@@ -183,7 +183,7 @@ final class PublicBookingApiHandler
             $profileId = $many[0]['profile_id'] ?? self::intOrNull($q['profile_id'] ?? null);
             [$from, $to] = self::range($q);
             $slots = $this->booking->availability($workspace['id'], $serviceId, $profileId, $from, $to, true);
-            $bookable = array_map(static fn (array $s): int => $s['profile_id'], array_filter($this->calendar->listStaff($workspace['id']), static fn (array $s): bool => $s['bookable']));
+            $bookable = array_map(static fn (array $s): int => $s['profile_id'], $this->calendar->listBookable($workspace['id']));
 
             return Response::json(['data' => array_values(array_filter(array_map(static function (array $slot) use ($bookable): ?array {
                 $who = array_values(array_intersect($slot['profile_ids'], $bookable));
@@ -578,7 +578,7 @@ final class PublicBookingApiHandler
                 ? \Whity\Core\Calendar\EmbedOrigins::frameAncestors(implode(',', $this->booking->settingsFor($workspace['id'])->embedOrigins))
                 : "'none'";
 
-            return Response::json(['data' => ['frame_ancestors' => $ancestors]]);
+            return Response::json(['data' => ['frame_ancestors' => $ancestors]])->withHeaders(['Cache-Control' => 'public, no-cache']);
         });
     }
 

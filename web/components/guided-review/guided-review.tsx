@@ -13,6 +13,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { RouteStuck } from '@/components/documents/route-stuck';
 import { RouteNews, RouteWhereLine, useRouteWhere, useWhereText } from '@/components/documents/route-where';
 import { useRouteOpinions } from '@/components/documents/route-opinions';
 import type { Answer } from '@/components/forms/form-fields';
@@ -416,6 +417,7 @@ function WhereItIs({ route, page, nameOf, viewerId, unsent, where, onChanged }: 
       {route.certificate?.approved === true && <p>{t('easyReview.notice.waits', 'Approved. The applicant is told when the signed certificate is ready.')}</p>}
       {first !== null && <p>{t('easyReview.first.nothing', 'Nothing more is needed from you.')}</p>}
       {where?.now != null && (where.take_back !== null || where.can_ask_return === true ? <RouteWhereLine routeId={route.id} where={where} steps={route.steps} onChanged={onChanged} /> : <p>{whereText(where.now)}</p>)}
+      <RouteStuck routeId={route.id} where={where} onChanged={onChanged} />
       {unsent !== '' && (
         <section className="grid gap-1.5 rounded-card border border-border bg-card p-5 sm:p-6">
           <h2 className="font-semibold">{t('easyReview.first.unsent', 'What you wrote was not sent')}</h2>

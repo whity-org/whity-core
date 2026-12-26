@@ -138,6 +138,21 @@ final class RouteAwayRealEngineTest extends TestCase
 
         $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::AWSS);
         self::assertSame([], $now()['stand_ins'], 'a stand-in who left decides nothing');
+        $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = " . self::AWSS);
+        self::assertCount(1, $now()['stand_ins']);
+
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = " . self::AWSS);
+        self::assertSame([], $now()['stand_ins'], 'nor does one whose account is switched off');
+        self::assertSame([], $this->recipients->coveredBy(self::TENANT, self::AWSS));
+        self::assertSame('delegate', (new AwayService($this->pdo))->start(
+            self::TENANT,
+            self::AMRO,
+            self::AWSS,
+            gmdate('Y-m-d'),
+            gmdate('Y-m-d', time() + 3 * 86400),
+            ['flows'],
+            null,
+        ), 'nor can they be chosen');
     }
 
     /**

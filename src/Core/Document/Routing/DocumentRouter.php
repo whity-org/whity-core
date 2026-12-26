@@ -740,6 +740,11 @@ final class DocumentRouter
                     'The person who sent this to you took it back, so nothing is needed from you.'
                 );
             }
+            if ($this->recipients->ownRequestHeldBy($tenantId, $routeId, $actorId) !== null) {
+                throw RoutingRejectedException::because(
+                    'You sent this yourself, so you can\'t answer it for somebody who is away. It waits for them until they are back.'
+                );
+            }
             throw RoutingRejectedException::because(
                 'You have no open item on this route. An item you have already acted on cannot be acted on '
                 . 'again — add a note instead, which appends to the trail without changing what happened.'
@@ -749,6 +754,11 @@ final class DocumentRouter
             // A signature is the signer's own. It waits for them.
             throw RoutingRejectedException::because(
                 'Only the person it is for can sign this. It waits for them until they are back.'
+            );
+        }
+        if ($onBehalfOf !== null && $this->answeredHandedOn($tenantId, $recipient, $actorId)) {
+            throw RoutingRejectedException::because(
+                'You already answered this step yourself, so you can’t answer it again for somebody else.'
             );
         }
         if ($recipient['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
@@ -962,7 +972,8 @@ final class DocumentRouter
             $this->stepValues->record($tenantId, $routeId, (int) $step['id'], $eventId, $actorId, $entered);
             $this->namingNow = [];
 
-            if ($decided !== null || ($verdict === null && RouteStepOpinions::of($step)['first_act_closes'])) {
+            if ($decided !== null || ($verdict === null
+                && (RouteStepOpinions::of($step)['first_act_closes'] || $this->doneForTheOthers($tenantId, $recipient)))) {
                 // The step is settled, so the people still holding it are being
                 // asked a question that now has an answer. Closing their rows
                 // here is what stops a second approval firing the same edge and
@@ -1272,12 +1283,11 @@ final class DocumentRouter
         // WHIT-920: a route that has a document sends back to the document's
         // author, as it always did — including a submission route re-pointed by
         // migration 233. Only a route with no document asks its subject.
-        $author = $documentId !== null
-            ? $this->subjects?->get(DocumentRouteSubject::TYPE)?->author($tenantId, $documentId)
-            : $this->subjects?->get($subjectType)?->author($tenantId, $subjectId);
+        $author = $this->sendsBackTo($tenantId, $route);
         if ($author === null) {
             throw RoutingRejectedException::because(
-                'There is nobody to send this back to: its author is not known. Return it or reject it instead.'
+                'There is nobody to send this back to: whoever sent it did not sign in, or has no access here any more. '
+                . 'Return it or reject it instead.'
             );
         }
 
@@ -1384,6 +1394,25 @@ final class DocumentRouter
     }
 
     /**
+     * Who changes it when it is sent back: whoever sent it, or the person an
+     * administrator gave it to instead, once they have sent it again (WHIT-2132).
+     *
+     * @param array<string, mixed> $route
+     */
+    public function sendsBackTo(int $tenantId, array $route): ?int
+    {
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+        $again = $this->recipients->resubmittedBy($tenantId, (int) $route['id']);
+        if ($again !== [] && $this->isActiveMember($tenantId, $again[0])) {
+            return $again[0];
+        }
+
+        return $documentId !== null
+            ? $this->subjects?->get(DocumentRouteSubject::TYPE)?->author($tenantId, $documentId)
+            : $this->subjects?->get($subjectType)?->author($tenantId, $subjectId);
+    }
+
+    /**
      * The author resubmits after a send-back (WHIT-919, #1723).
      *
      * Records a new version of the subject (or keeps the current one when the
@@ -1468,6 +1497,8 @@ final class DocumentRouter
             if (!$this->recipients->close($tenantId, (int) $item['id'], $eventId)) {
                 throw RoutingRejectedException::because('This form moved while you were changing it. Open it again and send it.');
             }
+            // Given to somebody else meanwhile, or taken over from somebody who is back (WHIT-2132): one answer is enough.
+            $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
 
             $outcome = $this->openChain(
                 $tenantId,
@@ -1557,6 +1588,15 @@ final class DocumentRouter
             $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
 
             $sent = $this->recipients->whereabouts()->takeBack($tenantId, $actorId, $routeId);
+            if (($sent === null || !$sent['can']) && $this->mayTakeBackStuck($tenantId, $actorId, $route)) {
+                $event = $this->endStuck($tenantId, $actorId, $routeId, $documentId, $note);
+                if ($ownTransaction) {
+                    $this->db->commit();
+                }
+                $this->broadcastStill($tenantId, $route, $event, []);
+
+                return ['event' => $event, 'resolved' => 0, 'delivered' => 0, 'decided' => null];
+            }
             if ($sent === null) {
                 throw RoutingRejectedException::because('Only the person who sent it on can take it back.');
             }
@@ -1645,6 +1685,501 @@ final class DocumentRouter
         ]);
 
         return ['event' => $event, 'resolved' => $reopened, 'delivered' => $reopened, 'decided' => null];
+    }
+
+    /**
+     * Whether this person sent a document that now waits for people who can't
+     * answer any more, so they may take it back though it went further than their
+     * own send (WHIT-2118). A form's sender withdraws the form itself, also when
+     * it travels as the document it made: a form never reads as completed because
+     * its route was ended.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function mayTakeBackStuck(int $tenantId, int $actorId, array $route): bool
+    {
+        [$documentId, $subjectType] = self::routeSubject($route);
+
+        return $documentId !== null && $subjectType === DocumentRouteSubject::TYPE
+            && isset($route['created_by']) && (int) $route['created_by'] === $actorId
+            && $this->recipients->isStuck($tenantId, (int) $route['id'])
+            && !$this->madeByForm($tenantId, $documentId);
+    }
+
+    private function madeByForm(int $tenantId, int $documentId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM form_submissions WHERE tenant_id = :tenant_id AND document_id = :document_id LIMIT 1');
+        $stmt->execute([':tenant_id' => $tenantId, ':document_id' => $documentId]);
+        $found = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $found;
+    }
+
+    /**
+     * End a stuck route for the person who sent it. The document stands, and can
+     * be sent again. Flagged as a withdrawal, so it never reads as finished.
+     *
+     * @return array<string, mixed>
+     */
+    private function endStuck(int $tenantId, int $actorId, int $routeId, ?int $documentId, ?string $note): array
+    {
+        $eventId = $this->events->append($tenantId, $documentId, [
+            'route_id' => $routeId,
+            'actor_profile_id' => $actorId,
+            'action' => RouteAction::TAKEN_BACK,
+            'note' => $note !== null && trim($note) !== '' ? $note : null,
+            'withdrawal' => true,
+        ]);
+        $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
+        $this->opinions->closeOvertaken($tenantId, $routeId, $eventId);
+        // Another branch may have reached the final document: it is not made any more.
+        $this->finalisations->abandon($tenantId, $routeId, RouteFinaliser::REASON_WITHDRAWN);
+
+        return $this->events->findById($eventId, $tenantId)
+            ?? throw new \RuntimeException('Routing event was appended but could not be read back.');
+    }
+
+    /**
+     * An administrator ends what was sent back to somebody who has no access any
+     * more (WHIT-2132). A form is withdrawn by the caller's `$withdraw`, in the
+     * same transaction; a document stands, and can be sent again.
+     *
+     * @param array<string, mixed> $route
+     * @param \Closure(): bool $withdraw False when the form was withdrawn or decided meanwhile.
+     *
+     * @throws RoutingRejectedException
+     */
+    public function endSentBack(int $tenantId, int $actorId, array $route, string $reason, \Closure $withdraw): void
+    {
+        if (trim($reason) === '') {
+            throw RoutingRejectedException::because('Say why you are ending it. The reason stays on record.');
+        }
+        $routeId = (int) $route['id'];
+        [$documentId, $subjectType] = self::routeSubject($route);
+        $form = $subjectType !== DocumentRouteSubject::TYPE;
+        if (!$this->mayEndSentBack($tenantId, $route)) {
+            throw RoutingRejectedException::because('Whoever has it can answer it now, so it can’t be ended here.');
+        }
+        $event = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $actorId, $route, $routeId, $documentId, $reason, $withdraw, $form): array {
+            // Again with the route held: they may be back, or somebody may have it.
+            if (!$this->mayEndSentBack($tenantId, $route)) {
+                throw RoutingRejectedException::because('Whoever has it can answer it now, so it can’t be ended here.');
+            }
+            if (!$form) {
+                return $this->endStuck($tenantId, $actorId, $routeId, $documentId, trim($reason));
+            }
+            if (!$withdraw()) {
+                throw RoutingRejectedException::because('It was already withdrawn. Open it again to see where it is.');
+            }
+            $eventId = $this->events->append($tenantId, $documentId, [
+                'route_id' => $routeId,
+                'actor_profile_id' => $actorId,
+                'action' => RouteAction::NOTED,
+                'note' => trim($reason),
+                'withdrawal' => true,
+            ]);
+            $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
+            $this->opinions->closeOvertaken($tenantId, $routeId, $eventId);
+
+            return $this->events->findById($eventId, $tenantId)
+                ?? throw new \RuntimeException('Routing event was appended but could not be read back.');
+        });
+        $this->broadcastStill($tenantId, $route, $event, []);
+    }
+
+    /**
+     * Only what waits for whoever sent it, while they can't answer. The document
+     * a form made is left to the form.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function mayEndSentBack(int $tenantId, array $route): bool
+    {
+        [$documentId, $subjectType] = self::routeSubject($route);
+        $stuck = $this->recipients->stuckSteps($tenantId, (int) $route['id']);
+
+        return $stuck !== [] && $stuck[0]['sent_back'] && $this->recipients->isStuck($tenantId, (int) $route['id'])
+            && ($documentId === null || ($subjectType === DocumentRouteSubject::TYPE && !$this->madeByForm($tenantId, $documentId)));
+    }
+
+    /**
+     * Ask a step's own rule again, because nobody it waits for can answer any
+     * more (WHIT-2118). Whoever the rule names now is asked, by the same code
+     * that starts a step; what was already decided at the step still counts.
+     *
+     * A step that names its people one by one stays with them: only an
+     * administrator gives it to somebody else ({@see moveTo()}).
+     *
+     * Only {@see Jobs\WaitingForNobodyJob} calls this.
+     *
+     * @param array<string, mixed> $route
+     * @return list<int> Who was asked. Empty when nothing changed.
+     */
+    public function askAgain(int $tenantId, array $route, int $stepId, int $cohortEventId): array
+    {
+        if ($this->subjects?->get(self::routeSubject($route)[1]) === null) {
+            // Without its subject nobody knows who sent it, so an administrator decides.
+            return [];
+        }
+
+        return $this->handOn($tenantId, $route, $stepId, $cohortEventId, null, null, function (array $step) use ($tenantId, $route, $cohortEventId): array {
+            if ($step['rule_kind'] === RoutingRuleRegistry::KIND_EXPLICIT) {
+                return [];
+            }
+            $routeId = (int) $route['id'];
+            $opened = $this->recipients->openedStepAt($tenantId, $routeId, (int) $step['id'], $cohortEventId);
+            $from = $opened === null ? null : $this->events->findById($opened, $tenantId);
+            if ($from === null) {
+                return [];
+            }
+            // An office that moved it to this route is not who the rule starts from.
+            $origin = $from['action'] === RouteAction::ISSUED ? $route['created_by'] : $from['actor_profile_id'];
+            // Who was left out when the step began stays on record as it was.
+            $this->previewing = true;
+            try {
+                return $this->planStep(
+                    $tenantId,
+                    self::routeSubject($route)[0],
+                    $routeId,
+                    (int) $step['id'],
+                    (int) $step['position'],
+                    $origin !== null ? (int) $origin : null,
+                    $from['from_ou_id'] !== null ? (int) $from['from_ou_id'] : null,
+                )['members'];
+            } finally {
+                $this->previewing = false;
+            }
+        });
+    }
+
+    /**
+     * An administrator gives a step nobody can answer to one person (WHIT-2118).
+     * The caller checks that they may.
+     *
+     * @param array<string, mixed> $route
+     *
+     * @throws RoutingRejectedException
+     */
+    public function moveTo(int $tenantId, int $actorId, array $route, int $stepId, int $profileId, string $reason): void
+    {
+        if (trim($reason) === '') {
+            throw RoutingRejectedException::because('Say why you are moving it. The reason stays on record.');
+        }
+        if (!$this->isMember($tenantId, $profileId)) {
+            throw RoutingRejectedException::because('Choose somebody who works in this workspace.');
+        }
+        $stuck = array_values(array_filter(
+            $this->recipients->stuckSteps($tenantId, (int) $route['id']),
+            static fn (array $one): bool => $one['step_id'] === $stepId,
+        ));
+        if ($stuck === []) {
+            throw RoutingRejectedException::because('Somebody can answer this now, so it stays with them.');
+        }
+        if ($stuck[0]['sent_back'] && in_array($profileId, $this->askedToDecide($tenantId, $route), true)) {
+            throw RoutingRejectedException::because('This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.');
+        }
+        $asked = [];
+        // Two sends can wait at one step. Nobody holds two items there at once, so
+        // the second goes on waiting, and is moved once the first is answered.
+        foreach ($stuck as $one) {
+            $asked = [...$asked, ...$this->handOn(
+                $tenantId,
+                $route,
+                $stepId,
+                $one['cohort_event_id'],
+                $actorId,
+                trim($reason),
+                static fn (): array => [new ResolvedRecipient($profileId, null)],
+            )];
+        }
+        if ($asked === []) {
+            throw RoutingRejectedException::because($stuck[0]['sent_back']
+                ? 'This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.'
+                : 'This can’t go to them. Choose somebody else in this workspace, who did not send it and has not dealt with it before. You can’t give it to yourself.');
+        }
+    }
+
+    /** Works here: a customer or a guest never takes over somebody else's step. */
+    private function isMember(int $tenantId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' AND kind = 'member' LIMIT 1"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
+        $found = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $found;
+    }
+
+    /**
+     * Whether this person can take over a step on this route: a member of the
+     * workspace, never the sender, never whoever the step leaves out, never
+     * somebody who had it or already answered it, for themselves or for somebody
+     * they stand in for.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function mayTakeOver(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId): bool
+    {
+        $rows = $this->recipients->listCohort($tenantId, (int) $route['id'], $stepId, $cohortEventId);
+        if (($rows[0]['role'] ?? null) === RouteRecipientRepository::ROLE_AUTHOR) {
+            return $this->mayChangeInstead($tenantId, $route, $profileId);
+        }
+
+        return !in_array($profileId, [...array_column($rows, 'profile_id'), ...array_column($rows, 'closing_actor')], true)
+            && !in_array($profileId, $this->recipients->senders($tenantId, $route), true)
+            && !$this->recipients->hasOpen($tenantId, (int) $route['id'], $stepId, $profileId)
+            && !$this->recipients->leavesOut($tenantId, $stepId, $profileId)
+            && ActiveMemberFilter::apply($this->db, $tenantId, [new ResolvedRecipient($profileId, null)]) !== [];
+    }
+
+    /**
+     * Whoever the steps of this route name now, also those it has not reached
+     * yet: they decide on it, so they never write it too (WHIT-2132).
+     *
+     * @param array<string, mixed> $route
+     * @return list<int>
+     */
+    public function askedToDecide(int $tenantId, array $route): array
+    {
+        $out = [];
+        $this->previewing = true;
+        try {
+            foreach ($this->steps->listForRoute((int) $route['id'], $tenantId) as $step) {
+                if (RouteSatisfaction::isDelivery($step['satisfied_by'] ?? null)) {
+                    continue;
+                }
+                try {
+                    $members = $this->planStep(
+                        $tenantId,
+                        self::routeSubject($route)[0],
+                        (int) $route['id'],
+                        (int) $step['id'],
+                        (int) $step['position'],
+                        $route['created_by'] !== null ? (int) $route['created_by'] : null,
+                        null,
+                    )['members'];
+                } catch (RoutingRejectedException) {
+                    // A rule that names nobody from here names nobody to keep out.
+                    continue;
+                }
+                foreach ($members as $member) {
+                    $out[$member->profileId] = $member->profileId;
+                }
+            }
+        } finally {
+            $this->previewing = false;
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * Whether this person can change it and send it again instead of whoever sent
+     * it (WHIT-2132): somebody who works here, without it now, and never one of
+     * those who were asked to decide on it, or they would judge their own words.
+     *
+     * Only a form can be changed and sent again.
+     *
+     * @param array<string, mixed> $route
+     */
+    private function mayChangeInstead(int $tenantId, array $route, int $profileId): bool
+    {
+        if (self::routeSubject($route)[0] !== null || !$this->isMember($tenantId, $profileId)) {
+            return false;
+        }
+        foreach ($this->recipients->listForRoute((int) $route['id'], $tenantId) as $row) {
+            if ($row['profile_id'] === $profileId && ($row['role'] !== RouteRecipientRepository::ROLE_AUTHOR || $row['closed_by_event_id'] === null)) {
+                return false;
+            }
+        }
+
+        // For somebody who was away: they have no item of their own.
+        return !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId);
+    }
+
+    /**
+     * Whether an administrator can give a step to this person: as {@see mayTakeOver()},
+     * and never to themselves or to somebody who already dealt with this route at
+     * any step. One person would decide alone otherwise. A step's own rule may
+     * still name the same person twice, as it always could.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function mayBeGiven(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId, int $by): bool
+    {
+        // To change it instead of whoever sent it is no decision, so they may do that themselves (WHIT-2132).
+        $toChange = ($this->recipients->listCohort($tenantId, (int) $route['id'], $stepId, $cohortEventId)[0]['role'] ?? null) === RouteRecipientRepository::ROLE_AUTHOR;
+
+        return ($profileId !== $by || $toChange)
+            && !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId)
+            && $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $profileId);
+    }
+
+    /**
+     * The one place a stuck step gets new people. Everything is read again with
+     * the route held, so two checks at once, or somebody's own answer, leave one
+     * result: whoever comes second finds that somebody can answer.
+     *
+     * The new items belong to the send that opened the step, so the decisions
+     * already made there count and settling it closes every item at once.
+     *
+     * @param array<string, mixed> $route
+     * @param \Closure(array<string, mixed>): list<ResolvedRecipient> $choose
+     * @return list<int>
+     */
+    private function handOn(int $tenantId, array $route, int $stepId, int $cohortEventId, ?int $actorId, ?string $note, \Closure $choose): array
+    {
+        $routeId = (int) $route['id'];
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+
+        $done = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $route, $routeId, $stepId, $cohortEventId, $actorId, $note, $choose, $documentId, $subjectType, $subjectId): ?array {
+            $current = $this->routes->findById($routeId, $tenantId);
+            $step = $this->steps->findById($stepId, $tenantId);
+            if ($current === null || ($current['superseded_by_route_id'] ?? null) !== null || $step === null || (int) $step['route_id'] !== $routeId) {
+                return null;
+            }
+            $rows = $this->recipients->listCohort($tenantId, $routeId, $stepId, $cohortEventId);
+            $open = array_values(array_filter($rows, static fn (array $row): bool => $row['closed_by_event_id'] === null));
+            // Who changes it instead of whoever sent it is a person's choice, never a rule's.
+            if ($open === [] || ($actorId === null && $open[0]['role'] !== RouteRecipientRepository::ROLE_STEP) || $this->anybodyActive($tenantId, $open)) {
+                return null;
+            }
+            $new = [];
+            foreach (ActiveMemberFilter::apply($this->db, $tenantId, $choose($step)) as $one) {
+                if ($actorId === null
+                    ? $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $one->profileId)
+                    : $this->mayBeGiven($tenantId, $route, $stepId, $cohortEventId, $one->profileId, $actorId)) {
+                    $new[] = $one;
+                }
+            }
+            if ($new === []) {
+                return null;
+            }
+            $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
+            $eventId = $this->events->append($tenantId, $documentId, [
+                'route_id' => $routeId,
+                'step_id' => $stepId,
+                'actor_profile_id' => $actorId,
+                'action' => RouteAction::HANDED_ON,
+                'note' => $note,
+                // WHIT-2132: to change it, rather than to decide on it.
+                'to_author' => $open[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR,
+                'subject_version' => $version['version'],
+                'content_hash' => $version['content_hash'],
+            ]);
+            $reached = [];
+            foreach ($new as $one) {
+                $id = $this->recipients->create($tenantId, [
+                    'document_id' => $documentId,
+                    'route_id' => $routeId,
+                    'step_id' => $stepId,
+                    'profile_id' => $one->profileId,
+                    'ou_id' => $one->ouId ?? $open[0]['ou_id'],
+                    // So that returning it still goes to whoever sent it here.
+                    'parent_recipient_id' => $open[0]['parent_recipient_id'],
+                    'created_by_event_id' => $cohortEventId,
+                    'asked_by_event_id' => $eventId,
+                    'role' => $open[0]['role'],
+                ]);
+                if ($id === null) {
+                    throw new \RuntimeException('Somebody given a step already had it.');
+                }
+                $reached[] = [
+                    'recipient_id' => $id,
+                    'profile_id' => $one->profileId,
+                    'step_id' => $stepId,
+                    'satisfied_by' => RouteSatisfaction::ACT,
+                ];
+            }
+
+            return ['event_id' => $eventId, 'recipients' => $reached];
+        });
+        if ($done === null) {
+            return [];
+        }
+
+        $this->broadcast(Events::DOCUMENT_ROUTE_ACTED, $tenantId, $documentId, [
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'route_id' => $routeId,
+            'title' => (string) $route['title'],
+            'action' => RouteAction::HANDED_ON,
+            'actor_profile_id' => $actorId,
+            'event_id' => $done['event_id'],
+            // None: what a stage does when it is dealt with must not run again.
+            'step_id' => null,
+            'delivered' => count($done['recipients']),
+            'verdict' => null,
+            'decided' => null,
+            'recipients' => $done['recipients'],
+        ]);
+
+        return array_column($done['recipients'], 'profile_id');
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function anybodyActive(int $tenantId, array $rows): bool
+    {
+        return ActiveMemberFilter::apply($this->db, $tenantId, array_map(
+            static fn (array $row): ResolvedRecipient => new ResolvedRecipient((int) $row['profile_id'], null),
+            $rows,
+        )) !== [];
+    }
+
+    /**
+     * Which entry asked the holder of this item: 0 for whoever the step reached
+     * in the ordinary way (WHIT-2118).
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    private static function askedBy(array $rows, int $recipientId): int
+    {
+        foreach ($rows as $row) {
+            if ((int) $row['id'] === $recipientId) {
+                return (int) $row['asked_by_event_id'];
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Whether this person already answered a step that was given to them
+     * because its first people couldn't answer. Back again, one of those may
+     * have named them as stand-in: their answer still counts once (WHIT-2118).
+     *
+     * @param array<string, mixed> $recipient
+     */
+    private function answeredHandedOn(int $tenantId, array $recipient, int $actorId): bool
+    {
+        $rows = $this->recipients->listCohort($tenantId, (int) $recipient['route_id'], (int) $recipient['step_id'], (int) $recipient['created_by_event_id']);
+
+        return max([0, ...array_column($rows, 'asked_by_event_id')]) !== 0
+            && in_array($actorId, array_column($rows, 'closing_actor'), true);
+    }
+
+    /**
+     * Where a step was given to somebody else and the first person came back,
+     * one of the two is enough: once nobody asked together with this person is
+     * left, the others are done too (WHIT-2118). Asked after their own item closed.
+     *
+     * @param array<string, mixed> $recipient
+     */
+    private function doneForTheOthers(int $tenantId, array $recipient): bool
+    {
+        $rows = $this->recipients->listCohort($tenantId, (int) $recipient['route_id'], (int) $recipient['step_id'], (int) $recipient['created_by_event_id']);
+        if (max([0, ...array_column($rows, 'asked_by_event_id')]) === 0) {
+            return false;
+        }
+        $askedBy = self::askedBy($rows, (int) $recipient['id']);
+
+        return !$this->anybodyActive($tenantId, array_values(array_filter(
+            $rows,
+            static fn (array $row): bool => $row['closed_by_event_id'] === null && $row['asked_by_event_id'] === $askedBy,
+        )));
     }
 
     /**
@@ -2137,7 +2672,12 @@ final class DocumentRouter
                LEFT JOIN profiles p ON p.id = e.actor_profile_id
               WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.profile_id = :profile_id
                 -- WHIT-1712: or passed on, where the first to act settles it for all.
-                AND (e.verdict IS NOT NULL OR (s.first_act_closes = TRUE AND e.action IN (:forwarded, :acknowledged, :returned)))
+                -- WHIT-2118: or the step was given to somebody else as well, and one of them did it.
+                AND (e.verdict IS NOT NULL OR ((s.first_act_closes = TRUE OR EXISTS (
+                        SELECT 1 FROM document_route_recipients n
+                         WHERE n.tenant_id = r.tenant_id AND n.route_id = r.route_id AND n.step_id = r.step_id
+                           AND n.created_by_event_id = r.created_by_event_id AND n.asked_by_event_id IS NOT NULL))
+                    AND e.action IN (:forwarded, :acknowledged, :returned)))
                 AND (e.actor_profile_id IS NULL OR e.actor_profile_id <> :actor)
               ORDER BY r.id DESC LIMIT 1'
         );
@@ -2159,8 +2699,8 @@ final class DocumentRouter
 
     /**
      * Merge map A2: an open step item on this route held by someone the actor
-     * decides approvals for today, or null. Never one at a step that leaves the
-     * actor out ({@see RouteRecipientRepository::coveredItems()}).
+     * decides approvals for today, or null. Never the actor's own request, nor
+     * one at a step that leaves them out ({@see RouteRecipientRepository::coveredItems()}).
      *
      * @return array<string, mixed>|null
      */
@@ -2479,6 +3019,9 @@ final class DocumentRouter
         $rejections = 0;
         /** @var list<ResolvedRecipient> $stillOpen */
         $stillOpen = [];
+        // WHIT-2118: the step was given to somebody else and the first person came
+        // back. Either of them settles it, so neither waits for the other.
+        $askedBy = self::askedBy($rows, (int) $recipient['id']);
 
         foreach ($rows as $row) {
             if ((int) $row['id'] === (int) $recipient['id']) {
@@ -2493,6 +3036,9 @@ final class DocumentRouter
             }
 
             if ($row['closed_by_event_id'] === null) {
+                if ($row['asked_by_event_id'] !== $askedBy) {
+                    continue;
+                }
                 $stillOpen[] = new ResolvedRecipient((int) $row['profile_id'], $row['ou_id']);
                 continue;
             }
@@ -3795,7 +4341,8 @@ final class DocumentRouter
      */
     private function broadcast(string $event, int $tenantId, ?int $documentId, array $payload): void
     {
-        if ($this->hooks === null) {
+        $hooks = $this->hooks;
+        if ($hooks === null) {
             return;
         }
 
@@ -3804,7 +4351,14 @@ final class DocumentRouter
             'document_id' => $documentId,
             'tenant_id' => $tenantId,
         ];
+        // A caller that holds its own transaction (a quote, an invoice) isn't
+        // saved yet: nobody is told before it is, or at all when it fails.
+        \Whity\Database\AfterCommit::run($this->db, static fn () => self::send($hooks, $event, $full));
+    }
 
+    /** @param array<string, mixed> $full */
+    private static function send(HookManager $hooks, string $event, array $full): void
+    {
         // THE SYNCHRONOUS HALF, AND WHY IT IS NOT REDUNDANT (#1054).
         //
         // `dispatchAsync()` PERSISTS an event; it does not run listeners. Nothing
@@ -3825,7 +4379,7 @@ final class DocumentRouter
         // spine is the record that survives a bad listener, so it is exactly the
         // thing that must not share a failure path with one.
         try {
-            $this->hooks->dispatch($event, $full);
+            $hooks->dispatch($event, $full);
         } catch (Throwable $e) {
             // AFTER THE COMMIT, and this is why the class docblock insists on
             // that ordering: a listener runs synchronously right here, and one
@@ -3837,7 +4391,7 @@ final class DocumentRouter
         }
 
         try {
-            $this->hooks->dispatchAsync($event . '.async', $full);
+            $hooks->dispatchAsync($event . '.async', $full);
         } catch (Throwable $e) {
             // The trail is already committed and is the system of record. A
             // broadcast that could not be recorded is a missed notification, not

@@ -134,6 +134,20 @@ final class DocumentRepository
                )
              ORDER BY se.id DESC LIMIT 1
         ) AS routing_latest_verdict,
+        CASE WHEN EXISTS (
+            SELECT 1 FROM document_route_events st
+             WHERE st.tenant_id = :tenant_id
+               AND st.document_id = documents.id
+               AND st.action = 'taken_back' AND st.withdrawal = TRUE
+               AND st.route_id = (
+                   SELECT MAX(sroute.id) FROM document_routes sroute
+                    WHERE sroute.tenant_id = :tenant_id AND sroute.document_id = documents.id
+               )
+               AND EXISTS (
+                   SELECT 1 FROM document_route_steps ss
+                    WHERE ss.tenant_id = :tenant_id AND ss.route_id = st.route_id AND ss.decision = TRUE
+               )
+        ) THEN 1 ELSE 0 END AS routing_taken_back,
         (
             SELECT sn.id FROM documents sn
              WHERE sn.tenant_id = :tenant_id AND sn.supersedes_id = documents.id
@@ -732,10 +746,16 @@ final class DocumentRepository
                 isset($row['withdrawn_at']),
                 isset($row['superseded_by']),
                 (int) ($row['routing_open'] ?? 0) === 1,
-                isset($row['routing_latest_verdict']) ? (string) $row['routing_latest_verdict'] : null,
+                // WHIT-2118: taken back before everybody it needed approved it, so
+                // it is a draft again, whatever one step already said.
+                match (true) {
+                    (int) ($row['routing_taken_back'] ?? 0) === 1 => RouteVerdict::REJECTED,
+                    isset($row['routing_latest_verdict']) => (string) $row['routing_latest_verdict'],
+                    default => null,
+                },
                 isset($row['number_pattern']) && !isset($row['number']),
             ),
-            'approved'             => ($row['routing_latest_verdict'] ?? null) === RouteVerdict::APPROVED,
+            'approved'             => ($row['routing_latest_verdict'] ?? null) === RouteVerdict::APPROVED && (int) ($row['routing_taken_back'] ?? 0) !== 1,
         ] + (
             // Present only on the single-document read - see findById(). The key
             // is added rather than defaulted so a consumer can tell "this read

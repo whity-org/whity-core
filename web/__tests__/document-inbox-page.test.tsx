@@ -119,6 +119,56 @@ describe('InboxPage', () => {
     );
   });
 
+  describe('the order (WHIT-2151)', () => {
+    const form = (n: number, sent: string): Row => ({
+      ...document({ subject_type: 'form_submission', document_id: null, subject_id: n, sent_at: sent }, `Application ${n}`), key: `document_routing:${n}`, at: '2026-12-21T09:00:00Z',
+    });
+    const rows = [form(1, '2026-12-01 09:00:00'), form(2, '2026-12-05 09:00:00')];
+    /** A server that keeps the order, as the real one does. */
+    const keeping = (start: string, saved = 200) => {
+      let order = start;
+      mockApiClient.mockImplementation((url: string, init?: RequestInit) => {
+        if (url === '/api/v1/me/display-preferences') {
+          if (saved === 200) order = JSON.parse(String(init?.body)).inboxOrder;
+          return answer(saved, {});
+        }
+        const now = order === 'newest' || url.includes('state=done') ? 'newest' : 'oldest';
+        return url.startsWith('/api/v1/me/waiting')
+          ? answer(200, { data: now === 'oldest' ? rows : [...rows].reverse(), counts: { total: 2 }, types: [], order: now, next_cursor: null, unavailable: [], truncated: [] })
+          : answer(204, {});
+      });
+    };
+    const titles = () => screen.getAllByRole('listitem').map((row) => /Application \d/.exec(row.textContent ?? '')?.[0]);
+
+    it('changes To do for this person and says when each form was first sent', async () => {
+      keeping('newest');
+      render(<InboxPage />);
+      await screen.findAllByRole('listitem');
+      expect(titles()).toEqual(['Application 2', 'Application 1']);
+      expect(screen.getByText('Sent 1 Dec 2026')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Order: Newest first' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Oldest first' }));
+      await waitFor(() => expect(titles()).toEqual(['Application 1', 'Application 2']));
+      expect(await screen.findByRole('button', { name: 'Order: Oldest first' })).toBeInTheDocument();
+      // By the day it was sent, so the day it reached this person would only confuse.
+      expect(screen.queryByText('21 Dec 2026')).not.toBeInTheDocument();
+      expect(asked().filter((url) => url.startsWith('/api/v1/me/waiting')).every((url) => url.includes('order=chosen'))).toBe(true);
+
+      await userEvent.click(screen.getByRole('tab', { name: /Done/ }));
+      await waitFor(() => expect(screen.queryByTestId('list-order')).not.toBeInTheDocument());
+    });
+
+    it('says so when the order could not be kept', async () => {
+      keeping('newest', 500);
+      render(<InboxPage />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Order: Newest first' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Oldest first' }));
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith('The order could not be changed. Try again.', 'error'));
+      expect(titles()).toEqual(['Application 2', 'Application 1']);
+    });
+  });
+
   it('never offers Approve for a change that could not be shown (WHIT-1641)', async () => {
     serve([proposalRow({ previewFailed: true })]);
     render(<InboxPage />);

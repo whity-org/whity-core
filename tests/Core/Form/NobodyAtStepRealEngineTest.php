@@ -207,6 +207,41 @@ final class NobodyAtStepRealEngineTest extends TestCase
         self::assertSame('completed', $this->state($id));
     }
 
+    /** WHIT-2103: approved, and whoever approved it left before the certificate was signed. */
+    public function testAdministratorsHearOfACertificateWhoseApproverLeft(): void
+    {
+        $flow = $this->flow;
+        $template = $flow->template([], 'Guided');
+        $flow->templates->update($template, Flow::TENANT, 'Guided', null, true, true);
+        $flow->formId = $flow->form($template, 'guided_form');
+        $ids = [];
+        foreach ([1, 2, 3] as $ignored) {
+            [$ids[], $route] = $flow->send();
+            $flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+            $flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        }
+        $job = new WaitingForNobodyJob($flow->pdo, $this->notice(), new DatabaseSharedStore($flow->pdo), 2);
+        self::assertSame(0, $job->handle([])['told'], 'Whoever approved it is here, and has it on their own list.');
+
+        $flow->pdo->exec("UPDATE route_certificates SET told_at = CURRENT_TIMESTAMP, place = 'The office' WHERE route_id = " . (int) $flow->routeOf($ids[0])['id']);
+        $this->account(Flow::HEAD, 'inactive');
+        self::assertGreaterThan(0, $job->handle([])['told']);
+        $told = $this->told();
+        self::assertStringContainsString('the certificate is still to be signed', $told[0]['subject']);
+        self::assertStringContainsString('the person who approved it is no longer here', $told[0]['body']);
+        $data = array_map(static fn (array $one): array => (array) json_decode((string) $one['data'], true), $told);
+        self::assertStringContainsString('لم يعد هنا', $data[0]['bodyAr']);
+        self::assertSame("/admin/routes/form_submission/{$ids[1]}?at=paper", $data[0]['url']);
+        self::assertEqualsCanonicalizing([$ids[1], $ids[2]], array_values(array_unique(array_column($data, 'subject_id'))), 'Not the one that is signed.');
+        self::assertContains(Flow::COORDINATOR, array_column($told, 'recipient_profile_id'));
+
+        self::assertSame(0, $job->handle([])['told'], 'Once a week, not every hour.');
+        $flow->pdo->exec('DELETE FROM shared_store');
+        $this->account(Flow::HEAD, 'active');
+        $this->membership(Flow::HEAD, 'suspended');
+        self::assertGreaterThan(0, $job->handle([])['told'], 'Suspended here counts too, and it is said again while it waits.');
+    }
+
     public function testNoneIsLeftOutHoweverManyWait(): void
     {
         $ids = [];
