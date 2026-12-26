@@ -11,7 +11,6 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\WorkspaceRecipients;
 use Whity\Core\Notification\NotificationDispatcher;
-use Whity\Core\RBAC\CorePermissions;
 
 /**
  * Tells the workspace's administrators that something waits at a step nobody can
@@ -65,16 +64,7 @@ final class NobodyAtStepNotice
         if ($formId > 0 && $this->alreadyToldToday($tenantId, $formId, $subjectId)) {
             return 0;
         }
-        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE);
-        $owners = $this->db->prepare(
-            "SELECT o.profile_id FROM workspace_owners o
-              WHERE o.tenant_id = :tenant_id
-                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
-                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
-              ORDER BY o.profile_id LIMIT 50"
-        );
-        $owners->execute([':tenant_id' => $tenantId]);
-        $people = array_values(array_unique([...$people, ...array_map(intval(...), $owners->fetchAll(PDO::FETCH_COLUMN))]));
+        $people = RouteAdministrators::people($this->db, $this->recipients, $tenantId, $form);
 
         $title = trim($title) !== '' ? trim($title) : ($form ? 'A form' : 'An item');
         $who = $step === '' ? 'Nobody can do its next step now.' : "Nobody can do “{$step}” now.";

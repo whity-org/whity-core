@@ -866,6 +866,17 @@ final class RouteRecipientRepository
     /** Whether the newest item a person had on a route was taken back from them (WHIT-1856). */
     public function wasTakenBackFrom(int $tenantId, int $routeId, int $profileId): bool
     {
+        return $this->lastClosedWith($tenantId, $routeId, $profileId) === RouteAction::TAKEN_BACK;
+    }
+
+    /** Whether an administrator moved the newest item a person had on a route to somebody else (WHIT-2133). */
+    public function wasMovedFrom(int $tenantId, int $routeId, int $profileId): bool
+    {
+        return $this->lastClosedWith($tenantId, $routeId, $profileId) === RouteAction::HANDED_ON;
+    }
+
+    private function lastClosedWith(int $tenantId, int $routeId, int $profileId): ?string
+    {
         $stmt = $this->db->prepare(
             'SELECT e.action FROM document_route_recipients r
                LEFT JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = :tenant_id
@@ -876,7 +887,7 @@ final class RouteRecipientRepository
         $action = $stmt->fetchColumn();
         $stmt->closeCursor();
 
-        return $action === RouteAction::TAKEN_BACK;
+        return is_string($action) ? $action : null;
     }
 
     /**
@@ -887,6 +898,16 @@ final class RouteRecipientRepository
     public function coveredBy(int $tenantId, int $profileId): array
     {
         return (new AwayService($this->db))->coveredBy($tenantId, $profileId, AwayService::FLOWS);
+    }
+
+    /** Who decides this person's approvals today while they are away, or null: {@see coveredBy()} from the other side. */
+    public function standIn(int $tenantId, int $profileId): ?int
+    {
+        $away = new AwayService($this->db);
+        $day = AwayService::today();
+        $standIn = (int) ($away->inForceOn($tenantId, $profileId, $day)['delegate']['id'] ?? 0);
+
+        return $standIn > 0 && $away->decidesFor($tenantId, $standIn, $profileId, AwayService::FLOWS, $day) ? $standIn : null;
     }
 
     /**
@@ -1066,9 +1087,11 @@ final class RouteRecipientRepository
         $stmt = $this->db->prepare(
             'SELECT 1 FROM document_route_recipients r
                JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = r.tenant_id
-              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.role = :role AND e.actor_profile_id = :profile_id LIMIT 1'
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.role = :role AND e.actor_profile_id = :profile_id
+                -- Moving it to somebody else is no answer (WHIT-2133).
+                AND e.action <> :handed_on LIMIT 1'
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP, ':profile_id' => $profileId]);
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP, ':profile_id' => $profileId, ':handed_on' => RouteAction::HANDED_ON]);
         $acted = $stmt->fetchColumn() !== false;
         $stmt->closeCursor();
 

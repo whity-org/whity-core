@@ -393,9 +393,12 @@ final class RouteWhereabouts
             return $finished;
         }
         $stmt = $this->db->prepare(
-            'SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
+            // One an administrator moved to somebody else was not dealt with (WHIT-2133).
+            "SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
                JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = :tenant_id
-              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id'
+               LEFT JOIN document_route_events c ON c.id = r.closed_by_event_id AND c.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id
+                AND (c.id IS NULL OR c.action <> 'handed_on')"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $eventId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);

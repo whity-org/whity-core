@@ -6312,6 +6312,8 @@ $guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsServi
 (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 // WHIT-1373: administrators hear when a form was sent and nobody can do its first step.
 (new \Whity\Core\Document\Routing\NobodyAtStepNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
+// WHIT-2133: who had an approval, who sent it and, when an administrator took it themselves, the others, hear that it moved.
+(new \Whity\Core\Document\Routing\HandedOverNotice($db->getPdo(), $notificationDispatcher, $settingsService, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //

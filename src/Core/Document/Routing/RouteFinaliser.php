@@ -324,7 +324,7 @@ final class RouteFinaliser implements RouteFinaliseService
             + $this->approvals->values(
                 $tenantId,
                 (int) $row['route_id'],
-                ($source['lang'] ?? 'en') === 'ar' ? 'تمت الموافقة' : 'Approved',
+                ($source['lang'] ?? 'en') === 'ar',
             )
             + $provider->finalValues($tenantId, $subjectId, $approved, (string) ($source['lang'] ?? 'en'), $templateVersion);
         $actor = ActingAs::engine($tenantId);

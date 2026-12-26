@@ -351,7 +351,7 @@ final class AwayService
         return $d !== false && $d->format('Y-m-d') === $value;
     }
 
-    private static function today(): string
+    public static function today(): string
     {
         return gmdate('Y-m-d');
     }

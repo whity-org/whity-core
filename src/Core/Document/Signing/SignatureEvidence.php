@@ -73,6 +73,8 @@ final class SignatureEvidence
             'action.changed' => 'Changed by the sender',
             'action.return_asked' => 'Asked to be returned',
             'action.handed_on' => 'Given to somebody else, because nobody at this step could answer',
+            'action.moved' => 'Moved to somebody else by an administrator',
+            'action.took_over' => 'Moved this approval to themselves',
             'verdict.approved' => 'Approved',
             'verdict.rejected' => 'Not approved',
         ],
@@ -109,6 +111,8 @@ final class SignatureEvidence
             'action.changed' => 'عدّله المرسِل',
             'action.return_asked' => 'طُلبت إعادته',
             'action.handed_on' => 'أُعطي لشخص آخر، لأن لا أحد في هذه الخطوة يستطيع الرد',
+            'action.moved' => 'نقله مسؤول إلى شخص آخر',
+            'action.took_over' => 'نقل هذه الموافقة إلى نفسه',
             'verdict.approved' => 'تمت الموافقة',
             'verdict.rejected' => 'لم تتم الموافقة',
         ],
@@ -304,11 +308,17 @@ final class SignatureEvidence
     {
         // profiles is a sanctioned GLOBAL identity table (ADR 0005 §1).
         $stmt = $this->db->prepare(
-            'SELECT e.occurred_at, e.action, e.verdict, e.subject_version, e.entry_hash, p.display_name
+            "SELECT e.occurred_at, e.verdict,
+                    -- WHIT-2133: moved from somebody who could answer, and to whom.
+                    CASE WHEN e.action <> 'handed_on' THEN e.action
+                         WHEN EXISTS (SELECT 1 FROM document_route_recipients r WHERE r.tenant_id = e.tenant_id AND r.asked_by_event_id = e.id AND r.profile_id = e.actor_profile_id AND r.role = 'step') THEN 'took_over'
+                         WHEN EXISTS (SELECT 1 FROM document_route_recipients r WHERE r.tenant_id = e.tenant_id AND r.closed_by_event_id = e.id) THEN 'moved'
+                         ELSE e.action END AS action,
+                    e.subject_version, e.entry_hash, p.display_name
                FROM document_route_events e
                LEFT JOIN profiles p ON p.id = e.actor_profile_id
               WHERE e.tenant_id = :tenant_id AND e.route_id = :route_id
-              ORDER BY e.id ASC'
+              ORDER BY e.id ASC"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
         $out = [];
