@@ -150,7 +150,7 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 
 | Tool | Does |
 |---|---|
-| `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
+| `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. When the query has all the words of a saying a plugin declared for its area (`everydayWords`), also `areas`: that area's title and description, with its operations when none matched by itself. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
 | `call_operation` | Calls one operation: `{operationId, arguments}`. Refusals and unknown names come back as tool errors the model can read. |
 | `call_operation_for_list` | Asks the person to approve up to 50 calls of one operation together: `{operationId, items}`. Nothing runs until they approve. See [A list for one approval](#a-list-for-one-approval). |
 

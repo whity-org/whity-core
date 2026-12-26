@@ -10175,6 +10175,8 @@ $mcpDiscovery = new DiscoveryTools(
     $mcpEnabledPluginAlwaysOn,
     // WHIT-825: get_proposal reads an agent's own proposals.
     $agentProposals,
+    // WHIT-2034: the titles and everyday words plugins declared for their areas.
+    pluginToolsets: $authoredMcpTools->toolsets(...),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
