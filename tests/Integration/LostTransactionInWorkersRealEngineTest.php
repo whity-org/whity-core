@@ -32,6 +32,8 @@ use Whity\Sdk\JobInterface;
  */
 final class LostTransactionInWorkersRealEngineTest extends TestCase
 {
+    use \Tests\Support\TwoConnections;
+
     /** The workers' own tables, on a connection that stays. */
     private PDO $pdo;
     private Database $db;
@@ -81,6 +83,8 @@ final class LostTransactionInWorkersRealEngineTest extends TestCase
         });
         $repo->enqueue(1, 'work', ['name' => 'first']);
         $repo->enqueue(1, 'work', ['name' => 'second']);
+        // The database's clock may be a moment behind ours.
+        $this->pdo->exec(\"UPDATE jobs SET available_at = '2026-12-01 00:00:00'\");
         $command = new QueueWorkCommand(new JobRunner($repo, $registry), $repo, null, static function (int $seconds): void {});
         $command->resetAfterEach($this->db);
 
@@ -131,6 +135,138 @@ final class LostTransactionInWorkersRealEngineTest extends TestCase
             ob_end_clean();
         }
         $this->assertOnlyTheSecondSaved();
+    }
+
+    /**
+     * As they run: the worker's own tables are on the same connection, on a handle
+     * taken at the start. After the cut that handle is dead for good, so the worker
+     * ends and its container starts it again. What it had is still taken, never
+     * done and never lost, and what waited is done by the next worker.
+     *
+     * @param array{string, string, string} $row table, column, value while a worker has it
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('workers')]
+    public function testAWorkerWhoseOwnConnectionIsCutEnds(string $which, bool $inTransaction, array $row): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has a connection to cut.');
+        }
+        [$table, $column, $taken] = $row;
+        $states = function () use ($table, $column): array {
+            $stmt = $this->pdo->query("SELECT {$column} FROM {$table} ORDER BY " . ($table === 'jobs' ? 'id' : 'event_id'));
+            self::assertNotFalse($stmt);
+
+            return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        };
+        $seen = [];
+        $cutNow = true;
+        $work = function (Database $db, string $name) use (&$seen, &$cutNow, $inTransaction): void {
+            $seen[] = $name;
+            if (!$cutNow) {
+                return;
+            }
+            $cutNow = false;
+            $pid = (int) $db->query('SELECT pg_backend_pid()')->fetchColumn();
+            if ($inTransaction) {
+                $db->getPdo()->beginTransaction();
+            }
+            $this->pdo->exec("SELECT pg_terminate_backend({$pid})");
+            usleep(300_000);
+            try {
+                $db->exec("UPDATE tenants SET name = 'alone' WHERE id = 1");
+            } catch (PDOException|ConnectionException) {
+                // A careless job carries on, and says that it is done.
+            }
+        };
+        if ($which === 'queue') {
+            $repo = new JobRepository($this->pdo);
+            $repo->enqueue(1, 'work', ['name' => 'first']);
+            $repo->enqueue(1, 'work', ['name' => 'second']);
+            // The database's clock may be a moment behind ours.
+            $this->pdo->exec(\"UPDATE jobs SET available_at = '2026-12-01 00:00:00'\");
+        } else {
+            $store = new DomainEventStore($this->pdo);
+            $store->append(1, 'work.async', ['name' => 'first']);
+            usleep(5_000); // Their ids are in order of time.
+            $store->append(1, 'work.async', ['name' => 'second']);
+        }
+        $run = function () use ($which, $work): int {
+            $db = Database::withFactory(fn (): PDO => $this->secondConnection($this->pdo));
+            $pdo = $db->getPdo();
+            if ($which === 'queue') {
+                $registry = new JobRegistry();
+                $registry->register('work', new class (fn (string $name) => $work($db, $name)) implements JobInterface {
+                    public function __construct(private readonly \Closure $work)
+                    {
+                    }
+
+                    public function handle(array $payload): array
+                    {
+                        ($this->work)((string) $payload['name']);
+
+                        return [];
+                    }
+                });
+                $repo = new JobRepository($pdo);
+                $command = new QueueWorkCommand(new JobRunner($repo, $registry), $repo, null, static function (int $seconds): void {});
+                $arguments = ['--once', '--memory=0'];
+            } else {
+                $hooks = new HookManager();
+                $hooks->listen('work.async', static function (array $data) use ($db, $work): void {
+                    $work($db, (string) $data['name']);
+                });
+                $command = new EventRelayCommand(new EventRelay(new DomainEventStore($pdo), $hooks), null, static function (int $seconds): void {});
+                $arguments = ['--once'];
+            }
+            $command->resetAfterEach($db);
+            ob_start();
+            try {
+                return $command->execute($arguments);
+            } finally {
+                ob_end_clean();
+            }
+        };
+
+        try {
+            $run();
+            self::fail('It went on with a dead handle.');
+        } catch (PDOException) {
+            // Ends the process: the command line answers 1, and the container starts it again.
+        }
+        self::assertSame(['first'], $seen);
+        self::assertSame($taken, $states()[0], 'still taken: not done, not given up');
+        self::assertNotSame($taken, $states()[1]);
+
+        self::assertSame(0, $run());
+        self::assertSame(['first', 'second'], $seen, 'the next worker does what waited');
+        self::assertSame($taken, $states()[0], 'the first is there for the sweep of abandoned ones');
+    }
+
+    /** @return iterable<string, array{string, bool, array{string, string, string}}> */
+    public static function workers(): iterable
+    {
+        foreach (['inside a transaction' => true, 'outside one' => false] as $where => $inTransaction) {
+            yield "the queue worker, {$where}" => ['queue', $inTransaction, ['jobs', 'status', 'reserved']];
+            yield "the relay, {$where}" => ['relay', $inTransaction, ['event_outbox', 'status', 'reserved']];
+        }
+    }
+
+    public function testTheSchedulerWhoseOwnConnectionIsCutEnds(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has a connection to cut.');
+        }
+        $db = Database::withFactory(fn (): PDO => $this->secondConnection($this->pdo));
+        $pdo = $db->getPdo();
+        $jobs = new JobRepository($pdo);
+        $command = new ScheduleRunCommand(new ScheduledJobRepository($pdo), new QueueService($jobs), new ArraySharedStore(), $jobs, null, static function (int $seconds): void {}, null, function () use ($db): void {
+            $pid = (int) $db->query('SELECT pg_backend_pid()')->fetchColumn();
+            $this->pdo->exec("SELECT pg_terminate_backend({$pid})");
+            usleep(300_000);
+        });
+        $command->resetAfterEach($db);
+        $this->expectException(PDOException::class);
+        $command->execute([]);
     }
 
     /** Whichever comes first is cut inside its transaction, and carries on regardless. */

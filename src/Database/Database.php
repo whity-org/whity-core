@@ -499,7 +499,7 @@ class Database
     private function refuseAfterLostTransaction(): void
     {
         if ($this->transactionLost) {
-            throw new ConnectionException('The database connection was lost inside a transaction. Nothing of it was saved.');
+            throw new ConnectionException('The database connection was lost inside a transaction. Check what was saved before you try again.');
         }
     }
 
