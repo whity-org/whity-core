@@ -498,6 +498,8 @@ final class QueueWorkCommand implements CliCommand
                 });
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
+                // WHIT-2144: while an update has a plugin turned off, its jobs wait.
+                $runner->setPluginJobsWaitUntil(static fn (string $slug): ?int => $loaded->loader?->jobsWaitUntil($slug));
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
                 if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {
