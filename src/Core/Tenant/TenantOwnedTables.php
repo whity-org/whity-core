@@ -709,9 +709,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
-        // `form_submission_changes` (migration 516) — changes to a returned submission that its
+        // `form_submission_changes` (migration 511) — changes to a returned submission that its
         // sender has not sent yet. Every statement binds the tenant.
-        'form_submission_changes' => '516_create_form_submission_changes.php',
+        'form_submission_changes' => '511_create_form_submission_changes.php',
         // `form_draft_reminders` (migration 476) — who was reminded about a form they did
         // not finish. The scheduled run and the email's stop link are marked; the rest bind the tenant.
         'form_draft_reminders' => '476_create_form_draft_reminders.php',

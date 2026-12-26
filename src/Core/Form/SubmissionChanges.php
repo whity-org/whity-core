@@ -7,7 +7,7 @@ namespace Whity\Core\Form;
 use PDO;
 
 /**
- * Data-access for `form_submission_changes` (migration 516): what the sender of a
+ * Data-access for `form_submission_changes` (migration 511): what the sender of a
  * returned submission has changed and not sent yet (WHIT-2110).
  *
  * Two open pages can't overwrite each other without being told. A page writes when
