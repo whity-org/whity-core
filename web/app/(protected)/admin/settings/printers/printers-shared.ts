@@ -92,7 +92,7 @@ export function kindText(kind: PrintJob['kind'], t: TranslateFn): string {
     case 'label':
       return t('printers.kind.label', 'Labels');
     default:
-      return t('printers.kind.test', 'Test page');
+      return t('printers.kind.test', 'Test print');
   }
 }
 

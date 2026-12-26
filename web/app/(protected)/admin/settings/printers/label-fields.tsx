@@ -127,10 +127,13 @@ export function LabelFields({ value, saved, onChange }: { value: TypedLabel; /**
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">{t('printers.label.seenHint', 'A test label has numbered lines on each side. Type the lowest number whose line you can see.')}</p>
             <div className="flex flex-wrap items-end gap-3">
-              {side('left', t('printers.label.seenLeft', 'Left'))}
-              {side('right', t('printers.label.seenRight', 'Right'))}
-              {side('top', t('printers.label.seenTop', 'Top'))}
-              {side('bottom', t('printers.label.seenBottom', 'Bottom'))}
+              {/* Left stays on the left in Arabic too. */}
+              <div className="flex gap-3" dir="ltr">
+                {side('left', t('printers.label.seenLeft', 'Left'))}
+                {side('right', t('printers.label.seenRight', 'Right'))}
+                {side('top', t('printers.label.seenTop', 'Top'))}
+                {side('bottom', t('printers.label.seenBottom', 'Bottom'))}
+              </div>
               <Button
                 type="button"
                 variant="outline"
@@ -152,6 +155,7 @@ export function LabelFields({ value, saved, onChange }: { value: TypedLabel; /**
             {number('move_down_mm', t('printers.label.moveDown', 'Move up or down (mm)'))}
           </div>
           <p className="text-sm text-muted-foreground">{t('printers.label.moveHint', '1.5 moves it right or down, -1.5 moves it left or up.')}</p>
+          {edge > 0 && <p className="text-sm text-muted-foreground">{t('printers.label.measure', 'If nothing is cut off but the white on the left and on the right isn’t the same, measure both and move by half the difference.')}</p>}
         </div>
         <div className="space-y-1.5">
           {number('print_width_mm', t('printers.label.printWidth', 'The printer prints this wide (mm)'))}

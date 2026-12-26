@@ -288,7 +288,7 @@ function PrinterRow({
         </p>
         <p className="text-sm text-muted-foreground">
           {last !== undefined && printer.on
-            ? `${printer.kind === 'label' ? t('printers.kind.testLabel', 'Test label') : kindText('test', t)}: ${last.state === 'waiting' && offline ? t('printers.job.offline', 'waiting, the computer is offline') : stateText(last, t)}`
+            ? `${kindText('test', t)}: ${last.state === 'waiting' && offline ? t('printers.job.offline', 'waiting, the computer is offline') : stateText(last, t)}`
             : kindText(printer.kind, t)}
         </p>
       </div>

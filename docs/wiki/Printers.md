@@ -26,7 +26,7 @@ Settings › Printers. It needs `printers:manage`, which roles that hold `settin
 
 A label printer needs to know its labels: width and height in millimetres, what is between two of them (a gap, a black mark, or nothing), how fine it prints, how dark and how fast. An admin sets that where the printer is set up. **Print a test label** then prints one with a line in English and one in Arabic, a barcode and a QR code.
 
-The test label has numbered lines on each side: 0 is at the edge, 1 is a millimetre in, and so on. If the print isn't in the middle, type the lowest number whose line you can see on each side, and Whity fills in how far to move it. You can also type the move yourself; it applies to every label. A label can be wider than the printer prints: an 80 mm label under a 76 mm printer keeps 2 mm white on each side. Labels under 30 × 18 mm have no room for the lines.
+The test label has numbered lines on each side: 0 is at the edge, 1 is a millimetre in, and so on. If the print isn't in the middle, type the lowest number whose line you can see on each side, and Whity fills in how far to move it. You can also type the move yourself; it applies to every label. A label can be wider than the printer prints: an 80 mm label under a 76 mm printer keeps 2 mm white on each side. There the lines can't show a roll that sits a little off, because nothing is cut: measure the white on both sides and move by half the difference. Labels under 30 × 18 mm have no room for the lines.
 
 A program prints labels with `POST /api/v1/printing/labels`. It describes them and never sends a printer's own commands:
 

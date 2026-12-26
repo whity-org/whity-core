@@ -151,7 +151,7 @@ it('sends a test page with a key of its own, and not while one is under way', as
   answers['GET '] = { data: overview({ jobs: [job({ state: 'waiting', ended_at: null })], computers: [computer({ status: 'offline' })] }) };
   render(<PrintersPage />);
   expect(await screen.findByTestId('test-4')).toBeDisabled();
-  expect(screen.getByText('Test page: waiting, the computer is offline')).toBeInTheDocument();
+  expect(screen.getByText('Test print: waiting, the computer is offline')).toBeInTheDocument();
 });
 
 it('asks before removing a computer, and says so when it failed', async () => {
