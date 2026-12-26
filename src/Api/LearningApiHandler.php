@@ -142,6 +142,7 @@ final class LearningApiHandler
             return Response::json([
                 'data' => $this->items->forStaff($t, $course, $status, $page->perPage, $page->offset),
                 'pagination' => $page->meta($this->items->countForStaff($t, $course, $status)),
+                'explained' => $this->items->explainedForStaff($t, $course, $status),
             ]);
         });
     }

@@ -310,6 +310,22 @@ final class LearningApiHandlerRealEngineTest extends TestCase
         self::assertSame('medium', self::data($this->call('item', '', self::AWSS, ['id' => (string) $saved['item_id']]))['versions'][0]['difficulty']);
     }
 
+    public function testWhoeverApprovesSeesHowManyQuestionsExplainNothing(): void
+    {
+        $course = $this->course();
+        $items = new Items($this->pdo);
+        $choices = static fn (?string $reason): array => [['id' => 'true', 'text' => ['en' => 'True'], 'reason' => $reason === null ? null : ['en' => $reason]], ['id' => 'false', 'text' => ['en' => 'False']]];
+        $items->saveDraft(1, $course, 'bare', 'true_false', ['stem' => ['en' => 'Bare'], 'options' => $choices(null), 'answer_key' => ['correct' => ['true']]], self::AMRO);
+        $items->saveDraft(1, $course, 'blank', 'true_false', ['stem' => ['en' => 'Blank'], 'options' => $choices(null), 'answer_key' => ['correct' => ['true']], 'explanation' => ['en' => '  ']], self::AMRO);
+        $items->saveDraft(1, $course, 'reason', 'true_false', ['stem' => ['en' => 'One reason'], 'options' => $choices('Four chambers.'), 'answer_key' => ['correct' => ['true']]], self::AMRO);
+        $items->saveDraft(1, $course, 'explained', 'true_false', ['stem' => ['en' => 'Explained'], 'options' => $choices(null), 'answer_key' => ['correct' => ['true']], 'explanation' => ['ar' => 'للقلب أربع حجرات.']], self::AMRO);
+
+        $list = json_decode($this->call('items', '/api/learn/courses/' . $course . '/items?per_page=2', self::AWSS, ['id' => (string) $course])->getBody(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame(['questions' => 4, 'explain_nothing' => 2, 'choices' => 8, 'choices_without_reason' => 7], $list['explained'], 'counted over the whole list, not the page');
+        self::assertSame([true, true], array_column(array_column($list['data'], 'latest'), 'explains_nothing'));
+        self::assertSame([2, 2], array_column(array_column($list['data'], 'latest'), 'choices_without_reason'));
+    }
+
     public function testTheQuestionListComesInPages(): void
     {
         $course = $this->course();

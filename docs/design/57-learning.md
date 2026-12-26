@@ -37,7 +37,7 @@ Every table has `tenant_id` (indexed first in every index), `created_at` and `up
 | `learn_skills` | what a question practises |
 | `learn_stimuli` | a shared case that several questions use |
 | `learn_items` | a question: stable `uid` for imports, type, status (draft, in review, approved, published, retired), current version, where it came from |
-| `learn_item_versions` | every version of a question: stem, choices each with its own reason, answer key, explanation, key point, references, difficulty, who wrote and who approved it. **Never changed once approved**; an edit makes a new draft |
+| `learn_item_versions` | every version of a question: stem, choices each with an optional reason, answer key, explanation, key point, references, difficulty, who wrote and who approved it. **Never changed once approved**; an edit makes a new draft |
 | `learn_item_skills`, `learn_item_facet_values` | links |
 
 L1 question types: one answer, several answers, true or false, a number with a tolerance. Others are refused at publishing.
@@ -117,6 +117,13 @@ Nothing else about a learner is stored: no device, no place, no score across wor
 - **A learner reaches a course only through their own enrolment.** A course they aren't enrolled in, or another workspace's, answers 404, never 403, so they can't learn it exists.
 - **Customer routes** read the learner from `CustomerCall`; a learner who is a customer of two workspaces sees each one's courses only inside it.
 - **Draft, in-review and retired versions** never reach a learner. Answer keys reach only enrolled learners, for published questions.
+
+### Reasons and explanations
+
+A reason for each choice and the explanation are optional: many exam banks have neither. Two rules make up for it:
+
+- **Whoever approves sees what is missing.** The question list counts, over the whole list and not one page, how many questions explain nothing (no explanation and no reason on any choice) and how many choices have no reason, so the screen can say "4 of 20 questions explain nothing" beside Approve. Each row says the same for its newest version.
+- **A wrong answer always shows the right one**, in words ("The answer: Pancreas"), plus the reason or the explanation when there is one. Blank text never makes an empty box.
 
 ### Answer keys and exams
 
