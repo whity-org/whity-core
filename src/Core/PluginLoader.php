@@ -561,13 +561,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->billingPortals = $billingPortals;
     }
 
-    /** Accept a booking payment step and calendar busy times (SDK 1.98, ADR 0017). */
     /** WHIT-2114: the plugins that answer before their own settings change. */
     public function setSettingsGuards(\Whity\Core\Settings\SettingsGuards $settingsGuards): void
     {
         $this->settingsGuards = $settingsGuards;
     }
 
+    /** Accept a booking payment step and calendar busy times (SDK 1.98, ADR 0017). */
     public function setCalendarPlugins(CalendarPlugins $calendarPlugins): void
     {
         $this->calendarPlugins = $calendarPlugins;

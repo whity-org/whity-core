@@ -992,7 +992,9 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         rename($entry, $entry . '.away');
         $this->freshLoader();
 
-        self::assertSame(['purged' => [], 'failed' => [$this->plugin]], $this->purge());
+        $tried = $this->purge();
+        self::assertSame([[], [$this->plugin]], [$tried['purged'], $tried['failed']]);
+        self::assertStringContainsString('could not be loaded', $tried['reasons'][$this->plugin]);
         self::assertSame($steps, $this->appliedSteps());
         self::assertCount(2, $steps);
         self::assertSame(1, $this->tableRows());
@@ -1006,7 +1008,8 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         rename($entry . '.away', $entry);
         $this->freshLoader();
 
-        self::assertSame(['purged' => [$this->plugin], 'failed' => []], $this->purge());
+        $done = $this->purge();
+        self::assertSame([[$this->plugin], []], [$done['purged'], $done['failed']]);
         self::assertFalse($this->tableExists());
         self::assertSame(1, $this->purgesLogged());
     }
@@ -1039,7 +1042,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
             }
         };
         // The first try is in a worker that loaded the plugin before it was blocked.
-        $blocked = ['purged' => [], 'failed' => [$this->plugin]];
+        $blocked = ['purged' => [], 'failed' => [$this->plugin], 'reasons' => [$this->plugin => PluginRecords::PURGE_BLOCKED], 'removed' => []];
         self::assertNotNull($this->loader->getPluginInstance((string) $this->records->removals()[0]['plugin_key']));
         $tries = [$this->purge($log)];
         foreach ([1, 2] as $_) {
@@ -1064,7 +1067,8 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertTrue($trust->applyRevocationList($list(3, []))['ok']);
         file_put_contents($entry, $source);
         $this->freshLoader();
-        self::assertSame(['purged' => [$this->plugin], 'failed' => []], $this->purge($log));
+        $done = $this->purge($log);
+        self::assertSame([[$this->plugin], []], [$done['purged'], $done['failed']]);
         self::assertFalse($this->tableExists());
         self::assertNull($this->records->purgeWindow('2099-01-01 05:00:00'));
     }

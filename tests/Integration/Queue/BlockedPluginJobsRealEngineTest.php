@@ -65,7 +65,7 @@ final class BlockedPluginJobsRealEngineTest extends TestCase
         self::assertSame(4, $this->drain());
 
         self::assertSame(['first'], $this->ran->getArrayCopy());
-        self::assertSame([], $this->statuses(), 'all four are done with: none is left to try again');
+        self::assertSame(['dead' => 3], $this->statuses(), 'the operator sees the three that never ran, and none is tried again');
     }
 
     public function testTheJobThatWasRunningGetsNoSecondTry(): void
@@ -82,7 +82,7 @@ final class BlockedPluginJobsRealEngineTest extends TestCase
         $this->drain();
 
         self::assertSame(['first'], $this->ran->getArrayCopy());
-        self::assertSame([], $this->statuses(), 'and no third');
+        self::assertSame(['dead' => 1], $this->statuses(), 'and no third');
     }
 
     /** @param \Closure(string): void $work */
