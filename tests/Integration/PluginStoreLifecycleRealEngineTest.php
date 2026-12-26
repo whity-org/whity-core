@@ -419,6 +419,26 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertNull($this->install()['pending_version']);
     }
 
+    public function testAWaitingUpdateThatWasWithdrawnCannotBeApproved(): void
+    {
+        [$trust, $sign] = $this->trust();
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        self::assertTrue($trust->applyRevocationList($sign(PluginTrust::REVOCATIONS, [
+            'sequence' => 2,
+            'issued_at' => time(),
+            'expires_at' => time() + 7 * 86400,
+            'revoked' => [['plugin' => $this->plugin, 'version' => '2.0.0', 'reason' => 'unsafe']],
+        ]))['ok']);
+
+        $response = $this->store(trust: $trust)->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(422, $response->getStatusCode(), $response->getBody());
+        self::assertStringContainsString('withdrawn', $response->getBody());
+        self::assertStringContainsString("'1.0.0'", $this->liveSource());
+        self::assertSame('1.0.0', $this->install()['version']);
+    }
+
     public function testAnUpdateAskingForANewOutsideDomainWaits(): void
     {
         $this->installFromStore('1.0.0', []);

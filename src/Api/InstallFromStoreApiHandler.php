@@ -641,6 +641,15 @@ final class InstallFromStoreApiHandler
         if ($this->records === null || $install === null || !is_string($install['pending_version'] ?? null)) {
             return Response::error('No update is waiting for this plugin.', 404);
         }
+        // Signed when it was fetched; Whity may have withdrawn it while it waited.
+        if ($this->trust?->isWithdrawn($name, $install['pending_version']) === true) {
+            $this->auditLogger?->record('plugin.update.refused', [
+                'target_type' => 'plugin',
+                'metadata' => ['plugin' => $name, 'version' => $install['pending_version'], 'reason' => 'revoked'],
+            ]);
+
+            return Response::error("Whity has withdrawn this version, so it can't be installed.", 422, ['reason' => 'revoked']);
+        }
 
         return $this->applyUpdate(
             new PluginInstaller($this->pluginDir, $this->pluginLoader, $this->auditLogger),

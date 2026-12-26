@@ -27261,7 +27261,7 @@ final class CoreApiSchemas
             self::permissionRoute('POST', '/api/apps/licence-file', 'plugins:install', [
                 'summary' => 'Keep the licence file of an air-gapped installation',
                 'description' => 'A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of '
-                    . 'fetching while its `exp` is ahead. Refused on Whity Cloud.',
+                    . 'fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.',
                 'tags' => ['apps'],
                 'mcp' => ['expose' => false],
                 'request' => 'AppsLicenceFileRequest',
@@ -27273,6 +27273,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('DELETE', '/api/apps/licence-file', 'plugins:install', [
                 'summary' => 'Remove the licence file, so the licence is fetched from Whity ID again',
+                'description' => 'For the platform operator only.',
                 'tags' => ['apps'],
                 'mcp' => ['expose' => false],
                 'responses' => [

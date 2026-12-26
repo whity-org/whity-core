@@ -2340,6 +2340,14 @@ $router->register('POST',   '/api/users/{id:\d+}/make-staff',                   
 // registered into this worker at boot. The repository also lets the permission
 // catalogue and role grants hide other workspaces' plugin permissions.
 $tenantPluginRepository = new \Whity\Core\Plugin\Tenant\TenantPluginRepository($db->getPdo());
+$tenantPluginRepository->setInstallWidePermissions(static function () use ($pluginLoader, $permissionRegistry): array {
+    $permissions = [];
+    foreach ($pluginLoader->getPlugins() as $plugin) {
+        $permissions = [...$permissions, ...array_values($permissionRegistry->getBySource($plugin->getName()))];
+    }
+
+    return $permissions;
+});
 $tenantManifestHost = new \Whity\Core\Plugin\Tenant\TenantManifestHost($tenantPluginRepository, $permissionRegistry, $logger);
 // WHIT-1122: installed code plugins, switched on per workspace.
 $codePluginActivation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($db->getPdo());
