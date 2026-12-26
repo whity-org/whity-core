@@ -1524,7 +1524,10 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertSame(410, $this->answerApp(null)->getStatusCode(), 'without what the page holds');
         self::assertSame(410, $this->answerApp(str_repeat('0', 32))->getStatusCode(), 'with a guess');
         unset($_COOKIE['app_sign_in_token']);
-        self::assertSame(410, $this->answerApp($check)->getStatusCode(), 'without the cookie');
+        $gone = $this->answerApp($check);
+        self::assertSame(410, $gone->getStatusCode(), 'without the cookie');
+        self::assertStringContainsString('Go back to the app', $gone->getBody());
+        self::assertStringContainsString('ارجع إلى التطبيق', $gone->getBody(), 'nobody known, so in both languages');
         $_COOKIE['app_sign_in_token'] = $this->jwtParser->create(['check' => $check] + (array) $this->jwtParser->parse($cookie), 300, 'oidc_flow');
         self::assertSame(410, $this->answerApp($check)->getStatusCode(), 'with a cookie made for something else');
         self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));

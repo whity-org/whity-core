@@ -117,7 +117,7 @@ final class AppSignInHandler
         return $this->page($language, $words['title'],
             '<p>' . sprintf(self::e($words['asks']), '<strong><bdi>' . self::e($this->place($asked['tenant_id'])) . '</bdi></strong>') . '</p>'
             . '<div class="who"><bdi>' . self::e($this->nameOf($asked['profile_id'])) . '</bdi><span><bdi>' . self::e($asked['email']) . '</bdi></span></div>'
-            . '<p class="soft">' . self::e($words['warning']) . '</p>'
+            . '<p>' . self::e($words['warning']) . '</p>'
             . '<form method="post" action="' . self::PAGE . '"><input type="hidden" name="check" value="' . self::e($asked['check']) . '">'
             . '<button class="main" name="answer" value="continue">' . self::e($words['continue']) . '</button>'
             . '<button name="answer" value="cancel">' . self::e($words['cancel']) . '</button></form>'
@@ -242,8 +242,10 @@ final class AppSignInHandler
     private function gone(?int $profileId): Response
     {
         $words = $this->words($profileId, $language);
+        // Nobody known, so no language either: say it in both.
+        $other = $profileId !== null ? '' : '<div lang="ar" dir="rtl"><h1>' . self::e(self::WORDS['ar']['gone']) . '</h1><p>' . self::e(self::WORDS['ar']['again']) . '</p></div>';
 
-        return $this->page($language, $words['gone'], '<p>' . self::e($words['again']) . '</p>', 410);
+        return $this->page($language, $words['gone'], '<p>' . self::e($words['again']) . '</p>' . $other, 410);
     }
 
     private function page(string $language, string $title, string $body, int $status = 200): Response
@@ -256,7 +258,7 @@ final class AppSignInHandler
             . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;background:var(--background);color:var(--foreground);'
             . 'font:400 17px/1.6 "Noto Sans","Noto Sans Arabic",system-ui,sans-serif}'
             . 'main{width:100%;max-width:420px;padding:24px;background:var(--card);border:1px solid var(--border);border-radius:16px;overflow-wrap:anywhere}'
-            . 'h1{margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600}p{margin:0 0 16px}strong{font-weight:600}.soft,.who span{color:var(--muted-foreground)}'
+            . 'h1{margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600}p{margin:0 0 16px}strong{font-weight:600}.who span{color:var(--muted-foreground)}'
             . '.who{margin:0 0 16px;padding:12px 16px;border:1px solid var(--border);border-radius:12px;font-weight:600}.who span{display:block;font-size:15px;font-weight:400}'
             . 'form{display:grid;gap:12px}button{min-height:48px;padding:0 16px;font:inherit;font-weight:600;color:var(--foreground);background:transparent;'
             . 'border:1px solid var(--border);border-radius:11px;cursor:pointer}button.main{color:var(--primary-foreground);background:var(--primary);border-color:var(--primary)}'
