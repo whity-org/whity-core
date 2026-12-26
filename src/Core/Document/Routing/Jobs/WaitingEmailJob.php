@@ -191,7 +191,7 @@ final class WaitingEmailJob implements JobInterface
                 AND dr.subject_type = :submission AND dr.superseded_by_route_id IS NULL AND fs.withdrawn_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM document_route_recipients r
                                  WHERE r.route_id = c.route_id AND r.tenant_id = c.tenant_id AND r.closed_by_event_id IS NULL)
-                AND EXISTS (SELECT 1 FROM memberships m
+                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                              WHERE m.tenant_id = c.tenant_id AND m.profile_id = e.actor_profile_id AND m.status = 'active')
               ORDER BY e.occurred_at, c.route_id"
         );

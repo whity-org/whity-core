@@ -19,7 +19,8 @@ use Whity\Core\RBAC\CorePermissions;
  *
  *  - a form was sent and nobody could do its first step ({@see self::EVENT}),
  *    once a day for each form, however many are sent;
- *  - everybody a step waits for has left ({@see Jobs\WaitingForNobodyJob}).
+ *  - everybody a step waits for has left ({@see Jobs\WaitingForNobodyJob});
+ *  - an approved form's certificate is still to be signed, and whoever approved it has left.
  *
  * "Administrators" are the owners and whoever may manage forms, for a form, or
  * route documents, for anything else. Best-effort: never fails what it reports.
@@ -65,16 +66,6 @@ final class NobodyAtStepNotice
         if ($formId > 0 && $this->alreadyToldToday($tenantId, $formId, $subjectId)) {
             return 0;
         }
-        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::DOCUMENTS_ROUTE);
-        $owners = $this->db->prepare(
-            "SELECT o.profile_id FROM workspace_owners o
-              WHERE o.tenant_id = :tenant_id
-                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
-                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
-              ORDER BY o.profile_id LIMIT 50"
-        );
-        $owners->execute([':tenant_id' => $tenantId]);
-        $people = array_values(array_unique([...$people, ...array_map(intval(...), $owners->fetchAll(PDO::FETCH_COLUMN))]));
 
         $title = trim($title) !== '' ? trim($title) : ($form ? 'A form' : 'An item');
         $who = $step === '' ? 'Nobody can do its next step now.' : "Nobody can do “{$step}” now.";
@@ -85,6 +76,7 @@ final class NobodyAtStepNotice
 
         $url = $formId > 0 ? '/admin/x/forms-builder/' . $formId : '/admin/routes/' . rawurlencode($subjectType) . '/' . $subjectId;
 
+        $people = $this->administrators($tenantId, $form);
         foreach ($people as $profileId) {
             $this->notifications->dispatch($tenantId, $profileId, self::TYPE, [
                 'channels' => ['in_app', 'email'],
@@ -102,6 +94,50 @@ final class NobodyAtStepNotice
         }
 
         return count($people);
+    }
+
+    /**
+     * The certificate of an approved form is still to be signed, and whoever approved it has
+     * left (WHIT-2103). Whoever manages forms may finish it, on the page this opens.
+     *
+     * @return int how many people were told
+     */
+    public function certificate(int $tenantId, int $submissionId, string $title): int
+    {
+        $title = trim($title) !== '' ? trim($title) : 'A form';
+        $people = $this->administrators($tenantId, true);
+        foreach ($people as $profileId) {
+            $this->notifications->dispatch($tenantId, $profileId, self::TYPE, [
+                'channels' => ['in_app', 'email'],
+                'subject' => $title . ': the certificate is still to be signed',
+                'body' => 'It was approved, and the person who approved it is no longer here. Print the certificate and have it signed, then tell the applicant where to collect it.',
+                'data' => [
+                    'subjectAr' => 'شهادة لم تُوقَّع بعد: ' . $title,
+                    'bodyAr' => 'تمت الموافقة، لكن من وافق لم يعد هنا. اطبع الشهادة واطلب توقيعها، ثم أخبر مقدّم الطلب من أين يستلمها.',
+                    'url' => '/admin/routes/' . FormSubmissionRouteSubject::TYPE . '/' . $submissionId . '?at=paper',
+                    'subject_type' => FormSubmissionRouteSubject::TYPE,
+                    'subject_id' => $submissionId,
+                ],
+            ]);
+        }
+
+        return count($people);
+    }
+
+    /** @return list<int> the owners, and whoever may act on it */
+    private function administrators(int $tenantId, bool $form): array
+    {
+        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::DOCUMENTS_ROUTE);
+        $owners = $this->db->prepare(
+            "SELECT o.profile_id FROM workspace_owners o
+              WHERE o.tenant_id = :tenant_id
+                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
+              ORDER BY o.profile_id LIMIT 50"
+        );
+        $owners->execute([':tenant_id' => $tenantId]);
+
+        return array_values(array_unique([...$people, ...array_map(intval(...), $owners->fetchAll(PDO::FETCH_COLUMN))]));
     }
 
     private function formOf(int $tenantId, int $submissionId): int
