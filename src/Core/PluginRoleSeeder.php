@@ -248,6 +248,37 @@ final class PluginRoleSeeder
     }
 
     /**
+     * Finish taking back the core permissions of plugins that went off or away
+     * while that failed. The loader calls it at each load, before any plugin
+     * can use what it held.
+     */
+    public function finishCoreGrantRemovals(): void
+    {
+        try {
+            (new \Whity\Core\Plugin\PluginCoreGrants($this->pdo))->finishRemovals();
+        } catch (PDOException $e) {
+            $this->log('error', 'PluginRoleSeeder: core permissions still not taken back: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Every permission the plugin gave a role, in every workspace: it is
+     * uninstalled. Rows core or an administrator wrote carry no plugin name and stay.
+     */
+    public function removeAllGrantsOf(string $pluginName): void
+    {
+        try {
+            $this->pdo->prepare('DELETE FROM role_permissions WHERE granted_by_plugin = :plugin')->execute([':plugin' => $pluginName]);
+        } catch (PDOException $e) {
+            $this->log(
+                'error',
+                sprintf('PluginRoleSeeder: failed to remove grants for plugin "%s": %s', $pluginName, $e->getMessage()),
+                ['plugin' => $pluginName]
+            );
+        }
+    }
+
+    /**
      * Record that the operator approved an existing role for a plugin's grants.
      *
      * Without an approval a plugin grants only to roles it created itself.

@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Plugin\PluginTopologyEpoch;
 use Whity\Core\PluginLoader;
 use Whity\Core\Router;
 
@@ -64,6 +65,10 @@ final class PluginJobs
      * @param \Whity\Core\Goals\MetricRegistry|null $metrics
      *                                      The worker's, so a plugin's metrics are
      *                                      counted at night (WHIT-1511).
+     * @param \Whity\Core\Plugin\Workspace\CodePluginActivation|null $activation
+     *                                      Which plugins are on in which workspace, the
+     *                                      same object a request asks: a plugin hears
+     *                                      only the workspaces where it is on (WHIT-2042).
      * @return PluginLoader|null The loader, or null when plugins couldn't load.
      */
     public static function register(
@@ -78,6 +83,7 @@ final class PluginJobs
         ?\Whity\Core\Settings\PluginSettingsRegistry $pluginSettings = null,
         ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null,
         ?\Whity\Core\Goals\MetricRegistry $metrics = null,
+        ?\Whity\Core\Plugin\Workspace\CodePluginActivation $activation = null,
     ): ?PluginLoader {
         $pluginDir ??= dirname(__DIR__, 3) . '/plugins';
 
@@ -116,6 +122,9 @@ final class PluginJobs
             if ($killSwitch !== null) {
                 $loader->setKillSwitch($killSwitch);
             }
+            if ($activation !== null) {
+                $loader->setWorkspaceActivation($activation);
+            }
             $loader->load();
             $loader->collectJobs($registry);
 
@@ -130,5 +139,42 @@ final class PluginJobs
         }
 
         return null;
+    }
+
+    /**
+     * Whether a long-running process holds plugins that are no longer the ones
+     * on disk: one was switched on or off for everybody, added, removed or
+     * updated (WHIT-2042). The process then starts again: PHP can't load a class
+     * twice, so an updated plugin would go on with its old code, and one that
+     * was switched off with its listeners.
+     *
+     * The files are looked at only when the counter the web processes use moved
+     * past `$loadedAt`. A plugin that writes `.php` files of its own while it
+     * runs doesn't move the counter, so it can't end one process after another:
+     * each new one reads the counter again before it loads the plugins.
+     *
+     * @param \Closure(): int $epoch reads the counter, {@see PluginTopologyEpoch::current()}
+     * @param int $loadedAt the counter just before the plugins were loaded
+     * @return \Closure(): bool
+     */
+    public static function outdated(\Closure $epoch, PluginLoader $loader, int $loadedAt, ?LoggerInterface $logger = null): \Closure
+    {
+        $seen = $loadedAt;
+
+        return static function () use ($epoch, $loader, $logger, &$seen): bool {
+            $now = $epoch();
+            if ($now <= $seen) {
+                return false;
+            }
+            $changed = $loader->changedOnDisk();
+            if ($changed !== []) {
+                $logger?->warning('[plugins] files changed since they were loaded', ['plugins' => $changed]);
+
+                return true;
+            }
+            $seen = $now;
+
+            return false;
+        };
     }
 }

@@ -8,6 +8,7 @@ use PDO;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRollback;
@@ -72,6 +73,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
                 if ($result['errors'] !== []) {
                     throw new \RuntimeException(implode('; ', $result['errors']));
                 }
+                (new PluginCoreGrants($this->pdo))->removeEverywhere($name);
             } catch (\Throwable $e) {
                 $this->logger->error('[plugins] purge failed', ['plugin' => $name, 'error' => $e->getMessage()]);
                 $records->notePurgeError($name, 'The plugin could not remove its data.');

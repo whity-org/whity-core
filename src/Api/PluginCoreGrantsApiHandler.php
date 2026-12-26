@@ -31,6 +31,9 @@ use Whity\Sdk\PluginInterface;
  * must be asked for: a request without `tenant_id` is refused. An approval grants exactly
  * what the plugin asked for that role, or the listed part of it, and only what
  * the approving operator holds themselves.
+ *
+ * What is approved can be listed and taken back also while the plugin isn't
+ * loaded; approving needs the plugin, which says what it asks for.
  */
 final class PluginCoreGrantsApiHandler
 {
@@ -58,21 +61,23 @@ final class PluginCoreGrantsApiHandler
             return $refusal;
         }
         $plugin = $this->plugin($params);
-        if ($plugin === null) {
+        $grants = new PluginCoreGrants($this->db);
+        $name = $plugin?->getName() ?? $this->nameWithApprovals($grants, $params);
+        if ($name === null) {
             return Response::error('Plugin not found', 404);
         }
 
-        $requests = PluginCoreGrants::requests($plugin);
+        $requests = $plugin === null ? [] : PluginCoreGrants::requests($plugin);
         $query = [];
         parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
         $only = isset($query['tenant_id']) && is_string($query['tenant_id']) && ctype_digit($query['tenant_id'])
             ? (int) $query['tenant_id']
             : null;
 
-        $grants = new PluginCoreGrants($this->db);
         $rows = [];
+        $listed = [];
         foreach ($this->workspacesWithRoles(array_keys($requests), $only) as $workspace) {
-            foreach ($grants->status($plugin, $workspace['id']) as $row) {
+            foreach ($plugin === null ? [] : $grants->status($plugin, $workspace['id']) as $row) {
                 if ($row['role_id'] === null) {
                     continue;
                 }
@@ -83,10 +88,24 @@ final class PluginCoreGrantsApiHandler
                     'requested' => $row['requested'],
                     'granted' => $row['granted'],
                 ];
+                $listed[$workspace['id'] . ':' . $row['role']] = true;
+            }
+        }
+        // What is approved and not shown yet: the plugin isn't loaded, or no
+        // longer asks for it, or its global role is approved in one workspace.
+        foreach ($grants->approvals($name, $only) as $row) {
+            if (!isset($listed[$row['tenant_id'] . ':' . $row['role']])) {
+                $rows[] = [
+                    'tenant_id' => $row['tenant_id'],
+                    'workspace' => $row['workspace'],
+                    'role' => $row['role'],
+                    'requested' => $requests[$row['role']] ?? [],
+                    'granted' => $row['granted'],
+                ];
             }
         }
 
-        return Response::json(['data' => ['plugin' => $plugin->getName(), 'requests' => $requests, 'grants' => $rows]]);
+        return Response::json(['data' => ['plugin' => $name, 'requests' => $requests, 'grants' => $rows]]);
     }
 
     /** @param array<string, string> $params */
@@ -111,7 +130,9 @@ final class PluginCoreGrantsApiHandler
             return $refusal;
         }
         $plugin = $this->plugin($params);
-        if ($plugin === null) {
+        $grants = new PluginCoreGrants($this->db);
+        $name = $plugin?->getName() ?? ($approve ? null : $this->nameWithApprovals($grants, $params));
+        if ($name === null) {
             return Response::error('Plugin not found', 404);
         }
         $role = (string) ($params['role'] ?? '');
@@ -143,9 +164,8 @@ final class PluginCoreGrantsApiHandler
         $actor = is_object($request->user) && isset($request->user->profile_id) && is_int($request->user->profile_id)
             ? $request->user->profile_id
             : null;
-        $grants = new PluginCoreGrants($this->db);
 
-        if ($approve) {
+        if ($approve && $plugin !== null) {
             // Plain-words refusals decided here, so no exception text reaches
             // the client (WC-186). An approval grants exactly what was asked.
             $requested = PluginCoreGrants::requests($plugin)[$role] ?? null;
@@ -192,7 +212,7 @@ final class PluginCoreGrantsApiHandler
                 ]);
             }
         } else {
-            $changed = $grants->revoke($plugin->getName(), $role, $tenantId, $permissions);
+            $changed = $grants->revoke($name, $role, $tenantId, $permissions);
         }
         RoleChecker::clearCache();
 
@@ -200,7 +220,7 @@ final class PluginCoreGrantsApiHandler
             'target_type' => 'plugin',
             'target_id' => null,
             'metadata' => [
-                'plugin' => $plugin->getName(),
+                'plugin' => $name,
                 'role' => $role,
                 'role_tenant_id' => $tenantId === 0 ? null : $tenantId,
                 'permissions' => $changed,
@@ -208,12 +228,12 @@ final class PluginCoreGrantsApiHandler
         ]);
 
         $status = array_values(array_filter(
-            $grants->status($plugin, $tenantId),
+            $plugin === null ? $grants->approvals($name, $tenantId) : $grants->status($plugin, $tenantId),
             static fn (array $row): bool => $row['role'] === $role
         ));
 
         return Response::json(['data' => [
-            'plugin' => $plugin->getName(),
+            'plugin' => $name,
             'role' => $role,
             'tenant_id' => $tenantId,
             $approve ? 'approved' : 'revoked' => $changed,
@@ -233,6 +253,23 @@ final class PluginCoreGrantsApiHandler
         }
 
         return null;
+    }
+
+    /**
+     * The name of a plugin that isn't loaded and still holds approvals.
+     *
+     * @param array<string, string> $params
+     */
+    private function nameWithApprovals(PluginCoreGrants $grants, array $params): ?string
+    {
+        $name = (string) ($params['name'] ?? '');
+        foreach ($this->loader->getPluginMetadata() as $meta) {
+            if ($meta['id'] === $name) {
+                $name = $meta['name'];
+            }
+        }
+
+        return $grants->workspacesWithApprovals($name) === [] ? null : $name;
     }
 
     /**

@@ -134,6 +134,8 @@ class PluginsCommand extends BaseCommand implements CliCommand
 
         if ($response->getStatusCode() === 200) {
             echo "Plugin '{$id}' disabled successfully.\n";
+            $payload = json_decode($response->getBody(), true);
+            $this->showWarning(is_array($payload) && is_array($payload['data'] ?? null) ? $payload['data'] : []);
             return 0;
         }
 
@@ -240,8 +242,17 @@ class PluginsCommand extends BaseCommand implements CliCommand
         echo "Plugin '{$id}' uninstalled successfully.\n";
         echo "  Migrations rolled back : {$rolled}\n";
         echo "  Directory removed      : {$removed}\n";
+        $this->showWarning($data);
 
         return 0;
+    }
+
+    /** @param array<mixed> $data */
+    private function showWarning(array $data): void
+    {
+        if (is_string($data['warning'] ?? null)) {
+            echo "Warning: {$data['warning']}\n";
+        }
     }
 
     /**
@@ -381,7 +392,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
         $payload = json_decode($response->getBody(), true);
         $data = is_array($payload) && is_array($payload['data'] ?? null) ? $payload['data'] : [];
         $requests = is_array($data['requests'] ?? null) ? $data['requests'] : [];
-        if ($requests === []) {
+        if ($requests === [] && ($data['grants'] ?? []) === []) {
             echo "{$positional[0]} asks for no core permissions.\n";
             return 0;
         }

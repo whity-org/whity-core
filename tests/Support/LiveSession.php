@@ -43,4 +43,19 @@ final class LiveSession
 
         return $refreshToken;
     }
+
+    /** Record a live session whose current access token is $accessToken and hand the token back. */
+    public static function forAccess(PDO $pdo, JwtParser $jwt, string $accessToken): string
+    {
+        $claims = $jwt->parse($accessToken);
+        if ($claims !== null && is_string($claims['jti'] ?? null)) {
+            $pdo->prepare(
+                'INSERT INTO sessions (profile_id, tenant_id, refresh_jti, access_jti, expires_at) VALUES (?, ?, ?, ?, ?)'
+            )->execute([
+                (int) $claims['profile_id'], (int) $claims['active_tenant_id'], 'refresh-of-' . $claims['jti'], $claims['jti'], date('Y-m-d H:i:s', time() + 604800),
+            ]);
+        }
+
+        return $accessToken;
+    }
 }

@@ -1,7 +1,7 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.276.0",
-    "core_version": "0.2.41",
+    "sdk_version": "1.280.0",
+    "core_version": "0.2.42",
     "updated": "2026-12-25",
     "ratings": {
         "full": "A plugin can read, change, react to and extend this area through a published SDK contract.",
@@ -135,6 +135,10 @@
                 {
                     "what": "Loyalty\\Accounts host service: find an account by its code, earn stamps or points (also for what was spent), hand over a reward and reverse by the caller's external_ref, each once per reference; Testing\\FakeLoyaltyAccounts",
                     "since": "1.212"
+                },
+                {
+                    "what": "The name check before a reward: Loyalty\\Accounts::redeem() takes checked, refuses needs_check without it, and Account says whose card it is and whether the workspace asks",
+                    "since": "1.278"
                 },
                 {
                     "what": "Events loyalty.earned, loyalty.redeemed, loyalty.reversed and loyalty.tier.changed, each with its .async twin, for every entry wherever it was written",
@@ -1310,6 +1314,10 @@
                 {
                     "what": "Names for columns and fields in English and Arabic on the standard list, form and record pages (I18n\\FieldLabel)",
                     "since": "1.276"
+                },
+                {
+                    "what": "A line of help under a form field, in English and Arabic: `help` on every block input, and FieldLabel::help on the standard forms",
+                    "since": "1.279"
                 }
             ],
             "missing": [
@@ -2131,6 +2139,10 @@
                 {
                     "what": "Connectors to outside products (Contribute\\PluginConnectorsInterface, Connectors\\Connector): the plugin declares its sign-in (OAuth 2.0 with PKCE, or typed keys), sync jobs, mappers and rate limit, reads one page and writes one record; core keeps the connection and its encrypted secrets, refreshes tokens, runs the sync on the queue with cursors, retries and rate limits, links ids both ways, shows a first-sync preview, and logs under Settings › Connections. Testing\\FakeConnection for a connector's own tests. Contacts first",
                     "since": "1.214"
+                },
+                {
+                    "what": "A new record's reference (Connectors\\OutboundRecord::$reference, OutsideRecord::$reference): the same on every try, so a record a stopped sync was sending is linked when it comes back and never made twice",
+                    "since": "1.280"
                 }
             ],
             "missing": [

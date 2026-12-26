@@ -231,7 +231,7 @@ export default function PluginsPage() {
         addToast(reinstallError.error || t('plugins.error.reinstall', 'Failed to reinstall plugin'), 'error');
         return;
       }
-      addToast(t('plugins.toast.reinstalled', '{name} is back, with everything it had.', { name }), 'success');
+      addToast(t('plugins.toast.reinstalled', '{name} is back, with its data.', { name }), 'success');
       await refetchAll();
       void refreshNavigation();
       void refreshPluginFeatures?.();
@@ -255,6 +255,7 @@ export default function PluginsPage() {
   const [detailPlugin, setDetailPlugin] = useState<PluginEntry | null>(null);
   const [uninstallTarget, setUninstallTarget] = useState<PluginEntry | null>(null);
   const [uninstalling, setUninstalling] = useState(false);
+  const [turnOffTarget, setTurnOffTarget] = useState<PluginEntry | null>(null);
   const [reloadPending, setReloadPending] = useState(false);
 
   // Upload dialog state
@@ -296,6 +297,18 @@ export default function PluginsPage() {
     void refreshPluginFeatures?.();
   };
 
+  // The plugin is off, but what was approved for its roles is still there.
+  const warnCoreAccessKept = (name: string) =>
+    addToast(
+      t(
+        'plugins.toast.coreAccessKept',
+        'The core permissions approved for {name} could not be taken back yet. {product} tries again the next time it loads its plugins. If the plugin’s details still list them afterwards, take them back there.',
+        { name },
+      ),
+      'warning',
+      10000,
+    );
+
   // Enable/Disable a backend plugin. The action is derived from the plugin's
   // lifecycle `status` (the same field that drives the button label/badge), NOT
   // from `enabled`: a plugin can be present-on-disk (`enabled: true`) yet have a
@@ -319,14 +332,17 @@ export default function PluginsPage() {
 
     try {
       let response;
+      let coreAccessKept = false;
       if (action === 'enable') {
         response = await api.POST('/api/v1/plugins/{name}/enable', {
           params: { path: { name: plugin.id } },
         });
       } else {
-        response = await api.POST('/api/v1/plugins/{name}/disable', {
+        const disabled = await api.POST('/api/v1/plugins/{name}/disable', {
           params: { path: { name: plugin.id } },
         });
+        coreAccessKept = Boolean(disabled.data?.data?.warning);
+        response = disabled;
       }
 
       if (response.error) {
@@ -348,6 +364,7 @@ export default function PluginsPage() {
             }),
         'success'
       );
+      if (coreAccessKept) warnCoreAccessKept(plugin.name);
       await fetchPluginsSilent();
       // Disabling drops the plugin's nav links optimistically; enabling has no
       // hrefs to remove yet, so the refresh alone restores them.
@@ -513,7 +530,7 @@ export default function PluginsPage() {
         }),
         'info'
       );
-      const { error: uninstallError } = await api.POST('/api/v1/plugins/{id}/uninstall', {
+      const { data: uninstalled, error: uninstallError } = await api.POST('/api/v1/plugins/{id}/uninstall', {
         params: { path: { id: target.id } },
       });
 
@@ -530,6 +547,7 @@ export default function PluginsPage() {
         }),
         'success'
       );
+      if (uninstalled?.data?.warning) warnCoreAccessKept(target.name);
       setUninstallTarget(null);
       if (detailPlugin) setDetailPlugin(null);
       await refetchAll();
@@ -676,7 +694,10 @@ export default function PluginsPage() {
             </DropdownMenuItem>
           )}
           {!hasFailed(plugin) && toggleAllowed && (
-            <DropdownMenuItem disabled={isPending} onClick={() => togglePluginState(plugin)}>
+            <DropdownMenuItem
+              disabled={isPending}
+              onClick={() => (isActive ? setTurnOffTarget(plugin) : void togglePluginState(plugin))}
+            >
               {isActive ? t('plugins.action.turnOff', 'Turn off') : t('plugins.action.turnOn', 'Turn on')}
             </DropdownMenuItem>
           )}
@@ -1153,6 +1174,22 @@ export default function PluginsPage() {
         </SheetContent>
       </Sheet>
 
+      {/* Tier 2: what was approved for the plugin has to be approved again. */}
+      <ConfirmAction
+        open={turnOffTarget !== null}
+        onOpenChange={(open) => !open && setTurnOffTarget(null)}
+        title={t('plugins.turnOff.question', 'Turn off {name}?', { name: turnOffTarget?.name ?? '' })}
+        description={t(
+          'plugins.turnOff.effect',
+          'It stops for every workspace, and its data is kept. Core permissions you approved for it end now. After turning it on again, you must approve them again.',
+        )}
+        confirmLabel={t('plugins.turnOff.submit', 'Turn off plugin')}
+        cancelLabel={t('plugins.turnOff.cancel', 'Cancel')}
+        onConfirm={async () => {
+          if (turnOffTarget) await togglePluginState(turnOffTarget);
+        }}
+      />
+
       {/* Tier 2: uninstalling is hard to undo. */}
       <ConfirmAction
         open={uninstallTarget !== null}
@@ -1160,7 +1197,7 @@ export default function PluginsPage() {
         title={t('plugins.uninstall.question', 'Uninstall {name}?', { name: uninstallTarget?.name ?? '' })}
         description={t(
           'plugins.uninstall.keeps',
-          'It turns off now and its screens, blocks and tools go away, for every workspace. Its data is kept for 30 days, and reinstalling in that time restores everything. After that the data is deleted.',
+          'It turns off now and its screens, blocks and tools go away, for every workspace. Its data is kept for 30 days, and reinstalling in that time brings it back. After that the data is deleted. Core permissions you approved for it end now, and must be approved again.',
         )}
         confirmLabel={t('plugins.uninstall.submit', 'Uninstall plugin')}
         cancelLabel={t('plugins.uninstall.cancel', 'Cancel')}

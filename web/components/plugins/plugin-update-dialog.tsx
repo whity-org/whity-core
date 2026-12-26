@@ -103,6 +103,11 @@ export function PluginUpdateDialog({ target, onClose, onChanged }: PluginUpdateD
           return;
         }
         addToast(error.error || t('pluginUpdate.error', 'The update could not be installed.'), 'error');
+        if ((error as { details?: { reason?: string } }).details?.reason === 'update_gone') {
+          // The page then offers to fetch it again.
+          onChanged();
+          close();
+        }
         return;
       }
       if (approve) {

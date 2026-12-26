@@ -65,8 +65,9 @@ export function PluginCoreAccess({ pluginName, canChange }: { pluginName: string
       />
     );
   }
-  // Nothing asked for (or an answer without the fields): the section isn't shown.
-  if (!data?.requests || !Array.isArray(data.grants) || Object.keys(data.requests).length === 0) {
+  // Nothing asked for and nothing approved (or an answer without the fields):
+  // the section isn't shown. A plugin that is off can still hold approvals.
+  if (!data?.requests || !Array.isArray(data.grants) || (Object.keys(data.requests).length === 0 && data.grants.length === 0)) {
     return null;
   }
 
@@ -125,6 +126,7 @@ export function PluginCoreAccess({ pluginName, canChange }: { pluginName: string
             const key = `${row.tenant_id}:${row.role}`;
             const all = row.requested.every((p) => row.granted.includes(p));
             const none = row.granted.length === 0;
+            const shown = [...row.requested, ...row.granted.filter((p) => !row.requested.includes(p))];
             return (
               <li key={key} className="space-y-2 rounded-card border border-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -143,14 +145,14 @@ export function PluginCoreAccess({ pluginName, canChange }: { pluginName: string
                   </Badge>
                 </div>
                 <ul className="list-inside list-disc text-sm">
-                  {row.requested.map((permission) => (
+                  {shown.map((permission) => (
                     <li key={permission} className={row.granted.includes(permission) ? '' : 'text-muted-foreground'}>
                       {say(permission)}
                     </li>
                   ))}
                 </ul>
                 <TechnicalDetails>
-                  <p className="break-all font-mono text-xs">{row.requested.join(', ')}</p>
+                  <p className="break-all font-mono text-xs">{shown.join(', ')}</p>
                 </TechnicalDetails>
                 {canChange ? (
                   <div className="flex flex-wrap gap-2">

@@ -215,6 +215,31 @@ final class CoreJobs
                 $summarySender,
                 \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
             ), false);
+            // WHIT-1373: administrators hear of what waits at a step nobody is at any more.
+            // Internal: the scheduler queues it hourly.
+            $routePermissions = new \Whity\Core\RBAC\PermissionRegistry();
+            $routePermissions->registerCorePermissions();
+            $registry->register(\Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME, new \Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob(
+                $pdo,
+                new \Whity\Core\Document\Routing\NobodyAtStepNotice(
+                    $pdo,
+                    new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+                    ),
+                    new \Whity\Core\Mail\WorkspaceRecipients(
+                        $pdo,
+                        new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $routePermissions, $calendarLogger),
+                    ),
+                ),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+            ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(
@@ -268,7 +293,7 @@ final class CoreJobs
             // WHIT-1512: each open goal's snapshot for the day, and the one quiet check-in reminder. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Goals\GoalsDailyJob::NAME, new \Whity\Core\Goals\GoalsDailyJob(
                 static fn (): \Whity\Core\Goals\Goals => \Whity\Core\Goals\GoalsServices::goals($pdo, $calendarSettings),
-                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings): void {
                     (new NotificationDispatcher(
                         new NotificationRepository($pdo),
                         $transports,
@@ -276,6 +301,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     ))->dispatch($tenantId, $profileId, $kind, [
                         'channels' => ['in_app'],
                         'subject' => $message['subject'],
@@ -309,7 +336,7 @@ final class CoreJobs
                         }
                     })];
                 },
-                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings): void {
                     (new NotificationDispatcher(
                         new NotificationRepository($pdo),
                         $transports,
@@ -317,6 +344,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     ))->dispatch($tenantId, $profileId, $kind, [
                         'channels' => ['in_app'],
                         'subject' => $message['subject'],
@@ -446,6 +475,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     );
                     $chats = new \Whity\Core\Chat\ChatRepository($pdo);
                     $store = new \Whity\Core\Store\DatabaseSharedStore($pdo);
@@ -482,6 +513,8 @@ final class CoreJobs
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, new \Whity\Mcp\Tools\McpCallKeysPruneJob(new \Whity\Mcp\Tools\McpCallKeys($pdo)), false);
+            // WHIT-2092: secret fields of decided AI app requests. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Agent\DecidedSecretsJob::NAME, new \Whity\Core\Agent\DecidedSecretsJob(new \Whity\Core\Agent\DecidedSecrets($pdo, $logger)), false);
             // WHIT-1518: customers' payments nobody is waiting for. The kernel's own
             // service, with the gateways plugins add. Internal: every five minutes.
             $registry->register(
@@ -541,6 +574,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     ),
                     $calendarLogger,
                 )),

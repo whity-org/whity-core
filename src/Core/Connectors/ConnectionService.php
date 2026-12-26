@@ -175,6 +175,27 @@ final class ConnectionService
         return $this->get($tenantId, $id);
     }
 
+    /**
+     * A person looked and the other product doesn't have it: send the record a
+     * cut-off sync was sending.
+     *
+     * @return Connection
+     */
+    public function sendAgain(int $tenantId, int $profileId, int $id, int $sendingId): array
+    {
+        $connection = $this->get($tenantId, $id);
+        if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
+            throw new ConnectionRefused('Only a working connection syncs.', 409);
+        }
+        $whityId = (new SendingRecords($this->store->pdo()))->askedAgain($tenantId, $id, $sendingId, $this->now());
+        if ($whityId === null) {
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+        }
+        $this->record('connection.record_sent_again', $profileId, $connection, ['record' => $whityId]);
+
+        return $this->syncNow($tenantId, $id);
+    }
+
     /** @return Connection */
     public function pause(int $tenantId, int $profileId, int $id): array
     {

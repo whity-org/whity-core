@@ -11,6 +11,7 @@ use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Core\Security\SecretAddress;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 
@@ -57,6 +58,9 @@ final class TenantNotificationSettingsApiHandler
      * PUT /api/v1/notification-settings/{channel} — upsert a channel's non-secret
      * sender config (transport, from/reply-to, provider config, enabled).
      *
+     * Stored credentials belong to the transport and config they were typed for:
+     * while there are any, changing either is refused with 422.
+     *
      * @param array<string, mixed> $params
      */
     public function updateChannel(Request $request, array $params = []): Response
@@ -82,9 +86,21 @@ final class TenantNotificationSettingsApiHandler
             return Response::error('Validation failed', 422, ['config' => 'must be an object']);
         }
 
+        // Which config key holds an address is the provider's choice, so any
+        // change of the config counts.
+        $transport = self::str($body['transport'] ?? null);
+        $current = $this->repo->findForChannel($auth['tenantId'], $channel);
+        if ($current !== null && $current['has_credentials'] === true
+            && SecretAddress::moved($current, ['transport' => $transport, 'config' => $config])) {
+            return SecretAddress::askAgain(
+                'Clear the channel\'s credentials before changing its transport or config, then enter them again.',
+                'credentials'
+            );
+        }
+
         try {
             $this->repo->upsertConfig($auth['tenantId'], $channel, [
-                'transport'    => self::str($body['transport'] ?? null),
+                'transport'    => $transport,
                 'from_address' => self::str($body['from_address'] ?? null),
                 'from_name'    => self::str($body['from_name'] ?? null),
                 'reply_to'     => self::str($body['reply_to'] ?? null),

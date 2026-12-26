@@ -21,6 +21,7 @@ use Whity\Core\Exception\PluginInstallException;
 use Whity\Core\Exception\PluginNameUnsafe;
 use Whity\Core\Exception\PluginPackageInvalid;
 use Whity\Core\Exception\PluginPersistenceException;
+use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\StoreCatalogueEntry;
@@ -43,7 +44,7 @@ class PluginsApiHandler
      * Per-plugin lifecycle state is worker-local (held in each FrankenPHP
      * worker's PluginLoader). Admin enable/disable/uninstall now persist to
      * disk, so other workers converge on their next reload or restart; the
-     * consecutive-error auto-fail state remains per-worker until the Phase-F
+     * failed state and the error counts remain per-worker until the Phase-F
      * shared store. This typed `meta` block tells clients the listing reflects
      * the answering worker only.
      *
@@ -53,7 +54,7 @@ class PluginsApiHandler
         'worker_local' => true,
         'note' => 'Plugin lifecycle state is per-worker. Admin enable/disable/uninstall '
             . 'persist to disk and converge across workers on reload or worker restart; '
-            . 'auto-fail (consecutive-error) state is per-worker until the shared store lands.',
+            . 'the failed state and the error counts are per-worker.',
     ];
 
     private string $pluginDir;
@@ -523,6 +524,7 @@ class PluginsApiHandler
                         return $this->persistenceFailed('disabled', $e);
                     }
 
+                    $warning = $this->endCoreAccess($identifier);
                     $lifecycle = $this->pluginLoader->getLifecycle($key);
                     $this->bumpTopologyEpoch();
 
@@ -530,7 +532,7 @@ class PluginsApiHandler
                         'data' => [
                             'message' => "Plugin {$identifier} disabled",
                             'state' => $lifecycle?->getState()->value,
-                        ],
+                        ] + $warning,
                     ], 200);
                 }
 
@@ -543,7 +545,11 @@ class PluginsApiHandler
 
             $response = $this->disableOnDisk($identifier);
             if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+                $warning = $this->endCoreAccess($identifier);
                 $this->bumpTopologyEpoch();
+                if ($warning !== []) {
+                    return Response::json(['data' => ['message' => "Plugin {$identifier} disabled"] + $warning], 200);
+                }
             }
 
             return $response;
@@ -778,6 +784,7 @@ class PluginsApiHandler
 
             // Remove exactly the target the gate matched.
             $this->removePath($target);
+            $warning = $this->endCoreAccess($identifier);
             $this->bumpTopologyEpoch();
 
             return Response::json([
@@ -787,7 +794,7 @@ class PluginsApiHandler
                     'migrations_rolled_back' => $rollbackResult['rolled_back'],
                     'directory_removed' => true,
                     'errors' => $errors,
-                ],
+                ] + $warning,
             ], 200);
         }
 
@@ -806,7 +813,10 @@ class PluginsApiHandler
             return Response::json(['data' => $plan], 200);
         }
 
-        return $this->withPluginOperationLock($identifier, function () use ($key, $force, $loader): Response {
+        return $this->withPluginOperationLock($identifier, function () use ($identifier, $key, $force, $loader): Response {
+            // First, while the loader still knows the plugin's name. It is off
+            // from here on, also when its files can't be removed.
+            $warning = $this->endCoreAccess($identifier);
             try {
                 $result = $loader->uninstallPlugin($key, $this->pdo, $force);
             } catch (\Throwable $e) {
@@ -815,12 +825,12 @@ class PluginsApiHandler
             }
 
             if ($result['errors'] !== [] && !$force) {
-                return Response::json(['data' => $result], 409);
+                return Response::json(['data' => $result + $warning], 409);
             }
 
             $this->bumpTopologyEpoch();
 
-            return Response::json(['data' => $result], 200);
+            return Response::json(['data' => $result + $warning], 200);
         });
     }
 
@@ -1027,6 +1037,7 @@ class PluginsApiHandler
             $wasActive = true;
             $this->disableOnDisk($identifier);
         }
+        $warning = $this->endCoreAccess($identifier);
 
         $this->records->markRemoved($name, $key ?? $identifier, $version, $wasActive, PluginOperatorGate::actorProfile($request));
         $this->auditLogger?->record('plugin.uninstalled', [
@@ -1042,7 +1053,7 @@ class PluginsApiHandler
             'migrations_rolled_back' => [],
             'directory_removed' => false,
             'errors' => [],
-        ]], 200);
+        ] + $warning], 200);
     }
 
     private function isRemoved(string $identifier): bool
@@ -1535,6 +1546,45 @@ class PluginsApiHandler
                 // Connection closing or aborted; PostgreSQL releases session locks on disconnect.
             }
         }
+    }
+
+    /**
+     * The plugin is off or gone for every workspace, so the core permissions
+     * approved for its roles end in every workspace too, whether or not it was
+     * loaded. Turning it on again asks for a new approval. When it fails the
+     * plugin is still off; the answer says so and the next plugin load tries
+     * again ({@see PluginCoreGrants::finishRemovals()}).
+     *
+     * @return array{warning?: string} What to add to the answer.
+     */
+    private function endCoreAccess(string $identifier): array
+    {
+        if ($this->pdo === null) {
+            return [];
+        }
+
+        // Approvals are kept under the name the plugin declares; the identifier
+        // may be its key or its folder.
+        $names = [$identifier => true];
+        $key = $this->pluginLoader !== null ? $this->resolvePluginKey($identifier) : null;
+        foreach ($key !== null ? $this->loaderMetadata() : [] as $meta) {
+            if ($meta['id'] === $key) {
+                $names[$meta['name']] = true;
+            }
+        }
+
+        try {
+            $grants = new PluginCoreGrants($this->pdo);
+            foreach (array_keys($names) as $name) {
+                $grants->removeEverywhere((string) $name);
+            }
+        } catch (\PDOException $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[PluginsApiHandler] core permissions not taken back for ' . $identifier, $e);
+
+            return ['warning' => "The core permissions approved for this plugin could not be taken back yet. Whity tries again the next time it loads its plugins. If the plugin's details still list them afterwards, take them back there."];
+        }
+
+        return [];
     }
 
     /**

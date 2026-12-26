@@ -21,6 +21,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Contribute\WorkspaceQuoteConversion;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Hooks\HookVetoException;
 use Whity\Sdk\Sales\ConversionCheck;
@@ -178,9 +179,33 @@ final class QuotesRealEngineTest extends TestCase
         $id = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
         $this->today = new \DateTimeImmutable('2026-12-22');
 
-        self::assertSame(1, $this->quotes->expireDue());
+        $where = [];
+        $this->hooks->listen(Events::SALES_QUOTE_EXPIRED, static function (array $data, array $context) use (&$where): array {
+            $where[] = $context['tenant_id'];
+
+            return $data;
+        });
+        TenantContext::reset();
+        TenantContext::setTenantId(0);
+        try {
+            self::assertSame(1, $this->quotes->expireDue());
+            self::assertSame(0, TenantContext::getTenantId(), 'the sweep goes on where it was');
+        } finally {
+            TenantContext::reset();
+        }
+        self::assertSame([1], $where, 'announced in the workspace whose quote it is');
         self::assertSame('expired', $this->quotes->get(1, $id)['status']);
         self::assertSame(0, $this->quotes->expireDue(), 'only once');
+
+        $this->today = new \DateTimeImmutable('2026-11-22');
+        $refused = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $next = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $this->today = new \DateTimeImmutable('2027-02-22');
+        $this->hooks->listen(Events::SALES_QUOTE_EXPIRED, static function (array $data) use ($refused): array {
+            return ($data['quote_id'] ?? null) === $refused ? throw new HookVetoException('Not this one') : $data;
+        });
+        $this->quotes->expireDue();
+        self::assertSame('expired', $this->quotes->get(1, $next)['status'], 'a listener that refuses one quote does not stop the rest');
         self::assertContains(Events::SALES_QUOTE_EXPIRED, $this->events);
 
         $this->expectException(SalesRejectedException::class);

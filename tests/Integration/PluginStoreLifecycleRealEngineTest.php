@@ -10,10 +10,13 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\InstallFromStoreApiHandler;
 use Whity\Api\PluginsApiHandler;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Exception\PluginAlreadyInstalled;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
+use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
+use Whity\Core\PluginRoleSeeder;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -48,6 +51,8 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     private ?string $package = null;
     /** What the store answers for a version's /attestation, if anything. */
     private ?string $attestation = null;
+    /** Whether the package's class declares the role `acme-sync`. */
+    private bool $withRole = false;
 
     protected function setUp(): void
     {
@@ -154,6 +159,107 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame([], $this->records->removals());
         self::assertSame('active', $this->mustBeListed()['status']);
         self::assertSame(1, $this->tableRows());
+    }
+
+    public function testCoreAccessApprovedInAWorkspaceEndsWhenThePluginIsOffOrUninstalledForEverybody(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->prepare("INSERT INTO roles (name, description, tenant_id, plugin_key, created_at) VALUES ('acme-sync', '', NULL, ?, NOW())")->execute([$this->plugin]);
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        $this->approveInTheWorkspace();
+        self::assertSame(200, $this->plugins->disable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+        self::assertSame(0, $this->approvals());
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(0, $this->approvals(), 'turning it on again asks for a new approval');
+
+        $this->approveInTheWorkspace();
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        self::assertSame(0, $this->approvals());
+        $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(0, $this->approvals());
+    }
+
+    /**
+     * No way to update goes through switching off or uninstalling as the
+     * operator does it: from a store, after approving what is new, or by
+     * uploading over an installed one, which is refused.
+     */
+    public function testUpdatingKeepsWhatWasApproved(): void
+    {
+        $this->installWithRole(['acme:read']);
+        $this->approveInTheWorkspace();
+        $this->approveForEveryWorkspace();
+
+        self::assertSame('updated', $this->update('1.1.0', ['acme:read'])['status']);
+        self::assertSame(2, $this->approvals(), 'a store update');
+        self::assertSame(['calendar:manage'], $this->givenToTheRole(), 'and the grant behind the one for every workspace');
+
+        self::assertSame('waiting_approval', $this->update('2.0.0', ['acme:read', 'acme:delete'])['status']);
+        self::assertSame('updated', $this->data($this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]))['status']);
+        self::assertSame(2, $this->approvals(), 'an update that asked for more');
+
+        try {
+            (new PluginInstaller($this->pluginDir, $this->loader))->installFromBytes($this->zip('3.0.0', []));
+            self::fail('an upload does not replace an installed plugin');
+        } catch (PluginAlreadyInstalled) {
+            self::assertSame(2, $this->approvals(), 'an upload over it');
+        }
+
+        $this->boot();
+        self::assertSame(2, $this->approvals(), 'a start before it is turned on again');
+        self::assertSame(['calendar:manage'], $this->givenToTheRole());
+    }
+
+    public function testTheOperatorIsToldWhenApprovalsCannotBeTakenBackAndTheNextLoadDoesIt(): void
+    {
+        $this->installWithRole([]);
+        $this->approveInTheWorkspace();
+        $this->approveForEveryWorkspace();
+
+        $this->pdo->exec('ALTER TABLE plugin_core_grants RENAME TO plugin_core_grants_away');
+        $off = $this->data($this->plugins->disable(new Request('POST', '/x'), ['name' => $this->plugin]));
+        $this->pdo->exec('ALTER TABLE plugin_core_grants_away RENAME TO plugin_core_grants');
+
+        self::assertSame('disabled', $off['state']);
+        self::assertStringContainsString('could not be taken back yet', $off['warning'] ?? '');
+        self::assertSame(2, $this->approvals());
+
+        $this->boot();
+        self::assertSame(0, $this->approvals());
+        self::assertSame([], $this->givenToTheRole());
+
+        $this->approveInTheWorkspace();
+        $this->boot();
+        self::assertSame(1, $this->approvals(), 'done once: a new approval stays');
+    }
+
+    public function testWhatAnAdministratorTookAwayStaysAwayAfterOffAndOn(): void
+    {
+        $this->installWithRole(['acme:read', 'acme:write']);
+        $plugin = $this->loader->getPluginInstance($this->loader->getPluginMetadata()[0]['id']);
+        self::assertNotNull($plugin);
+        $seeder = new PluginRoleSeeder($this->pdo);
+        $seeder->catalogue($plugin);
+        $seeder->seed($plugin, PluginRoleSeeder::SYSTEM_TENANT_ID);
+        self::assertSame(['acme:read', 'acme:write'], $this->givenToTheRole());
+        $this->pdo->exec("DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE name = 'acme:write')");
+        $this->approveForEveryWorkspace();
+
+        $off = $this->data($this->plugins->disable(new Request('POST', '/x'), ['name' => $this->plugin]));
+        self::assertArrayNotHasKey('warning', $off);
+        self::assertSame(['acme:read'], $this->givenToTheRole(), 'the approved core permission ends, its own stays');
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(['acme:read'], $this->givenToTheRole());
+
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        // The queue worker does this, with a loader that has no seeder.
+        $worker = new PluginLoader($this->pluginDir, new Router(''));
+        $worker->load();
+        (new PurgeRemovedPluginsJob($this->pdo, static fn (): PluginLoader => $worker))->purge($worker, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+        self::assertSame([], $this->givenToTheRole(), 'removed for good, nothing is left');
     }
 
     public function testPurgeWaitsThirtyDaysThenRunsDownAndRemovesTheFiles(): void
@@ -285,6 +391,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $data = $this->update('1.1.0', ['acme:read']);
 
         self::assertSame('updated', $data['status']);
+        self::assertGreaterThan(0, (new \Whity\Core\Plugin\PluginTopologyEpoch($this->pdo))->current(), 'every other process lets go of the old version');
         self::assertSame('1.1.0', $data['version']);
         self::assertSame('1.1.0', $this->install()['version']);
         self::assertStringContainsString("'1.1.0'", $this->liveSource());
@@ -432,6 +539,204 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $updates = $this->data($this->store()->availableUpdates(new Request('GET', '/x')));
 
         self::assertSame([['plugin' => $this->plugin, 'installed_version' => '1.0.0', 'latest_version' => '1.2.0']], $updates);
+    }
+
+    /**
+     * An update that waits for a yes, then a newer one whose files could not all
+     * be written: the yes must never turn on half a package (WHIT-2116).
+     */
+    public function testAHalfWrittenUpdateNeverGoesLive(): void
+    {
+        $this->installFromStore('1.0.0', ['acme:read']);
+        $this->update('2.0.0', ['acme:read', 'acme:delete']);
+
+        $this->stageOneThatStopsPartway('3.0.0', ['acme:read', 'acme:delete', 'acme:export']);
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertStringNotContainsString("'3.0.0'", $this->liveSource(), 'nobody said yes to 3.0.0');
+        self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL, 'an update lands turned off');
+        self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/Migrations/Create' . $this->plugin . 'Items.php', 'all its files are there');
+        self::assertSame(200, $response->getStatusCode(), 'the version that was waiting is still the one that was');
+        self::assertStringContainsString("'2.0.0'", $this->liveSource());
+    }
+
+    public function testAYesToAnUpdateWhoseFilesAreGoneLeavesThePluginOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->update('2.0.0', ['acme:delete']);
+        $this->removeRecursive($this->pluginDir . '/' . PluginInstaller::PENDING_DIR);
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('active', $this->mustBeListed()['status'], 'nothing was replaced, so nothing is turned off');
+        self::assertNull($this->mustBeListed()['install']['update_waiting'], 'the page offers it again instead of a yes that leads nowhere');
+        self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
+        self::assertSame('waiting_approval', $this->update('2.0.0', ['acme:delete'])['status']);
+        self::assertSame(200, $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+    }
+
+    /** An update that waited where Whity put it before each had its own place (WHIT-2116). */
+    public function testAnUpdateWaitingInTheOldPlaceIsOfferedAgain(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        $waiting = $this->pluginDir . '/' . PluginInstaller::PENDING_DIR . '/';
+        self::assertTrue(rename($waiting . $this->plugin . '@' . $this->install()['pending_sha256'], $waiting . $this->plugin));
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('update_gone', $response->getBody());
+        self::assertNull($this->install()['pending_version']);
+        self::assertDirectoryDoesNotExist($waiting . $this->plugin);
+        self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
+    }
+
+    /** The old version was moved away and the new one can't be moved in: the old one is back, and on. */
+    public function testASwapThatFailsHalfwayPutsTheOldVersionBackOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        // The new version is one file, and a folder that can't be replaced has its place.
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => '2.0.0']];
+        $this->package = str_replace("'1.0.0'", "'2.0.0'", $this->liveSource());
+        $blocked = $this->pluginDir . '/' . $this->plugin . '.php.disabled';
+        mkdir($blocked);
+        file_put_contents($blocked . '/x.txt', 'x');
+
+        $response = $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode(), $response->getBody());
+        self::assertStringContainsString('could not be applied', $response->getBody());
+        self::assertStringContainsString("'1.0.0'", $this->liveSource());
+        self::assertFileDoesNotExist($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL);
+        self::assertSame('active', $this->mustBeListed()['status']);
+        self::assertSame('1.0.0', $this->install()['version']);
+    }
+
+    public function testARefusedOlderPackageLeavesTheWaitingUpdateAlone(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => '3.0.0']];
+        $this->package = $this->zip('0.9.0', []);
+        self::assertSame(422, $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin])->getStatusCode());
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertStringContainsString("'2.0.0'", $this->liveSource());
+    }
+
+    public function testAPluginDeletedWithAnUpdateWaitingCanBeInstalledAgain(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->update('2.0.0', ['acme:delete']);
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $job = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader);
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        $response = $this->installAs('1.0.0', allowUnsigned: true);
+
+        self::assertSame(201, $response->getStatusCode(), $response->getBody());
+    }
+
+    public function testTwoUpdatesFetchedAtOnceDoNotGoBackwards(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('2.0.0', ['acme:delete']);
+        // A newer one went in between this yes being read and applied.
+        $this->pdo->prepare('UPDATE plugin_installs SET version = ? WHERE plugin_name = ?')->execute(['3.0.0', $this->plugin]);
+
+        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('3.0.0', $this->install()['version']);
+        self::assertStringContainsString("'1.0.0'", $this->liveSource());
+    }
+
+    /**
+     * Stage a package that stops partway: the mark that keeps it turned off can't be written.
+     *
+     * @param list<string> $permissions
+     */
+    private function stageOneThatStopsPartway(string $version, array $permissions): void
+    {
+        $this->catalogue = [['slug' => 'acme', 'name' => 'Acme', 'latest_version' => $version]];
+        $this->package = $this->zip($version, $permissions, stops: true);
+        $response = $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin]);
+        self::assertGreaterThanOrEqual(400, $response->getStatusCode(), $response->getBody());
+    }
+
+    /** @param list<string> $permissions */
+    private function installWithRole(array $permissions): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->prepare("INSERT INTO roles (name, description, tenant_id, plugin_key, created_at) VALUES ('acme-sync', '', NULL, ?, NOW())")->execute([$this->plugin]);
+        $this->withRole = true;
+        $this->boot();
+        $this->installFromStore('1.0.0', $permissions);
+        self::assertSame(200, $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+    }
+
+    /** One start of the host, with a loader that keeps the plugins' roles. */
+    private function boot(): void
+    {
+        $this->loader = new PluginLoader($this->pluginDir, new Router(''), roleSeeder: new PluginRoleSeeder($this->pdo));
+        $this->loader->load();
+        $this->plugins = new PluginsApiHandler($this->pluginDir, $this->loader, $this->pdo);
+    }
+
+    private function approveForEveryWorkspace(): void
+    {
+        $before = $this->approvals();
+        $this->pdo->prepare(
+            "INSERT INTO plugin_core_grants (tenant_id, plugin_key, role_id, permission, created_at)
+             SELECT 0, ?, id, 'calendar:manage', NOW() FROM roles WHERE name = 'acme-sync'"
+        )->execute([$this->plugin]);
+        $this->pdo->prepare(
+            "INSERT INTO role_permissions (role_id, permission_id, granted_by_plugin, created_at)
+             SELECT r.id, p.id, ?, NOW() FROM roles r, permissions p WHERE r.name = 'acme-sync' AND p.name = 'calendar:manage'"
+        )->execute([$this->plugin]);
+        self::assertSame($before + 1, $this->approvals());
+        self::assertContains('calendar:manage', $this->givenToTheRole());
+    }
+
+    /** @return list<string> */
+    private function givenToTheRole(): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT p.name FROM role_permissions rp
+               JOIN permissions p ON p.id = rp.permission_id
+               JOIN roles r ON r.id = rp.role_id
+              WHERE r.name = 'acme-sync' AND rp.granted_by_plugin = ? ORDER BY p.name"
+        );
+        $stmt->execute([$this->plugin]);
+
+        /** @var list<string> */
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    private function approveInTheWorkspace(): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO plugin_core_grants (tenant_id, plugin_key, role_id, permission, created_at)
+             SELECT 1, ?, id, 'calendar:write', NOW() FROM roles WHERE name = 'acme-sync'"
+        )->execute([$this->plugin]);
+        self::assertSame(1, $this->approvals());
+    }
+
+    /** @phpstan-impure */
+    private function approvals(): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM plugin_core_grants WHERE plugin_key = ?');
+        $stmt->execute([$this->plugin]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     /** @param list<string> $permissions */
@@ -612,13 +917,18 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
     }
 
     /** @param list<string> $permissions */
-    private function zip(string $version, array $permissions, bool $failingDown = false, ?string $name = null): string
+    private function zip(string $version, array $permissions, bool $failingDown = false, ?string $name = null, bool $stops = false): string
     {
         $name ??= $this->plugin;
         $table = $this->table();
         $class = $name . 'Plugin';
         $migration = 'Create' . $name . 'Items';
         $permissionList = var_export($permissions, true);
+        $roleInterface = $this->withRole ? ', \\Whity\\Sdk\\PluginRolesInterface' : '';
+        $roleMethods = $this->withRole
+            ? "public function getRoles(): array { return ['acme-sync' => []]; }\n"
+                . "    public function getRolePermissions(): array { return ['acme-sync' => {$permissionList}]; }"
+            : '';
         $down = $failingDown
             ? "throw new \\RuntimeException('no');"
             : "\$pdo->exec('DROP TABLE IF EXISTS {$table}');";
@@ -632,8 +942,9 @@ namespace {$name};
 
 use Whity\\Sdk\\PluginInterface;
 
-final class {$class} implements PluginInterface
+final class {$class} implements PluginInterface{$roleInterface}
 {
+    {$roleMethods}
     public function getName(): string { return '{$name}'; }
     public function getVersion(): string { return '{$version}'; }
     public function getRoutes(): array { return []; }
@@ -671,6 +982,9 @@ PHP;
         self::assertTrue($zip->open($path, \ZipArchive::CREATE));
         $zip->addFromString($name . '/' . $class . '.php', $plugin);
         $zip->addFromString($name . '/Migrations/' . $migration . '.php', $migrationSource);
+        if ($stops) {
+            $zip->addFromString($name . '/' . PluginLoader::DIR_DISABLED_SENTINEL . '/x.txt', 'x');
+        }
         $zip->close();
 
         return (string) file_get_contents($path);

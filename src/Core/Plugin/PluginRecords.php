@@ -141,6 +141,8 @@ final class PluginRecords
                     pending_version = NULL, pending_sha256 = NULL, pending_permissions = NULL, pending_domains = NULL, pending_at = NULL
               WHERE plugin_name = ?'
         )->execute([$version, $sha256, self::encode($permissions), self::encode($domains), $name]);
+        // The new version waits turned off: every other process lets go of the old one (WHIT-2042).
+        (new PluginTopologyEpoch($this->pdo))->bump();
     }
 
     public function forgetInstall(string $name): void
