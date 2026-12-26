@@ -128,6 +128,8 @@ final class InvitationService
     public const ACCEPT_ALREADY_MEMBER = 'already_member';
     public const ACCEPT_SUSPENDED = 'suspended';
     public const ACCEPT_SEAT_LIMIT = 'seat_limit';
+    /** The account that would become the owner is switched off (WHIT-2100). */
+    public const ACCEPT_ACCOUNT_OFF = 'account_off';
 
     /**
      * In a staff invitation's annotations: what the inviter calls them. Only a
@@ -245,8 +247,9 @@ final class InvitationService
     /**
      * What became of the last invitation to be this workspace's first owner.
      *
-     * @return array{id: int, email: string, status: string, expires_at: string, accepted_at: ?string}|null
-     *         `status` is `expired` for an open one past its date.
+     * @return array{id: int, email: string, status: string, expires_at: string, accepted_at: ?string, account_off: bool}|null
+     *         `status` is `expired` for an open one past its date; `account_off`
+     *         when that address's account is switched off, so it can't accept.
      */
     public function lastFirstOwnerInvitation(int $tenantId): ?array
     {
@@ -267,6 +270,7 @@ final class InvitationService
             'status' => $expired ? 'expired' : (string) $row['status'],
             'expires_at' => (string) $row['expires_at'],
             'accepted_at' => $row['accepted_at'] !== null ? (string) $row['accepted_at'] : null,
+            'account_off' => $this->switchedOff(['ownership' => self::OWNERSHIP_FIRST, 'email' => $row['email']]) !== null,
         ];
     }
 
@@ -292,6 +296,28 @@ final class InvitationService
         return ($invitation['ownership'] ?? null) === null
             || ($invitation['ownership'] === self::OWNERSHIP_FIRST && $this->ownership !== null
                 && !$this->ownership->owners()->hasOwners((int) $invitation['tenant_id']));
+    }
+
+    /**
+     * Who an open invitation to be the first owner can't make one, because their
+     * account is switched off; null for every other link.
+     *
+     * @return array{tenant_id: int, profile_id: int}|null
+     */
+    public function accountOff(string $rawToken): ?array
+    {
+        $row = $this->findLiveByToken($rawToken);
+        $profileId = $row === null || !$this->ownershipStillOpen($row) ? null : $this->switchedOff($row);
+
+        return $row === null || $profileId === null ? null : ['tenant_id' => (int) $row['tenant_id'], 'profile_id' => $profileId];
+    }
+
+    /** @param array<string, mixed> $invitation */
+    private function switchedOff(array $invitation): ?int
+    {
+        $profileId = ($invitation['ownership'] ?? null) === null ? null : $this->profileIdForEmail((string) $invitation['email']);
+
+        return $profileId === null || $this->isActiveAccount($profileId) ? null : $profileId;
     }
 
     /**
@@ -1002,6 +1028,7 @@ final class InvitationService
         if ($row === null
             || !$this->inviterMayStillGive($row)
             || !$this->ownershipStillOpen($row)
+            || $this->switchedOff($row) !== null
             || ($row['chat_list_id'] !== null && !$this->customerLinkWorks($row))
         ) {
             return null;
@@ -1127,6 +1154,12 @@ final class InvitationService
             $profileId = $this->profileIdForEmail($email);
             if ($onlyProfileId !== null && ($profileId !== $onlyProfileId || $this->profiles->provenOwner($email, $tenantId) !== $onlyProfileId)) {
                 return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
+            }
+            if ($makesOwner && $profileId !== null && $this->ownership?->owners()->lockAccount($profileId) !== true) {
+                // Nobody could sign in as this owner, and the workspace would
+                // count as having one. Nothing has been written: the link works
+                // again once the account is switched on.
+                return $this->finish($ownTx, ['result' => self::ACCEPT_ACCOUNT_OFF, 'tenant_id' => $tenantId, 'profile_id' => $profileId]);
             }
             $isCustomer = ($invitation['kind'] ?? self::KIND_MEMBER) === self::KIND_CUSTOMER;
             // WHIT-1428: staff invited this contact to their account. Staff

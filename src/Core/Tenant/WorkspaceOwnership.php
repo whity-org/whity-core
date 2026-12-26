@@ -51,6 +51,7 @@ final class WorkspaceOwnership
     public const OFFER_DAYS = 7;
 
     public const AUDIT_FIRST_INVITED = 'workspace.owner_invited';
+    public const AUDIT_FIRST_REFUSED = 'workspace.owner_invitation_refused';
     public const AUDIT_OFFERED = 'workspace.ownership_offered';
     public const AUDIT_CANCELLED = 'workspace.ownership_offer_cancelled';
     public const AUDIT_DECLINED = 'workspace.ownership_offer_declined';

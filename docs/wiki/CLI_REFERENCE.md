@@ -193,7 +193,9 @@ Manage system tenants.
   ends the one before. The server must be able to send email.
 - **owner-invitation <id|slug> [--json]**: Says what became of it: waiting,
   accepted on a date, or ended (not accepted in time, replaced or cancelled).
-  With `--json`: `state` is `none`, `waiting`, `accepted` or `ended`.
+  With `--json`: `state` is `none`, `waiting`, `accepted` or `ended`. If the
+  account with that address is switched off, accepting is refused and the
+  command says so (`account_off`); switch it on in Users and the same link works.
   ```bash
   whity-cli tenant owner-invitation example-bakery
   ```

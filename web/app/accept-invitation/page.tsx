@@ -59,7 +59,7 @@ type Status = 'loading' | 'form' | 'secondStep' | 'entering' | 'accepted' | Prob
  * expired, replaced, withdrawn or closed; the workspace's answer; and `busy` and
  * `failed`, which say nothing about the link and can be tried again.
  */
-type Problem = 'unknown' | 'used' | 'expired' | 'replaced' | 'withdrawn' | 'closed' | 'suspended' | 'seats' | 'busy' | 'failed';
+type Problem = 'unknown' | 'used' | 'expired' | 'replaced' | 'withdrawn' | 'closed' | 'suspended' | 'accountOff' | 'seats' | 'busy' | 'failed';
 
 const CODES: Record<string, Problem> = {
   invitation_unknown: 'unknown',
@@ -69,6 +69,7 @@ const CODES: Record<string, Problem> = {
   invitation_withdrawn: 'withdrawn',
   invitation_closed: 'closed',
   suspended: 'suspended',
+  account_off: 'accountOff',
   seat_limit: 'seats',
 };
 
@@ -199,6 +200,7 @@ function AcceptInvitationInner() {
     withdrawn: t('acceptInvitation.problem.withdrawn', 'This invitation was withdrawn or declined. Ask whoever invited you for a new one.'),
     closed: t('acceptInvitation.problem.closed', 'This invitation can’t be used now. Ask whoever invited you.'),
     suspended: t('acceptInvitation.suspended', 'Your access to this workspace has been suspended. Contact an administrator.'),
+    accountOff: t('acceptInvitation.problem.accountOff', 'The account with this address is switched off, so it can’t become the owner. Ask whoever set up this workspace to switch it on, then open the same link again.'),
     seats: t('acceptInvitation.problem.seats', 'This workspace has reached its staff limit. Ask an administrator to make room, then open the link again.'),
     busy: tooMany,
     failed: notReached,
@@ -566,7 +568,7 @@ function AcceptInvitationInner() {
           <Alert variant={status === 'used' ? 'default' : 'destructive'}>
             <AlertDescription>{problems[status]}</AlertDescription>
           </Alert>
-          {(status === 'busy' || status === 'failed') && (
+          {(status === 'busy' || status === 'failed' || status === 'accountOff') && (
             <Button className="w-full" onClick={() => window.location.reload()}>
               {t('acceptInvitation.tryAgain', 'Try again')}
             </Button>

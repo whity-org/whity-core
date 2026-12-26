@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\InvitationAcceptHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Cli\Commands\FirstOwnerInvitation;
 use Whity\Core\Audit\AuditContext;
@@ -26,9 +27,11 @@ use Whity\Core\Notification\NotificationRepository;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
 use Whity\Core\RBAC\PermissionRegistry;
+use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Store\ArraySharedStore;
 use Whity\Core\Tenant\OwnershipNotifier;
 use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Core\Tenant\WorkspaceOwnership;
@@ -216,6 +219,42 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
 
         self::assertSame(InvitationService::ACCEPT_SUSPENDED, $this->service->accept($this->tokenInMail(), null)['result']);
         self::assertFalse((new WorkspaceOwners($this->pdo))->hasOwners(self::T));
+    }
+
+    /** Nobody could sign in as such an owner, and no other could be invited. */
+    public function testAnAccountThatIsSwitchedOffDoesNotBecomeTheOwner(): void
+    {
+        $sara = $this->person('Sara Example', 'sara@example.com');
+        $this->invite('40', 'sara@example.com');
+        $token = $this->tokenInMail();
+        self::assertNotNull($this->service->preview($token));
+        self::assertNull($this->service->accountOff($token));
+
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = {$sara}");
+        self::assertSame(InvitationService::ACCEPT_ACCOUNT_OFF, $this->service->accept($token, 'hash')['result']);
+        self::assertFalse((new WorkspaceOwners($this->pdo))->hasOwners(self::T));
+        self::assertSame([], $this->places($sara, self::T));
+        self::assertSame('pending', $this->one('SELECT status FROM invitations WHERE ownership IS NOT NULL'));
+
+        // Opening the link and accepting say the same, and both are in the workspace's log.
+        $handler = new InvitationAcceptHandler($this->service, new ArraySharedStore(), new AuditLogger($this->pdo));
+        foreach ([
+            $handler->preview(new Request('GET', '/api/v1/invitations/accept?token=' . $token)),
+            $handler->accept(new Request('POST', '/api/v1/invitations/accept', [], json_encode(['token' => $token], JSON_THROW_ON_ERROR))),
+        ] as $answer) {
+            self::assertSame(409, $answer->getStatusCode());
+            self::assertStringContainsString('account_off', $answer->getBody());
+            self::assertStringContainsString('switch it on, then open the same link again', $answer->getBody());
+        }
+        self::assertSame('2', $this->one("SELECT COUNT(*) FROM audit_log WHERE tenant_id = 40 AND target_id = {$sara} AND action = '" . WorkspaceOwnership::AUDIT_FIRST_REFUSED . "'"));
+
+        self::assertStringContainsString('switched off', $this->asked('40')[1]);
+        self::assertTrue(json_decode($this->asked('40', '--json')[1], true)['account_off']);
+
+        $this->pdo->exec("UPDATE profiles SET status = 'active' WHERE id = {$sara}");
+        self::assertStringNotContainsString('switched off', $this->asked('40')[1]);
+        self::assertSame(InvitationService::ACCEPT_JOINED, $this->service->accept($token, null)['result']);
+        self::assertTrue((new WorkspaceOwners($this->pdo))->isOwner(self::T, $sara));
     }
 
     public function testItWorksOnceAndForSevenDays(): void

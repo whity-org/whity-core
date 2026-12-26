@@ -90682,6 +90682,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "It makes the first owner, and the account with that address is switched off (`account_off`). The invitation stays open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "429": {
                         "description": "Too many attempts",
                         "content": {
@@ -90762,7 +90772,7 @@
                         }
                     },
                     "409": {
-                        "description": "The invitee is suspended in this tenant",
+                        "description": "The invitee is suspended in this tenant (`suspended`), no staff place is left (`seat_limit`), or the account that would become the first owner is switched off (`account_off`). The invitation stays open",
                         "content": {
                             "application/json": {
                                 "schema": {

@@ -18991,6 +18991,7 @@ final class CoreApiSchemas
                             'The invitation. `requires_password` is false when the address already has an account',
                             'InvitationPreviewResponse'
                         ),
+                        409 => self::errorResponse('It makes the first owner, and the account with that address is switched off (`account_off`). The invitation stays open'),
                         404 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         429 => self::errorResponse('Too many attempts'),
                     ],
@@ -19008,7 +19009,7 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Membership granted — see `data.status`', 'InvitationAcceptResponse'),
                         400 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
-                        409 => self::errorResponse('The invitee is suspended in this tenant'),
+                        409 => self::errorResponse('The invitee is suspended in this tenant (`suspended`), no staff place is left (`seat_limit`), or the account that would become the first owner is switched off (`account_off`). The invitation stays open'),
                         422 => self::errorResponse('Missing token, or a password is required and was not supplied'),
                         429 => self::errorResponse('Too many attempts'),
                     ],

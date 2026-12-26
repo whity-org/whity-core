@@ -57,6 +57,23 @@ final class WorkspaceOwners
         }
     }
 
+    /**
+     * Hold a person's account for the rest of the transaction, so it can't be
+     * switched off or deleted while it is being made an owner. Always after
+     * {@see self::lockWorkspace()}.
+     *
+     * @return bool Whether the account is on.
+     */
+    public function lockAccount(int $profileId): bool
+    {
+        $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR NO KEY UPDATE' : '';
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT status FROM profiles WHERE id = :p' . $lock);
+        $stmt->execute([':p' => $profileId]);
+
+        return $stmt->fetchColumn() === 'active';
+    }
+
     /** @return list<int> The owners, and the active staff who hold the base `admin` role. */
     public function withAdmins(int $tenantId, int $exceptProfileId): array
     {

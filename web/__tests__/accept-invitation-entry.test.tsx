@@ -116,6 +116,13 @@ describe('an invited person’s name and way in', () => {
     expect(screen.queryByLabelText('What do you want to be called?')).toBeNull();
   });
 
+  it('tells a first owner whose account is switched off what to do', async () => {
+    GET.mockResolvedValue({ error: { error: 'x', details: { code: 'account_off' } }, response: { ok: false, status: 409 } });
+    render(<AcceptInvitationPage />);
+    expect(await screen.findByText(/^The account with this address is switched off.*then open the same link again\.$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
   it('tells the first owner what they get, and no role name', async () => {
     GET.mockResolvedValue(ok({ ...preview, inviter_name: null, role_name: 'admin', makes_owner: true }));
     render(<AcceptInvitationPage />);

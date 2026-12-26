@@ -116279,6 +116279,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description It makes the first owner, and the account with that address is switched off (`account_off`). The invitation stays open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Too many attempts */
             429: {
                 headers: {
@@ -116348,7 +116357,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The invitee is suspended in this tenant */
+            /** @description The invitee is suspended in this tenant (`suspended`), no staff place is left (`seat_limit`), or the account that would become the first owner is switched off (`account_off`). The invitation stays open */
             409: {
                 headers: {
                     [name: string]: unknown;

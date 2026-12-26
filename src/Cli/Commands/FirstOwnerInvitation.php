@@ -132,9 +132,10 @@ final class FirstOwnerInvitation
 
     /**
      * `state`: `none`, `waiting`, `accepted` or `ended`; `why` it ended:
-     * `expired`, `replaced` or `cancelled`. Times are UTC.
+     * `expired`, `replaced` or `cancelled`. `account_off`: it is waiting, but
+     * for somebody whose account is switched off. Times are UTC.
      *
-     * @return array{state: string, why: ?string, email: ?string, until: ?string, accepted_at: ?string, has_owner: bool}
+     * @return array{state: string, why: ?string, email: ?string, until: ?string, accepted_at: ?string, has_owner: bool, account_off: bool}
      */
     private function state(int $tenantId): array
     {
@@ -156,6 +157,7 @@ final class FirstOwnerInvitation
             'until' => $last !== null && $state === 'waiting' ? substr($last['expires_at'], 0, 19) : null,
             'accepted_at' => $last !== null && $state === 'accepted' ? substr((string) $last['accepted_at'], 0, 19) : null,
             'has_owner' => $owned,
+            'account_off' => $last !== null && $state === 'waiting' && $last['account_off'],
         ];
     }
 
@@ -170,7 +172,7 @@ final class FirstOwnerInvitation
         return $id === false ? null : (int) $id;
     }
 
-    /** @param array{state: string, why: ?string, email: ?string, until: ?string, accepted_at: ?string, has_owner: bool} $state */
+    /** @param array{state: string, why: ?string, email: ?string, until: ?string, accepted_at: ?string, has_owner: bool, account_off: bool} $state */
     private function say(bool $json, array $state, ?string $first): int
     {
         if ($json) {
@@ -180,7 +182,8 @@ final class FirstOwnerInvitation
         }
         echo ($first !== null ? $first . "\n" : '') . match ($state['state']) {
             'none' => $state['has_owner'] ? "Nobody was invited this way. The workspace has an owner.\n" : "Nobody was invited yet.\n",
-            'waiting' => "Waiting: {$state['email']} can accept until {$state['until']} UTC.\n",
+            'waiting' => "Waiting: {$state['email']} can accept until {$state['until']} UTC.\n"
+                . ($state['account_off'] ? "But the account with this address is switched off, so accepting is refused. A platform administrator switches it on in Users (Reactivate); the same link then works.\n" : ''),
             'accepted' => "Accepted on {$state['accepted_at']} UTC by {$state['email']}.\n",
             default => 'Ended: ' . match ($state['why']) {
                 'expired' => 'it was not accepted in time.',
