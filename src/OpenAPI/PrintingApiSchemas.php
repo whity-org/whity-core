@@ -163,6 +163,9 @@ final class PrintingApiSchemas
         ];
         $label = [
             'width_mm' => self::mm(LabelSettings::WIDTH_MM), 'height_mm' => self::mm(LabelSettings::HEIGHT_MM),
+            'print_width_mm' => self::mm(LabelSettings::PRINT_WIDTH_MM) + ['description' => 'How wide the printer prints. Labels can be wider: it runs through the middle of them.'],
+            'move_right_mm' => self::mm(LabelSettings::MOVE_MM) + ['description' => 'Every label is moved by this much. Less than 0 is to the left.'],
+            'move_down_mm' => self::mm(LabelSettings::MOVE_MM) + ['description' => 'Less than 0 is up.'],
             'between' => ['type' => 'string', 'enum' => LabelSettings::BETWEEN, 'description' => 'What is between two labels: a gap, a black mark on the back, or nothing.'],
             'between_mm' => self::mm([0, 25]), 'dpi' => ['type' => 'integer', 'enum' => [203, 300]],
             'darkness' => self::int() + ['minimum' => 0, 'maximum' => 15], 'speed' => self::int() + ['minimum' => 1, 'maximum' => 12, 'description' => 'Inches a second.'],

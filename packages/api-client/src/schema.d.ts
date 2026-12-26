@@ -38569,6 +38569,12 @@ export interface components {
         LabelSettings: {
             width_mm: number;
             height_mm: number;
+            /** @description How wide the printer prints. Labels can be wider: it runs through the middle of them. */
+            print_width_mm: number;
+            /** @description Every label is moved by this much. Less than 0 is to the left. */
+            move_right_mm: number;
+            /** @description Less than 0 is up. */
+            move_down_mm: number;
             /**
              * @description What is between two labels: a gap, a black mark on the back, or nothing.
              * @enum {string}
@@ -41813,6 +41819,12 @@ export interface components {
             label?: {
                 width_mm?: number;
                 height_mm?: number;
+                /** @description How wide the printer prints. Labels can be wider: it runs through the middle of them. */
+                print_width_mm?: number;
+                /** @description Every label is moved by this much. Less than 0 is to the left. */
+                move_right_mm?: number;
+                /** @description Less than 0 is up. */
+                move_down_mm?: number;
                 /**
                  * @description What is between two labels: a gap, a black mark on the back, or nothing.
                  * @enum {string}

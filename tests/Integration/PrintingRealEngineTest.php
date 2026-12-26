@@ -562,7 +562,7 @@ final class PrintingRealEngineTest extends TestCase
         $set = $this->ok($this->as(self::AMRO, 'savePrinter', ['kind' => 'label'], $id));
         self::assertSame([50, 30, 'gap', 203], [$set['label']['width_mm'], $set['label']['height_mm'], $set['label']['between'], $set['label']['dpi']]);
         self::assertSame('wrong_label_size', $this->code($print('too-small-1')));
-        foreach ([['width_mm' => 9], ['between' => 'x'], ['dpi' => 600], ['speed' => '3'], ['turned' => 1], ['command' => 'SELFTEST'], 'small'] as $bad) {
+        foreach ([['width_mm' => 9], ['between' => 'x'], ['dpi' => 600], ['speed' => '3'], ['turned' => 1], ['move_down_mm' => -11], ['print_width_mm' => 19], ['command' => 'SELFTEST'], 'small'] as $bad) {
             self::assertSame(422, $this->as(self::AMRO, 'savePrinter', ['label' => $bad], $id)->getStatusCode());
         }
         $set = $this->ok($this->as(self::AMRO, 'savePrinter', ['label' => ['width_mm' => 40, 'height_mm' => 20, 'darkness' => 10]], $id));
@@ -577,6 +577,13 @@ final class PrintingRealEngineTest extends TestCase
         // Two different labels, 51 of each, are 102.
         self::assertSame('too_many_copies', $this->code($print('too-many-1', ['copies' => 51], ['labels' => [[$part], [$part]]])));
         self::assertSame('bad_label', $this->code($print('not-a-part', [], ['labels' => [[['type' => 'raw'] + $part]]])));
+        // Nothing is cut off quietly: 40 mm paper under 38 mm of print, and moved.
+        $edges = static fn (array $set): array => ['label' => $set + ['print_width_mm' => 38, 'move_right_mm' => 0]];
+        $this->ok($this->as(self::AMRO, 'savePrinter', $edges([]), $id));
+        $this->ok($print('right-inside'), 201);
+        self::assertSame('outside_print_area', $this->code($print('over-the-edge', [], ['labels' => [[['x' => 0.5] + $part]]])));
+        $this->ok($this->as(self::AMRO, 'savePrinter', $edges(['move_right_mm' => 1.5]), $id));
+        self::assertSame('outside_print_area', $this->code($print('moved-out-1')));
         // Pages are not for a label printer, whoever sends them.
         $found = $this->printers->find(self::BAKERY, $printer) ?? self::fail();
         self::assertSame('bad_document', $this->jobs->create(self::BAKERY, self::AWSS, $found, 'label', 'pages-as-label', 1, ['type' => PageImages::TYPE, 'bytes' => 'WPG1']));

@@ -288,14 +288,14 @@ function PrinterRow({
         </p>
         <p className="text-sm text-muted-foreground">
           {last !== undefined && printer.on
-            ? `${kindText('test', t)}: ${last.state === 'waiting' && offline ? t('printers.job.offline', 'waiting, the computer is offline') : stateText(last, t)}`
+            ? `${printer.kind === 'label' ? t('printers.kind.testLabel', 'Test label') : kindText('test', t)}: ${last.state === 'waiting' && offline ? t('printers.job.offline', 'waiting, the computer is offline') : stateText(last, t)}`
             : kindText(printer.kind, t)}
         </p>
       </div>
       <div className="flex gap-2">
         {canTest && (
           <Button variant="outline" loading={testing} disabled={last !== undefined && isOpen(last)} onClick={onTest} data-testid={`test-${printer.id}`}>
-            {t('printers.test', 'Print a test page')}
+            {printer.kind === 'label' ? t('printers.testLabel', 'Print a test label') : t('printers.test', 'Print a test page')}
           </Button>
         )}
         <Button variant="outline" onClick={onEdit} data-testid={`edit-${printer.id}`}>

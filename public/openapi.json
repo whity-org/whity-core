@@ -225642,6 +225642,24 @@
                         "minimum": 5,
                         "maximum": 300
                     },
+                    "print_width_mm": {
+                        "type": "number",
+                        "minimum": 20,
+                        "maximum": 120,
+                        "description": "How wide the printer prints. Labels can be wider: it runs through the middle of them."
+                    },
+                    "move_right_mm": {
+                        "type": "number",
+                        "minimum": -10,
+                        "maximum": 10,
+                        "description": "Every label is moved by this much. Less than 0 is to the left."
+                    },
+                    "move_down_mm": {
+                        "type": "number",
+                        "minimum": -10,
+                        "maximum": 10,
+                        "description": "Less than 0 is up."
+                    },
                     "between": {
                         "type": "string",
                         "enum": [
@@ -225682,6 +225700,9 @@
                 "required": [
                     "width_mm",
                     "height_mm",
+                    "print_width_mm",
+                    "move_right_mm",
+                    "move_down_mm",
                     "between",
                     "between_mm",
                     "dpi",
@@ -237261,6 +237282,24 @@
                                 "type": "number",
                                 "minimum": 5,
                                 "maximum": 300
+                            },
+                            "print_width_mm": {
+                                "type": "number",
+                                "minimum": 20,
+                                "maximum": 120,
+                                "description": "How wide the printer prints. Labels can be wider: it runs through the middle of them."
+                            },
+                            "move_right_mm": {
+                                "type": "number",
+                                "minimum": -10,
+                                "maximum": 10,
+                                "description": "Every label is moved by this much. Less than 0 is to the left."
+                            },
+                            "move_down_mm": {
+                                "type": "number",
+                                "minimum": -10,
+                                "maximum": 10,
+                                "description": "Less than 0 is up."
                             },
                             "between": {
                                 "type": "string",

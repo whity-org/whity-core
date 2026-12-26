@@ -121,7 +121,7 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
             ))}
           </fieldset>
 
-          {kind === 'label' && <LabelFields value={label} onChange={setLabel} />}
+          {kind === 'label' && <LabelFields value={label} saved={printer.kind === 'label' && printer.name !== null ? (printer.label ?? null) : null} onChange={setLabel} />}
 
           {kind !== 'document' && (
             <label className="block space-y-1.5">

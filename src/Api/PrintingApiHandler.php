@@ -70,6 +70,7 @@ final class PrintingApiHandler
         'renderer_outdated' => [503, 'The print service needs an update. Ask an admin.'],
         'renderer_away' => [503, 'The print service isn\'t answering. Try again in a minute.'],
         'wrong_label_size' => [422, 'These labels are not the size this printer is set up for.'],
+        'outside_print_area' => [422, 'Part of this label is where the printer can\'t print. Leave more room at the edges, or ask an admin to check the printer\'s position.'],
         'line_full' => [409, 'Too many prints are waiting for this printer. Check the computer it is connected to.'],
     ];
 
@@ -396,7 +397,11 @@ final class PrintingApiHandler
             // Never scaled: a price that shrank is worse than one that wasn't printed.
             $set = LabelSettings::of($printer['settings']);
 
-            return abs($set['width_mm'] - $label->widthMm) < 0.15 && abs($set['height_mm'] - $label->heightMm) < 0.15 ? $label->document() : 'wrong_label_size';
+            if (abs($set['width_mm'] - $label->widthMm) >= 0.15 || abs($set['height_mm'] - $label->heightMm) >= 0.15) {
+                return 'wrong_label_size';
+            }
+
+            return $label->reaches($set) ? $label->document() : 'outside_print_area';
         }));
     }
 

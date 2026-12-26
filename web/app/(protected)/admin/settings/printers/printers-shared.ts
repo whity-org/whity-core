@@ -15,6 +15,9 @@ export type JobState = 'waiting' | 'sending' | 'sent' | 'failed' | 'unknown' | '
 export interface LabelSettings {
   width_mm: number;
   height_mm: number;
+  print_width_mm: number;
+  move_right_mm: number;
+  move_down_mm: number;
   between: 'gap' | 'mark' | 'nothing';
   between_mm: number;
   dpi: 203 | 300;
@@ -25,7 +28,7 @@ export interface LabelSettings {
 
 /** What core starts from (`LabelSettings::USUAL`), for a printer that was something else. */
 export const USUAL_LABEL: LabelSettings = {
-  width_mm: 50, height_mm: 30, between: 'gap', between_mm: 2, dpi: 203, darkness: 8, speed: 3, turned: false,
+  width_mm: 50, height_mm: 30, print_width_mm: 76, move_right_mm: 0, move_down_mm: 0, between: 'gap', between_mm: 2, dpi: 203, darkness: 8, speed: 3, turned: false,
 };
 
 export interface ManagedPrinter {

@@ -11,6 +11,8 @@ namespace Whity\Core\Printing;
  *
  * Only what is known here is passed on, field by field, and anything else is
  * refused. The computer checks it all again.
+ *
+ * @phpstan-import-type Label from LabelSettings
  */
 final class LabelDocument
 {
@@ -28,11 +30,15 @@ final class LabelDocument
     /** The smallest and largest size of a line's thickness. */
     private const LINE = [0.1, 5.0];
 
-    /** @param array<string, mixed> $json */
+    /**
+     * @param array<string, mixed>                     $json
+     * @param list<array{float, float, float, float}> $places x, y, width and height of every part
+     */
     private function __construct(
         public readonly array $json,
         public readonly float $widthMm,
         public readonly float $heightMm,
+        private readonly array $places,
     ) {
     }
 
@@ -52,6 +58,7 @@ final class LabelDocument
             return sprintf('Send 1 to %d labels at a time.', self::MAX_LABELS);
         }
         $clean = [];
+        $places = [];
         $pictures = 0;
         foreach ($labels as $n => $parts) {
             if (!is_array($parts) || !array_is_list($parts) || $parts === [] || count($parts) > self::MAX_PARTS) {
@@ -62,21 +69,42 @@ final class LabelDocument
                 if ($read === null) {
                     return sprintf('Part %d of label %d can\'t be printed: check its kind, its value and its place.', $i + 1, $n + 1);
                 }
-                $pictures += strlen(is_string($read['png'] ?? null) ? $read['png'] : '');
-                $clean[$n][] = $read;
+                $pictures += strlen(is_string($read['part']['png'] ?? null) ? $read['part']['png'] : '');
+                $clean[$n][] = $read['part'];
+                $places[] = $read['place'];
             }
         }
         if ($pictures > self::MAX_PICTURE_BYTES * 4 / 3 + 4) {
             return 'The pictures on these labels are too large.';
         }
 
-        return new self(['v' => 1, 'width' => $width, 'height' => $height, 'labels' => $clean], $width, $height);
+        return new self(['v' => 1, 'width' => $width, 'height' => $height, 'labels' => $clean], $width, $height, $places);
     }
 
     /** How many different labels. */
     public function count(): int
     {
         return is_array($this->json['labels']) ? count($this->json['labels']) : 0;
+    }
+
+    /**
+     * Whether all of it stands where a printer that is set up like this can
+     * print, after it was moved. The computer looks at it the same way.
+     *
+     * @param Label $set
+     */
+    public function reaches(array $set): bool
+    {
+        $edge = LabelSettings::edge($set);
+        // A hair over is only rounding.
+        $within = static fn (float $from, float $size, float $least, float $most): bool => $from >= $least - 0.1 && $from + $size <= $most + 0.1;
+        foreach ($this->places as [$x, $y, $wide, $high]) {
+            if (!$within($x + $set['move_right_mm'], $wide, $edge, $set['width_mm'] - $edge) || !$within($y + $set['move_down_mm'], $high, 0, $set['height_mm'])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return array{type: string, bytes: string} */
@@ -87,7 +115,7 @@ final class LabelDocument
 
     /**
      * @param array<mixed> $part
-     * @return array<string, mixed>|null
+     * @return array{part: array<string, mixed>, place: array{float, float, float, float}}|null
      */
     private static function part(array $part, float $width, float $height): ?array
     {
@@ -104,7 +132,7 @@ final class LabelDocument
         $place = ['type' => $type, 'x' => $x, 'y' => $y, 'width' => $wide] + ($type === 'qr' ? [] : ['height' => $high]);
         $value = $part['value'] ?? null;
 
-        return match ($type) {
+        $read = match ($type) {
             'text' => self::line($value) && in_array($part['align'] ?? 'start', ['start', 'middle', 'end'], true)
                 ? $place + ['value' => $value, 'align' => $part['align'] ?? 'start']
                 : null,
@@ -119,6 +147,8 @@ final class LabelDocument
             'box' => ($line = self::length($part['line'] ?? 0.3, ...self::LINE)) !== null ? $place + ['line' => $line] : null,
             default => null,
         };
+
+        return $read === null ? null : ['part' => $read, 'place' => [$x, $y, $wide, $high]];
     }
 
     private static function line(mixed $value): bool

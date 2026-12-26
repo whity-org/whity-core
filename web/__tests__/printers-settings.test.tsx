@@ -26,6 +26,7 @@ const mockApiFetch = jest.fn();
 jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args) }));
 
 import PrintersPage from '@/app/(protected)/admin/settings/printers/page';
+import { positionFrom } from '@/app/(protected)/admin/settings/printers/label-fields';
 import { stateText, USUAL_LABEL } from '@/app/(protected)/admin/settings/printers/printers-shared';
 
 const printer = (over: Record<string, unknown> = {}) => ({
@@ -189,8 +190,32 @@ it('saves the size of the labels, and only sizes a printer can hold', async () =
   await userEvent.click(screen.getByTestId('printer-save'));
   expect(sent('PATCH', '/printers/4')).toMatchObject({
     kind: 'label', max_copies: null,
-    label: { width_mm: 57.5, height_mm: 30, between: 'nothing', between_mm: 0, dpi: 203, darkness: 8, speed: 3, turned: false },
+    label: { width_mm: 57.5, height_mm: 30, print_width_mm: 76, move_right_mm: 0, move_down_mm: 0, between: 'nothing', between_mm: 0, dpi: 203, darkness: 8, speed: 3, turned: false },
   });
+});
+
+it('works the position out from the numbers on the test label', async () => {
+  const label = { ...USUAL_LABEL, width_mm: 80, height_mm: 50, move_right_mm: 0.5 };
+  answers = { 'GET ': { data: overview({ computers: [computer({ printers: [printer({ kind: 'label', label })] })] }) }, 'PATCH /printers/4': { data: {} } };
+  await act(async () => void render(<PrintersPage />));
+  expect(screen.getByTestId('test-4')).toHaveTextContent('Print a test label');
+  await userEvent.click(screen.getByTestId('edit-4'));
+  expect(screen.getByText('It can’t print the outer 2 mm on the left and on the right.')).toBeInTheDocument();
+  await userEvent.type(screen.getByTestId('seen-left'), '2');
+  await userEvent.type(screen.getByTestId('seen-right'), '3');
+  await userEvent.type(screen.getByTestId('seen-top'), '1');
+  expect(screen.getByTestId('seen-use')).toBeDisabled();
+  await userEvent.type(screen.getByTestId('seen-bottom'), '0');
+  await userEvent.click(screen.getByTestId('seen-use'));
+  expect(screen.getByTestId('label-move_right_mm')).toHaveValue('-0.5');
+  await userEvent.click(screen.getByTestId('printer-save'));
+  expect(sent('PATCH', '/printers/4')).toMatchObject({ label: { print_width_mm: 76, move_right_mm: -0.5, move_down_mm: 1 } });
+});
+
+it('finds where the printer doesn’t print when both sides are missing', () => {
+  const was = { ...USUAL_LABEL, move_down_mm: 9.5 };
+  expect(positionFrom({ left: 0, right: 0, top: 0, bottom: 0 }, was)).toEqual({ print_width_mm: 76, move_right_mm: 0, move_down_mm: 9.5 });
+  expect(positionFrom({ left: 1, right: 3, top: 2, bottom: 0 }, was)).toEqual({ print_width_mm: 48, move_right_mm: -2, move_down_mm: 10 });
 });
 
 it('says what is missing when no code can be made, and only offers to try again when that may help', async () => {
