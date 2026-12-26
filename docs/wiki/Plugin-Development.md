@@ -2318,10 +2318,14 @@ try {
   a workspace, whoever asks: you get the print it already made, with `already`
   true. Whity remembers a key until 30 days after its print ended, and always
   while it can still print. When somebody else asked for it, you hear its state
-  and nothing more. With anything else on it, it is `KEY_REUSED`. When somebody asks for a second copy
-  later, use another key, such as `sale-1042-again-1`.
+  and nothing more. With anything else on it, it is `KEY_REUSED`.
+- **A key is used up whatever became of its print**, also when it failed, expired
+  or was cancelled. Asking again with the same key prints nothing: you get the
+  old answer, with `already` true. For "Print again", use a new key, such as
+  `sale-1042-again-1`. After `UNKNOWN` it may be on paper already, so ask the
+  person to look at the printer first.
 - **`status($request, 'sale-1042')`** says how it went. "Sent" means that the printer took
-  it. `UNKNOWN` may have printed, so never print it again by yourself.
+  it. Never print again by yourself.
 - **Labels** go the same way with `labels($request, [$label, …], $key)`. A
   `Label::ofSize(50, 30)` must be the size the printer is set up for: nothing is
   scaled. See [Printers](Printers.md) for its parts.

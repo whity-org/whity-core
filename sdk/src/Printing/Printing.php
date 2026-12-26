@@ -34,9 +34,17 @@ use Whity\Sdk\Http\Request;
  * never prints twice in a workspace, whoever asks and however often: you get the
  * print it already made. Whity remembers a key until 30 days after its print
  * ended, and always while it can still print; after that it is a new one. When
- * somebody else asked for it, you hear its state and nothing more. With anything else on it, another number
- * of copies or another printer it is refused. To print a second time because
- * somebody asked for that, use another key, such as `sale-1042-again-1`.
+ * somebody else asked for it, you hear its state and nothing more. With
+ * anything else on it, another number of copies or another printer it is
+ * refused.
+ *
+ * A KEY IS USED UP WHATEVER BECAME OF ITS PRINT, also when that failed, expired
+ * or was cancelled. Asking again with it prints nothing: you get the old answer,
+ * with {@see PrintStatus::$already} true. When somebody presses "Print again",
+ * use a new key, such as `sale-1042-again-1`. After {@see PrintStatus::UNKNOWN}
+ * it may be on paper already, so ask the person to look at the printer first.
+ * Only a call that threw {@see PrintRefused} made no print and leaves a new key
+ * unused.
  *
  * "Sent" means that the printer took it. Printers rarely say whether paper came
  * out, so neither does Whity.
