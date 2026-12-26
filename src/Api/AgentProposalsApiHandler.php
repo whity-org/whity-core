@@ -607,8 +607,8 @@ final class AgentProposalsApiHandler
             foreach ($calls as [$arguments, $version]) {
                 $this->toolsCall->assertUnchanged($agent, $proposal['tool'], (array) $arguments, $version);
             }
-        } catch (McpException $e) {
-            return Response::error($e->getMessage(), 409, ['code' => 'changed_since_asked']);
+        } catch (McpException) {
+            return Response::error('Nothing was approved. What this acts on changed after the assistant asked. Ask for it again.', 409, ['code' => 'changed_since_asked']);
         }
 
         return null;
