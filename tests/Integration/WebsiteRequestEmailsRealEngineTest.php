@@ -84,7 +84,7 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
         $this->work();
 
         self::assertCount(2, $this->sent, 'the second one from the same person within the hour is emailed too');
-        $first = $this->sent[0];
+        $first = $this->mail(0);
         self::assertSame(self::OWNER, $first->to);
         self::assertSame('ana@example.test', $first->replyTo);
         self::assertSame('Somebody asked for a call', $first->subject);
@@ -101,8 +101,8 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
         $this->work();
 
         self::assertCount(1, $this->sent, 'no confirmation can go to a phone number');
-        self::assertNull($this->sent[0]->replyTo);
-        self::assertStringContainsString('only a phone number', $this->sent[0]->textBody);
+        self::assertNull($this->mail(0)->replyTo);
+        self::assertStringContainsString('only a phone number', $this->mail(0)->textBody);
     }
 
     public function testNothingIsEmailedUntilTheOperatorAsksForIt(): void
@@ -123,11 +123,11 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
         $this->work();
 
         self::assertCount(2, $this->sent);
-        self::assertSame('ana@example.test', $this->sent[0]->to);
-        self::assertSame('We got your request for a call', $this->sent[0]->subject);
-        self::assertStringContainsString('agree a time', $this->sent[0]->textBody);
-        self::assertSame('وصلنا طلبك للمكالمة', $this->sent[1]->subject);
-        self::assertStringContainsString('dir="rtl"', (string) $this->sent[1]->htmlBody);
+        self::assertSame('ana@example.test', $this->mail(0)->to);
+        self::assertSame('We got your request for a call', $this->mail(0)->subject);
+        self::assertStringContainsString('agree a time', $this->mail(0)->textBody);
+        self::assertSame('وصلنا طلبك للمكالمة', $this->mail(1)->subject);
+        self::assertStringContainsString('dir="rtl"', (string) $this->mail(1)->htmlBody);
         foreach ($this->sent as $email) {
             foreach (['prize', 'evil', 'Click'] as $words) {
                 self::assertStringNotContainsString($words, $email->subject . $email->textBody . $email->htmlBody);
@@ -262,7 +262,7 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
      * @param array<string, mixed> $payload
      * @param array<string, mixed> $opts
      */
-    private function enqueue(string $name, array $payload, array $opts): ?int
+    private function enqueue(string $name, array $payload, array $opts): int
     {
         self::assertSame(WebsiteRequestEmails::JOB, $name);
         $this->jobs[] = [$name, $payload, $opts];
@@ -294,6 +294,14 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
         );
     }
 
+    private function mail(int $number): OutgoingEmail
+    {
+        $email = $this->sent[$number] ?? null;
+        self::assertNotNull($email);
+
+        return $email;
+    }
+
     private function mailer(): Mailer&ThreadedMailer
     {
         return new class ($this->sent, fn (): bool => $this->mailDown) implements Mailer, ThreadedMailer {
@@ -320,7 +328,9 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
     /** @return array<string, mixed> */
     private function conversation(): array
     {
-        $id = (int) $this->pdo->query('SELECT MAX(id) FROM conversations')->fetchColumn();
+        $found = $this->pdo->query('SELECT MAX(id) FROM conversations');
+        self::assertNotFalse($found);
+        $id = (int) $found->fetchColumn();
 
         return (array) $this->messaging->conversations()->find(1, $id);
     }
@@ -328,9 +338,9 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
     /** @return list<string> */
     private function notes(): array
     {
-        return array_column(
-            $this->pdo->query("SELECT body_text FROM messages WHERE kind = 'note' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC),
-            'body_text',
-        );
+        $found = $this->pdo->query("SELECT body_text FROM messages WHERE kind = 'note' ORDER BY id");
+        self::assertNotFalse($found);
+
+        return array_map(strval(...), array_values($found->fetchAll(PDO::FETCH_COLUMN)));
     }
 }

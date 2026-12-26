@@ -248,7 +248,7 @@ final class NewMessageNoticeRealEngineTest extends TestCase
         $stmt = $this->pdo->prepare('SELECT recipient_profile_id FROM notifications WHERE tenant_id = :tid AND type = :t ORDER BY recipient_profile_id');
         $stmt->execute([':tid' => self::A, ':t' => NewMessageNotice::TYPE]);
 
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /** @return list<int> */
@@ -260,7 +260,7 @@ final class NewMessageNoticeRealEngineTest extends TestCase
         );
         $stmt->execute([':tid' => self::A, ':t' => NewMessageNotice::TYPE]);
 
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     private function messageCount(): int
