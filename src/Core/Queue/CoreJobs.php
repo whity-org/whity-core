@@ -293,7 +293,7 @@ final class CoreJobs
             // WHIT-1512: each open goal's snapshot for the day, and the one quiet check-in reminder. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Goals\GoalsDailyJob::NAME, new \Whity\Core\Goals\GoalsDailyJob(
                 static fn (): \Whity\Core\Goals\Goals => \Whity\Core\Goals\GoalsServices::goals($pdo, $calendarSettings),
-                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings): void {
                     (new NotificationDispatcher(
                         new NotificationRepository($pdo),
                         $transports,
@@ -301,6 +301,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     ))->dispatch($tenantId, $profileId, $kind, [
                         'channels' => ['in_app'],
                         'subject' => $message['subject'],
@@ -334,7 +336,7 @@ final class CoreJobs
                         }
                     })];
                 },
-                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings): void {
                     (new NotificationDispatcher(
                         new NotificationRepository($pdo),
                         $transports,
@@ -342,6 +344,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     ))->dispatch($tenantId, $profileId, $kind, [
                         'channels' => ['in_app'],
                         'subject' => $message['subject'],
@@ -471,6 +475,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     );
                     $chats = new \Whity\Core\Chat\ChatRepository($pdo);
                     $store = new \Whity\Core\Store\DatabaseSharedStore($pdo);
@@ -566,6 +572,8 @@ final class CoreJobs
                         null,
                         $calendarLogger,
                         new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
                     ),
                     $calendarLogger,
                 )),
