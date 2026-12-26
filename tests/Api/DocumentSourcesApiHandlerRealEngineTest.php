@@ -563,7 +563,9 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         foreach (['document_sources' => $id, 'document_source_files' => $file] as $table => $row) {
             $stmt = $this->pdo->query("SELECT * FROM {$table} WHERE id = {$row}");
             self::assertNotFalse($stmt);
-            $rows[$table] = $stmt->fetch(PDO::FETCH_ASSOC);
+            $kept = $stmt->fetch(PDO::FETCH_ASSOC);
+            self::assertIsArray($kept);
+            $rows[$table] = $kept;
         }
         $this->remove(self::WRITER, $id);
         self::assertSame(['logo.png'], $this->setAside());
@@ -745,14 +747,14 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         $stmt = $this->pdo->query($sql);
         self::assertNotFalse($stmt);
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        return array_values($stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     private static function fileIn(string $address): int
     {
         self::assertSame(1, preg_match('#/files/(\d+)/content$#', $address, $m));
 
-        return (int) $m[1];
+        return (int) ($m[1] ?? 0);
     }
 
     // ── the public name (#1627) ─────────────────────────────────────────────

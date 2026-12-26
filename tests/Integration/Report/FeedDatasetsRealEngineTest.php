@@ -649,7 +649,10 @@ final class FeedDatasetsRealEngineTest extends TestCase
         return $this->invoices->issue(1, $draft['id'], self::AMRO);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @phpstan-impure what they may see changes between reads
+     * @return list<array<string, mixed>>
+     */
     private function rows(string $set): array
     {
         return $this->dataset($set)->page(1, self::AMRO, $this->can(), static fn (int $o): bool => true, new FeedQuery())->rows;

@@ -329,11 +329,14 @@ final class InventoryImports
     private function buyingColumns(string $kind, array $job): array
     {
         $target = self::BUYING_TARGETS[$kind] ?? null;
-        if ($target === null) {
+        $names = self::TARGETS[$kind][$target] ?? null;
+        if ($target === null || $names === null) {
             return [];
         }
         $found = array_keys($job['options']['mapping'] ?? [], $target, true);
-        foreach (ColumnMatcher::suggest($job['header'], array_slice($job['rows'], 0, 200), [$target => array_merge([self::TARGETS[$kind][$target][0]], self::TARGETS[$kind][$target][1])], false) as $column) {
+        /** @var list<list<string>> $rows */
+        $rows = array_slice($job['rows'], 0, 200);
+        foreach (ColumnMatcher::suggest($job['header'], $rows, [$target => array_merge([$names[0]], $names[1])], false) as $column) {
             if ($column['suggestion'] !== null) {
                 $found[] = $column['index'];
             }

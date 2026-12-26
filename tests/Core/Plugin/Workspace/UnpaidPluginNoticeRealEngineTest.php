@@ -213,6 +213,7 @@ PHP);
         $this->paid = false;
         $this->activation->markLapsed(self::BAKERY, 'plugin.ws-stock', true);
         $grace = $access();
+        $this->assertIsArray($grace);
         $this->assertSame(['on', 'grace'], [$grace['state'], $grace['reason']]);
         $this->assertNotNull($grace['graceUntil']);
 
@@ -221,6 +222,7 @@ PHP);
         $this->activation->useEntitlements(static fn (): bool => false);
         $this->loader->setWorkspaceActivation($this->activation);
         $ended = $access();
+        $this->assertIsArray($ended);
         $this->assertSame(['read_only', 'lapsed'], [$ended['state'], $ended['reason']]);
         foreach ([self::CUSTOMER, self::LEARNER, self::STRANGER] as $profile) {
             $this->assertNull($access($profile), 'what the workspace pays for is not theirs to know');

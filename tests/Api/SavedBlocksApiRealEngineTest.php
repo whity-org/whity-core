@@ -115,18 +115,20 @@ final class SavedBlocksApiRealEngineTest extends TestCase
 
         $src = (string) $this->data($this->call('show', self::WRITER, $id))['blocks'][0]['src'];
         self::assertSame(1, preg_match("#^/api/v1/saved-blocks/{$id}/files/(\\d+)/content$#", $src, $m));
+        $shared = $m[1] ?? '';
         self::assertSame($src, $this->data($this->call('version', self::WRITER, $id, ['version' => '1']))['blocks'][0]['src']);
 
         $this->documents->delete($this->request('DELETE', '/x', self::OWNER), ['id' => (string) $from]);
         self::assertSame(0, (int) $this->q('SELECT COUNT(*) FROM stored_files WHERE unused_since IS NOT NULL')->fetchColumn());
-        self::assertSame('picture', $this->call('fileContent', self::WRITER, $id, ['fileId' => $m[1]])->getBody());
+        self::assertSame('picture', $this->call('fileContent', self::WRITER, $id, ['fileId' => $shared])->getBody());
 
         // Somebody's own block shows its picture to them only.
         $own = (string) $this->data($this->call('show', self::OWNER, $mine))['blocks'][0]['src'];
         self::assertSame(1, preg_match('#/files/(\\d+)/content$#', $own, $n));
-        self::assertSame(200, $this->call('fileContent', self::OWNER, $mine, ['fileId' => $n[1]])->getStatusCode());
-        self::assertSame(404, $this->call('fileContent', self::WRITER, $mine, ['fileId' => $n[1]])->getStatusCode());
-        self::assertSame(404, $this->call('fileContent', self::WRITER, $id, ['fileId' => $n[1]])->getStatusCode(), 'a file is found in its own block only');
+        $private = $n[1] ?? '';
+        self::assertSame(200, $this->call('fileContent', self::OWNER, $mine, ['fileId' => $private])->getStatusCode());
+        self::assertSame(404, $this->call('fileContent', self::WRITER, $mine, ['fileId' => $private])->getStatusCode());
+        self::assertSame(404, $this->call('fileContent', self::WRITER, $id, ['fileId' => $private])->getStatusCode(), 'a file is found in its own block only');
 
         $in = $this->document(self::WRITER);
         $printed = (new SavedBlockExpander($this->blocks, files: $this->files->contents()))

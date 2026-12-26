@@ -174,7 +174,7 @@ final class StoredFiles
         try {
             $files = $db->prepare("SELECT stored_file_id FROM {$table} WHERE tenant_id = :tenant_id AND {$record} = :record AND stored_file_id IS NOT NULL");
             $files->execute([':tenant_id' => $tenantId, ':record' => $recordId]);
-            $ids = array_map(intval(...), $files->fetchAll(PDO::FETCH_COLUMN));
+            $ids = array_values(array_map(intval(...), $files->fetchAll(PDO::FETCH_COLUMN)));
             $gone = $delete();
             if ($gone) {
                 self::setAside($db, $tenantId, $ids);
