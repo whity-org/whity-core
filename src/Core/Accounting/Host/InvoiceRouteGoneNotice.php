@@ -23,7 +23,8 @@ final class InvoiceRouteGoneNotice
     ) {
     }
 
-    public function tell(int $tenantId, int $profileId): void
+    /** @param string|null $nobodyAt The step nobody can do (WHIT-1373), when the route is there. */
+    public function tell(int $tenantId, int $profileId, ?string $nobodyAt = null): void
     {
         try {
             $waiting = $this->db->prepare(
@@ -36,10 +37,18 @@ final class InvoiceRouteGoneNotice
             $this->notifications->dispatch($tenantId, $profileId, self::TYPE, [
                 'channels' => ['in_app', 'email'],
                 'subject' => 'Invoices are waiting as drafts',
-                'body' => 'The approval route chosen for invoices no longer exists, so they can’t be issued. Choose another one in the settings, or none.',
+                'body' => match (true) {
+                    $nobodyAt === null => 'The approval route chosen for invoices no longer exists, so they can’t be issued. Choose another one in the settings, or none.',
+                    $nobodyAt === '' => 'Nobody can approve them now. Ask an administrator to give somebody the role their approval route asks for.',
+                    default => "Nobody can do “{$nobodyAt}” now. Ask an administrator to give somebody this role.",
+                },
                 'data' => [
                     'subjectAr' => 'الفواتير بانتظارك كمسودات',
-                    'bodyAr' => 'مسار الموافقة المختار للفواتير لم يعد موجودًا، لذلك لا يمكن إصدارها. اختر مسارًا آخر في الإعدادات، أو لا تختر أي مسار.',
+                    'bodyAr' => match (true) {
+                        $nobodyAt === null => 'مسار الموافقة المختار للفواتير لم يعد موجودًا، لذلك لا يمكن إصدارها. اختر مسارًا آخر في الإعدادات، أو لا تختر أي مسار.',
+                        $nobodyAt === '' => 'لا أحد يستطيع الموافقة عليها الآن. اطلب من أحد المسؤولين أن يمنح شخصًا الدور الذي يطلبه مسار الموافقة.',
+                        default => "لا أحد يستطيع تنفيذ «{$nobodyAt}» الآن. اطلب من أحد المسؤولين أن يمنح شخصًا هذا الدور.",
+                    },
                 ],
             ]);
         } catch (\Throwable $e) {

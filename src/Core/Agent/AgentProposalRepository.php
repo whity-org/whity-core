@@ -40,6 +40,8 @@ final class AgentProposalRepository
         private readonly PDO $db,
         // WHIT-991: proposal events for plugins. Null: none (tests, the CLI).
         private readonly ?AgentProposalEvents $events = null,
+        // WHIT-2052: the fields an operation's own description marks as secret, by its name.
+        private readonly ?\Closure $secretFields = null,
     ) {
     }
 
@@ -144,7 +146,7 @@ final class AgentProposalRepository
         ]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($row) ? self::normalize($row) : null;
+        return is_array($row) ? $this->normalize($row) : null;
     }
 
     /**
@@ -165,7 +167,7 @@ final class AgentProposalRepository
         );
         $stmt->execute([':tenant_id' => $tenantId, ':profile' => $onBehalfOfProfileId, ':tool' => $tool, ':hash' => $argumentsHash, ':waiting' => self::WAITING]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $proposal = self::normalize($row);
+            $proposal = $this->normalize($row);
             if (self::askedBy($proposal, $agentPrincipalId, $app)) {
                 return $proposal;
             }
@@ -203,7 +205,7 @@ final class AgentProposalRepository
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($row) ? self::normalize($row) : null;
+        return is_array($row) ? $this->normalize($row) : null;
     }
 
     /**
@@ -236,7 +238,7 @@ final class AgentProposalRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return array_map($this->normalize(...), $rows);
     }
 
     /**
@@ -293,7 +295,7 @@ final class AgentProposalRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return array_map($this->normalize(...), $rows);
     }
 
     /**
@@ -317,7 +319,7 @@ final class AgentProposalRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return array_map($this->normalize(...), $rows);
     }
 
     /**
@@ -526,7 +528,7 @@ final class AgentProposalRepository
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private static function normalize(array $row): array
+    private function normalize(array $row): array
     {
         $json = static function (mixed $value, mixed $default): mixed {
             if (!is_string($value) || $value === '') {
@@ -562,6 +564,7 @@ final class AgentProposalRepository
             'decline_reason'          => isset($row['decline_reason']) && $row['decline_reason'] !== '' ? (string) $row['decline_reason'] : null,
             // WHIT-1766: the calls of a list; null for a proposal of one call.
             'item_list'               => $items,
+            'secret_fields'           => $this->secretFields !== null ? ($this->secretFields)((string) $row['tool']) : [],
             'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
         ];
     }

@@ -61,6 +61,11 @@ final class SmtpMailer implements Mailer, ThreadedMailer
         $fromEmail = self::assertNoCrlf($this->config->fromEmail, 'from address');
         $toEmail = self::assertNoCrlf($toEmail, 'recipient address');
 
+        // A user name means this server wants a sign-in, so never send without one.
+        if (!$this->config->usesXoauth2() && $this->config->hasAuth() && ($this->config->password ?? '') === '') {
+            throw new MailException('SMTP password is missing');
+        }
+
         $conn = ($this->connector)($this->config);
         try {
             $this->expect($conn, 220);            // server greeting
