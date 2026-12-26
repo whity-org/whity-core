@@ -69,10 +69,13 @@ final class SecurityHeaders
      * The policy of a page the server writes itself, with a plain form and no
      * script at all (WHIT-2117). Sent as it is, without the sandbox: that would
      * take the page's origin, and with it the cookie its form needs. Nothing is
-     * lost, since no script can run under it. The form may lead on to an app
-     * listening on this same device, which `form-action` checks as well.
+     * lost, since no script can run under it. No `form-action`, on purpose:
+     * browsers hold every redirect after the form to it, and a phone app sends
+     * the person on from 127.0.0.1 to its own link (scheme://signed-in), which
+     * core can't know. The page's one form is written by core and leads to
+     * core; every name on the page is escaped, so nobody adds another.
      */
-    public const SCRIPTLESS_FORM_PAGE = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'";
+    public const SCRIPTLESS_FORM_PAGE = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
 
     private const NOSNIFF = 'nosniff';
     private const FRAME_OPTIONS = 'DENY';

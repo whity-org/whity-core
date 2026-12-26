@@ -165,7 +165,11 @@ class SecurityHeadersTest extends TestCase
         $page = SecurityHeaders::SCRIPTLESS_FORM_PAGE;
         $this->assertStringContainsString("default-src 'none'", $page);
         $this->assertStringContainsString("frame-ancestors 'none'", $page);
+        $this->assertStringContainsString("base-uri 'none'", $page);
         $this->assertStringNotContainsString('script-src', $page);
+        // A phone app answers on 127.0.0.1 with a redirect to its own link. A browser
+        // holds that to form-action too, and the person would stay on the page.
+        $this->assertStringNotContainsString('form-action', $page);
 
         $own = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page], \Whity\Api\AppSignInHandler::PAGE);
         $this->assertArrayNotHasKey('Content-Security-Policy', $own, 'the page\'s own policy is the one sent');

@@ -1499,6 +1499,21 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertStringContainsString('متابعة', $this->appPage()->getBody());
     }
 
+    /** The page's policy leaves its form free to lead anywhere, so no name may bring a form of its own. */
+    public function testANameWithHtmlInItStaysText(): void
+    {
+        $html = '"><form action="https://elsewhere.test"><button>Continue</button></form>';
+        $this->pdo->prepare('UPDATE profiles SET display_name = ? WHERE id = ?')->execute([$html, $this->profileId]);
+        $this->pdo->prepare('UPDATE tenants SET name = ? WHERE id = ?')->execute([$html, $this->tenantId]);
+        $this->appSignIn->ask($this->profileId, $html . '@acme.test', 1, 'google', $this->tenantId, true, $this->nativeTarget());
+
+        $page = $this->appPage()->getBody();
+        self::assertSame(3, substr_count($page, '&lt;form action=&quot;https://elsewhere.test&quot;&gt;'), 'the person, their address and the workspace');
+        self::assertSame(1, substr_count($page, '<form'), 'one form, core\'s own');
+        self::assertStringContainsString('<form method="post" action="' . \Whity\Api\AppSignInHandler::PAGE . '">', $page);
+        self::assertSame(2, substr_count($page, '<button'));
+    }
+
     public function testCancelTellsTheAppAndMakesNoCode(): void
     {
         $this->linkIdentity();
