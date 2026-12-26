@@ -1830,7 +1830,6 @@ function Thread({
                   t={t}
                   api={api}
                   message={m}
-                  chat={chat}
                   myId={myId}
                   layout={layout}
                   readMarks={readMarks}
@@ -1975,7 +1974,6 @@ function MessageRow({
   t,
   api,
   message,
-  chat,
   myId,
   layout,
   readMarks,
@@ -1991,7 +1989,6 @@ function MessageRow({
   t: TranslateFn;
   api: ChatApi;
   message: ChatMessage;
-  chat: ChatDetail;
   myId: number;
   layout: ChatLayout;
   readMarks: ChatReadMark[];
@@ -2014,20 +2011,6 @@ function MessageRow({
     setBusy(true);
     try {
       onMessage(await api.decide(message.id, approve));
-    } catch (e) {
-      onNotice(chatErrorText(e, ''));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const approveProposal = async (proposalId: number) => {
-    setBusy(true);
-    try {
-      await api.approveProposal(proposalId);
-      const fresh = await api.after(chat.id, message.id - 1);
-      const mine = fresh.find((m) => m.id === message.id);
-      if (mine) onMessage(mine);
     } catch (e) {
       onNotice(chatErrorText(e, ''));
     } finally {
@@ -2076,15 +2059,11 @@ function MessageRow({
               ) : (
                 <Badge variant={message.proposal.status === 'approved' ? 'success' : 'outline'}>{proposalStatus(message.proposal.status, t)}</Badge>
               )}
+              {/* Approved there, where everything it does is shown (WHIT-2008). */}
               <span className="ms-auto flex gap-1.5">
                 <Button variant="outline" size="sm" onClick={() => router.push('/admin/approvals')}>
                   {t('msg.view', 'View')}
                 </Button>
-                {message.proposal.can_decide && message.proposal.status === 'waiting' && (
-                  <Button size="sm" icon="check" loading={busy} onClick={() => void approveProposal(message.proposal!.id)}>
-                    {t('msg.approve', 'Approve')}
-                  </Button>
-                )}
               </span>
             </footer>
           </div>
@@ -2997,7 +2976,7 @@ function ThreadPane({
             <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
               {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
             </Button>
-            <MessageRow t={t} api={api} message={root} chat={chat} myId={myId} layout={layout} readMarks={readMarks} actions={local} inThread onMessage={setRoot} onNotice={setNotice} />
+            <MessageRow t={t} api={api} message={root} myId={myId} layout={layout} readMarks={readMarks} actions={local} inThread onMessage={setRoot} onNotice={setNotice} />
             <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator">
               <span className="h-px flex-1 bg-border" />
               {replies.length === 1 ? t('msg.oneReply', '1 reply') : t('msg.replies', '{count} replies', { count: String(replies.length) })}
@@ -3010,7 +2989,6 @@ function ThreadPane({
                   t={t}
                   api={api}
                   message={m}
-                  chat={chat}
                   myId={myId}
                   layout={layout}
                   readMarks={readMarks}
@@ -3027,7 +3005,6 @@ function ThreadPane({
                 t={t}
                 api={api}
                 message={p.message}
-                chat={chat}
                 myId={myId}
                 layout={layout}
                 readMarks={readMarks}

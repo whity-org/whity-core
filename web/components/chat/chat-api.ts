@@ -231,7 +231,6 @@ export function chatApi(api: ApiClient) {
     remove: (id: number, memberId: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/members/${memberId}`, { method: 'DELETE' }),
     decide: (messageId: number, approve: boolean) =>
       call<ChatMessage>(api, `/api/v1/chat/messages/${messageId}/${approve ? 'approve' : 'decline'}`, { method: 'POST' }),
-    approveProposal: (proposalId: number) => call<unknown>(api, `/api/v1/me/agent-proposals/${proposalId}/approve`, { method: 'POST' }),
     directory: (q: string) => call<ChatDirectory>(api, `/api/v1/chat/directory?q=${encodeURIComponent(q)}`),
   };
 }
