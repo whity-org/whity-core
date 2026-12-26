@@ -616,6 +616,9 @@ export default function LoginPage() {
   // only a refusal. The offer reads the same for every refusal, so it says nothing
   // about whether the address has an account.
   const offersCode = codeSignIn.emailCode && returnTo.form !== null;
+  // The way to a new password stands in the refusal itself: under the button it was
+  // passed over, and people took the way for a lost code app instead (WHIT-2094).
+  const offersNewPassword = noMatch && !offersCode && loginError !== null;
   const codeFirst = offersCode && refusals >= REFUSALS_BEFORE_CODE_FIRST;
   const codeInstead = offersCode
     ? t('login.refused.code', 'Get a code by email instead')
@@ -778,6 +781,15 @@ export default function LoginPage() {
                       </button>
                     </>
                   )}
+                  {offersNewPassword && (
+                    <>
+                      {' '}
+                      <span>{t('login.password.forgotYour', 'Forgot your password?')}</span>{' '}
+                      <Link href="/forgot-password" className="font-medium text-link underline hover:text-link/80" data-testid="login-refused-new-password">
+                        {t('login.refused.newPassword', 'Choose a new one')}
+                      </Link>
+                    </>
+                  )}
                   {noMatch && !offersCode && newHereAction !== null && (
                     <>
                       {' '}
@@ -860,11 +872,13 @@ export default function LoginPage() {
 
             {/* WC-password-reset-2fa-recovery: self-service reset entry point,
                 under the button as TplSignInTwoColumn draws it (WHIT-1044). */}
-            <p className="pt-2 text-center">
-              <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
-                {t('login.password.forgotYour', 'Forgot your password?')}
-              </Link>
-            </p>
+            {!offersNewPassword && (
+              <p className="pt-2 text-center">
+                <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
+                  {t('login.password.forgotYour', 'Forgot your password?')}
+                </Link>
+              </p>
+            )}
 
             {signUpLinks}
 
@@ -872,7 +886,7 @@ export default function LoginPage() {
                 device (so "Forgot password?" alone can't get them back in)
                 needs this reachable from login too. */}
             <p className="text-center text-sm text-muted-foreground">
-              {t('login.recovery.prompt', 'Lost your authenticator too?')}{' '}
+              {t('login.recovery.prompt', 'Lost your password and your code app?')}{' '}
               <Link href="/account-recovery" className="font-medium text-link hover:underline">
                 {t('login.recovery.link', 'Recover your account')}
               </Link>
