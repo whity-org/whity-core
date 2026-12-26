@@ -3890,6 +3890,8 @@ final class CoreApiSchemas
             self::permissionRoute('PUT', '/api/notification-settings/{channel}/credentials', 'notification_settings:manage', [
                 'summary' => 'Set or clear a channel\'s provider credentials (write-only, encrypted at rest)',
                 'tags' => ['notifications'],
+                // Never a tool: its input is a secret.
+                'mcp' => ['expose' => false],
                 'request' => 'NotificationCredentialsRequest',
                 'responses' => [
                     204 => ['description' => 'Credentials stored or cleared'],
@@ -4574,7 +4576,7 @@ final class CoreApiSchemas
                 'tags' => ['settings'],
                 'request' => 'SettingsUpdateRequest',
                 'responses' => [
-                    200 => self::jsonResponse('The recomputed global defaults', 'SettingsValueMapResponse'),
+                    200 => self::jsonResponse('The recomputed global defaults', 'GlobalSettingsUpdateResponse'),
                     422 => self::errorResponse('Validation failed (unknown key or invalid value)'),
                 ] + self::authErrors(),
             ]),
@@ -6235,6 +6237,7 @@ final class CoreApiSchemas
                 'closes_at' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise.'],
                 'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
+                'invite_places' => self::object(['limit' => self::int(), 'used' => self::int()], ['limit', 'used']) + ['nullable' => true, 'description' => 'How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited.'],
             ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite', 'closes_at']),
             'MyWorkspaceResponse' => self::dataEnvelope(SchemaBuilder::ref('MyWorkspace')),
             'WaitingInvitation' => self::object([
@@ -9000,6 +9003,7 @@ final class CoreApiSchemas
                 'sent_at' => self::str(true),
                 'created_at' => self::str(),
                 'channel' => self::str(true) + ['description' => 'The channel this message came or went on; one conversation can span channels (C5).'],
+                'copied_from' => self::str(true) + ['description' => 'Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer\'s.'],
             ], ['id', 'conversation_id', 'kind', 'body', 'status', 'created_at']),
             'MessagingConversationListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('MessagingConversation')],
@@ -12242,8 +12246,9 @@ final class CoreApiSchemas
                 'form_name' => self::localizedText(),
                 // Where it is, from its route. WHIT-920 adds `sent back` (waiting
                 // for its author's changes) and `not approved` (the route ended
-                // on a rejection).
-                'state' => ['type' => 'string', 'enum' => ['not routed', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
+                // on a rejection). `waiting to start`: nobody could do the first
+                // step when it was sent (WHIT-1373).
+                'state' => ['type' => 'string', 'enum' => ['not routed', 'waiting to start', 'in progress', 'sent back', 'not approved', 'completed', 'withdrawn']],
                 'current_step' => self::str(true),
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
                 'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],
@@ -15135,6 +15140,10 @@ final class CoreApiSchemas
                 'global' => SchemaBuilder::ref('SettingsValueMap'),
                 'registry' => ['type' => 'array', 'items' => SchemaBuilder::ref('SettingsRegistryEntry')],
             ], ['global', 'registry'])),
+            'GlobalSettingsUpdateResponse' => self::object([
+                'data' => SchemaBuilder::ref('SettingsValueMap'),
+                'mail_password_cleared' => ['type' => 'boolean', 'description' => 'True when the mail server moved: its stored password is gone and has to be entered again.'],
+            ], ['data']),
             // PATCH response — the recomputed value map (effective or global).
             'SettingsValueMapResponse' => self::dataEnvelope(SchemaBuilder::ref('SettingsValueMap')),
             // PATCH request — a `settings` object of key => value (string or null
@@ -15477,6 +15486,7 @@ final class CoreApiSchemas
                 'role' => self::str() + ['description' => 'Role to grant on acceptance, by name. Absent means the global `user` role.'],
                 'role_id' => self::int() + ['description' => 'Role to grant on acceptance, by id (see GET /api/roles).'],
                 'ou_id' => self::int() + ['description' => 'Organizational unit to place the person in on acceptance (see GET /api/ous).'],
+                'replaces' => self::int() + ['description' => 'An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept.'],
             ], ['email']),
             // One invitation as an administrator sees it. Deliberately carries
             // NO profile id and no account-existence flag: a tenant admin may
@@ -15499,7 +15509,10 @@ final class CoreApiSchemas
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
-            'InvitationListResponse' => self::listEnvelope('InvitationItem'),
+            'InvitationListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InvitationItem')],
+                'places' => self::object(['limit' => self::int(), 'used' => self::int()], ['limit', 'used']) + ['nullable' => true, 'description' => 'How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited.'],
+            ], ['data', 'places']),
             // Create and resend: the row, and what became of its email.
             'InvitationSentItem' => self::object([
                 'id' => self::int(),
@@ -15517,6 +15530,11 @@ final class CoreApiSchemas
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
                 'delivery' => ['type' => 'string', 'enum' => ['sent', 'off', 'failed'], 'description' => '`sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend.'],
                 'link' => self::str() + ['description' => 'The accept link, only when `delivery` is `off`, to pass on by hand. Shown once.'],
+                'seats' => self::object([
+                    'limit' => self::int(),
+                    'used' => self::int(),
+                    'message' => self::str(),
+                ], ['limit', 'used', 'message']) + ['description' => 'Present when this invitation goes past the people the plan includes.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at', 'delivery']),
             'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
             'InvitationRevokedResponse' => self::dataEnvelope(self::object([
@@ -19039,7 +19057,7 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('That address is already an active member of this tenant'),
+                    409 => self::errorResponse('Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),
@@ -19049,6 +19067,7 @@ final class CoreApiSchemas
                 'tags' => ['invitations'],
                 'responses' => [
                     200 => self::jsonResponse('The re-issued invitation', 'InvitationItemResponse'),
+                    409 => self::errorResponse('It had expired, and no staff place is left (`seat_limit`)'),
                     404 => self::errorResponse('No pending invitation found for that id'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),

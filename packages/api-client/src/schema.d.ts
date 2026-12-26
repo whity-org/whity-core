@@ -30299,6 +30299,8 @@ export interface components {
                 id?: number;
                 display_name?: string;
             } | null;
+            /** @description The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it. */
+            link_waits?: boolean;
             /**
              * @description A person or a company (WHIT-1451).
              * @enum {string}
@@ -30453,8 +30455,10 @@ export interface components {
             is_customer?: boolean;
             /** @description The workspace buys from them. A contact can be both. */
             is_supplier?: boolean;
-            /** @description Link to a person in the workspace; null unlinks. */
+            /** @description Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all. */
             profile_id?: number | null;
+            /** @description True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills. */
+            link_confirmed?: boolean;
             /** @description `person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.) */
             kind?: string;
             /** @description For a person: the company (a contact of kind company) they work at; null for none. */
@@ -34796,7 +34800,7 @@ export interface components {
                 en?: string;
             };
             /** @enum {string} */
-            state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
+            state?: "not routed" | "waiting to start" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
@@ -35158,6 +35162,11 @@ export interface components {
                 global: components["schemas"]["SettingsValueMap"];
                 registry: components["schemas"]["SettingsRegistryEntry"][];
             };
+        };
+        GlobalSettingsUpdateResponse: {
+            data: components["schemas"]["SettingsValueMap"];
+            /** @description True when the mail server moved: its stored password is gone and has to be entered again. */
+            mail_password_cleared?: boolean;
         };
         GlossaryTerm: {
             id: number;
@@ -37087,6 +37096,8 @@ export interface components {
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            replaces?: number;
         };
         InvitationItem: {
             id: number;
@@ -37110,6 +37121,11 @@ export interface components {
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            places: {
+                limit: number;
+                used: number;
+            } | null;
         };
         InvitationPreviewResponse: {
             data: {
@@ -37165,6 +37181,12 @@ export interface components {
             delivery: "sent" | "off" | "failed";
             /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
             link?: string;
+            /** @description Present when this invitation goes past the people the plan includes. */
+            seats?: {
+                limit: number;
+                used: number;
+                message: string;
+            };
         };
         Invoice: {
             id: number;
@@ -38663,6 +38685,8 @@ export interface components {
             created_at: string;
             /** @description The channel this message came or went on; one conversation can span channels (C5). */
             channel?: string | null;
+            /** @description Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's. */
+            copied_from?: string | null;
         };
         MessagingMessageResponse: {
             data: components["schemas"]["MessagingMessage"];
@@ -38991,6 +39015,11 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            invite_places?: {
+                limit: number;
+                used: number;
+            } | null;
         };
         MyWorkspaceResponse: {
             data: components["schemas"]["MyWorkspace"];
@@ -116170,7 +116199,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description That address is already an active member of this tenant */
+            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116470,6 +116499,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It had expired, and no staff place is left (`seat_limit`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -167626,7 +167664,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SettingsValueMapResponse"];
+                    "application/json": components["schemas"]["GlobalSettingsUpdateResponse"];
                 };
             };
             /** @description Invalid request body */

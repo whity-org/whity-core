@@ -3321,7 +3321,7 @@ $translationsHandler = new \Whity\Api\TranslationsApiHandler(
     new \Whity\Core\Tenant\StaticTenantContextAdapter(),
     $roleChecker,
     $languageRegistry,
-    static fn (?int $tenantId): array => $pluginLoader->getPluginRoleNames($tenantId)
+    static fn (?int $tenantId): array => \Whity\Core\RBAC\CoreRoleNames::ALL + $pluginLoader->getPluginRoleNames($tenantId)
 );
 // Registered BEFORE the two-segment public bundle route so a literal path can
 // never be read as a {language_code} — the segment counts differ, but the
@@ -6303,6 +6303,8 @@ $formDecisionEmail->subscribe($hookManager);
 $guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsService, new \Whity\Core\Form\SubmissionNames($db->getPdo()));
 // WHIT-1625: staff hear when a route's final document fails for good (the worker subscribes it too).
 (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
+// WHIT-1373: administrators hear when a form was sent and nobody can do its first step.
+(new \Whity\Core\Document\Routing\NobodyAtStepNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //
@@ -6662,7 +6664,7 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
 $customFieldRepository = new \Whity\Core\CustomFields\CustomFieldRepository($db->getPdo());
 $customFieldService = new \Whity\Core\CustomFields\CustomFieldService($db->getPdo(), $customFieldRepository, $customFieldRecordTypes);
 $contactEvents = new \Whity\Core\Contacts\ContactEvents($hookManager);
-$contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService, $contactEvents);
+$contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService, $contactEvents, $auditLogger);
 $contactImportService = new \Whity\Core\Contacts\Import\ContactImportService(
     $db->getPdo(),
     $contactRepository,
@@ -9700,11 +9702,16 @@ $router->register('GET', '/api/admin/mcp/tools', [$mcpToolsAdminHandler, 'list']
 $mcpToolsListHandler = new ToolsListHandler($toolDeriver, $roleChecker, $tokenValidator, $authoredMcpTools);
 $mcpToolsListHandler->setWorkspaceGate($pluginLoader);
 $mcpServerEnabled = (bool) filter_var($_ENV['MCP_ENABLED'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
+// WHIT-2052: what an operation's own description marks as secret, so a card never shows it.
+$secretToolFields = static fn (string $tool): array => \Whity\Core\Audit\SecretFields::markedIn(
+    ($toolDeriver->toolFor($tool) ?? $authoredMcpTools->get($tool))['inputSchema'] ?? []
+);
 // WHIT-784: an agent's Ask-first call is stored for its person to approve.
 $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $db->getPdo(),
     // WHIT-991: created, decided and undone, for plugins.
     new \Whity\Core\Agent\AgentProposalEvents($hookManager),
+    $secretToolFields,
 );
 // A12 / EM.1 `needs-approval`: the person an agent acts for hears by email that
 // something waits for them (only opens the app; one an hour per agent; the
@@ -9735,7 +9742,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
     $manifestTestRunner
 ))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
-$agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
+$agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 $mcpToolsCallHandler->setPaymentWall($paymentWall);
@@ -9967,6 +9974,7 @@ $mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManage
 // WHIT-1366 (design section 36, M2): leaving one of my workspaces. Registered
 // here, once agents' assignments exist: the ones working for the person there
 // are switched off with them. No permission slug, so never on MCP or API keys.
+$usersHandler->useDeparture(new \Whity\Core\Tenant\MemberDeparture($db->getPdo(), $agentAssignments));
 $leaveWorkspaceHandler = new \Whity\Api\LeaveWorkspaceApiHandler(
     $workspaceFromPath,
     new \Whity\Core\Tenant\WorkspaceLeaving(

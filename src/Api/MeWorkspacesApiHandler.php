@@ -123,6 +123,7 @@ final class MeWorkspacesApiHandler
         $nextChange = $workspace['is_owner'] && !$workspace['handle_generated'] ? $this->handles->nextChangeAllowedAt($tenantId) : null;
         $workspace['handle_change_allowed_at'] = $nextChange?->format('Y-m-d\TH:i:s\Z');
         $workspace['invite_roles'] = $workspace['can_invite'] ? $this->inviting->rolesToOffer($profileId, $tenantId) : [];
+        $workspace['invite_places'] = $workspace['can_invite'] ? $this->inviting->places($tenantId) : null;
 
         return Response::json(['data' => $workspace])->withHeaders(['Cache-Control' => 'no-store']);
     }

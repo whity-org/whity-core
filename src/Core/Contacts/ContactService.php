@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Contacts;
 
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\CustomFields\CustomFieldService;
 use Whity\Core\Db\DbBool;
 
@@ -16,6 +17,10 @@ use Whity\Core\Db\DbBool;
  * email of someone in the workspace, it is linked to that person, so the
  * contact page can show their messages and bookings (which keep their own
  * `customer_profile_id`; nothing is moved).
+ *
+ * The linked person sees that customer's quotes, orders and bills in the
+ * customer area: {@see ContactLinks} says who may be linked, and the audit log
+ * says who did it.
  *
  * The workspace's own fields (WHIT-954) come back under `fields` and are
  * written from `fields` in the same call, in one transaction with the rest.
@@ -31,6 +36,7 @@ final class ContactService
         private readonly ContactTags $tags,
         private readonly ?CustomFieldService $customFields = null,
         private readonly ?ContactEvents $events = null,
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
@@ -49,6 +55,9 @@ final class ContactService
         if (!$fields['is_customer'] && !$fields['is_supplier']) {
             throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
         }
+        if (($fields['profile_id'] ?? null) !== null && $fields['profile_id'] === $actor && !ContactLinks::mayReadAll($hasPermission)) {
+            throw ContactLinks::refusal('You can’t link a contact to yourself.', $hasPermission, 'profile_id');
+        }
         if (($fields['profile_id'] ?? null) === null) {
             $fields['profile_id'] = $this->contacts->memberProfileByEmail($tenantId, (string) ($fields['email'] ?? ''));
         }
@@ -62,6 +71,15 @@ final class ContactService
             return $id;
         });
         $this->events?->created($tenantId, $id, $actor);
+        if ($fields['profile_id'] !== null) {
+            $this->audit?->record('contact.linked', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor,
+                'target_type' => 'contact',
+                'target_id' => $id,
+                'metadata' => ['profile_id' => $fields['profile_id'], 'previous_profile_id' => null],
+            ]);
+        }
 
         return $this->show($tenantId, $id);
     }
@@ -78,13 +96,36 @@ final class ContactService
         if (array_key_exists('name', $fields) && $fields['name'] === '') {
             throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name']);
         }
+        $was = $row['profile_id'] === null ? null : (int) $row['profile_id'];
+        $mayReadAll = ContactLinks::mayReadAll($hasPermission);
+        $asked = array_key_exists('profile_id', $fields) ? $fields['profile_id'] : $was;
+        if ($asked !== $was && $asked !== null && !$mayReadAll) {
+            if ($asked === $actor) {
+                throw ContactLinks::refusal('You can’t link a contact to yourself.', $hasPermission, 'profile_id');
+            }
+            if ($this->contacts->hasPapers($tenantId, $id)) {
+                throw ContactLinks::refusal('This contact already has quotes, orders, proposals or bills, and the link opens them.', $hasPermission, 'profile_id');
+            }
+        }
+        $confirms = ($input['link_confirmed'] ?? false) === true;
+        // A waiting address is confirmed by somebody else, whoever typed it.
+        if ($row['link_waits_since'] !== null && $actor !== null && ($confirms || ($asked === $actor && $asked !== $was))
+            && ($asked === $actor || $this->contacts->profileHasEmail($actor, (string) ($fields['email'] ?? $row['email'])))) {
+            throw new ContactRejectedException('This address is your own, so a colleague has to confirm it.', 422, ['field' => $confirms ? 'link_confirmed' : 'profile_id']);
+        }
+        if ($confirms) {
+            if (!$mayReadAll) {
+                throw ContactLinks::refusal('This contact already has quotes, orders, proposals or bills, and the address opens them.', $hasPermission, 'link_confirmed');
+            }
+            $fields['link_confirmed'] = true;
+        }
         $customer = DbBool::of($fields['is_customer'] ?? $row['is_customer']);
         $supplier = DbBool::of($fields['is_supplier'] ?? $row['is_supplier']);
         if (!$customer && !$supplier) {
             throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
         }
-        $this->contacts->transaction(function () use ($tenantId, $id, $fields, $input, $hasPermission): int {
-            $this->contacts->update($tenantId, $id, $fields);
+        $this->contacts->transaction(function () use ($tenantId, $id, $fields, $input, $hasPermission, $mayReadAll): int {
+            $this->contacts->update($tenantId, $id, $fields, $mayReadAll);
             if (isset($input['tags'])) {
                 $this->tags->replace($tenantId, $id, self::tagNames($input['tags']));
             }
@@ -95,6 +136,22 @@ final class ContactService
             return $id;
         });
         $this->events?->updated($tenantId, $id, $actor);
+        $linked = $this->contacts->find($tenantId, $id)['profile_id'] ?? null;
+        $linked = $linked === null ? null : (int) $linked;
+        if (isset($fields['link_confirmed']) && $row['link_waits_since'] !== null) {
+            $this->audit?->record('contact.address_confirmed', [
+                'tenant_id' => $tenantId, 'actor_user_id' => $actor, 'target_type' => 'contact', 'target_id' => $id,
+            ]);
+        }
+        if ($linked !== $was) {
+            $this->audit?->record($linked === null ? 'contact.unlinked' : 'contact.linked', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor,
+                'target_type' => 'contact',
+                'target_id' => $id,
+                'metadata' => ['profile_id' => $linked, 'previous_profile_id' => $was],
+            ]);
+        }
 
         return $this->show($tenantId, $id);
     }
@@ -298,6 +355,7 @@ final class ContactService
         $api['kind'] = (string) ($row['kind'] ?? 'person');
         $api['company_id'] = ($row['company_id'] ?? null) === null ? null : (int) $row['company_id'];
         $api['owner_profile_id'] = ($row['owner_profile_id'] ?? null) === null ? null : (int) $row['owner_profile_id'];
+        $api['link_waits'] = ($row['link_waits_since'] ?? null) !== null;
         $api['tags'] = $tags;
         $api['archived'] = $row['archived_at'] !== null;
         $api['created_at'] = (string) $row['created_at'];

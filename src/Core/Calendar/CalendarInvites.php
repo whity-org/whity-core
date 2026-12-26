@@ -210,7 +210,8 @@ final class CalendarInvites
         DateTimeImmutable $end,
         string $organiser,
     ): void {
-        if ($this->sender === null || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
+        if ($this->sender === null || !$this->sender->gate()->isMember($tenantId, $profileId, $type)
+            || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
             return;
         }
         $address = $this->memberEmail($tenantId, $profileId);
