@@ -149,6 +149,37 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         self::assertSame([0, 0], array_map('intval', array_column($jobs, 'tenant_id')));
     }
 
+    /** WHIT-1913: no cron line needed; once an hour, and never twice in the same hour. */
+    public function testTheCleanUpsAreQueuedOnceAnHour(): void
+    {
+        $names = [\Whity\Auth\ExpiredSignInRecordsJob::NAME, \Whity\Core\Form\FormUploadsSweepJob::NAME];
+        $count = fn (string $name): int => (int) ($this->fetchOne("SELECT COUNT(*) AS n FROM jobs WHERE tenant_id = 0 AND name = '{$name}'")['n'] ?? 0);
+
+        $this->command->queueCleanUps(new \DateTimeImmutable('2026-12-25 14:09:00 UTC'));
+        foreach ($names as $name) {
+            self::assertSame(0, $count($name));
+        }
+
+        $this->command->queueCleanUps(new \DateTimeImmutable('2026-12-25 14:10:05 UTC'));
+        $this->command->queueCleanUps(new \DateTimeImmutable('2026-12-25 14:10:50 UTC'));
+        $this->command->queueCleanUps(new \DateTimeImmutable('2026-12-25 15:10:00 UTC'));
+        foreach ($names as $name) {
+            self::assertSame(2, $count($name), $name);
+        }
+    }
+
+    /** The worker knows both jobs, and nobody can submit them through the API. */
+    public function testTheCleanUpsAreInternalJobsTheWorkerKnows(): void
+    {
+        $registry = new \Whity\Core\Queue\JobRegistry();
+        \Whity\Core\Queue\CoreJobs::register($registry, $this->pdo);
+
+        foreach ([\Whity\Auth\ExpiredSignInRecordsJob::NAME, \Whity\Core\Form\FormUploadsSweepJob::NAME] as $name) {
+            self::assertTrue($registry->has($name), $name);
+            self::assertFalse($registry->isSubmittable($name), $name);
+        }
+    }
+
     public function testExactlyOnceLockStopsASecondWorkerFromDoubleFiring(): void
     {
         $id = $this->schedules->register(self::TENANT, 'demo.job', '*/5 * * * *');

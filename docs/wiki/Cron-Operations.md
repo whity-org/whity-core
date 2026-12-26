@@ -4,18 +4,25 @@ This guide describes the cron jobs and maintenance tasks for Whity Core.
 
 ## Overview
 
-Whity Core includes several automated maintenance commands that should be scheduled via cron to keep the system healthy and performant.
+**An install made with `whity install` needs no cron line.** Its `scheduler` and `queue-worker`
+services run the revoked-token clean-up and the form upload sweep below every hour. An older install
+starts doing this after `whity update`. If you added the two lines to your server's crontab before,
+you can remove them; running both does no harm.
 
-The production compose file, which `whity install` uses, has a `scheduler` service for the jobs Whity
-schedules itself. It does **not** run the commands on this page, so add them to the host's crontab.
+Before a pass deletes form uploads, the `queue-worker` log says how many:
+`[form-uploads] about to delete 12 of 12 file(s) older than 24 hour(s) ...`. Read it with
+`docker compose logs queue-worker`.
 
-The commands are written with the path `/var/www/whity`. In the Whity images the code is in `/app`,
-so in an install folder made by `whity install` a line looks like this:
+To run them by hand, in the install folder:
 
-```cron
-0 2 * * *  cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
-30 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
+```bash
+docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
+docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
 ```
+
+Use the crontab lines on this page only where `schedule:run` and `queue:work` don't run (see
+[Scheduler](SCHEDULER.md)). They are written with the path `/var/www/whity`; in the Whity images the
+code is in `/app`.
 
 ## Available Cron Commands
 
@@ -42,12 +49,10 @@ This runs daily at 2:00 AM UTC (off-peak time).
 
 **Retention policy**: a revocation row only needs to outlive the token it
 revokes. Once `expires_at` is in the past the underlying token is already dead
-(the `exp`/epoch checks reject it without consulting this table), so the row is
-safe to delete. Pruning runs daily, so at steady state the table holds only
-**not-yet-expired revocations plus any recently-expired rows still awaiting the
-next cron pass** — it never grows without bound. The delete uses
-`WHERE expires_at < CURRENT_TIMESTAMP` (standard SQL, portable across PostgreSQL
-and SQLite) and is backed by `idx_revoked_tokens_expires_at` (migration 011), so
+(the `exp`/epoch checks reject it without consulting this table). The row is kept
+**one more day**, because `expires_at` carries no time zone and a revocation
+deleted hours early would make a signed-out token work again. So the table never
+grows without bound. The delete is backed by `idx_revoked_tokens_expires_at` (migration 011), so
 it stays cheap even on a large table.
 
 **`revoked_tokens` is a sanctioned GLOBAL table**: a JWT `jti` is unique
@@ -91,20 +96,24 @@ unreachable by construction: the only path that could ever reference it is
 submission claims its uploads inside the same transaction that writes the
 `document_artifacts` row. So a swept upload can never be one a document depends
 on. The TTL is generous on purpose — it has to outlast somebody who attaches a
-paper, goes to find the co-author list, and comes back after lunch.
+paper, goes to find the co-author list, and comes back after lunch. A file that
+its owner's saved draft still names is kept for 30 days after the draft was last
+saved.
 
-**Read the second number.** `objects could not be deleted` counts files whose
-row was removed but whose bytes the storage backend refused to delete. Those
-bytes are now costing money and **no later sweep will find them**, because the
-row that named them is gone. A non-zero value there is a storage-backend problem
-to investigate, not noise. The exit code stays 0 so a scheduler does not alert on
-every run; the number is the signal.
+**Read the second number.** `objects could not be deleted` counts files the
+storage refused to delete, or that aren't in the storage this process uses. Their
+rows stay and a later pass tries again, so nothing is lost, but a number that
+doesn't go down is a storage problem to look into: often a queue worker without
+the web service's `storage` volume or bucket settings. The first one is written to
+the log. The exit code stays 0 so a scheduler does not alert on every run.
 
-**Ordering is deliberate**: rows are deleted first, objects second. The reverse
-would leave a claimable row pointing at bytes that are gone — a
-`document_artifacts` row minted over an empty address, reporting success and
-404ing the first time anybody opens the evidence. A leaked object costs money; a
-claimable row with no bytes costs the truth of the record.
+**Row and file go together**: the file is deleted before the row's transaction
+commits. If the file can't be deleted, the row comes back. A submission can never
+claim a file that was swept, and no file is left that no row names.
+
+**A pass deletes at most `--limit` files**, so an old installation with years of
+leftovers is caught up over several hours. Candidates are taken in random order,
+so files that can't be deleted never keep the others waiting.
 
 **It builds the same storage driver the uploads used** — the per-tenant routing
 driver, not the platform default. A sweep holding only the default would delete
@@ -279,10 +288,11 @@ The cleanup is **genuinely wired into the running stack**, not just documented:
   stack so `docker compose up --wait` does not gate readiness on a long-running
   maintenance loop). Start it with `docker compose --profile cron up -d` and
   inspect it with `docker compose --profile cron logs cron`.
-- **Staging / production**: schedule the SAME command via the host crontab (or
+- **`whity install` and `docker/production`**: nothing to do. `schedule:run`
+  queues it every hour with the form upload sweep, and `queue:work` runs both.
+- **A deployment without those two services**: schedule the SAME command via the host crontab (or
   the orchestrator's scheduler — Kubernetes `CronJob`, systemd timer, etc.)
-  using the crontab entry below. The `docker-compose.staging.yml` stack expects
-  the deploy environment to register this schedule.
+  using the crontab entry below.
 
 The manual crontab setup below remains valid for any host-cron deployment.
 

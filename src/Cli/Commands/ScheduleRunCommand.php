@@ -155,6 +155,25 @@ final class ScheduleRunCommand implements CliCommand
     }
 
     /**
+     * WHIT-1913: expired sign-in records, and form attachments nobody submitted
+     * within a day. Every hour rather than at one minute of the night, so a
+     * computer that is off at night still gets them, and a long list is caught up
+     * a batch at a time.
+     */
+    public function queueCleanUps(DateTimeImmutable $now): void
+    {
+        if ((int) $now->format('i') !== 10) {
+            return;
+        }
+        foreach ([\Whity\Auth\ExpiredSignInRecordsJob::NAME, \Whity\Core\Form\FormUploadsSweepJob::NAME] as $job) {
+            $this->queue->dispatch($job, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => $job . '-' . $now->format('YmdH'),
+            ]);
+        }
+    }
+
+    /**
      * Run one tick. Returns the number of schedules dispatched (0 if this worker
      * did not win the minute's exactly-once lock).
      */
@@ -407,6 +426,8 @@ final class ScheduleRunCommand implements CliCommand
                 'idempotency_key' => 'device-events-prune-' . $now->format('Ymd'),
             ]);
         }
+
+        $this->queueCleanUps($now);
 
         // WHIT-1819: people's rows in a comparison of looks that ended 30 days ago, once a day.
         if ($now->format('H:i') === '03:50') {

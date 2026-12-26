@@ -10,14 +10,14 @@ use PDO;
  * Cron Command: Cleanup Revoked Tokens
  *
  * Deletes expired revocation entries from the revoked_tokens table.
- * Designed to be run as a cron job to keep the table small and fast.
+ * `schedule:run` does the same every hour (WHIT-1913); this runs it by hand, or
+ * from cron where no scheduler and queue worker run.
  *
  * Retention policy: a revocation row only needs to outlive the token it
  * revokes. Once expires_at is in the past the underlying token is dead anyway
  * (the epoch/exp checks reject it without consulting this table), so the row is
- * safe to delete. This job prunes those expired rows daily, so the table holds
- * only not-yet-expired revocations plus any recently-expired rows still awaiting
- * the next cron pass. See docs/wiki/Cron-Operations.md for scheduling.
+ * safe to delete a day later. See {@see \Whity\Auth\ExpiredSignInRecords} and
+ * docs/wiki/Cron-Operations.md.
  *
  * revoked_tokens is a sanctioned GLOBAL (non-tenant-scoped) table — a jti is
  * unique platform-wide, so this DELETE intentionally carries no tenant_id
@@ -47,29 +47,15 @@ class RevokedTokensCleanupCommand
     /**
      * Execute the cleanup command
      *
-     * Deletes all revoked token entries where expires_at is in the past.
+     * Deletes all revoked token entries whose token ended over a day ago.
      * Outputs the count of deleted entries.
      */
     public function execute(): void
     {
         try {
-            // Delete all expired revocation entries. CURRENT_TIMESTAMP is
-            // standard SQL — identical to NOW() on PostgreSQL and, unlike NOW(),
-            // also evaluated by SQLite — so the real-engine test runs the SAME
-            // delete locally (SQLite) and in CI (PostgreSQL). expires_at is
-            // written as a UTC 'Y-m-d H:i:s' literal and CURRENT_TIMESTAMP yields
-            // the same UTC format on SQLite, so the string comparison is correct.
-            $stmt = $this->db->prepare('DELETE FROM revoked_tokens WHERE expires_at < CURRENT_TIMESTAMP');
-            $stmt->execute();
-
-            $count = $stmt->rowCount();
-            echo "Cleaned {$count} expired revocation entries\n";
-
-            // WHIT-1406: a native app's one-time sign-in codes live a minute and
-            // are swept on every issue and exchange; this catches the rest on an
-            // instance nobody has signed in to since. Also install-wide, no tenant.
-            $codes = (new \Whity\Auth\NativeSignInCodes($this->db))->pruneExpired();
-            echo "Cleaned {$codes} expired native sign-in codes\n";
+            $deleted = (new \Whity\Auth\ExpiredSignInRecords($this->db))->prune();
+            echo "Cleaned {$deleted['revocations']} expired revocation entries\n";
+            echo "Cleaned {$deleted['codes']} expired native sign-in codes\n";
         } catch (\Exception $e) {
             echo "Error cleaning expired revoked tokens: " . $e->getMessage() . "\n";
             exit(1);

@@ -44,8 +44,8 @@ final class RevokedTokensCleanupCommandTest extends TestCase
      */
     public function testCleanupDeletesExpiredRetainsNonExpiredAndReportsCount(): void
     {
-        $this->insertRevocation('expired_1', time() - 3600);   // 1h ago
-        $this->insertRevocation('expired_2', time() - 86400);  // 1d ago
+        $this->insertRevocation('expired_1', time() - 90000);  // 25h ago
+        $this->insertRevocation('expired_2', time() - 172800); // 2d ago
         $this->insertRevocation('future_1', time() + 3600);    // 1h ahead
         $this->insertRevocation('future_2', time() + 86400);   // 1d ahead
 
@@ -77,14 +77,32 @@ final class RevokedTokensCleanupCommandTest extends TestCase
 
     public function testCleanupDeletesAllRowsWhenAllExpired(): void
     {
-        $this->insertRevocation('expired_1', time() - 3600);
-        $this->insertRevocation('expired_2', time() - 7200);
-        $this->insertRevocation('expired_3', time() - 86400);
+        $this->insertRevocation('expired_1', time() - 90000);
+        $this->insertRevocation('expired_2', time() - 100000);
+        $this->insertRevocation('expired_3', time() - 172800);
 
         $output = $this->runCleanup();
 
         $this->assertSame("Cleaned 3 expired revocation entries\nCleaned 0 expired native sign-in codes\n", $output);
         $this->assertSame(0, $this->countRows(), 'All rows expired, so the table is emptied.');
+    }
+
+    /**
+     * WHIT-1913: the end time carries no time zone, so a revocation stays a day
+     * past it. Deleted hours early, a signed-out token would work again.
+     */
+    public function testARevocationIsKeptForADayAfterItsTokenEnded(): void
+    {
+        $this->insertRevocation('ended_an_hour_ago', time() - 3600);
+        $this->insertRevocation('ended_23_hours_ago', time() - 82800);
+        $this->insertRevocation('ended_25_hours_ago', time() - 90000);
+
+        $result = (new \Whity\Auth\ExpiredSignInRecordsJob(new \Whity\Auth\ExpiredSignInRecords($this->pdo)))->handle([]);
+
+        $this->assertSame(['revocations' => 1, 'codes' => 0], $result);
+        $this->assertTrue($this->exists('ended_an_hour_ago'));
+        $this->assertTrue($this->exists('ended_23_hours_ago'));
+        $this->assertFalse($this->exists('ended_25_hours_ago'));
     }
 
     public function testCleanupOnEmptyTableReportsZero(): void

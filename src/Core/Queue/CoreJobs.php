@@ -522,6 +522,17 @@ final class CoreJobs
             );
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
+            // WHIT-1913: expired sign-in records, and form attachments nobody submitted. Internal: hourly.
+            $registry->register(\Whity\Auth\ExpiredSignInRecordsJob::NAME, new \Whity\Auth\ExpiredSignInRecordsJob(new \Whity\Auth\ExpiredSignInRecords($pdo)), false);
+            $registry->register(
+                \Whity\Core\Form\FormUploadsSweepJob::NAME,
+                new \Whity\Core\Form\FormUploadsSweepJob(static fn (): \Whity\Core\Form\FormUploadSweeper => \Whity\Core\Form\FormUploadSweeper::forInstallation(
+                    $pdo,
+                    $_ENV,
+                    getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage'
+                )),
+                false
+            );
             // WHIT-1819: what a comparison of looks showed stays, the people in it don't. Internal: daily.
             $registry->register(\Whity\Core\Look\LookPutAwayJob::NAME, new \Whity\Core\Look\LookPutAwayJob(new \Whity\Core\Look\LookResults($pdo)), false);
             // WHIT-1761: errors and their references past the retention setting. Internal: daily.

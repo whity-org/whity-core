@@ -41,24 +41,17 @@ use Whity\Storage\StorageException;
  * it does not have to outlast a person who abandoned the form yesterday. An
  * operator who disagrees passes a different number — the command takes one.
  *
- * ROW GONE, THEN OBJECT GONE — AND WHICH HALF-FAILURE IS ACCEPTED
- * ----------------------------------------------------------------
- * {@see FormUploadRepository::sweepUnclaimed()} deletes the rows first and hands
- * back only the keys whose rows it actually removed. This class then deletes
- * those objects. If the process dies between the two, an object survives with no
- * row — unreferenced, unreachable, and now invisible to the next sweep.
- *
- * That is the accepted side, and it is accepted rather than overlooked. The
- * other order — object first, row second — leaves a row a submission can still
- * claim, pointing at bytes that are gone: a `document_artifacts` row minted over
- * an empty address, which reports success and produces a 404 the first time
- * anybody opens the evidence. A leaked object costs money; a claimable row with
- * no bytes costs the truth of the record.
+ * ROW AND OBJECT TOGETHER (WHIT-1913)
+ * -----------------------------------
+ * {@see FormUploadRepository::sweepUnclaimed()} deletes the row, then has this
+ * class delete the object before the row's transaction commits. When the object
+ * can't be deleted, the row comes back and a later pass tries again. A submission
+ * never sees a claimable row whose bytes were swept, and no bytes are left behind
+ * that no row names.
  *
  * The count of objects that could not be deleted is RETURNED rather than
- * swallowed, so the operator running this sees "42 swept, 3 objects unreachable"
- * instead of a silent success — the failure class this codebase keeps writing
- * against.
+ * swallowed, so the operator running this sees "42 swept, 3 could not be deleted"
+ * instead of a silent success.
  */
 final class FormUploadSweeper
 {
@@ -78,30 +71,53 @@ final class FormUploadSweeper
     }
 
     /**
+     * The sweeper for this installation. It deletes through the same per-workspace
+     * driver the uploads were written through: with the default one alone, the rows
+     * of a workspace with its own bucket would go and its files stay.
+     *
+     * @param array<string, mixed> $env
+     * @throws StorageException when the storage settings are incomplete, so nothing is deleted
+     */
+    public static function forInstallation(\PDO $pdo, array $env, string $defaultLocalRoot): self
+    {
+        $default = \Whity\Storage\StorageDriverFactory::fromSettings(
+            new \Whity\Core\Settings\SettingsService(
+                new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo)
+            ),
+            $env,
+            $defaultLocalRoot
+        );
+
+        return new self(new FormUploadRepository($pdo), new \Whity\Storage\TenantRoutingStorageDriver(
+            $default,
+            new \Whity\Storage\TenantStorageResolver(
+                $default,
+                new \Whity\Storage\TenantStorageConfigRepository($pdo),
+                new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+                \Whity\Core\Security\EncryptedSecretStore::fromEnv($env)
+            )
+        ));
+    }
+
+    /**
      * Run one pass.
      *
-     * @return array{swept: int, unreachable: int} `swept` counts rows removed;
-     *         `unreachable` counts objects whose delete failed — the bytes are
-     *         still there and nothing points at them any more.
+     * A file that is not there counts as not deleted, and its row stays: a process
+     * without the storage volume would otherwise find every file missing, forget
+     * the rows and leave the files for ever.
+     *
+     * @return array{swept: int, unreachable: int} `swept` counts uploads removed,
+     *         row and file; `unreachable` counts files that could not be deleted
+     *         or found, whose rows stay for a later pass.
      */
     public function sweep(int $ttlSeconds = self::DEFAULT_TTL_SECONDS, int $limit = 500): array
     {
-        $keys = $this->uploads->sweepUnclaimed($ttlSeconds, $limit);
-
-        $unreachable = 0;
-        foreach ($keys as $key) {
-            try {
-                $this->storage->delete($key);
-            } catch (StorageException $e) {
-                // Counted, logged, and NOT re-thrown: one unreadable object must
-                // not abandon the rest of the pass. The row is already gone, so
-                // this key will not come round again — which is why the number
-                // is returned rather than hidden.
-                $unreachable++;
-                error_log('[FormUploadSweeper] could not delete ' . $key . ': ' . $e->getMessage());
+        return $this->uploads->sweepUnclaimed(function (string $key): void {
+            if (!$this->storage->exists($key)) {
+                throw new StorageException('The file is not in the storage this process uses.');
             }
-        }
-
-        return ['swept' => count($keys), 'unreachable' => $unreachable];
+            $this->storage->delete($key);
+        }, $ttlSeconds, $limit);
     }
 }

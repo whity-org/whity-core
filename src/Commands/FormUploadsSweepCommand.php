@@ -22,11 +22,12 @@ use Whity\Core\Form\FormUploadSweeper;
  * Cron schedule (see docs/wiki/Cron-Operations.md):
  *   30 3 * * * php /var/www/whity/public/index.php form-uploads:sweep
  *
+ * `schedule:run` queues the same pass every hour (WHIT-1913), so cron is only for
+ * a deployment without the scheduler and the queue worker.
+ *
  * THE COUNTS ARE PRINTED, INCLUDING THE BAD ONE. `unreachable` is the number of
- * objects whose delete failed after their row was already removed: bytes that
- * are now costing money and that no later sweep will find. A job that printed
- * only "42 swept" would hide exactly the number an operator needs to see, which
- * is the failure class this codebase keeps writing against.
+ * objects that could not be deleted or found; their rows stay and a later pass
+ * tries again.
  *
  * The exit code is 0 even with unreachable objects — they are a storage-backend
  * problem to investigate, not a reason for a scheduler to treat the sweep as

@@ -84,7 +84,7 @@ curl -si https://<host>/api/v1/login \
 - [ ] **Structured request logging on** — one start/end record per request with request-id, method, path, status, latency, and `tenant_id` context; `X-Request-Id` echoed. *(Tracked separately if not yet wired.)*
 - [ ] **Error tracking wired** — uncaught exceptions reach an error tracker tagged with `request_id` / `tenant_id` / `release`. *(Tracked separately.)*
 - [ ] **SLIs/SLOs defined + alerts routed** — availability, p95 latency, error rate, audit-write-failure rate; alert rules fire to a real notification channel. *(Tracked separately.)*
-- [ ] **[BLOCKER] Cron/scheduler running** — the `scheduler` service executes `schedule:run` on its tick so recurring jobs actually run (see [Scheduler](SCHEDULER.md)), and the daily clean-ups run from your host's cron or the development stack's `cron` service (see [Cron Operations](Cron-Operations.md)). Confirm both are ticking, not just present.
+- [ ] **[BLOCKER] Cron/scheduler running** — the `scheduler` service executes `schedule:run` on its tick so recurring jobs actually run (see [Scheduler](SCHEDULER.md)), and the `queue-worker` service runs what it queues, including the clean-ups of expired sign-in records and abandoned form attachments (see [Cron Operations](Cron-Operations.md)). Confirm both are working, not just present.
 - [ ] **Audit trail verified** — a test action produces an audit row with the correct actor and `tenant_id`. See [Audit Trail](AUDIT_TRAIL.md).
 - [ ] **Operator runbook available** — health-degradation triage, worker exhaustion/recycle, DB reconnect, key rotation, token-revocation incident response, log locations, escalation. *(Tracked separately.)*
 
