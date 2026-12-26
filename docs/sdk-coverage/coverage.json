@@ -772,7 +772,7 @@
                 },
                 {
                     "what": "A bulk issue whose worker gave up says so (Documents\\BulkIssueStatus::FAILED), and the person who sent it sees it in their Inbox",
-                    "since": "1.290"
+                    "since": "1.282"
                 },
                 {
                     "what": "Issue events for documents raised by form submissions",

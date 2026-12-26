@@ -6,7 +6,7 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.290
+## 1.282
 
 A BATCH OF DOCUMENTS THAT GAVE UP (WHIT-2145): when the worker failed on every try, a batch from `Documents::issueMany()` stayed `running` for ever. Its status is now `Documents\BulkIssueStatus::FAILED`: nothing is running, and the items without a result wait. The operator can run it again; it is `running` then and goes on where it was, so a document is never issued twice. The person who sent it sees it in their Inbox. A plugin that waits for `isDone()` stops waiting, as for a cancelled batch: count `finished()` against `total` before saying that every document is made.
 
