@@ -180,7 +180,7 @@ test('taking back one that was accepted meanwhile says so and shows the list as 
 
 test.each([
   ['already_member', undefined, /Find them in Users/],
-  ['suspended', undefined, /Ask whoever runs your Whity/],
+  ['suspended', undefined, /Give it back first, under Users/],
   [undefined, 'role_id', /choose another/],
   [undefined, 'email', /Check it and try again/],
   [undefined, undefined, /Check your connection and try again/],

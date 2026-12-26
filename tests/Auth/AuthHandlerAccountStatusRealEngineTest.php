@@ -111,7 +111,7 @@ final class AuthHandlerAccountStatusRealEngineTest extends TestCase
         $wrong = $this->login('lina@example.com', 'wrong');
         $this->assertSame([401, 'Invalid credentials', null], $this->said($wrong));
         $this->assertSame([$nobody->getBody(), $nobody->getHeaders()], [$wrong->getBody(), $wrong->getHeaders()], 'the wrong password says nothing');
-        $this->assertSame(1, $this->howMany("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.login.failure' AND metadata LIKE '%access_paused%'"));
+        $this->assertSame(1, $this->howMany("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.login.failure' AND CAST(metadata AS TEXT) LIKE '%access_paused%'"));
     }
 
     /** With a second step on, it isn't asked for: there is nothing behind it. */
