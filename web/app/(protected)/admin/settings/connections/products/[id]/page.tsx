@@ -263,7 +263,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
                       {running && !record.twice && (
                         <Button variant="outline" disabled={busy !== null} onClick={() => setSending(record)}>{t('products.unsure.send', 'Send it again')}</Button>
                       )}
-                      <Button variant="ghost" disabled={busy !== null} onClick={() => setLeaving(record)}>{t('products.unsure.leave', 'Leave it, don’t send')}</Button>
+                      <Button variant="ghost" className="max-sm:w-full max-sm:justify-start max-sm:px-0" disabled={busy !== null} onClick={() => setLeaving(record)}>{t('products.unsure.leave', 'Leave it, don’t send')}</Button>
                     </span>
                   </li>
                 ))}
@@ -291,7 +291,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
                       {running && (
                         <Button variant="outline" disabled={busy !== null} onClick={() => void sendAgain(record)}>{t('products.notSent.again', 'Try again')}</Button>
                       )}
-                      <Button variant="ghost" disabled={busy !== null} onClick={() => void leave(record)}>{t('products.unsure.leave', 'Leave it, don’t send')}</Button>
+                      <Button variant="ghost" className="max-sm:w-full max-sm:justify-start max-sm:px-0" disabled={busy !== null} onClick={() => void leave(record)}>{t('products.unsure.leave', 'Leave it, don’t send')}</Button>
                     </span>
                   </li>
                 ))}
