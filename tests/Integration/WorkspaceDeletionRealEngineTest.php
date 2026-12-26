@@ -439,7 +439,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
     {
         self::assertSame(200, $this->start()->getStatusCode());
         $this->subscribed('active');
-        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '2026-01-01 00:00:00' WHERE id = {$this->northwind}");
+        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '" . gmdate('Y-m-d H:i:s', time() - 2 * 86400) . "' WHERE id = {$this->northwind}");
         $progress = DeletionProgress::of($this->pdo, $this->northwind);
         $progress->waitsFor($this->purge()->heldBy($this->northwind));
         $progress->save($this->pdo, $this->northwind);
