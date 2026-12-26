@@ -138,6 +138,8 @@ final class ConveningBodyRepository
             );
         }
 
+        $this->assertUnit($tenantId, $ouId);
+
         $stmt = $this->db->prepare(
             'INSERT INTO convening_bodies (tenant_id, body_key, name, ou_id, description, is_active)
              VALUES (:tenant_id, :body_key, :name, :ou_id, :description, :is_active)'
@@ -155,6 +157,19 @@ final class ConveningBodyRepository
         $stmt->execute();
 
         return (int) $this->db->lastInsertId();
+    }
+
+    /** The table's key names the unit alone, so that it is this workspace's is asked here. */
+    private function assertUnit(int $tenantId, ?int $ouId): void
+    {
+        if ($ouId === null) {
+            return;
+        }
+        $stmt = $this->db->prepare('SELECT 1 FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id');
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $ouId]);
+        if ($stmt->fetchColumn() === false) {
+            throw ConveningRejectedException::because('ou_id is not a unit here');
+        }
     }
 
     /**
@@ -184,6 +199,7 @@ final class ConveningBodyRepository
             $params[':name'] = LocalizedText::encode($nameMap);
         }
         if (array_key_exists('ou_id', $fields)) {
+            $this->assertUnit($tenantId, $fields['ou_id'] === null ? null : (int) $fields['ou_id']);
             $sets[] = 'ou_id = :ou_id';
             $params[':ou_id'] = $fields['ou_id'] === null ? null : (int) $fields['ou_id'];
         }

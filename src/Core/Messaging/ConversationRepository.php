@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Messaging;
 
 use PDO;
+use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Text\SearchText;
 
 /**
@@ -297,21 +298,21 @@ final class ConversationRepository
 
     /**
      * The workspace customer who has confirmed this address, if any. An address
-     * nobody confirmed is only a claim (#2245), so it names no one.
+     * nobody confirmed is only a claim (#2245), so it names no one. Whose it is
+     * is {@see ProfileProvisioner::provenOwner()}'s to say (WHIT-2051).
      */
     public function customerByEmail(int $tenantId, string $email): ?int
     {
+        $owner = (new ProfileProvisioner($this->db))->provenOwner($email, $tenantId);
+        if ($owner === null) {
+            return null;
+        }
         $stmt = $this->db->prepare(
-            'SELECT m.profile_id FROM memberships m
-               JOIN profile_emails e ON e.profile_id = m.profile_id
-              WHERE m.tenant_id = :tid AND m.kind = \'customer\' AND m.status = \'active\'
-                AND e.verified = TRUE AND LOWER(e.email) = LOWER(:email)
-              ORDER BY m.profile_id LIMIT 1'
+            'SELECT 1 FROM memberships WHERE tenant_id = :tid AND profile_id = :pid AND kind = \'customer\' AND status = \'active\''
         );
-        $stmt->execute([':tid' => $tenantId, ':email' => $email]);
-        $id = $stmt->fetchColumn();
+        $stmt->execute([':tid' => $tenantId, ':pid' => $owner]);
 
-        return $id === false ? null : (int) $id;
+        return $stmt->fetchColumn() === false ? null : $owner;
     }
 
     /**

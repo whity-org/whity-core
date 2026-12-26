@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Mcp;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AgentProposalsApiHandler;
@@ -12,8 +13,15 @@ use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Request;
+use Whity\Core\Response;
 use Whity\Core\Router;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Subscription\SubscriptionRepository;
+use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\Middleware\PaymentWall;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
 use Whity\Mcp\Tools\ToolDeriver;
@@ -120,5 +128,43 @@ final class AreaWriteApprovalRealEngineTest extends TestCase
         ($this->toolsCall)(['name' => 'exams_rename', 'arguments' => ['exam' => 7]], 'bearer');
 
         self::assertSame(['exams_grades', 'exams_rename'], $this->ran);
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function endedPlans(): iterable
+    {
+        yield 'limited to reading' => [SubscriptionService::MODE_BLOCK_WRITES];
+        yield 'locked' => [SubscriptionService::MODE_BLOCK_ALL];
+    }
+
+    /** What waited when the plan ended doesn't run, and still waits when the plan is renewed. */
+    #[DataProvider('endedPlans')]
+    public function testAWaitingRequestDoesNotRunOnceThePlanEnded(string $mode): void
+    {
+        $subscriptions = new SubscriptionService(new SubscriptionRepository($this->pdo), new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)));
+        $wall          = new PaymentWall($subscriptions, exemptPrefixes: PaymentWall::DEADLOCK_EXEMPT_PREFIXES);
+        $this->toolsCall->setPaymentWall($wall);
+        $ask = fn (int $exam): int => json_decode(($this->toolsCall)(['name' => 'exams_grade', 'arguments' => ['exam' => $exam]], 'bearer')['content'][0]['text'], true)['proposal']['id'];
+        $one = $ask(7);
+        $two = $ask(8);
+        $approve = function (int $id): Response {
+            $request       = new Request('POST', "/api/v1/me/agent-proposals/{$id}/approve", ['Content-Type' => 'application/json'], '');
+            $request->user = (object) ['profile_id' => self::RANA];
+
+            return $this->inbox->approve($request, ['id' => (string) $id]);
+        };
+        $onScreen = fn (int $id): \Whity\Sdk\Http\Response => $wall->handle(new \Whity\Sdk\Http\Request('POST', "/api/v1/me/agent-proposals/{$id}/approve"), static fn (): Response => $approve($id));
+
+        $subscriptions->setSubscription(self::TENANT, ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => $mode]);
+        self::assertSame(402, $onScreen($one)->getStatusCode());
+        self::assertSame('waiting', $this->proposals->find($one, self::TENANT)['status'] ?? null);
+
+        // The call itself is refused too, however its approval got there.
+        self::assertStringContainsString('plan has ended', $approve($two)->getBody());
+        self::assertSame([], $this->ran);
+
+        $subscriptions->setSubscription(self::TENANT, ['status' => SubscriptionService::STATUS_ACTIVE]);
+        self::assertSame(200, $onScreen($one)->getStatusCode());
+        self::assertSame(['exams_grade'], $this->ran);
     }
 }
