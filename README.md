@@ -140,6 +140,7 @@ Environment variables (defaults shown are for development; **production fails fa
 | `FRANKENPHP_WORKERS` / `MAX_REQUESTS` | Worker pool size / requests before recycle | `8` / `500` |
 | `WORKER_MEMORY_LIMIT_MB` | Memory ceiling that triggers graceful worker recycling | `128` |
 | `DB_CONNECT_TIMEOUT` / `DB_MAX_LIFETIME` / `DB_PING_INTERVAL` | Connection-pool tuning (seconds) | `5` / `1800` / `5` |
+| `WEB_QUERY_TIMEOUT` / `WEB_LOCK_TIMEOUT` | How long one query of a web request may run / wait for a lock (`0` = no limit). Jobs, commands and migrations are never limited by these | `25s` / `5s` |
 | `INITIAL_ADMIN_PASSWORD` / `INITIAL_USER_PASSWORD` / `INITIAL_SYSTEM_ADMIN_PASSWORD` | Seed passwords (random if unset). Applied only when the account is created — an existing password is never rewritten | — |
 | `INITIAL_SUPERUSER_PASSWORD` | Seeds the system-tenant (id 0) superuser `superuser@example.com`, which can manage global base roles and every tenant (random if unset) | — |
 | `INITIAL_SYSTEM_ADMIN_EMAIL` | Address of the bootstrap (system-tenant) administrator. Set it to a mailbox you control — the default is unroutable, so it can never receive a password reset | `system@whity.local` |

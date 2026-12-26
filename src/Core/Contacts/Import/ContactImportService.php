@@ -11,6 +11,8 @@ use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactTags;
 use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\Db\DbBool;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 
 /**
  * Importing contacts from a spreadsheet (WHIT-953, design 3.3 A8, `TplImport`).
@@ -128,6 +130,7 @@ final class ContactImportService
         $created = [];
         $updated = [];
         $this->db->beginTransaction();
+        QueryLimits::duringTransaction($this->db, LongWork::Imports);
         try {
             $import = $this->imports->find($tenantId, $id, true) ?? throw ContactRejectedException::notFound('Import');
             if ($import['status'] !== 'checked') {
@@ -182,6 +185,7 @@ final class ContactImportService
     {
         $restored = [];
         $this->db->beginTransaction();
+        QueryLimits::duringTransaction($this->db, LongWork::Imports);
         try {
             $import = $this->imports->find($tenantId, $id, true) ?? throw ContactRejectedException::notFound('Import');
             if ($import['status'] !== 'imported' || $import['imported_at'] === null) {
