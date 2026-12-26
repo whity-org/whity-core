@@ -390,6 +390,47 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame('The payment service does not answer.', implode(' ', $this->purge()->heldBy($this->northwind)));
     }
 
+    /** An update turns the payment plugin off. Nobody goes on paying for a workspace that was deleted meanwhile (WHIT-2130). */
+    public function testASubscriptionNobodyCanAskAboutKeepsItFromClosing(): void
+    {
+        $this->subscribed('active');
+        $this->assertRefused(503, DeletionRefused::BILLING, $this->start());
+        self::assertSame('active', $this->lifecycle());
+
+        $this->subscribed('canceled');
+        self::assertSame(200, $this->start()->getStatusCode());
+    }
+
+    public function testASubscriptionNobodyCanAskAboutHoldsItWhenItsDaysAreOver(): void
+    {
+        self::assertSame(200, $this->start()->getStatusCode());
+        self::assertSame([], $this->purge()->heldBy($this->northwind));
+        // Subscribed while it was closing, and the plugin has been off since.
+        $this->subscribed('active');
+        self::assertSame(['payment_service'], array_column($this->purge()->heldBy($this->northwind), 'code'));
+        self::assertSame([], $this->purge()->heldBy($this->orbit), 'and no other workspace');
+
+        // It is on again, and says that the owner had cancelled it.
+        $this->portals->offer('Payments', $this->portal(false));
+        self::assertSame([], $this->purge()->heldBy($this->northwind));
+    }
+
+    public function testARenewalWhityStoppedDoesNotHoldItWhenThePluginIsOffLater(): void
+    {
+        $this->subscribed('active');
+        $portal = $this->portal(true);
+        $this->portals->offer('Payments', $portal);
+        self::assertSame(200, $this->start()->getStatusCode());
+        $purge = new WorkspacePurge($this->pdo, new LocalStorageDriver(sys_get_temp_dir() . '/no-files-here'), static fn (): array => [], $this->hooks, null, null, 0, $this->notifier, new WorkspaceRenewal(new ResolvingBillingPortal(new NullBillingPortal(), new PluginBillingPortals())));
+        self::assertSame([], $purge->heldBy($this->northwind));
+    }
+
+    private function subscribed(string $status): void
+    {
+        $this->pdo->prepare('DELETE FROM tenant_plan WHERE tenant_id = ?')->execute([$this->northwind]);
+        $this->pdo->prepare("INSERT INTO tenant_plan (tenant_id, plan_id, status, external_ref) VALUES (?, (SELECT MIN(id) FROM plans), ?, 'sub_1')")->execute([$this->northwind, $status]);
+    }
+
     /** It closes, and the operator has 14 days to see to the table. */
     public function testATableNobodyHasDescribedIsNoticedWhenItCloses(): void
     {
