@@ -3379,6 +3379,7 @@
         "invitations.refused.roleGone": "لم يعد هذا الدور موجودًا. أغلق هذه النافذة وافتحها من جديد، ثم اختر دورًا آخر.",
         "invitations.refused.suspended": "وصول هذا الشخص إلى مساحة العمل موقوف، ولن تتيح له الدعوة الدخول. أعد إليه الوصول أولًا من «المستخدمون» بتصفية «موقوف».",
         "invitations.refused.tooMany": "أُرسلت دعوات كثيرة قبل قليل. حاول مرة أخرى لاحقًا.",
+        "invitations.refused.turnedDown": "رُفض طلب تسجيل هذا الشخص، ولن تتيح له الدعوة الدخول. يمكن لمن يراجع طلبات التسجيل أن يوافق عليه من «الموافقات».",
         "invitations.resend.success": "أُرسل رابط دعوة جديد إلى {email}.",
         "invitations.revoke.cancel": "إلغاء",
         "invitations.revoke.confirm": "إلغاء الدعوة",

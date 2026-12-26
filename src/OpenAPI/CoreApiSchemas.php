@@ -19302,7 +19302,7 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
+                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),

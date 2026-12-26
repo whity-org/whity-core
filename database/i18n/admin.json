@@ -3378,6 +3378,7 @@
         "invitations.refused.roleGone": "This role is no longer there. Close this window, open it again and choose another.",
         "invitations.refused.suspended": "This person’s access to this workspace is suspended, so an invitation would not let them in. Give it back first, under Users with the Suspended filter.",
         "invitations.refused.tooMany": "Too many invitations were sent just now. Try again later.",
+        "invitations.refused.turnedDown": "This person’s registration was turned down, so an invitation would not let them in. Whoever reviews registrations can still approve it, under Approvals.",
         "invitations.resend.success": "A new invitation link was sent to {email}.",
         "invitations.revoke.cancel": "Cancel",
         "invitations.revoke.confirm": "Revoke invitation",
