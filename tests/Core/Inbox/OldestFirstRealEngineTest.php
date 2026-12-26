@@ -208,7 +208,7 @@ final class OldestFirstRealEngineTest extends TestCase
      */
     private function ids(array $page): array
     {
-        return array_map(static fn (array $row): int => $row['item']['meta']['subject_id'], $page['data']);
+        return array_values(array_map(static fn (array $row): int => $row['item']['meta']['subject_id'], $page['data']));
     }
 
     /** @return array{order: string, ids: list<int>} */
