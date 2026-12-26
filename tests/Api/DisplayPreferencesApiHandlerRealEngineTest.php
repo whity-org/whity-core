@@ -105,6 +105,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
     /** WHIT-2151: the order of their lists is the person's, in the workspace they chose it in. */
     public function testTheOrderOfAListIsKeptForThisPersonInThisWorkspace(): void
     {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
         $data = $this->data($this->authed()->update($this->put('{"inboxOrder":"oldest"}')));
         self::assertSame(['oldest', null], [$data['inboxOrder'], $data['responsesOrder']]);
         $data = $this->data($this->authed()->update($this->put('{"inboxOrder":"newest","responsesOrder":"oldest"}')));

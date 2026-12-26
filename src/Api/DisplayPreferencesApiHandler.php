@@ -125,7 +125,7 @@ final class DisplayPreferencesApiHandler
             }
         }
         foreach ($orders as $list => $order) {
-            $this->orders?->choose($tenantId, $profileId, $list, $order);
+            $this->orders->choose($tenantId, $profileId, $list, $order);
         }
 
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)

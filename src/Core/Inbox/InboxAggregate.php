@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Inbox;
 
 use Throwable;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Inbox\InboxCursor;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Sdk\Inbox\InboxOrder;
@@ -126,7 +127,7 @@ final class InboxAggregate
             try {
                 [$items, $cut] = self::whole($source, $tenantId, $profileId);
             } catch (Throwable $e) {
-                error_log("[InboxAggregate] inbox source {$key} failed: " . $e->getMessage());
+                ScrubbedErrorLog::failure("[InboxAggregate] inbox source {$key} failed", $e);
                 $unavailable[] = $key;
                 continue;
             }
