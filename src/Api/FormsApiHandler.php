@@ -19,6 +19,7 @@ use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\PublicFormView;
 use Whity\Core\Form\UnfinishedForms;
+use Whity\Core\Form\UsualAnswerTime;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -397,6 +398,15 @@ final class FormsApiHandler
                     return Response::error('final_document_to_applicant must be true or false', 422);
                 }
                 $changes['final_document_to_applicant'] = $body['final_document_to_applicant'];
+            }
+
+            // WHIT-1970: what the sender reads while they wait.
+            if (array_key_exists('usual_answer_days', $body)) {
+                $days = $body['usual_answer_days'];
+                if ($days !== null && (!is_int($days) || $days < 1 || $days > UsualAnswerTime::MAX_DAYS)) {
+                    return Response::error('usual_answer_days must be a whole number from 1 to ' . UsualAnswerTime::MAX_DAYS . ', or null', 422);
+                }
+                $changes['usual_answer_days'] = $days;
             }
 
             // WHIT-1713: what the form writes to the person who sent it.

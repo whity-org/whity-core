@@ -11,6 +11,7 @@ use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\ProfileProvisioner;
+use Whity\Core\Identity\StartLanguage;
 use Whity\Core\Identity\UnconfirmedEmailClaimException;
 use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -229,9 +230,11 @@ final class CustomerSignupService
      * @param string|null $passwordHash Already hashed; used only when the
      *        address has no profile, or one with nothing to sign in with
      *        (WHIT-1616). An existing credential is never changed.
+     * @param mixed $language The page's language, straight from the request: what an account made
+     *        here starts in (WHIT-1984). One that was there already stays as it is.
      * @return array{result: string, tenant_id: int|null, profile_id: int|null}
      */
-    public function confirm(string $rawToken, ?string $passwordHash): array
+    public function confirm(string $rawToken, ?string $passwordHash, mixed $language = null): array
     {
         $none = ['result' => self::CONFIRM_INVALID, 'tenant_id' => null, 'profile_id' => null];
         $announce = null;
@@ -285,6 +288,7 @@ final class CustomerSignupService
                     return $this->finish($ownTx, $none);
                 }
                 $profileId = $this->createProfile($email, (string) $row['display_name'], (string) $passwordHash);
+                (new StartLanguage($this->db))->set($profileId, $language);
             }
 
             $statuses = $this->membershipStatuses($profileId, $tenantId);

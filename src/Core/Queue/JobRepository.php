@@ -353,6 +353,24 @@ final class JobRepository
         return $dead->rowCount() + $stmt->rowCount();
     }
 
+    /**
+     * Give free the key of a job that ended dead, and say whether there was one
+     * (WHIT-2036). Only for a key that means "one at a time": a key made of an
+     * hour or a day must stay taken, or the scheduler queues that run again. The
+     * dead row stays, and `$quietSeconds` must have passed since it was given
+     * up, because a slow worker can still be on it.
+     */
+    public function releaseStopped(int $tenantId, string $key, int $quietSeconds): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE jobs SET idempotency_key = NULL
+              WHERE tenant_id = :tenant_id AND idempotency_key = :key AND status = 'dead' AND updated_at <= :cutoff"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':key' => $key, ':cutoff' => date('Y-m-d H:i:s', time() - max(0, $quietSeconds))]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function inTransaction(): bool
     {
         return $this->pdo->inTransaction();

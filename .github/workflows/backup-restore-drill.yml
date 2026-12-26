@@ -37,6 +37,7 @@ jobs:
   drill:
     name: Backup then restore-to-clean + verify
     runs-on: ubuntu-latest
+    timeout-minutes: 23
 
     services:
       postgres:

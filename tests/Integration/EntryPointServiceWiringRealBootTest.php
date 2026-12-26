@@ -918,13 +918,68 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
             foreach (['paidAccess', 'templateKeys', 'entitled', 'installLicence', 'cashCover'] as $part) {
                 $wired[$part] = (new \ReflectionProperty($web, $part))->getValue($web) !== null;
             }
-            $follows = (new \ReflectionProperty($runner, 'beforeJob'))->getValue($runner) !== null;
-            whity_probe_emit(['jobs' => $activation === $web, 'wired' => $wired, 'follows' => $follows]);
+            whity_probe_emit(['jobs' => $activation === $web, 'wired' => $wired]);
             PHP);
 
         self::assertTrue($result['jobs'], 'the job runner asks the object the web wiring built');
         self::assertNotContains(false, $result['wired'], 'which knows plans, templates, licences and cash payments');
-        self::assertTrue($result['follows'], 'and before each job it looks for plugins switched on or off');
+    }
+
+    /** WHIT-2042: the worker as it ships, with nothing handed to it: a changed plugin ends it before the next job. */
+    public function testTheShippedQueueWorkerEndsBeforeTheNextJobWhenAPluginChanged(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            $command = new \Whity\Cli\Commands\QueueWorkCommand();
+            $runner = (new \ReflectionProperty($command, 'runner'))->getValue($command);
+            $registry = (new \ReflectionProperty($runner, 'registry'))->getValue($runner);
+            $ran = new \ArrayObject();
+            $registry->register('core.probe', new class ($ran) implements \Whity\Sdk\JobInterface {
+                public function __construct(private readonly \ArrayObject $ran)
+                {
+                }
+
+                public function handle(array $payload): array
+                {
+                    $this->ran->append($payload['step']);
+
+                    return [];
+                }
+            });
+
+            $pdo = \Whity\Core\Kernel\HostKernel::boot()['db']->getPdo();
+            $epoch = new \Whity\Core\Plugin\PluginTopologyEpoch($pdo);
+            $settings = new \Whity\Core\Settings\GlobalSettingsRepository($pdo);
+            $before = $settings->get($epoch::SETTING_KEY);
+            $repo = new \Whity\Core\Queue\JobRepository($pdo);
+            $tenant = (int) $pdo->query('SELECT MIN(id) FROM tenants')->fetchColumn();
+            // A queue of its own, and one job a turn: nothing else that waits in this database runs.
+            $queue = 'probe-' . bin2hex(random_bytes(6));
+            $turn = static function (string $step) use ($repo, $command, $queue, $tenant): void {
+                $repo->enqueue($tenant, 'core.probe', ['step' => $step], ['queue' => $queue]);
+                $command->execute(['--once', '--max-jobs=1', '--queue=' . $queue]);
+            };
+            $file = __DIR__ . '/plugins/DemoCatalog/' . $queue . '.php';
+
+            try {
+                $turn('nothing changed');
+                file_put_contents($file, "<?php\n");
+                $epoch->bump();
+                $turn('a plugin changed');
+                $waiting = $pdo->prepare("SELECT COUNT(*) FROM jobs WHERE queue = ? AND status = 'pending' AND attempts = 0");
+                $waiting->execute([$queue]);
+                whity_probe_emit(['ran' => $ran->getArrayCopy(), 'waiting' => (int) $waiting->fetchColumn()]);
+            } finally {
+                @unlink($file);
+                $pdo->prepare('DELETE FROM jobs WHERE queue = ?')->execute([$queue]);
+                $before === null ? $settings->delete($epoch::SETTING_KEY) : $settings->set($epoch::SETTING_KEY, $before);
+            }
+            PHP);
+
+        self::assertSame(['nothing changed'], $result['ran'], 'it works while nothing changed, and ends before the next job once a plugin did');
+        self::assertSame(1, $result['waiting'], 'that job waits untouched for the worker that starts next');
     }
 
     // ─── probe plumbing ──────────────────────────────────────────────────────

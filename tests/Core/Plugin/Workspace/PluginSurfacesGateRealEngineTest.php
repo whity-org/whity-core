@@ -242,8 +242,8 @@ PHP);
 
                 public function log($level, string|\Stringable $message, array $context = []): void
                 {
-                    if ($level === 'warning') {
-                        $this->plugins = [...$this->plugins, ...($context['plugins'] ?? [])];
+                    foreach ($level === 'warning' ? (array) ($context['plugins'] ?? []) : [] as $plugin) {
+                        $this->plugins[] = (string) $plugin;
                     }
                 }
             };

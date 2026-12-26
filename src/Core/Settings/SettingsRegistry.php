@@ -1180,6 +1180,13 @@ final class SettingsRegistry
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
     ];
 
+    // ---- Loyalty (WHIT-1988) ----
+    //   - loyalty.redeem_check: whether staff ask a customer their name before
+    //     they hand over a reward: `name` (the default) or `off`. Its own
+    //     endpoint needs a person with loyalty:manage and records the change.
+    //     Only the workspace's own value counts, never the installation's.
+    public const LOYALTY_REDEEM_CHECK = 'loyalty.redeem_check';
+
     // ---- The data feed (WHIT-1470, design section 43 §6.4) ----
     //   - feed.enabled: whether this workspace's feed keys work. On by
     //     default; turning it off stops every key at once without deleting
@@ -1281,6 +1288,7 @@ final class SettingsRegistry
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
         self::ACCOUNTING_CUSTOMER_PRICES,
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
+        self::LOYALTY_REDEEM_CHECK,
         self::FEED_ENABLED,
         self::CUSTOMER_AREA_ENABLED,
         self::CUSTOMER_AREA_HIDDEN_TABS,
@@ -1560,6 +1568,7 @@ final class SettingsRegistry
     private const ENUM_OPTIONS = [
         self::WORKSPACES_SELF_DELETE => ['auto', 'on', 'off'],
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
+        self::LOYALTY_REDEEM_CHECK => ['name', 'off'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
         self::BRANDING_LOGO_WIDE_SIZE => self::LOGO_WIDE_SIZES,
@@ -1921,6 +1930,7 @@ final class SettingsRegistry
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
         self::ACCOUNTING_CUSTOMER_PRICES => 'plus_tax',
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
+        self::LOYALTY_REDEEM_CHECK => 'name',
         self::FEED_ENABLED => 'true',
         self::CUSTOMER_AREA_ENABLED => 'true',
         self::CUSTOMER_AREA_HIDDEN_TABS => '[]',
@@ -2529,7 +2539,7 @@ final class SettingsRegistry
                 : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
-            self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
+            self::ACCOUNTING_CUSTOMER_PRICES, self::LOYALTY_REDEEM_CHECK => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_ENABLED, self::SPLASH_SHOW_NEW, self::SPLASH_SHOW_TIPS, self::SPLASH_SHOW_OFFERS => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),

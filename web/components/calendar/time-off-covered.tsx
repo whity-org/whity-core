@@ -118,6 +118,7 @@ export function TimeOffCovered({
           timeZone={timeZone}
           canChange
           onChanged={(changed, what) => {
+            if (what === 'timeChanged') setMoving(changed);
             if (what === 'moved' || what === 'cancelled') {
               setMoved((done) => [...done, changed.id]);
               setMoving(null);

@@ -6,6 +6,7 @@ namespace Whity\Mcp\Tools;
 
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Sdk\Mcp\McpToolContext;
@@ -165,7 +166,9 @@ final class ProposalDiffRegistry implements HostWiredService
 
     /**
      * Only what the approvals card shows: a list of rows with a `label`, an
-     * optional `before` and an `after`, each as short text.
+     * optional `before` and an `after`, each as short text. What is left out is
+     * counted where it was, `… (+400)`, so nobody approves a part of something
+     * as if it were all of it (WHIT-2015).
      *
      * @return list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null
      */
@@ -191,6 +194,10 @@ final class ProposalDiffRegistry implements HostWiredService
             $rows[] = $kept;
         }
 
+        if ($rows !== [] && count($diff) > count($rows)) {
+            $rows[] = ['label' => '…', 'after' => '(+' . (count($diff) - count($rows)) . ')'];
+        }
+
         return $rows === [] ? null : $rows;
     }
 
@@ -204,6 +211,24 @@ final class ProposalDiffRegistry implements HostWiredService
             default                      => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };
 
-        return mb_substr($text, 0, self::MAX_TEXT);
+        $length = mb_strlen($text);
+        if ($length <= self::MAX_TEXT) {
+            return $text;
+        }
+        $short = LocalizedText::shorten($text, self::MAX_TEXT - 40);
+        $cut   = json_decode($short, true);
+        if (is_array($cut)) {
+            // One text in several languages: each says how much of it is missing.
+            foreach (LocalizedText::decode($text) as $language => $whole) {
+                $left = mb_strlen($whole) - mb_strlen((string) ($cut[$language] ?? ''));
+                if ($left > 0) {
+                    $cut[$language] = ($cut[$language] ?? '') . "… (+{$left})";
+                }
+            }
+
+            return LocalizedText::encode($cut);
+        }
+
+        return $short . '… (+' . ($length - mb_strlen($short)) . ')';
     }
 }

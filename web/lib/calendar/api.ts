@@ -122,6 +122,11 @@ export class CalendarRequestError extends Error {
   }
 }
 
+/** Whether a request was refused because it starts at another time than the one shown. */
+export function timeChanged(error: unknown): boolean {
+  return error instanceof CalendarRequestError && error.code === 'time_changed';
+}
+
 /** What `api.*` resolves to; the typed client never throws on a status. */
 interface Result {
   data?: unknown;
@@ -333,10 +338,10 @@ export const calendarApi = {
       'The booking could not be cancelled'
     ),
 
-  /** Accept a customer's request: it becomes a booking (design 3.3). */
-  acceptBooking: async (id: number) =>
+  /** Accept a customer's request at the time shown: it becomes a booking (design 3.3). See `timeChanged`. */
+  acceptBooking: async (id: number, startsAt: string) =>
     send<CalendarBooking>(
-      await api.POST('/api/v1/calendar/bookings/{id}/accept', { params: { path: { id } }, body: {} as never }),
+      await api.POST('/api/v1/calendar/bookings/{id}/accept', { params: { path: { id } }, body: { starts_at: startsAt } }),
       'The request could not be accepted'
     ),
   /** Suggest another time for a request; the customer takes it from their link. */
