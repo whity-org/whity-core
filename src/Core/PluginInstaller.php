@@ -411,7 +411,11 @@ final class PluginInstaller
         $this->pluginLoader?->reload();
     }
 
-    /** Whether this package waits, whole, to replace the plugin. */
+    /**
+     * Whether this package waits, whole, to replace the plugin.
+     *
+     * @phpstan-impure Applying it takes it away.
+     */
     public function isStaged(string $name, ?string $sha256): bool
     {
         return $this->stagedPath($name, $sha256) !== null;
