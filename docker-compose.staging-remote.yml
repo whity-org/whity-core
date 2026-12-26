@@ -105,6 +105,9 @@ services:
       DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-5}
       DB_MAX_LIFETIME: ${DB_MAX_LIFETIME:-1800}
       DB_PING_INTERVAL: ${DB_PING_INTERVAL:-5}
+      # How long one query of a web request may run, and wait for a lock (0 = no limit).
+      WEB_QUERY_TIMEOUT: ${WEB_QUERY_TIMEOUT:-25s}
+      WEB_LOCK_TIMEOUT: ${WEB_LOCK_TIMEOUT:-5s}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>= 32 chars) for staging}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set for staging}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3100}

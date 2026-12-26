@@ -53,6 +53,7 @@ final class ApiKeyScopesTest extends TestCase
             'deciding on a route' => '/api/v1/documents/4/routes/2/actions',
             'signing' => '/api/v1/documents/4/routes/2/sign',
             'company stamps' => '/api/v1/document-stamps',
+            'undoing what an AI app did' => '/api/v1/me/agent-actions/5/undo',
             'not the API' => '/contacts',
         ] as $what => $path) {
             yield $what => ['POST', $path];

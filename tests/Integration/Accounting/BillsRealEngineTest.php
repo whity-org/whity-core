@@ -6,12 +6,14 @@ namespace Tests\Integration\Accounting;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\CommissionBooks;
 use Whity\Core\Accounting\InvoiceApprovals;
+use Whity\Core\Accounting\InvoiceRouteSubject;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Payments;
@@ -40,6 +42,8 @@ use Whity\Sdk\Hooks\Events;
  */
 final class BillsRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -105,6 +109,10 @@ final class BillsRealEngineTest extends TestCase
         self::assertSame('purchase', $draft['kind']);
         self::assertSame('FM-7781', $draft['supplier_number']);
         self::assertSame(116000, $draft['total_minor']);
+
+        // WHIT-2039: whoever approves it reads all of it but these two.
+        $subject = new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices, InvoiceRouteSubject::BILL);
+        self::assertSame(['lines.variant_id', 'lines.tax_code'], self::leftOutOf($subject, 1, $draft['id']));
 
         $bill = $this->invoices->issue(1, $draft['id'], self::AMRO);
         self::assertSame('BIL-2026-0001', $bill['number']);

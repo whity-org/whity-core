@@ -9,6 +9,8 @@ use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Import\ImportJobRepository;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 
 /**
  * "Bring in from…" (WHIT-1585): another tool's export, on the one import
@@ -102,6 +104,7 @@ final class SourceImports
         $jobs = $this->jobs($file);
         $writer = $this->writer($file);
         $this->db->beginTransaction();
+        QueryLimits::duringTransaction($this->db, LongWork::Imports);
         try {
             $job = $jobs->find($tenantId, $id, true) ?? throw SourceImportRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
@@ -145,6 +148,7 @@ final class SourceImports
         $jobs = $this->jobs($file);
         $writer = $this->writer($file);
         $this->db->beginTransaction();
+        QueryLimits::duringTransaction($this->db, LongWork::Imports);
         try {
             $job = $jobs->find($tenantId, $id, true) ?? throw SourceImportRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
