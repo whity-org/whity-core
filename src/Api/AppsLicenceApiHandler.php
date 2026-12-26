@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\TokenValidator;
 use Whity\Core\Apps\AppsLicence;
+use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Request;
 use Whity\Core\Response;
 
@@ -17,7 +18,8 @@ use Whity\Core\Response;
  * for showing, what the statement says.
  *
  * POST and DELETE /api/v1/apps/licence-file: the operator uploads or removes the licence file of
- * an air-gapped installation (a yearly licence). Gated like the store connection.
+ * an air-gapped installation (a yearly licence). It is one file for every workspace, so it is
+ * gated like the store connection: the route's permission, and the operator only.
  */
 final class AppsLicenceApiHandler
 {
@@ -41,6 +43,9 @@ final class AppsLicenceApiHandler
     /** @param array<string, string> $params */
     public function uploadFile(Request $request, array $params = []): Response
     {
+        if (!PluginOperatorGate::isOperator()) {
+            return self::operatorOnly();
+        }
         if ($this->licence->isCloud()) {
             return Response::error('Whity Cloud fetches each workspace\'s licence itself.', 409);
         }
@@ -61,9 +66,17 @@ final class AppsLicenceApiHandler
     /** @param array<string, string> $params */
     public function removeFile(Request $request, array $params = []): Response
     {
+        if (!PluginOperatorGate::isOperator()) {
+            return self::operatorOnly();
+        }
         $this->licence->removeFile();
 
         return new Response(204);
+    }
+
+    private static function operatorOnly(): Response
+    {
+        return Response::error('The licence file is kept by the platform operator.', 403);
     }
 
     private function activeTenant(Request $request): ?int

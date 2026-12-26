@@ -6,10 +6,12 @@ namespace Tests\Integration\Inventory;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -43,6 +45,8 @@ use Whity\Sdk\Hooks\HookVetoException;
  */
 final class PurchaseOrdersRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -229,6 +233,61 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         } catch (InventoryRejectedException $e) {
             self::assertSame('Over this month\'s flour budget', $e->clientMessage);
         }
+    }
+
+    /** WHIT-2039: whoever approves reads the version sent to them, not the order as it is now. */
+    public function testWhoeverApprovesReadsTheOrderAsItWasSent(): void
+    {
+        $subject = new OrderRouteSubject(new InventoryDb($this->pdo), $this->orders);
+        $order = $this->draft('5');
+        $sent = $subject->snapshot(1, $order['id']);
+        self::assertIsArray($sent);
+        $this->pdo->exec('UPDATE inv_orders SET total_minor = 1 WHERE id = ' . $order['id']);
+
+        $sheet = new RouteContentSheet();
+        $subject->describe(1, $sent, $sheet);
+        $content = $sheet->present();
+
+        self::assertNotNull($content);
+        self::assertSame(
+            ['Number' => 'PO-0001', 'Supplier' => 'Jordan Flour Mills', 'Place' => 'Central kitchen', 'Expected on' => '2026-11-26', 'Total' => '$84.00'],
+            array_column($content['rows'], 'value', 'label'),
+        );
+        self::assertSame(['Item', 'SKU', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'));
+        self::assertSame(['Flour', 'FLR', '5 bag', '$16.00'], array_slice($content['table']['rows'][0] ?? [], 0, 4));
+
+        self::assertSame(['lines.variant_id'], self::leftOutOf($subject, 1, $order['id']));
+
+        // Somebody without the right to it is told so, and still reads the rest.
+        $without = new RouteContentSheet(null, false);
+        $subject->describe(1, $sent, $without);
+        $read = $without->present();
+        self::assertTrue($read['value_withheld'] ?? null);
+        self::assertStringNotContainsString('$', (string) json_encode($read));
+        self::assertSame(['Item', 'SKU', 'Quantity'], array_column($read['table']['columns'] ?? [], 'label'));
+
+        // An amount without a currency is named, not passed over.
+        $bare = new RouteContentSheet();
+        $subject->describe(1, ['currency' => null] + $sent, $bare);
+        self::assertSame(['Total', 'Price', 'Amount'], $bare->present()['unshown'] ?? null);
+
+        // What another version changed, by value and by line.
+        $later = $sent;
+        $later['expected_on'] = '2026-11-30';
+        self::assertIsArray($later['lines']);
+        $later['lines'][0]['quantity'] = '6';
+        $changed = new RouteContentSheet();
+        $subject->describe(1, $later, $changed);
+        $changes = $changed->changesSince($sheet);
+        self::assertSame(['Expected on', 'Lines'], array_column($changes, 'label'));
+        self::assertSame(['2026-11-26', '2026-11-30'], [$changes[0]['before'] ?? null, $changes[0]['after'] ?? null]);
+        self::assertStringContainsString('5 bag', (string) ($changes[1]['before'] ?? ''));
+        self::assertStringContainsString('6 bag', (string) ($changes[1]['after'] ?? ''));
+        self::assertSame([], $changed->changesSince($changed));
+
+        $elsewhere = new RouteContentSheet();
+        $subject->describe(2, $sent, $elsewhere);
+        self::assertNotContains('Central kitchen', array_column($elsewhere->present()['rows'] ?? [], 'value'), 'a place is named only in its own workspace');
     }
 
     public function testAnOrderIsNotApprovedWhenItsChosenRouteNoLongerExists(): void

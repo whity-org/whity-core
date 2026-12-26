@@ -153,6 +153,32 @@ describe('CrudScreen — x-whity-reference FK dropdown', () => {
 
 });
 
+// WHIT-1971: a PATCH reads a missing field as "unchanged".
+describe('toPayload — a field emptied on an edit', () => {
+  const fields = [
+    { name: 'title', label: 'Title', kind: 'text' as const, required: false },
+    { name: 'body', label: 'Body', kind: 'textarea' as const, required: false, nullable: true as const },
+    { name: 'seats', label: 'Seats', kind: 'number' as const, required: false },
+    { name: 'name', label: 'Name', kind: 'localized-text' as const, required: false },
+  ];
+  const row = { id: 1, title: 'Old', body: 'Old text', seats: 4, name: { en: 'Old', ar: 'قديم' } };
+  const empty = { title: '', body: '', seats: '', name: { en: '', ar: '' } };
+
+  it('is sent emptied, so the old value does not stay', () => {
+    expect(toPayload(fields, empty, row)).toEqual({
+      title: '',
+      body: null,
+      seats: null,
+      name: { ar: '', en: '' },
+    });
+  });
+
+  it('is left out when the record had no value, or is being created', () => {
+    expect(toPayload(fields, empty, { id: 1, title: '', body: null, seats: null, name: null })).toEqual({});
+    expect(toPayload(fields, empty)).toEqual({});
+  });
+});
+
 // Radix Select's open interaction is unreliable in jsdom, so the picked-value
 // coercion is verified against the pure toPayload helper instead of driving the
 // dropdown UI.
