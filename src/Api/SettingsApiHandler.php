@@ -762,7 +762,9 @@ final class SettingsApiHandler
             return Response::error('This change was not saved.', 409, $answers['refused']);
         }
         // Only a person confirms, or saves without an answer: from an AI app
-        // `confirm` and `override_unanswered` are ignored.
+        // (also when a person approved its request on the Approvals page: the
+        // saved request runs as the AI app) or an API key, `confirm` and
+        // `override_unanswered` are ignored.
         if (self::isAgent($request)) {
             $stopped = $answers['unanswered'] + $answers['warnings'];
             if ($stopped !== []) {
@@ -797,12 +799,17 @@ final class SettingsApiHandler
 
     /** What an AI app is told when a plugin's warning, or no answer, stops its change. */
     public const PERSON_MUST = 'A person must make this change on the settings page: it needs to be confirmed there.';
+    // Sent with an AI app's or an API key's request; the plugin's words follow under `details`.
 
     private static function isAgent(Request $request): bool
     {
         $user = $request->user;
 
+        // An API key is a script, not a person: it cannot confirm either. No
+        // key scope reaches settings today (ApiKeyScopes); this holds if one
+        // ever does. Nothing of Whity's own saves settings with a key.
         return \Whity\Mcp\Auth\McpCallerScope::active() !== null || $request->isAgent()
+            || \Whity\Core\ApiKeys\ActiveApiKey::current() !== null
             || (is_object($user) && (($user->type ?? null) === 'mcp'
                 || ($user->principal_kind ?? null) === \Whity\Mcp\Auth\McpPrincipal::KIND_AGENT));
     }

@@ -129,8 +129,8 @@ final class SettingsGuards
     private static function switchedOff(string $label, string $language): string
     {
         return str_starts_with(strtolower($language), 'ar')
-            ? 'لا يمكن تغيير «' . $label . '» ما دامت الوحدة التي تملكه متوقفة في مساحة العمل هذه. شغّلوها أولاً.'
-            : '"' . $label . '" can\'t be changed while the module it belongs to is switched off in this workspace. Switch it on first.';
+            ? 'لا يمكن تغيير «' . $label . '» ما دامت الإضافة التي تملكه متوقفة في مساحة العمل هذه. شغّلها أولاً.'
+            : '"' . $label . '" can\'t be changed while the plugin it belongs to is switched off in this workspace. Switch it on first.';
     }
 
     private static function unanswered(string $label, string $language): string

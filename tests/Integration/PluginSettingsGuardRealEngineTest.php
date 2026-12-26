@@ -264,6 +264,21 @@ final class PluginSettingsGuardRealEngineTest extends TestCase
         self::assertNull($this->storedTenant(self::KEY_INTERVAL));
     }
 
+    /** No API key scope covers settings today (403); should one ever, the key still can't confirm (409). */
+    public function testAnApiKeyCannotConfirmEither(): void
+    {
+        $this->guards->add('DemoCatalog', $this->guard(static fn (): SettingAnswer => SettingAnswer::warn('Stored amounts keep their currency.')));
+        \Whity\Core\ApiKeys\ActiveApiKey::set(new \Whity\Core\ApiKeys\ActiveApiKey(1, self::TENANT_A, self::USER_FULL, 'personal', 'Example script', ['settings' => 'write'], null));
+        try {
+            $response = $this->patch(['settings' => [self::KEY_MODE => 'live'], 'confirm' => [self::KEY_MODE]]);
+        } finally {
+            \Whity\Core\ApiKeys\ActiveApiKey::reset();
+        }
+
+        self::assertContains($response->getStatusCode(), [403, 409], $response->getBody());
+        self::assertNull($this->storedTenant(self::KEY_MODE));
+    }
+
     public function testClearingAWorkspaceValueAsksWithTheValueThatWillBeInEffect(): void
     {
         $seen = [];

@@ -34,9 +34,16 @@ use Whity\Sdk\Settings\SettingChange;
  * also counts as no answer. The platform operator can still save a change with
  * no answer. Core never changes your stored data for you.
  *
- * Only a person confirms. A warning, or no answer, stops a change an AI app
- * asked for: it gets the answer 409 and is told a person must make the change
- * on the settings page. It cannot confirm, or save without an answer.
+ * Do not start a transaction of your own: you already run inside one, and
+ * starting another fails with "already active", which counts as no answer.
+ *
+ * Only a person confirms. A warning, or no answer, stops a change an AI app or
+ * an API key asked for: it gets the answer 409, with your words, and is told a
+ * person must make the change on the settings page. It cannot confirm, or save
+ * without an answer. (No API key reaches settings today; this holds if one
+ * ever does.) An AI app's request a person approved on the Approvals
+ * page still runs as the AI app, so it ends the same way, and the approver
+ * reads your words in its result.
  *
  * When the deployment's value changes ({@see SettingChange::forEveryWorkspace()}),
  * answer for every workspace without a value of its own; never name one.
