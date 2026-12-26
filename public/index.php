@@ -10531,6 +10531,7 @@ $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 $pluginLoader->setSettingsGuards($settingsGuards);
 $settingsGuards->setWorkspaceGate($pluginLoader);
+$settingsGuards->setReadOnlyWindow(new \Whity\Core\Settings\GuardReadOnlyWindow($db->getPdo()));
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
 $pluginLoader->setPaymentGateways($paymentGateways);
 // Plugins' connectors to outside products (SDK 1.214, WHIT-1583).

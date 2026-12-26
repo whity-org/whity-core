@@ -38,10 +38,18 @@ final class SettingsGuards
 
     private ?\Whity\Core\Plugin\Workspace\PluginWorkspaceGate $workspaceGate = null;
 
-    /** Plugins switched off for a workspace are not asked about its changes. */
+    private ?GuardReadOnlyWindow $window = null;
+
+    /** A plugin switched off for a workspace has no code to ask: its settings there stay as they are. */
     public function setWorkspaceGate(\Whity\Core\Plugin\Workspace\PluginWorkspaceGate $gate): void
     {
         $this->workspaceGate = $gate;
+    }
+
+    /** Each guard runs read-only, with a short statement timeout where the database has one. */
+    public function setReadOnlyWindow(GuardReadOnlyWindow $window): void
+    {
+        $this->window = $window;
     }
 
     public function add(string $pluginName, PluginSettingsGuardInterface $guard): void
@@ -58,6 +66,9 @@ final class SettingsGuards
      *
      * @param array<string, array{0: ?string, 1: ?string, 2?: ?string}> $changes full key => [before in effect, value asked for (null: cleared), in effect after], keys whose value in effect changes only
      * @return array{refused: array<string, string>, warnings: array<string, string>, unanswered: array<string, string>} messages by key, in $language
+     *
+     * A key of a plugin switched off for the workspace is refused: its code
+     * cannot be asked, and its stored data would be wrong when it comes back.
      */
     public function ask(SettingsCatalog $catalog, ?int $tenantId, array $changes, ?int $actorProfileId, string $language): array
     {
@@ -73,17 +84,22 @@ final class SettingsGuards
             if ($guard === null) {
                 continue;
             }
-            if ($tenantId !== null && $this->workspaceGate?->isPluginOffForWorkspace($source, $tenantId) === true) {
-                continue;
-            }
             $separator = strpos($key, PluginSettingsRegistry::NAMESPACE_SEPARATOR);
             $bare = $separator === false ? $key : substr($key, $separator + 1);
             $label = $this->label($catalog, $key, $bare, $language);
+            if ($tenantId !== null && $this->workspaceGate?->isPluginOffForWorkspace($source, $tenantId) === true) {
+                $out['refused'][$key] = self::switchedOff($label, $language);
+                continue;
+            }
             $started = ($this->clock)();
+            $change = new SettingChange($tenantId, $bare, $before, $after, $actorProfileId, $inEffect);
             try {
-                $answer = $guard->settingChanging(new SettingChange($tenantId, $bare, $before, $after, $actorProfileId, $inEffect));
+                $ask = static fn (): SettingAnswer => $guard->settingChanging($change);
+                $answer = $this->window === null ? $ask() : $this->window->run($ask);
             } catch (\Throwable $e) {
-                $this->logger?->warning('[settings] the plugin that declared ' . $key . ' could not check a change: ' . $e->getMessage());
+                // Never the message: a plugin may have put the value in it.
+                \Whity\Core\Log\ScrubbedErrorLog::remember($e);
+                \Whity\Core\Log\ScrubbedErrorLog::write('[settings] the plugin that declared ' . $key . ' could not check a change (' . $e::class . ').');
                 $out['unanswered'][$key] = self::unanswered($label, $language);
                 continue;
             }
@@ -108,6 +124,13 @@ final class SettingsGuards
         $short = strtolower(substr($language, 0, 2));
 
         return $labels[$language] ?? $labels[$short] ?? $labels['en'] ?? $bare;
+    }
+
+    private static function switchedOff(string $label, string $language): string
+    {
+        return str_starts_with(strtolower($language), 'ar')
+            ? 'لا يمكن تغيير «' . $label . '» ما دامت الوحدة التي تملكه متوقفة في مساحة العمل هذه. شغّلوها أولاً.'
+            : '"' . $label . '" can\'t be changed while the module it belongs to is switched off in this workspace. Switch it on first.';
     }
 
     private static function unanswered(string $label, string $language): string

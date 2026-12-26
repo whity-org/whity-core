@@ -25,9 +25,12 @@ use Whity\Sdk\Settings\SettingChange;
  *   wrong, for example a currency setting while amounts exist that have no
  *   currency of their own.
  *
- * Answer quickly: read, change nothing. A throw counts as no answer, and
- * nothing is saved. Core cannot stop your code while it runs: it measures how
- * long you took once you return, and an answer that took longer than 2 seconds
+ * Answer quickly: read, change nothing. You are called inside a read-only
+ * database transaction that is rolled back afterwards, so a write fails; on
+ * PostgreSQL a query slower than 2 seconds is also cut off. A throw counts as
+ * no answer, and nothing is saved; your exception's words are never logged.
+ * Core cannot stop PHP code that runs long without the database: it measures
+ * your time once you return, and an answer that took longer than 2 seconds
  * also counts as no answer. The platform operator can still save a change with
  * no answer. Core never changes your stored data for you.
  *
@@ -40,7 +43,9 @@ use Whity\Sdk\Settings\SettingChange;
  *
  * You are not asked:
  *
- * - while your plugin is switched off for the workspace, blocked, or removed;
+ * - while your plugin is switched off for the workspace: your settings there
+ *   cannot be changed meanwhile, so your data still fits them when it comes
+ *   back. Blocked or removed, your settings are not offered at all;
  * - when your own code saves through
  *   {@see \Whity\Sdk\Settings\PluginSettingsStore}: check there yourself.
  *

@@ -548,7 +548,8 @@ final class SettingsApiHandler
         $response = $this->applyWrites(
             $request,
             fn (string $key, ?string $value): null => $this->writeGlobal($key, $value),
-            $view
+            $view,
+            deployment: true
         );
         if ($response->getStatusCode() === 200) {
             $this->auditChanges(0, $globalsBefore, $this->settings->getGlobal());
@@ -602,7 +603,8 @@ final class SettingsApiHandler
         callable $writer,
         callable $recompute,
         int $tenantId = 0,
-        bool $allowGlobalOnly = true
+        bool $allowGlobalOnly = true,
+        bool $deployment = false
     ): Response {
         $catalog = $this->settings->catalog();
         $body = JsonBody::parsed($request);
@@ -680,7 +682,7 @@ final class SettingsApiHandler
             return Response::error('Validation failed', 422, $details);
         }
 
-        $asked = $this->askPlugins($request, $body, $normalised, $tenantId);
+        $asked = $this->askPlugins($request, $body, $normalised, $tenantId, $deployment);
         if ($asked !== null) {
             return $asked;
         }
@@ -717,9 +719,12 @@ final class SettingsApiHandler
      * @param array<string, string|null>  $normalised Validated writes, null clears.
      * @param int                         $tenantId   The workspace, or 0 for the deployment's own values.
      */
-    private function askPlugins(Request $request, array $body, array $normalised, int $tenantId): ?Response
+    private function askPlugins(Request $request, array $body, array $normalised, int $tenantId, bool $deployment): ?Response
     {
-        if ($this->guards === null) {
+        // Only the deployment's own route asks about the deployment's value. A
+        // workspace route in the system tenant (id 0) has no values of its own:
+        // its write is refused below, so nothing is asked for it.
+        if ($this->guards === null || (!$deployment && $tenantId === SettingsService::SYSTEM_TENANT_ID)) {
             return null;
         }
         $catalog = $this->settings->catalog();
@@ -747,9 +752,10 @@ final class SettingsApiHandler
 
         $answers = $this->guards->ask(
             $catalog,
-            $tenantId === 0 ? null : $tenantId,
+            $deployment ? null : $tenantId,
             $changes,
-            \Whity\Core\Audit\AuditContext::getActorUserId(),
+            // The signed-in profile, the same one authorize() checked.
+            is_object($request->user) && is_int($request->user->profile_id ?? null) ? $request->user->profile_id : null,
             $this->labels->languageCode(),
         );
         if ($answers['refused'] !== []) {

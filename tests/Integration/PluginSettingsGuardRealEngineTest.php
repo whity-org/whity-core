@@ -317,9 +317,14 @@ final class PluginSettingsGuardRealEngineTest extends TestCase
         self::assertSame(['off', 'live', 'live'], [$seen[0]->before, $seen[0]->after, $seen[0]->afterInEffect]);
     }
 
-    public function testAPluginSwitchedOffForTheWorkspaceIsNotAsked(): void
+    public function testAPluginSwitchedOffForTheWorkspaceIsNotAskedAndItsSettingsStayAsTheyAre(): void
     {
-        $this->guards->add('DemoCatalog', $this->guard(static fn (): SettingAnswer => SettingAnswer::refuse('No.')));
+        $asked = 0;
+        $this->guards->add('DemoCatalog', $this->guard(static function () use (&$asked): SettingAnswer {
+            $asked++;
+
+            return SettingAnswer::fine();
+        }));
         $this->guards->setWorkspaceGate(new class implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate {
             public function isPluginOffForWorkspace(string $pluginName, ?int $tenantId = null): bool
             {
@@ -342,8 +347,63 @@ final class PluginSettingsGuardRealEngineTest extends TestCase
             }
         });
 
+        $response = $this->patch(['settings' => [self::KEY_MODE => 'live']]);
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('switched off in this workspace', $response->getBody());
+        self::assertSame(0, $asked, 'it has no code to ask');
+        self::assertNull($this->storedTenant(self::KEY_MODE));
+    }
+
+    public function testAGuardCannotWriteAndAFailureNeverLogsItsWords(): void
+    {
+        $pdo = $this->pdo;
+        $this->guards->setReadOnlyWindow(new \Whity\Core\Settings\GuardReadOnlyWindow($pdo));
+        $blocked = false;
+        $this->guards->add('DemoCatalog', $this->guard(static function (SettingChange $c) use ($pdo, &$blocked): SettingAnswer {
+            try {
+                $pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('sneaky', 'x')");
+            } catch (\PDOException) {
+                $blocked = true;
+            }
+
+            throw new \RuntimeException('secret-value-' . $c->after);
+        }));
+        $log = tempnam(sys_get_temp_dir(), 'guardlog');
+        $previous = ini_set('error_log', (string) $log);
+        try {
+            $response = $this->patch(['settings' => [self::KEY_MODE => 'live']]);
+        } finally {
+            ini_set('error_log', (string) $previous);
+        }
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertTrue($blocked, 'the guard could not write');
+        self::assertNull($this->storedGlobal('sneaky'), 'the write failed');
+        $pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('after', 'y')");
+        self::assertSame('y', $this->storedGlobal('after'), 'writes work again after the guard');
+        $written = (string) file_get_contents((string) $log);
+        @unlink((string) $log);
+        self::assertStringContainsString('could not check a change', $written);
+        self::assertStringNotContainsString('secret-value', $written);
+    }
+
+    public function testTheGuardHearsTheSignedInProfileAndTheSystemTenantsWorkspaceRouteAsksNothing(): void
+    {
+        $seen = [];
+        $this->guards->add('DemoCatalog', $this->guard(static function (SettingChange $c) use (&$seen): SettingAnswer {
+            $seen[] = $c;
+
+            return SettingAnswer::fine();
+        }));
+        \Whity\Core\Audit\AuditContext::set(999, null);
         self::assertSame(200, $this->patch(['settings' => [self::KEY_MODE => 'live']])->getStatusCode());
-        self::assertSame('live', $this->storedTenant(self::KEY_MODE));
+        self::assertSame(self::USER_FULL, $seen[0]->actorProfileId);
+
+        TenantContext::reset();
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+        $this->makeHandler()->patch($this->req(['settings' => [self::KEY_INTERVAL => '600']], self::SYSTEM_TENANT));
+        self::assertCount(1, $seen, 'not asked as if it were the deployment');
+        \Whity\Core\Audit\AuditContext::set(null, null);
     }
 
     /** @param array<string, mixed> $body */
