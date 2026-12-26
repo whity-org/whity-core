@@ -23,7 +23,7 @@ use Whity\Core\Document\Render\PageImages;
  * Every way out goes through {@see self::end()}, which empties the document in
  * the same statement and writes one line to the activity log, without content.
  *
- * @phpstan-type Job array{id: int, tenant_id: int, computer_id: int, printer_id: int, profile_id: int, plugin: string|null, kind: string, copies: int, document_type: string|null, document_sha256: string|null, state: string, reason: string|null, expires_at: string, collected_at: string|null, ended_at: string|null, created_at: string, request_key: string, printer_name: string, computer_name: string}
+ * @phpstan-type Job array{id: int, tenant_id: int, computer_id: int, printer_id: int, profile_id: int, plugin: string|null, kind: string, copies: int, document_id: int|null, document_type: string|null, document_sha256: string|null, state: string, reason: string|null, expires_at: string, collected_at: string|null, ended_at: string|null, created_at: string, request_key: string, printer_name: string, computer_name: string}
  * @phpstan-import-type Printer from Printers
  */
 final class PrintJobs
@@ -51,7 +51,7 @@ final class PrintJobs
     public const DOCUMENT_TYPES = [PageImages::TYPE];
     private const KEEP_DAYS = 30;
 
-    private const COLUMNS = 'j.id, j.tenant_id, j.computer_id, j.printer_id, j.profile_id, j.plugin, j.kind, j.copies, j.document_type, j.document_sha256,
+    private const COLUMNS = 'j.id, j.tenant_id, j.computer_id, j.printer_id, j.profile_id, j.plugin, j.kind, j.copies, j.document_id, j.document_type, j.document_sha256,
         j.state, j.reason, j.expires_at, j.collected_at, j.ended_at, j.created_at, j.request_key, COALESCE(p.name, p.system_name) AS printer_name, c.name AS computer_name';
     private const JOINS = 'FROM print_jobs j
         JOIN print_printers p ON p.id = j.printer_id AND p.tenant_id = j.tenant_id
@@ -80,19 +80,24 @@ final class PrintJobs
     /**
      * Puts a job in the printer's line. The same key from the same person finds
      * the job it already made, whatever became of it, for as long as ended jobs are
-     * kept (30 days).
+     * kept (30 days). For anything but the same print it is `key_reused`.
      *
      * @param Printer $printer
      * @param array{type: string, bytes: string}|(Closure(): (array{type: string, bytes: string}|string))|null $document
      *        what Whity made, or how to make it once nothing else is in the way (its refusal is this one's);
      *        null for a test page, which the computer draws
+     * @param int|null    $documentId which stored document this is, for the activity log and the key
+     * @param string|null $sha256     of what $document will make, when that is known before
      * @return array{job: Job, new: bool}|string the job, or why not
      */
-    public function create(int $tenantId, int $profileId, array $printer, string $kind, string $key, int $copies = 1, array|Closure|null $document = null, ?string $plugin = null): array|string
+    public function create(int $tenantId, int $profileId, array $printer, string $kind, string $key, int $copies = 1, array|Closure|null $document = null, ?string $plugin = null, ?int $documentId = null, ?string $sha256 = null): array|string
     {
+        $sha256 ??= is_array($document) ? hash('sha256', $document['bytes']) : null;
+        $same = static fn (array $job): bool => $job['printer_id'] === $printer['id'] && $job['kind'] === $kind && $job['copies'] === $copies
+            && $job['document_id'] === $documentId && ($sha256 === null || $job['document_sha256'] === $sha256);
         $before = $this->byKey($tenantId, $profileId, $key);
         if ($before !== null) {
-            return $before['printer_id'] === $printer['id'] && $before['kind'] === $kind ? ['job' => $before, 'new' => false] : 'key_reused';
+            return $same($before) ? ['job' => $before, 'new' => false] : 'key_reused';
         }
         $refused = $this->access->refusal($tenantId, $profileId, $printer, $kind, $plugin);
         if ($refused !== null) {
@@ -124,13 +129,13 @@ final class PrintJobs
         }
 
         $insert = $this->db->prepare(
-            "INSERT INTO print_jobs (tenant_id, computer_id, printer_id, profile_id, plugin, request_key, kind, copies, document_type, document_sha256, document, state, expires_at, created_at)
-             VALUES (:t, :c, :p, :who, :plugin, :key, :kind, :copies, :type, :sha, :document, 'waiting', :expires, :now)
+            "INSERT INTO print_jobs (tenant_id, computer_id, printer_id, profile_id, plugin, request_key, kind, copies, document_id, document_type, document_sha256, document, state, expires_at, created_at)
+             VALUES (:t, :c, :p, :who, :plugin, :key, :kind, :copies, :document_id, :type, :sha, :document, 'waiting', :expires, :now)
              ON CONFLICT (tenant_id, profile_id, request_key) DO NOTHING"
         );
         $insert->execute([
             ':t' => $tenantId, ':c' => $printer['computer_id'], ':p' => $printer['id'], ':who' => $profileId, ':plugin' => $plugin,
-            ':key' => $key, ':kind' => $kind, ':copies' => $copies,
+            ':key' => $key, ':kind' => $kind, ':copies' => $copies, ':document_id' => $documentId,
             ':type' => $document['type'] ?? null,
             ':sha' => $document === null ? null : hash('sha256', $document['bytes']),
             ':document' => $document === null ? null : base64_encode($document['bytes']),
@@ -142,7 +147,7 @@ final class PrintJobs
         }
         if ($insert->rowCount() !== 1) {
             // Two presses at the same moment: the other one made it.
-            return $job['printer_id'] === $printer['id'] && $job['kind'] === $kind ? ['job' => $job, 'new' => false] : 'key_reused';
+            return $same($job) ? ['job' => $job, 'new' => false] : 'key_reused';
         }
         // Turning off writes first and cancels after; this looks again after it
         // wrote. So whichever came first, no job is left waiting behind it.
@@ -427,6 +432,8 @@ final class PrintJobs
                 'job' => $job['id'],
                 'kind' => $job['kind'],
                 'copies' => $job['copies'],
+                // Which one, never its title or what it says.
+                'document' => $job['document_id'],
                 'plugin' => $job['plugin'],
                 'reason' => $reason,
             ], static fn (mixed $v): bool => $v !== null),
@@ -450,6 +457,7 @@ final class PrintJobs
             'plugin' => $row['plugin'] === null ? null : (string) $row['plugin'],
             'kind' => (string) $row['kind'],
             'copies' => (int) $row['copies'],
+            'document_id' => $row['document_id'] === null ? null : (int) $row['document_id'],
             'document_type' => $row['document_type'] === null ? null : (string) $row['document_type'],
             'document_sha256' => $row['document_sha256'] === null ? null : (string) $row['document_sha256'],
             'state' => (string) $row['state'],

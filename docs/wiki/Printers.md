@@ -44,11 +44,11 @@ A document also needs `documents:read`, and must be one the person can open.
 
 A document is deleted from Whity as soon as its print ends. Removing a computer, turning a printer off or turning printing off works at once: what waits is cancelled, what the computer already took becomes "May have printed", and their documents are deleted.
 
-Every print, and every change to a computer or a printer, is in the audit log with who did it. The document itself never is.
+Every print, and every change to a computer or a printer, is in the audit log with who did it. A printed document is there by its number, never by its title or content.
 
 ## For a program that prints
 
-`GET /api/v1/printing/printers` lists the printers the signed-in person may use, and `POST /api/v1/documents/{id}/print` prints a finished document on one. The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
+`GET /api/v1/printing/printers` lists the printers the signed-in person may use, and `POST /api/v1/documents/{id}/print` prints a finished document on one. The same `key` with the same document, printer and copies answers with the print it already made; with anything else it is refused (`key_reused`). The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
 
 ## Limits
 

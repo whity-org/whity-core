@@ -116,7 +116,7 @@ final class PrintingRealEngineTest extends TestCase
             $audit,
             $hub->toRunner(...),
             new PagesForPrinter($this->images()),
-            fn (Request $r, array $params): string|Response => $params['id'] === '7' ? '%PDF of document 7' : Response::error('Document not found', 404),
+            fn (Request $r, array $params): string|Response => in_array($params['id'], ['7', '9'], true) ? '%PDF of document ' . $params['id'] : Response::error('Document not found', 404),
         );
         $this->runner = new RunnerApiHandler(
             $this->computers,
@@ -515,9 +515,15 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame([['%PDF of document 7', 203, true]], $this->drawings);
         self::assertSame($job['id'], $this->ok($print('receipt-of-a-sale', more: ['copies' => 2]))['id']);
         self::assertCount(1, $this->drawings, 'a second press draws nothing');
+        self::assertSame('key_reused', $this->code($print('receipt-of-a-sale')), 'another number of copies is another print');
+        self::assertSame('key_reused', $this->code($print('receipt-of-a-sale', more: ['copies' => 2], document: '9')), 'and so is another document');
+        self::assertSame([1, 1], [$this->rows('print_jobs'), count($this->drawings)]);
         $taken = $this->ok($this->computer($credential, 'next'));
         self::assertSame(['type' => 'application/vnd.whity.pages', 'sha256' => hash('sha256', 'WPG1 receipt')], $taken['document']);
         $this->answered($credential, $job['id'], 'sent');
+        $logged = array_reverse($this->log)[0] ?? self::fail('nothing was logged');
+        self::assertSame(['printing.job_sent', self::AWSS, 7], [$logged['action'], $logged['options']['actor_user_id'], $logged['options']['metadata']['document'] ?? null], 'an admin can see which one, and who');
+        self::assertStringNotContainsString('PDF of document', json_encode($logged, JSON_THROW_ON_ERROR));
 
         self::assertSame(404, $print('not-theirs', document: '8')->getStatusCode());
         self::assertSame(404, $this->as(self::AWSS, 'document', ['key' => 'no-printer', 'printer_id' => 999], ['id' => '7'])->getStatusCode());
