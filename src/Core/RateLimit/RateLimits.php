@@ -575,4 +575,10 @@ final class RateLimits
     {
         return RateLimitRule::keyed('chat.link_preview', 300, self::HOUR);
     }
+
+    /** Empty answers for one phone or computer that found no place to wait; past it, it is told to pause (WHIT-2079). */
+    public static function remoteWithoutAPlace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('remote.no_place', 1, 2);
+    }
 }

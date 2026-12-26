@@ -8700,6 +8700,8 @@ $remoteHandler = new \Whity\Api\RemoteApiHandler(
     rtrim((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/') . '/.well-known/mercure',
     null,
     $logger,
+    \Whity\Core\Remote\WaitingPlaces::fromEnv($db->getPdo(), $_ENV)->take(...),
+    new DatabaseSharedStore($db->getPdo(), relaxedCounterCommits: true),
 );
 $router->register('POST',   '/api/remote/desktop/codes',                 [$remoteHandler, 'storeCode'],       null);
 $router->register('GET',    '/api/remote/desktop/pairings',              [$remoteHandler, 'desktopPairings'], null);
