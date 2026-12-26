@@ -1,0 +1,171 @@
+/**
+ * Settings › Printers (WHIT-2155).
+ *
+ * What would go wrong unnoticed: letting a computer in without its number being
+ * shown, a printer going on with nobody allowed to use it, a second code ending
+ * the first, and a page that says "printed" when only "sent" is known.
+ */
+
+import React, { act } from 'react';
+import userEvent from '@testing-library/user-event';
+import { render, screen, waitFor, within } from '@testing-library/react';
+
+jest.mock('@whity/features/i18n', () => {
+  const t = (_key: string, fallback: string, params: Record<string, unknown> = {}) =>
+    Object.entries(params).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), fallback);
+  return { useTranslation: () => t, useLanguageCode: () => 'en', useLanguageDirection: () => 'ltr' };
+});
+jest.mock('@whity/features/datetime', () => ({
+  useDateDisplay: () => ({ hidden: false, date: (v: string | null) => v, dateTime: (v: string | null) => v, relative: () => 'just now' }),
+}));
+const mockToast = jest.fn();
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
+let mockHeld: string[] = [];
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ has: (p: string) => mockHeld.includes(p), loading: false }) }));
+const mockApiFetch = jest.fn();
+jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args) }));
+
+import PrintersPage from '@/app/(protected)/admin/settings/printers/page';
+import { stateText } from '@/app/(protected)/admin/settings/printers/printers-shared';
+
+const printer = (over: Record<string, unknown> = {}) => ({
+  id: 4, name: 'Counter', system_name: 'EPSON TM-T20III', kind: 'receipt', on: true, missing: false, role_ids: [2], max_copies: 10, ...over,
+});
+const computer = (over: Record<string, unknown> = {}) => ({
+  id: 9, name: 'SHOP-PC', status: 'online', check_number: null, platform: 'windows', version: '0.1.0',
+  last_seen_at: '2026-12-26T09:00:00Z', created_at: '2026-12-26T08:00:00Z', printers: [printer()], ...over,
+});
+const job = (over: Record<string, unknown> = {}) => ({
+  id: 1, printer_id: 4, printer: 'Counter', computer: 'SHOP-PC', kind: 'test', copies: 1, state: 'sent', reason: null,
+  created_at: '2026-12-26T09:00:00Z', ended_at: '2026-12-26T09:00:02Z', ...over,
+});
+const overview = (over: Record<string, unknown> = {}) => ({
+  on: true, computers: [computer()], jobs: [], roles: [{ id: 2, name: 'Counter staff', can_print: true }, { id: 3, name: 'Helper', can_print: false }], ...over,
+});
+
+let answers: Record<string, { status?: number; data?: unknown }>;
+const calls = (method: string, path: string) =>
+  mockApiFetch.mock.calls.filter(([p, init]) => p === `/api/v1/printing${path}` && ((init as RequestInit | undefined)?.method ?? 'GET') === method);
+const sent = (method: string, path: string) => JSON.parse((calls(method, path)[0][1] as { body: string }).body) as Record<string, unknown>;
+
+beforeEach(() => {
+  mockHeld = ['printers:manage'];
+  mockToast.mockReset();
+  mockApiFetch.mockReset();
+  mockApiFetch.mockImplementation((path: string, init?: RequestInit) => {
+    const found = answers[`${init?.method ?? 'GET'} ${path.replace('/api/v1/printing', '')}`];
+    const status = found === undefined ? 404 : (found.status ?? 200);
+    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve({ data: found?.data ?? null }) });
+  });
+  window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+});
+
+it('asks nothing of the server for someone who may not manage printers', async () => {
+  mockHeld = [];
+  answers = {};
+  await act(async () => void render(<PrintersPage />));
+  expect(mockApiFetch).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('printing-on')).not.toBeInTheDocument();
+});
+
+it('starts off, with no way to add a computer until it is on', async () => {
+  answers = { 'GET ': { data: overview({ on: false, computers: [] }) }, 'PATCH ': { data: { on: true } } };
+  render(<PrintersPage />);
+  const on = await screen.findByTestId('printing-on');
+  expect(screen.queryByTestId('add-computer')).not.toBeInTheDocument();
+  await userEvent.click(on);
+  expect(sent('PATCH', '')).toEqual({ on: true });
+});
+
+it('asks before turning printing off', async () => {
+  answers = { 'GET ': { data: overview() }, 'PATCH ': { data: { on: false } } };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('printing-on'));
+  expect(calls('PATCH', '')).toHaveLength(0);
+  await userEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+  await waitFor(() => expect(sent('PATCH', '')).toEqual({ on: false }));
+});
+
+it('makes one code per opening, and shows the line to run', async () => {
+  answers = {
+    'GET ': { data: overview({ computers: [] }) },
+    'POST /codes': { data: { code: 'ABCDE-FGHJK', expires_at: new Date(Date.now() + 600_000).toISOString(), address: 'https://app.example.com/@bakery' } },
+  };
+  render(<React.StrictMode><PrintersPage /></React.StrictMode>);
+  await userEvent.click(await screen.findByTestId('add-computer'));
+  expect(await screen.findByTestId('pair-code')).toHaveTextContent('ABCDE-FGHJK');
+  expect(screen.getByText('whity-runner pair https://app.example.com/@bakery')).toBeInTheDocument();
+  expect(calls('POST', '/codes')).toHaveLength(1);
+});
+
+it('says when the code has run out instead of showing it', async () => {
+  answers = {
+    'GET ': { data: overview({ computers: [] }) },
+    'POST /codes': { data: { code: 'ABCDE-FGHJK', expires_at: new Date(Date.now() - 1000).toISOString(), address: 'https://app.example.com/@bakery' } },
+  };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('add-computer'));
+  expect(await screen.findByText('This code has run out.')).toBeInTheDocument();
+  expect(screen.queryByTestId('pair-code')).not.toBeInTheDocument();
+});
+
+it('shows the number to compare, and nothing of a waiting computer’s printers', async () => {
+  answers = {
+    'GET ': { data: overview({ computers: [computer({ status: 'waiting', check_number: '012345' })] }) },
+    'POST /computers/9/approve': { data: {} },
+    'DELETE /computers/9': { data: {} },
+  };
+  render(<PrintersPage />);
+  expect(await screen.findByTestId('check-number')).toHaveTextContent('012 345');
+  expect(screen.queryByTestId('printer-4')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('approve-9'));
+  expect(calls('POST', '/computers/9/approve')).toHaveLength(1);
+  await userEvent.click(screen.getByTestId('refuse-9'));
+  expect(calls('DELETE', '/computers/9')).toHaveLength(1);
+});
+
+it('does not turn a printer on until it has a role, and warns about a role that can’t print', async () => {
+  answers = { 'GET ': { data: overview({ computers: [computer({ printers: [printer({ name: null, on: false, role_ids: [] })] })] }) }, 'PATCH /printers/4': { data: {} } };
+  render(<PrintersPage />);
+  expect(await screen.findByTestId('edit-4')).toHaveTextContent('Set up');
+  expect(screen.queryByTestId('test-4')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('edit-4'));
+  const sheet = await screen.findByTestId('printer-sheet');
+  expect(within(sheet).getByTestId('printer-save')).toBeDisabled();
+  await userEvent.click(within(sheet).getByLabelText('Helper'));
+  expect(within(sheet).getByText(/This role can’t print yet/)).toBeInTheDocument();
+  await userEvent.click(within(sheet).getByTestId('printer-kind-label'));
+  await userEvent.click(within(sheet).getByTestId('printer-save'));
+  // The usual number of copies for labels, not the one for receipts.
+  await waitFor(() => expect(sent('PATCH', '/printers/4')).toEqual({ name: 'EPSON TM-T20III', kind: 'label', on: true, role_ids: [3], max_copies: null }));
+});
+
+it('sends a test page with a key of its own, and not while one is under way', async () => {
+  answers = { 'GET ': { data: overview() }, 'POST /printers/4/test': { status: 201, data: job({ state: 'waiting' }) } };
+  const { unmount } = render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('test-4'));
+  expect(String(sent('POST', '/printers/4/test').key).length).toBeGreaterThanOrEqual(8);
+  unmount();
+
+  answers['GET '] = { data: overview({ jobs: [job({ state: 'waiting', ended_at: null })], computers: [computer({ status: 'offline' })] }) };
+  render(<PrintersPage />);
+  expect(await screen.findByTestId('test-4')).toBeDisabled();
+  expect(screen.getByText('Test page: waiting, the computer is offline')).toBeInTheDocument();
+});
+
+it('asks before removing a computer, and says so when it failed', async () => {
+  answers = { 'GET ': { data: overview() }, 'DELETE /computers/9': { status: 500 } };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('remove-9'));
+  expect(calls('DELETE', '/computers/9')).toHaveLength(0);
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove computer' }));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('The computer wasn’t removed. Try again.', 'error'));
+  expect(screen.getByTestId('computer-9')).toBeInTheDocument();
+});
+
+it('never says that something was printed for certain', () => {
+  const t = (_key: string, fallback: string) => fallback;
+  expect(stateText({ state: 'sent', reason: null }, t)).toBe('Sent to the printer');
+  expect(stateText({ state: 'unknown', reason: 'no_answer' }, t)).toBe('May have printed. Check the printer.');
+  expect(stateText({ state: 'failed', reason: 'something_new' }, t)).toBe('Not printed');
+});

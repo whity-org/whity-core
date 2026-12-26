@@ -22,6 +22,7 @@ Welcome to the Whity Core documentation.
 - **[API keys](API-Keys.md)** — Call the API from another program: making a key, what it can reach, safe repeats with `Idempotency-Key`, limits and refusals.
 - **[Loyalty](Loyalty.md)** — Stamps, points, tiers and rewards: setting up, the counter, what customers see, the ledger.
 - **[Webhooks](Webhooks.md)** — Tell another program when something happens here: the events, checking the signature, retries, the worker.
+- **[Printers](Printers.md)** — Print from a browser or phone on a printer in the shop or office: connecting a computer, who may print, what happens to a print.
 - **[Data feed](Data-Feed.md)** — Let Power BI, Excel or Tableau read the workspace's figures over OData: feed keys, datasets, filters, paging and limits.
 - **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
 - **[AI models](AI-Models.md)** — Anthropic and Google keys (operator and workspace), the local runner, which model answers, usage, and the `Ai\Models` SDK service.

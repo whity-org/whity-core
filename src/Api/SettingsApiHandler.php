@@ -121,6 +121,7 @@ final class SettingsApiHandler
      *   settings.tab.public_forms = Public forms
      *   settings.tab.connections = Connections
      *   settings.tab.data_feed = Connect a tool
+     *   settings.tab.printers = Printers
      *   settings.tab.messages = Chat
      *   settings.tab.storage = Storage
      *   settings.tab.feature_flags = Feature flags
@@ -211,6 +212,8 @@ final class SettingsApiHandler
         // way to Connect a tool below, which keeps a row of its own only for people
         // who cannot open this one.
         ['id' => 'connections', 'href' => '/admin/settings/connections', 'label' => 'Connections', 'requiredPermission' => CorePermissions::API_KEYS_USE, 'orPermission' => [CorePermissions::WEBHOOKS_MANAGE, CorePermissions::CONNECTIONS_MANAGE], 'workspaceOnly' => true],
+        // Settings › Printers (WHIT-2155): the computers that print for Whity.
+        ['id' => 'printers', 'href' => '/admin/settings/printers', 'label' => 'Printers', 'requiredPermission' => CorePermissions::PRINTERS_MANAGE, 'workspaceOnly' => true],
         // Settings › Connect a tool (WHIT-1470, design section 43 §7.1): feed keys
         // for Power BI, Excel and other reporting tools.
         ['id' => 'data-feed', 'href' => '/admin/settings/data-feed', 'label' => 'Connect a tool', 'requiredPermission' => CorePermissions::FEED_USE, 'workspaceOnly' => true],

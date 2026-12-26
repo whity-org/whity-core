@@ -640,6 +640,12 @@ final class CorePermissions
     // included. Granted to the roles holding settings:write (Owner, Admin).
     public const API_KEYS_USE = 'api_keys:use';
     public const API_KEYS_MANAGE = 'api_keys:manage';
+    // Printing from the browser (migration 516, WHIT-2155, whity-desktop ADR
+    // 0011): connect computers and choose their printers, and print on the ones
+    // your role may use. Granted to the roles holding settings:write (Owner,
+    // Admin); printing itself is off until turned on (printing.enabled).
+    public const PRINTERS_MANAGE = 'printers:manage';
+    public const PRINTERS_PRINT = 'printers:print';
     // Outgoing webhooks (migration 403, WHIT-1505, design section 46 §4): which
     // other programs are told when something happens. Granted to the roles
     // holding settings:write (Owner, Admin).
@@ -867,6 +873,8 @@ final class CorePermissions
             self::FEED_USE,
             self::API_KEYS_USE,
             self::API_KEYS_MANAGE,
+            self::PRINTERS_MANAGE,
+            self::PRINTERS_PRINT,
             self::WEBHOOKS_MANAGE,
             self::CONNECTIONS_MANAGE,
             self::PLATFORM_READ,

@@ -83,6 +83,7 @@
     "public-forms": "/admin/settings/public-forms",
     "data-feed": "/admin/settings/data-feed",
     "connections": "/admin/settings/connections",
+    "printers": "/admin/settings/printers",
     "messages": "/admin/settings/messages",
     "email-domains": "/admin/settings/email-domains",
     "storage": "/admin/settings/storage",
