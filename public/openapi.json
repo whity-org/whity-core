@@ -257836,6 +257836,17 @@
                         },
                         "description": "Plugins turned on with it in this workspace"
                     },
+                    "reads": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "calendars",
+                                "documents"
+                            ]
+                        },
+                        "description": "What of people's own it can read: calendars of people who switch it on, finished documents a person may see"
+                    },
                     "seats": {
                         "type": "object",
                         "nullable": true,

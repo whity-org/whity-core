@@ -103,7 +103,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     {
         $this->pdo->prepare("INSERT INTO documents (tenant_id, template_name, title, created_by, created_at) VALUES (?, 'Quote', ?, ?, '2026-12-20 09:30:00')")->execute([$tenantId, $title, $by]);
 
-        return (int) $this->pdo->query('SELECT MAX(id) FROM documents')->fetchColumn();
+        return (int) $this->pdo->lastInsertId();
     }
 
     private function printed(int $tenantId, int $documentId, string $bytes): void
@@ -118,7 +118,10 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         ]);
     }
 
-    /** @param list<ReadableDocument> $documents @return list<string> */
+    /**
+     * @param list<ReadableDocument> $documents
+     * @return list<string>
+     */
     private static function titles(array $documents): array
     {
         return array_map(static fn (ReadableDocument $d): string => $d->title, $documents);
