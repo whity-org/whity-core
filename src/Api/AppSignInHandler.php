@@ -156,6 +156,7 @@ final class AppSignInHandler
             $asked['tenant_id'],
             $asked['tenant_trust'],
             $asked['challenge'],
+            $asked['token_epoch'],
         )] : ['error' => 'access_denied']);
     }
 

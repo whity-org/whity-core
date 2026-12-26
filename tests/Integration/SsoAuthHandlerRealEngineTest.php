@@ -1588,6 +1588,29 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM sessions'));
     }
 
+    /** Continue was pressed; then the password changes, or they sign out everywhere, before the app comes for its session. */
+    public function testWhatEndsThePersonsSessionsEndsTheirUnusedCode(): void
+    {
+        $this->pdo->exec('UPDATE profiles SET token_epoch = 7 WHERE id = ' . $this->profileId);
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $code = $this->continueInApp()['code'];
+        self::assertSame(200, $this->exchange($code)->getStatusCode(), 'an account that changed its password before');
+
+        $this->primeNativeFlow();
+        $code = $this->continueInApp()['code'];
+        $this->pdo->exec('UPDATE profiles SET token_epoch = token_epoch + 1 WHERE id = ' . $this->profileId);
+        $sessions = (int) $this->col('SELECT COUNT(*) FROM sessions');
+        $refused = $this->exchange($code);
+        self::assertSame(401, $refused->getStatusCode());
+        self::assertStringNotContainsString('access_token', $refused->getBody());
+        self::assertSame($sessions, (int) $this->col('SELECT COUNT(*) FROM sessions'));
+        self::assertSame(
+            'signed_out',
+            json_decode((string) $this->col("SELECT metadata FROM audit_log WHERE action = 'auth.native.exchange_refused' ORDER BY id DESC LIMIT 1"), true)['reason'] ?? null,
+        );
+    }
+
     public function testThePagesCookieOpensNothingElse(): void
     {
         $this->linkIdentity();
@@ -1725,8 +1748,8 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         // The daily job covers an instance nobody exchanges on. It runs on the
         // real clock, so these rows are dated against it.
         $codes = new \Whity\Auth\NativeSignInCodes($this->pdo);
-        $codes->issue($this->profileId, 'alice@acme.test', $this->providerId, 0, false, 'challenge-0123456789012345678901234567890123', 60);
-        $codes->issue($this->profileId, 'alice@acme.test', $this->providerId, 0, false, 'challenge-0123456789012345678901234567890123', -1);
+        $codes->issue($this->profileId, 'alice@acme.test', $this->providerId, 0, false, 'challenge-0123456789012345678901234567890123', 0, 60);
+        $codes->issue($this->profileId, 'alice@acme.test', $this->providerId, 0, false, 'challenge-0123456789012345678901234567890123', 0, -1);
         ob_start();
         (new \Whity\Commands\RevokedTokensCleanupCommand($this->pdo))->execute();
         $output = (string) ob_get_clean();

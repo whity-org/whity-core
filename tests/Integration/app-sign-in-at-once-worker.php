@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The second press of Continue, for AppSignInTwicePostgresTest, on its own
+ * The second press of Continue, for AppSignInAtOncePostgresTest, on its own
  * connection. What to answer comes on stdin; the status goes to stdout.
  */
 

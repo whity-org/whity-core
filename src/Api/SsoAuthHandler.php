@@ -1578,6 +1578,9 @@ final class SsoAuthHandler
         if (!hash_equals($row['code_challenge'], \Whity\Auth\NativeSignInCodes::challengeFor($verifier))) {
             return $this->exchangeRefused('wrong_verifier', $row['profile_id'], $ip);
         }
+        if (!$row['current']) {
+            return $this->exchangeRefused('signed_out', $row['profile_id'], $ip);
+        }
 
         $result = $this->auth->completeFederatedLogin(
             $row['profile_id'],
@@ -1585,6 +1588,7 @@ final class SsoAuthHandler
             $request,
             $row['tenant_trust'] ? $row['provider_tenant_id'] : null,
             $row['tenant_trust'],
+            atEpoch: $row['token_epoch'],
         );
         $this->audit?->record('auth.native.exchanged', [
             'tenant_id'   => $row['tenant_trust'] ? $row['provider_tenant_id'] : null,
