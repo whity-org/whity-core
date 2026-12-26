@@ -954,6 +954,7 @@
         "audit.target.agent": "مساعد",
         "audit.target.api_key": "مفتاح برمجي",
         "audit.target.connection": "اتصال",
+        "audit.target.customer": "أحد العملاء",
         "audit.target.payment": "دفعة",
         "audit.target.person": "شخص",
         "audit.target.platform": "المنصة",
