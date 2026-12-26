@@ -18,6 +18,7 @@ use Whity\Core\Response;
 use Whity\Core\Store\SharedStoreInterface;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceClosedException;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 
 /**
@@ -254,7 +255,7 @@ final class RunnerApiHandler
         $header = (string) $request->getHeader('Authorization');
         $computer = preg_match('/^Bearer +(\S+)$/Di', trim($header), $m) === 1 ? $this->computers->byCredential($m[1]) : null;
         if ($computer === null) {
-            return Response::error('This computer isn\'t connected to Whity any more. Pair it again.', 401, ['code' => 'not_connected'])
+            return CredentialRefusal::error('This computer isn\'t connected to Whity any more. Pair it again.', ['code' => 'not_connected'])
                 ->withHeaders(['WWW-Authenticate' => 'Bearer']);
         }
         // The credential names the workspace. A closed one refuses here.

@@ -200,7 +200,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 128: a customer's sales order, which was left out when the other bills were let through (WHIT-1834).
         // 129: a customer getting new codes for their own loyalty cards (WHIT-1988).
         // 130: an invitation page saying it was opened; the invited person isn't signed in, and every token gets the same answer (WHIT-2025).
-        self::assertLessThanOrEqual(130, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 137: a computer that prints: pairing with a one-time code, then its own jobs with its own credential (WHIT-2155).
+        self::assertLessThanOrEqual(137, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */
