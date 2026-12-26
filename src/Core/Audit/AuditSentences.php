@@ -327,6 +327,8 @@ final class AuditSentences
      *   audit.target.unit = a unit
      *   audit.target.customer = a customer
      *   audit.target.payment = a payment
+     *   audit.target.computer = a computer
+     *   audit.target.printer = a printer
      *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *

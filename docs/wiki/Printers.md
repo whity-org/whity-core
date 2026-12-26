@@ -1,0 +1,51 @@
+# Printers
+
+Press Print in Whity, in a browser or on a phone, and the paper comes out on a printer in the shop or the office (WHIT-2155). A small program, Whity Runner, does the printing on the computer the printer is connected to. How it is built is in whity-desktop, ADR 0011.
+
+Related: [AUDIT_TRAIL](AUDIT_TRAIL.md)
+
+## Set it up
+
+Settings › Printers. It needs `printers:manage`, which roles that hold `settings:write` (Owner and Admin) get.
+
+1. Turn on **Print from Whity**. It is off in every workspace until someone does.
+2. **Add a computer.** Whity shows a line to run on that computer, and a code to type there. The code works once, for 10 minutes.
+3. The computer appears on the page with a six-digit number. Check that the computer shows the same number, then let it print. A computer nobody lets in is forgotten after an hour.
+4. **Set up each printer:** its name, what it prints, and the roles that may use it. A printer is off until it has a name and a role.
+5. **Print a test page.**
+
+## Who may print
+
+A person prints on a printer when all of these are true, and Whity checks them again when the computer asks for the job:
+
+- printing is on in the workspace;
+- the person's role holds `printers:print`;
+- the printer is on, and one of the person's roles is chosen for it.
+
+## What happens to a print
+
+| It says | It means |
+| --- | --- |
+| Waiting for the computer | The computer has not taken it yet. A print nobody takes in time is not printed later. |
+| Sending to the printer | The computer took it. |
+| Sent to the printer | The printer took it. Most printers don't say whether paper came out, so Whity doesn't either. |
+| Not printed | It never reached the printer. The page says why. |
+| May have printed | The computer stopped while it was sending. Look at the printer. Whity never sends it again by itself, because it could come out twice. |
+
+A document is deleted from Whity as soon as its print ends. Removing a computer, turning a printer off or turning printing off cancels what waits, deletes those documents and works at once.
+
+Every print, and every change to a computer or a printer, is in the audit log with who did it. The document itself never is.
+
+## For a program that prints
+
+`GET /api/v1/printing/printers` lists the printers the signed-in person may use. The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
+
+## Limits
+
+| What | How many |
+| --- | --- |
+| Computers in a workspace | 50 |
+| Prints waiting for one printer | 50 |
+| One document | 10 MB |
+| Copies in one go | 5 documents, 10 receipts, 100 labels; receipts and labels can be raised to 1,000 |
+| Wrong codes in 10 minutes | 10 from one address, 20 for one workspace |

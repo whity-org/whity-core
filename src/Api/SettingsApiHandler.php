@@ -121,6 +121,7 @@ final class SettingsApiHandler
      *   settings.tab.public_forms = Public forms
      *   settings.tab.connections = Connections
      *   settings.tab.data_feed = Connect a tool
+     *   settings.tab.printers = Printers
      *   settings.tab.messages = Chat
      *   settings.tab.storage = Storage
      *   settings.tab.feature_flags = Feature flags
