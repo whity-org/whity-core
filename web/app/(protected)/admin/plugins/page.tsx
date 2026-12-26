@@ -14,6 +14,7 @@ import { useNavigation } from '@/lib/navigation-context';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
 import { classifyPluginVersion, type PluginVersionTier } from '@/lib/plugin-version-badge';
 import { useRichTranslation, useTranslation } from '@whity/features/i18n';
+import { useCounted } from '@/lib/easy-words';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { PluginsTabs } from '@/components/plugins/plugins-tabs';
 import { PluginWorkspaceAccess, WorkspaceCodePlugins } from '@/components/plugins/workspace-code-plugins';
@@ -105,6 +106,7 @@ export default function PluginsPage() {
   const { addToast } = useToast();
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const counted = useCounted();
   const rt = useRichTranslation('admin');
   const hasAccess = hasPermission(PLUGINS_READ);
 
@@ -490,6 +492,20 @@ export default function PluginsPage() {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  // Who loses it, and that they hear about it. Only the operator is told how many.
+  const whoUses = (usedBy: PluginEntry['used_by']): string => {
+    if (!usedBy) return '';
+    const n = usedBy.workspaces;
+    if (n === 0) return t('plugins.uninstall.usedBy.none', 'No workspace uses it.');
+    if (usedBy.all && n > 2) return t('plugins.uninstall.usedBy.all', 'It is on for all {n} workspaces. Their admins get a notice in their Inbox.', { n: String(n) });
+    return counted(n, {
+      one: t('plugins.uninstall.usedBy.one', '1 workspace uses it. Its admins get a notice in their Inbox.'),
+      two: t('plugins.uninstall.usedBy.two', '2 workspaces use it. Their admins get a notice in their Inbox.'),
+      few: t('plugins.uninstall.usedBy.few', '{n} workspaces use it. Their admins get a notice in their Inbox.', { n: String(n) }),
+      other: t('plugins.uninstall.usedBy.other', '{n} workspaces use it. Their admins get a notice in their Inbox.', { n: String(n) }),
+    });
   };
 
   // Trigger Uninstall Dialog
@@ -1158,10 +1174,15 @@ export default function PluginsPage() {
         open={uninstallTarget !== null}
         onOpenChange={(open) => !open && setUninstallTarget(null)}
         title={t('plugins.uninstall.question', 'Uninstall {name}?', { name: uninstallTarget?.name ?? '' })}
-        description={t(
-          'plugins.uninstall.keeps',
-          'It turns off now and its screens, blocks and tools go away, for every workspace. Its data is kept for 30 days, and reinstalling in that time restores everything. After that the data is deleted.',
-        )}
+        description={[
+          whoUses(uninstallTarget?.used_by),
+          t(
+            'plugins.uninstall.keeps',
+            'It turns off now and its screens, blocks and tools go away, for every workspace. Its data is kept for 30 days, and reinstalling in that time restores everything. After that the data is deleted.',
+          ),
+        ]
+          .filter(Boolean)
+          .join(' ')}
         confirmLabel={t('plugins.uninstall.submit', 'Uninstall plugin')}
         cancelLabel={t('plugins.uninstall.cancel', 'Cancel')}
         loading={uninstalling}

@@ -14857,6 +14857,10 @@ final class CoreApiSchemas
                     'offline' => self::bool(),
                 ], ['host', 'reviewed_at', 'checked_at', 'offline']), ['nullable' => true]),
                 // Operators only.
+                'used_by' => self::object([
+                    'workspaces' => self::int(),
+                    'all' => self::bool(),
+                ], ['workspaces', 'all']) + ['description' => 'How many workspaces have it on, and whether it is on for all of them. Operators only.'],
                 'install' => self::object([
                     'source' => self::str(),
                     'store_host' => self::str(true),

@@ -40626,6 +40626,11 @@ export interface components {
                 checked_at: string;
                 offline: boolean;
             } | null;
+            /** @description How many workspaces have it on, and whether it is on for all of them. Operators only. */
+            used_by?: {
+                workspaces: number;
+                all: boolean;
+            };
             install?: {
                 source: string;
                 store_host?: string | null;

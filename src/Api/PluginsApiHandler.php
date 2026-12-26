@@ -23,6 +23,7 @@ use Whity\Core\Exception\PluginPackageInvalid;
 use Whity\Core\Exception\PluginPersistenceException;
 use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginRemovalNotifier;
 use Whity\Core\Plugin\PluginStoredData;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Sdk\Tenant\PluginTablesInterface;
@@ -336,6 +337,12 @@ class PluginsApiHandler
             // Errors and file names describe the deployment, not the workspace
             // asking: a stack trace can carry paths and other workspaces' data.
             $operator = PluginOperatorGate::isOperator();
+            if ($operator && $this->pdo !== null) {
+                $use = new CodePluginActivation($this->pdo);
+                foreach ($plugins as $i => $plugin) {
+                    $plugins[$i]['used_by'] = self::usedBy($use, (string) $plugin['name']);
+                }
+            }
             if (!$operator) {
                 $plugins = array_map(
                     static function (array $plugin): array {
@@ -876,17 +883,19 @@ class PluginsApiHandler
                 'files' => $plan['files'],
                 'secrets' => $plan['secrets'],
                 'left' => (object) $plan['left'],
-                'workspaces' => (new CodePluginActivation($this->pdo))->workspacesUsing($name),
+                ...self::usedBy(new CodePluginActivation($this->pdo), $name),
             ]);
         }
 
+        $atOnce = false;
         if ($this->records->removal($name) === null) {
-            $kept = $this->keepForThirtyDays($request, $identifier);
+            $atOnce = true;
+            $kept = $this->keepForThirtyDays($request, $identifier, tell: false);
             if ($kept->getStatusCode() !== 200) {
                 return $kept;
             }
         }
-        $result = $job->purge($loader, only: $name);
+        $result = $job->purge($loader, only: $name, atOnce: $atOnce);
         $this->bumpTopologyEpoch();
         if ($result['purged'] !== [$name]) {
             error_log('[PluginsApiHandler] uninstall failed: ' . ($result['reasons'][$name] ?? 'not found'));
@@ -910,6 +919,12 @@ class PluginsApiHandler
             'secrets' => $result['removed'][$name]['secrets'],
             'left' => (object) $result['removed'][$name]['left'],
         ]], 200);
+    }
+
+    /** @return array{workspaces: int, all: bool} how many workspaces have it on, and whether that is because it is on for everyone */
+    private static function usedBy(CodePluginActivation $use, string $name): array
+    {
+        return ['workspaces' => $use->workspacesUsing($name), 'all' => $use->accessOf($name) === CodePluginActivation::ALL];
     }
 
     /** @param array<string, mixed> $deletes */
@@ -1085,13 +1100,18 @@ class PluginsApiHandler
         ]);
 
         if (DbBool::of($removal['was_active'])) {
-            return $this->enable($request, ['name' => (string) $removal['plugin_key']]);
+            $enabled = $this->enable($request, ['name' => (string) $removal['plugin_key']]);
+            if ($enabled->getStatusCode() === 200 && $this->pdo !== null) {
+                PluginRemovalNotifier::forInstallation($this->pdo)->back($removal, $this->pluginLoader?->getDisplayNames()[$name] ?? null);
+            }
+
+            return $enabled;
         }
 
         return Response::json(['data' => ['message' => "Plugin {$name} reinstalled", 'state' => 'disabled']], 200);
     }
 
-    private function keepForThirtyDays(Request $request, string $identifier): Response
+    private function keepForThirtyDays(Request $request, string $identifier, bool $tell = true): Response
     {
         if ($this->records === null) {
             return Response::error('Database connection unavailable', 503);
@@ -1139,6 +1159,9 @@ class PluginsApiHandler
         }
 
         $this->records->markRemoved($name, $key ?? $identifier, $version, $wasActive, PluginOperatorGate::actorProfile($request));
+        if ($tell && $this->pdo !== null) {
+            PluginRemovalNotifier::forInstallation($this->pdo)->removed($name, $this->pluginLoader?->getDisplayNames()[$name] ?? null);
+        }
         $this->auditLogger?->record('plugin.uninstalled', [
             'target_type' => 'plugin',
             'metadata' => ['plugin' => $name, 'version' => $version, 'kept_days' => PluginRecords::KEEP_DAYS],

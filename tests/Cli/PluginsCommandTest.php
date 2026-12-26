@@ -158,7 +158,7 @@ class PluginsCommandTest extends TestCase
     /** @return iterable<string, array{?string, ?string, int, int, string}> */
     public static function answers(): iterable
     {
-        yield 'says how many use it' => [null, null, 1, 1, '4 workspaces'];
+        yield 'says how many use it' => [null, null, 1, 1, '4 workspaces use it. Their admins get a notice in their Inbox.'];
         yield 'says about' => [null, null, 1, 1, 'about 12'];
         yield 'typed right' => ['HelloWorld', null, 0, 2, 'its data is deleted'];
         yield 'typed wrong' => ['helloworld', null, 1, 1, 'Nothing was removed'];

@@ -583,10 +583,12 @@ class PluginsCommand extends BaseCommand implements CliCommand
         $tables = array_map(strval(...), (array) ($deletes['tables'] ?? []));
         echo "This deletes '{$name}' and its data for good, in every workspace. It can't be reinstalled with its data.\n";
         if (isset($deletes['workspaces'])) {
-            echo '  Used in      : ' . match ((int) $deletes['workspaces']) {
-                0 => 'no workspace',
-                1 => '1 workspace',
-                default => (int) $deletes['workspaces'] . ' workspaces',
+            $count = (int) $deletes['workspaces'];
+            echo '  ' . match (true) {
+                $count === 0 => 'No workspace uses it.',
+                $count === 1 => '1 workspace uses it. Its admins get a notice in their Inbox.',
+                $count > 2 && ($deletes['all'] ?? false) === true => "It is on for all {$count} workspaces. Their admins get a notice in their Inbox.",
+                default => "{$count} workspaces use it. Their admins get a notice in their Inbox.",
             } . "\n";
         }
         echo '  Its code     : yes' . "\n";

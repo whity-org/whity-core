@@ -230956,6 +230956,22 @@
                         ],
                         "nullable": true
                     },
+                    "used_by": {
+                        "type": "object",
+                        "properties": {
+                            "workspaces": {
+                                "type": "integer"
+                            },
+                            "all": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "workspaces",
+                            "all"
+                        ],
+                        "description": "How many workspaces have it on, and whether it is on for all of them. Operators only."
+                    },
                     "install": {
                         "type": "object",
                         "properties": {
