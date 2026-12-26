@@ -70,6 +70,8 @@ final class MessagingRealEngineTest extends TestCase
     /** @var list<array{0: string, 1: array<string, mixed>, 2: array<string, mixed>}> */
     private array $jobs = [];
 
+    private bool $queueBroken = false;
+
     protected function setUp(): void
     {
         TenantContext::reset();
@@ -97,6 +99,9 @@ final class MessagingRealEngineTest extends TestCase
             $mailer,
             $secrets,
             function (string $name, array $payload, array $opts): int {
+                if ($this->queueBroken) {
+                    throw new \RuntimeException('The queue is not there.');
+                }
                 $this->jobs[] = [$name, $payload, $opts];
 
                 return count($this->jobs);
@@ -260,6 +265,113 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame('skipped', $this->messaging->deliver(self::A, $cut));
         self::assertSame('sent', $this->messaging->deliver(self::A, (int) $new['id']));
         self::assertCount(1, $this->mail);
+    }
+
+    /** The customer can't be reached that way now: the writer reads why, and may try again later. */
+    public function testSendAgainThatCannotGoLeavesTheFailedOneAsItWas(): void
+    {
+        $this->messaging->channels()->register('Test', [new class implements MessageChannel {
+            public function key(): string
+            {
+                return 'texts';
+            }
+
+            public function label(): array
+            {
+                return ['en' => 'Texts', 'ar' => 'رسائل'];
+            }
+
+            public function isEnabled(int $tenantId): bool
+            {
+                return true;
+            }
+
+            public function capabilities(): ChannelCapabilities
+            {
+                return new ChannelCapabilities(requiresTemplate: true, freeformWindowSeconds: 86400);
+            }
+
+            public function send(OutboundMessage $message): SendOutcome
+            {
+                return SendOutcome::sent('text-1');
+            }
+
+            public function receive(int $tenantId, string $rawBody, array $headers): array
+            {
+                return [];
+            }
+
+            public function templates(int $tenantId): array
+            {
+                return [];
+            }
+        }]);
+        $key = (string) array_values(array_filter($this->messaging->channels()->keys(), static fn (string $k): bool => str_ends_with($k, ':texts')))[0];
+        $handler = new MessagesApiHandler($this->messaging, $this->settings);
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+        $press = fn (int $id): Response => $handler->sendAgain($this->staffRequest(self::STAFF_A, 'POST', '/x'), ['id' => (string) $id]);
+        $failed = function (int $conversation) use ($key): int {
+            $id = $this->messaging->messages()->insert(self::A, $conversation, [
+                'kind' => 'outbound', 'status' => 'queued', 'body_text' => 'Ready.', 'author_profile_id' => self::STAFF_A, 'source' => 'staff.reply', 'channel' => $key,
+            ]);
+            $this->messaging->messages()->markFailed(self::A, $id, 'No signal');
+
+            return $id;
+        };
+        $asBefore = function (int $id, int $messages): void {
+            $row = (array) $this->messaging->messages()->find(self::A, $id);
+            self::assertSame(['failed', 'No signal'], [$row['status'], $row['status_detail']]);
+            self::assertSame($messages, $this->rows('messages'), 'no new one');
+            self::assertSame([], $this->jobs);
+        };
+
+        // It went by text once, and there is no number any more: the conversation is by email.
+        $byEmail = $this->messaging->conversations()->create(self::A, 'email', 'x@example.test', 'X', null, null);
+        $noAddress = $failed($byEmail);
+        $answer = $press($noAddress);
+        self::assertSame(422, $answer->getStatusCode());
+        self::assertStringContainsString('there is no address to send to', $answer->getBody());
+        $asBefore($noAddress, 1);
+
+        // They wrote two days ago: only a template may go.
+        $byText = $this->messaging->conversations()->create(self::A, $key, '+962790000000', 'X', null, null);
+        $wrote = function (int $ago) use ($byText): void {
+            $this->pdo->exec("UPDATE conversations SET last_inbound_at = '" . gmdate('Y-m-d H:i:s', time() - $ago) . "' WHERE id = {$byText}");
+        };
+        $wrote(2 * 86400);
+        $needsTemplate = $failed($byText);
+        $answer = $press($needsTemplate);
+        self::assertSame(422, $answer->getStatusCode());
+        self::assertStringContainsString('approved template', $answer->getBody());
+        $asBefore($needsTemplate, 2);
+
+        // They write again, and now it goes.
+        $wrote(60);
+        self::assertSame(201, $press($needsTemplate)->getStatusCode());
+        self::assertSame(3, $this->rows('messages'));
+    }
+
+    /** The queue can't take it: nothing half-made stays, and the next press sends one. */
+    public function testSendAgainThatBreaksHalfWayLeavesNothing(): void
+    {
+        $first = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
+        $cut = $this->cutOff((int) $first['conversation_id'], 'Ready.');
+        $before = $this->rows('messages');
+        $this->queueBroken = true;
+        try {
+            $this->messaging->sendAgain(self::A, $cut, self::STAFF_A);
+            self::fail('It went through.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('The queue is not there.', $e->getMessage());
+        }
+        self::assertFalse($this->pdo->inTransaction());
+        self::assertSame($before, $this->rows('messages'));
+        self::assertSame(MessagingService::CUT_OFF, ((array) $this->messaging->messages()->find(self::A, $cut))['status_detail']);
+
+        $this->queueBroken = false;
+        self::assertNotNull($this->messaging->sendAgain(self::A, $cut, self::STAFF_A));
+        self::assertSame($before + 1, $this->rows('messages'));
     }
 
     /** At the same instant, each on a connection of their own. */

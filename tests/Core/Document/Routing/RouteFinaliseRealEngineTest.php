@@ -1555,6 +1555,32 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertCount($place === Events::DOCUMENT_FINALISED ? 2 : 1, $this->firedOf(Events::DOCUMENT_FINALISED));
     }
 
+    /** A request whose transaction failed can't let go itself: what ends every request and job does. */
+    public function testTheStepIsFreeAfterARequestThatFailedInItsTransaction(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Two connections need PostgreSQL.');
+        }
+        $db = \Whity\Database\Database::withFactory(fn (): PDO => $this->secondConnection($this->pdo));
+        $request = new RouteFinalisationRepository($db->getPdo());
+        $db->getPdo()->beginTransaction();
+        self::assertTrue($request->hold(7));
+        foreach ([fn () => $db->getPdo()->exec('SELECT no_such_column'), fn () => $request->letGo(7)] as $fails) {
+            try {
+                $fails();
+                self::fail('The transaction has failed.');
+            } catch (\PDOException) {
+            }
+        }
+        self::assertFalse($this->finalisations->hold(7), 'still held');
+
+        $db->resetSessionState();
+        self::assertTrue($this->finalisations->hold(7));
+        self::assertSame('1', (string) $db->getPdo()->query('SELECT 1')->fetchColumn(), 'the same connection goes on');
+        $this->finalisations->letGo(7);
+        $db->disconnect();
+    }
+
     /**
      * WHIT-2033: a PDF that takes longer than the few minutes after which the
      * queue looks. The first try is alive, so nothing else begins.
