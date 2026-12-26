@@ -44,7 +44,10 @@ for (const { who, email, pages } of PEOPLE) {
   });
   if (!keep) {
     const page = await context.newPage();
-    await page.goto('/login', { waitUntil: 'networkidle' });
+    // A signed-out page leaves the bodies of two 401s unread, and the browser counts those requests as
+    // open for as long as they are `no-store`: it never goes idle. The wait gives the form time to start.
+    await page.goto('/login', { waitUntil: 'load' });
+    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(PASSWORD);
     const answer = page.waitForResponse((r) => r.url().includes('/api/v1/login') && r.request().method() === 'POST');
