@@ -229,6 +229,26 @@ final class HandOverRealEngineTest extends TestCase
         self::assertStringContainsString('answered or moved just now', $answer->getBody());
     }
 
+    /** The step on record is the one the item is at. */
+    public function testAnItemIsNotMovedAtAnotherStep(): void
+    {
+        $route = $this->withHead();
+        $item = $this->item($route, Flow::HEAD);
+        $move = fn (int $step): Response => $this->flow->routesApi(true)->moveTo(
+            Flow::request('POST', '/api/routes/' . $route['id'] . '/move-to', Flow::COORDINATOR, ['step_id' => $step, 'item_id' => $item, 'profile_id' => Flow::MEMBER, 'reason' => 'On leave']),
+            ['routeId' => (string) $route['id']],
+        );
+        $other = $this->flow->count('SELECT MIN(id) FROM document_route_steps WHERE route_id = ' . (int) $route['id']);
+        self::assertNotSame($this->step($item), $other);
+        foreach ([$other, 999999] as $step) {
+            $answer = $move($step);
+            self::assertSame(422, $answer->getStatusCode());
+            self::assertStringContainsString('not at that step', $answer->getBody());
+        }
+        self::assertTrue($this->flow->holds($route, Flow::HEAD));
+        self::assertSame(200, $move($this->step($item))->getStatusCode());
+    }
+
     /** An owner who may not read the item moves it all the same; somebody else is told nothing about it. */
     public function testAnOwnerMovesWhatTheyMayNotRead(): void
     {

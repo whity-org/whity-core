@@ -428,7 +428,8 @@ function PeopleOf({
             <li key={person.item_id} className="flex flex-wrap items-center gap-3 py-3">
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-medium">
-                  <bdi>{withStandIn(person)}</bdi>
+                  {/* With a stand-in it is a sentence, read the way the page is. */}
+                  {person.stand_in ? withStandIn(person) : <bdi>{withStandIn(person)}</bdi>}
                 </p>
                 {(person.late_by > 0 || !person.can_answer) && (
                   <p className="text-sm text-muted-foreground">{person.can_answer ? lateWord(person.late_by) : t('waiting.noAccess', 'No access any more')}</p>

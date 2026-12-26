@@ -193,6 +193,8 @@ export function MoveTo({
   const [words, setWords] = useState('');
   const [choices, setChoices] = useState<Choices | null>(null);
   const [failed, setFailed] = useState(false);
+  // Nobody at all may take it, whatever is searched for.
+  const [nobody, setNobody] = useState(false);
   const [chosen, setChosen] = useState<{ id: number; name: string } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -208,6 +210,7 @@ export function MoveTo({
             if (!current) return;
             setFailed(!response.ok || data === undefined);
             setChoices(response.ok && data !== undefined ? data.data : null);
+            setNobody(response.ok && data !== undefined && words.trim() === '' && data.data.people.length === 0 && !data.data.more);
           } catch {
             if (current) setFailed(true);
           }
@@ -285,7 +288,7 @@ export function MoveTo({
               <p className="text-sm text-error-text" role="alert">{t('where.move.noList', 'The people could not be loaded. Close this and try again.')}</p>
             ) : choices === null ? (
               <p className="text-sm text-muted-foreground" role="status">{t('where.move.loading', 'Loading people')}</p>
-            ) : people.length === 0 && words.trim() === '' && !choices.more ? (
+            ) : nobody && chosen === null ? (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground" role="status">
                   {t('where.move.nobodyHere', 'Nobody here may take it: the others sent it, dealt with it already, or are left out of this step. Somebody new can.')}
@@ -327,12 +330,14 @@ export function MoveTo({
               {t('where.move.toYou', 'You are taking it yourself. The other administrators are told, and the record shows it beside your answer.')}
             </p>
           )}
-          <div className="space-y-1">
-            <label htmlFor={`${id}-reason`} className="text-sm font-medium">
-              {t('where.move.reason', 'Why')}
-            </label>
-            <Textarea id={`${id}-reason`} dir="auto" rows={3} maxLength={MAX_REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
-          </div>
+          {(!nobody || chosen !== null) && (
+            <div className="space-y-1">
+              <label htmlFor={`${id}-reason`} className="text-sm font-medium">
+                {t('where.move.reason', 'Why')}
+              </label>
+              <Textarea id={`${id}-reason`} dir="auto" rows={3} maxLength={MAX_REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
+            </div>
+          )}
           {refusal !== null && (
             <p className="text-sm text-error-text" role="alert">
               {refusal}
@@ -343,9 +348,11 @@ export function MoveTo({
           <Button variant="outline" onClick={close}>
             {t('subject.cancel', 'Cancel')}
           </Button>
-          <Button loading={busy} disabled={busy || chosen === null || reason.trim() === ''} onClick={() => void move()}>
-            {t('where.move.go', 'Move it')}
-          </Button>
+          {(!nobody || chosen !== null) && (
+            <Button loading={busy} disabled={busy || chosen === null || reason.trim() === ''} onClick={() => void move()}>
+              {t('where.move.go', 'Move it')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -147,6 +147,8 @@ describe('Waiting for approval', () => {
     const dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByText(/Nobody here may take it/)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Invite somebody' })).toHaveAttribute('href', '/admin/users');
+    expect(within(dialog).queryByLabelText('Why')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Move it' })).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'End it' }));
     expect(await screen.findByText('End this?')).toBeInTheDocument();
   });

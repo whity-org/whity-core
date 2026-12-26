@@ -709,7 +709,12 @@ final class RoutesApiHandler
         if ($itemId !== null && !is_int($itemId)) {
             return Response::error("'item_id' must be a number.", 422, ['field' => 'item_id']);
         }
-        $from = $itemId === null ? null : ($this->recipients->findById($itemId, $tenantId)['profile_id'] ?? null);
+        $item = $itemId === null ? null : $this->recipients->findById($itemId, $tenantId);
+        $from = $item['profile_id'] ?? null;
+        // What goes on record is the step the item is at, never a number that was sent along.
+        if ($item !== null && (int) $item['step_id'] !== $stepId) {
+            return Response::error('This is not at that step. Look at it again.', 422, ['field' => 'step_id']);
+        }
         $step = $itemId === null ? ($this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null) : null;
         if (($step['sent_back'] ?? false) && !$this->mayOpenForm($tenantId, $route, $profileId)) {
             return Response::error('They may not fill in this form, so they can’t change it. Choose somebody else.', 422, ['field' => 'profile_id']);
