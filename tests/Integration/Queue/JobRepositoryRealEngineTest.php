@@ -146,7 +146,7 @@ final class JobRepositoryRealEngineTest extends TestCase
             self::assertNull($this->repo->reserve(), 'not before the minute is over');
             $this->pdo->exec("UPDATE jobs SET available_at = '2020-01-01 00:00:00'");
         }
-        self::assertSame(['id' => $id, 'attempts' => 1], array_intersect_key($this->repo->reserve() ?? [], ['id' => 1, 'attempts' => 1]));
+        self::assertSame(['id' => $id, 'attempts' => 1], array_intersect_key((new JobRepository($this->pdo))->reserve() ?? [], ['id' => 1, 'attempts' => 1]));
         $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
         self::assertCount(1, $this->repo->stopAbandoned(300));
         self::assertSame('stopped', $this->repo->find(self::TENANT_A, $id)['status'] ?? null);
