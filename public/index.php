@@ -10882,6 +10882,14 @@ if ($isWorker) {
             break;
         }
 
+        // WHIT-2123: a plugin was updated while this worker had it loaded. Only a
+        // fresh worker can run the new version.
+        if ($pluginLoader->holdsReplacedCode()) {
+            error_log("[FrankenPHP Worker] A loaded plugin was updated. Recycling worker.");
+            $db->disconnect();
+            break;
+        }
+
         if ($kernel->hasExceededMemoryLimit()) {
             error_log("[FrankenPHP Worker] Memory limit exceeded. Recycling worker gracefully.");
             // Release the worker's database connection eagerly on the memory-recycle
