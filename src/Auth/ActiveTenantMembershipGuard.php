@@ -6,6 +6,7 @@ namespace Whity\Auth;
 
 use PDO;
 use Whity\Auth\Exception\InvalidMembershipException;
+use Whity\Core\Identity\MemberStanding;
 
 /**
  * Membership gate for the {profile_id, active_tenant_id} JWT claims
@@ -132,16 +133,7 @@ final class ActiveTenantMembershipGuard
     private function hasActiveMembership(int $profileId, int $tenantId): bool
     {
         try {
-            $stmt = $this->db->prepare(
-                "SELECT 1 FROM memberships m
-                 JOIN profiles p ON p.id = m.profile_id
-                 WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status IN ('active', 'service')
-                   AND p.status <> 'inactive'
-                 LIMIT 1"
-            );
-            $stmt->execute([$profileId, $tenantId]);
-
-            return (bool) $stmt->fetchColumn();
+            return MemberStanding::mayAct($this->db, $tenantId, $profileId);
         } catch (\Exception) {
             // Fail closed: an unreadable membership table must not grant access.
             return false;

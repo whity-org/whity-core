@@ -2,7 +2,8 @@
 
 /**
  * What a person may approve from a row, on Home and in the Inbox, and what the
- * row shows of it (WHIT-1816). One place, so the two never differ.
+ * row shows of it (WHIT-1816). Easy mode offers Yes by the same rule (WHIT-2039).
+ * One place, so they never differ.
  *
  * A row decides only what stays inside the workspace, can be undone, and is
  * shown there in full. Everything else opens: what reaches a customer or moves
@@ -57,6 +58,8 @@ export function changesInFull(proposal: AgentProposal): RowChange[] | null {
   const rows = Array.isArray(previewed)
     ? previewed.map((row: { field?: unknown; label?: unknown; before?: unknown; after?: unknown }) => ({ field: String(row?.field ?? row?.label ?? ''), before: row?.before, after: row?.after }))
     : Object.entries(args).map(([field, after]) => ({ field, before: undefined, after }));
+  // The preview may leave out something the call sends: that is read on its own page.
+  if (Object.keys(args).some((key) => !rows.some((row) => row.field === key))) return null;
   if (rows.length > MOST_CHANGES || (rows.length === 0 && !proposal.subject)) return null;
 
   const changes: RowChange[] = [];

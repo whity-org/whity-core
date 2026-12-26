@@ -182,7 +182,7 @@ describe('a text the reader does not see', () => {
       }),
     ];
     render(<ApprovalsPage />);
-    expect(await screen.findAllByRole('button', { name: 'Also in الإنجليزية' })).toHaveLength(2);
+    expect(await screen.findAllByRole('button', { name: /Also in الإنجليزية$/ })).toHaveLength(2);
   });
 
   it('sends a row on Home or in the Inbox to the whole card', () => {

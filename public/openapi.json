@@ -43172,6 +43172,13 @@
                                                             "type": "integer",
                                                             "description": "How many records are linked."
                                                         },
+                                                        "unsure": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/ProductUnsureRecord"
+                                                            },
+                                                            "description": "Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already."
+                                                        },
                                                         "log": {
                                                             "type": "array",
                                                             "items": {
@@ -43182,6 +43189,7 @@
                                                     "required": [
                                                         "jobs",
                                                         "links",
+                                                        "unsure",
                                                         "log"
                                                     ]
                                                 }
@@ -44100,6 +44108,129 @@
                 "parameters": [
                     {
                         "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProductConnection"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such connection in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/connections/products/{id}/unsure/{record}/send": {
+            "post": {
+                "operationId": "post_api_v1_connections_products_id_unsure_record_send",
+                "summary": "Send an unsure record again",
+                "tags": [
+                    "connections"
+                ],
+                "description": "After a person looked and the other product doesn't have it. If it does, it is there twice afterwards.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "record",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -233980,6 +234111,43 @@
                     "whity_id",
                     "external_id",
                     "created_at"
+                ]
+            },
+            "ProductUnsureRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "record_type": {
+                        "type": "string"
+                    },
+                    "whity_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null when you may not see that kind of record."
+                    },
+                    "twice": {
+                        "type": "boolean",
+                        "description": "The other side has it more than once, so it is not linked and can't be sent again."
+                    },
+                    "since": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it was being sent.",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "record_type",
+                    "whity_id",
+                    "name",
+                    "twice",
+                    "since"
                 ]
             },
             "ProfileRelationsResponse": {

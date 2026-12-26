@@ -724,5 +724,24 @@ describe('PluginsPage rejected screens (#953)', () => {
         }),
       );
     });
+
+    it('closes and loads the list again when the files of the update are gone (WHIT-2116)', async () => {
+      const user = userEvent.setup();
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([
+        { ...ACTIVE_PLUGIN, install: { update_waiting: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: [] } } },
+      ]);
+      mockApiPost.mockResolvedValue({
+        error: { error: 'This update has to be fetched again. The plugin was not changed.', details: { reason: 'update_gone' } },
+      });
+
+      render(<PluginsPage />);
+      await user.click(await screen.findByRole('button', { name: 'Review access' }));
+      mockPluginList([ACTIVE_PLUGIN]);
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Allow and update' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/asks for more access/)).not.toBeInTheDocument());
+    });
   });
 });

@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
 import { Card } from '@whity/ui/card';
@@ -60,10 +61,12 @@ import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
 import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
+import { SentInFull } from '@/components/agents/sent-in-full';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
 import { DecidedList } from './decided-list';
+import { useDateWords } from '@/components/agents/date-words';
 import { ListItems } from './list-items';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -86,6 +89,7 @@ export default function ApprovalsPage() {
 function Approvals() {
   const t = useTranslation('admin');
   const language = useFormattingLocale();
+  const dateWords = useDateWords();
   const dates = useDateDisplay();
   // Times through the shared date display: local, and nothing at all when the
   // workspace hides dates.
@@ -94,7 +98,12 @@ function Approvals() {
   const { user } = useAuth();
   const [tab, setTab] = useState('waiting');
   // The Inbox opens the very proposal its row is about (WHIT-1816).
-  const asked = useSearchParams()?.get('proposal') ?? null;
+  const query = useSearchParams();
+  const asked = query?.get('proposal') ?? null;
+  // Opened from a chat (WHIT-2039): numbers only, so the way back leads to a chat and nowhere else.
+  const numberIn = (name: string) => (/^\d+$/.test(query?.get(name) ?? '') ? query?.get(name) : null);
+  const chatId = numberIn('chat');
+  const backToChat = chatId ? `/chat?c=${chatId}${numberIn('m') ? `&m=${numberIn('m')}` : ''}${numberIn('t') ? `&t=${numberIn('t')}` : ''}` : null;
   const [currentId, setCurrentId] = useState<string | undefined>(asked ?? undefined);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editing, setEditing] = useState<AgentProposal | null>(null);
@@ -106,8 +115,6 @@ function Approvals() {
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
   // WHIT-1766: the items the person unticked, by list.
   const [leftOut, setLeftOut] = useState<ReadonlyMap<number, Set<number>>>(() => new Map());
-  // The lists the person has looked through to the end.
-  const [looked, setLooked] = useState<ReadonlySet<number>>(() => new Set());
   // AG.1: a Needs verifying proposal is approved only after "confirm it's you".
   const [gated, setGated] = useState<{
     proposal: AgentProposal;
@@ -230,8 +237,8 @@ function Approvals() {
     // What it is about, under the title, as the Inbox row says it (WHIT-1641).
     summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
     // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
-    changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language)),
-    children: proposal.previewFailed ? <PreviewFailedLine /> : undefined,
+    changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language, dateWords)),
+    children: proposal.previewFailed ? <PreviewFailedLine /> : proposal.items ? undefined : <SentInFull call={proposal} />,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
     // its window is open: past that, the card says it can't be undone.
@@ -452,8 +459,8 @@ function Approvals() {
         ? {
             onEdit: undefined,
             onApprove: () => void decide(proposal, 'approve', undefined, { items: kept }),
-            // Check first: every one has been on screen before Approve works.
-            approveDisabled: kept.length === 0 || !(proposal.tier === 1 || looked.has(proposal.id)),
+            // The whole list stands above Approve.
+            approveDisabled: kept.length === 0,
             labels: { ...labels, approve: t('approvals.list.approveN', 'Approve {count}').replace('{count}', String(kept.length)) },
             undoText: proposal.undoWindowSeconds
               ? t('approvals.items.undoEach', 'Each one can be undone on its own for {window}').replace(
@@ -465,8 +472,6 @@ function Approvals() {
               <ListItems
                 proposal={proposal}
                 leftOut={out}
-                seen={proposal.tier === 1 || looked.has(proposal.id)}
-                onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
                 onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
               />
             ),
@@ -525,6 +530,12 @@ function Approvals() {
 
   return (
     <div>
+      {backToChat && (
+        <Link href={backToChat} className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:underline">
+          <Icon name="chevron-left" size={16} aria-hidden />
+          {t('approvals.backToChat', 'Back to the chat')}
+        </Link>
+      )}
       <AdminHeader
         title={t('approvals.title', 'Approvals')}
         description={t('approvals.description.askFirst', 'Agents ask here before they do anything you set to “Ask first”.')}

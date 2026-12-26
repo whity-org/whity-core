@@ -482,6 +482,11 @@ final class ScheduleRunCommand implements CliCommand
                 'tenant_id' => 0,
                 'idempotency_key' => 'mcp-call-keys-prune-' . $bucket,
             ]);
+            // WHIT-2092: secret fields of decided AI app requests.
+            $this->queue->dispatch(\Whity\Core\Agent\DecidedSecretsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'agent-decided-secrets-' . $bucket,
+            ]);
         }
 
         // WHIT-1367: copies of workspaces past their week, once an hour.

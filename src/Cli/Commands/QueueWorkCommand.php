@@ -342,6 +342,8 @@ final class QueueWorkCommand implements CliCommand
                     null,
                     $workerLogger,
                     new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    null,
+                    $workerSender->gate(),
                 ),
                 \Whity\Core\Http\FrontendUrls::fromEnv(),
                 $workerSender,

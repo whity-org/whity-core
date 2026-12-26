@@ -282,6 +282,10 @@ final class AgentProposalsApiHandler
         if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
             return Response::error('Proposal not found', 404);
         }
+        // WHIT-2092: never with the dots in place of what was removed.
+        if ($proposal['emptied']) {
+            return Response::error('Nothing ran. This request is finished and its hidden values were removed. Ask the app to send it again.', 409);
+        }
         // Whatever the caller, a Needs verifying proposal never runs without
         // the person's fresh check (AG.1).
         if ($identityCheck === null && self::isGated($proposal)) {

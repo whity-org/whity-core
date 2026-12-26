@@ -236,7 +236,7 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
 - Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
 - A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
-- Approve works once the person has looked through the whole list, unless every item can be undone.
+- The whole list stands on the page, with Approve under it.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
@@ -271,6 +271,7 @@ The access tokens it issues are accepted on `/mcp` alongside MCP tokens (`OAuthA
 - **Claims:** `exp` is required, `iss` must equal the issuer, and `aud` must include `APP_URL/mcp`. A token for another resource is refused.
 - **Who:** `(iss, sub)` is looked up in the global-trust links of `external_identities`, the table single sign-on keeps. So the issuer must also be configured as an operator (system-tenant) identity provider, and each person signs in to Whity with it once. A tenant's own identity provider never answers here.
 - **Which workspace:** the `tenant_id` claim (renamed with `MCP_OAUTH_TENANT_CLAIM`) when present, else the person's only active workspace. An active membership is always required. The system tenant cannot be reached with an OAuth token.
+- **Removed apps:** an app somebody removed stays out until it is allowed again under Connected AI apps: by its person when they removed it, by an administrator when one did. A person who removed an app can also connect it anew, if the server sends the optional `connected_at` claim: Unix time, when they last allowed the app, the same on every renewed token. Without that claim signing in again is not enough, because Whity can't tell it from a renewed token. A refused app gets a plain message, not a 401, so it does not ask the person to sign in over and over.
 - **Scope:** `scope` (or `scp`), keeping only `tools:call`, `resources:read` and `prompts:read`.
 - **Answers:** a token that fails verification gets the usual 401, so the app signs in again. A genuine token that can't be used (no linked account, several workspaces and no claim, no MCP scope) gets **403** with a message that says what to fix, because signing in again would not help.
 
@@ -428,7 +429,7 @@ Fixed-window semantics: the TTL is set once on the first call in the window and 
 }
 ```
 
-The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). Entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
+The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). A decided request keeps its other fields: `core.agents.decided_secrets`, queued hourly by `schedule:run`, empties the secret ones once nobody can undo what was done (WHIT-2092). Log entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
 
 ### Argument errors
 

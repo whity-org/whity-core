@@ -2143,6 +2143,10 @@
                 {
                     "what": "Connectors to outside products (Contribute\\PluginConnectorsInterface, Connectors\\Connector): the plugin declares its sign-in (OAuth 2.0 with PKCE, or typed keys), sync jobs, mappers and rate limit, reads one page and writes one record; core keeps the connection and its encrypted secrets, refreshes tokens, runs the sync on the queue with cursors, retries and rate limits, links ids both ways, shows a first-sync preview, and logs under Settings › Connections. Testing\\FakeConnection for a connector's own tests. Contacts first",
                     "since": "1.214"
+                },
+                {
+                    "what": "A new record's reference (Connectors\\OutboundRecord::$reference, OutsideRecord::$reference): the same on every try, so a record a stopped sync was sending is linked when it comes back and never made twice",
+                    "since": "1.280"
                 }
             ],
             "missing": [
