@@ -269,6 +269,40 @@ final class LostTransactionInWorkersRealEngineTest extends TestCase
         $command->execute([]);
     }
 
+    /** WHIT-2122: a job that runs past the age of its connection keeps it to the end, and the worker ends before the next one. */
+    public function testAJobKeepsItsConnectionPastItsAge(): void
+    {
+        $db = Database::withFactory(static fn (): PDO => new PDO('sqlite::memory:'), 1);
+        $first = $db->getPdo();
+        $repo = new JobRepository($this->pdo);
+        $same = [];
+        $registry = new JobRegistry();
+        $registry->register('work', new class (static function () use ($db, $first, &$same): void {
+            usleep(1_100_000);
+            $db->query('SELECT 1');
+            $same[] = $db->getPdo() === $first;
+        }) implements JobInterface {
+            public function __construct(private readonly \Closure $work)
+            {
+            }
+
+            public function handle(array $payload): array
+            {
+                ($this->work)();
+
+                return [];
+            }
+        });
+        $repo->enqueue(1, 'work', []);
+        $repo->enqueue(1, 'work', []);
+        $this->pdo->exec("UPDATE jobs SET available_at = '2026-12-01 00:00:00'");
+        $command = new QueueWorkCommand(new JobRunner($repo, $registry), $repo, null, static function (int $seconds): void {});
+        $command->resetAfterEach($db);
+
+        self::assertSame(0, $command->execute(['--once', '--memory=0']));
+        self::assertSame([true], $same, 'one job, on the connection it began with');
+    }
+
     /**
      * WHIT-2122: past the age of its connection the relay used to go on with two,
      * the event store's and a new one, and reset only the new one. A transaction
