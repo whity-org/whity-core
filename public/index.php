@@ -2136,6 +2136,7 @@ $twoFactorHandler = new TwoFactorHandler($db->getPdo(), $totpService, $backupCod
 $authHandler->useLifecycle($workspaceLifecycle);
 $authHandler->setProofThrottle($twoFactorProofThrottle);
 $twoFactorHandler->setSecurityMailer($accountSecurityMailer);
+$twoFactorHandler->setSetupKeys(new \Whity\Auth\TwoFactorSetupKeys($totpService, new DatabaseSharedStore($db->getPdo())));
 $router->register('POST', '/api/auth/2fa/setup', $passwordRoute([$twoFactorHandler, 'setup']), null);
 $router->register('POST', '/api/auth/2fa/confirm', $passwordRoute([$twoFactorHandler, 'confirm']), null);
 $router->register('POST', '/api/auth/2fa/disable', [$twoFactorHandler, 'disable'], null);

@@ -199,6 +199,17 @@ final class EncryptedSecretStore
         return substr($stored, 0, $colon) === $this->currentKeyId;
     }
 
+    /**
+     * 64 bytes that only a holder of the current key can compute, the same for the
+     * same purpose. For a value that must be repeatable without being stored.
+     *
+     * @param string $purpose What it is for, with a prefix of its own.
+     */
+    public function derive(string $purpose): string
+    {
+        return hash_hmac('sha512', 'whity-derive|' . $purpose, $this->keys[$this->currentKeyId], true);
+    }
+
     /** The id of the key new secrets are encrypted under. */
     public function currentKeyId(): string
     {
