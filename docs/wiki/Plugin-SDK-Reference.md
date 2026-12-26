@@ -107,6 +107,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Chat\ChatLists` | Say that a list your plugin supplies for private chats changed: `changed('acme_classes:class', '42')` after you save, and core asks its source again within a minute. `group()` answers the list's group. Refusals are `ConversationRefused`. In tests, `Testing\FakeChatLists`. | current | 1.243 |
 | `Messaging\CustomerMessages` | Send a customer a message through the workspace's channels. | argument | 1.99 |
 | `Mail\WorkspaceEmails`, `Mail\BillingEmails` | Send a workspace-branded email; billing emails for a billing plugin. | argument | 1.100, 1.102 |
+| `Mail\TrackedEmails` | Send a workspace-branded email with your own reference; `Contribute\PluginReturnedEmailsInterface` is called on your plugin when it comes back, with the reference and a reason code. | argument | 1.282 |
 | `Rbac\PermissionResolver`, `Rbac\ResourceScope` | Ask the same permission question the host's middleware answers, and what a person reaches. | argument | 1.22, 1.74 |
 | `DataType\DataTypeGuard`, `DataType\DataTypeLifecycle` | Ask whether a record of a declared data type may be referenced, and move it through its lifecycle. | argument | 1.19, 1.23 |
 | `Sql\SequenceAllocator` | Gap-free counters for document numbers and the like. | argument | — |

@@ -42,6 +42,11 @@ WHOSE CARD IS IT (WHIT-1988): a customer's code shows whose card it is, not who 
 **Change your plugin if it calls `redeem()`:** the check is on by default, so a reward handed over without `checked` is refused on a host with 1.278. Require `^1.278`: an older host doesn't know the argument.
 
 Additive in the types: one optional last argument on `Loyalty\Accounts::redeem()`, three optional ones on `Account`, three constants. Only the host implements `Accounts`; a test double of your own that implements it needs the new argument too, or use `FakeLoyaltyAccounts`.
+## 1.282
+
+AN EMAIL THAT CAME BACK (WHIT-2073): `\Whity\app(TrackedEmails::class)->send($this, $tenantId, $to, $subject, $email, 'invoice-42')` sends as `WorkspaceEmails::send()` does, and when the other mail server returns the email, the host calls `emailReturned(Mail\ReturnedEmail $email)` on your plugin and on no other. It says the workspace, your reference, a reason code (`no_address`, `mailbox_full`, `mailbox_closed`, `too_large`, `not_delivered`) and the time; never the address or the text. Implement `Contribute\PluginReturnedEmailsInterface` and require `^1.282`. The report has to reach the workspace's inbound email address, so silence is not proof that an email arrived; it can come twice, and whoever got the email can forge one, so never delete or close anything because of it.
+
+Additive: one host service, one optional interface and one value object. `WorkspaceEmails` is unchanged; on an older host the new service is null, so send through that one.
 
 ## 1.276
 

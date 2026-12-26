@@ -38,6 +38,8 @@ final class CoreMessaging
         ?\Whity\Core\Mail\BrandedEmailSender $sender = null,
         // The usage ledger: each message counted on its channel (BM.17).
         ?\Whity\Core\Usage\UsageLedger $usage = null,
+        // SDK 1.282: a plugin hears that an email it sent came back.
+        ?\Whity\Core\Mail\TrackedEmails $tracked = null,
     ): MessagingService {
         $settings = new MessagingSettings($pdo, $secrets);
 
@@ -76,6 +78,7 @@ final class CoreMessaging
                     return $links->forEmail($tenantId, $email, 'messages/' . $conversationId, $arabic);
                 },
                 static fn (int $tenantId, string $messageId): bool => (new MessageRepository($pdo))->wasSent($tenantId, $messageId),
+                $tracked,
             ));
         }
         if (!$channels->has(WebChatChannel::KEY)) {
