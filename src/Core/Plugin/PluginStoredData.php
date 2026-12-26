@@ -15,7 +15,9 @@ use Whity\Storage\StorageKey;
 
 /**
  * What core keeps for a plugin outside the plugin's own tables: its files and
- * its secrets, in every workspace (WHIT-2101).
+ * its secrets, in every workspace (WHIT-2101), and what would let a plugin
+ * installed later under the same name carry on where this one stopped: its public
+ * addresses, its jobs, and where it was allowed (WHIT-2120).
  *
  * A plugin's `down()` gets a database connection and no workspace, so it can't
  * remove these. {@see \Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob} does, once
@@ -63,6 +65,10 @@ final class PluginStoredData
         $done = ['files' => 0, 'secrets' => 0, 'left' => []];
         $slug = PluginNamespace::slug($plugin);
         if ($slug === null) {
+            if ($delete) {
+                $this->forgetWhereItWasAllowed($plugin);
+            }
+
             return $done; // such a plugin is refused files and secrets
         }
         $shared = in_array($slug, array_map(PluginNamespace::slug(...), $others), true);
@@ -82,6 +88,12 @@ final class PluginStoredData
                 $done['files'] += count($files);
                 $files = [];
             }
+            if ($delete && !isset($own[$id])) {
+                $this->run('DELETE FROM public_form_keys WHERE tenant_id = :tenant_id AND plugin = :plugin', [':tenant_id' => $id, ':plugin' => $plugin]);
+            }
+            if ($delete && !$keep) {
+                $this->dropJobs($id, $slug);
+            }
             $secrets = $this->secrets($id, $slug, $delete && !$keep);
             $done['secrets'] += $keep ? 0 : $secrets;
             $left = ['files' => count($files), 'secrets' => $keep ? $secrets : 0];
@@ -89,8 +101,42 @@ final class PluginStoredData
                 $done['left'][$id] = $left;
             }
         }
+        if ($delete) {
+            if (!$shared) {
+                $this->dropJobs(0, $slug);
+            }
+            $this->forgetWhereItWasAllowed($plugin);
+        }
 
         return $done;
+    }
+
+    /** Waiting, failed and finished ones: each carries what the plugin put in it. */
+    private function dropJobs(int $workspace, string $slug): void
+    {
+        $prefix = $slug . PluginNamespace::SEPARATOR;
+        $this->run(
+            'DELETE FROM jobs WHERE tenant_id = :tenant_id AND SUBSTR(name, 1, ' . strlen($prefix) . ') = :prefix',
+            [':tenant_id' => $workspace, ':prefix' => $prefix],
+        );
+    }
+
+    /**
+     * Back to how a new install starts: off until a workspace turns it on, and read by
+     * no agent. The rows of the switches stay, as they also say who had a trial already.
+     */
+    private function forgetWhereItWasAllowed(string $plugin): void
+    {
+        // @tenant-guard-ignore: the plugin is gone from the whole installation, so it is off in every workspace
+        $this->run('UPDATE tenant_code_plugins SET enabled = FALSE WHERE plugin_name = :plugin', [':plugin' => $plugin]);
+        $this->run("UPDATE code_plugin_access SET workspace_access = 'choose' WHERE plugin_name = :plugin AND workspace_access = 'all'", [':plugin' => $plugin]);
+        $this->run('DELETE FROM plugin_agent_context_grants WHERE plugin_name = :plugin', [':plugin' => $plugin]);
+    }
+
+    /** @param array<string, int|string> $values */
+    private function run(string $sql, array $values): void
+    {
+        $this->pdo->prepare($sql)->execute($values);
     }
 
     /**

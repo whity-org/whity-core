@@ -12,9 +12,12 @@ use Whity\Api\PluginsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\PluginStoredData;
+use Whity\Core\Plugin\PublicForm\PublicFormKeyRepository;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
+use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -203,6 +206,45 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         foreach ($workspaces as $id) {
             self::assertSame(["tenants/{$id}/{$slug}_tools/a.png", "tenants/{$id}/documents/1/a.pdf"], $this->sorted($files->list("tenants/{$id}/")));
         }
+    }
+
+    /**
+     * A plugin installed later under the same name starts from nothing: it doesn't take
+     * over the addresses, switches and waiting work of the one that is gone (WHIT-2120).
+     */
+    public function testAPurgedPluginLeavesNoAddressSwitchOrJobBehind(): void
+    {
+        [$job, , $slug, [$one]] = $this->storedData();
+        $keys = new PublicFormKeyRepository($this->pdo);
+        $mine = $keys->issue($one, $this->plugin, 'contact', 'Site', ['https://example.com'], null);
+        $other = $keys->issue($one, $this->plugin . 'x', 'contact', 'Site', ['https://example.com'], null);
+        $jobs = new JobRepository($this->pdo);
+        $jobs->enqueue($one, $slug . ':send', ['email' => 'sara@example.com']);
+        $dead = (int) $jobs->enqueue($one, $slug . ':sync', ['email' => 'omar@example.com']);
+        $jobs->deadLetter($dead, 'no');
+        $jobs->enqueue($one, $slug . 'x:send', []);
+        $jobs->enqueue($one, 'core.work', []);
+        $switches = new CodePluginActivation($this->pdo);
+        $switches->setEnabled($one, $this->plugin, true);
+        $switches->setEnabled($one, $this->plugin . 'x', true);
+        $this->pdo->prepare('INSERT INTO plugin_agent_context_grants (plugin_name) VALUES (?)')->execute([$this->plugin]);
+
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        $names = $this->pdo->query('SELECT name FROM jobs ORDER BY name');
+        self::assertNotFalse($names);
+        $left = [
+            'address' => $keys->findLive((string) $mine['key']) !== null,
+            'jobs' => $names->fetchAll(PDO::FETCH_COLUMN),
+            'switch' => (new CodePluginActivation($this->pdo))->isOn($this->plugin, $one),
+        ];
+        $granted = $this->pdo->query('SELECT COUNT(*) FROM plugin_agent_context_grants');
+        self::assertNotFalse($granted);
+        $left['granted'] = (int) $granted->fetchColumn();
+
+        self::assertSame(['address' => false, 'jobs' => ['core.work', $slug . 'x:send'], 'switch' => false, 'granted' => 0], $left);
+        self::assertNotNull($keys->findLive((string) $other['key']), "another plugin's address stays");
+        self::assertTrue((new CodePluginActivation($this->pdo))->isOn($this->plugin . 'x', $one), "another plugin's switch stays");
     }
 
     public function testAStorageThatDoesNotAnswerIsTriedAgain(): void
