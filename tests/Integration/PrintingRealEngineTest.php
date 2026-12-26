@@ -9,11 +9,13 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PrintingApiHandler;
 use Whity\Api\RunnerApiHandler;
+use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AssignableRole;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
+use Whity\Core\Printing\PrintJobAccess;
 use Whity\Core\Printing\Printers;
 use Whity\Core\Printing\PrintJobs;
 use Whity\Core\RateLimit\ClientIp;
@@ -22,6 +24,7 @@ use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Router;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -29,6 +32,7 @@ use Whity\Core\Store\ArraySharedStore;
 use Whity\Core\Tenant\Handles;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
+use Whity\Http\RbacMiddleware;
 
 /**
  * Printing from the browser on a real database (WHIT-2155, whity-desktop ADR
@@ -496,6 +500,28 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame('already_taken', $this->code($this->as(self::AWSS, 'cancel', [], ['id' => (string) $next])));
     }
 
+    public function testWhoOnlyManagesPrintersFollowsAndTakesBackTheirTestPageThroughTheRouter(): void
+    {
+        [, $printer] = $this->ready();
+        $this->pdo->exec("DELETE FROM role_permissions WHERE role_id = 101 AND permission_id = (SELECT id FROM permissions WHERE name = 'printers:print')");
+        RoleChecker::clearCache();
+        $test = (string) $this->ok($this->press($printer, 'test-of-amro'), 201)['id'];
+        self::assertSame('waiting', $this->ok($this->routed(self::AMRO, 'GET', $test))['state']);
+        self::assertSame(403, $this->routed(self::AHMAD, 'GET', $test)->getStatusCode(), 'neither right');
+        self::assertSame(404, $this->routed(self::AWSS, 'DELETE', $test)->getStatusCode(), 'may print, but it isn\'t theirs');
+        self::assertSame(404, $this->routed(self::EMAD, 'GET', $test, self::CAFE)->getStatusCode(), 'another workspace');
+        self::assertSame('cancelled', $this->ok($this->routed(self::AMRO, 'DELETE', $test))['state']);
+        // Managing doesn't open someone else's, and both rights are gone at once.
+        $other = (string) $this->made($this->receipt(self::AWSS, $printer, 'receipt-1'));
+        self::assertSame(403, $this->routed(self::AMRO, 'GET', $other)->getStatusCode());
+        self::assertSame('waiting', $this->ok($this->routed(self::AWSS, 'GET', $other))['state']);
+        $this->pdo->exec('DELETE FROM role_permissions WHERE role_id = 101');
+        RoleChecker::clearCache();
+        self::assertSame(403, $this->routed(self::AMRO, 'GET', $test)->getStatusCode());
+        // The app wires it as this test does.
+        self::assertStringContainsString('PrintJobAccess::allowOn($router, $printJobs, $roleChecker);', (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php'));
+    }
+
     public function testAPrinterThatGoesKeepsItsNameForWhenItComesBack(): void
     {
         [$credential, $printer] = $this->ready();
@@ -648,7 +674,33 @@ final class PrintingRealEngineTest extends TestCase
         return $answer;
     }
 
-    private function ok(Response $answer, int $status = 200): mixed
+    /** A print job's route, with its gate, as the kernel runs them. */
+    private function routed(int $who, string $method, string $job, int $workspace = self::BAKERY): \Whity\Sdk\Http\Response
+    {
+        TenantContext::reset();
+        TenantContext::setTenantId($workspace);
+        $router = new Router();
+        foreach (['GET' => 'show', 'DELETE' => 'cancel'] as $verb => $call) {
+            $router->register($verb, '/api/printing/jobs/{id:\d+}', [$this->people, $call], null, null, CorePermissions::PRINTERS_PRINT);
+        }
+        PrintJobAccess::allowOn($router, $this->jobs, $this->roles);
+        $request = new Request($method, '/api/v1/printing/jobs/' . $job, ['Authorization' => 'Bearer x'], '');
+        $request->setAttribute(Request::ATTR_JWT_CLAIMS, ['profile_id' => $who, 'type' => 'access']);
+        $match = $router->match($request) ?? self::fail('no such route');
+        $access = $match['recordAccess'] ?? self::fail('no access of its own');
+        $answer = (new RbacMiddleware(new JwtParser(str_repeat('s', 40)), $this->roles))->handle(
+            $request,
+            static fn (Request $r): Response => ($match['handler'])($r, $match['params']),
+            $match['requiredRole'],
+            $match['requiredPermission'],
+            static fn (int $profile, int $tenant): bool => $access($profile, $tenant, $match['params']),
+        );
+        TenantContext::reset();
+
+        return $answer;
+    }
+
+    private function ok(\Whity\Sdk\Http\Response $answer, int $status = 200): mixed
     {
         self::assertSame($status, $answer->getStatusCode(), $answer->getBody());
 

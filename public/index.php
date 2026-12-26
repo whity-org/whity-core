@@ -8873,6 +8873,8 @@ $router->register('POST',   '/api/printing/printers/{id:\d+}/test',      [$print
 $router->register('GET',    '/api/printing/printers',                    [$printingHandler, 'mine'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('GET',    '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'show'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('DELETE', '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'cancel'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
+// Whoever only manages printers follows the test page they sent.
+\Whity\Core\Printing\PrintJobAccess::allowOn($router, $printJobs, $roleChecker);
 $runnerHandler = new \Whity\Api\RunnerApiHandler(
     $printComputers,
     $workspacePrinters,
