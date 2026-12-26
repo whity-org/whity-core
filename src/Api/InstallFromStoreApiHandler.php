@@ -724,7 +724,7 @@ final class InstallFromStoreApiHandler
             $installer->applyStagedUpdate($name, $sha256);
         } catch (PluginPackageInvalid $e) {
             foreach ($turnedOff as $id) {
-                $loader?->reEnablePlugin($id);
+                $loader->reEnablePlugin($id);
             }
 
             return Response::error($e->clientMessage(), 409, $e->clientDetails());
