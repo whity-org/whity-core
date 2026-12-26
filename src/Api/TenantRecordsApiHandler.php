@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Throwable;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Plugin\Tenant\RecordActor;
+use Whity\Core\Plugin\Tenant\RecordChangedException;
 use Whity\Core\Plugin\Tenant\RecordWriter;
 use Whity\Core\Plugin\Tenant\TenantManifestHost;
 use Whity\Core\Plugin\Tenant\TenantRecordRepository;
@@ -14,6 +15,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Sdk\Http\RecordVersion;
 use Whity\Sdk\Manifest\PluginManifest;
 use Whity\Sdk\PluginNamespace;
 
@@ -112,7 +114,7 @@ final class TenantRecordsApiHandler
         $id = (string) ($params['id'] ?? '0');
 
         return $this->guard($request, $params, 'edit', function (array $ctx) use ($request, $id): Response {
-            $result = $this->writer->update($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, JsonBody::parsed($request), RecordActor::person($ctx['profile']));
+            $result = $this->writer->update($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, $this->fieldsOnly($ctx, (int) $id, JsonBody::parsed($request)), RecordActor::person($ctx['profile']), RecordVersion::sent($request));
             if (!$result['ok']) {
                 return $result['reason'] === 'issues' ? Response::json(['issues' => $result['issues']], 422) : self::notFound();
             }
@@ -142,7 +144,7 @@ final class TenantRecordsApiHandler
             ) {
                 return Response::json(['error' => 'Insufficient permissions', 'details' => ['reason' => 'insufficient_permissions', 'required' => $declared['permission']]], 403);
             }
-            $result = $this->writer->move($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, $move, RecordActor::person($ctx['profile']));
+            $result = $this->writer->move($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, $move, RecordActor::person($ctx['profile']), RecordVersion::sent($request));
             if (!$result['ok']) {
                 return match ($result['reason']) {
                     'issues' => Response::json(['issues' => $result['issues']], 422),
@@ -167,8 +169,8 @@ final class TenantRecordsApiHandler
     {
         $id = (string) ($params['id'] ?? '0');
 
-        return $this->guard($request, $params, 'delete', function (array $ctx) use ($id): Response {
-            if (!$this->writer->delete($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, RecordActor::person($ctx['profile']))) {
+        return $this->guard($request, $params, 'delete', function (array $ctx) use ($request, $id): Response {
+            if (!$this->writer->delete($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, RecordActor::person($ctx['profile']), RecordVersion::sent($request))) {
                 return self::notFound();
             }
 
@@ -231,14 +233,19 @@ final class TenantRecordsApiHandler
                 return Response::json(['error' => 'Insufficient permissions', 'details' => ['reason' => 'insufficient_permissions', 'required' => $permission]], 403);
             }
 
-            return $then([
+            $context = [
                 'tenant' => $tenantId,
                 'profile' => $profileId,
                 'plugin' => $manifest->name(),
                 'type' => $type,
                 'decl' => $decl,
                 'manifest' => $manifest,
-            ]);
+            ];
+            try {
+                return $then($context);
+            } catch (RecordChangedException $e) {
+                return $this->changed($tenantId, $e->row);
+            }
         } catch (Throwable $e) {
             error_log('[TenantRecordsApiHandler] ' . $e->getMessage());
 
@@ -247,8 +254,47 @@ final class TenantRecordsApiHandler
     }
 
     /**
+     * An edit form sends back the record it loaded, the store's own columns
+     * included. Those are not fields, so they are left out; a state that isn't
+     * the record's own stays in and is refused, because only a move changes it.
+     *
+     * @param array{tenant: int, plugin: string, type: string, ...} $ctx
+     * @param array<mixed> $values
+     * @return array<mixed>
+     */
+    private function fieldsOnly(array $ctx, int $id, array $values): array
+    {
+        unset($values['id'], $values['created_at'], $values['updated_at'], $values[RecordVersion::KEY]);
+        if (array_key_exists('state', $values) && $values['state'] === ($this->records->find($ctx['tenant'], $ctx['plugin'], $ctx['type'], $id)['state'] ?? null)) {
+            unset($values['state']);
+        }
+
+        return $values;
+    }
+
+    /**
+     * Somebody saved the record after the caller opened it: who, when, and the
+     * record as it is now.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function changed(int $tenantId, array $row): Response
+    {
+        $by = $row['updated_by'] ?? null;
+        try {
+            $at = new \DateTimeImmutable((string) $row['updated_at'], new \DateTimeZone('UTC'));
+        } catch (\Exception) {
+            $at = null;
+        }
+
+        $refusal = RecordVersion::conflict(self::present($row), is_int($by) ? $this->records->memberName($tenantId, $by) : null, $at);
+
+        return new Response($refusal->getStatusCode(), $refusal->getBody(), $refusal->getHeaders());
+    }
+
+    /**
      * A record as the API and data-bound blocks read it: the store's own
-     * columns, then the fields.
+     * columns, its version, then the fields.
      *
      * @param array<string, mixed> $row
      * @return array<string, mixed>
@@ -258,7 +304,7 @@ final class TenantRecordsApiHandler
         /** @var array<string, mixed> $data */
         $data = $row['data'] ?? [];
 
-        return ['id' => $row['id'], 'state' => $row['state'], 'created_at' => $row['created_at'], 'updated_at' => $row['updated_at']] + $data;
+        return ['id' => $row['id'], 'state' => $row['state'], 'created_at' => $row['created_at'], 'updated_at' => $row['updated_at'], RecordVersion::KEY => RecordWriter::versionOf($row)] + $data;
     }
 
     /** @return array<string, mixed> */

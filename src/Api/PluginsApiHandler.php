@@ -837,6 +837,7 @@ class PluginsApiHandler
                 ], 409);
             }
 
+            \Whity\Core\Plugin\PersonalSwitches::forget($this->pdo, $identifier);
             // Remove exactly the target the gate matched.
             $this->removePath($target);
             $warning = $this->endCoreAccess($identifier);
@@ -993,6 +994,7 @@ class PluginsApiHandler
             'removed_at' => (string) $row['removed_at'],
             'purge_after' => (string) $row['purge_after'],
             'purge_failed' => $row['purge_error'] !== null,
+            'purge_blocked' => $row['purge_error'] === PluginRecords::PURGE_BLOCKED,
         ], $this->records->removals());
 
         return Response::json(['data' => $rows], 200);

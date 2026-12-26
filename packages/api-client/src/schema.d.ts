@@ -41218,6 +41218,7 @@ export interface components {
                 removed_at: string;
                 purge_after: string;
                 purge_failed: boolean;
+                purge_blocked: boolean;
             }[];
         };
         PluginRoleApprovalResponse: {
@@ -46497,6 +46498,10 @@ export interface components {
             settings: {
                 [key: string]: string | null;
             };
+            /** @description Keys whose warning (409 confirm_needed) the person read and confirmed. */
+            confirm?: string[];
+            /** @description Platform operator only: save although the plugin could not check the change. Never overrides a refusal. */
+            override_unanswered?: boolean;
         };
         SettingsValueMap: {
             site_name: string;
@@ -49260,6 +49265,8 @@ export interface components {
             onboarding?: boolean;
             /** @description Plugins turned on with it in this workspace */
             dependsOn?: string[];
+            /** @description What of people's own it can read: calendars of people who switch it on, finished documents of people who switch it on, only those each may see */
+            reads?: ("calendars" | "documents")[];
             /** @description Sold per seat (SDK 1.110): how many this workspace has, and what one is called */
             seats?: {
                 count?: number;
@@ -169324,6 +169331,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Validation failed (unknown key or invalid value) */
             422: {
                 headers: {
@@ -169878,6 +169894,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

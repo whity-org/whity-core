@@ -34,6 +34,9 @@ import {
   groupRegistry,
   validate,
   errorMessage,
+  confirmNeededFrom,
+  ConfirmSettingChange,
+  type SettingWarning,
   fieldErrorsFrom,
   SettingsField,
   type RegistryEntry,
@@ -213,7 +216,9 @@ function TenantSettingsSection({
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSave = async () => {
+  const [warnings, setWarnings] = useState<SettingWarning[] | null>(null);
+
+  const handleSave = async (confirm: string[] = []) => {
     if (!effective) return;
 
     const current = {
@@ -261,9 +266,15 @@ function TenantSettingsSection({
     try {
       if (canWrite) {
         const { error: patchError } = await api.PATCH('/api/v1/settings', {
-          body: { settings },
+          body: confirm.length > 0 ? { settings, confirm } : { settings },
         });
         if (patchError) {
+          // WHIT-2114: a plugin's warning; nothing is saved until the person confirms.
+          const needed = confirmNeededFrom(patchError);
+          if (needed) {
+            setWarnings(needed);
+            return;
+          }
           throw new Error(errorMessage(patchError, t('settings.tenant.saveFailed', 'Failed to save settings')));
         }
       }
@@ -477,7 +488,7 @@ function TenantSettingsSection({
             )}
             {(canWrite || canRename) && (
               <div className="flex justify-end pt-2">
-                <Button onClick={handleSave} disabled={saving} className="gap-2">
+                <Button onClick={() => void handleSave()} disabled={saving} className="gap-2">
                   <IconDeviceFloppy className="w-4 h-4" />
                   {saving
                     ? t('settings.saving', 'Saving…')
@@ -485,6 +496,14 @@ function TenantSettingsSection({
                 </Button>
               </div>
             )}
+            <ConfirmSettingChange
+              warnings={warnings}
+              onCancel={() => setWarnings(null)}
+              onConfirm={async (keys) => {
+                setWarnings(null);
+                await handleSave(keys);
+              }}
+            />
           </>
         )}
       </CardContent>
@@ -551,7 +570,9 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
     });
   };
 
-  const handleSave = async () => {
+  const [warnings, setWarnings] = useState<SettingWarning[] | null>(null);
+
+  const handleSave = async (confirm: string[] = []) => {
     if (!global || !dirty) return;
 
     const settings: Record<string, string> = {};
@@ -562,8 +583,15 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
+      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+        body: confirm.length > 0 ? { settings, confirm } : { settings },
+      });
       if (patchError) {
+        const needed = confirmNeededFrom(patchError);
+        if (needed) {
+          setWarnings(needed);
+          return;
+        }
         setFieldErrors(fieldErrorsFrom(patchError));
         throw new Error(
           errorMessage(patchError, t('settings.platform.saveFailed', 'Failed to save global defaults'))
@@ -644,7 +672,7 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
 
       <div className="flex justify-end">
         <Button
-          onClick={handleSave}
+          onClick={() => void handleSave()}
           disabled={saving || !dirty}
           className="gap-2"
           data-testid="platform-defaults-save"
@@ -655,6 +683,14 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
             : t('settings.platform.save', 'Save platform defaults')}
         </Button>
       </div>
+      <ConfirmSettingChange
+        warnings={warnings}
+        onCancel={() => setWarnings(null)}
+        onConfirm={async (keys) => {
+          setWarnings(null);
+          await handleSave(keys);
+        }}
+      />
     </div>
   );
 }

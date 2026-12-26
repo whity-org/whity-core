@@ -38,6 +38,12 @@ final class Service
     /** The workspace's look with every colour filled in, {@see PluginScope::skin()} (SDK 1.238, WHIT-1722). */
     public const SKIN = 'skin';
 
+    /** One person's calendar, {@see PluginScope::calendar()} (SDK 1.285). */
+    public const CALENDAR = 'calendar';
+
+    /** Reading the documents a person may see, {@see PluginScope::documentFiles()} (SDK 1.285). */
+    public const DOCUMENT_FILES = 'documentFiles';
+
     private function __construct()
     {
     }
@@ -49,6 +55,8 @@ final class Service
             self::SETTINGS, self::SECRETS, self::FILES, self::DOCUMENTS, self::NOTIFY, self::JOBS,
             self::AUDIT, self::HTTP, self::THEMES, self::INVENTORY, self::ACCOUNTING, self::DATABASE,
             self::CONTACTS, self::TIME_OFF, self::AWAY, self::BOOKINGS, self::LIVE_UPDATES, self::SKIN,
+            self::CALENDAR,
+            self::DOCUMENT_FILES,
         ];
     }
 }

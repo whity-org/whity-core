@@ -50,6 +50,12 @@ final class ReturnedEmail
         };
     }
 
+    /** The same reason as a plugin hears it ({@see \Whity\Sdk\Mail\ReturnedEmail}). */
+    public function code(): string
+    {
+        return substr($this->reason(), strlen('returned.'));
+    }
+
     /** The English sentence of a kept code, for whoever reads the API; null when it is not one of ours. */
     public static function sentence(?string $reason): ?string
     {

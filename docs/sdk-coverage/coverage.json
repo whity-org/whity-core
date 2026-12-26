@@ -1,8 +1,8 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.284.0",
+    "sdk_version": "1.285.0",
     "core_version": "0.2.42",
-    "updated": "2026-12-25",
+    "updated": "2026-12-26",
     "ratings": {
         "full": "A plugin can read, change, react to and extend this area through a published SDK contract.",
         "partial": "Some of it is in the SDK; the rest is missing or reachable only through internal core classes.",
@@ -793,10 +793,13 @@
                 {
                     "what": "Blocks a plugin adds to the document editor, drawn by Whity's renderer (documents.blocks, PluginDocumentBlocksInterface)",
                     "since": "1.103"
+                },
+                {
+                    "what": "$ctx->documentFiles() (Documents\\DocumentFiles): once the person switched it on themself, list and read the issued documents they may see, with their PDF, under the host's visibility policy",
+                    "since": "1.285"
                 }
             ],
             "missing": [
-                "Reading and listing documents other than the plugin's own",
                 "Withdraw and revise contracts, and document.withdrawn",
                 "Embed record providers and chart sources",
                 "Collections and organizer views"
@@ -1150,6 +1153,10 @@
                 {
                     "what": "Read and write the plugin's own keys in the current workspace, and a settings-changed event",
                     "since": "1.88"
+                },
+                {
+                    "what": "Contribute\\PluginSettingsGuardInterface: answer fine, warn (the person confirms) or refuse before one of the plugin's own settings changes on the settings screen, its API or an AI app",
+                    "since": "1.285"
                 }
             ],
             "missing": [
@@ -1231,6 +1238,10 @@
                 {
                     "what": "BillingEmails host service: Whity's own email about a workspace's plan, in the instance's brand to its billing:pay members; only for a plugin that declares PluginBillingEmailsInterface and the operator granted, capped per workspace a day",
                     "since": "1.102"
+                },
+                {
+                    "what": "A plugin hears that an email it sent came back: TrackedEmails sends with the plugin's own reference, and PluginReturnedEmailsInterface, called on that plugin only with the workspace, the reference, a reason code and the time",
+                    "since": "1.285"
                 }
             ],
             "missing": [
@@ -1713,6 +1724,10 @@
                 {
                     "what": "PluginCapabilitiesInterface: a plugin declares the context services and tables it uses and gets only those",
                     "since": "1.151"
+                },
+                {
+                    "what": "A migration's down() can tell the clean-up after an uninstall from a rollback (PluginScope::removingData)",
+                    "since": "1.285"
                 }
             ],
             "missing": [
@@ -1831,6 +1846,10 @@
                 {
                     "what": "Frontend features (crud, action, custom)",
                     "since": "1.2"
+                },
+                {
+                    "what": "Two people editing one record: a save of an older version is refused, and the page shows the other version (Http\\RecordVersion)",
+                    "since": "1.285"
                 },
                 {
                     "what": "@whity/plugin-sdk: the block contract generated from the PHP SDK, block types checked against it, a typed block builder, a client for the plugin's own routes, fetchAllPages, LocalizedText and test helpers, in a workspace package versioned with the SDK",
@@ -2186,6 +2205,10 @@
                     "since": "1.98"
                 },
                 {
+                    "what": "$ctx->calendar() (Calendar\\WorkspaceCalendar): once the person switched it on themself, read their events, meetings, time off and bookings, keep outside events with place, notes and whole days, and change or cancel the person's own event as that person",
+                    "since": "1.285"
+                },
+                {
                     "what": "calendar.event.created|updated|deleted and booking.created|confirmed|rescheduled|cancelled|expired events with ids only",
                     "since": "1.98"
                 },
@@ -2243,7 +2266,7 @@
                 }
             ],
             "missing": [
-                "Reading a person's bookings and services from a plugin",
+                "Reading services and other people's bookings from a plugin",
                 "Locations and resources (rooms, equipment)",
                 "A slot on the booking page for plugin fields"
             ],

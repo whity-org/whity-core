@@ -251,12 +251,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->logger->error('[schedule:run] shared store prune failed', ['error' => $e->getMessage()]);
         }
 
-        // S.7: uninstalled plugins whose 30 days are over. Once an hour is plenty,
+        // S.7: uninstalled plugins whose 30 days are over. Once an hour is plenty
+        // (once a day while Whity's block is all that stops them),
         // and the queue worker does it because that's where plugin code is loaded.
-        if ($this->pluginRecords !== null && $this->pluginRecords->dueRemovals() !== []) {
+        $purgeWindow = $this->pluginRecords?->purgeWindow();
+        if ($purgeWindow !== null) {
             $this->queue->dispatch(\Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob::NAME, [], [
                 'tenant_id' => 0,
-                'idempotency_key' => 'plugins-purge-' . gmdate('YmdH'),
+                'idempotency_key' => 'plugins-purge-' . $purgeWindow,
             ]);
         }
 
@@ -401,8 +403,10 @@ final class ScheduleRunCommand implements CliCommand
         $loader = null;
         $epoch = new \Whity\Core\Plugin\PluginTopologyEpoch($pdo);
         $killSwitch = \Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch(static fn (): \PDO => $pdo);
+        $activation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
+        $outsideSyncs = new \Whity\Core\Calendar\OutsideSyncs($pdo);
 
-        return function () use (&$loader, $schedules, $epoch, $killSwitch): void {
+        return function () use (&$loader, $schedules, $epoch, $killSwitch, $activation, $outsideSyncs): void {
             if ($loader === null) {
                 $loadedAt = $epoch->current();
                 $loader = \Whity\Core\Queue\PluginJobs::register(new \Whity\Core\Queue\JobRegistry(), null, $this->logger, killSwitch: $killSwitch);
@@ -414,6 +418,11 @@ final class ScheduleRunCommand implements CliCommand
             }
             if ($loader !== null) {
                 (new \Whity\Core\Scheduler\PluginSchedules($schedules, $this->logger))->sync($loader->collectSchedules());
+                // WHIT-2075: a plugin that was disabled, removed or turned off takes its
+                // outside events off people's calendars, and brings them back with it.
+                $activation->resetRequest();
+                $loader->setWorkspaceActivation($activation);
+                $outsideSyncs->settle($loader->pluginIsOn(...));
             }
         };
     }

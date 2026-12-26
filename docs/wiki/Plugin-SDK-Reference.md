@@ -25,6 +25,8 @@ $ctx->settings()->get('sync_interval');
 $ctx->secrets()->set('api_key', $key);       // Secrets\WorkspaceSecrets: no workspace argument
 $ctx->files()->put('exports/march.csv', $csv, 'text/csv');
 $ctx->documents()->issue($request);
+$ctx->documentFiles()->switchOn($request);                          // 1.285: only the person themself, signed in; switchOff($profileId) ends it
+$ctx->documentFiles()->pdf($profileId, $documentId);                // 1.285: Documents\DocumentFiles, read what that person may see
 $ctx->notify()->toRole('order.shipped', $roleId, $notice);
 $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
@@ -40,8 +42,11 @@ $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161:
 $ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
+$ctx->calendar()->switchOn($request);                               // 1.285: only the person themself, signed in; switchOff($profileId) ends it
+$ctx->calendar()->between($profileId, $from, $to);                  // 1.285: Calendar\WorkspaceCalendar, one person's calendar for a sync plugin
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
+$ctx->removingData();                         // 1.285: in down(), true only when an uninstalled plugin's data goes for good
 ```
 
 - **Declare what you use (1.151).** With `Contribute\PluginCapabilitiesInterface` the context gives only the services you list (`Context\Service`) and `database()` reaches only your listed tables; anything else throws `Context\ServiceNotDeclared` or `Database\TableRefused`. `log()`, `errors()` and `dates()` need no declaration.
@@ -103,6 +108,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Chat\ChatLists` | Say that a list your plugin supplies for private chats changed: `changed('acme_classes:class', '42')` after you save, and core asks its source again within a minute. `group()` answers the list's group. Refusals are `ConversationRefused`. In tests, `Testing\FakeChatLists`. | current | 1.243 |
 | `Messaging\CustomerMessages` | Send a customer a message through the workspace's channels. | argument | 1.99 |
 | `Mail\WorkspaceEmails`, `Mail\BillingEmails` | Send a workspace-branded email; billing emails for a billing plugin. | argument | 1.100, 1.102 |
+| `Mail\TrackedEmails` | Send a workspace-branded email with your own reference; `Contribute\PluginReturnedEmailsInterface` is called on your plugin when it comes back, with the reference and a reason code. | argument | 1.285 |
 | `Rbac\PermissionResolver`, `Rbac\ResourceScope` | Ask the same permission question the host's middleware answers, and what a person reaches. | argument | 1.22, 1.74 |
 | `DataType\DataTypeGuard`, `DataType\DataTypeLifecycle` | Ask whether a record of a declared data type may be referenced, and move it through its lifecycle. | argument | 1.19, 1.23 |
 | `Sql\SequenceAllocator` | Gap-free counters for document numbers and the like. | argument | — |

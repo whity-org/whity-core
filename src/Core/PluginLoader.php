@@ -174,6 +174,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?PluginBillingPortals $billingPortals = null;
     private ?InboxSourceRegistry $inboxSources = null;
     private ?CalendarPlugins $calendarPlugins = null;
+    private ?\Whity\Core\Settings\SettingsGuards $settingsGuards = null;
 
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?\Whity\Core\Connectors\Connectors $connectors = null;
@@ -558,6 +559,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setBillingPortals(PluginBillingPortals $billingPortals): void
     {
         $this->billingPortals = $billingPortals;
+    }
+
+    /** WHIT-2114: the plugins that answer before their own settings change. */
+    public function setSettingsGuards(\Whity\Core\Settings\SettingsGuards $settingsGuards): void
+    {
+        $this->settingsGuards = $settingsGuards;
     }
 
     /** Accept a booking payment step and calendar busy times (SDK 1.98, ADR 0017). */
@@ -2452,6 +2459,25 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function isPluginOffForWorkspace(string $pluginName, ?int $tenantId = null): bool
     {
         return $this->workspaceActivation !== null && !$this->workspaceActivation->isOn($pluginName, $tenantId);
+    }
+
+    /**
+     * Whether the plugin loaded under this slug runs, and is on in this
+     * workspace, read-only included. False for one that was disabled or removed.
+     */
+    public function pluginIsOn(string $slug, int $tenantId): bool
+    {
+        foreach ($this->registeredPlugins as $info) {
+            try {
+                if (\Whity\Core\Plugin\PluginIdentity::slugOf($info['plugin']) === $slug) {
+                    return $this->workspaceActivation === null || $this->workspaceActivation->isVisible($info['plugin']->getName(), $tenantId);
+                }
+            } catch (\InvalidArgumentException) {
+                continue; // not one that could have written anything
+            }
+        }
+
+        return false;
     }
 
     public function isToolsetOffForWorkspace(?string $toolset, ?int $tenantId = null): bool
@@ -4552,6 +4578,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // Step 3: remove directory only when safe (or forced).
         $directoryRemoved = false;
         if ($errors === [] || $force) {
+            // Before the files: if this fails, the plugin is still here to try again.
+            \Whity\Core\Plugin\PersonalSwitches::forget($pdo, $pluginName);
             // The plugin is going away, so what it gave its roles goes too. Role
             // rows stay (PluginRoleSeeder::removeGrants()). Errors are swallowed
             // by the seeder. The queue worker's loader, which ends the 30 days, has
@@ -6149,6 +6177,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         if ($this->calendarPlugins !== null && $plugin instanceof PluginCalendarBusyInterface) {
             $this->calendarPlugins->addBusyPlugin($plugin->getName(), $plugin);
+        }
+        // WHIT-2114: a plugin that answers before its own settings change, kept
+        // under its own name so it is asked about its own keys only.
+        if ($this->settingsGuards !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginSettingsGuardInterface) {
+            $this->settingsGuards->add($plugin->getName(), $plugin);
         }
         // 2a-ter-ter. Accept a plugin's PAYMENT GATEWAYS (SDK 1.193, WHIT-1518).
         //     A key someone else has is refused: payments are kept under it.

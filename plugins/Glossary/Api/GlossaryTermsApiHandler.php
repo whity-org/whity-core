@@ -6,6 +6,7 @@ namespace Glossary\Api;
 
 use PDO;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Http\RecordVersion;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 use Whity\Sdk\I18n\LocalizedText;
@@ -91,15 +92,28 @@ final class GlossaryTermsApiHandler
         }
 
         try {
+            $this->db->beginTransaction();
+            // SDK 1.285: read with the row locked, so nobody saves in between.
+            $row = $this->find($id, $tenantId, true);
+            if ($row === null) {
+                $this->db->rollBack();
+
+                return Response::error('Term not found', 404);
+            }
+            $current = $this->toPublic($row);
+            if (!RecordVersion::matches($request, $current[RecordVersion::KEY])) {
+                $this->db->rollBack();
+
+                // This table doesn't keep who saved, so the page says "someone else".
+                return RecordVersion::conflict($current);
+            }
+
             $stmt = $this->db->prepare(
                 'UPDATE glossary_terms SET code = :code, term = :term, definition = :definition
                  WHERE id = :id AND tenant_id = :tenant_id'
             );
             $stmt->execute([':id' => $id, ':tenant_id' => $tenantId] + $fields);
-
-            if ($stmt->rowCount() === 0) {
-                return Response::error('Term not found', 404);
-            }
+            $this->db->commit();
 
             $row = $this->find($id, $tenantId);
 
@@ -107,6 +121,10 @@ final class GlossaryTermsApiHandler
                 ? Response::error('Term not found', 404)
                 : Response::json(['data' => $this->toPublic($row)], 200);
         } catch (\Throwable) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
             return Response::error('Failed to change the term', 500);
         }
     }
@@ -133,10 +151,11 @@ final class GlossaryTermsApiHandler
     /**
      * @return array<string, mixed>|null
      */
-    private function find(int $id, int $tenantId): ?array
+    private function find(int $id, int $tenantId, bool $forUpdate = false): ?array
     {
+        $lock = $forUpdate && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
         $stmt = $this->db->prepare(
-            'SELECT id, code, term, definition FROM glossary_terms WHERE id = :id AND tenant_id = :tenant_id'
+            'SELECT id, code, term, definition FROM glossary_terms WHERE id = :id AND tenant_id = :tenant_id' . $lock
         );
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -190,12 +209,14 @@ final class GlossaryTermsApiHandler
      */
     private function toPublic(array $row): array
     {
-        return [
+        $public = [
             'id' => (int) $row['id'],
             'code' => (string) $row['code'],
             'term' => $this->decode($row['term'] ?? null),
             'definition' => $this->decode($row['definition'] ?? null),
         ];
+
+        return $public + [RecordVersion::KEY => RecordVersion::of($public)];
     }
 
     /**

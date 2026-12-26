@@ -10,6 +10,7 @@ use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Mail\OutgoingEmail;
 use Whity\Core\Mail\ThreadedMailer;
+use Whity\Core\Mail\TrackedEmails;
 use Whity\Core\Messaging\MessagingSettings;
 use Whity\Sdk\Messaging\ChannelCapabilities;
 use Whity\Sdk\Messaging\DeliveryStatusUpdate;
@@ -61,6 +62,8 @@ final class EmailChannel implements MessageChannel
          * @var (Closure(int, string): bool)|null
          */
         private readonly ?Closure $wasSent = null,
+        /** Emails plugins sent, so the one that sent an email hears that it came back (SDK 1.285). */
+        private readonly ?TrackedEmails $tracked = null,
     ) {
     }
 
@@ -210,6 +213,10 @@ final class EmailChannel implements MessageChannel
         $returned = InboundEmailParser::returned($raw);
         if ($returned !== null && $this->wasSent !== null && ($this->wasSent)($tenantId, $returned->messageId)) {
             return $returned->final ? [new DeliveryStatusUpdate($returned->messageId, DeliveryStatusUpdate::FAILED, $returned->reason())] : [];
+        }
+
+        if ($returned !== null && $this->tracked?->returned($tenantId, $returned) === true) {
+            return [];
         }
 
         $message = InboundEmailParser::parse($raw);

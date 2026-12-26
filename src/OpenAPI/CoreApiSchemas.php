@@ -4666,6 +4666,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('The recomputed effective settings', 'SettingsValueMapResponse'),
                     422 => self::errorResponse('Validation failed (unknown key or invalid value)'),
+                    409 => self::errorResponse('A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/settings/global', 'settings:manage', [
@@ -4682,6 +4683,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('The recomputed global defaults', 'GlobalSettingsUpdateResponse'),
                     422 => self::errorResponse('Validation failed (unknown key or invalid value)'),
+                    409 => self::errorResponse('A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)'),
                 ] + self::authErrors(),
             ]),
             // No single required permission — each tab is individually RBAC-
@@ -15123,7 +15125,8 @@ final class CoreApiSchemas
                     'removed_at' => self::str(),
                     'purge_after' => self::str(),
                     'purge_failed' => self::bool(),
-                ], ['name', 'removed_at', 'purge_after', 'purge_failed'])],
+                    'purge_blocked' => self::bool(),
+                ], ['name', 'removed_at', 'purge_after', 'purge_failed', 'purge_blocked'])],
             ], ['data']),
             'PluginActionResponse' => self::object([
                 'data' => self::object([
@@ -15379,6 +15382,17 @@ final class CoreApiSchemas
                 'settings' => [
                     'type' => 'object',
                     'additionalProperties' => ['type' => 'string', 'nullable' => true],
+                ],
+                // WHIT-2114: the keys whose plugin warning the person has read and confirmed.
+                'confirm' => [
+                    'type' => 'array',
+                    'items' => ['type' => 'string'],
+                    'description' => 'Keys whose warning (409 confirm_needed) the person read and confirmed.',
+                ],
+                // WHIT-2114: the platform operator saves although the plugin could not answer.
+                'override_unanswered' => [
+                    'type' => 'boolean',
+                    'description' => 'Platform operator only: save although the plugin could not check the change. Never overrides a refusal.',
                 ],
             ], ['settings']),
 
@@ -26912,6 +26926,7 @@ final class CoreApiSchemas
                 'mayTurnOn' => self::bool() + ['description' => 'Free, included in the plan or an add-on, free for every workspace, or in a trial'],
                 'onboarding' => self::bool() + ['description' => 'It has a guided setup at /admin/setup/{plugin}'],
                 'dependsOn' => ['type' => 'array', 'items' => self::str(), 'description' => 'Plugins turned on with it in this workspace'],
+                'reads' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['calendars', 'documents']], 'description' => 'What of people\'s own it can read: calendars of people who switch it on, finished documents of people who switch it on, only those each may see'],
                 'seats' => [
                     'type' => 'object',
                     'nullable' => true,

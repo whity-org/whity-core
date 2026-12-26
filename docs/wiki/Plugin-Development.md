@@ -510,7 +510,7 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.285) and documents (1.285) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
@@ -748,6 +748,28 @@ final class CreateHelloGreetingsTable implements MigrationInterface
 
 Keep statements idempotent (`IF NOT EXISTS` / `IF EXISTS`) so the migration is
 safe to re-run, and always scope tenant data with a `tenant_id` column.
+
+### When `down()` should not lose records (SDK 1.285)
+
+`down()` runs for two reasons: an operator goes back a version, or the plugin was
+uninstalled and the 30 days Whity keeps its data are over. You may refuse the first
+while there are records. Never refuse the second: the person chose to remove the
+plugin, and a refusal leaves its data behind. `removingData()` tells them apart:
+
+```php
+public function down(\PDO $pdo): void
+{
+    $ctx = \Whity\app(\Whity\Sdk\PluginContext::class)->for(new \HelloWorld\HelloWorldPlugin());
+    $kept = (int) $pdo->query('SELECT COUNT(*) FROM hello_greetings')->fetchColumn();
+    if ($kept > 0 && !$ctx->removingData()) {
+        throw new \RuntimeException("{$kept} greetings would be lost. Nothing was removed.");
+    }
+    $pdo->exec('DROP TABLE IF EXISTS hello_greetings');
+}
+```
+
+Each migration's `down()` is its own transaction. If a clean-up stops halfway, the
+next run carries on with the steps that are left.
 
 ### See it work
 
@@ -2085,6 +2107,7 @@ Without such a row, or when every item would get the same name, the card shows t
 
 - `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
 - `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
+- **Without a `version`, nothing is compared**, and an approved call runs over what somebody saved while it waited. Give one to every tool that changes something that exists. For the tools core makes from your own routes you write nothing: from SDK 1.285 a `PUT`, `PATCH` or `DELETE` whose address ends in the record's id is compared when a `GET` of the same address answers with `_version` (see `RecordVersion`) or a sync table's `version`. A `POST` that acts on a record is not.
 
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
@@ -2227,10 +2250,30 @@ to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again
 inside the person's lock before saving a booking, so answer from a cache. A
 throw is read as "not busy" and logged; an answer slower than 1.5 seconds is
-logged. Keep outside events on a person's calendar with
-`\Whity\app(\Whity\Sdk\Calendar\CalendarEvents::class)->upsertExternal(...)`
-keyed by your own reference, and write outwards from `Events::BOOKING_*` and
-`Events::CALENDAR_EVENT_*` (ids only).
+logged.
+
+**Keep a calendar in step with an outside one (SDK 1.285).** Use
+`$ctx->calendar()`; every call names the person and acts for that person alone.
+Call `switchOn($request)` when they connect: only the person themself can, and
+until then their calendar reads as empty. Declare `calendar` in `getServices()`,
+also when you declare nothing else yet: the page that turns the plugin on says it. Call `switchOff()` when they leave.
+Bookings come as a service and a time, without the customer.
+`keepOutside($profileId, new OutsideEvent(...))` keeps an outside event keyed by
+your own reference and answers whether anything changed. `Events::BOOKING_*` and
+`Events::CALENDAR_EVENT_*` (ids only) say when something changed here: read it
+with `find()` or `between()` and write it out. Keep each item's `version`, so
+your own writes don't come back as changes. When the person changed their own
+event outside, `changeOwn()` and `cancelOwn()` do it here as that person; they
+throw `CalendarRefused` with `CHANGED` if it changed here too, and
+`NOT_CHANGEABLE` for a booking or a meeting.
+
+`$ctx->documentFiles()` (SDK 1.285) works the same way for finished documents:
+declare `documentFiles`, call `switchOn($request)` when the person connects and
+`switchOff()` when they leave. Until they switch it on themselves, `list()` is
+empty and `find()` and `pdf()` give null, whoever you name, an administrator
+too. After that you get only the documents that person may see, asked again at
+every call. The activity log names your plugin as the one who read, for that
+person.
 
 ## Step 12h — Keep your customers or suppliers as core contacts (SDK 1.119)
 

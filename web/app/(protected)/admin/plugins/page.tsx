@@ -906,16 +906,21 @@ export default function PluginsPage() {
                 <div className="min-w-0 space-y-0.5">
                   <p className="font-medium text-foreground">{entry.name}</p>
                   <p className="text-muted-foreground">
-                    {entry.purge_failed
-                      ? t('plugins.removed.purgeFailed', 'Its data could not be removed. {product} will keep trying.')
-                      : dates.date(entry.purge_after)
-                        ? t('plugins.removed.until', 'Removed by {person}. Its data goes on {date}.', {
-                            person: entry.removed_by ?? t('plugins.removed.someone', 'someone'),
-                            date: dates.date(entry.purge_after) ?? '',
-                          })
-                        : t('plugins.removed.untilNoDate', 'Removed by {person}. Its data goes after 30 days.', {
-                            person: entry.removed_by ?? t('plugins.removed.someone', 'someone'),
-                          })}
+                    {entry.purge_blocked
+                      ? t(
+                          'plugins.removed.purgeBlocked',
+                          "Whity has blocked this plugin, so its own clean-up can't run. Its files and records are still here.",
+                        )
+                      : entry.purge_failed
+                        ? t('plugins.removed.purgeFailed', 'Its data could not be removed. {product} will keep trying.')
+                        : dates.date(entry.purge_after)
+                          ? t('plugins.removed.until', 'Removed by {person}. Its data goes on {date}.', {
+                              person: entry.removed_by ?? t('plugins.removed.someone', 'someone'),
+                              date: dates.date(entry.purge_after) ?? '',
+                            })
+                          : t('plugins.removed.untilNoDate', 'Removed by {person}. Its data goes after 30 days.', {
+                              person: entry.removed_by ?? t('plugins.removed.someone', 'someone'),
+                            })}
                   </p>
                 </div>
                 {hasPermission(PLUGINS_INSTALL) ? (

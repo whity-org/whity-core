@@ -158853,6 +158853,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Validation failed (unknown key or invalid value)",
                         "content": {
@@ -159547,6 +159557,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -234039,13 +234059,17 @@
                                 },
                                 "purge_failed": {
                                     "type": "boolean"
+                                },
+                                "purge_blocked": {
+                                    "type": "boolean"
                                 }
                             },
                             "required": [
                                 "name",
                                 "removed_at",
                                 "purge_after",
-                                "purge_failed"
+                                "purge_failed",
+                                "purge_blocked"
                             ]
                         }
                     }
@@ -251731,6 +251755,17 @@
                             "type": "string",
                             "nullable": true
                         }
+                    },
+                    "confirm": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Keys whose warning (409 confirm_needed) the person read and confirmed."
+                    },
+                    "override_unanswered": {
+                        "type": "boolean",
+                        "description": "Platform operator only: save although the plugin could not check the change. Never overrides a refusal."
                     }
                 },
                 "required": [
@@ -261200,6 +261235,17 @@
                             "type": "string"
                         },
                         "description": "Plugins turned on with it in this workspace"
+                    },
+                    "reads": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "calendars",
+                                "documents"
+                            ]
+                        },
+                        "description": "What of people's own it can read: calendars of people who switch it on, finished documents of people who switch it on, only those each may see"
                     },
                     "seats": {
                         "type": "object",

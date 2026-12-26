@@ -572,7 +572,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       const user = userEvent.setup();
       setCapabilities(['plugins:read', 'plugins:upload', 'plugins:reload', 'plugins:uninstall', 'plugins:enable', 'plugins:disable']);
       mockPluginList([ACTIVE_PLUGIN], false, [], [
-        { name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'choose', canSwitch: true, enabled: false, changedAt: null, changedBy: null },
+        { name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'choose', canSwitch: true, enabled: false, changedAt: null, changedBy: null, reads: ['calendars', 'documents'] },
         { name: 'AlwaysThere', displayName: 'AlwaysThere', version: '2.0.0', access: 'all', canSwitch: false, enabled: true, changedAt: null, changedBy: null },
       ]);
       mockApiPost.mockResolvedValue({ data: { data: { name: 'HelloWorld', enabled: true } } });
@@ -582,6 +582,9 @@ describe('PluginsPage rejected screens (#953)', () => {
 
       expect(screen.queryByRole('button', { name: 'Operator tools' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'More actions for HelloWorld' })).not.toBeInTheDocument();
+      // What of people's own it can read is said before it is turned on, and only for the plugin that can.
+      expect(screen.getAllByText('Can read the calendars of people who switch it on for themselves.')).toHaveLength(1);
+      expect(screen.getAllByText('Can read the finished documents of people who switch it on for themselves, and only those each of them may see.')).toHaveLength(1);
       expect(screen.getByText('Always on')).toBeInTheDocument();
 
       await user.click(screen.getByRole('switch', { name: 'Use HelloWorld in this workspace' }));
@@ -618,7 +621,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       const user = userEvent.setup();
       setCapabilities(['plugins:read', 'plugins:install']);
       mockPluginList([], true, [
-        { name: 'CakeOrders', version: '1.0.0', removed_by: 'Rana', removed_at: '2026-11-01 10:00:00', purge_after: '2026-12-01 10:00:00', purge_failed: false },
+        { name: 'CakeOrders', version: '1.0.0', removed_by: 'Rana', removed_at: '2026-11-01 10:00:00', purge_after: '2026-12-01 10:00:00', purge_failed: false, purge_blocked: false },
       ]);
       mockApiPost.mockResolvedValue({ data: { data: { message: 'ok' } } });
 
@@ -633,6 +636,18 @@ describe('PluginsPage rejected screens (#953)', () => {
           params: { path: { name: 'CakeOrders' } },
         }),
       );
+    });
+
+    it('says why a blocked plugin keeps its data (WHIT-2087)', async () => {
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([], true, [
+        { name: 'CakeOrders', version: '1.0.0', removed_by: 'Rana', removed_at: '2026-11-01 10:00:00', purge_after: '2026-12-01 10:00:00', purge_failed: true, purge_blocked: true },
+      ]);
+
+      render(<PluginsPage />);
+
+      expect(await screen.findByText(/Whity has blocked this plugin/)).toBeInTheDocument();
+      expect(screen.queryByText(/will keep trying/)).not.toBeInTheDocument();
     });
 
     it('offers a paid plugin a trial and Buy instead of the switch (WHIT-1127)', async () => {
@@ -730,7 +745,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       mockPluginList(
         [ACTIVE_PLUGIN],
         false,
-        [{ name: 'CakeOrders', version: null, removed_by: null, removed_at: 'x', purge_after: 'y', purge_failed: false }],
+        [{ name: 'CakeOrders', version: null, removed_by: null, removed_at: 'x', purge_after: 'y', purge_failed: false, purge_blocked: false }],
         [{ name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'all', canSwitch: false, enabled: true, changedAt: null, changedBy: null }],
       );
 

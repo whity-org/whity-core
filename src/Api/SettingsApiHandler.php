@@ -83,6 +83,8 @@ final class SettingsApiHandler
         private readonly ?\Whity\Core\Audit\AuditLoggerInterface $audit = null,
         /** @var array<string, \Closure(int): bool> what a tab's `visibleIf` asks about the workspace; one nobody answers stays hidden */
         private readonly array $tabConditions = [],
+        // WHIT-2114: a plugin answers before its own setting changes.
+        private readonly ?\Whity\Core\Settings\SettingsGuards $guards = null,
     ) {
         $this->settings = $settings;
         $this->roleChecker = $roleChecker;
@@ -546,7 +548,8 @@ final class SettingsApiHandler
         $response = $this->applyWrites(
             $request,
             fn (string $key, ?string $value): null => $this->writeGlobal($key, $value),
-            $view
+            $view,
+            deployment: true
         );
         if ($response->getStatusCode() === 200) {
             $this->auditChanges(0, $globalsBefore, $this->settings->getGlobal());
@@ -600,7 +603,8 @@ final class SettingsApiHandler
         callable $writer,
         callable $recompute,
         int $tenantId = 0,
-        bool $allowGlobalOnly = true
+        bool $allowGlobalOnly = true,
+        bool $deployment = false
     ): Response {
         $catalog = $this->settings->catalog();
         $body = JsonBody::parsed($request);
@@ -678,6 +682,11 @@ final class SettingsApiHandler
             return Response::error('Validation failed', 422, $details);
         }
 
+        $asked = $this->askPlugins($request, $body, $normalised, $tenantId, $deployment);
+        if ($asked !== null) {
+            return $asked;
+        }
+
         try {
             foreach ($normalised as $key => $value) {
                 $writer($key, $value);
@@ -692,6 +701,117 @@ final class SettingsApiHandler
             error_log('[SettingsApiHandler] write failed: ' . $e->getMessage());
             return Response::error('Failed to update settings', 500);
         }
+    }
+
+    /**
+     * Ask each changed plugin key's own plugin before anything is written
+     * (WHIT-2114): the settings screen, API scripts and AI apps all come here.
+     *
+     * - Any refusal stops the whole request (409, the plugin's words by key).
+     * - A plugin that throws or is too slow counts as no answer and stops it too,
+     *   unless the platform operator sends `override_unanswered: true`.
+     * - A warning needs the key in the body's `confirm` list; until then the
+     *   answer is 409 with `confirm_needed`, and the caller asks the person.
+     *
+     * Core only asks: it never changes a plugin's stored data.
+     *
+     * @param array<string, mixed>        $body       The parsed request body.
+     * @param array<string, string|null>  $normalised Validated writes, null clears.
+     * @param int                         $tenantId   The workspace, or 0 for the deployment's own values.
+     */
+    private function askPlugins(Request $request, array $body, array $normalised, int $tenantId, bool $deployment): ?Response
+    {
+        // Only the deployment's own route asks about the deployment's value. A
+        // workspace route in the system tenant (id 0) has no values of its own:
+        // its write is refused below, so nothing is asked for it.
+        if ($this->guards === null || (!$deployment && $tenantId === SettingsService::SYSTEM_TENANT_ID)) {
+            return null;
+        }
+        $catalog = $this->settings->catalog();
+        // Compare the value in effect, not the stored one: a workspace that
+        // clears its value follows the deployment's (or the default), and a
+        // value that ends up the same as now is not a change.
+        $current = $this->settings->effective($tenantId);
+        $fallback = $tenantId === 0 ? null : $this->settings->effective(0);
+        $changes = [];
+        foreach ($normalised as $key => $value) {
+            if ($catalog->isCoreKey($key)) {
+                continue;
+            }
+            $after = $value === null ? null : $catalog->normalize($key, $value);
+            $before = $current[$key] ?? $catalog->defaultFor($key);
+            $inEffect = $after ?? ($fallback[$key] ?? $catalog->defaultFor($key));
+            if ($inEffect === $before) {
+                continue;
+            }
+            $changes[$key] = [$before, $after, $inEffect];
+        }
+        if ($changes === []) {
+            return null;
+        }
+
+        $answers = $this->guards->ask(
+            $catalog,
+            $deployment ? null : $tenantId,
+            $changes,
+            // The signed-in profile, the same one authorize() checked.
+            is_object($request->user) && is_int($request->user->profile_id ?? null) ? $request->user->profile_id : null,
+            $this->labels->languageCode(),
+        );
+        if ($answers['refused'] !== []) {
+            return Response::error('This change was not saved.', 409, $answers['refused']);
+        }
+        // Only a person confirms, or saves without an answer: from an AI app
+        // (also when a person approved its request on the Approvals page: the
+        // saved request runs as the AI app) or an API key, `confirm` and
+        // `override_unanswered` are ignored.
+        if (self::isAgent($request)) {
+            $stopped = $answers['unanswered'] + $answers['warnings'];
+            if ($stopped !== []) {
+                return Response::json([
+                    'error' => self::PERSON_MUST,
+                    'details' => $stopped,
+                ], 409);
+            }
+
+            return null;
+        }
+        if ($answers['unanswered'] !== []
+            && !(($body['override_unanswered'] ?? false) === true && \Whity\Core\Plugin\PluginOperatorGate::isOperator())) {
+            return Response::error('This change could not be checked, so it was not saved.', 409, $answers['unanswered']);
+        }
+        $confirmed = is_array($body['confirm'] ?? null) ? array_filter($body['confirm'], 'is_string') : [];
+        $needed = [];
+        foreach ($answers['warnings'] as $key => $message) {
+            if (!in_array($key, $confirmed, true)) {
+                $needed[] = ['key' => $key, 'message' => $message];
+            }
+        }
+        if ($needed !== []) {
+            return Response::json([
+                'error' => 'Confirm this change first.',
+                'confirm_needed' => $needed,
+            ], 409);
+        }
+
+        return null;
+    }
+
+    /** What an AI app is told when a plugin's warning, or no answer, stops its change. */
+    public const PERSON_MUST = 'A person must make this change on the settings page: it needs to be confirmed there.';
+    // Sent with an AI app's or an API key's request; the plugin's words follow under `details`.
+
+    private static function isAgent(Request $request): bool
+    {
+        $user = $request->user;
+
+        // An API key is a script, not a person: it cannot confirm either. No
+        // key scope reaches settings today (ApiKeyScopes); this holds if one
+        // ever does. Nothing of Whity's own saves settings with a key.
+        return \Whity\Mcp\Auth\McpCallerScope::active() !== null || $request->isAgent()
+            || \Whity\Core\ApiKeys\ActiveApiKey::current() !== null
+            || (is_object($user) && (($user->type ?? null) === 'mcp'
+                || ($user->principal_kind ?? null) === \Whity\Mcp\Auth\McpPrincipal::KIND_AGENT));
     }
 
     /**

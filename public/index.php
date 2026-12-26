@@ -2014,7 +2014,17 @@ $emailNotifications = new \Whity\Core\Mail\EmailNotifications(
 );
 $emailNotifications->subscribe($hookManager);
 // SDK 1.99 (WHIT-978): plugins send as the workspace through the same sender.
-\Whity\register_service(\Whity\Sdk\Mail\WorkspaceEmails::class, new \Whity\Core\Mail\SdkWorkspaceEmails($brandedEmailSender)); // @phpstan-ignore-line
+$workspaceEmails = new \Whity\Core\Mail\SdkWorkspaceEmails($brandedEmailSender);
+\Whity\register_service(\Whity\Sdk\Mail\WorkspaceEmails::class, $workspaceEmails); // @phpstan-ignore-line
+// SDK 1.285 (WHIT-2073): the plugin that sent an email hears that it came back.
+$trackedEmails = new \Whity\Core\Mail\TrackedEmails(
+    $workspaceEmails,
+    $jwtSecret,
+    \Whity\Core\Messaging\CoreMessaging::messageIdHost((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+    static fn (int $tenantId): array => $pluginLoader->getPluginsOnForWorkspace($tenantId),
+    $logger,
+);
+\Whity\register_service(\Whity\Sdk\Mail\TrackedEmails::class, $trackedEmails); // @phpstan-ignore-line
 // SDK 1.102 (WHIT-985): Whity's own billing emails to a workspace's payers, only from a plugin
 // the operator granted (plugins.billing_email_senders), a few a day per workspace at most.
 \Whity\register_service(\Whity\Sdk\Mail\BillingEmails::class, new \Whity\Core\Mail\SdkBillingEmails( // @phpstan-ignore-line
@@ -3203,6 +3213,9 @@ $router->register('GET', '/api/me/audit-logs', [$auditLogHandler, 'listOwn'], nu
 // SettingsService and its repositories; the tenant always comes from
 // TenantContext, so a caller can only edit its own tenant's overrides.
 // ($settingsService is constructed once, earlier, near the register handler.)
+// WHIT-2114: a plugin answers before its own setting changes. Filled as the
+// plugins load, further down.
+$settingsGuards = new \Whity\Core\Settings\SettingsGuards($logger);
 $settingsHandler = new \Whity\Api\SettingsApiHandler(
     $settingsService,
     $roleChecker,
@@ -3218,6 +3231,7 @@ $settingsHandler = new \Whity\Api\SettingsApiHandler(
     }, 'two-looks' => static function () use (&$skinLibrary): bool {
         return $skinLibrary instanceof \Whity\Core\Skin\SkinLibrary && count($skinLibrary->available()) >= 2;
     }],
+    $settingsGuards,
 );
 $router->register('GET',   '/api/settings',        [$settingsHandler, 'get'],         null, null, CorePermissions::SETTINGS_READ);
 $router->register('PATCH', '/api/settings',        [$settingsHandler, 'patch'],       null, null, CorePermissions::SETTINGS_WRITE);
@@ -6524,6 +6538,15 @@ $calendarPlugins->setDeposits($bookingDeposits);
 \Whity\register_service(\Whity\Core\Payments\PaymentIntents::class, $paymentIntents); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Payments\GatewayNotifications::class, new \Whity\Core\Payments\HostGatewayNotifications($paymentIntents));
 \Whity\register_service(\Whity\Sdk\Calendar\CalendarEvents::class, new \Whity\Core\Calendar\HostCalendarEvents($calendarBookingService, $calendarRepository));
+$outsideSyncs = new \Whity\Core\Calendar\OutsideSyncs($db->getPdo(), $auditLogger);
+// A plugin turned off in a workspace takes its outside events off the calendar there, until it is on again.
+$pluginLoader->onWorkspaceSwitch(static function (string $plugin, int $tenantId) use ($outsideSyncs, $pluginLoader): void {
+    $outsideSyncs->settle($pluginLoader->pluginIsOn(...), $tenantId);
+});
+// SDK 1.285: a sync plugin keeps one person's calendar in step with an outside one ($ctx->calendar()).
+\Whity\register_service(\Whity\Core\Calendar\PersonCalendars::class, new \Whity\Core\Calendar\PersonCalendars($db->getPdo(), $calendarBookingService, $calendarBookingRepository, $calendarRepository, $roleChecker, $outsideSyncs)); // @phpstan-ignore-line
+// SDK 1.285: a plugin reads the documents a person may see ($ctx->documentFiles()).
+\Whity\register_service(\Whity\Core\Document\PersonDocuments::class, new \Whity\Core\Document\PersonDocuments($documentRepository, $documentArtifactRepository, $documentArtifactStore, $documentVisibilityPolicy, $roleChecker, new \Whity\Core\Document\DocumentReaders($db->getPdo(), $auditLogger), $auditLogger, static fn (string $pluginName): string => $pluginLoader->getDisplayNames()[$pluginName]['en'] ?? $pluginName)); // @phpstan-ignore-line
 // SDK 1.120 (WHIT-1210): a leave plugin puts time off on core's calendar and
 // reads who is away and who stands in for them.
 \Whity\register_service(\Whity\Sdk\Calendar\TimeOff::class, new \Whity\Core\Calendar\HostTimeOff($calendarBookingService, $calendarRepository, $roleChecker));
@@ -8717,6 +8740,7 @@ $messagingService = \Whity\Core\Messaging\CoreMessaging::build(
     (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
     $brandedEmailSender,
     $usageLedger,
+    $trackedEmails,
 );
 \Whity\register_service(\Whity\Core\Messaging\MessagingService::class, $messagingService);
 // WHIT-967 (SDK 1.99): a plugin messages a workspace's customer through Messages.
@@ -9867,8 +9891,11 @@ $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
-// WHIT-2055: an approval to issue or send runs for the draft it was asked for.
-$mcpToolsCallHandler->setRecordVersion((new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...));
+// WHIT-2055: an approval to issue or send runs for the draft it was asked for,
+// and WHIT-1986: one that changes a record, for the record it was asked for.
+$draftVersion = (new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...);
+$recordVersion = $dataTypesHandler->versionForCall(...);
+$mcpToolsCallHandler->setRecordVersion(static fn (string $path, array $arguments, int $tenantId): ?string => $draftVersion($path, $arguments, $tenantId) ?? $recordVersion($path, $arguments, $tenantId));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
 // an agent must not be able to approve its own proposal.
@@ -10655,6 +10682,9 @@ $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/decide',    
 $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',                       [$privateChatSafetyHandler, 'openAfterReport'], null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
+$pluginLoader->setSettingsGuards($settingsGuards);
+$settingsGuards->setWorkspaceGate($pluginLoader);
+$settingsGuards->setReadOnlyWindow(new \Whity\Core\Settings\GuardReadOnlyWindow($db->getPdo()));
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
 $pluginLoader->setPaymentGateways($paymentGateways);
 // Plugins' connectors to outside products (SDK 1.214, WHIT-1583).

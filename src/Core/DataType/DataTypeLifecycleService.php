@@ -1273,6 +1273,34 @@ class DataTypeLifecycleService implements DataTypeGuard
     }
 
     /**
+     * A version of these records as they are now (WHIT-1986): the same again
+     * only when nothing in them, nor which of them exist, changed since.
+     *
+     * @param list<int|string> $ids
+     */
+    public function versionOf(DataTypeDefinition $definition, int $tenantId, array $ids): string
+    {
+        $table = self::identifier($definition->table());
+        $keyColumn = self::identifier($definition->keyColumn());
+        $tenantColumn = self::identifier($definition->tenantColumn());
+
+        $statement = $this->pdo->prepare("SELECT * FROM {$table} WHERE {$keyColumn} = :id AND {$tenantColumn} = :tenant");
+        $hash = hash_init('sha256');
+        foreach ($ids as $id) {
+            $statement->execute([':id' => $id, ':tenant' => $tenantId]);
+            $row = $statement->fetch(PDO::FETCH_ASSOC);
+            $statement->closeCursor();
+            // A stored file comes as a stream on PostgreSQL.
+            $row = is_array($row)
+                ? array_map(static fn (mixed $value): mixed => is_resource($value) ? stream_get_contents($value) : $value, $row)
+                : null;
+            hash_update($hash, serialize([(string) $id, $row]));
+        }
+
+        return hash_final($hash);
+    }
+
+    /**
      * Whether the record exists in this tenant.
      *
      * @param int|string $id The record's key.
