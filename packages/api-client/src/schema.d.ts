@@ -2157,10 +2157,13 @@ export interface paths {
         put?: never;
         /**
          * Keep the licence file of an air-gapped installation
-         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.
+         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.
          */
         post: operations["post_api_v1_apps_licence_file"];
-        /** Remove the licence file, so the licence is fetched from Whity ID again */
+        /**
+         * Remove the licence file, so the licence is fetched from Whity ID again
+         * @description For the platform operator only.
+         */
         delete: operations["delete_api_v1_apps_licence_file"];
         options?: never;
         head?: never;
@@ -6635,7 +6638,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours of it running
-         * @description Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.
+         * @description Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.
          */
         post: operations["post_api_v1_contacts_imports_id_undo"];
         delete?: never;
@@ -11521,7 +11524,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import from another tool, within 24 hours
-         * @description What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
+         * @description What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
          */
         post: operations["post_api_v1_imports_from_source_file_id_undo"];
         delete?: never;
@@ -11842,7 +11845,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours
-         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; opening stock is reversed, unless that stock has moved since (409).
+         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; opening stock is reversed, unless that stock has moved since (409).
          */
         post: operations["post_api_v1_inventory_imports_kind_id_undo"];
         delete?: never;
@@ -18526,7 +18529,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant a plugin role the core permissions the plugin asks for it in one workspace, all of them or the listed part */
+        /** Grant a plugin role the core permissions the plugin asks for it in one workspace: the listed ones */
         post: operations["post_api_v1_plugins_name_core_grants_role_approve"];
         delete?: never;
         options?: never;
@@ -22089,6 +22092,26 @@ export interface paths {
          * @description Rename it, change its description or sharing, or its blocks and per-document keys. Only the fields sent change. A change of blocks bumps the version and keeps the old one, so a published template keeps printing what it was published with until it is published again (E.38). The owner changes their own blocks; changing someone else's workspace block, or sharing one with the workspace, needs documents:publish. Managing the workspace library needs documents:publish for now (the register's documents:library:manage is not minted yet). Send version to refuse a change made in between (409 changed). mode can't change.
          */
         patch: operations["patch_api_v1_saved_blocks_id"];
+        trace?: never;
+    };
+    "/api/v1/saved-blocks/{id}/files/{fileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a file placed in a saved block
+         * @description Readable exactly when the saved block is. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.
+         */
+        get: operations["get_api_v1_saved_blocks_id_files_fileid_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/saved-blocks/{id}/usage": {
@@ -30496,6 +30519,29 @@ export interface components {
                     to: string;
                 }[];
                 tags?: string[];
+                /** @description What stayed after an undo, up to 200 of them by name; left out when everything went back. */
+                kept?: {
+                    changed: number;
+                    archived: number;
+                    rows: {
+                        name: string;
+                        /** @enum {string} */
+                        result: "changed" | "archived";
+                        reason: string;
+                    }[];
+                };
+                /** @description Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added. */
+                archived?: {
+                    by_undo: number;
+                    by_hand: number;
+                    rows: {
+                        row: number;
+                        name: string;
+                        contact_id: number;
+                        /** @enum {string} */
+                        result: "by_undo" | "by_hand";
+                    }[];
+                };
             } | null;
             imported_at: string | null;
             undone_at: string | null;
@@ -30522,6 +30568,8 @@ export interface components {
             default_kind?: "customer" | "supplier" | "both";
             /** @description Tags added to every imported contact. */
             add_tags?: string[];
+            /** @description Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         ContactImportListItem: {
             id: number;
@@ -36343,7 +36391,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description Counts, and up to 200 rows with what each does and why. */
+            /** @description Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -36485,7 +36533,7 @@ export interface components {
             shelf_life_days?: number | null;
             /** @description Selling price in the currency's minor units (cents, or fils with three decimals). */
             sale_price_minor?: number | null;
-            /** @description Usual buying price in the currency's minor units. */
+            /** @description Usual buying price in the currency's minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one. */
             purchase_price_minor?: number | null;
             /** @description The workspace's currency when left out and a price is set. */
             currency?: string | null;
@@ -40760,7 +40808,7 @@ export interface components {
         PluginCoreGrantChangeRequest: {
             /** @description The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592). */
             tenant_id: number;
-            /** @description Only these; absent or null for everything the plugin asks for this role. */
+            /** @description Only these. Approving needs the list that was shown; taking back without one takes back everything approved for this role. */
             permissions?: string[] | null;
         };
         PluginCoreGrantChangeResponse: {
@@ -40884,6 +40932,14 @@ export interface components {
                 /** @description Something that needs a look, in a plain sentence. Absent when all went well. */
                 warning?: string;
             };
+        };
+        PluginUpdateApproveRequest: {
+            /** @description The version that was shown. When another one waits now, nothing is applied. */
+            version: string;
+            /** @description The new permissions that were shown. */
+            new_permissions: string[];
+            /** @description The new outside addresses that were shown. */
+            new_domains: string[];
         };
         PluginUpdateRequest: {
             /** @description The store access token, when the store requires one to download. */
@@ -45322,6 +45378,27 @@ export interface components {
                     form?: {
                         [key: string]: unknown;
                     } | null;
+                    /** @description On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show. */
+                    content?: {
+                        rows: {
+                            label: string;
+                            value: string;
+                            /** @enum {string} */
+                            kind: "text" | "number" | "money" | "date" | "time";
+                        }[];
+                        table: {
+                            columns: {
+                                label: string;
+                                /** @enum {string} */
+                                kind: "text" | "number" | "money" | "date" | "time";
+                            }[];
+                            rows: (string | null)[][];
+                        } | null;
+                        /** @description What was recorded but cannot be written here, by its label */
+                        unshown: string[];
+                        /** @description The caller has not the right to see the amounts of this record, so they are left out */
+                        value_withheld: boolean;
+                    } | null;
                 };
                 routes: (components["schemas"]["DocumentRoute"] & {
                     /** @description Whether this route is read on the easy review pages first. */
@@ -45348,6 +45425,10 @@ export interface components {
                         current_version: number | null;
                         changes: {
                             key: string;
+                            /** @description On anything but a form: what the value is called, in the caller's language */
+                            label?: string;
+                            /** @enum {string} */
+                            kind?: "text" | "number" | "money" | "date" | "time";
                             before?: unknown;
                             after?: unknown;
                         }[];
@@ -45435,11 +45516,12 @@ export interface components {
             quote_number?: string | null;
             deal_title?: string | null;
             delivered_percent?: number | null;
-            invoiced_minor?: number;
+            invoiced_minor?: number | null;
             /** @description Whether it can still be changed or cancelled. */
             can_change?: boolean;
             lines: components["schemas"]["SalesOrderLine"][];
             deliveries: components["schemas"]["SalesDelivery"][];
+            /** @description Null, like `invoiced_minor`, for somebody without `invoices:read`. */
             invoices: {
                 id: number;
                 number?: string | null;
@@ -45447,7 +45529,7 @@ export interface components {
                 issue_date?: string | null;
                 currency: string;
                 total_minor: number;
-            }[];
+            }[] | null;
         };
         SalesOrderCancelRequest: {
             /** @description Why it was cancelled, kept on the order. Optional. */
@@ -46452,7 +46534,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. */
+            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -46477,6 +46559,8 @@ export interface components {
              * @enum {string|null}
              */
             tax?: "standard" | "zero" | null;
+            /** @description Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         Splash: {
             id: number;
@@ -149057,7 +149141,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginUpdateApproveRequest"];
+            };
+        };
         responses: {
             /** @description Updated */
             200: {
@@ -149066,6 +149154,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginUpdateResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unauthorized */
@@ -149097,6 +149194,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update waits now than the one shown; the answer carries it, with `code` update_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -167176,6 +167282,92 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_saved_blocks_id_files_fileid_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                fileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored bytes, with the content type they were stored under */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "application/pdf": string;
+                };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Saved block or file not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The stored file could not be read from storage */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

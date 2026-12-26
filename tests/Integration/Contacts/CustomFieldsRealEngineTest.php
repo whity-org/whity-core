@@ -142,6 +142,21 @@ final class CustomFieldsRealEngineTest extends TestCase
         self::assertSame('Sweifieh', $this->contacts->show(1, $cafe['id'])['fields']['preferred_branch']);
     }
 
+    public function testUndoLeavesAFieldSomebodyChangedAfterTheImport(): void
+    {
+        $this->fields->create(1, ['record_type' => 'contact', 'label' => 'Preferred branch', 'kind' => 'select', 'options' => ['Abdoun', 'Sweifieh', 'Irbid']], 11);
+        $cafe = $this->contacts->create(1, ['name' => 'Example Café', 'tax_number' => '111', 'fields' => ['preferred_branch' => 'Sweifieh']], 11);
+        $import = $this->imports->upload(1, 11, 'c.csv', "Name,Tax number,Preferred branch\nExample Café,111,Abdoun\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name', '1' => 'tax_number', '2' => 'field:preferred_branch']]);
+        $this->imports->run(1, $import['id'], 11);
+        $this->contacts->update(1, $cafe['id'], ['fields' => ['preferred_branch' => 'Irbid']]);
+
+        $undone = $this->imports->undo(1, $import['id']);
+
+        self::assertSame('Irbid', $this->contacts->show(1, $cafe['id'])['fields']['preferred_branch']);
+        self::assertSame(1, $undone['summary']['kept']['changed']);
+    }
+
     public function testADocumentMergesTheWorkspacesFields(): void
     {
         $this->fields->create(1, ['record_type' => 'contact', 'label' => 'Tray sizes', 'kind' => 'multiselect', 'options' => ['Small', 'Large']], 11);

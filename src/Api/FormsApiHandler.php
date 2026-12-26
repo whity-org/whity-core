@@ -93,8 +93,9 @@ final class FormsApiHandler
         private readonly FormRenderer $renderer,
         private readonly FormSubmissionRepository $submissions,
         private readonly PublicFormLink $links,
-        // Deletes an uploaded banner a PATCH replaces (WHIT-944). Optional so a
-        // handler built without storage still edits everything else.
+        // Deletes an uploaded banner a PATCH replaces (WHIT-944), and a deleted
+        // form's files. Optional so a handler built without storage still edits
+        // everything else.
         private readonly ?StorageDriverInterface $storage = null,
         // WHIT-1762: turns the reminders about unfinished forms on and off.
         private readonly ?\PDO $db = null,

@@ -6,10 +6,17 @@ namespace Tests\Integration\Inventory;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\RoutesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audience\ExplicitRuleResolver;
+use Whity\Core\Document\DocumentRepository;
+use Whity\Core\Document\DocumentVisibilityPolicy;
+use Whity\Core\Document\Opinion\RouteOpinionRepository;
+use Whity\Core\Document\Opinion\RouteOpinions;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
 use Whity\Core\Document\Routing\RouteAction;
@@ -19,6 +26,7 @@ use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
+use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
@@ -44,11 +52,14 @@ use Whity\Core\Notification\NotificationDispatcher;
 use Whity\Core\Notification\NotificationRepository;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
+use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Sdk\Hooks\Events;
 
@@ -62,6 +73,8 @@ use Whity\Sdk\Hooks\Events;
  */
 final class StockOperationsRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 10;
     private const IBRAHIM = 11;
 
@@ -75,6 +88,8 @@ final class StockOperationsRealEngineTest extends TestCase
     private ReorderRules $reorder;
     private DocumentRouter $router;
     private RouteRepository $routes;
+    private RouteSubjectRegistry $subjects;
+    private RouteSubjectVersionRepository $versions;
     private SettingsService $settings;
     private HookManager $hooks;
     /** @var list<array{0: string, 1: array<string, mixed>}> */
@@ -115,7 +130,8 @@ final class StockOperationsRealEngineTest extends TestCase
         $this->reorder = new ReorderRules($db, $this->items, $this->ledger, $this->hooks);
         $this->reorder->subscribe($this->hooks);
 
-        $subjects = new RouteSubjectRegistry();
+        $this->subjects = $subjects = new RouteSubjectRegistry();
+        $this->versions = new RouteSubjectVersionRepository($this->pdo);
         $subjects->register(new OperationRouteSubject(OperationRouteSubject::ADJUSTMENT, $db, $this->operations));
         $subjects->register(new OperationRouteSubject(OperationRouteSubject::COUNT, $db, $this->operations));
         $rules = new RoutingRuleRegistry();
@@ -138,6 +154,7 @@ final class StockOperationsRealEngineTest extends TestCase
             $this->settings,
             null,
             $subjects,
+            $this->versions,
         );
         $this->operations->useApprovals(new OperationRoutes(
             $db,
@@ -170,6 +187,18 @@ final class StockOperationsRealEngineTest extends TestCase
         self::assertTrue($op['nobody_can_approve']);
         self::assertNull($op['route_id']);
         self::assertSame('20.000', $this->onHand($butter, $shop), 'nothing moves without an approval');
+        // WHIT-2039: whoever approves it reads the place, the reason and each line's change.
+        $subject = new OperationRouteSubject(OperationRouteSubject::ADJUSTMENT, new InventoryDb($this->pdo), $this->operations);
+        $sheet = new RouteContentSheet();
+        $subject->describe($this->tenant, $subject->snapshot($this->tenant, (int) $op['id']) ?? [], $sheet);
+        $content = $sheet->present();
+        self::assertNotNull($content);
+        $read = array_column($content['rows'], 'value', 'label');
+        self::assertSame(['ADJ-0001', 'Abdoun'], [$read['Number'] ?? null, $read['Place'] ?? null]);
+        self::assertNotContains($read['Reason'] ?? null, [null, 'spoiled'], 'the reason in words, not its code');
+        self::assertContains('Butter', $content['table']['rows'][0] ?? []);
+        self::assertContains('Change', array_column($content['table']['columns'] ?? [], 'label'));
+        self::assertSame(['lines.variant_id'], self::leftOutOf($subject, $this->tenant, (int) $op['id']));
         self::assertSame([], array_column($this->events, 0), 'no operation-done event');
         $stmt = $this->pdo->query("SELECT recipient_profile_id, subject FROM notifications WHERE type = 'inventory.approval.nobody' ORDER BY recipient_profile_id");
         self::assertNotFalse($stmt);
@@ -392,6 +421,135 @@ final class StockOperationsRealEngineTest extends TestCase
 
         $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
         self::assertSame('20.000', $this->onHand($butter, $shop));
+    }
+
+    /** What was weighed against the workspace's value is what posts. */
+    public function testACountChangedWhileItIsBeingFinishedIsNotPosted(): void
+    {
+        [$butter, $shop] = $this->butterInAbdoun('30');
+        $count = $this->operations->startCount($this->tenant, self::IBRAHIM, ['location_id' => $shop])['operation'];
+        $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '29.9']]);
+        $this->hooks->listen(Events::INVENTORY_COUNT_DIFFERENCES, function (array $data) use ($butter, $count): array {
+            $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '1']]);
+
+            return $data;
+        });
+
+        try {
+            $this->operations->finishCount($this->tenant, $count['id'], self::IBRAHIM);
+            self::fail('posted a count nobody weighed');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('30.000', $this->onHand($butter, $shop));
+        self::assertSame('draft', $this->operations->get($this->tenant, $count['id'])['status']);
+    }
+
+    /** On PostgreSQL a second connection waits for the count instead of changing it. */
+    public function testACountBeingFinishedIsHeldAgainstOthers(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('row locks need PostgreSQL');
+        }
+        [$butter, $shop] = $this->butterInAbdoun('30');
+        $count = $this->operations->startCount($this->tenant, self::IBRAHIM, ['location_id' => $shop])['operation'];
+        $locks = 0;
+        $this->hooks->listen(Events::INVENTORY_COUNT_DIFFERENCES, function (array $data) use (&$locks): array {
+            // The row lock names the table with the RowShareLock that FOR UPDATE takes.
+            $found = $this->pdo->query(
+                "SELECT COUNT(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                  WHERE l.pid = pg_backend_pid() AND c.relname = 'inv_operations' AND l.mode = 'RowShareLock'"
+            );
+            self::assertNotFalse($found);
+            $locks = (int) $found->fetchColumn();
+
+            return $data;
+        });
+        $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '29.9']]);
+        $this->operations->finishCount($this->tenant, $count['id'], self::IBRAHIM);
+
+        self::assertSame(1, $locks);
+    }
+
+    /**
+     * WHIT-2039: what the stock is worth is for whoever is asked to decide,
+     * also afterwards. Somebody asked only for an opinion needs the right that
+     * shows it elsewhere, and is told when they don't have it.
+     */
+    public function testTheValueIsForWhoeverDecidesAndForPeopleWithTheRightToIt(): void
+    {
+        [$butter, $shop] = $this->butterInAbdoun('30');
+        $count = $this->operations->startCount($this->tenant, self::IBRAHIM, ['location_id' => $shop])['operation'];
+        $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '20']]);
+        $waiting = $this->operations->finishCount($this->tenant, $count['id'], self::IBRAHIM);
+        $route = $this->routes->findById((int) $waiting['route_id'], $this->tenant);
+        self::assertNotNull($route);
+        $id = (int) $count['id'];
+        self::assertSame(['lines.variant_id'], self::leftOutOf(new OperationRouteSubject(OperationRouteSubject::COUNT, new InventoryDb($this->pdo), $this->operations), $this->tenant, $id));
+        $step = $this->scalar('SELECT id FROM document_route_steps WHERE route_id = ' . (int) $route['id']);
+        $this->pdo->exec("INSERT INTO route_opinions (tenant_id, route_id, step_id, reviewer_profile_id, requested_by, requested_at, due_at)
+                          VALUES ({$this->tenant}, " . (int) $route['id'] . ", {$step}, " . self::IBRAHIM . ', ' . self::AMRO . ", CURRENT_TIMESTAMP, '2099-01-01 00:00:00')");
+
+        $asked = $this->page(self::AMRO, $id);
+        self::assertFalse($asked['subject']['content']['value_withheld']);
+        self::assertStringContainsString('$40.00', (string) json_encode($asked['subject']['content']));
+
+        $opinion = $this->page(self::IBRAHIM, $id);
+        self::assertTrue($opinion['subject']['content']['value_withheld']);
+        self::assertStringNotContainsString('$', (string) json_encode($opinion['subject']['content']));
+        self::assertStringContainsString('Butter', (string) json_encode($opinion['subject']['content']));
+        self::assertFalse($this->page(self::IBRAHIM, $id, CorePermissions::PURCHASES_READ)['subject']['content']['value_withheld']);
+
+        $this->router->act($this->tenant, self::AMRO, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        $later = $this->versions->find($this->tenant, OperationRouteSubject::COUNT, $id, 1)['data'] ?? null;
+        self::assertIsArray($later);
+        /** @var array<string, mixed> $later */
+        $this->versions->record($this->tenant, OperationRouteSubject::COUNT, $id, ['value_minor' => 4400, 'note' => 'Counted again'] + $later, self::AMRO);
+
+        $after = $this->page(self::AMRO, $id);
+        self::assertFalse($after['subject']['content']['value_withheld'], 'also after they decided');
+        $changes = $after['routes'][0]['changes']['changes'];
+        self::assertSame(['Value', 'Note'], array_column($changes, 'label'));
+        self::assertSame(['$40.00', '$44.00'], [$changes[0]['before'], $changes[0]['after']]);
+    }
+
+    /** @return array<string, mixed> what the approval page reads, for somebody with this one permission */
+    private function page(int $caller, int $id, ?string $permission = null): array
+    {
+        $rights = $this->createMock(RoleChecker::class);
+        $rights->method('hasPermissionForProfile')->willReturnCallback(static fn (int $profileId, string $asked): bool => $asked === $permission);
+        $steps = new RouteStepRepository($this->pdo);
+        $recipients = new RouteRecipientRepository($this->pdo);
+        $api = new RoutesApiHandler(
+            $this->pdo,
+            $this->routes,
+            $steps,
+            new RouteEventRepository($this->pdo),
+            $recipients,
+            new RouteEdgeRepository($this->pdo),
+            $this->router,
+            $this->subjects,
+            $this->versions,
+            new DocumentRepository($this->pdo),
+            // Only document subjects ask it.
+            (new \ReflectionClass(DocumentVisibilityPolicy::class))->newInstanceWithoutConstructor(),
+            $rights,
+            opinions: new RouteOpinions($this->pdo, new RouteOpinionRepository($this->pdo), $this->routes, $steps, $recipients, $this->subjects, $this->versions),
+        );
+        $request = new Request('GET', '/api/v1/routes?subject_type=' . OperationRouteSubject::COUNT . '&subject_id=' . $id, [], '');
+        $request->user = (object) ['profile_id' => $caller];
+        TenantContext::setTenantId($this->tenant);
+        try {
+            $response = $api->bySubject($request);
+        } finally {
+            TenantContext::reset();
+        }
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        $body = json_decode($response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertIsArray($body['data']);
+
+        return $body['data'];
     }
 
     public function testATransferWaitsOnTheWayAndWhatDidNotArriveIsWrittenOff(): void

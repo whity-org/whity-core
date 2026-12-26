@@ -2348,6 +2348,14 @@ $router->register('POST',   '/api/users/{id:\d+}/make-staff',                   
 // registered into this worker at boot. The repository also lets the permission
 // catalogue and role grants hide other workspaces' plugin permissions.
 $tenantPluginRepository = new \Whity\Core\Plugin\Tenant\TenantPluginRepository($db->getPdo());
+$tenantPluginRepository->setInstallWidePermissions(static function () use ($pluginLoader, $permissionRegistry): array {
+    $permissions = [];
+    foreach ($pluginLoader->getPlugins() as $plugin) {
+        $permissions = [...$permissions, ...array_values($permissionRegistry->getBySource($plugin->getName()))];
+    }
+
+    return $permissions;
+});
 $tenantManifestHost = new \Whity\Core\Plugin\Tenant\TenantManifestHost($tenantPluginRepository, $permissionRegistry, $logger);
 // WHIT-1122: installed code plugins, switched on per workspace.
 $codePluginActivation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($db->getPdo());
@@ -2551,6 +2559,7 @@ try {
 // the handler took null and served English while every check stayed green.
 $serverLabels = new \Whity\Core\i18n\ServerLabels($languageRegistry);
 
+$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
 $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $pluginLoader,
     $roleChecker,
@@ -2565,12 +2574,12 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
         // WHIT-1334: the Commission screen (design section 35 §4).
         \Whity\Core\Calendar\CommissionFeatures::all($router),
     ),
-    $tenantManifestHost
+    $tenantManifestHost,
+    $unpaidPluginNotice->worksHere(...)
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
 // WHIT-1960: why a direct link to a screen opens nothing, when it belongs to a
 // paid plugin this workspace could have. For the people who work here; null otherwise.
-$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
 $router->register('GET', '/api/frontend/features/{id}/unpaid', [new \Whity\Api\UnpaidFeatureApiHandler($unpaidPluginNotice, $serverLabels), 'show'], null, null, null, ['mcp' => ['expose' => false]]);
 // WHIT-1608: the business modules the phone and desktop apps show the caller,
 // assembled from the screens the frontend-features gate serves them plus each
@@ -4458,6 +4467,7 @@ $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
         new \Whity\Core\Document\SavedBlock\SavedBlockRepository($db->getPdo()),
         // E.17-E.18: and its plugin blocks as printed from their print views.
         new \Whity\Core\Document\Blocks\PluginBlockPrinter($documentBlockRegistry),
+        new \Whity\Core\Document\DocumentContentFiles($db->getPdo()),
     ),
 );
 $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
@@ -5719,6 +5729,7 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeOpinions,
     new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
     $routeCertificates,
+    $serverLabels,
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
@@ -5960,7 +5971,11 @@ $searchHandler = new \Whity\Api\SearchApiHandler(
     new \Whity\Core\Search\SearchService(
         static fn (): array => array_merge(
             \Whity\Core\Search\CoreSearchSources::all($searchPdo),
-            \Whity\Core\Search\DataTypeSearchSource::fromRegistry($searchPdo, $dataTypeRegistry),
+            \Whity\Core\Search\DataTypeSearchSource::fromRegistry(
+                $searchPdo,
+                $dataTypeRegistry,
+                static fn (string $plugin): bool => $codePluginActivation->isVisible($plugin),
+            ),
         ),
     ),
     $roleChecker,
@@ -6119,6 +6134,9 @@ $gatedDataTypeLifecycle = new \Whity\Core\DataType\GatedDataTypeLifecycle(
     $dataTypeLifecycle,
     $roleChecker
 );
+$gatedDataTypeLifecycle->followPluginState(
+    static fn (string $plugin, int $tenantId): string => $codePluginActivation->stateFor($plugin, $tenantId)['state']
+);
 \Whity\register_service(\Whity\Sdk\DataType\DataTypeLifecycle::class, $gatedDataTypeLifecycle); // @phpstan-ignore-line
 
 $dataTypesHandler = new \Whity\Api\DataTypesApiHandler(
@@ -6238,6 +6256,7 @@ $router->register('PATCH',  '/api/saved-blocks/{id:\d+}',                       
 $router->register('DELETE', '/api/saved-blocks/{id:\d+}',                           [$savedBlocksHandler, 'delete'],  null, null, CorePermissions::DOCUMENTS_WRITE);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/versions/{version:\d+}',    [$savedBlocksHandler, 'version'], null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/usage',                     [$savedBlocksHandler, 'usage'],   null, null, CorePermissions::DOCUMENTS_READ);
+$router->register('GET',    '/api/saved-blocks/{id:\d+}/files/{fileId:\d+}/content', [$savedBlocksHandler, 'fileContent'], null, null, CorePermissions::DOCUMENTS_READ);
 
 // Agents in the editor (editor M6; E.30, E.31; owner's answers Q3, Q4, Q9).
 // Whity hosts no model: a person's request waits until their own agent picks
@@ -10099,7 +10118,11 @@ $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?st
 // list_changed.
 // WHIT-709: where an OAuth client signs in (MCP_OAUTH_ISSUER, else the issuer
 // saved by Connect to Whity ID, WHIT-1623). Off when neither is set.
-$mcpProtectedResource = ProtectedResource::fromEnv(McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')), $mcpOAuthIssuer);
+$mcpProtectedResource = ProtectedResource::fromEnv(
+    McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+    $mcpOAuthIssuer,
+    (new \Whity\Mcp\Auth\OAuth\SsoClient(new \Whity\Core\Identity\IdentityProviderRepository($db->getPdo())))->at(...),
+);
 // ...and accept the access tokens it issues, mapped to a profile through the
 // SSO links (external_identities) and checked against a live membership.
 $mcpOAuthJwks = new \Whity\Auth\Oidc\JwksProvider(
@@ -10602,6 +10625,7 @@ $pluginLoader->setLicenceSales($hostLicenceSales);
 // WHIT-2042: read before the plugins load, so a long-running process notices a change made meanwhile.
 $pluginEpochAtLoad = defined('WHITY_HOST_KERNEL_BOOT') ? (new \Whity\Core\Plugin\PluginTopologyEpoch($globalSettingsRepository))->current() : 0;
 // Code plugins' template slots and record types as merge fields (SDK 1.56, WHIT-742).
+$documentFieldRegistry->followPluginSwitch($codePluginActivation->isVisible(...));
 $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
 $pluginLoader->load();
 // WHIT-1461: a plugin's WorkspaceReports, listed beside core's money reports.

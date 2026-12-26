@@ -14,6 +14,14 @@ export type PluginUpdateTarget =
   | { kind: 'fetch'; plugin: string; version: string }
   | { kind: 'review'; plugin: string; version: string; newPermissions: string[]; newDomains: string[] };
 
+/** The update that waits now, when an approval was refused because another one was shown. */
+function changedUpdate(plugin: string, error: unknown): PluginUpdateTarget | null {
+  const now = (error as { details?: { code?: unknown; version?: unknown; new_permissions?: unknown; new_domains?: unknown } }).details;
+  if (now?.code !== 'update_changed' || typeof now.version !== 'string') return null;
+  const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
+  return { kind: 'review', plugin, version: now.version, newPermissions: list(now.new_permissions), newDomains: list(now.new_domains) };
+}
+
 export interface PluginUpdateDialogProps {
   target: PluginUpdateTarget | null;
   onClose: () => void;
@@ -76,13 +84,24 @@ export function PluginUpdateDialog({ target, onClose, onChanged }: PluginUpdateD
   };
 
   const decide = async (approve: boolean) => {
-    if (!shown) return;
+    if (shown?.kind !== 'review') return;
     setBusy(true);
     try {
       const { error } = approve
-        ? await api.POST('/api/v1/plugins/{name}/update/approve', { params: { path: { name: shown.plugin } } })
+        ? await api.POST('/api/v1/plugins/{name}/update/approve', {
+            params: { path: { name: shown.plugin } },
+            // What is on the page: another update is shown first, never applied unseen.
+            body: { version: shown.version, new_permissions: shown.newPermissions, new_domains: shown.newDomains },
+          })
         : await api.POST('/api/v1/plugins/{name}/update/reject', { params: { path: { name: shown.plugin } } });
       if (error) {
+        const changed = changedUpdate(shown.plugin, error);
+        if (changed) {
+          addToast(t('pluginUpdate.changed', 'The update changed. Look at it again.'), 'error');
+          setWaiting(changed);
+          onChanged();
+          return;
+        }
         addToast(error.error || t('pluginUpdate.error', 'The update could not be installed.'), 'error');
         if ((error as { details?: { reason?: string } }).details?.reason === 'update_gone') {
           // The page then offers to fetch it again.
