@@ -35,7 +35,8 @@ final class CoreJobs
         JobRegistry $registry,
         ?PDO $pdo = null,
         ?TransportRegistry $transports = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?\Whity\Core\Document\Routing\RouteSubjectRegistry $routeSubjects = null
     ): void {
         // The diagnostic echo job is currently the only API-submittable core job
         // (it opts in via the third arg). Internal core jobs register WITHOUT that
@@ -214,6 +215,7 @@ final class CoreJobs
                 new \Whity\Core\Store\DatabaseSharedStore($pdo),
                 $summarySender,
                 \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+                subjects: $routeSubjects,
             ), false);
             // WHIT-1373: administrators hear of what waits at a step nobody is at any more.
             // Internal: the scheduler queues it hourly.

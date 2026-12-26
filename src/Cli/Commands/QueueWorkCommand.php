@@ -146,7 +146,10 @@ final class QueueWorkCommand implements CliCommand
             $registry = new JobRegistry();
             // Pass the PDO so the internal notification-delivery job (+ its default
             // log transports) is registered and thus RUNNABLE by the worker.
-            CoreJobs::register($registry, $pdo, null, $this->logger);
+            // The kernel's kinds of request, invoices and orders included, so the
+            // daily email knows who sent each one (WHIT-2139).
+            $routeSubjects = \Whity\app(\Whity\Core\Document\Routing\RouteSubjectRegistry::class);
+            CoreJobs::register($registry, $pdo, null, $this->logger, $routeSubjects instanceof \Whity\Core\Document\Routing\RouteSubjectRegistry ? $routeSubjects : null);
             // Core FIRST, then plugins: core owns the unprefixed `core.` names and
             // a plugin's are namespaced under its own plugin name, so the order is
             // not load-bearing for correctness — but it does mean a plugin that

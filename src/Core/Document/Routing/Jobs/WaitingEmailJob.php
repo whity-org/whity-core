@@ -12,6 +12,7 @@ use Whity\Core\Calendar\CalendarSettings;
 use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
+use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Identity\ProfileEmailRepository;
@@ -56,6 +57,8 @@ final class WaitingEmailJob implements JobInterface
         private readonly string $appUrl,
         /** @var (\Closure(): DateTimeImmutable)|null */
         private readonly ?\Closure $clock = null,
+        /** Every kind of request the workspace can send, so its author is known. */
+        private readonly ?RouteSubjectRegistry $subjects = null,
     ) {
     }
 
@@ -122,7 +125,7 @@ final class WaitingEmailJob implements JobInterface
     {
         $utc = new DateTimeZone('UTC');
         $stmt = $this->db->prepare(
-            "SELECT r.profile_id, r.route_id, r.created_at, dr.subject_type, dr.subject_id
+            "SELECT r.profile_id, r.route_id, r.step_id, r.created_at, dr.subject_type, dr.subject_id
                FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id
                LEFT JOIN documents d ON d.id = r.document_id AND d.tenant_id = r.tenant_id
@@ -146,13 +149,16 @@ final class WaitingEmailJob implements JobInterface
         ]);
 
         $away = new AwayService($this->db);
+        $recipients = new RouteRecipientRepository($this->db, $this->subjects);
         $day = $local->format('Y-m-d');
         $tells = [];
         $people = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $holder = (int) $row['profile_id'];
             $tells[$holder] ??= $this->decider($away, $tenantId, $holder, $day);
-            $people[$tells[$holder]][(int) $row['route_id']] ??= [
+            // What a stand-in may not answer waits for the holder (WHIT-2139).
+            $tell = $tells[$holder] !== $holder && $recipients->leavesOut($tenantId, (int) $row['step_id'], $tells[$holder]) ? $holder : $tells[$holder];
+            $people[$tell][(int) $row['route_id']] ??= [
                 'since' => new DateTimeImmutable(substr((string) $row['created_at'], 0, 19), $utc),
                 'type' => (string) $row['subject_type'],
                 'id' => (int) $row['subject_id'],

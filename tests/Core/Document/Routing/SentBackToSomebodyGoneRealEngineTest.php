@@ -117,6 +117,26 @@ final class SentBackToSomebodyGoneRealEngineTest extends TestCase
         self::assertSame('completed', $this->state($id));
     }
 
+    /** WHIT-2139: nor for somebody who is away. Whoever wrote it last sent it too. */
+    public function testWhoeverChangedItDoesNotDecideOnItForSomebodyWhoIsAway(): void
+    {
+        [$id, $route] = $this->sentBack();
+        $this->access('suspended', Flow::APPLICANT);
+        self::assertSame(200, $this->move($route, Flow::MEMBER)->getStatusCode());
+        $this->resubmit($id, Flow::MEMBER, '90');
+        foreach ([Flow::MEMBER, Flow::REVIEWER] as $standIn) {
+            $this->flow->pdo->exec('DELETE FROM away_periods');
+            $this->flow->pdo->prepare(
+                "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+            )->execute([Flow::COORDINATOR, $standIn, gmdate('Y-m-d', time() - 2 * 86400), gmdate('Y-m-d', time() + 5 * 86400)]);
+            $held = $this->flow->recipients->coveredItems(Flow::TENANT, (int) $route['id'], $standIn);
+            self::assertCount($standIn === Flow::REVIEWER ? 1 : 0, $held);
+            self::assertSame($standIn === Flow::REVIEWER ? null : Flow::COORDINATOR, $this->flow->recipients->ownRequestHeldBy(Flow::TENANT, (int) $route['id'], $standIn));
+        }
+        $this->flow->pdo->exec('UPDATE away_periods SET delegate_profile_id = ' . Flow::MEMBER);
+        $this->assertRefused('You sent this yourself', fn () => $this->flow->router->act(Flow::TENANT, Flow::MEMBER, $route, RouteAction::FORWARDED, null));
+    }
+
     public function testWhoeverComesBackCanStillAnswerFirst(): void
     {
         [$id, $route] = $this->sentBack();

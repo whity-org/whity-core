@@ -246885,6 +246885,11 @@
                                 ],
                                 "nullable": true,
                                 "description": "The step nobody can answer, because everybody it waits for lost their access. Null while somebody can."
+                            },
+                            "own_request_with": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Who has the caller\u2019s own request while the caller stands in for them: it waits until they are back. Null otherwise."
                             }
                         },
                         "required": [
@@ -246896,7 +246901,8 @@
                             "changed",
                             "return_asked",
                             "can_ask_return",
-                            "stuck"
+                            "stuck",
+                            "own_request_with"
                         ]
                     }
                 },

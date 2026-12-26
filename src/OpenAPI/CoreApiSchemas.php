@@ -12630,7 +12630,8 @@ final class CoreApiSchemas
                     'can_take_back' => self::bool() + ['description' => 'Whether the caller sent the document and may take it back with `taken_back`, which ends this route.'],
                     'can_end' => self::bool() + ['description' => 'Whether the caller may end what was sent back.'],
                 ], ['step_id', 'stage', 'sent_back', 'can_move', 'can_take_back', 'can_end']) + ['nullable' => true, 'description' => 'The step nobody can answer, because everybody it waits for lost their access. Null while somebody can.'],
-            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return', 'stuck'])),
+                'own_request_with' => self::str(true) + ['description' => 'Who has the caller’s own request while the caller stands in for them: it waits until they are back. Null otherwise.'],
+            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return', 'stuck', 'own_request_with'])),
             'RouteMoveChoicesResponse' => self::dataEnvelope(self::object([
                 'step_id' => self::int(true) + ['description' => 'The step to move. Null when somebody can answer.'],
                 'people' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],

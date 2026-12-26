@@ -45261,6 +45261,8 @@ export interface components {
                     /** @description Whether the caller may end what was sent back. */
                     can_end: boolean;
                 } | null;
+                /** @description Who has the caller’s own request while the caller stands in for them: it waits until they are back. Null otherwise. */
+                own_request_with: string | null;
             };
         };
         RoutesBySubjectResponse: {

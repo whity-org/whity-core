@@ -2391,6 +2391,7 @@
         "where.nobody.detail": "The stage you sent it to has no one in it. Take it back, or ask an administrator to add somebody and then send it again.",
         "where.nobodyAt": "Nobody is at {stage} yet, so nobody would get it. Ask an administrator to add somebody first.",
         "where.nobodyNext": "Nobody is at the next stage yet, so nobody would get it. Ask an administrator to add somebody first.",
+        "where.ownRequest": "You sent this, so you can’t answer it for {name}. It waits for them until they are back.",
         "where.rejected": "Finished: not approved",
         "where.send": "Send to {who}",
         "where.sendFinish": "Finish and make the final document",

@@ -789,6 +789,28 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
     }
 
     /**
+     * WHIT-2139: the daily email of what waits asks who sent each request, so
+     * the worker's must know every kind the web kernel registers.
+     */
+    public function testTheDailyEmailInTheQueueWorkerKnowsEveryKindOfRequest(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            $command = new \Whity\Cli\Commands\QueueWorkCommand();
+            $runner = (new \ReflectionProperty($command, 'runner'))->getValue($command);
+            $registry = (new \ReflectionProperty($runner, 'registry'))->getValue($runner);
+            $job = $registry->get(\Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME);
+            whity_probe_emit(['types' => (new \ReflectionProperty($job, 'subjects'))->getValue($job)?->types() ?? []]);
+            PHP);
+
+        foreach (['document', 'form_submission', 'accounting.invoice', 'accounting.bill'] as $type) {
+            self::assertContains($type, $result['types']);
+        }
+    }
+
+    /**
      * WHIT-1580: a plugin job that reads the menu. Being bound is not enough;
      * the worker's Listings must answer for the workspace the job runs in.
      */

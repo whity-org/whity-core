@@ -740,6 +740,11 @@ final class DocumentRouter
                     'The person who sent this to you took it back, so nothing is needed from you.'
                 );
             }
+            if ($this->recipients->ownRequestHeldBy($tenantId, $routeId, $actorId) !== null) {
+                throw RoutingRejectedException::because(
+                    'You sent this yourself, so you can\'t answer it for somebody who is away. It waits for them until they are back.'
+                );
+            }
             throw RoutingRejectedException::because(
                 'You have no open item on this route. An item you have already acted on cannot be acted on '
                 . 'again — add a note instead, which appends to the trail without changing what happened.'
@@ -1397,7 +1402,7 @@ final class DocumentRouter
     public function sendsBackTo(int $tenantId, array $route): ?int
     {
         [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
-        $again = $this->resubmittedBy($tenantId, (int) $route['id']);
+        $again = $this->recipients->resubmittedBy($tenantId, (int) $route['id']);
         if ($again !== [] && $this->isActiveMember($tenantId, $again[0])) {
             return $again[0];
         }
@@ -1405,23 +1410,6 @@ final class DocumentRouter
         return $documentId !== null
             ? $this->subjects?->get(DocumentRouteSubject::TYPE)?->author($tenantId, $documentId)
             : $this->subjects?->get($subjectType)?->author($tenantId, $subjectId);
-    }
-
-    /**
-     * Whoever changed it and sent it again on this route, the newest first.
-     *
-     * @return list<int>
-     */
-    private function resubmittedBy(int $tenantId, int $routeId): array
-    {
-        $stmt = $this->db->prepare(
-            'SELECT actor_profile_id FROM document_route_events
-              WHERE tenant_id = :tenant_id AND route_id = :route_id AND action = :action AND actor_profile_id IS NOT NULL
-              ORDER BY id DESC'
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':action' => RouteAction::RESUBMITTED]);
-
-        return array_values(array_unique(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN))));
     }
 
     /**
@@ -1941,7 +1929,7 @@ final class DocumentRouter
         }
 
         return !in_array($profileId, [...array_column($rows, 'profile_id'), ...array_column($rows, 'closing_actor')], true)
-            && !in_array($profileId, $this->senders($tenantId, $route), true)
+            && !in_array($profileId, $this->recipients->senders($tenantId, $route), true)
             && !$this->recipients->hasOpen($tenantId, (int) $route['id'], $stepId, $profileId)
             && !$this->recipients->leavesOut($tenantId, $stepId, $profileId)
             && ActiveMemberFilter::apply($this->db, $tenantId, [new ResolvedRecipient($profileId, null)]) !== [];
@@ -2130,25 +2118,6 @@ final class DocumentRouter
         ]);
 
         return array_column($done['recipients'], 'profile_id');
-    }
-
-    /**
-     * Whoever sent it: the person who started the route, the author, and whoever changed it and sent it again.
-     *
-     * @param array<string, mixed> $route
-     * @return list<int>
-     */
-    private function senders(int $tenantId, array $route): array
-    {
-        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
-        $people = [
-            $route['created_by'] ?? null,
-            $this->subjects?->get($subjectType)?->author($tenantId, $subjectId),
-            $documentId !== null ? $this->subjects?->get(DocumentRouteSubject::TYPE)?->author($tenantId, $documentId) : null,
-            ...$this->resubmittedBy($tenantId, (int) $route['id']),
-        ];
-
-        return array_values(array_unique(array_map(intval(...), array_filter($people, static fn (mixed $id): bool => $id !== null))));
     }
 
     /** @param list<array<string, mixed>> $rows */
@@ -2730,8 +2699,8 @@ final class DocumentRouter
 
     /**
      * Merge map A2: an open step item on this route held by someone the actor
-     * decides approvals for today, or null. Never one at a step that leaves the
-     * actor out ({@see RouteRecipientRepository::coveredItems()}).
+     * decides approvals for today, or null. Never the actor's own request, nor
+     * one at a step that leaves them out ({@see RouteRecipientRepository::coveredItems()}).
      *
      * @return array<string, mixed>|null
      */
