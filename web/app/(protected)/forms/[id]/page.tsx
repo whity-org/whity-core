@@ -154,7 +154,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const editId = positiveId(searchParams?.get('edit') ?? null);
   const fromId = editId === null ? positiveId(searchParams?.get('from') ?? null) : null;
   const seedId = editId ?? fromId;
-  const [changesAsked, setChangesAsked] = useState<string | null>(null);
+  // What was asked for each time it came back, the newest last.
+  const [changesAsked, setChangesAsked] = useState<string[]>([]);
   // Fail-closed while loading, so nothing is asked until this is known. Latched, because
   // a later refresh of the permissions mustn't refetch the form and reseed the answers.
   const [capabilitiesKnown, setCapabilitiesKnown] = useState(false);
@@ -316,7 +317,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
           const fileKeys = new Set(body.data.fields.filter((f) => f.field_type === 'file').map((f) => f.field_key));
           Object.assign(seed, answersFrom(ownBody.data.data, fileKeys, editId !== null));
           const asked = (ownBody.data.progress?.notes ?? []).filter((note) => note.kind === 'sent_back');
-          setChangesAsked(asked.length > 0 ? asked[asked.length - 1].note : null);
+          setChangesAsked(asked.map((note) => note.note));
         }
 
         prefilled.current = seed;
@@ -540,11 +541,22 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                 <div className="space-y-1 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
                   <p>
                     {editId !== null
-                      ? t('fill.editing', 'You are changing a submission that was sent back to you. Files you attached stay unless you attach new ones.')
+                      ? `${t('fill.editing', 'You are changing a submission that was sent back to you. Files you attached stay unless you attach new ones.')} ${t('fill.editing.unsaved', 'What you change here is not saved until you send it.')}`
                       : t('fill.startingFrom', 'Your earlier answers are filled in. Change what you need and send it as a new submission.')}
                   </p>
-                  {changesAsked !== null && (
-                    <p className="text-muted-foreground">{t('fill.changesAsked', 'Changes asked for: {note}', { note: changesAsked })}</p>
+                  {changesAsked.length > 0 && (
+                    <>
+                      <h2 className="pt-2 font-semibold">{t('fill.whatToChange', 'What to change')}</h2>
+                      <p dir="auto" className="break-words whitespace-pre-line">{changesAsked[changesAsked.length - 1]}</p>
+                    </>
+                  )}
+                  {changesAsked.length > 1 && (
+                    <details className="pt-2">
+                      <summary className="cursor-pointer text-muted-foreground max-sm:py-3">{t('fill.whatWasAsked', 'What was asked before')}</summary>
+                      {changesAsked.slice(0, -1).reverse().map((note, n) => (
+                        <p key={n} dir="auto" className="pt-2 break-words whitespace-pre-line">{note}</p>
+                      ))}
+                    </details>
                   )}
                 </div>
               )}

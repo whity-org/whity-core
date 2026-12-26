@@ -227,6 +227,9 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
   // hidden question, so "No answer" would blame the person for something they never saw.
   const asked = (detail?.fields ?? []).filter((field) => field.visible_when === null || field.visible_when === undefined || !isBlank(answers[field.field_key]))
 
+  // It waits for its sender: what is asked now comes first, not under every answer of a long form.
+  const toChange = mine && detail?.progress?.can_resubmit === true ? (detail.progress.notes.findLast((note) => note.kind === "sent_back") ?? null) : undefined
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -235,14 +238,23 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
           <DialogDescription>
             {detail !== null && (
               <>
-                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · {dateTime(detail.submitted_at) ?? ""} ·{" "}
+                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · <bdi>{dateTime(detail.submitted_at) ?? ""}</bdi> ·{" "}
                 <bdi>{routingLabel(detail)}</bdi>
               </>
             )}
           </DialogDescription>
         </DialogHeader>
         {/* Before the answers: it is what they came back to see, and a long form hides it below. */}
-        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
+        {toChange !== undefined && (
+          <section className="space-y-3 border-b border-border pb-4 text-sm">
+            <h3 className="font-semibold">{t("mine.change", "What to change")}</h3>
+            {toChange !== null && <p dir="auto" className="break-words whitespace-pre-line">{toChange.note}</p>}
+            <Button onClick={() => detail !== null && env.navigate(`/forms/${detail.form_id}?edit=${detail.id}`)}>{t("mine.edit", "Edit and send again")}</Button>
+          </section>
+        )}
+        {mine && detail?.progress && (
+          <SubmissionProgressView progress={{ ...detail.progress, notes: detail.progress.notes.filter((note) => note !== toChange).reverse() }} submissionId={submissionId} askedAgain={toChange !== undefined && toChange !== null} />
+        )}
         {error !== null ? (
           <AreaError message={error} retryLabel={t("builder.retry", "Try again")} onRetry={() => void load()} />
         ) : detail === null ? (
@@ -271,9 +283,6 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
           <Button variant="outline" onClick={onClose}>
             {t("builder.close", "Close")}
           </Button>
-          {mine && detail?.progress?.can_resubmit === true && (
-            <Button onClick={() => env.navigate(`/forms/${detail.form_id}?edit=${detail.id}`)}>{t("mine.edit", "Edit and send again")}</Button>
-          )}
           {mine && detail?.state === "not approved" && (
             <Button variant="outline" onClick={() => env.navigate(`/forms/${detail.form_id}?from=${detail.id}`)}>
               {t("mine.startAgain", "Start a new one from this")}
@@ -288,9 +297,10 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
 /**
  * WHIT-920: where the sender's own submission is — each stage and its outcome,
  * and the notes written for them. Who reviewed it shows only when the workspace
- * shows reviewer names.
+ * shows reviewer names. `askedAgain`: what is asked now stands above, so a request still
+ * listed here is an older one.
  */
-function SubmissionProgressView({ progress, submissionId }: { progress: SubmissionProgress; submissionId: number }) {
+function SubmissionProgressView({ progress, submissionId, askedAgain }: { progress: SubmissionProgress; submissionId: number; askedAgain: boolean }) {
   const t = useTranslation("forms")
   const { date, dateTime } = useDateDisplay()
   const usual = useUsualAnswer()
@@ -356,7 +366,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
             <span className="text-muted-foreground">
               {statusWord(stage)}
               {stage.reviewers && stage.reviewers.length > 0 ? ` · ${stage.reviewers.join(", ")}` : ""}
-              {since(stage) !== null ? ` · ${since(stage)}` : ""}
+              {since(stage) !== null && <> · <bdi>{since(stage)}</bdi></>}
             </span>
           </li>
         ))}
@@ -384,15 +394,17 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
               <li key={`${note.at}-${index}`} className="rounded-control bg-muted px-3 py-2 text-sm">
                 <p className="text-xs text-muted-foreground">
                   {note.kind === "sent_back"
-                    ? t("progress.note.sentBack", "Changes asked for")
+                    ? askedAgain
+                      ? t("progress.note.askedEarlier", "Asked earlier")
+                      : t("progress.note.sentBack", "Changes asked for")
                     : note.kind === "not_approved"
                       ? t("progress.note.notApproved", "Why it was not approved")
                       : t("progress.note.note", "Note")}
                   {note.stage ? ` · ${note.stage}` : ""}
                   {note.from ? ` · ${note.from}` : ""}
-                  {` · ${dateTime(note.at) ?? ""}`}
+                  {" · "}<bdi>{dateTime(note.at) ?? ""}</bdi>
                 </p>
-                <p className="whitespace-pre-wrap">{note.note}</p>
+                <p dir="auto" className="whitespace-pre-wrap">{note.note}</p>
               </li>
             ))}
           </ul>

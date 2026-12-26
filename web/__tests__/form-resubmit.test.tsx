@@ -56,7 +56,7 @@ async function open(search: string) {
       return json(200, {
         data: {
           data: { supplier: 'Northwind', crew: [{ person: 'Sam', lead: true }], paper: true, sign: { name: 'Sam Rivera', signed_at: '2026-01-01T00:00:00Z' } },
-          progress: { can_resubmit: true, notes: [{ kind: 'sent_back', note: 'Add the crates.' }] },
+          progress: { can_resubmit: true, notes: [{ kind: 'sent_back', note: 'Add the crates.' }, { kind: 'note', note: 'Thank you.' }, { kind: 'sent_back', note: '1. Name the driver.\n2. Sign again.' }] },
         },
       });
     }
@@ -94,4 +94,15 @@ it('carries no file into a new submission started from an old one', async () => 
   await open('from=9');
   expect(box('crew-0-person').value).toBe('Sam');
   expect(screen.queryByText('Attached earlier. It stays as it is.')).toBeNull();
+});
+
+it('shows what is asked now line by line, and what was asked the time before', async () => {
+  await open('edit=9');
+  const now = screen.getByRole('heading', { name: 'What to change' }).nextElementSibling as HTMLElement;
+  expect(now.textContent).toBe('1. Name the driver.\n2. Sign again.');
+  expect(now.className).toContain('whitespace-pre-line');
+  expect(now.getAttribute('dir')).toBe('auto');
+  expect(screen.getByText('What was asked before').closest('details')?.textContent).toContain('Add the crates.');
+  expect(screen.queryByText('Thank you.')).toBeNull();
+  expect(screen.getByText(/not saved until you send it/)).toBeTruthy();
 });
