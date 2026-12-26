@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Psr\Log\LoggerInterface;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
@@ -1093,8 +1094,7 @@ class RolesApiHandler
             $this->hookManager->dispatch('role.updated', [
                 'id' => (int)$id,
                 'changes' => $body,
-                'tenant_id' => $tenantId,
-            ]);
+            ] + $this->whoseRole((int)$id, $tenantId));
 
             // Permission/hierarchy assignments may have changed; invalidate the
             // worker-level effective-permission cache so checks are not stale.
@@ -1179,6 +1179,8 @@ class RolesApiHandler
                     'tenant_id' => $tenantId,
                 ]);
 
+                $whose = $this->whoseRole((int)$id, $tenantId);
+
                 // Remove permission grants, then the role itself.
                 // WC-190: every one of these mutating statements carries its own
                 // tenant predicate (scoped via the owning role for the junction
@@ -1192,8 +1194,7 @@ class RolesApiHandler
                 // listener that throws takes the delete down with it.
                 $this->hookManager->dispatch('role.deleted', [
                     'id' => (int)$id,
-                    'tenant_id' => $tenantId,
-                ]);
+                ] + $whose);
 
                 if ($ownTransaction) {
                     $this->db->commit();
@@ -1643,8 +1644,7 @@ class RolesApiHandler
             $this->hookManager->dispatch('role.updated', [
                 'id' => (int)$id,
                 'changes' => ['permissions' => $refs, 'permissionsChange' => $action],
-                'tenant_id' => $tenantId,
-            ]);
+            ] + $this->whoseRole((int)$id, $tenantId));
 
             // The role's effective permission set has changed; invalidate the
             // worker-level cache so RBAC checks are not stale.
@@ -1844,6 +1844,43 @@ class RolesApiHandler
         ');
         $stmt->execute([$roleId, $tenantId]);
         return $stmt->fetch() !== false;
+    }
+
+    /**
+     * What `role.updated` and `role.deleted` say about whose role it is, for the
+     * activity log (WHIT-2127): the workspace that owns it, which is not the
+     * acting one when the SYSTEM tenant changes it, and for a role shared by all
+     * the workspaces that use it. Read before the role is deleted.
+     *
+     * @return array{tenant_id: int|null, name?: string, used_in_workspaces?: list<int>}
+     */
+    private function whoseRole(int $roleId, ?int $tenantId): array
+    {
+        if ($tenantId !== self::SYSTEM_TENANT_ID) {
+            return ['tenant_id' => $tenantId];
+        }
+        // @tenant-guard-ignore: system-tenant (id 0) branch; every other tenant returned above
+        $stmt = $this->db->prepare('SELECT name, tenant_id FROM roles WHERE id = ?');
+        $stmt->execute([$roleId]);
+        $role = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($role)) {
+            return ['tenant_id' => $tenantId];
+        }
+        if ($role['tenant_id'] !== null) {
+            return ['tenant_id' => (int)$role['tenant_id'], 'name' => (string)$role['name']];
+        }
+        // @tenant-guard-ignore: system-tenant (id 0) branch; the workspaces that use a role shared by all
+        $stmt = $this->db->prepare(
+            "SELECT tenant_id FROM memberships WHERE role_id = ? AND status = 'active'
+              UNION SELECT tenant_id FROM ou_role_assignments WHERE role_id = ?"
+        );
+        $stmt->execute([$roleId, $roleId]);
+
+        return [
+            'tenant_id' => $tenantId,
+            'name' => (string)$role['name'],
+            AuditLogger::USED_IN => array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))),
+        ];
     }
 
     /**

@@ -135,11 +135,9 @@ final class AdminPasswordResetApiHandler
             $token = $this->service->issue($profileId, email: $email);
             $this->mailer->sendResetLink($email, $token);
 
-            $this->audit->record('auth.password_reset.admin_requested', [
+            $this->audit->recordAboutPerson('auth.password_reset.admin_requested', $profileId, [
                 'tenant_id'     => $tenantId,
                 'actor_user_id' => $this->actorProfileId($request),
-                'target_type'   => 'profile',
-                'target_id'     => $profileId,
             ]);
 
             // The raw token lives only in the mail. Nothing about it — not the

@@ -145,10 +145,8 @@ final class PasswordResetApprovalsApiHandler
                 return Response::error('No pending password-reset request found for that id', 404);
             }
 
-            $this->audit->record('auth.password_reset.approved', [
+            $this->audit->recordAboutPerson('auth.password_reset.approved', $result['profile_id'], [
                 'actor_user_id' => $ctx['userId'],
-                'target_type'   => 'profile',
-                'target_id'     => $result['profile_id'],
                 'metadata'      => ['identity_check' => $method],
             ]);
 
@@ -185,10 +183,8 @@ final class PasswordResetApprovalsApiHandler
                 return Response::error('No pending password-reset request found for that id', 404);
             }
 
-            $this->audit->record('auth.password_reset.rejected', [
+            $this->audit->recordAboutPerson('auth.password_reset.rejected', $result['profile_id'], [
                 'actor_user_id' => $ctx['userId'],
-                'target_type'   => 'profile',
-                'target_id'     => $result['profile_id'],
             ]);
 
             return Response::json(['data' => ['id' => $requestId, 'status' => 'rejected']], 200);

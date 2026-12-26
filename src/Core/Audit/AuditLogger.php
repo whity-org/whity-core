@@ -69,6 +69,12 @@ final class AuditLogger implements AuditLoggerInterface
      */
     private const SYSTEM_TENANT_ID = 0;
 
+    /**
+     * In a `role.updated` or `role.deleted` payload: the workspaces that use a
+     * role shared by all of them. Each gets the row; the list is never stored.
+     */
+    public const USED_IN = 'used_in_workspaces';
+
     private PDO $db;
 
     /**
@@ -152,7 +158,8 @@ final class AuditLogger implements AuditLoggerInterface
                 $metadata[AuditOrigin::METADATA_KEY],
                 $metadata[AuditOrigin::COMMAND_METADATA_KEY],
                 $metadata[AuditOrigin::API_KEY_METADATA_KEY],
-                $metadata[AuditOrigin::PLUGIN_METADATA_KEY]
+                $metadata[AuditOrigin::PLUGIN_METADATA_KEY],
+                $metadata[AuditOrigin::PLATFORM_ADMIN_METADATA_KEY]
             );
             $apiKey = ActiveApiKey::current();
             if ($apiKey !== null) {
@@ -190,6 +197,16 @@ final class AuditLogger implements AuditLoggerInterface
                 $metadata[AuditOrigin::PLUGIN_METADATA_KEY] = $actor->plugin;
             }
 
+            // WHIT-2127: somebody acting from the System workspace, on a row
+            // about another one. An actor other than the request's is not them.
+            if ($tenantId !== self::SYSTEM_TENANT_ID
+                && TenantContext::getTenantId() === self::SYSTEM_TENANT_ID
+                && $actorUserId !== null
+                && $actorUserId === AuditContext::getActorUserId()
+            ) {
+                $metadata[AuditOrigin::PLATFORM_ADMIN_METADATA_KEY] = true;
+            }
+
             $encodedMetadata = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             if ($encodedMetadata === false) {
                 $encodedMetadata = '{}';
@@ -221,6 +238,58 @@ final class AuditLogger implements AuditLoggerInterface
                 'action' => $action,
                 'error' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Record something done to a PERSON's account, which is theirs in every
+     * workspace. Done from the System workspace, each workspace they are staff
+     * in gets the row (WHIT-2127); done from one workspace, only that one does.
+     *
+     * @param array<string, mixed> $options As {@see self::record()}.
+     */
+    public function recordAboutPerson(string $action, int $profileId, array $options = []): void
+    {
+        $options += ['target_type' => 'profile', 'target_id' => $profileId];
+        $tenantId = $this->resolveTenantId($options['tenant_id'] ?? null);
+        $workspaces = $tenantId === self::SYSTEM_TENANT_ID ? $this->workspacesOf($profileId) : [];
+        foreach ($workspaces === [] ? [$tenantId] : $workspaces as $workspace) {
+            $this->record($action, ['tenant_id' => $workspace] + $options);
+        }
+    }
+
+    /**
+     * The same change to a person's account, for the other workspaces they are
+     * staff in, when `$except` already has its own row (WHIT-2127).
+     *
+     * @param array<string, mixed> $options As {@see self::record()}.
+     */
+    public function recordForOtherWorkspaces(string $action, int $profileId, int $except, array $options): void
+    {
+        foreach (array_diff($this->workspacesOf($profileId), [$except]) as $workspace) {
+            $this->record($action, ['tenant_id' => $workspace, 'target_id' => $profileId] + $options);
+        }
+    }
+
+    /** @return list<int> Where the person is active staff, the System workspace included. */
+    private function workspacesOf(int $profileId): array
+    {
+        try {
+            // @tenant-guard-ignore: a person's own workspaces, asked only for an act from the system tenant (id 0)
+            $stmt = $this->db->prepare(
+                "SELECT DISTINCT tenant_id FROM memberships
+                  WHERE profile_id = :p AND status = 'active' AND kind = 'member' ORDER BY tenant_id"
+            );
+            $stmt->execute([':p' => $profileId]);
+
+            return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+        } catch (\Throwable $e) {
+            $this->logger->error('Could not read whose activity log a row belongs to', [
+                'event' => 'audit.workspaces_failed',
+                'error' => $e->getMessage(),
+            ]);
+
+            return [];
         }
     }
 
@@ -418,12 +487,21 @@ final class AuditLogger implements AuditLoggerInterface
             $tenantId = $context['tenant_id'];
         }
 
-        $this->record($action, [
-            'tenant_id' => $tenantId,
+        $row = [
             'target_type' => $targetType,
             'target_id' => $targetId,
             'metadata' => $this->hookMetadata($data, $idKey),
-        ]);
+        ];
+        $this->record($action, ['tenant_id' => $tenantId] + $row);
+
+        // WHIT-2127: a role shared by all workspaces, changed for each that uses it.
+        if ($targetType === 'role' && is_array($data[self::USED_IN] ?? null)) {
+            foreach ($data[self::USED_IN] as $workspace) {
+                if (is_int($workspace) && $workspace !== self::SYSTEM_TENANT_ID) {
+                    $this->record($action, ['tenant_id' => $workspace] + $row);
+                }
+            }
+        }
     }
 
     /**
@@ -472,7 +550,8 @@ final class AuditLogger implements AuditLoggerInterface
      */
     private function hookMetadata(array $data, ?string $idKey = 'id'): array
     {
-        unset($data['id'], $data['tenant_id'], $data['_context']);
+        // No workspace reads which others use a shared role.
+        unset($data['id'], $data['tenant_id'], $data['_context'], $data[self::USED_IN]);
         if ($idKey !== null) {
             unset($data[$idKey]);
         }

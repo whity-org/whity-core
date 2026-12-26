@@ -1532,6 +1532,12 @@ class UsersApiHandler
             }
 
             $this->hookManager->dispatch('user.updated', $payload);
+            if ($currentTenantId === self::SYSTEM_TENANT_ID && ($passwordChanged || $emailChanged || $accountStatusChanged)) {
+                $this->audit?->recordForOtherWorkspaces('user.updated', $profileId, $ownerTenantId, [
+                    'target_type' => 'user',
+                    'metadata' => ['sign_in_changed' => $passwordChanged, 'email_changed' => $emailChanged, 'account_status_changed' => $accountStatusChanged],
+                ]);
+            }
 
             $row = $this->fetchMembershipRow($profileId, $ownerTenantId);
 
