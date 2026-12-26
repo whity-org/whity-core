@@ -92,6 +92,9 @@ final class DiscoveryTools
         // WHIT-825: where an agent's proposals are kept, for get_proposal.
         // Null: the tool is neither listed nor callable.
         private readonly ?AgentProposalRepository $proposals = null,
+        // WHIT-2034: the toolsets plugins declared (AuthoredToolRegistry::toolsets()),
+        // read at each call. Null: an area a plugin brought shows its id only.
+        private readonly ?\Closure $pluginToolsets = null,
     ) {}
 
     /** The most a bare list may hold, always-on tools included (design §5.6). */
@@ -494,18 +497,53 @@ final class DiscoveryTools
         $mine  = self::asksAboutSelf($query);
 
         if ($terms === [] && !$mine && $toolset === '') {
-            return self::result(['toolsets' => self::tableOfContents($tools)]);
+            return self::result(['toolsets' => $this->tableOfContents($tools)]);
         }
 
+        // WHIT-2034: areas whose everyday words are in the query. Their
+        // operations are the answer only when no operation matches by itself.
+        $areas  = $this->areasFor($tools, $terms);
+        $scored = $this->ranked($tools, $terms, $mine);
+        $byArea = $scored === [] && $areas !== [];
+        if ($byArea) {
+            $ids    = array_column($areas, 'id');
+            $scored = $this->ranked(array_values(array_filter($tools, static function (array $tool) use ($ids): bool {
+                foreach ($ids as $id) {
+                    if (ToolSurface::isWithin(self::toolsetOf($tool), $id)) {
+                        return true;
+                    }
+                }
+                return false;
+            })), $terms, $mine, false);
+        }
+
+        $hint = count($scored) > $limit ? 'More operations match; narrow the query, pick a toolset, or raise limit.' : null;
+        return self::result([
+            'matches' => array_map(static fn (array $entry): array => self::summary($entry[1]), array_slice($scored, 0, $limit)),
+            'total'   => count($scored),
+            'hint'    => $byArea ? 'No operation matches all of these words. These belong to the areas that say they help with this; read their descriptions first.' : $hint,
+        ] + ($areas === [] ? [] : ['areas' => $areas]));
+    }
+
+    /**
+     * The tools that match, best first, each with its score.
+     *
+     * @param list<array<string, mixed>> $tools
+     * @param list<string>               $terms
+     * @param bool $everyWord false: keep every tool and rank it by the words it does match
+     * @return list<array{0: int, 1: array<string, mixed>}>
+     */
+    private function ranked(array $tools, array $terms, bool $mine, bool $everyWord = true): array
+    {
         $scored = [];
         foreach ($tools as $tool) {
-            $score = $terms === [] ? 1 : self::score($tool, $terms);
+            $score = $terms === [] ? 1 : self::score($tool, $terms, $everyWord);
             if ($score > 0 && $mine) {
                 // "my notifications", "who am I": the caller's own operations
                 // are the ones under /api/me.
                 $score += in_array('me', self::nameWords($tool), true) ? 8 : 0;
             }
-            if ($score > 0) {
+            if ($score > 0 || !$everyWord) {
                 $scored[] = [$score, $tool];
             }
         }
@@ -513,17 +551,37 @@ final class DiscoveryTools
         // then the shorter name, which is the more general operation
         // (`get_api_documents` before `get_api_documents_id_routes`).
         $asksForAction = array_intersect($terms, array_keys(self::VERBS)) !== [];
-        $rank = static function (array $entry) use ($asksForAction): array {
+        $rank = static function (array $entry) use ($asksForAction, $everyWord): array {
             $name = (string) $entry[1]['name'];
-            return [-$entry[0], $asksForAction || str_starts_with($name, 'get_') ? 0 : 1, strlen($name), $name];
+            // A plugin's own tools aren't named by verb, so an area's list goes by what they
+            // say they do. A hint is enough here: it orders a list and allows nothing.
+            $first = $everyWord ? $asksForAction || str_starts_with($name, 'get_') : self::readOnly($entry[1]) || ($entry[1]['annotations']['readOnlyHint'] ?? false) === true;
+            return [-$entry[0], $first ? 0 : 1, strlen($name), $name];
         };
         usort($scored, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
 
-        return self::result([
-            'matches' => array_map(static fn (array $entry): array => self::summary($entry[1]), array_slice($scored, 0, $limit)),
-            'total'   => count($scored),
-            'hint'    => count($scored) > $limit ? 'More operations match; narrow the query, pick a toolset, or raise limit.' : null,
-        ]);
+        return $scored;
+    }
+
+    /**
+     * The plugin areas a query is about, among those the caller has a tool in
+     * ({@see EverydayWords}).
+     *
+     * @param list<array<string, mixed>> $tools the caller's visible tools
+     * @param list<string>               $terms
+     * @return list<array{id: string, title: string, titleAr: string, description: ?string, operations: int}>
+     */
+    private function areasFor(array $tools, array $terms): array
+    {
+        if ($terms === [] || $this->pluginToolsets === null) {
+            return [];
+        }
+        $reachable = array_column($this->tableOfContents($tools), null, 'id');
+        $areas     = [];
+        foreach (EverydayWords::areasFor(array_intersect_key(($this->pluginToolsets)(), $reachable), $terms) as $id) {
+            $areas[] = $reachable[$id];
+        }
+        return $areas;
     }
 
     /**
@@ -629,7 +687,7 @@ final class DiscoveryTools
         }
         $language = self::str($arguments, 'language') === 'ar' ? 'ar' : 'en';
 
-        return self::result($this->briefing->brief($principal, $this->visibleTools($bearerToken, $surface), $language));
+        return self::result($this->briefing->brief($principal, $this->visibleTools($bearerToken, $surface), $language, $this->pluginToolsets !== null ? ($this->pluginToolsets)() : []));
     }
 
     /**
@@ -738,7 +796,7 @@ final class DiscoveryTools
      * @param list<array<string, mixed>> $tools
      * @return list<array{id: string, title: string, titleAr: string, description: ?string, operations: int}>
      */
-    private static function tableOfContents(array $tools): array
+    private function tableOfContents(array $tools): array
     {
         $counts = [];
         foreach ($tools as $tool) {
@@ -747,9 +805,10 @@ final class DiscoveryTools
         }
         ksort($counts);
 
-        $out = [];
+        $declared = $this->pluginToolsets !== null ? ($this->pluginToolsets)() : [];
+        $out      = [];
         foreach ($counts as $id => $count) {
-            $core  = CoreToolsets::TOOLSETS[$id] ?? null;
+            $core  = CoreToolsets::TOOLSETS[$id] ?? $declared[$id] ?? null;
             $out[] = [
                 'id'          => $id,
                 'title'       => $core['title'] ?? $id,
@@ -824,7 +883,7 @@ final class DiscoveryTools
      *
      * @return list<string>
      */
-    private static function terms(string $query): array
+    public static function terms(string $query): array
     {
         return array_values(array_map(
             self::singular(...),
@@ -846,8 +905,9 @@ final class DiscoveryTools
      *
      * @param array<string, mixed> $tool
      * @param list<string>         $terms
+     * @param bool $everyWord false: a term that matches nothing counts for nothing, instead of ruling the tool out
      */
-    private static function score(array $tool, array $terms): int
+    private static function score(array $tool, array $terms, bool $everyWord = true): int
     {
         $annotations = is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [];
         $name        = SearchText::fold(str_replace('_', ' ', (string) ($tool['name'] ?? '')));
@@ -882,7 +942,7 @@ final class DiscoveryTools
                 + (str_contains($area, $term) ? 2 : 0)
                 + (str_contains($description, $term) ? 1 : 0)
                 + (str_contains($arguments, $term) ? 1 : 0);
-            if ($hit === 0) {
+            if ($hit === 0 && $everyWord) {
                 return 0;
             }
             $score += $hit;

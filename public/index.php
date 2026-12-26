@@ -9795,6 +9795,8 @@ $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
+// WHIT-2055: an approval to issue or send runs for the draft it was asked for.
+$mcpToolsCallHandler->setRecordVersion((new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
 // an agent must not be able to approve its own proposal.
@@ -10213,6 +10215,8 @@ $mcpDiscovery = new DiscoveryTools(
     $mcpEnabledPluginAlwaysOn,
     // WHIT-825: get_proposal reads an agent's own proposals.
     $agentProposals,
+    // WHIT-2034: the titles and everyday words plugins declared for their areas.
+    pluginToolsets: $authoredMcpTools->toolsets(...),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.

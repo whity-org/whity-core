@@ -6,13 +6,19 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.280
 ## 1.290
 
 A BATCH OF DOCUMENTS THAT GAVE UP (WHIT-2145): when the worker failed on every try, a batch from `Documents::issueMany()` stayed `running` for ever. Its status is now `Documents\BulkIssueStatus::FAILED`: nothing is running, and the items without a result wait. The operator can run it again; it is `running` then and goes on where it was, so a document is never issued twice. The person who sent it sees it in their Inbox. A plugin that waits for `isDone()` stops waiting, as for a cancelled batch: count `finished()` against `total` before saying that every document is made.
 
 Additive: one more value of `status`. A plugin that doesn't know it reads a batch that isn't running.
-## 1.283
+
+## 1.281
+
+FOUND BY WHAT PEOPLE SAY (WHIT-2034): someone who tells their AI app "I want more customers" uses none of your operations' words, so search found nothing. A toolset in `getMcpToolsets()` can now bring its own: `'everydayWords' => ['en' => ['more customers', 'nobody visits my shop'], 'ar' => ['زبائن أكثر']]`, at most 40 sayings of 60 characters in each language. When all the words of a saying are in the search, in any order, `search_operations` also answers `areas`, with your toolset's title and description, and lists your operations when none matched by itself. The toolset's titles count as sayings. Only people who can use the toolset are shown it. `init_session` and the list of areas now show a plugin's titles too, where they showed its id. An area stays with the plugin that has it: a second plugin whose namespace ends in the same name is refused.
+
+Additive: one optional key. Without it nothing changes but the titles. An older host ignores the key.
+
+## 1.280
 
 NEVER THE SAME RECORD TWICE IN A CONNECTED PRODUCT (WHIT-2036): when a sync is cut off while it makes a record on the other side, nobody knows whether it arrived. `Connectors\OutboundRecord::$reference` is now a random text for each new record, the same on every try, and empty for one that is linked. It says nothing about the workspace, a person or the record. If the other product takes a key against repeats, send it as that key (`Idempotency-Key: <reference>`). If it has only a free field, write it there, look for it before making a new one, and give it back as `Connectors\OutsideRecord::$reference`: then Whity links the record by itself, within the same connection and kind of record. Without it, a person is asked on the connection's page before the record is sent again. A try that gets no answer is repeated at most three times. To use them, require `^1.280`.
 

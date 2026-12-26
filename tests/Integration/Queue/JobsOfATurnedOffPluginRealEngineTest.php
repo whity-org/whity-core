@@ -128,10 +128,12 @@ PHP);
     {
         $id = $this->queued('send');
         $pending = $this->dir . '/' . PluginInstaller::PENDING_DIR;
-        mkdir("{$pending}/{$this->plugin}", 0777, true);
-        copy("{$this->dir}/{$this->plugin}/Plugin.php", "{$pending}/{$this->plugin}/Plugin.php");
-        touch("{$pending}/{$this->plugin}/" . PluginLoader::DIR_DISABLED_SENTINEL, time() - 172800);
-        (new PluginInstaller($this->dir))->applyStagedUpdate($this->plugin);
+        $sha = hash('sha256', 'the update');
+        $staged = "{$pending}/{$this->plugin}@{$sha}";
+        mkdir($staged, 0777, true);
+        copy("{$this->dir}/{$this->plugin}/Plugin.php", "{$staged}/Plugin.php");
+        touch($staged . '/' . PluginLoader::DIR_DISABLED_SENTINEL, time() - 172800);
+        (new PluginInstaller($this->dir))->applyStagedUpdate($this->plugin, $sha);
         rmdir($pending);
 
         $this->worker()->processNext();
