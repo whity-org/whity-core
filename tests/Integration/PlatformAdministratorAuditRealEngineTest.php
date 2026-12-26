@@ -162,6 +162,8 @@ final class PlatformAdministratorAuditRealEngineTest extends TestCase
 
     public function testANewPasswordFromUsIsInEveryWorkspaceTheyAreStaffIn(): void
     {
+        // Their newest place, where they only buy.
+        $this->pdo->exec("UPDATE memberships SET created_at = '2030-01-01 00:00:00' WHERE profile_id = 91 AND tenant_id = 3");
         $users = new UsersApiHandler($this->pdo, $this->hooks);
         $users->useAudit($this->audit);
         $done = $users->update($this->request('PATCH', ['password' => 'A-long-test-passphrase-9']), ['id' => (string) self::OMAR]);

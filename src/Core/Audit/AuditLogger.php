@@ -252,7 +252,7 @@ final class AuditLogger implements AuditLoggerInterface
     {
         $options += ['target_type' => 'profile', 'target_id' => $profileId];
         $tenantId = $this->resolveTenantId($options['tenant_id'] ?? null);
-        $workspaces = $tenantId === self::SYSTEM_TENANT_ID ? $this->workspacesOf($profileId) : [];
+        $workspaces = $tenantId === self::SYSTEM_TENANT_ID ? $this->staffWorkspaces($profileId) : [];
         foreach ($workspaces === [] ? [$tenantId] : $workspaces as $workspace) {
             $this->record($action, ['tenant_id' => $workspace] + $options);
         }
@@ -266,13 +266,13 @@ final class AuditLogger implements AuditLoggerInterface
      */
     public function recordForOtherWorkspaces(string $action, int $profileId, int $except, array $options): void
     {
-        foreach (array_diff($this->workspacesOf($profileId), [$except]) as $workspace) {
+        foreach (array_diff($this->staffWorkspaces($profileId), [$except]) as $workspace) {
             $this->record($action, ['tenant_id' => $workspace, 'target_id' => $profileId] + $options);
         }
     }
 
     /** @return list<int> Where the person is active staff, the System workspace included. */
-    private function workspacesOf(int $profileId): array
+    public function staffWorkspaces(int $profileId): array
     {
         try {
             // @tenant-guard-ignore: a person's own workspaces, asked only for an act from the system tenant (id 0)

@@ -1489,9 +1489,17 @@ class UsersApiHandler
             // synthesised removed+added pair: it is one act, it is not a
             // revocation (access is replaced, not withdrawn), and two rows would
             // report two events that never happened separately.
+            //
+            // From the System workspace the row found is the newest place, which
+            // may be a shop where they are only a customer. A change to the
+            // account alone is then told where they are staff (WHIT-2127).
+            $toldIn = $ownerTenantId;
+            if ($currentTenantId === self::SYSTEM_TENANT_ID && !$roleChanged && !$ouChanged && ($membership['kind'] ?? '') === 'customer') {
+                $toldIn = $this->audit?->staffWorkspaces($profileId)[0] ?? self::SYSTEM_TENANT_ID;
+            }
             $payload = [
                 'id' => $profileId,
-                'tenant_id' => $ownerTenantId,
+                'tenant_id' => $toldIn,
                 'role_changed' => $roleChanged,
                 'ou_changed' => $ouChanged,
                 'account_status_changed' => $accountStatusChanged,
@@ -1533,7 +1541,7 @@ class UsersApiHandler
 
             $this->hookManager->dispatch('user.updated', $payload);
             if ($currentTenantId === self::SYSTEM_TENANT_ID && ($passwordChanged || $emailChanged || $accountStatusChanged)) {
-                $this->audit?->recordForOtherWorkspaces('user.updated', $profileId, $ownerTenantId, [
+                $this->audit?->recordForOtherWorkspaces('user.updated', $profileId, $toldIn, [
                     'target_type' => 'user',
                     'metadata' => ['sign_in_changed' => $passwordChanged, 'email_changed' => $emailChanged, 'account_status_changed' => $accountStatusChanged],
                 ]);
