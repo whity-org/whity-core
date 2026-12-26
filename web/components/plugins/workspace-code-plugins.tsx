@@ -336,6 +336,16 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
                       {t('plugins.paid.prices', 'For this workspace: {prices}', { prices: prices.map((option) => periodPrice(option, plugin.seats)).join(' · ') })}
                     </p>
                   ) : null}
+                  {plugin.reads?.includes('calendars') ? (
+                    <p className="text-muted-foreground">
+                      {t('plugins.workspaceCode.readsCalendars', 'Can read the calendars of people who switch it on for themselves.')}
+                    </p>
+                  ) : null}
+                  {plugin.reads?.includes('documents') ? (
+                    <p className="text-muted-foreground">
+                      {t('plugins.workspaceCode.readsDocuments', 'Can read the finished documents a person may see, for that person.')}
+                    </p>
+                  ) : null}
                   {change ? <p className="text-muted-foreground">{change}</p> : null}
                 </div>
                 <div className="flex items-center gap-3">

@@ -412,6 +412,7 @@ final class AuditSentences
         'documents.comment.reopened' => '{actor} reopened a comment',
         'documents.comment.resolved' => '{actor} resolved a comment',
         'documents.document.file_added' => '{actor} added a finished PDF to a document',
+        'documents.document.read_by_plugin' => 'A plugin read a finished document for {actor}',
         'documents.document.withdrawn' => '{actor} withdrew a document',
         'documents.suggestion.created' => '{actor} suggested a change',
         'email.verification.confirmed' => '{actor} confirmed an email address',

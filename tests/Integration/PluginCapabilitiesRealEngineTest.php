@@ -201,10 +201,17 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
         $scope->database();
     }
 
-    public function testNorPeoplesCalendars(): void
+    /** @return array<string, array{string}> */
+    public static function peoplesOwn(): array
+    {
+        return ['calendars' => ['calendar'], 'documents' => ['documentFiles']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('peoplesOwn')]
+    public function testNorWhatIsPeoplesOwn(string $service): void
     {
         $this->expectException(ServiceNotDeclared::class);
-        (new HostPluginScope(self::plugin('Legacy', null)))->calendar();
+        (new HostPluginScope(self::plugin('Legacy', null)))->{$service}();
     }
 
     public function testTablesThatAreNotThePluginsAreDropped(): void

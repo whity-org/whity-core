@@ -517,7 +517,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       const user = userEvent.setup();
       setCapabilities(['plugins:read', 'plugins:upload', 'plugins:reload', 'plugins:uninstall', 'plugins:enable', 'plugins:disable']);
       mockPluginList([ACTIVE_PLUGIN], false, [], [
-        { name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'choose', canSwitch: true, enabled: false, changedAt: null, changedBy: null },
+        { name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'choose', canSwitch: true, enabled: false, changedAt: null, changedBy: null, reads: ['calendars', 'documents'] },
         { name: 'AlwaysThere', displayName: 'AlwaysThere', version: '2.0.0', access: 'all', canSwitch: false, enabled: true, changedAt: null, changedBy: null },
       ]);
       mockApiPost.mockResolvedValue({ data: { data: { name: 'HelloWorld', enabled: true } } });
@@ -527,6 +527,9 @@ describe('PluginsPage rejected screens (#953)', () => {
 
       expect(screen.queryByRole('button', { name: 'Operator tools' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'More actions for HelloWorld' })).not.toBeInTheDocument();
+      // What of people's own it can read is said before it is turned on, and only for the plugin that can.
+      expect(screen.getAllByText('Can read the calendars of people who switch it on for themselves.')).toHaveLength(1);
+      expect(screen.getAllByText('Can read the finished documents a person may see, for that person.')).toHaveLength(1);
       expect(screen.getByText('Always on')).toBeInTheDocument();
 
       await user.click(screen.getByRole('switch', { name: 'Use HelloWorld in this workspace' }));

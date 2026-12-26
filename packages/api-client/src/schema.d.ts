@@ -48534,6 +48534,8 @@ export interface components {
             onboarding?: boolean;
             /** @description Plugins turned on with it in this workspace */
             dependsOn?: string[];
+            /** @description What of people's own it can read: calendars of people who switch it on, finished documents a person may see */
+            reads?: ("calendars" | "documents")[];
             /** @description Sold per seat (SDK 1.110): how many this workspace has, and what one is called */
             seats?: {
                 count?: number;

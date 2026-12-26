@@ -16,7 +16,7 @@ final class HostDocumentFiles implements DocumentFiles
     private const SERVICE = 'Reading documents';
 
     /** @param \Closure(): ?int $workspace */
-    public function __construct(private readonly PersonDocuments $documents, \Closure $workspace)
+    public function __construct(private readonly PersonDocuments $documents, private readonly string $plugin, \Closure $workspace)
     {
         $this->workspace = $workspace;
     }
@@ -33,6 +33,6 @@ final class HostDocumentFiles implements DocumentFiles
 
     public function pdf(int $profileId, int $documentId): ?string
     {
-        return $this->documents->pdf($this->workspace(), $profileId, $documentId);
+        return $this->documents->pdf($this->workspace(), $this->plugin, $profileId, $documentId);
     }
 }

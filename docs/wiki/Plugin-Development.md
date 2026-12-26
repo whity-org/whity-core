@@ -508,7 +508,7 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. People's calendars (1.284) need it today. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.284) and documents (1.285) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 

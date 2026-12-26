@@ -260,7 +260,7 @@ final class HostPluginScope implements PluginScope
     public function documentFiles(): DocumentFiles
     {
         $this->allow(Service::DOCUMENT_FILES);
-        return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), $this->workspaceId(...)));
+        return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), PluginIdentity::slugOf($this->plugin), $this->workspaceId(...)));
     }
 
     /** One person's calendar in this workspace, for a sync plugin (SDK 1.284). */
@@ -343,10 +343,10 @@ final class HostPluginScope implements PluginScope
     }
 
     /**
-     * What a person's own calendar holds is named on the page that turns the
-     * plugin on, so a plugin that declares nothing can't have it either.
+     * People's calendars and documents are named on the page that turns the
+     * plugin on, so a plugin that declares nothing can't have them either.
      */
-    private const MUST_DECLARE = [Service::CALENDAR];
+    private const MUST_DECLARE = [Service::CALENDAR, Service::DOCUMENT_FILES];
 
     /** Refuse a service a declaring plugin left out. */
     private function allow(string $service): void

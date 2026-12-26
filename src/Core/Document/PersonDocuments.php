@@ -7,9 +7,12 @@ namespace Whity\Core\Document;
 use DateTimeImmutable;
 use DateTimeZone;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\Organizer\DocumentCriteria;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
+use Whity\Sdk\Documents\DocumentFiles;
+use Whity\Sdk\Documents\DocumentTooLarge;
 use Whity\Sdk\Documents\ReadableDocument;
 
 /**
@@ -17,7 +20,10 @@ use Whity\Sdk\Documents\ReadableDocument;
  * the workspace as an argument, which only the host passes.
  *
  * It asks what the web routes ask: `documents:read` first, as the router does,
- * then {@see DocumentVisibilityPolicy} for the row or the list.
+ * then {@see DocumentVisibilityPolicy} for the row or the list. The web has
+ * already made sure that the person may be here; a job hasn't, so this asks
+ * that first, at every call: somebody suspended, removed or switched off since
+ * the job was queued gets nothing.
  */
 final class PersonDocuments
 {
@@ -27,6 +33,7 @@ final class PersonDocuments
         private readonly DocumentArtifactStore $store,
         private readonly DocumentVisibilityPolicy $visibility,
         private readonly RoleChecker $roles,
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
@@ -53,14 +60,32 @@ final class PersonDocuments
         return $row === null ? null : $this->present($row, $this->artifacts->findLatestForDocument($documentId, $tenantId));
     }
 
-    public function pdf(int $tenantId, int $profileId, int $documentId): ?string
+    /** @param string $plugin the slug the loader gave the plugin, for the activity log */
+    public function pdf(int $tenantId, string $plugin, int $profileId, int $documentId): ?string
     {
-        if ($this->visible($tenantId, $profileId, $documentId) === null) {
+        $row = $this->visible($tenantId, $profileId, $documentId);
+        if ($row === null || ($row['withdrawn_at'] ?? null) !== null) {
             return null;
         }
         $artifact = $this->artifacts->findLatestForDocument($documentId, $tenantId);
+        if ($artifact === null) {
+            return null;
+        }
+        // Asked of the record, before a byte of the file is in memory.
+        if ((int) $artifact['byte_size'] > DocumentFiles::MAX_BYTES) {
+            throw new DocumentTooLarge((int) $artifact['byte_size']);
+        }
+        $bytes = $this->store->get((string) $artifact['storage_key']);
+        // Which document, for whom, by which plugin: never its title or what is in it.
+        $this->audit?->record('documents.document.read_by_plugin', [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type' => 'document',
+            'target_id' => $documentId,
+            'metadata' => ['plugin' => $plugin, 'number' => (string) ($row['number'] ?? '')],
+        ]);
 
-        return $artifact === null ? null : $this->store->get((string) $artifact['storage_key']);
+        return $bytes;
     }
 
     /** @return array<string, mixed>|null */
@@ -78,6 +103,9 @@ final class PersonDocuments
     /** @return (callable(string, int|null=): bool)|null null when they may not read documents here at all */
     private function permissions(int $tenantId, int $profileId): ?callable
     {
+        if (!$this->roles->isWorkingHere($profileId, $tenantId)) {
+            return null;
+        }
         $may = ScopedPermissionSet::forProfile($this->roles, $profileId, $tenantId);
 
         return $may(CorePermissions::DOCUMENTS_READ) ? $may : null;

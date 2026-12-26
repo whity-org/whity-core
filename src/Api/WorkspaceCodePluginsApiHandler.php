@@ -7,6 +7,7 @@ namespace Whity\Api;
 use PDO;
 use Throwable;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Plugin\PluginCapabilities;
 use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
@@ -16,6 +17,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Sdk\Context\Service;
 
 /**
  * Installed code plugins, switched on per workspace (WHIT-1122).
@@ -120,6 +122,15 @@ final class WorkspaceCodePluginsApiHandler
         });
     }
 
+    /** @return list<string> */
+    private static function reads(string $name): array
+    {
+        return array_keys(array_intersect(
+            ['calendars' => Service::CALENDAR, 'documents' => Service::DOCUMENT_FILES],
+            PluginCapabilities::of($name)['services'] ?? [],
+        ));
+    }
+
     /** `{en, ar}` in the reader's language, English when that one is missing. */
     private static function text(mixed $value, string $language): ?string
     {
@@ -175,6 +186,8 @@ final class WorkspaceCodePluginsApiHandler
                     'dependsOn' => $this->loader->workspaceDependenciesOf($name),
                     // SDK 1.110: sold per seat, and how many this workspace has.
                     'seats' => $this->seats?->of($name, $tenantId),
+                    // SDK 1.284 and 1.285: what of people's own it can read, said before it is turned on.
+                    'reads' => self::reads($name),
                 ];
             }
 

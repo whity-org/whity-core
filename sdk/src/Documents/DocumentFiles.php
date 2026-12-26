@@ -16,10 +16,17 @@ namespace Whity\Sdk\Documents;
  * withdraws or prints a document.
  *
  * Name the person who asked, never somebody who may see more. A background job
- * names the person it works for, so it stops when they lose access.
+ * names the person it works for, so it stops when they lose access, are
+ * suspended, leave or have their account switched off.
+ *
+ * Every PDF you read is in the activity log: your plugin, the person and the
+ * document's number, never its title or what is in it.
  */
 interface DocumentFiles
 {
+    /** The largest PDF {@see self::pdf()} gives. */
+    public const MAX_BYTES = 25 * 1024 * 1024;
+
     /**
      * Their documents, newest first; empty when they may not read documents.
      *
@@ -34,8 +41,10 @@ interface DocumentFiles
 
     /**
      * The current PDF's bytes, or null when this person may not see the
-     * document or it has no PDF yet. `document.rendered` says when there is one.
+     * document, it was withdrawn, or it has no PDF yet. `document.rendered` says
+     * when there is one, and {@see ReadableDocument::$withdrawn} says why not.
      *
+     * @throws DocumentTooLarge when it is over {@see self::MAX_BYTES}; nothing was read, and trying again won't help
      * @throws \RuntimeException when the file can't be read just now; try later
      */
     public function pdf(int $profileId, int $documentId): ?string;
