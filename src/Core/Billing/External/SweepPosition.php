@@ -18,6 +18,9 @@ use Whity\Core\Settings\GlobalSettingsRepository;
  */
 final class SweepPosition
 {
+    /** The highest id the column can hold; PostgreSQL refuses a larger number than that. */
+    private const LAST_ID = 2147483647;
+
     private readonly GlobalSettingsRepository $store;
     private readonly string $key;
 
@@ -46,7 +49,7 @@ final class SweepPosition
     {
         $limit = max(1, $limit);
         $this->before = max(0, (int) ($this->store->get($this->key) ?? '0'));
-        $batch = $between($this->before, PHP_INT_MAX, $limit);
+        $batch = $between($this->before, self::LAST_ID, $limit);
         if ($this->before > 0 && count($batch) < $limit) {
             $batch += $between(0, $this->before, $limit - count($batch));
         }

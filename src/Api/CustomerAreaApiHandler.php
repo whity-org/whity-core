@@ -627,8 +627,8 @@ final class CustomerAreaApiHandler
                     // first try went to the open one or opened one, and the
                     // same press is that message wherever it went.
                 ) ?? ($requestId !== null ? $this->messaging->sentBefore($ws['id'], $requestId, $text) : null);
-            } catch (RequestIdConflict $e) {
-                return Response::error($e->getMessage(), 409);
+            } catch (RequestIdConflict) {
+                return Response::error(RequestIdConflict::SENTENCE, 409);
             }
 
             return Response::json(['data' => $message !== null ? [
@@ -662,8 +662,8 @@ final class CustomerAreaApiHandler
                     (int) $c['id'],
                     $me['profile_id']
                 ) ?? ($requestId !== null ? $this->messaging->sentBefore($ws['id'], $requestId, $text, (int) $c['id']) : null);
-            } catch (RequestIdConflict $e) {
-                return Response::error($e->getMessage(), 409);
+            } catch (RequestIdConflict) {
+                return Response::error(RequestIdConflict::SENTENCE, 409);
             }
 
             return Response::json(['data' => $message !== null ? MessagesPresenter::customerMessage($message) : null], 201);

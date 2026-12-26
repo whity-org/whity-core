@@ -10,8 +10,10 @@ namespace Whity\Core\Messaging;
  */
 final class RequestIdConflict extends \RuntimeException
 {
+    public const SENTENCE = 'This request_id was already used for another message.';
+
     public function __construct()
     {
-        parent::__construct('This request_id was already used for another message.');
+        parent::__construct(self::SENTENCE);
     }
 }
