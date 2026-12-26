@@ -229,6 +229,22 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
 
     // -- 2. a rejection goes somewhere an approval never does ---------------
 
+    public function testABodySitsUnderAUnitOfItsOwnWorkspace(): void
+    {
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, parent_id, name, slug, created_at) VALUES (9071, 2, NULL, 'Theirs', 'theirs', CURRENT_TIMESTAMP)");
+        foreach ([
+            fn () => $this->bodies->create(self::TENANT, 'new-board', ['en' => 'New board'], 9071, null),
+            fn () => $this->bodies->update(self::TENANT, $this->boardId, ['ou_id' => 9071]),
+        ] as $attempt) {
+            try {
+                $attempt();
+                self::fail('a unit of another workspace');
+            } catch (\Whity\Core\Convening\ConveningRejectedException $e) {
+                self::assertSame('ou_id is not a unit here', $e->clientMessage);
+            }
+        }
+    }
+
     public function testARejectionDoesNotOpenTheStepAnApprovalWouldHave(): void
     {
         $documentId = $this->seedDocument();

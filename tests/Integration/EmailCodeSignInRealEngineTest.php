@@ -291,6 +291,18 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         self::assertSame(401, $this->verify($challenge, $right, 'Name')->getStatusCode());
     }
 
+    public function testACodeSentToOnePersonNeverSignsInAnother(): void
+    {
+        $theirs = $this->ask('layla@uni.example', $this->slug);
+        $this->code();
+        $mine = $this->ask('omar@uni.example', $this->slug);
+        $myCode = $this->code();
+
+        self::assertSame(401, $this->verify($theirs, $myCode, 'Omar')->getStatusCode());
+        self::assertSame(200, $this->verify($mine, $myCode, 'Omar')->getStatusCode());
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE email = 'layla@uni.example'"));
+    }
+
     public function testACodeExpiresAndANewOneReplacesIt(): void
     {
         $first = $this->ask('late@uni.example', $this->slug);

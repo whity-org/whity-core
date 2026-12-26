@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AgentProposalsApiHandler;
 use Whity\Api\DataTypesApiHandler;
+use Whity\Api\LoyaltyApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentProposalRepository;
@@ -100,6 +101,8 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $router->register('GET', '/api/entity-tags', static fn (): Response => $ran('read tags'), null, null, 'tags:read');
         $router->register('POST', '/api/entity-tags', static fn (): Response => $ran('tag'), null, null, 'tags:manage');
 
+        $router->register('PATCH', '/api/loyalty/settings', static fn (): Response => $ran('turn the name check off'), null, null, 'loyalty:manage');
+
         $this->deriver   = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), $router, static fn (string $m): null => null);
         $proposals       = new AgentProposalRepository($this->pdo);
         $this->authored  = new AuthoredToolRegistry();
@@ -178,6 +181,22 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
                 self::assertSame(ErrorCode::INVALID_PARAMS, $e->errorCode);
             }
         }
+        $waiting = $this->pdo->prepare('SELECT COUNT(*) FROM agent_proposals');
+        $waiting->execute();
+        self::assertSame(0, (int) $waiting->fetchColumn());
+    }
+
+    /** What only a person does is refused at once, for an agent and for a person's own app: nobody is asked to approve it. */
+    public function testAnAppIsToldThatAPersonTurnsTheNameCheckOff(): void
+    {
+        $call = ['name' => 'patch_api_loyalty_settings', 'arguments' => ['redeem_check' => 'off']];
+        $agent = $this->caller;
+        foreach ([$agent, new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:token-1')] as $caller) {
+            $this->caller = $caller;
+            $answer = ($this->toolsCall)($call, 'bearer');
+            self::assertSame([true, LoyaltyApiHandler::PERSON_CHANGES_CHECK], [$answer['isError'] ?? false, $answer['content'][0]['text']]);
+        }
+        self::assertSame([], $this->ran);
         $waiting = $this->pdo->prepare('SELECT COUNT(*) FROM agent_proposals');
         $waiting->execute();
         self::assertSame(0, (int) $waiting->fetchColumn());

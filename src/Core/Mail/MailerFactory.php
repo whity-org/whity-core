@@ -54,7 +54,8 @@ final class MailerFactory
      * A 'smtp' selection with missing host/from-address degrades to Null (with a
      * warning): a half-configured server must not crash boot nor throw on every
      * send. A password that fails to decrypt is treated as "no password" (warned),
-     * so a key-rotation mishap can't wedge the worker.
+     * so a key-rotation mishap can't wedge the worker. With a user name set and
+     * no password, the send throws rather than go out without signing in.
      *
      * `mail.smtp.auth_mode` = 'oauth2' signs in with XOAUTH2 instead (WHIT-901). An
      * unfinished OAuth2 connection does NOT degrade to a no-op: the send throws, so
@@ -193,7 +194,7 @@ final class MailerFactory
             return $secrets->decrypt($stored);
         } catch (\RuntimeException) {
             // Never log the ciphertext or the underlying crypto detail.
-            $logger->warning('[mail] stored SMTP password could not be decrypted; sending without auth password');
+            $logger->warning('[mail] stored SMTP password could not be decrypted; treating it as missing');
 
             return null;
         }

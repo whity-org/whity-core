@@ -464,7 +464,7 @@ class EnforceTenantIsolation
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|coupons|referral|account|leave)$#',
         // WHIT-1551: a friend opening a customer's link; public, limited per address, the same answer for every code.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/referral/open$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet|code)$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(orders|invoices|receipts)/[0-9]{1,18}$#',
@@ -744,6 +744,10 @@ class EnforceTenantIsolation
         // reading payload['user_id'] inline, so post-cutover tokens that carry
         // only profile_id (no legacy user_id) still stamp a non-null audit actor.
         AuditContext::set($this->userIdFromPayload($payload), $this->clientIp($request));
+        // WHIT-1988: only a person's own sign-in, never an API key's, an agent's or an app's token.
+        \Whity\Auth\SignedInPerson::set(
+            \Whity\Auth\SignedInPerson::ownsToken((object) $payload) ? $this->userIdFromPayload($payload) : null
+        );
 
         // Determine the tenant the request *declares* it is addressing, if any.
         // This is an attacker-suppliable target (path/query/header), NOT the

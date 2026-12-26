@@ -182,6 +182,38 @@ final class SeatService
     }
 
     /**
+     * Runs the work that adds a person while nobody else can add one to this
+     * workspace: the seat asked for is the seat taken. False, and nothing
+     * done, when there is none.
+     *
+     * @param callable(): void $add
+     */
+    public function takeSeat(int $tenantId, int $profileId, callable $add): bool
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $this->lockTenant($tenantId);
+            $allowed = $this->decide($tenantId, $profileId)->allowed;
+            if ($allowed) {
+                $add();
+            }
+            if ($own) {
+                $this->db->commit();
+            }
+
+            return $allowed;
+        } catch (\Throwable $e) {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * May this tenant take one more person?
      *
      * @param int $profileId Pass it when the person may ALREADY hold a seat here
@@ -192,8 +224,10 @@ final class SeatService
      *        Note that re-activating a SUSPENDED member does need a seat: a
      *        suspended membership holds none, so bringing it back takes one.
      *        That is the same rule read from the other side, not an exception.
+     * @param string|null $email The same, for a caller that knows only the
+     *        address: a waiting invitation holds a place too (WHIT-2018).
      */
-    public function decide(int $tenantId, ?int $profileId = null): SeatDecision
+    public function decide(int $tenantId, ?int $profileId = null, ?string $email = null): SeatDecision
     {
         if ($tenantId === self::SYSTEM_TENANT_ID) {
             return SeatDecision::allowed(self::MODE_OFF, -1, 0);
@@ -212,7 +246,9 @@ final class SeatService
         $used = $this->used($tenantId);
 
         // Somebody who already holds a seat here is not taking another one.
-        if ($profileId !== null && $this->holdsSeat($tenantId, $profileId)) {
+        if (($profileId !== null && $this->holdsSeat($tenantId, $profileId))
+            || ($email !== null && $this->addressHoldsSeat($tenantId, $email))
+        ) {
             return SeatDecision::allowed($mode, $limit, $used);
         }
 
@@ -226,6 +262,46 @@ final class SeatService
         return $mode === self::MODE_BLOCK
             ? SeatDecision::blocked($mode, $limit, $used)
             : SeatDecision::warned($mode, $limit, $used);
+    }
+
+    /**
+     * The limit and what is used of it, to show before somebody invites; null
+     * when nothing is limited here.
+     *
+     * @return array{limit: int, used: int}|null
+     */
+    public function places(int $tenantId): ?array
+    {
+        if ($tenantId === self::SYSTEM_TENANT_ID || $this->enforcementMode($tenantId) === self::MODE_OFF) {
+            return null;
+        }
+        $limit = $this->limit($tenantId);
+
+        return $limit === EntitlementRegistry::UNLIMITED ? null : ['limit' => $limit, 'used' => $this->used($tenantId)];
+    }
+
+    /** The same question for an address: {@see self::used()} already counts it, as a member or as invited. */
+    private function addressHoldsSeat(int $tenantId, string $email): bool
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare('SELECT DISTINCT profile_id FROM profile_emails WHERE LOWER(email) = LOWER(?)');
+        $stmt->execute([$email]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $profileId) {
+            if ($this->holdsSeat($tenantId, (int) $profileId)) {
+                return true;
+            }
+        }
+        if (!$this->countsInvited($tenantId)) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM invitations
+              WHERE tenant_id = ? AND LOWER(email) = LOWER(?) AND status = 'pending' AND kind = 'member' AND expires_at > ?
+              LIMIT 1"
+        );
+        $stmt->execute([$tenantId, $email, gmdate('Y-m-d H:i:s')]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     /** Does this profile already occupy a seat in this tenant? */

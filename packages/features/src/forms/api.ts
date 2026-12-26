@@ -147,6 +147,11 @@ export function createFormsApi(transport: Transport) {
         fallback,
         (b) => data<SubmissionRow[]>(b)
       ),
+    /** WHIT-1970. An older server does not know `late` and sends them all, none marked. */
+    listLateSubmissions: (formId: number, fallback: string) =>
+      call(transport, "GET", `/api/v1/form-submissions?limit=200&form_id=${formId}&late=1`, undefined, fallback, (b) =>
+        data<SubmissionRow[]>(b).filter((row) => row.late === true)
+      ),
     listMySubmissions: (fallback: string) =>
       call(transport, "GET", "/api/v1/me/form-submissions?limit=200", undefined, fallback, (b) => data<SubmissionRow[]>(b)),
     getMySubmission: (id: number, fallback: string) =>

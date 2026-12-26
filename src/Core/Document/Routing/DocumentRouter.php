@@ -418,6 +418,9 @@ final class DocumentRouter
                 throw new \RuntimeException('The first step could not be read back for planning.');
             }
             $plan = $this->planChain($tenantId, $documentId, $routeId, $first, $actorId, $actorOuId);
+            if ($replaces?->waitsForAuthor === null) {
+                $this->assertSomebodyAt($tenantId, $routeId, $plan['stops']);
+            }
 
             $eventId = $this->events->append($tenantId, $documentId, [
                 'route_id' => $routeId,
@@ -889,6 +892,7 @@ final class DocumentRouter
                 $recipient['ou_id'],
             )
             : ['stops' => [], 'destinationOuId' => null, 'finalise' => null];
+        $this->assertSomebodyAt($tenantId, $routeId, $plan['stops'], $decided);
 
         // WHIT-920 (A6): on a route with no document, a rejection that
         // draws no further path ENDS the route. Every item still open on it
@@ -1431,6 +1435,7 @@ final class DocumentRouter
 
         $actorOuId = PrimaryMembershipOu::forProfile($this->db, $tenantId, $actorId);
         $plan = $this->planChain($tenantId, $documentId, $routeId, $target, $actorId, $actorOuId);
+        $this->assertSomebodyAt($tenantId, $routeId, $plan['stops']);
 
         $ownTransaction = !$this->db->inTransaction();
         if ($ownTransaction) {
@@ -2110,7 +2115,8 @@ final class DocumentRouter
     private function isActiveMember(int $tenantId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
-            "SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' LIMIT 1"
+            "SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active'
+                AND EXISTS (SELECT 1 FROM profiles p WHERE p.id = memberships.profile_id AND p.status <> 'inactive') LIMIT 1"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 
@@ -2865,6 +2871,32 @@ final class DocumentRouter
             'destinationOuId' => count($units) === 1 ? (int) array_key_first($units) : null,
             'finalise' => $finalise,
         ];
+    }
+
+    /**
+     * WHIT-1373: refuse to move on to a step nobody can do. With nothing left
+     * open the route would finish there: approved by the step before, or over
+     * with nobody asked. Nothing is written, so the same act goes through once
+     * somebody holds the step.
+     *
+     * Only a step the route needs somebody at: one that decides, signs or stamps,
+     * or that has to pass it on to a later step. A last step that is only read
+     * holds up nothing, and neither does anything a rejection leads to.
+     *
+     * @param list<array{step: array<string, mixed>, members: list<ResolvedRecipient>}> $stops
+     */
+    private function assertSomebodyAt(int $tenantId, int $routeId, array $stops, ?string $decided = null): void
+    {
+        $last = $stops === [] ? null : $stops[count($stops) - 1];
+        if ($last === null || $last['members'] !== [] || $decided === RouteVerdict::REJECTED) {
+            return;
+        }
+        $step = $last['step'];
+        if (($step['decision'] ?? false) === true
+            || in_array($step['kind'] ?? null, [RouteStepKind::SIGN, RouteStepKind::STAMP], true)
+            || $this->steps->findNext($routeId, $tenantId, (int) $step['position']) !== null) {
+            throw RoutingRejectedException::nobodyAt(trim((string) ($step['label'] ?? '')));
+        }
     }
 
     /**
