@@ -826,6 +826,11 @@ final class SsoAuthHandler
             case 'refused_no_account':
                 // Tenant-trust IdP with no reachable local account in this tenant.
                 return $this->fail('no_account');
+            case 'refused_suspended':
+                // Asked again there, as for a linked one: a switched-off account is not told apart.
+                $paused = $this->auth->pausedAccess((int) ($resolution['profile_id'] ?? 0), $identity->email ?? '', $request, $tenantId, 'sso');
+
+                return $this->fail($paused !== null ? 'access_paused' : 'no_membership');
         }
 
         // Non-refused statuses (existing/linked/provisioned) always carry a profile_id.
@@ -1388,7 +1393,7 @@ final class SsoAuthHandler
             return $this->noWorkspace($profileId, $email, $ctx);
         }
         // No active membership, or anything unexpected.
-        return $this->fail('no_membership');
+        return $this->fail(($data['details']['reason'] ?? null) === 'access_paused' ? 'access_paused' : 'no_membership');
     }
 
     /**

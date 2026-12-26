@@ -82,6 +82,7 @@ import { useHomePath } from '@/lib/branding-context';
  *   sso.error.linkConflict = An account with that email already exists. Sign in with your password to link it.
  *   sso.error.noAccount = No account here matches that identity. Ask an administrator for an invite.
  *   sso.error.noMembership = Your account has no active workspace yet. Ask an administrator for access.
+ *   sso.error.paused = Your access is paused. Ask your workspace’s administrator.
  *   sso.error.stateMismatch = Your sign-in session could not be verified. Please try again.
  *   sso.error.expired = Your sign-in attempt timed out. Please try again.
  *   sso.error.inviteInvalid = That invitation can no longer be used. Ask the workspace to send a new one.
@@ -395,16 +396,20 @@ export default function LoginPage() {
           await enter();
         }
       } else {
-        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string };
+        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string; details?: { reason?: string } };
+        // Said only after the right password: another password, a code or a new workspace would not help them.
+        const paused = errorData.details?.reason === 'access_paused';
         // WHIT-1686: the same words for a wrong password and an address with
         // no account, as the server's 401 is the same for both, so nothing is
         // given away. The inline box (WC-98) says it in plain words and offers
         // the way in for somebody new; no technical toast.
-        setNoMatch(response.status === 401);
-        setRefused(true);
-        setRefusals((count) => count + 1);
+        setNoMatch(response.status === 401 && !paused);
+        setRefused(!paused);
+        if (!paused) setRefusals((count) => count + 1);
         setLoginError(
-          response.status === 401
+          paused
+            ? t('login.error.paused', 'Your access is paused. Ask your workspace’s administrator.')
+            : response.status === 401
             ? t('login.error.noMatch', 'That email and password don’t match an account here.')
             : errorData.message || t('login.error.retry', 'We couldn’t sign you in. Try again.')
         );

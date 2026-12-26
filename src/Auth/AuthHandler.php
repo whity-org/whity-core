@@ -469,9 +469,6 @@ class AuthHandler
             $this->recordLoginFailure($profileId, $ip, $email);
             return CredentialRefusal::error('Invalid credentials');
         }
-        // The password is right: earlier wrong tries at this address stop counting.
-        $this->loginThrottle?->clearEmail($email);
-
 
         // ── Step 4: resolve active memberships (ADR 0005 §6) ─────────────────
         // Zero → refuse; exactly one → log in directly (INCLUDING a single
@@ -484,9 +481,18 @@ class AuthHandler
             // Zero active memberships (none, or all suspended/invited). Return a
             // GENERIC 401 rather than a distinct status: a membership-specific
             // error is a user-enumeration oracle.
+            //
+            // One is told apart: whose access was suspended, and only here,
+            // after the right password (WHIT-2106). Otherwise they reset a
+            // password that is right. It names no workspace, counts as a wrong
+            // try does, and ends here: no second step, no session.
             $this->recordLoginFailure($profileId, $ip, $email);
-            return CredentialRefusal::error('Invalid credentials');
+
+            return $this->pausedAccess($profileId, $email, $request) ?? CredentialRefusal::error('Invalid credentials');
         }
+        // The password is right and there is a way in: earlier wrong tries at
+        // this address stop counting.
+        $this->loginThrottle?->clearEmail($email);
 
         // ── Step 3: 2FA challenge (secret lives on the profile) ──────────────
         // dbTruthy(), NOT !empty(): on Postgres two_factor_enabled is the string
@@ -809,7 +815,8 @@ class AuthHandler
             // rides the signed tokens, so a refresh keeps it, switch-tenant
             // refuses it, and the person's global account stays out of reach.
             if (!$this->hasActiveMembershipInTenant($profileId, $restrictToTenantId)) {
-                return Response::error('No active membership', 403);
+                return $this->pausedAccess($profileId, $email, $request, $restrictToTenantId, 'sso')
+                    ?? Response::error('No active membership', 403);
             }
             return $this->issueSessionForProfile(
                 $profileId,
@@ -827,8 +834,10 @@ class AuthHandler
         $memberships = $this->listActiveMemberships($profileId);
         if ($memberships === []) {
             // No active membership (none, or all suspended/invited) → cannot mint
-            // a session. Generic message (no enumeration of link/membership state).
-            return Response::error('No active membership', 403);
+            // a session. Generic message (no enumeration of link/membership state),
+            // but for whose access was suspended: the provider proved who they are.
+            return $this->pausedAccess($profileId, $email, $request, null, 'sso')
+                ?? Response::error('No active membership', 403);
         }
 
         $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
@@ -865,6 +874,9 @@ class AuthHandler
             $memberships = array_values(array_filter($memberships, static fn (array $m): bool => $m['tenant_id'] === $tenantId));
         }
         if ($memberships === []) {
+            if ($refusal === null && ($paused = $this->pausedAccess($profileId, $email, $request, $tenantId, 'email_code')) !== null) {
+                return $paused;
+            }
             $this->audit('auth.login.failure', $request, null, $profileId, [
                 'email' => $email, 'reason' => $refusal ?? 'no_active_membership', 'via' => 'email_code',
             ]);
@@ -905,6 +917,58 @@ class AuthHandler
             auditMetadata: ['via' => 'email_code'],
             recordNewSession: true,
         );
+    }
+
+    /**
+     * The answer for somebody who has proven who they are and has nowhere to go
+     * because their access was suspended (WHIT-2106); null for everybody else.
+     * Only for after that proof: said earlier it would tell a stranger that the
+     * address has an account. It names no workspace.
+     *
+     * @param int|null $tenantId the one workspace they are signing in to, when there is one
+     * @param string|null $via   as in the other failures; a password when null
+     */
+    public function pausedAccess(int $profileId, string $email, Request $request, ?int $tenantId = null, ?string $via = null): ?Response
+    {
+        if (!$this->accessIsPaused($profileId, $tenantId)) {
+            return null;
+        }
+        $this->audit('auth.login.failure', $request, null, $profileId, [
+            'email'  => $email,
+            'reason' => 'access_paused',
+        ] + ($via === null ? [] : ['via' => $via]));
+
+        $words = "Your access is paused. Ask your workspace's administrator.";
+        $why = ['reason' => 'access_paused'];
+
+        return $via === 'sso' ? Response::error($words, 403, $why) : CredentialRefusal::error($words, $why);
+    }
+
+    /**
+     * Whether they are in no workspace now because somebody suspended them. A
+     * registration that was turned down is stored as suspended as well, with
+     * `rejected_at`, and is not told apart. Active membership is asked again
+     * here, because {@see listActiveMemberships()} answers a failed read with none.
+     */
+    private function accessIsPaused(int $profileId, ?int $tenantId): bool
+    {
+        try {
+            // Login flow: one profile's memberships in every tenant, or in the one they sign in to (ADR 0005 §6)
+            $stmt = $this->db->prepare(
+                "SELECT 1 FROM memberships m
+                   JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                  WHERE m.profile_id = ? AND m.status = 'suspended' AND m.rejected_at IS NULL"
+                . ($tenantId === null
+                    ? " AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.profile_id = m.profile_id AND o.status = 'active')"
+                    : ' AND m.tenant_id = ?')
+                . ' LIMIT 1'
+            );
+            $stmt->execute($tenantId === null ? [$profileId] : [$profileId, $tenantId]);
+
+            return $stmt->fetchColumn() !== false;
+        } catch (\PDOException) {
+            return false;
+        }
     }
 
     /** Who is signed in on this browser, for a public page that greets them; null: nobody. */
