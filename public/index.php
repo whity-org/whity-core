@@ -8308,7 +8308,12 @@ $stoppedJobs = new \Whity\Core\Queue\StoppedJobs(
     },
     $auditLogger,
 );
-$stoppedJobsHandler = new \Whity\Api\StoppedJobsApiHandler($stoppedJobs, $roleChecker);
+$stoppedJobsHandler = new \Whity\Api\StoppedJobsApiHandler(
+    $stoppedJobs,
+    $roleChecker,
+    // Only counts what is gone and what is left; the worker is the one that deletes.
+    static fn (): \Whity\Core\Tenant\Deletion\WorkspacePurge => \Whity\Core\Tenant\Deletion\WorkspacePurge::forInstallation($db->getPdo(), $hookManager, static fn (): array => []),
+);
 $router->register('GET',  '/api/platform/stopped-jobs',                [$stoppedJobsHandler, 'list'],  null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('POST', '/api/platform/stopped-jobs/{id:\d+}/run',   [$stoppedJobsHandler, 'run'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('POST', '/api/platform/stopped-jobs/{id:\d+}/leave', [$stoppedJobsHandler, 'leave'], null, null, CorePermissions::SETTINGS_MANAGE);

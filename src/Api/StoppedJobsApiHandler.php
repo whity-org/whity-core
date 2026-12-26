@@ -7,12 +7,15 @@ namespace Whity\Api;
 use Whity\Auth\RoleChecker;
 use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\ApiKeys\ApiKeyGate;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Queue\StoppedJobs;
 use Whity\Core\Queue\StoppedJobWords;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\Tenant\Deletion\WorkspacePurge;
+use Whity\Core\Tenant\Deletion\WorkspacePurgeJob;
 use Whity\Core\Tenant\TenantContext;
 
 /**
@@ -29,8 +32,12 @@ final class StoppedJobsApiHandler
 {
     private const GONE = 'This job isn\'t waiting any more. Somebody may have dealt with it already.';
 
-    public function __construct(private readonly StoppedJobs $stopped, private readonly RoleChecker $roles)
-    {
+    /** @param ?\Closure(): WorkspacePurge $purge says how far the deletion of closed workspaces got */
+    public function __construct(
+        private readonly StoppedJobs $stopped,
+        private readonly RoleChecker $roles,
+        private readonly ?\Closure $purge = null,
+    ) {
     }
 
     public function list(Request $request): Response
@@ -40,13 +47,29 @@ final class StoppedJobsApiHandler
             return $actor;
         }
 
-        return Response::json(['data' => array_map(static fn (array $job): array => [
+        return Response::json(['data' => array_map(fn (array $job): array => [
             'id' => $job['id'],
             'workspace' => $job['workspace'],
             'times' => $job['times'],
             'started_at' => $job['started_at'] === null ? null : self::iso($job['started_at']),
             'can_run' => $job['can_run'],
-        ] + StoppedJobWords::of($job['name']), $this->stopped->list())]);
+        ] + $this->words($job['name']), $this->stopped->list())]);
+    }
+
+    /** @return array{label: array{en: string, ar: string}, done: array{en: string, ar: string}} */
+    private function words(string $name): array
+    {
+        $words = StoppedJobWords::of($name);
+        if ($name === WorkspacePurgeJob::NAME && $this->purge !== null) {
+            try {
+                $words['done'] = StoppedJobWords::deletions(($this->purge)()->soFar());
+            } catch (\Throwable $e) {
+                // The file storage may not answer: then the line says only that part may be gone.
+                ScrubbedErrorLog::failure('[stopped-jobs] how far the deletion got', $e);
+            }
+        }
+
+        return $words;
     }
 
     /** @param array<string, string> $params */

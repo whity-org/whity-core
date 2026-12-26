@@ -8,7 +8,6 @@ use PDO;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Connectors\ConnectorSyncJob;
 use Whity\Core\Settings\SettingsService;
-use Whity\Core\Tenant\Deletion\WorkspacePurgeJob;
 use Whity\Core\Tenant\Export\WorkspaceExportJob;
 
 /**
@@ -24,11 +23,8 @@ final class StoppedJobs
     /** Goes on by itself, at its next run ({@see \Whity\Core\Connectors\ConnectorsDueJob}). */
     private const BY_ITSELF = [ConnectorSyncJob::NAME];
 
-    /**
-     * Half a deletion, until a test shows that a second run finishes it; and a
-     * copy, which a second run finds taken and leaves ({@see WorkspaceExportJob}).
-     */
-    private const NOT_AGAIN = [WorkspacePurgeJob::NAME, WorkspaceExportJob::NAME];
+    /** A copy: a second run finds it taken and leaves it ({@see WorkspaceExportJob}). */
+    private const NOT_AGAIN = [WorkspaceExportJob::NAME];
 
     private const MOST = 100;
 

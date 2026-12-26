@@ -23,6 +23,7 @@ use Whity\Core\Queue\StoppedJobsInboxSource;
 use Whity\Core\Queue\StoppedJobWords;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Tenant\Deletion\WorkspacePurge;
 use Whity\Core\Tenant\Deletion\WorkspacePurgeJob;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\JobInterface;
@@ -39,6 +40,7 @@ final class StoppedJobsRealEngineTest extends TestCase
     private StoppedJobs $stopped;
     /** @var list<string> */
     private array $ran = [];
+    private bool $filesDown = false;
 
     protected function setUp(): void
     {
@@ -182,16 +184,24 @@ final class StoppedJobsRealEngineTest extends TestCase
         self::assertCount(1, $this->lines());
     }
 
-    public function testADeletionIsNotOfferedAgainAndASyncGoesOnByItself(): void
+    /** What a second run of the deletion does: {@see \Tests\Integration\WorkspacePurgeRealEngineTest::testCutOffInTheMiddleItSaysWhatIsLeftAndFinishes()}. */
+    public function testADeletionSaysHowFarItGotAndASyncGoesOnByItself(): void
     {
         $purge = $this->cutOff(1, WorkspacePurgeJob::NAME, 'purge');
         $this->cutOff(1, 'gone:sync', 'x');
         $sync = $this->cutOff(1, ConnectorSyncJob::NAME, 'sync');
-        self::assertSame([false, false], array_column($this->lines(), 'can_run'), 'half a deletion, and an app that is gone');
+        self::assertSame([false, true], array_column($this->lines(), 'can_run'), 'an app that is gone, and a deletion that goes on');
+        self::assertSame('It has been finished since. Nothing is left to delete.', $this->lines()[1]['done']['en']);
+        $this->pdo->exec("UPDATE tenants SET lifecycle = 'closing', deletion_requested_at = '2026-12-01 08:00:00', deletion_purge_at = '2026-12-15 08:00:00' WHERE id = 2");
+        self::assertStringContainsString('nothing is deleted yet', $this->lines()[1]['done']['en']);
+        $this->pdo->exec("UPDATE tenants SET lifecycle = 'purging', deletion_progress = '{\"rows\":{\"kpis\":7},\"files\":20}' WHERE id = 2");
+        self::assertStringContainsString('Example Garage', $this->lines()[1]['done']['en']);
+        self::assertStringContainsString('records deleted: 7, files deleted: at least 20.', $this->lines()[1]['done']['en']);
+        $this->filesDown = true;
+        self::assertStringContainsString('Part of the data may be deleted already', $this->lines()[1]['done']['en'], 'the storage does not answer');
         self::assertSame('A job of the app gone', $this->lines()[0]['label']['en']);
-        self::assertSame(409, $this->as('run', $purge)->getStatusCode());
         self::assertSame(409, $this->as('leave', $sync)->getStatusCode());
-        self::assertSame(200, $this->as('leave', $purge)->getStatusCode());
+        self::assertSame(200, $this->as('run', $purge)->getStatusCode());
     }
 
     public function testGoingBackAVersionRunsNothing(): void
@@ -244,7 +254,9 @@ final class StoppedJobsRealEngineTest extends TestCase
     {
         $roles = $this->createStub(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $p, string $permission, ?int $t = null): bool => $p === self::OPERATOR && $permission === 'settings:manage');
-        $handler = new StoppedJobsApiHandler($this->stopped, $roles);
+        $files = $this->createStub(\Whity\Storage\StorageDriverInterface::class);
+        $files->method('list')->willReturnCallback(fn (): array => $this->filesDown ? throw new \RuntimeException('down') : []);
+        $handler = new StoppedJobsApiHandler($this->stopped, $roles, fn (): WorkspacePurge => new WorkspacePurge($this->pdo, $files, static fn (): array => [], new \Whity\Core\Hooks\HookManager()));
         TenantContext::setTenantId($tenant);
         $request = new Request($what === 'list' ? 'GET' : 'POST', '/api/platform/stopped-jobs');
         $request->user = (object) ['profile_id' => $profile, 'type' => $type];

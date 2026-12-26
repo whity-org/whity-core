@@ -54,6 +54,9 @@ final class WorkspacePurge
     /** So many files in a row that can't be deleted: the storage is down, and each more is only a wait. */
     private const GIVE_UP = 5;
 
+    /** Files deleted between two notes of how many; each table notes its own. */
+    private const NOTE_FILES = 20;
+
     /** Seconds between the two looks. */
     private const LOOK_AGAIN = 3600;
 
@@ -381,6 +384,32 @@ final class WorkspacePurge
         return ['rows' => $rows, 'kept' => $kept, 'files' => count($this->filesOf($tenantId))];
     }
 
+    /**
+     * For the operator, when the job was cut off (WHIT-2033): of each workspace
+     * whose turn it is, what is deleted and what is left. Reads only.
+     *
+     * @return list<array{name: string, begun: bool, rows: int, files: int, rows_left: int, files_left: int}>
+     */
+    public function soFar(): array
+    {
+        $out = [];
+        foreach ($this->due() as $tenantId) {
+            $row = $this->row($tenantId);
+            $progress = DeletionProgress::of($this->db, $tenantId);
+            $left = $this->preview($tenantId);
+            $out[] = [
+                'name' => (string) $row['name'],
+                'begun' => $row['lifecycle'] === WorkspaceLifecycle::PURGING,
+                'rows' => array_sum($progress->rows),
+                'files' => $progress->files,
+                'rows_left' => array_sum($left['rows']),
+                'files_left' => $left['files'],
+            ];
+        }
+
+        return $out;
+    }
+
     /** From here on there is no way back, and nobody sees the workspace again. */
     private function begin(int $tenantId): void
     {
@@ -399,6 +428,8 @@ final class WorkspacePurge
             $this->endSessions($tenantId);
             $this->remove('memberships', 'tenant_id', $tenantId, true);
             $this->hooks->dispatch(Events::TENANT_DELETED, ['id' => $tenantId]);
+            // In the same transaction, so a worker that is gone right after leaves no deletion nobody can look up.
+            $this->audit?->record('workspace.purge_started', $this->about($tenantId));
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -406,7 +437,6 @@ final class WorkspacePurge
             }
             throw $e;
         }
-        $this->audit?->record('workspace.purge_started', $this->about($tenantId));
     }
 
     /** A token somebody still holds must not work once its session's row is gone (#2584). */
@@ -542,6 +572,9 @@ final class WorkspacePurge
             }
             $inARow = 0;
             $progress->files++;
+            if ($progress->files % self::NOTE_FILES === 0) {
+                $progress->save($this->db, $tenantId);
+            }
             if ($this->timeIsUp()) {
                 return null;
             }
@@ -558,8 +591,8 @@ final class WorkspacePurge
             try {
                 $gone = match ($do) {
                     'keep', self::WAIT => 0,
-                    'clear' => $this->clear($table, $column, $tenantId),
-                    default => $this->remove($table, $column, $tenantId),
+                    'clear' => $this->noted($table, $tenantId, $progress, fn (): int => $this->clear($table, $column, $tenantId)),
+                    default => $this->remove($table, $column, $tenantId, progress: $progress),
                 };
             } catch (\PDOException $e) {
                 // Another round may do: what held it may go in this one.
@@ -567,12 +600,9 @@ final class WorkspacePurge
                 $failed[] = new DeletionWait(DeletionWait::ROWS, "The rows in {$table} can't be deleted.", [$table]);
                 continue;
             }
-            if ($gone > 0) {
-                $progress->rows[$table] = ($progress->rows[$table] ?? 0) + $gone;
-                // Only once something went, so every run gets further.
-                if ($this->timeIsUp()) {
-                    return null;
-                }
+            // Only once something went, so every run gets further.
+            if ($gone > 0 && $this->timeIsUp()) {
+                return null;
             }
         }
         return $failed;
@@ -642,22 +672,53 @@ final class WorkspacePurge
      * THE delete. It names the workspace, and the database checks in the same
      * statement that it is being purged; for any other it deletes nothing.
      */
-    private function remove(string $table, string $column, int $tenantId, bool $atOnce = false): int
+    private function remove(string $table, string $column, int $tenantId, bool $atOnce = false, ?DeletionProgress $progress = null): int
     {
         $name = PurgeTables::name($table);
         $its = PurgeTables::name($column) . " = {$tenantId} AND {$tenantId} > 0
             AND EXISTS (SELECT 1 FROM tenants purged WHERE purged.id = {$tenantId} AND purged.lifecycle = 'purging')";
         if ($atOnce || $this->tables->pointsAtItself($table)) {
-            return (int) $this->db->exec("DELETE FROM {$name} WHERE {$its}");
+            return $this->noted($table, $tenantId, $progress, fn (): int => (int) $this->db->exec("DELETE FROM {$name} WHERE {$its}"));
         }
         $some = $this->tables->isPostgres()
             ? "ctid = ANY(ARRAY(SELECT ctid FROM {$name} WHERE {$its} LIMIT " . self::BATCH . '))'
             : "rowid IN (SELECT rowid FROM {$name} WHERE {$its} LIMIT " . self::BATCH . ')';
         $gone = 0;
         do {
-            $now = (int) $this->db->exec("DELETE FROM {$name} WHERE {$some} AND {$its}");
+            $now = $this->noted($table, $tenantId, $progress, fn (): int => (int) $this->db->exec("DELETE FROM {$name} WHERE {$some} AND {$its}"));
             $gone += $now;
         } while ($now > 0 && !$this->timeIsUp());
+
+        return $gone;
+    }
+
+    /**
+     * Change some rows and note how many, both or neither: when the worker is
+     * gone in the middle, the note still says what is deleted (WHIT-2033).
+     *
+     * @param \Closure(): int $change
+     */
+    private function noted(string $table, int $tenantId, ?DeletionProgress $progress, \Closure $change): int
+    {
+        if ($progress === null) {
+            return $change();
+        }
+        $before = $progress->rows;
+        $this->db->beginTransaction();
+        try {
+            $gone = $change();
+            if ($gone > 0) {
+                $progress->rows[$table] = ($progress->rows[$table] ?? 0) + $gone;
+                $progress->save($this->db, $tenantId);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $progress->rows = $before;
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
 
         return $gone;
     }
@@ -716,6 +777,10 @@ final class WorkspacePurge
                     ':src' => Handles::SOURCE_OPERATOR,
                 ]);
             }
+            // Rows of the same transaction: once it is deleted, nothing comes back to say so.
+            $this->audit?->record('workspace.deleted', $this->about($tenantId, ['files' => $progress->files, 'rows' => $progress->rows]));
+            // The number only: there is nothing else left to say.
+            $this->hooks->dispatchAsync(Events::TENANT_DELETED_ASYNC, ['id' => $tenantId]);
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -723,9 +788,6 @@ final class WorkspacePurge
             }
             throw $e;
         }
-        $this->audit?->record('workspace.deleted', $this->about($tenantId, ['files' => $progress->files, 'rows' => $progress->rows]));
-        // The number only: there is nothing else left to say.
-        $this->hooks->dispatchAsync(Events::TENANT_DELETED_ASYNC, ['id' => $tenantId]);
         $this->notifier?->deleted($progress->owners, $was, $progress->language);
     }
 

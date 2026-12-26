@@ -23,6 +23,9 @@ final class StoppedJobWords
     public const COPY = 'copy';
     public const UNKNOWN = 'unknown';
 
+    /** Workspaces named in one line; the rest is a number. */
+    private const MOST_NAMED = 3;
+
     /** @var array<string, array{en: string, ar: string}> */
     public const DONE = [
         self::NOTHING => [
@@ -183,6 +186,40 @@ final class StoppedJobWords
             : ['en' => "A job of the app {$app}", 'ar' => "مهمة من تطبيق {$app}"];
 
         return ['label' => $label, 'done' => self::DONE[self::UNKNOWN]];
+    }
+
+    /**
+     * The deletion of closed workspaces says how far it got.
+     *
+     * @param list<array{name: string, begun: bool, rows: int, files: int, rows_left: int, files_left: int}> $workspaces
+     * @return array{en: string, ar: string}
+     */
+    public static function deletions(array $workspaces): array
+    {
+        $en = $ar = [];
+        // Around a name of either language, so the numbers beside it keep their place.
+        $name = static fn (string $n): string => "\u{2068}{$n}\u{2069}";
+        foreach (array_slice($workspaces, 0, self::MOST_NAMED) as $w) {
+            $n = $name($w['name']);
+            if (!$w['begun']) {
+                $en[] = "{$n}: nothing is deleted yet.";
+                $ar[] = "{$n}: لم يُحذف شيء بعد.";
+                continue;
+            }
+            $en[] = "{$n}: records deleted: {$w['rows']}, files deleted: at least {$w['files']}. Still there: records: {$w['rows_left']}, files: {$w['files_left']}.";
+            $ar[] = "{$n}: السجلات المحذوفة: {$w['rows']}، الملفات المحذوفة: {$w['files']} على الأقل. المتبقي: السجلات: {$w['rows_left']}، الملفات: {$w['files_left']}.";
+        }
+        if (($more = count($workspaces) - self::MOST_NAMED) > 0) {
+            $en[] = "Other workspaces: {$more}.";
+            $ar[] = "ومساحات عمل أخرى عددها {$more}.";
+        }
+        if ($workspaces === []) {
+            return ['en' => 'It has been finished since. Nothing is left to delete.', 'ar' => 'اكتمل الحذف بعد ذلك. لم يبقَ شيء لحذفه.'];
+        }
+        $en[] = 'If it runs again, it deletes only what is left. What is deleted can’t be brought back.';
+        $ar[] = 'إن شُغّلت مجددًا فستحذف المتبقي فقط. لا يمكن استرجاع ما حُذف.';
+
+        return ['en' => implode(' ', $en), 'ar' => implode(' ', $ar)];
     }
 
     /** Nobody misses anything when it gives up: its next run does it. */
