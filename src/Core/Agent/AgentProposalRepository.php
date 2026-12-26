@@ -34,7 +34,7 @@ final class AgentProposalRepository
 
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
-                             decided_at, expires_at, created_at, decline_reason, item_list, item_version';
+                             decided_at, expires_at, created_at, decline_reason, item_list, item_version, emptied_at';
 
     public function __construct(
         private readonly PDO $db,
@@ -84,9 +84,9 @@ final class AgentProposalRepository
         $stmt = $this->db->prepare(
             'INSERT INTO agent_proposals
                  (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope, permissions,
-                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version)
+                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version, covered_fields)
              VALUES (:tenant_id, :agent, :profile, :tool, :arguments, :diff, :scope, :permissions,
-                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version)'
+                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version, :covered_fields)'
             . ($argumentsHash !== null
                 ? " ON CONFLICT (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments_hash)
                     WHERE status = 'waiting' AND arguments_hash IS NOT NULL DO NOTHING"
@@ -95,6 +95,8 @@ final class AgentProposalRepository
         $stmt->execute([
             ':arguments_hash' => $argumentsHash,
             ':item_version' => $itemVersion,
+            // WHIT-2092: for the hourly job, which has no list of operations.
+            ':covered_fields' => self::encode($this->secretFields !== null ? ($this->secretFields)($tool) : []),
             ':item_list'   => $itemList !== null ? self::encode($itemList) : null,
             ':tenant_id'   => $tenantId,
             ':agent'       => $agentPrincipalId,
@@ -194,7 +196,7 @@ final class AgentProposalRepository
      */
     public function saveItems(int $id, int $tenantId, array $itemList): void
     {
-        $stmt = $this->db->prepare('UPDATE agent_proposals SET item_list = :list WHERE id = :id AND tenant_id = :tenant_id');
+        $stmt = $this->db->prepare('UPDATE agent_proposals SET item_list = :list WHERE id = :id AND tenant_id = :tenant_id AND emptied_at IS NULL');
         $stmt->execute([':list' => self::encode($itemList), ':id' => $id, ':tenant_id' => $tenantId]);
     }
 
@@ -402,7 +404,7 @@ final class AgentProposalRepository
             . ($arguments !== null ? ', arguments = :arguments' : '')
             . ($declineReason !== null ? ', decline_reason = :reason' : '') . '
                  WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile
-                   AND status = :waiting AND expires_at > :now';
+                   AND status = :waiting AND expires_at > :now AND emptied_at IS NULL';
         $params = [
             ':status'    => $status,
             ':profile'   => $profileId,
@@ -435,7 +437,7 @@ final class AgentProposalRepository
                 SET status = :waiting, decided_by_profile_id = NULL, decided_at = NULL, decline_reason = NULL
               WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile
                 AND decided_by_profile_id = :profile2 AND status = :declined
-                AND decided_at > :since AND expires_at > :now'
+                AND decided_at > :since AND expires_at > :now AND emptied_at IS NULL'
         );
         $stmt->execute([
             ':waiting' => self::WAITING, ':declined' => self::DECLINED, ':id' => $id, ':tenant_id' => $tenantId,
@@ -457,7 +459,7 @@ final class AgentProposalRepository
     {
         $stmt = $this->db->prepare(
             'UPDATE agent_proposals SET ' . ($itemList !== null ? 'item_list' : 'diff') . ' = :shown
-              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile AND status = :waiting'
+              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile AND status = :waiting AND emptied_at IS NULL'
         );
         $stmt->execute([
             ':shown' => self::encode($itemList ?? $diff), ':id' => $id, ':tenant_id' => $tenantId,
@@ -565,6 +567,8 @@ final class AgentProposalRepository
             // WHIT-1766: the calls of a list; null for a proposal of one call.
             'item_list'               => $items,
             'secret_fields'           => $this->secretFields !== null ? ($this->secretFields)((string) $row['tool']) : [],
+            // WHIT-2092: its secret fields were emptied, so it can't run again.
+            'emptied'                 => isset($row['emptied_at']),
             'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
         ];
     }
