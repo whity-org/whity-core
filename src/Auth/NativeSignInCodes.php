@@ -28,10 +28,13 @@ final class NativeSignInCodes
 
     /**
      * Mint a code for a person the provider just signed in, and return the
-     * code itself, base64url, shown to no one but the app: 28 random bytes and
-     * the person's `token_epoch` when they said yes (WHIT-2117). The hash
-     * covers both, so the app can't change it, and whatever ends the person's
-     * sessions ends their unused code too, without having to know about it.
+     * code itself, base64url, shown to no one but the app: 24 random bytes, the
+     * person's `token_epoch` when they said yes (WHIT-2117) and when they were
+     * asked (WHIT-2128). The hash covers all three, so the app can't change
+     * them, and whatever ends the person's sessions ends their unused code too,
+     * without having to know about it.
+     *
+     * @param int|null $askedAt Unix seconds: when the question they answered was made; null: now.
      */
     public function issue(
         int $profileId,
@@ -42,9 +45,10 @@ final class NativeSignInCodes
         string $codeChallenge,
         int $tokenEpoch,
         int $ttlSeconds = self::TTL_SECONDS,
+        ?int $askedAt = null,
     ): string {
         $this->purgeExpired();
-        $code = rtrim(strtr(base64_encode(random_bytes(28) . pack('N', $tokenEpoch)), '+/', '-_'), '=');
+        $code = rtrim(strtr(base64_encode(random_bytes(24) . pack('NN', $tokenEpoch, $askedAt ?? ($this->clock)())), '+/', '-_'), '=');
         $stmt = $this->pdo->prepare(
             'INSERT INTO native_sign_in_codes
                 (code_hash, profile_id, email, provider_id, provider_tenant_id, tenant_trust, code_challenge, expires_at)
@@ -77,7 +81,8 @@ final class NativeSignInCodes
         $hash = hash('sha256', $code);
         $select = $this->pdo->prepare(
             'SELECT profile_id, email, provider_id, provider_tenant_id, tenant_trust, code_challenge, expires_at,
-                    (SELECT token_epoch FROM profiles WHERE profiles.id = profile_id) AS epoch_now
+                    (SELECT token_epoch FROM profiles WHERE profiles.id = profile_id) AS epoch_now,
+                    (SELECT signed_out_before FROM profiles WHERE profiles.id = profile_id) AS signed_out_before
                FROM native_sign_in_codes WHERE code_hash = ?'
         );
         $select->execute([$hash]);
@@ -98,12 +103,14 @@ final class NativeSignInCodes
         }
 
         $bytes = (string) base64_decode(strtr($code, '-_', '+/'));
-        $made = strlen($bytes) === 32 ? unpack('N', $bytes, 28) : false;
-        $epoch = is_array($made) ? (int) $made[1] : -1;
+        $made = strlen($bytes) === 32 ? unpack('Nepoch/Nasked', $bytes, 24) : false;
+        $epoch = is_array($made) ? (int) $made['epoch'] : -1;
+        $askedAt = is_array($made) ? (int) $made['asked'] : 0;
 
         return [
             'token_epoch'        => $epoch,
-            'current'            => $row['epoch_now'] !== null && $epoch === (int) $row['epoch_now'],
+            'current'            => $row['epoch_now'] !== null && $epoch === (int) $row['epoch_now']
+                && ($row['signed_out_before'] === null || $askedAt > (int) $row['signed_out_before']),
             'profile_id'         => (int) $row['profile_id'],
             'email'              => (string) $row['email'],
             'provider_id'        => (int) $row['provider_id'],

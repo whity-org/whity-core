@@ -1560,6 +1560,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         return [
             'password changed or signed out everywhere' => ['UPDATE profiles SET token_epoch = token_epoch + 1 WHERE id = %d', false],
+            'password changed at Whity ID' => ['UPDATE profiles SET signed_out_before = ' . (time() + 3600) . ' WHERE id = %d', false],
             'suspended' => ["UPDATE memberships SET status = 'suspended' WHERE profile_id = %d", true],
             'removed' => ['DELETE FROM memberships WHERE profile_id = %d', true],
             'switched off' => ["UPDATE profiles SET status = 'inactive' WHERE id = %d", true],
@@ -1609,6 +1610,50 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             'signed_out',
             json_decode((string) $this->col("SELECT metadata FROM audit_log WHERE action = 'auth.native.exchange_refused' ORDER BY id DESC LIMIT 1"), true)['reason'] ?? null,
         );
+    }
+
+    /**
+     * Whity ID's `sessions.ended` leaves token_epoch alone and names a moment
+     * (WHIT-2128). What counts is when the person was asked, not when they
+     * pressed Continue: the event may come after both.
+     */
+    public function testACodeFromBeforeThePasswordChangedAtWhityIdIsRefused(): void
+    {
+        $this->linkIdentity();
+        $issue = fn (int $askedAt): string => (new \Whity\Auth\NativeSignInCodes($this->pdo, fn (): int => $this->now))->issue(
+            $this->profileId,
+            'alice@acme.test',
+            $this->providerId,
+            0,
+            false,
+            $this->nativeTarget()['challenge'],
+            0,
+            askedAt: $askedAt,
+        );
+        $moment = time() - 30;
+        // Written now, so after the moment, by somebody asked before it, in the same second, and after it.
+        [$before, $same, $after] = [$issue($moment - 5), $issue($moment), $issue($moment + 1)];
+        $this->pdo->exec('UPDATE profiles SET signed_out_before = ' . $moment . ' WHERE id = ' . $this->profileId);
+
+        foreach (['asked before' => $before, 'asked in that second' => $same] as $when => $code) {
+            $refused = $this->exchange($code);
+            self::assertSame(401, $refused->getStatusCode(), $when);
+            self::assertStringNotContainsString('access_token', $refused->getBody(), $when);
+        }
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM sessions'));
+        self::assertSame(200, $this->exchange($after)->getStatusCode(), 'a sign-in begun after the change goes on');
+    }
+
+    /** The whole way: asked, Continue, then the password changes, then the app comes. */
+    public function testContinueCarriesWhenThePersonWasAsked(): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $code = $this->continueInApp()['code'];
+        $this->pdo->exec('UPDATE profiles SET signed_out_before = ' . time() . ' WHERE id = ' . $this->profileId);
+
+        self::assertSame(401, $this->exchange($code)->getStatusCode());
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM sessions'));
     }
 
     public function testThePagesCookieOpensNothingElse(): void
