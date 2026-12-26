@@ -12606,6 +12606,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What this workspace knows about each address of a list, before inviting them */
+        post: operations["post_api_v1_invitations_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The invitation page was opened in a browser (public, rate-limited)
+         * @description Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.
+         */
+        post: operations["post_api_v1_invitations_opened"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/{id}": {
         parameters: {
             query?: never;
@@ -15897,6 +15934,23 @@ export interface paths {
         put?: never;
         /** Invite somebody into one of my workspaces, as POST /api/invitations does in the current one */
         post: operations["post_api_v1_me_workspaces_workspaceid_invitations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/workspaces/{workspaceId}/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What one of my workspaces knows about each address of a list, before inviting them */
+        post: operations["post_api_v1_me_workspaces_workspaceid_invitations_check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24207,6 +24261,26 @@ export interface paths {
         patch: operations["patch_api_v1_users_id"];
         trace?: never;
     };
+    "/api/v1/users/{id}/give-access-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a suspended person their access to this workspace back
+         * @description They get the roles they had, so the caller must hold what those roles give.
+         */
+        post: operations["post_api_v1_users_id_give_access_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/make-staff": {
         parameters: {
             query?: never;
@@ -24270,6 +24344,26 @@ export interface paths {
         put?: never;
         /** Send this user a password-reset link (never returns a credential) */
         post: operations["post_api_v1_users_id_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a person in this workspace
+         * @description They are signed out of this workspace and may not use it until their access is given back. Their keys and connected apps are refused meanwhile. Other workspaces are not affected.
+         */
+        post: operations["post_api_v1_users_id_suspend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -37105,18 +37199,44 @@ export interface components {
                 enrollment_token?: string;
             };
         };
+        InvitationCheckRequest: {
+            /** @description The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited. */
+            emails: string[];
+        };
+        InvitationCheckResponse: {
+            data: {
+                people: {
+                    email: string;
+                    /**
+                     * @description `invited`: an invitation is waiting. `member`: here already.
+                     * @enum {string}
+                     */
+                    state: "new" | "invited" | "member";
+                }[];
+                /** @description The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited. */
+                places: {
+                    limit: number;
+                    used: number;
+                    blocks: boolean;
+                } | null;
+            };
+        };
         InvitationCreateRequest: {
             /** @description Email address to invite into this tenant. */
             email: string;
             /** @description What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called. */
             name?: string;
+            /** @description What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address. */
+            note?: string;
             /** @description Role to grant on acceptance, by name. Absent means the global `user` role. */
             role?: string;
             /** @description Role to grant on acceptance, by id (see GET /api/roles). */
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
-            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            /** @description True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists. */
+            only_new?: boolean;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept. */
             replaces?: number;
         };
         InvitationItem: {
@@ -37135,6 +37255,15 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /**
+             * @description The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.
+             * @enum {string|null}
+             */
+            email_result?: "sent" | "off" | "failed" | null;
+            /** @description When the mail server took it (UTC). */
+            emailed_at?: string | null;
+            /** @description When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom. */
+            opened_at?: string | null;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];
@@ -37146,6 +37275,9 @@ export interface components {
                 limit: number;
                 used: number;
             } | null;
+        };
+        InvitationOpenedRequest: {
+            token: string;
         };
         InvitationPreviewResponse: {
             data: {
@@ -48170,6 +48302,8 @@ export interface components {
             kind?: "member" | "customer";
             /** @enum {string} */
             accountStatus?: "active" | "inactive";
+            /** @description The account is off and whoever runs the installation switched it off, so a workspace can not switch it on. */
+            switchedOffByInstallation?: boolean;
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
         };
@@ -48280,6 +48414,13 @@ export interface components {
         UserResponse: {
             data: components["schemas"]["User"];
         };
+        UserStandingResponse: {
+            data: {
+                id: number;
+                /** @enum {string} */
+                status: "active" | "suspended";
+            };
+        };
         UserTwoStepClearedResponse: {
             data: {
                 profile_id: number;
@@ -48313,7 +48454,7 @@ export interface components {
             /** @description Organizational unit to move the user to. An explicit null removes them from their unit. */
             ou_id?: number | null;
             /**
-             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
+             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
              * @enum {string}
              */
             accountStatus?: "active" | "inactive";
@@ -116332,7 +116473,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
+            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116489,6 +116630,169 @@ export interface operations {
             };
             /** @description Missing token, or a password is required and was not supplied */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_invitations_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description A line for each address, in the order sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, or more than 50 addresses */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_invitations_opened: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationOpenedRequest"];
+            };
+        };
+        responses: {
+            /** @description Heard */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -134390,6 +134694,114 @@ export interface operations {
                 };
             };
             /** @description Too many invitations sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_workspaces_workspaceid_invitations_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description A line for each address, in the order sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, or more than 50 addresses */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -161633,7 +162045,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Role has active user assignments */
+            /** @description Somebody has the role (`role_in_use`), or a waiting invitation gives it (`role_invited`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -179847,6 +180259,8 @@ export interface operations {
                 two_step?: string;
                 /** @description `active` or `inactive`. Both are listed when omitted. */
                 account_status?: string;
+                /** @description `suspended` lists the people whose access to this workspace is suspended, instead of those who have access (`active`, the default). */
+                membership_status?: string;
             };
             header?: never;
             path?: never;
@@ -180430,6 +180844,82 @@ export interface operations {
             };
         };
     };
+    post_api_v1_users_id_give_access_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether they may come in now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserStandingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not suspended, or no staff seat left */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_users_id_make_staff: {
         parameters: {
             query?: never;
@@ -180819,6 +181309,82 @@ export interface operations {
             };
             /** @description Invalid user id, or the user has no email address */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_users_id_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether they may come in now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserStandingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An owner of the workspace, the caller themselves, or suspended already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

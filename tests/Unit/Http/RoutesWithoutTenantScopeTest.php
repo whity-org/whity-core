@@ -51,7 +51,7 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'POST /api/v1/auth/operator-link', 'POST /api/v1/auth/password/forgot', 'POST /api/v1/auth/password/reset',
                     'POST /api/v1/auth/refresh', 'GET /api/v1/auth/select-tenant', 'POST /api/v1/auth/select-tenant',
                     'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
-                    'POST /api/v1/auth/sso/workspace', 'GET /api/v1/invitations/accept', 'POST /api/v1/invitations/accept',
+                    'POST /api/v1/auth/sso/workspace', 'GET /api/v1/invitations/accept', 'POST /api/v1/invitations/accept', 'POST /api/v1/invitations/opened',
                     'POST /api/v1/login', 'POST /api/v1/login/2fa', 'GET /api/v1/oauth/workspaces',
                     'GET /api/v1/public/signup/confirm', 'POST /api/v1/public/signup/confirm',
                     'GET /api/v1/public/signup/workspaces/{workspace}', 'POST /api/v1/public/signup/workspaces/{workspace}',
@@ -191,7 +191,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 127: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
         // 128: a customer's sales order, which was left out when the other bills were let through (WHIT-1834).
         // 129: a customer getting new codes for their own loyalty cards (WHIT-1988).
-        self::assertLessThanOrEqual(129, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 130: an invitation page saying it was opened; the invited person isn't signed in, and every token gets the same answer (WHIT-2025).
+        self::assertLessThanOrEqual(130, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

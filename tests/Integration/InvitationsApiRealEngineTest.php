@@ -103,7 +103,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             $audit,
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings)
         );
         $this->acceptHandler = new InvitationAcceptHandler(
             $this->service,
@@ -232,7 +232,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             new AuditLogger($this->pdo, new NullLogger()),
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings)
         );
     }
 
@@ -328,7 +328,7 @@ final class InvitationsApiRealEngineTest extends TestCase
     public function testAWrongAddressIsCorrectedWithTheRoleAndTheNameKept(): void
     {
         $this->onlyPlacesFor(99);
-        $wrong = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'name' => 'Sara', 'role' => 'admin']))['data'];
+        $wrong = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmial.example', 'name' => 'Sara', 'role' => 'admin', 'note' => 'Read three exams']))['data'];
         $this->onlyPlacesFor($this->placesUsed());
 
         $right = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@gmail.example', 'replaces' => $wrong['id']]);
@@ -336,7 +336,9 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertSame($wrong['role_id'], $this->decode($right)['data']['role_id']);
         $status = $this->ask('SELECT email, status FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
         self::assertSame(['sara@gmial.example' => 'revoked', 'sara@gmail.example' => 'pending'], $status);
-        self::assertStringContainsString('Sara', (string) $this->ask("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn());
+        $kept = (string) $this->ask("SELECT annotations FROM invitations WHERE email = 'sara@gmail.example'")->fetchColumn();
+        self::assertStringContainsString('Sara', $kept);
+        self::assertStringContainsString('Read three exams', $kept);
 
         $oldLink = $this->preview($this->tokenFromMail(0));
         self::assertSame([404, 'invitation_withdrawn'], [$oldLink->getStatusCode(), $this->decode($oldLink)['details']['code'] ?? null]);
@@ -344,6 +346,16 @@ final class InvitationsApiRealEngineTest extends TestCase
 
         $gone = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'x@example.test', 'replaces' => $wrong['id']]);
         self::assertSame([409, 'invitation_gone'], [$gone->getStatusCode(), $this->decode($gone)['details']['code'] ?? null]);
+    }
+
+    public function testANoteIsPlainWordsOrIsRefused(): void
+    {
+        foreach (['See example.com', str_repeat('a', 301), ['x']] as $note) {
+            $refused = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'note@example.test', 'role' => 'user', 'note' => $note]);
+            self::assertSame([422, 'note'], [$refused->getStatusCode(), $this->decode($refused)['details']['field'] ?? null]);
+        }
+        self::assertSame([], $this->mailer->sent);
+        self::assertSame(201, $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'note@example.test', 'role' => 'user', 'note' => '  '])->getStatusCode());
     }
 
     public function testARefusedCorrectionLeavesTheOldInvitationAsItWas(): void
@@ -356,6 +368,71 @@ final class InvitationsApiRealEngineTest extends TestCase
         $elsewhere = $this->create(self::TENANT_B, self::ADMIN_B, ['email' => 'x@example.test', 'replaces' => $id]);
         self::assertSame(409, $elsewhere->getStatusCode(), 'another workspace cannot touch it');
         self::assertSame('pending', $this->ask('SELECT status FROM invitations WHERE id = ' . $id)->fetchColumn());
+    }
+
+    /** WHIT-2019: what is known HERE about each address, before anything is sent. */
+    private function check(int $tenantId, int $actorId, mixed $emails): Response
+    {
+        return $this->handler->check($this->req($tenantId, $actorId, 'POST', '/api/invitations/check', ['emails' => $emails]));
+    }
+
+    public function testAListIsCheckedBeforeAnythingIsSent(): void
+    {
+        $this->onlyPlacesFor(9);
+        $here = $this->memberAddress();
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'waits@example.test', 'role' => 'user']);
+        $ranOut = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'late@example.test', 'role' => 'user']))['data']['id'];
+        $this->runOut($ranOut);
+        $sent = count($this->mailer->sent);
+
+        $answer = $this->check(self::TENANT_A, self::ADMIN_A, ['Waits@example.test', $here, 'late@example.test', 'bob@elsewhere.example', 'ghost@example.test']);
+        self::assertSame(200, $answer->getStatusCode(), $answer->getBody());
+        $data = $this->decode($answer)['data'];
+        self::assertSame(
+            ['waits@example.test' => 'invited', $here => 'member', 'late@example.test' => 'new', 'bob@elsewhere.example' => 'new', 'ghost@example.test' => 'new'],
+            array_column($data['people'], 'state', 'email'),
+            'an account in another workspace looks like nobody'
+        );
+        self::assertSame([9, true], [$data['places']['limit'], $data['places']['blocks']]);
+        self::assertCount($sent, $this->mailer->sent);
+    }
+
+    public function testAListEmailsNobodyTwice(): void
+    {
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'sara@example.test', 'role' => 'user', 'only_new' => true]);
+        $sent = count($this->mailer->sent);
+        foreach (['sara@example.test', ' SARA@Example.test '] as $again) {
+            $answer = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $again, 'role' => 'user', 'only_new' => true]);
+            self::assertSame([409, 'already_invited'], [$answer->getStatusCode(), $this->decode($answer)['details']['code'] ?? null]);
+            self::assertSame('invited', $this->decode($this->check(self::TENANT_A, self::ADMIN_A, [$again]))['data']['people'][0]['state']);
+        }
+        self::assertCount($sent, $this->mailer->sent);
+        self::assertNotSame(404, $this->preview($this->tokenFromMail($sent - 1))->getStatusCode(), 'the first link still works');
+    }
+
+    public function testCheckingListsHasALimitAndKeepsNoAddress(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            self::assertSame(200, $this->check(self::TENANT_A, self::ADMIN_A, ['secret-person@example.test'])->getStatusCode());
+        }
+        self::assertSame(429, $this->check(self::TENANT_A, self::ADMIN_A, ['secret-person@example.test'])->getStatusCode());
+        $kept = json_encode([
+            $this->ask('SELECT * FROM shared_store')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC),
+            $this->ask('SELECT * FROM invitations')->fetchAll(PDO::FETCH_ASSOC),
+        ]);
+        self::assertStringNotContainsString('secret-person', (string) $kept);
+    }
+
+    public function testAListIsAtMostFiftyAddresses(): void
+    {
+        $many = array_map(static fn (int $n): string => "p{$n}@example.test", range(1, 51));
+        self::assertSame(422, $this->check(self::TENANT_A, self::ADMIN_A, $many)->getStatusCode());
+        self::assertSame(200, $this->check(self::TENANT_A, self::ADMIN_A, array_slice($many, 1))->getStatusCode());
+        foreach (['x@example.test', [], [['a']], null] as $bad) {
+            self::assertSame(422, $this->check(self::TENANT_A, self::ADMIN_A, $bad)->getStatusCode());
+        }
+        self::assertSame(403, $this->check(self::TENANT_A, self::NOPERM_A, ['x@example.test'])->getStatusCode());
     }
 
     public function testTheInviteResponseIsIdenticalForAKnownAndAnUnknownAddress(): void
@@ -403,11 +480,123 @@ final class InvitationsApiRealEngineTest extends TestCase
         $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'other@example.test']);
 
         self::assertSame(
-            ['You have been invited to Learnco', 'دعوة إلى ليرنكو', 'You have been invited to Learnco', 'دعوة إلى ليرنكو'],
+            ['admin-a invited you to Learnco', 'دعوة من admin-a إلى ليرنكو', 'admin-a invited you to Learnco', 'دعوة من admin-a إلى ليرنكو'],
             array_column($this->mailer->sent, 'subject'),
         );
         self::assertStringContainsString('&lang=ar', $this->mailer->sent[1]['body']);
         self::assertStringContainsString('&lang=en', $this->mailer->sent[2]['body']);
+    }
+
+    /** WHIT-2025: who invites, as what, for what and until when, in the workspace's own time. */
+    public function testTheMailSaysWhoInvitesAndWhyAndUntilWhen(): void
+    {
+        $this->pdo->exec("UPDATE profiles SET display_name = 'Lina Example.com' WHERE id = " . self::ADMIN_A);
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (150, 'Reviewer', 'For administrators only', " . self::TENANT_A . ", datetime('now'))");
+        $this->settings->setTenant(self::TENANT_A, SettingsRegistry::TIMEZONE, 'Asia/Amman');
+        $made = $this->service->invite(self::TENANT_A, 'new@example.test', 150, null, self::ADMIN_A, note: 'Give your opinion on two applications.');
+        $this->pdo->exec("UPDATE invitations SET expires_at = '2099-12-31 07:24:00' WHERE email = 'new@example.test'");
+
+        $this->mailerFor()->sendInvitation('new@example.test', self::TENANT_A, $made['token'], 7);
+
+        $mail = $this->mailer->sent[0];
+        self::assertSame('Lina Example. com invited you to tenant-a', $mail['subject'], 'A name never becomes a link.');
+        foreach (['Reviewer', 'Give your opinion on two applications.', '31 December 2099, 10:24', 'choose a new password', '&lang=ar'] as $part) {
+            self::assertStringContainsString($part, $mail['body']);
+        }
+        self::assertStringNotContainsString('For administrators only', $mail['body']);
+    }
+
+    /** WHIT-2025: a server where nobody signs in with a password doesn't promise one. */
+    public function testTheMailPromisesNoPasswordWhereNobodyUsesOne(): void
+    {
+        $this->settings->setGlobal(SettingsRegistry::PASSWORD_SIGN_IN, 'false');
+
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']);
+
+        self::assertStringNotContainsString('choose a new password', $this->mailer->sent[0]['body']);
+        self::assertStringContainsString('You need no new password', $this->mailer->sent[0]['body']);
+    }
+
+    /** WHIT-2025: sent, then opened when the page says so (the first time counts), and a new link starts over. */
+    public function testTheListSaysWhatBecameOfTheEmail(): void
+    {
+        $id = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']))['data']['id'];
+        $row = fn (): array => $this->decode($this->list(self::TENANT_A, self::ADMIN_A))['data'][0];
+
+        self::assertSame('sent', $row()['email_result']);
+        self::assertNotNull($row()['emailed_at']);
+        self::assertNull($row()['opened_at']);
+
+        $this->preview($this->tokenFromMail(0));
+        self::assertNull($row()['opened_at'], 'A mail filter that only asks for the link is not an opening.');
+        self::assertSame(204, $this->opened($this->tokenFromMail(0))->getStatusCode());
+        self::assertNotNull($row()['opened_at']);
+        $this->pdo->exec("UPDATE invitations SET opened_at = '2026-01-02 03:04:05'");
+        $this->opened($this->tokenFromMail(0));
+        self::assertStringStartsWith('2026-01-02 03:04:05', $row()['opened_at']);
+
+        $this->resend(self::TENANT_A, self::ADMIN_A, $id);
+        self::assertSame('sent', $row()['email_result']);
+        self::assertNull($row()['opened_at']);
+
+        $this->settings->setGlobal(SettingsRegistry::MAIL_EVENT_INVITATION, 'false');
+        $this->resend(self::TENANT_A, self::ADMIN_A, $id);
+        self::assertSame('off', $row()['email_result']);
+        self::assertNull($row()['emailed_at']);
+    }
+
+    /** WHIT-2025: a used, withdrawn, expired, unknown or empty token gets the answer of a real one, and nothing is written. */
+    public function testOnlyAWaitingInvitationNotesThatItWasOpened(): void
+    {
+        $ids = [];
+        foreach (['used', 'withdrawn', 'expired', 'waiting'] as $who) {
+            $ids[] = (int) $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => $who . '@example.test']))['data']['id'];
+        }
+        self::assertSame(200, $this->accept($this->tokenFromMail(0), 'a-long-enough-password')->getStatusCode());
+        self::assertSame(200, $this->revoke(self::TENANT_A, self::ADMIN_A, $ids[1])->getStatusCode());
+        $this->pdo->exec("UPDATE invitations SET expires_at = '2026-01-02 03:04:05' WHERE email = 'expired@example.test'");
+        $rows = fn (): array => $this->ask('SELECT * FROM invitations ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $before = $rows();
+
+        $answers = [];
+        foreach ([$this->tokenFromMail(0), $this->tokenFromMail(1), $this->tokenFromMail(2), bin2hex(random_bytes(32)), ''] as $token) {
+            $answer = $this->opened($token);
+            $answers[] = [$answer->getStatusCode(), $answer->getHeaders(), $answer->getBody()];
+        }
+        self::assertSame($before, $rows());
+
+        $real = $this->opened($this->tokenFromMail(3));
+        self::assertNotSame($before, $rows());
+        foreach ($answers as $answer) {
+            self::assertSame([204, $real->getHeaders(), $real->getBody()], $answer);
+        }
+    }
+
+    private function opened(string $token): Response
+    {
+        TenantContext::reset();
+
+        return $this->acceptHandler->opened(new Request('POST', '/api/invitations/opened', [ClientIp::HEADER => '203.0.113.7'], (string) json_encode(['token' => $token])));
+    }
+
+    /** WHIT-2025: an email the mail server refused is listed as failed. */
+    public function testTheListSaysWhenTheEmailFailed(): void
+    {
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test'], $this->handlerWith(new class implements Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('refused');
+            }
+        }));
+
+        $row = $this->decode($this->list(self::TENANT_A, self::ADMIN_A))['data'][0];
+        self::assertSame('failed', $row['email_result']);
+        self::assertNull($row['emailed_at']);
+    }
+
+    private function mailerFor(): InvitationMailer
+    {
+        return new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings);
     }
 
     public function testInvitingAnActiveMemberIs409(): void
@@ -666,11 +855,11 @@ final class InvitationsApiRealEngineTest extends TestCase
 
     public function testASuspendedInviteeIsRefusedRatherThanReinstated(): void
     {
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
         $this->pdo->exec(
             'INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ('
             . $this->existingProfileId . ', ' . self::TENANT_A . ", 2, 'suspended', NOW())"
         );
-        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
 
         self::assertSame(409, $this->accept($this->tokenFromMail(0), null)->getStatusCode());
         self::assertSame(
@@ -695,7 +884,7 @@ final class InvitationsApiRealEngineTest extends TestCase
 
         self::assertGreaterThan(0.9, $days);
         self::assertLessThan(1.1, $days, 'The tenant override must win over the 7-day default.');
-        self::assertStringContainsString('1 day', $this->mailer->sent[0]['body']);
+        self::assertStringContainsString('until: ' . gmdate('j F Y, H:i', (int) strtotime($expiresAt)), $this->mailer->sent[0]['body']);
     }
 
     // ==================== helpers ====================
@@ -811,7 +1000,8 @@ final class InvitationsApiRealEngineTest extends TestCase
 
     private function stripToken(string $body): string
     {
-        return (string) preg_replace('/[0-9a-f]{64}/', 'TOKEN', $body);
+        // Its own address and the minute the link ends are the other things that differ.
+        return (string) preg_replace(['/[0-9a-f]{64}/', '/\S+@\S+/', '/\d\d:\d\d/'], ['TOKEN', 'ADDRESS', 'TIME'], $body);
     }
 
     /** @return array<string, mixed> */
