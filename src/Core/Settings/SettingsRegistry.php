@@ -13,6 +13,7 @@ use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Plan\PlanValidationException;
+use Whity\Http\Validation\Field;
 
 /**
  * The code registry of known website-settings keys (Website Settings feature).
@@ -401,6 +402,10 @@ final class SettingsRegistry
      * Empty turns the form off ({@see \Whity\Api\PublicContactApiHandler}).
      */
     public const WEBSITE_CONTACT_WORKSPACE = 'website.contact_workspace';
+    /** Where each request from that form is emailed at once (WHIT-2115). Empty sends none. */
+    public const WEBSITE_CONTACT_EMAIL = 'website.contact_email';
+    /** Whether the visitor gets a short confirmation email (WHIT-2115). */
+    public const WEBSITE_CONTACT_CONFIRM = 'website.contact_confirm';
 
     // NUMBERING is GLOBAL-ONLY, unlike everything above. A per-tenant
     // override would make the meaning of the (series, number) uniqueness
@@ -1431,6 +1436,8 @@ final class SettingsRegistry
         // The operator's own website; no workspace has one of these.
         self::WEBSITE_PLANS,
         self::WEBSITE_CONTACT_WORKSPACE,
+        self::WEBSITE_CONTACT_EMAIL,
+        self::WEBSITE_CONTACT_CONFIRM,
     ];
 
     /**
@@ -1440,6 +1447,7 @@ final class SettingsRegistry
      * @var list<string>
      */
     private const BOOL_KEYS = [
+        self::WEBSITE_CONTACT_CONFIRM,
         self::SIGNUP_CUSTOMER_INVITES,
         self::SPLASH_SHOW_NEW,
         self::SPLASH_SHOW_TIPS,
@@ -1892,6 +1900,8 @@ final class SettingsRegistry
         // contact form is off until a workspace is named.
         self::WEBSITE_PLANS => '',
         self::WEBSITE_CONTACT_WORKSPACE => '',
+        self::WEBSITE_CONTACT_EMAIL => '',
+        self::WEBSITE_CONTACT_CONFIRM => 'false',
         // Off with no starting role and no domain limit: a workspace that never
         // opened sign-up takes nobody.
         self::SIGNUP_MODE => 'off',
@@ -2492,6 +2502,10 @@ final class SettingsRegistry
                 ? null
                 : self::COMPANY_EMAIL . ' must be an email address.',
             self::WEBSITE_PLANS => \Whity\Core\Plan\WebsitePlans::problem($value),
+            self::WEBSITE_CONTACT_EMAIL => $value === '' || Field::isEmail($value)
+                ? null
+                : self::WEBSITE_CONTACT_EMAIL . ' must be a valid email address (or empty).',
+            self::WEBSITE_CONTACT_CONFIRM => self::validateBoolean($value, self::WEBSITE_CONTACT_CONFIRM),
             self::WEBSITE_CONTACT_WORKSPACE => $value === '' || preg_match('/^[a-z0-9][a-z0-9-]{0,254}$/', $value) === 1
                 ? null
                 : self::WEBSITE_CONTACT_WORKSPACE . ' must be a workspace slug (lowercase letters, digits and hyphens).',

@@ -166,7 +166,7 @@ final class SettingsRegistryTest extends TestCase
             'branding.credit_label',
             'branding.credit_url',
              'website.plans',
-             'website.contact_workspace',
+             'website.contact_workspace', 'website.contact_email', 'website.contact_confirm',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
              'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.unlisted_domains', 'signup.customer_invites',
              // WHIT-1043.
@@ -601,7 +601,8 @@ final class SettingsRegistryTest extends TestCase
         // 214 since WHIT-1804: the three splash.show_* switches.
         // 215 since WHIT-1874: documents.waiting_email.
         // 216 since WHIT-1988: loyalty.redeem_check.
-        self::assertCount(216, $describe);
+        // 218 since WHIT-2115: website.contact_email and contact_confirm.
+        self::assertCount(218, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

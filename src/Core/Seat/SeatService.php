@@ -259,9 +259,10 @@ final class SeatService
     /**
      * May somebody who was invited come in now?
      *
-     * Only the people who are already in count: whoever else is invited has not
-     * taken a place yet. With them counted, one free place and two people
-     * invited to it let neither of them in (WHIT-2025).
+     * Whoever is in counts, and whoever an administrator added and has not signed in
+     * yet, where those hold a place at all: nothing asks again when they come in.
+     * Other open invitations have taken no place. With them counted, one free place
+     * and two people invited to it let neither of them in (WHIT-2025).
      */
     public function mayComeIn(int $tenantId): bool
     {
@@ -269,9 +270,12 @@ final class SeatService
             return true;
         }
         $limit = $this->limit($tenantId);
+        $statuses = [MembershipRepository::STATUS_ACTIVE];
+        if ($this->countsInvited($tenantId)) {
+            $statuses[] = MembershipRepository::STATUS_INVITED;
+        }
 
-        return $limit === EntitlementRegistry::UNLIMITED
-            || $this->members($tenantId, [MembershipRepository::STATUS_ACTIVE]) < $limit;
+        return $limit === EntitlementRegistry::UNLIMITED || $this->members($tenantId, $statuses) < $limit;
     }
 
     /**
