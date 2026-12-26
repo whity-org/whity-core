@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 DATA THAT GOES FOR GOOD (WHIT-2087): a migration's `down()` runs when an operator goes back a version, and when an uninstalled plugin's 30 days are over. `$ctx->removingData()` tells them apart: true only during that clean-up. A `down()` that refuses to lose records asks it first, or it also stops the clean-up and the data stays. In a migration, name your plugin: `\Whity\app(PluginContext::class)->for(new AcmePlugin())->removingData()`. Example: "Step 5" of docs/wiki/Plugin-Development.md.
 
 Additive: one method on `Context\PluginScope`, which only the host implements; `down()` keeps its signature. A plugin that doesn't ask works as before. To call it, require `^1.287`, or check `method_exists()` first and take an older host's silence for a rollback.
+## 1.279
+
+A LINE OF HELP UNDER A FORM FIELD (WHIT-1995): a form had no place to explain a field, so a plugin put a paragraph above the form. On a block screen every input now takes `help`, plain text or `{en, ar}` like its `label`. On a `screen: 'crud'` form add `I18n\FieldLabel::help('Printed on the label.', 'يُطبع على الملصق.')` to the property in the request body; it is the OpenAPI marker `x-whity-help`. The line stands under the field and is linked to it, together with the field's error, so a screen reader reads both. It is shown as written, never as HTML or Markdown, with at most 200 characters in each language (`FieldLabel::HELP_MAX_LENGTH`): a longer one is refused.
+
+Additive: a field without help is drawn exactly as before, and an older host shows the form without the line.
 
 ## 1.278
 

@@ -1314,6 +1314,10 @@
                 {
                     "what": "Names for columns and fields in English and Arabic on the standard list, form and record pages (I18n\\FieldLabel)",
                     "since": "1.276"
+                },
+                {
+                    "what": "A line of help under a form field, in English and Arabic: `help` on every block input, and FieldLabel::help on the standard forms",
+                    "since": "1.279"
                 }
             ],
             "missing": [

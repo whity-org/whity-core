@@ -10,6 +10,7 @@ use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Core\Security\SecretAddress;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
@@ -33,7 +34,8 @@ use Whity\Storage\TenantStorageConfigRepository;
  *
  * The secret is accepted as plaintext on write, encrypted at rest via
  * {@see EncryptedSecretStore}, and NEVER returned (reads expose only `has_secret`).
- * A PUT that omits the secret keeps the stored one. Error bodies are generic.
+ * A PUT that omits the secret keeps the stored one, and is refused when it
+ * changes the endpoint. Error bodies are generic.
  */
 final class TenantStorageConfigApiHandler
 {
@@ -138,6 +140,11 @@ final class TenantStorageConfigApiHandler
             return Response::error('public_base_url must be an https URL', 422);
         }
 
+        $current = $this->repo->findForTenant($tenantId);
+        if ($current !== null && !self::isTyped($body['secret'] ?? null) && SecretAddress::moved($current, ['endpoint' => $endpoint])) {
+            return SecretAddress::askAgain('Enter the secret again to change the storage address.', 'secret');
+        }
+
         // Secret: use the newly-supplied one, else keep the stored one; a brand-new
         // config with no secret is rejected (an S3 backend cannot work without it).
         $secretEncrypted = $this->resolveSecret($tenantId, $body['secret'] ?? null);
@@ -192,12 +199,18 @@ final class TenantStorageConfigApiHandler
      */
     private function resolveSecret(int $tenantId, mixed $submitted): ?string
     {
-        if (is_string($submitted) && trim($submitted) !== '') {
+        if (self::isTyped($submitted)) {
             return $this->secrets->encrypt($submitted);
         }
 
         $existing = $this->repo->findSecretCiphertext($tenantId);
         return ($existing !== null && $existing !== '') ? $existing : null;
+    }
+
+    /** @phpstan-assert-if-true string $secret */
+    private static function isTyped(mixed $secret): bool
+    {
+        return is_string($secret) && trim($secret) !== '';
     }
 
     /**

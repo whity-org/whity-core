@@ -50,4 +50,26 @@ final class FieldLabelTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         FieldLabel::of('Published', ' ');
     }
+
+    /** WHIT-1995: the line of help under a field. */
+    public function testHelpIsAddedBesideALabel(): void
+    {
+        self::assertSame(
+            ['type' => 'string', 'x-whity-label' => ['en' => 'Code'], 'x-whity-help' => ['ar' => 'يُطبع على الملصق.', 'en' => 'Printed on the label.']],
+            ['type' => 'string'] + FieldLabel::of('Code') + FieldLabel::help('Printed on the label.', 'يُطبع على الملصق.')
+        );
+        self::assertSame(['x-whity-help' => ['en' => str_repeat('a', 200)]], FieldLabel::help(str_repeat('a', 200)));
+    }
+
+    public function testBlankOrTooLongHelpIsRefused(): void
+    {
+        foreach ([[' ', null], ['Fine', ' '], [str_repeat('a', 201), null], ['Fine', str_repeat('ع', 201)]] as [$english, $arabic]) {
+            try {
+                FieldLabel::help($english, $arabic);
+                self::fail('Refused: ' . $english . ' / ' . $arabic);
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('line of help', $e->getMessage());
+            }
+        }
+    }
 }
