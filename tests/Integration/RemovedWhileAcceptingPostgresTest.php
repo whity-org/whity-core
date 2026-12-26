@@ -132,7 +132,7 @@ final class RemovedWhileAcceptingPostgresTest extends TestCase
     {
         $process = proc_open(
             [PHP_BINARY, __DIR__ . '/removed-while-accepting-worker.php'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR],
             $pipes
         );
         self::assertIsResource($process);
