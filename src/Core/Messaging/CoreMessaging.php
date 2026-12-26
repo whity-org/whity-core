@@ -75,6 +75,7 @@ final class CoreMessaging
 
                     return $links->forEmail($tenantId, $email, 'messages/' . $conversationId, $arabic);
                 },
+                static fn (int $tenantId, string $messageId): bool => (new MessageRepository($pdo))->wasSent($tenantId, $messageId),
             ));
         }
         if (!$channels->has(WebChatChannel::KEY)) {

@@ -122,20 +122,26 @@ final class AuditLogApiHandler
     private function mergedList(int $tenantId, array $query, array $scope, string $where, array $params, int $logTotal, PaginationParams $p, ?int $customersOf): Response
     {
         $reach = $p->offset + $p->perPage;
+        // The other records move an entry of the log back by at most their number,
+        // so the log is only read from there. Reading it from the newest entry on
+        // took all the memory on a far page (WHIT-2049).
+        $others = $this->history->count($tenantId, $query, $scope);
+        $skipped = max(0, $p->offset - $others);
         // @tenant-guard-ignore: tenant_id predicate is appended to $where only for non-system tenants; system tenant (id 0) reads all audit rows by design
         $stmt = $this->db->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM audit_log' . $where . ' ORDER BY created_at DESC, id DESC LIMIT :limit'
+            'SELECT ' . self::COLUMNS . ' FROM audit_log' . $where . ' ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
         );
         foreach ($params as $key => $value) {
             $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
-        $stmt->bindValue(':limit', $reach, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $reach - $skipped, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $skipped, PDO::PARAM_INT);
         $stmt->execute();
         /** @var list<array<string, mixed>> $rows */
         $rows = array_map(static fn (array $r): array => $r + ['source' => 'audit'], $stmt->fetchAll(PDO::FETCH_ASSOC));
         $rows = array_merge($rows, $this->history->rows($tenantId, $query, $scope, $reach));
         usort($rows, static fn (array $a, array $b): int => [(string) $b['created_at'], (int) $b['id']] <=> [(string) $a['created_at'], (int) $a['id']]);
-        $page = array_slice($rows, $p->offset, $p->perPage);
+        $page = array_slice($rows, $p->offset - $skipped, $p->perPage);
 
         $entries = $this->toPublicEntries($page, $customersOf);
         foreach ($entries as $i => $entry) {
@@ -145,7 +151,7 @@ final class AuditLogApiHandler
 
         return Response::json([
             'data' => $entries,
-            'pagination' => $p->meta($logTotal + $this->history->count($tenantId, $query, $scope)),
+            'pagination' => $p->meta($logTotal + $others),
         ], 200);
     }
 

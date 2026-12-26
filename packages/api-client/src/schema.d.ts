@@ -31631,6 +31631,8 @@ export interface components {
         };
         CustomerAreaMessageRequest: {
             message: string;
+            /** @description The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409. */
+            request_id?: string;
         };
         CustomerAreaMoveRequest: {
             /** @description The new start, with an offset or Z, from the free times. */
@@ -38745,6 +38747,8 @@ export interface components {
             /** @enum {string} */
             status: "received" | "queued" | "sent" | "delivered" | "read" | "failed" | "cancelled" | "noted";
             status_detail?: string | null;
+            /** @description Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English. */
+            status_reason?: string | null;
             attachments_not_shown?: number;
             /** @description Booking times, a form or a payment link the team sent (UC.5). Only the team sees it; the customer got words and the link. */
             block?: components["schemas"]["ChatCustomerBlock"] | null;
@@ -92361,6 +92365,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             can_start: boolean;
+                            /** @description The message POSTs take request_id (WHIT-2082). */
+                            takes_request_id?: boolean;
                             private_chats: boolean;
                             conversations: {
                                 id: number;

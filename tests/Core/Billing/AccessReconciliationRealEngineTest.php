@@ -215,6 +215,76 @@ final class AccessReconciliationRealEngineTest extends TestCase
         );
     }
 
+    /** More workspaces than one sweep asks about: everybody gets their turn, and then it begins again. */
+    #[\PHPUnit\Framework\Attributes\TestWith([101, 2])]
+    #[\PHPUnit\Framework\Attributes\TestWith([250, 3])]
+    public function testEveryWorkspaceIsReached(int $workspaces, int $sweeps): void
+    {
+        $this->workspaces($workspaces);
+        $this->portal->access = $this->snapshot(true, 'active');
+
+        for ($i = 0; $i < $sweeps; $i++) {
+            self::assertSame(100, $this->sweeper()->run()['checked']);
+        }
+
+        self::assertCount($workspaces, array_unique($this->portal->asked));
+        // The room at the end went to the first ones again, and the next sweep goes on behind them.
+        $again = $sweeps * 100 - $workspaces;
+        self::assertSame('tenant-' . $again, $this->portal->lastSubject);
+        $this->sweeper()->run(1);
+        self::assertSame('tenant-' . ($again + 1), $this->portal->lastSubject);
+    }
+
+    public function testASweepStoppedByARateLimitSkipsNobody(): void
+    {
+        $this->workspaces(250);
+        $this->portal->access = $this->snapshot(true, 'active');
+        $this->portal->rateLimitAfter = 30;
+        self::assertTrue($this->sweeper()->run()['rate_limited']);
+        self::assertTrue($this->sweeper()->run()['rate_limited'], 'still limited: nothing is asked and nobody passed over');
+
+        $this->portal->rateLimitAfter = null;
+        $this->sweeper()->run();
+        $this->sweeper()->run();
+        $this->sweeper()->run(20);
+
+        self::assertSame(array_map(static fn (int $id): string => 'tenant-' . $id, range(1, 250)), $this->portal->asked);
+    }
+
+    /** One workspace whose answer cannot be written stops that sweep, as before, and not every later one. */
+    public function testAWorkspaceThatFailsDoesNotHoldUpTheRest(): void
+    {
+        $this->workspaces(3);
+        $this->portal->access = $this->snapshot(true, 'active');
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->pdo->exec("CREATE FUNCTION broken() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''broken''; END'");
+            $this->pdo->exec('CREATE TRIGGER broken BEFORE UPDATE ON tenant_plan FOR EACH ROW WHEN (NEW.tenant_id = 2) EXECUTE FUNCTION broken()');
+        } else {
+            $this->pdo->exec("CREATE TRIGGER broken BEFORE UPDATE ON tenant_plan WHEN NEW.tenant_id = 2 BEGIN SELECT RAISE(ABORT, 'broken'); END");
+        }
+
+        try {
+            $this->sweeper()->run();
+            self::fail('The second workspace was meant to fail.');
+        } catch (\PDOException) {
+        }
+        $this->sweeper()->run(1);
+
+        self::assertSame('tenant-3', $this->portal->lastSubject);
+    }
+
+    /** A handful of workspaces are all asked about in every sweep, each once. */
+    public function testAFewWorkspacesAreAskedAboutOnceEachTime(): void
+    {
+        $this->workspaces(3);
+        $this->portal->access = $this->snapshot(true, 'active');
+        $this->sweeper()->run(2);
+        $this->portal->asked = [];
+        $this->sweeper()->run();
+
+        self::assertSame(['tenant-3', 'tenant-1', 'tenant-2'], $this->portal->asked);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────
 
     private function sweeper(): AccessReconciliationRun
@@ -225,6 +295,15 @@ final class AccessReconciliationRealEngineTest extends TestCase
             $this->recorder,
             new NullLogger()
         );
+    }
+
+    /** Workspaces 1 to $count, each with a recorded billing state. */
+    private function workspaces(int $count): void
+    {
+        for ($id = 1; $id <= $count; $id++) {
+            $this->pdo->exec("INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ({$id}, 'w{$id}', 'w{$id}')");
+            $this->localState($id, 'expired');
+        }
     }
 
     private function snapshot(bool $hasAccess, string $status): AccessSnapshot
