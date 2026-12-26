@@ -128,7 +128,9 @@ final class AreaWriteApprovalRealEngineTest extends TestCase
         $this->toolsCall->undo($person, ['inverse' => ['operation' => 'exams_grade', 'arguments' => ['exam' => 7]]]);
 
         self::assertSame(['exams_grade'], $this->ran);
-        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_proposals')->fetchColumn());
+        $waiting = $this->pdo->query('SELECT COUNT(*) FROM agent_proposals');
+        self::assertNotFalse($waiting);
+        self::assertSame(0, (int) $waiting->fetchColumn());
     }
 
     public function testReadsAndOtherAreasRunAtOnce(): void
