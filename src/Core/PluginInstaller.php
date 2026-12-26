@@ -306,7 +306,11 @@ final class PluginInstaller
      * `.pending/`, a dot directory neither discovery nor the listing reads, until
      * {@see self::applyStagedUpdate()}.
      *
-     * @return array{name: string, version: string, permissions: list<string>, sha256: ?string}
+     * Each package waits under its own hash and appears there in one move, turned
+     * off, so a package that stopped halfway is never one that waits, and it
+     * doesn't touch the one that does (WHIT-2116).
+     *
+     * @return array{name: string, version: string, permissions: list<string>, sha256: string}
      * @throws PluginInstallException On an invalid, incompatible or different plugin.
      */
     public function stageUpdate(string $bytes, string $expectedName): array
@@ -317,7 +321,10 @@ final class PluginInstaller
         try {
             $artifact = $workDir . '/' . ($kind === 'zip' ? 'package.zip' : 'package.php');
             $this->writeStaged($artifact, $bytes);
-            $sha = hash_file('sha256', $artifact) ?: null;
+            $sha = hash_file('sha256', $artifact);
+            if ($sha === false) {
+                throw new PluginPackageInvalid('The update could not be staged.');
+            }
 
             if ($kind === 'zip') {
                 $root = $workDir . '/extracted';
@@ -336,20 +343,26 @@ final class PluginInstaller
 
             $pendingDir = $this->pluginDir . '/' . self::PENDING_DIR;
             $this->mkdirOrFail($pendingDir);
-            $this->removeRecursive($pendingDir . '/' . $name);
-            $this->removeRecursive($pendingDir . '/' . $name . '.php.disabled');
-            if ($isSingleFile) {
-                if (!@copy($artifactPath, $pendingDir . '/' . $name . '.php.disabled')) {
+            $waiting = $pendingDir . '/' . $name . '@' . $sha . ($isSingleFile ? '.php.disabled' : '');
+            $temp    = $pendingDir . '/.' . $name . '@' . bin2hex(random_bytes(8));
+            try {
+                if ($isSingleFile) {
+                    $written = @copy($artifactPath, $temp);
+                } else {
+                    $this->copyTree($artifactPath, $temp);
+                    $written = @file_put_contents($temp . '/' . PluginLoader::DIR_DISABLED_SENTINEL, '') !== false;
+                }
+                // The same package may already wait: then it is whole, and stays.
+                if (!$written || (!file_exists($waiting) && !@rename($temp, $waiting) && !file_exists($waiting))) {
                     throw new PluginPackageInvalid('The update could not be staged.');
                 }
-            } else {
-                $this->copyTree($artifactPath, $pendingDir . '/' . $name);
-                if (file_put_contents($pendingDir . '/' . $name . '/' . PluginLoader::DIR_DISABLED_SENTINEL, '') === false) {
-                    throw new PluginPackageInvalid('The update could not be staged.');
-                }
+            } finally {
+                $this->removeRecursive($temp);
             }
 
-            return $this->lastInspected = ['name' => $name, 'version' => $meta['version'], 'permissions' => $meta['permissions'], 'sha256' => $sha];
+            $this->lastInspected = ['name' => $name, 'version' => $meta['version'], 'permissions' => $meta['permissions'], 'sha256' => $sha];
+
+            return $this->lastInspected;
         } finally {
             $this->removeRecursive($workDir);
         }
@@ -362,14 +375,13 @@ final class PluginInstaller
      * new version's migrations run on enable, so the only clean switch is the
      * one a fresh install already goes through.
      *
-     * @throws PluginPackageInvalid When nothing is staged or the swap fails.
+     * @param ?string $sha256 The package that was approved: only that one goes in.
+     * @throws PluginPackageInvalid When it isn't staged or the swap fails.
      */
-    public function applyStagedUpdate(string $name): void
+    public function applyStagedUpdate(string $name, ?string $sha256): void
     {
         $pendingDir = $this->pluginDir . '/' . self::PENDING_DIR;
-        $pendingTree = $pendingDir . '/' . $name;
-        $pendingFile = $pendingDir . '/' . $name . '.php.disabled';
-        $pending = file_exists($pendingTree) ? $pendingTree : (file_exists($pendingFile) ? $pendingFile : null);
+        $pending = $this->stagedPath($name, $sha256);
         if ($pending === null) {
             throw new PluginPackageInvalid('No update is staged for this plugin.');
         }
@@ -389,20 +401,49 @@ final class PluginInstaller
         if (!@rename($live, $aside)) {
             throw new PluginPackageInvalid('The update could not be applied.');
         }
-        $target = $this->pluginDir . '/' . basename($pending);
+        $target = $this->pluginDir . '/' . $name . (is_dir($pending) ? '' : '.php.disabled');
         if (!@rename($pending, $target)) {
             @rename($aside, $live);
             throw new PluginPackageInvalid('The update could not be applied.');
         }
         $this->removeRecursive($aside);
+        $this->discardStagedUpdate($name);
         $this->pluginLoader?->reload();
     }
 
-    public function discardStagedUpdate(string $name): void
+    /** Whether this package waits, whole, to replace the plugin. */
+    public function isStaged(string $name, ?string $sha256): bool
+    {
+        return $this->stagedPath($name, $sha256) !== null;
+    }
+
+    private function stagedPath(string $name, ?string $sha256): ?string
+    {
+        if ($sha256 === null || preg_match(self::NAME_PATTERN, $name) !== 1 || preg_match('/^[0-9a-f]{64}$/', $sha256) !== 1) {
+            return null;
+        }
+        $path = $this->pluginDir . '/' . self::PENDING_DIR . '/' . $name . '@' . $sha256;
+
+        return is_dir($path) ? $path : (is_file($path . '.php.disabled') ? $path . '.php.disabled' : null);
+    }
+
+    /**
+     * Drop the packages that wait for this plugin, and what a stopped one left.
+     *
+     * @param ?string $keep The package to leave waiting.
+     */
+    public function discardStagedUpdate(string $name, ?string $keep = null): void
     {
         $pendingDir = $this->pluginDir . '/' . self::PENDING_DIR;
-        $this->removeRecursive($pendingDir . '/' . $name);
-        $this->removeRecursive($pendingDir . '/' . $name . '.php.disabled');
+        $kept = $this->stagedPath($name, $keep);
+        foreach (is_dir($pendingDir) ? (scandir($pendingDir) ?: []) : [] as $entry) {
+            // Waiting or half-written (`@` is never part of a name); the last two are how one waited before.
+            $ofThis = str_starts_with($entry, $name . '@') || str_starts_with($entry, '.' . $name . '@')
+                || $entry === $name || $entry === $name . '.php.disabled';
+            if ($ofThis && $pendingDir . '/' . $entry !== $kept) {
+                $this->removeRecursive($pendingDir . '/' . $entry);
+            }
+        }
     }
 
     /**
