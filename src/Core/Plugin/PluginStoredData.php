@@ -54,10 +54,11 @@ final class PluginStoredData
      * whole installation, and in one workspace when it is that workspace's own.
      *
      * @param list<string> $others Names of the installation's other plugins, also those off or uninstalled.
+     * @param bool $delete False to count only: what would go, and what would stay.
      * @return array{files: int, secrets: int, left: array<int, array{files: int, secrets: int}>}
      *         `left`: what stayed because of a shared name, by workspace.
      */
-    public function remove(string $plugin, array $others): array
+    public function remove(string $plugin, array $others, bool $delete = true): array
     {
         $done = ['files' => 0, 'secrets' => 0, 'left' => []];
         $slug = PluginNamespace::slug($plugin);
@@ -75,13 +76,13 @@ final class PluginStoredData
             $keep = $shared || isset($own[$id]);
             $files = self::filesOf($storage, $id, $slug);
             if (!$keep && !$coreFolder) {
-                foreach ($files as $key) {
+                foreach ($delete ? $files : [] as $key) {
                     $storage->delete($key);
                 }
                 $done['files'] += count($files);
                 $files = [];
             }
-            $secrets = $this->secrets($id, $slug, !$keep);
+            $secrets = $this->secrets($id, $slug, $delete && !$keep);
             $done['secrets'] += $keep ? 0 : $secrets;
             $left = ['files' => count($files), 'secrets' => $keep ? $secrets : 0];
             if (array_sum($left) > 0) {

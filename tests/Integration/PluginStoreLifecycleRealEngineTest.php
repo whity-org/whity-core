@@ -305,6 +305,69 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         }
     }
 
+    /** WHIT-2108: at once is the same clean-up without the wait, and only after the plugin's name is given. */
+    public function testRemovingAtOnceAsksForTheNameAndLeavesNothing(): void
+    {
+        [, $files, $slug, [$one]] = $this->storedData();
+        $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $files->put("tenants/{$one}/{$slug}/a.png", 'x');
+        $this->secret($one, $slug);
+
+        foreach ([[], ['confirm' => strtolower($this->plugin)], ['confirm' => true]] as $wrong) {
+            $asked = $this->removeNow($wrong);
+            self::assertSame(422, $asked->getStatusCode());
+            $details = json_decode($asked->getBody(), true)['details'];
+            self::assertSame(['confirm_name', $this->plugin, 1, 1], [$details['reason'], $details['plugin'], $details['deletes']['files'], $details['deletes']['secrets']]);
+        }
+        self::assertSame('active', $this->mustBeListed()['status'], 'asking changes nothing');
+        self::assertSame([1, [$one]], [$this->tableRows(), $this->secretsOf($slug)]);
+        self::assertTrue($files->exists("tenants/{$one}/{$slug}/a.png"));
+
+        $done = $this->removeNow(['confirm' => $this->plugin]);
+
+        self::assertSame(200, $done->getStatusCode(), $done->getBody());
+        self::assertSame([1, 1], [$this->data($done)['files'], $this->data($done)['secrets']]);
+        self::assertFalse($this->tableExists(), "the plugin's down() ran");
+        self::assertSame([[], []], [$this->secretsOf($slug), $files->list("tenants/{$one}/")]);
+        self::assertDirectoryDoesNotExist($this->pluginDir . '/' . $this->plugin);
+        self::assertSame([], $this->records->removals());
+    }
+
+    public function testAnUninstalledPluginCanBeRemovedBeforeItsThirtyDaysAreOver(): void
+    {
+        [, $files] = $this->storedData();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+
+        self::assertSame(422, $this->removeNow([])->getStatusCode());
+        self::assertSame(200, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+        self::assertFalse($this->tableExists());
+        self::assertSame([], $this->records->removals());
+    }
+
+    public function testRemovingAtOnceKeepsEverythingItCouldNotDelete(): void
+    {
+        $this->installFromStore('1.0.0', [], failingDown: true);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $files = new LocalStorageDriver($this->workDir . '/files');
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+
+        $failed = $this->removeNow(['confirm' => $this->plugin]);
+
+        self::assertSame(409, $failed->getStatusCode());
+        self::assertDirectoryExists($this->pluginDir . '/' . $this->plugin);
+        self::assertNotNull($this->records->removal($this->plugin), 'off, kept, and can be asked for again');
+
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => throw new \RuntimeException('down')));
+        self::assertSame(503, $this->removeNow([])->getStatusCode(), 'what would go is not known');
+    }
+
+    /** @param array<string, mixed> $more */
+    private function removeNow(array $more): Response
+    {
+        return $this->plugins->uninstall(new Request('POST', '/x', [], (string) json_encode(['now' => true] + $more)), ['id' => $this->plugin]);
+    }
+
     /** A folder core starts to use must be on the list, or a plugin of that name would take it along. */
     public function testEveryFolderCoreWritesToIsKnown(): void
     {

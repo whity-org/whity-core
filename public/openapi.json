@@ -130737,7 +130737,7 @@
         "/api/v1/plugins/{id}/uninstall": {
             "post": {
                 "operationId": "post_api_v1_plugins_id_uninstall",
-                "summary": "Uninstall a plugin: turned off and kept 30 days, or removed at once with now",
+                "summary": "Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm",
                 "tags": [
                     "platform-ops"
                 ],
@@ -130818,6 +130818,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SimpleMessageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Removing at once needs the plugin's name in confirm; details.deletes says what would go",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }

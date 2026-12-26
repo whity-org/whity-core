@@ -53,15 +53,20 @@ final class PurgeRemovedPluginsJob implements JobInterface
         return $this->purge($loader);
     }
 
-    /** @return array{purged: list<string>, failed: list<string>} */
-    public function purge(PluginLoader $loader, ?string $now = null): array
+    /**
+     * @param ?string $only Clean up this one uninstalled plugin now, whatever its date: the operator asked for it.
+     * @return array{purged: list<string>, failed: list<string>, reasons: array<string, string>, removed: array<string, array{files: int, secrets: int, left: array<int, array{files: int, secrets: int}>}>}
+     */
+    public function purge(PluginLoader $loader, ?string $now = null, ?string $only = null): array
     {
         $records = new PluginRecords($this->pdo);
         $stored = $this->stored ?? PluginStoredData::forInstallation($this->pdo);
         $purged = [];
         $failed = [];
+        $reasons = [];
+        $removed = [];
 
-        foreach ($records->dueRemovals($now) as $removal) {
+        foreach ($only === null ? $records->dueRemovals($now) : array_filter([$records->removal($only)]) as $removal) {
             $name = (string) $removal['plugin_name'];
             $key = (string) $removal['plugin_key'];
 
@@ -81,6 +86,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
                 $this->logger->error('[plugins] purge failed', ['plugin' => $name, 'error' => $e->getMessage()]);
                 $records->notePurgeError($name, 'The plugin could not remove its data.');
                 $failed[] = $name;
+                $reasons[$name] = $e->getMessage();
                 continue;
             }
 
@@ -95,9 +101,20 @@ final class PurgeRemovedPluginsJob implements JobInterface
                 $this->logger->warning('[plugins] left in place: another plugin or Whity itself uses the same name', ['plugin' => $name, 'tenant_id' => $workspace] + $left);
             }
             $purged[] = $name;
+            $removed[$name] = $gone;
         }
 
-        return ['purged' => $purged, 'failed' => $failed];
+        return ['purged' => $purged, 'failed' => $failed, 'reasons' => $reasons, 'removed' => $removed];
+    }
+
+    /**
+     * What a clean-up would delete, without deleting it.
+     *
+     * @return array{files: int, secrets: int, left: array<int, array{files: int, secrets: int}>}
+     */
+    public function preview(PluginLoader $loader, string $name): array
+    {
+        return ($this->stored ?? PluginStoredData::forInstallation($this->pdo))->remove($name, $this->others($name, new PluginRecords($this->pdo), $loader), false);
     }
 
     /** @return list<string> every other plugin this installation has, also those off or uninstalled */

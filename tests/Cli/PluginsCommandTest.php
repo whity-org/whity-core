@@ -131,6 +131,40 @@ class PluginsCommandTest extends TestCase
         $this->assertStringContainsString('uninstalled', strtolower($output));
     }
 
+    /** WHIT-2108: --now says what goes, and nothing goes until the name is typed. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('answers')]
+    public function testRemovingAtOnceAsksForTheName(?string $answer, ?string $flag, int $exit, int $calls, string $says): void
+    {
+        $command = $this->getMockBuilder(PluginsCommand::class)->onlyMethods(['callApi', 'answer'])->getMock();
+        $command->method('answer')->willReturn($answer);
+        $sent = [];
+        $command->method('callApi')->willReturnCallback(static function (string $method, string $path, ?array $body) use (&$sent): Response {
+            $sent[] = $body;
+
+            return ($body['confirm'] ?? null) === 'HelloWorld'
+                ? Response::json(['data' => ['plugin' => 'HelloWorld', 'errors' => [], 'files' => 12, 'secrets' => 1, 'left' => ['7' => ['files' => 3, 'secrets' => 0]]]])
+                : Response::error('Say its name.', 422, ['reason' => 'confirm_name', 'plugin' => 'HelloWorld', 'deletes' => ['tables' => ['hello_notes'], 'tables_stay' => false, 'files' => 12, 'secrets' => 1, 'left' => ['7' => ['files' => 3, 'secrets' => 0]]]]);
+        });
+
+        ob_start();
+        $code = $command->execute(array_values(array_filter(['uninstall', 'HelloWorld', '--now', $flag])));
+        $output = (string) ob_get_clean();
+
+        $this->assertSame([$exit, $calls], [$code, count($sent)]);
+        $this->assertStringContainsString($says, $output);
+        $this->assertStringContainsString('workspace 7', $output);
+    }
+
+    /** @return iterable<string, array{?string, ?string, int, int, string}> */
+    public static function answers(): iterable
+    {
+        yield 'typed right' => ['HelloWorld', null, 0, 2, 'its data is deleted'];
+        yield 'typed wrong' => ['helloworld', null, 1, 1, 'Nothing was removed'];
+        yield 'nobody there' => [null, null, 1, 1, '--confirm=HelloWorld'];
+        yield 'a script' => [null, '--confirm=HelloWorld', 0, 1, 'its data is deleted'];
+        yield 'a script with the wrong name' => [null, '--confirm=Other', 1, 1, 'hello_notes'];
+    }
+
     public function testUninstallCommandReturnsNonZeroOnError(): void
     {
         $command = $this->getMockBuilder(PluginsCommand::class)
