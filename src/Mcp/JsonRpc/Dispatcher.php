@@ -110,11 +110,12 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
      *                                                            and the client's name when an app a person
      *                                                            signed in with makes its handshake. It has no
      *                                                            token row to mark as used (WHIT-1528).
-     * @param (\Closure(McpPrincipal, ?string, ?string): bool)|null $connectedApp When provided, called on every
+     * @param (\Closure(McpPrincipal, ?string, ?string): (bool|string))|null $connectedApp When provided, called on every
      *                                                            call by an app with its principal, the name
      *                                                            it gave in a handshake (else null) and the
-     *                                                            split; false refuses the call, because a
-     *                                                            person removed the app's access (WHIT-1670).
+     *                                                            split; false refuses the call, because
+     *                                                            somebody removed the app's access (WHIT-1670),
+     *                                                            and a string does so in those words.
      */
     public function __construct(
         private readonly array $handlers,
@@ -379,8 +380,8 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
                 // Bookkeeping must never cost the caller the call; only a real "removed" refuses.
                 \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] recording a connected app failed (tenant ' . $principal->tenantId . ')', $e);
             }
-            if (!$allowed) {
-                return $isNotification ? null : $this->makeError($id, ErrorCode::FORBIDDEN, 'This app\'s access to the workspace was removed. Connect it again to use it.');
+            if ($allowed !== true) {
+                return $isNotification ? null : $this->makeError($id, ErrorCode::FORBIDDEN, is_string($allowed) ? $allowed : \Whity\Mcp\Auth\ConnectedApps::REFUSED);
             }
         }
 
