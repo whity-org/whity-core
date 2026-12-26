@@ -293,6 +293,7 @@ final class ConnectorSync
 
         // Nothing is deleted across systems: unlink, and say so.
         if ($record->gone) {
+            $this->sending->notFound($tenantId, $id, $job->recordType, $record->id);
             if ($link !== null) {
                 $this->links->remove($tenantId, $link['id']);
                 // A new one there gets a new reference.
@@ -343,8 +344,9 @@ final class ConnectorSync
             }
             $match = $records->match($tenantId, $fields, $job->mapper->matchFields());
             $held = $match === null ? null : $this->sending->of($tenantId, $id, $job->recordType, $match);
-            if ($match !== null && $held !== null && in_array($held['state'], SendingRecords::HELD, true)) {
-                // The same email isn't proof that this is the one we sent.
+            if ($match !== null && $held !== null && $held['state'] !== SendingRecords::LEFT && in_array($held['state'], SendingRecords::HELD, true)) {
+                // The same email isn't proof that this is the one we sent: a person says so.
+                $this->sending->found($tenantId, $held['id'], $record->id, is_string($fields['name'] ?? null) ? $fields['name'] : null, $now);
                 $counts['failed']++;
                 $this->store->log($tenantId, $id, $job->key, 'record', 'error', 'This looks like the record Whity was sending when the sync was stopped. It wasn\'t linked, because only its details match. Check it.', $now, null, $job->recordType, $match, $record->id);
 
@@ -447,12 +449,14 @@ final class ConnectorSync
             $link = $this->links->byWhity($tenantId, $id, $job->recordType, $record['id']);
             $echo = $link !== null && $link['whity_version'] === $record['version'];
             // It may be there already: an edit never makes it a second time, a person decides.
-            $held = $link === null ? $this->sending->of($tenantId, $id, $job->recordType, $record['id']) : null;
-            $unsure = $held !== null && in_array($held['state'], SendingRecords::HELD, true);
-            if ($held !== null && $held['state'] === SendingRecords::GONE) {
+            $held = $this->sending->of($tenantId, $id, $job->recordType, $record['id']);
+            $unsure = $link === null && $held !== null && in_array($held['state'], SendingRecords::HELD, true);
+            // Set aside: a newer edit goes out, the same one waits for a person.
+            $aside = $link !== null && $held !== null && $held['state'] === SendingRecords::NOT_SENT && $held['whity_version'] === $record['version'];
+            if ($unsure && $held['state'] === SendingRecords::GONE) {
                 $this->sending->become($tenantId, $held['id'], SendingRecords::UNSURE, $now);
             }
-            if ($echo || $unsure || ($leads === SyncJob::LEADS_OUTSIDE && $link !== null)) {
+            if ($echo || $unsure || $aside || ($leads === SyncJob::LEADS_OUTSIDE && $link !== null)) {
                 $counts['skipped']++;
                 $this->store->saveCursor($tenantId, $id, $job->key, $record['cursor'], $now);
                 continue;
@@ -485,13 +489,16 @@ final class ConnectorSync
         } catch (\Throwable $e) {
             $refused = $e instanceof ConnectorException && $e->reason === ConnectorException::REFUSED;
             $nothingMade = $e instanceof ConnectorException && $e->reason !== ConnectorException::TEMPORARY;
+            if ($link !== null && !$nothingMade) {
+                $this->inTransaction(fn (): int => $this->sending->change($tenantId, $id, $job->key, $job->recordType, $record['id'], $record['version'], $this->now()));
+            }
             $held = $this->sending->of($tenantId, $id, $job->recordType, $record['id']);
             $enough = $held !== null && !$nothingMade && $this->sending->noAnswer($tenantId, $held['id'], $this->now()) >= SendingRecords::MOST_TRIES;
             if ($link === null && ($refused || ($nothingMade && $before === null))) {
                 $this->sending->settled($tenantId, $id, $job->recordType, $record['id']);
             } elseif ($enough) {
                 // Not without end: each try may have made one there, and the records behind it wait.
-                $this->sending->become($tenantId, $held['id'], $link === null ? SendingRecords::UNSURE : SendingRecords::LINKED, $this->now());
+                $this->sending->become($tenantId, $held['id'], $link === null ? SendingRecords::UNSURE : SendingRecords::NOT_SENT, $this->now());
             } elseif ($held !== null && ($link === null || !$refused)) {
                 $this->sending->become($tenantId, $held['id'], SendingRecords::AGAIN, $this->now());
             } elseif ($held !== null) {
@@ -504,7 +511,7 @@ final class ConnectorSync
             $message = match (true) {
                 !$enough => $e->getMessage(),
                 $link === null => 'No answer came three times, so this record isn\'t sent again by itself. Check whether the other system has it.',
-                default => 'No answer came three times, so the last change to this record wasn\'t sent. Change it again to send it.',
+                default => 'No answer came three times, so the last change to this record wasn\'t sent. It waits on the connection\'s page.',
             };
             $this->store->log($tenantId, $id, $job->key, 'record', 'error', $message, $this->now(), null, $job->recordType, $record['id'], $link['external_id'] ?? null);
             if ($record['cursor'] !== null) {
@@ -546,17 +553,13 @@ final class ConnectorSync
             return false;
         }
         $now = $this->now();
-        if ($twice || $held['state'] === SendingRecords::TWICE || $held['state'] === SendingRecords::LINKED) {
-            $link = $this->links->byWhity($tenantId, $id, $job->recordType, $held['whity_id']);
-            if ($twice || $link !== null) {
-                if ($link !== null) {
-                    $this->links->remove($tenantId, $link['id']);
-                }
-                $this->sending->become($tenantId, $held['id'], SendingRecords::TWICE, $now);
-                $twice = true;
+        // Linked already, and not with this one: so there are two.
+        $link = $this->links->byWhity($tenantId, $id, $job->recordType, $held['whity_id']);
+        if ($twice || $link !== null) {
+            if ($link !== null) {
+                $this->links->remove($tenantId, $link['id']);
             }
-        }
-        if ($twice) {
+            $this->sending->become($tenantId, $held['id'], SendingRecords::TWICE, $now);
             $counts['failed']++;
             $this->store->log($tenantId, $id, $job->key, 'record', 'error', 'The other system has this record more than once, so none of them is linked. Keep one there, and change something in it so it comes in again.', $now, null, $job->recordType, $held['whity_id'], $record->id);
 
@@ -575,6 +578,34 @@ final class ConnectorSync
         $counts['linked']++;
 
         return true;
+    }
+
+    /**
+     * A person said that this record there is the one that may have arrived.
+     * Nothing is overwritten: what was edited here since goes out as a change.
+     *
+     * @param array{id: int, record_type: string, whity_id: int, whity_version: ?string} $held
+     * @return bool false when it isn't waiting any more, or either side is linked by now
+     */
+    public function linkFound(int $tenantId, int $connectionId, array $held, OutsideRecord $record): bool
+    {
+        $current = $this->connectors->recordType($held['record_type'])?->find($tenantId, $held['whity_id']);
+        if ($current === null) {
+            return false;
+        }
+        $linked = false;
+        $this->inTransaction(function () use ($tenantId, $connectionId, $held, $record, $current, &$linked): void {
+            $now = $this->now();
+            if ($this->links->byExternal($tenantId, $connectionId, $held['record_type'], $record->id) !== null
+                || $this->links->byWhity($tenantId, $connectionId, $held['record_type'], $held['whity_id']) !== null
+                || !$this->sending->decided($tenantId, $held['id'], $current['version'] === $held['whity_version'] ? SendingRecords::LINKED : SendingRecords::AGAIN, $now)) {
+                return;
+            }
+            $this->links->link($tenantId, $connectionId, $held['record_type'], $held['whity_id'], $record->id, $record->version, $held['whity_version'], SyncJob::OUT, $now);
+            $linked = true;
+        });
+
+        return $linked;
     }
 
     /**

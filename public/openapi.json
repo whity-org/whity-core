@@ -43179,6 +43179,13 @@
                                                             },
                                                             "description": "Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already."
                                                         },
+                                                        "not_sent": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/ProductUnsureRecord"
+                                                            },
+                                                            "description": "Changes to linked records that got no answer three times, so they were set aside."
+                                                        },
                                                         "log": {
                                                             "type": "array",
                                                             "items": {
@@ -43190,6 +43197,7 @@
                                                         "jobs",
                                                         "links",
                                                         "unsure",
+                                                        "not_sent",
                                                         "log"
                                                     ]
                                                 }
@@ -44212,14 +44220,290 @@
                 ]
             }
         },
-        "/api/v1/connections/products/{id}/unsure/{record}/send": {
+        "/api/v1/connections/products/{id}/unsure/{record}/leave": {
             "post": {
-                "operationId": "post_api_v1_connections_products_id_unsure_record_send",
-                "summary": "Send an unsure record again",
+                "operationId": "post_api_v1_connections_products_id_unsure_record_leave",
+                "summary": "Leave a record that waits, and don't send it",
                 "tags": [
                     "connections"
                 ],
-                "description": "After a person looked and the other product doesn't have it. If it does, it is there twice afterwards.",
+                "description": "A new record is never sent by itself afterwards, later edits included. A change is dropped, and the next edit goes out.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "record",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProductConnection"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such connection in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/connections/products/{id}/unsure/{record}/link": {
+            "post": {
+                "operationId": "post_api_v1_connections_products_id_unsure_record_link",
+                "summary": "Link an unsure record with the one that is there",
+                "tags": [
+                    "connections"
+                ],
+                "description": "After a person looked and it is there already. The product is asked first whether it still has it.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "record",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductFoundRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProductConnection"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such connection in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The other product refused or could not be reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/connections/products/{id}/unsure/{record}/send": {
+            "post": {
+                "operationId": "post_api_v1_connections_products_id_unsure_record_send",
+                "summary": "Send an unsure record again, or a change that was set aside",
+                "tags": [
+                    "connections"
+                ],
+                "description": "After a person looked and the other product doesn't have it. If it does, it is there twice afterwards. A change to a linked record is safe to send again.",
                 "parameters": [
                     {
                         "name": "id",
@@ -234087,6 +234371,19 @@
                     "name"
                 ]
             },
+            "ProductFoundRequest": {
+                "type": "object",
+                "properties": {
+                    "found": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "The `found.id` that was shown."
+                    }
+                },
+                "required": [
+                    "found"
+                ]
+            },
             "ProductOAuthFinishRequest": {
                 "type": "object",
                 "properties": {
@@ -234279,6 +234576,24 @@
                         "type": "boolean",
                         "description": "The other side has it more than once, so it is not linked and can't be sent again."
                     },
+                    "found": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "A record there that looks like this one, where the product can be asked for it.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
                     "since": {
                         "type": "string",
                         "format": "date-time",
@@ -234292,6 +234607,7 @@
                     "whity_id",
                     "name",
                     "twice",
+                    "found",
                     "since"
                 ]
             },

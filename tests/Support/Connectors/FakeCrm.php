@@ -9,6 +9,7 @@ use Whity\Sdk\Connectors\ApiKeySignIn;
 use Whity\Sdk\Connectors\Connection;
 use Whity\Sdk\Connectors\Connector;
 use Whity\Sdk\Connectors\ConnectorException;
+use Whity\Sdk\Connectors\FindsRecord;
 use Whity\Sdk\Connectors\OAuth2SignIn;
 use Whity\Sdk\Connectors\OutboundRecord;
 use Whity\Sdk\Connectors\OutsideRecord;
@@ -27,7 +28,7 @@ use Whity\Sdk\Connectors\SyncJob;
  * {@see $people} to change the outside side, and set {@see $fail} to make the
  * next call fail.
  */
-final class FakeCrm implements Connector
+final class FakeCrm implements Connector, FindsRecord
 {
     public const KEY = 'secret-key-123';
     public const TOKEN_URL = 'https://crm.example.com/oauth/token';
@@ -123,10 +124,22 @@ final class FakeCrm implements Connector
         return new Page($records, (string) $last, count($changed) > count($page));
     }
 
+    public function find(Connection $connection, SyncJob $job, string $externalId): ?OutsideRecord
+    {
+        $this->check($connection);
+        $this->maybeFail();
+        $p = $this->people[$externalId] ?? null;
+
+        return $p === null || $p['deleted'] ? null : new OutsideRecord($p['id'], 'v' . $p['seq'], ['full_name' => $p['name'], 'email_address' => $p['email']]);
+    }
+
     public function push(Connection $connection, SyncJob $job, OutboundRecord $record): Pushed
     {
         $this->check($connection);
         $this->maybeFail();
+        if (($record->fields['full_name'] ?? '') === 'Always 500') {
+            throw ConnectorException::temporary('Fake CRM had an error.');
+        }
         if (($record->fields['full_name'] ?? '') === 'Refuse me') {
             throw ConnectorException::refused('Fake CRM needs a last name for this person.');
         }

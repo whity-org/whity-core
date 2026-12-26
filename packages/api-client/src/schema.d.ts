@@ -6302,6 +6302,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections/products/{id}/unsure/{record}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a record that waits, and don't send it
+         * @description A new record is never sent by itself afterwards, later edits included. A change is dropped, and the next edit goes out.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/products/{id}/unsure/{record}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link an unsure record with the one that is there
+         * @description After a person looked and it is there already. The product is asked first whether it still has it.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/products/{id}/unsure/{record}/send": {
         parameters: {
             query?: never;
@@ -6312,8 +6352,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send an unsure record again
-         * @description After a person looked and the other product doesn't have it. If it does, it is there twice afterwards.
+         * Send an unsure record again, or a change that was set aside
+         * @description After a person looked and the other product doesn't have it. If it does, it is there twice afterwards. A change to a linked record is safe to send again.
          */
         post: operations["post_api_v1_connections_products_id_unsure_record_send"];
         delete?: never;
@@ -41457,6 +41497,10 @@ export interface components {
         ProductConnectionUpdateRequest: {
             name: string;
         };
+        ProductFoundRequest: {
+            /** @description The `found.id` that was shown. */
+            found: string;
+        };
         ProductOAuthFinishRequest: {
             state?: string;
             code?: string;
@@ -41528,6 +41572,11 @@ export interface components {
             name: string | null;
             /** @description The other side has it more than once, so it is not linked and can't be sent again. */
             twice: boolean;
+            /** @description A record there that looks like this one, where the product can be asked for it. */
+            found: {
+                id: string;
+                name: string | null;
+            } | null;
             /**
              * Format: date-time
              * @description When it was being sent.
@@ -81647,6 +81696,8 @@ export interface operations {
                             links: number;
                             /** @description Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already. */
                             unsure: components["schemas"]["ProductUnsureRecord"][];
+                            /** @description Changes to linked records that got no answer three times, so they were set aside. */
+                            not_sent: components["schemas"]["ProductUnsureRecord"][];
                             log: components["schemas"]["ProductSyncLogLine"][];
                         };
                     };
@@ -82488,6 +82539,204 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductFoundRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other product refused or could not be reached */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
