@@ -181,6 +181,24 @@ Manage system tenants.
   ```
 - **delete <id>**: Deletes nothing: it points to the Tenants page of the System
   workspace, where you confirm it's you.
+- **invite-owner <id|slug> <email> [--json]**: Hands a workspace you set up for
+  somebody else to its first owner. They get an email, choose their own password
+  or use the account they have, and are the owner. You never see their password
+  or the link, and you get no place in the workspace.
+  ```bash
+  whity-cli tenant invite-owner example-bakery owner@example.com
+  ```
+  Only for a workspace that has no owner yet, and only from the server: no web
+  page, API key or agent can send it. The link works once, for 7 days; a new one
+  ends the one before. The server must be able to send email.
+- **owner-invitation <id|slug> [--json]**: Says what became of it: waiting,
+  accepted on a date, or ended (not accepted in time, replaced or cancelled).
+  With `--json`: `state` is `none`, `waiting`, `accepted` or `ended`. If the
+  account with that address is switched off, accepting is refused and the
+  command says so (`account_off`); switch it on in Users and the same link works.
+  ```bash
+  whity-cli tenant owner-invitation example-bakery
+  ```
 
 ---
 

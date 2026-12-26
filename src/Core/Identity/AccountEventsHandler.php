@@ -219,6 +219,8 @@ final class AccountEventsHandler
         }
 
         if ($event === self::DELETED) {
+            // First, so they can't become an owner after what they own was read (WHIT-2100).
+            $this->ownership?->owners()->lockAccount($profileId);
             $owners = $this->ownership?->releaseDeletedOwner($profileId) ?? [];
             $this->anonymise($profileId);
             // external_identities is a sanctioned GLOBAL table (ADR 0005 §2).

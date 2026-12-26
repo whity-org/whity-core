@@ -280,6 +280,9 @@ final class AuditSentences
      *   audit.sentence.workspace_export_requested = {actor} asked for a copy of everything in the workspace
      *   audit.sentence.workspace_kept_not_noted = {target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it
      *   audit.sentence.workspace_left = {actor} left the workspace
+     *   audit.sentence.workspace_owner_added = {target} became an owner of the workspace
+     *   audit.sentence.workspace_owner_invitation_refused = {target} could not become the owner: their account is switched off
+     *   audit.sentence.workspace_owner_invited = The first owner was invited, from the server
      *   audit.sentence.workspace_purge_started = Deleting {target} began
      *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
      *   audit.target.api_key = an API key
@@ -549,6 +552,9 @@ final class AuditSentences
         'workspace.export_requested' => '{actor} asked for a copy of everything in the workspace',
         'workspace.kept_not_noted' => '{target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it',
         'workspace.left' => '{actor} left the workspace',
+        'workspace.owner_added' => '{target} became an owner of the workspace',
+        'workspace.owner_invitation_refused' => '{target} could not become the owner: their account is switched off',
+        'workspace.owner_invited' => 'The first owner was invited, from the server',
         'workspace.purge_started' => 'Deleting {target} began',
         'workspace.purge_waiting' => 'Deleting {target} is waiting',
     ];

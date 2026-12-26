@@ -16,6 +16,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Store\SharedStoreInterface;
+use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Http\JsonBody;
 
 /**
@@ -111,6 +112,7 @@ final class InvitationAcceptHandler
 
         try {
             $preview = $this->service->preview($token);
+            $off = $preview === null ? $this->service->accountOff($token) : null;
         } catch (\Throwable $e) {
             error_log('[invitations] preview failed: ' . $e->getMessage());
 
@@ -118,7 +120,7 @@ final class InvitationAcceptHandler
         }
 
         if ($preview === null) {
-            return $this->linkError($token, 404);
+            return $off !== null ? $this->accountOff($request, $off['tenant_id'], $off['profile_id']) : $this->linkError($token, 404);
         }
 
         $signedIn = $this->reader === null ? null : ($this->reader)($request);
@@ -147,6 +149,8 @@ final class InvitationAcceptHandler
             'customer_account' => $preview['customer_account'],
             'customer_area_path' => $preview['customer_area_path'],
             'for_chats' => $preview['for_chats'],
+            // WHIT-2100: whoever accepts it owns the workspace.
+            'makes_owner' => $preview['makes_owner'],
         ]], 200);
     }
 
@@ -314,6 +318,8 @@ final class InvitationAcceptHandler
                 ['code' => 'seat_limit']
             ),
 
+            InvitationService::ACCEPT_ACCOUNT_OFF => $this->accountOff($request, (int) $result['tenant_id'], (int) $result['profile_id']),
+
             default => $this->invalid($request, $token),
         };
     }
@@ -368,6 +374,29 @@ final class InvitationAcceptHandler
         $token = json_decode($answer->getBody(), true)['enrollment_token'] ?? null;
 
         return ['signed_in' => false] + (is_string($token) ? ['enrollment_token' => $token] : []);
+    }
+
+    /**
+     * The first owner's account is switched off (WHIT-2100). Said when the link
+     * is opened too, so nobody chooses a password first, and written in the
+     * workspace's log each time: it is waiting for an owner who can't come in.
+     */
+    private function accountOff(Request $request, int $tenantId, int $profileId): Response
+    {
+        $this->audit->record(WorkspaceOwnership::AUDIT_FIRST_REFUSED, [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => null,
+            'target_type' => 'profile',
+            'target_id' => $profileId,
+            'metadata' => ['reason' => InvitationService::ACCEPT_ACCOUNT_OFF],
+            'ip_address' => ClientIp::fromRequest($request),
+        ]);
+
+        return Response::error(
+            'The account with this address is switched off, so it can\'t become the owner. Ask whoever set up this workspace to switch it on, then open the same link again.',
+            409,
+            ['code' => InvitationService::ACCEPT_ACCOUNT_OFF]
+        );
     }
 
     private function invalid(Request $request, string $token): Response

@@ -50,6 +50,8 @@ final class WorkspaceOwnership
 
     public const OFFER_DAYS = 7;
 
+    public const AUDIT_FIRST_INVITED = 'workspace.owner_invited';
+    public const AUDIT_FIRST_REFUSED = 'workspace.owner_invitation_refused';
     public const AUDIT_OFFERED = 'workspace.ownership_offered';
     public const AUDIT_CANCELLED = 'workspace.ownership_offer_cancelled';
     public const AUDIT_DECLINED = 'workspace.ownership_offer_declined';
@@ -286,6 +288,56 @@ final class WorkspaceOwnership
         $this->notifier?->accepted($accepted, $left);
 
         return $accepted;
+    }
+
+    /**
+     * Make the person the first owner of a workspace that has none (WHIT-2100),
+     * and its administrator, whatever they were here before.
+     *
+     * Writes only, in the CALLER's transaction, which holds the workspace
+     * ({@see WorkspaceOwners::lockWorkspace()}) and has given them an active
+     * membership; call {@see self::announceFirst()} after it commits. Handing
+     * over to somebody outside (WHIT-1369) belongs beside this.
+     */
+    public function takeFirst(int $tenantId, int $profileId, int $adminRoleId): void
+    {
+        if (!$this->db->inTransaction()) {
+            throw new \LogicException('WorkspaceOwnership::takeFirst() must run inside the caller\'s transaction.');
+        }
+        if ($this->owners->hasOwners($tenantId)) {
+            throw new OwnershipException(OwnershipException::NOT_OPEN);
+        }
+        $stmt = $this->db->prepare(
+            "SELECT id, role_id, kind FROM memberships WHERE tenant_id = :t AND profile_id = :p AND status = 'active' ORDER BY is_primary DESC, id"
+        );
+        $stmt->execute([':t' => $tenantId, ':p' => $profileId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            throw new OwnershipException(OwnershipException::NOT_MEMBER);
+        }
+        // A customer until now: no place as one stays beside the owner's.
+        $this->db->prepare("UPDATE memberships SET kind = 'member' WHERE tenant_id = :t AND profile_id = :p AND kind = 'customer'")
+            ->execute([':t' => $tenantId, ':p' => $profileId]);
+        $admin = array_filter($rows, static fn (array $row): bool => (int) $row['role_id'] === $adminRoleId && $row['kind'] === 'member');
+        if ($admin === []) {
+            $this->db->prepare("UPDATE memberships SET role_id = :role, ou_id = NULL, kind = 'member' WHERE id = :id AND tenant_id = :t")
+                ->execute([':role' => $adminRoleId, ':id' => (int) $rows[0]['id'], ':t' => $tenantId]);
+        }
+        $this->owners->add($tenantId, $profileId, null);
+    }
+
+    /** Record and announce {@see self::takeFirst()}, once it is committed. */
+    public function announceFirst(int $tenantId, int $profileId, int $invitationId): void
+    {
+        RoleChecker::clearCache();
+        $this->record(self::AUDIT_OWNER_ADDED, $tenantId, $profileId, $profileId, ['via' => 'invitation', 'invitation_id' => $invitationId]);
+        $this->announce(Events::WORKSPACE_OWNER_ADDED, [
+            'tenant_id' => $tenantId, 'profile_id' => $profileId, 'added_by' => null, 'offer_id' => null,
+        ]);
+        // Nobody becomes the owner over the heads of those who run it unnoticed.
+        foreach ($this->owners->withAdmins($tenantId, $profileId) as $adminId) {
+            $this->notifier?->firstOwner($tenantId, $this->workspaceName($tenantId), $adminId, $this->displayName($profileId));
+        }
     }
 
     /**

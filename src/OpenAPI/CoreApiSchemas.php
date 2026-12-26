@@ -15515,6 +15515,7 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 'invited_by' => self::int(true),
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
+                'makes_owner' => self::bool() + ['description' => 'Whoever accepts it becomes the owner. Sent by the setup command on the server: it can be revoked here, not sent again.'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InvitationItem')],
@@ -15574,6 +15575,8 @@ final class CoreApiSchemas
                 'customer_area_path' => self::str(true),
                 // WHIT-1749: from a plugin's list for private chats.
                 'for_chats' => self::bool(),
+                // WHIT-2100: whoever accepts it owns the workspace.
+                'makes_owner' => self::bool(),
             ], ['email', 'tenant_name', 'requires_password', 'existing_account', 'reader', 'tenant_id', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
@@ -18995,6 +18998,7 @@ final class CoreApiSchemas
                             'The invitation. `requires_password` is false when the address already has an account',
                             'InvitationPreviewResponse'
                         ),
+                        409 => self::errorResponse('It makes the first owner, and the account with that address is switched off (`account_off`). The invitation stays open'),
                         404 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         429 => self::errorResponse('Too many attempts'),
                     ],
@@ -19012,7 +19016,7 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('Membership granted — see `data.status`', 'InvitationAcceptResponse'),
                         400 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
-                        409 => self::errorResponse('The invitee is suspended in this tenant'),
+                        409 => self::errorResponse('The invitee is suspended in this tenant (`suspended`), no staff place is left (`seat_limit`), or the account that would become the first owner is switched off (`account_off`). The invitation stays open'),
                         422 => self::errorResponse('Missing token, or a password is required and was not supplied'),
                         429 => self::errorResponse('Too many attempts'),
                     ],

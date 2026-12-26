@@ -287,10 +287,13 @@ export function InvitationsPanel({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => void handleResend(invitation)}>
-            {t("invitations.rowActions.resend", "Resend")}
-          </DropdownMenuItem>
-          {invitation.kind !== "customer" && (
+          {/* The first owner's is sent from the server only (WHIT-2100). */}
+          {invitation.makes_owner !== true && (
+            <DropdownMenuItem onClick={() => void handleResend(invitation)}>
+              {t("invitations.rowActions.resend", "Resend")}
+            </DropdownMenuItem>
+          )}
+          {invitation.makes_owner !== true && invitation.kind !== "customer" && (
             <DropdownMenuItem onClick={() => setCorrecting(invitation)}>
               {t("invitations.rowActions.correct", "Wrong address?")}
             </DropdownMenuItem>

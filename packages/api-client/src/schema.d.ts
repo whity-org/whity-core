@@ -37135,6 +37135,8 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /** @description Whoever accepts it becomes the owner. Sent by the setup command on the server: it can be revoked here, not sent again. */
+            makes_owner?: boolean;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];
@@ -37172,6 +37174,7 @@ export interface components {
                 customer_account?: boolean;
                 customer_area_path?: string | null;
                 for_chats?: boolean;
+                makes_owner?: boolean;
             };
         };
         InvitationRevokedResponse: {
@@ -116409,6 +116412,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description It makes the first owner, and the account with that address is switched off (`account_off`). The invitation stays open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Too many attempts */
             429: {
                 headers: {
@@ -116478,7 +116490,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The invitee is suspended in this tenant */
+            /** @description The invitee is suspended in this tenant (`suspended`), no staff place is left (`seat_limit`), or the account that would become the first owner is switched off (`account_off`). The invitation stays open */
             409: {
                 headers: {
                     [name: string]: unknown;
