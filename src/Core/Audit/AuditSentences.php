@@ -267,6 +267,8 @@ final class AuditSentences
      *   audit.sentence.connection_deleted = {actor} deleted connection {target}
      *   audit.sentence.connection_disconnected = {actor} disconnected {target}
      *   audit.sentence.connection_paused = {actor} paused connection {target}
+     *   audit.sentence.connection_record_left = {actor} left a record unsent through connection {target}
+     *   audit.sentence.connection_record_linked = {actor} linked a record through connection {target}
      *   audit.sentence.connection_record_sent_again = {actor} sent a record again through connection {target}
      *   audit.sentence.job_left = {actor} left the stopped job {target}
      *   audit.sentence.job_run_again = {actor} ran the stopped job {target} again
@@ -280,6 +282,7 @@ final class AuditSentences
      *   audit.sentence.payment_refunded = {actor} gave a customer money back
      *   audit.sentence.payment_settings_changed = {actor} changed how the workspace takes payments
      *   audit.sentence.payment_voided = {actor} let a payment go
+     *   audit.sentence.subscription_ended_elsewhere = {actor} noted that the subscription of {target} was ended at the payment provider
      *   audit.sentence.webhook_changed = {actor} changed webhook {target}
      *   audit.sentence.webhook_created = {actor} made webhook {target}
      *   audit.sentence.webhook_deleted = {actor} deleted webhook {target}
@@ -553,6 +556,8 @@ final class AuditSentences
         'connection.deleted' => '{actor} deleted connection {target}',
         'connection.disconnected' => '{actor} disconnected {target}',
         'connection.paused' => '{actor} paused connection {target}',
+        'connection.record_left' => '{actor} left a record unsent through connection {target}',
+        'connection.record_linked' => '{actor} linked a record through connection {target}',
         'connection.record_sent_again' => '{actor} sent a record again through connection {target}',
         'job.left' => '{actor} left the stopped job {target}',
         'job.run_again' => '{actor} ran the stopped job {target} again',
@@ -566,6 +571,7 @@ final class AuditSentences
         'payment.refunded' => '{actor} gave a customer money back',
         'payment.settings_changed' => '{actor} changed how the workspace takes payments',
         'payment.voided' => '{actor} let a payment go',
+        'subscription.ended_elsewhere' => '{actor} noted that the subscription of {target} was ended at the payment provider',
         'webhook.changed' => '{actor} changed webhook {target}',
         'webhook.created' => '{actor} made webhook {target}',
         'webhook.deleted' => '{actor} deleted webhook {target}',

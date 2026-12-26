@@ -322,6 +322,11 @@ final class WorkspacePurge
             return [];
         }
         try {
+            // One that Whity stopped when it closed ends by itself.
+            if ($this->renewal?->isOutOfReach($this->db, $tenantId) === true && !DeletionProgress::of($this->db, $tenantId)->renewalStopped) {
+                return [new DeletionWait(DeletionWait::SUBSCRIPTION, 'It has a subscription, and no payment plugin is on that could say whether it would be charged again.')];
+            }
+
             return $this->renewal?->isTheOwnersToEnd($tenantId) === true
                 ? [new DeletionWait(DeletionBlocks::RENEWAL, 'Something it pays for would be charged again. An owner ends it at the payment provider first.')]
                 : [];
@@ -474,13 +479,25 @@ final class WorkspacePurge
             $this->hooks->dispatch(Events::TENANT_DELETED, ['id' => $tenantId]);
             // In the same transaction, so a worker that is gone right after leaves no deletion nobody can look up.
             $this->audit?->record('workspace.purge_started', $this->about($tenantId));
-            $this->db->commit();
+            $this->commitWhole();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
             throw $e;
         }
+    }
+
+    /**
+     * The activity log and plugins' listeners keep their own failures to themselves. In PostgreSQL
+     * such a failure has ended the transaction all the same, and its COMMIT then rolls everything
+     * back without an error. Asking once more brings that out, so the step stops instead of going
+     * on as if it had been kept.
+     */
+    private function commitWhole(): void
+    {
+        $this->db->prepare('SELECT 1')->execute();
+        $this->db->commit();
     }
 
     /** A token somebody still holds must not work once its session's row is gone (#2584). */
@@ -831,7 +848,7 @@ final class WorkspacePurge
             $this->audit?->record('workspace.deleted', $this->about($tenantId, ['files' => $progress->files, 'rows' => $progress->rows]));
             // The number only: there is nothing else left to say.
             $this->hooks->dispatchAsync(Events::TENANT_DELETED_ASYNC, ['id' => $tenantId]);
-            $this->db->commit();
+            $this->commitWhole();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();

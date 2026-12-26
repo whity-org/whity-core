@@ -11,7 +11,7 @@ use Whity\Sdk\Http\Request;
 
 /**
  * The person who asks for something themself, for what a plugin may only do once
- * that person let it (their calendar, SDK 1.284; their documents, SDK 1.284).
+ * that person let it (their calendar, SDK 1.285; their documents, SDK 1.285).
  *
  * Who it is comes from core's own record of who is acting, and the request must
  * say the same: a job, an AI app, an API key or a name a plugin passes can't

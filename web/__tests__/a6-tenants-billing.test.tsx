@@ -81,6 +81,20 @@ describe('tenants list', () => {
     expect(later).toHaveTextContent('acme_orders');
   });
 
+  it('leads to the workspace when only the operator can end its subscription (WHIT-2130)', async () => {
+    apiClient.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: TENANTS,
+        waitingDeletions: [{ id: 3, name: 'Northwind', nameLanguage: 'en', names: { en: 'Northwind' }, closesAt: null, since: '2026-12-20T10:00:00Z', ahead: false, reasons: [{ code: 'subscription', details: [], more: 0 }] }],
+      }),
+    });
+    render(<TenantsPage />);
+    expect(await screen.findByText(/no payment plugin is on that could stop it/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Northwind' })).toHaveAttribute('href', '/admin/tenants/3');
+  });
+
   it('keeps Delete disabled until the workspace name is typed, then asks who it is, then deletes', async () => {
     apiClient.mockImplementation(async (url: string, init?: { method?: string }) =>
       url.endsWith('/identity-check') ? ok({ method: 'totp', email_hint: null }) : init?.method === 'DELETE' ? ok({ id: 7 }) : ok(TENANTS)

@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.284.0",
+    "sdk_version": "1.285.0",
     "core_version": "0.2.42",
     "updated": "2026-12-25",
     "ratings": {
@@ -796,7 +796,7 @@
                 },
                 {
                     "what": "$ctx->documentFiles() (Documents\\DocumentFiles): once the person switched it on themself, list and read the issued documents they may see, with their PDF, under the host's visibility policy",
-                    "since": "1.284"
+                    "since": "1.285"
                 }
             ],
             "missing": [
@@ -1156,7 +1156,7 @@
                 },
                 {
                     "what": "Contribute\\PluginSettingsGuardInterface: answer fine, warn (the person confirms) or refuse before one of the plugin's own settings changes on the settings screen, its API or an AI app",
-                    "since": "1.284"
+                    "since": "1.285"
                 }
             ],
             "missing": [
@@ -1241,7 +1241,7 @@
                 },
                 {
                     "what": "A plugin hears that an email it sent came back: TrackedEmails sends with the plugin's own reference, and PluginReturnedEmailsInterface, called on that plugin only with the workspace, the reference, a reason code and the time",
-                    "since": "1.284"
+                    "since": "1.285"
                 }
             ],
             "missing": [
@@ -1845,7 +1845,7 @@
                 },
                 {
                     "what": "Two people editing one record: a save of an older version is refused, and the page shows the other version (Http\\RecordVersion)",
-                    "since": "1.284"
+                    "since": "1.285"
                 },
                 {
                     "what": "@whity/plugin-sdk: the block contract generated from the PHP SDK, block types checked against it, a typed block builder, a client for the plugin's own routes, fetchAllPages, LocalizedText and test helpers, in a workspace package versioned with the SDK",
@@ -2166,6 +2166,10 @@
                 {
                     "what": "A new record's reference (Connectors\\OutboundRecord::$reference, OutsideRecord::$reference): the same on every try, so a record a stopped sync was sending is linked when it comes back and never made twice",
                     "since": "1.280"
+                },
+                {
+                    "what": "Looking one record up by its id (Connectors\\FindsRecord), so a person can link a record that waits with the one already there",
+                    "since": "1.284"
                 }
             ],
             "missing": [
@@ -2198,7 +2202,7 @@
                 },
                 {
                     "what": "$ctx->calendar() (Calendar\\WorkspaceCalendar): once the person switched it on themself, read their events, meetings, time off and bookings, keep outside events with place, notes and whole days, and change or cancel the person's own event as that person",
-                    "since": "1.284"
+                    "since": "1.285"
                 },
                 {
                     "what": "calendar.event.created|updated|deleted and booking.created|confirmed|rescheduled|cancelled|expired events with ids only",

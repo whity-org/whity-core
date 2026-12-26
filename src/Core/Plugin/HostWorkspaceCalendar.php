@@ -11,7 +11,7 @@ use Whity\Sdk\Calendar\OutsideEvent;
 use Whity\Sdk\Calendar\WorkspaceCalendar;
 use Whity\Sdk\Http\Request;
 
-/** {@see PersonCalendars} pinned to one plugin and the workspace the call runs in (SDK 1.284). */
+/** {@see PersonCalendars} pinned to one plugin and the workspace the call runs in (SDK 1.285). */
 final class HostWorkspaceCalendar implements WorkspaceCalendar
 {
     use PinnedWorkspace;

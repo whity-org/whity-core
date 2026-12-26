@@ -266,7 +266,7 @@ final class AuditPresenter
                 ? ($names[(int) $row['actor_user_id']] ?? '')
                 : (string) ($metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY] ?? '');
             $name = $name !== '' ? $name : $this->label('audit.actor.plugin', 'A plugin');
-            // SDK 1.284: what it did for a person reads "Google Drive for Sami", never as Sami.
+            // SDK 1.285: what it did for a person reads "Google Drive for Sami", never as Sami.
             $person = $names[(int) ($row['on_behalf_of_profile_id'] ?? 0)] ?? '';
 
             return [

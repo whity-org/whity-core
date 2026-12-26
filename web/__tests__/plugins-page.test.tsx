@@ -267,6 +267,24 @@ describe('PluginsPage per-action gating (matching perms)', () => {
     expect(within(menu).queryByRole('menuitem', { name: 'Turn on' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    [{ workspaces: 0, all: true }, 'No workspace uses it. It turns off now'],
+    [{ workspaces: 1, all: true }, '1 workspace uses it. Its admins get a notice in their Inbox. It turns off now'],
+    [{ workspaces: 4, all: false }, '4 workspaces use it. Their admins get a notice in their Inbox. It turns off now'],
+    [{ workspaces: 4, all: true }, 'It is on for all 4 workspaces. Their admins get a notice in their Inbox. It turns off now'],
+  ])('Uninstall says who uses it: %j', async (usedBy, words) => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:uninstall']);
+    mockPluginList([{ ...ACTIVE_PLUGIN, used_by: usedBy }]);
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    const menu = await openRowMenu(user, 'HelloWorld');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Uninstall' }));
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(words);
+  });
+
   it('Uninstall asks first, naming what happens, then posts', async () => {
     const user = userEvent.setup();
     setCapabilities(['plugins:read', 'plugins:uninstall']);

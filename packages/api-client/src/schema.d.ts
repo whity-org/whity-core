@@ -6305,6 +6305,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections/products/{id}/unsure/{record}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a record that waits, and don't send it
+         * @description A new record is never sent by itself afterwards, later edits included. A change is dropped, and the next edit goes out.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/products/{id}/unsure/{record}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link an unsure record with the one that is there
+         * @description After a person looked and it is there already. The product is asked first whether it still has it.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/products/{id}/unsure/{record}/send": {
         parameters: {
             query?: never;
@@ -6315,8 +6355,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send an unsure record again
-         * @description After a person looked and the other product doesn't have it. If it does, it is there twice afterwards.
+         * Send an unsure record again, or a change that was set aside
+         * @description After a person looked and the other product doesn't have it. If it does, it is there twice afterwards. A change to a linked record is safe to send again.
          */
         post: operations["post_api_v1_connections_products_id_unsure_record_send"];
         delete?: never;
@@ -14287,6 +14327,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/form-submissions/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller has changed in a returned submission and not sent yet, or null
+         * @description Only the caller sees it: not the reviewers, not whoever manages the form.
+         */
+        get: operations["get_api_v1_me_form_submissions_id_changes"];
+        /**
+         * Keep the caller's unsent changes to a returned submission
+         * @description Not validated, like a draft. `true` for a file question keeps the file already attached. Refused with `details.reason` `changed_elsewhere` when another open page saved since: nothing is written then. Sending or withdrawing the submission deletes them.
+         */
+        put: operations["put_api_v1_me_form_submissions_id_changes"];
+        post?: never;
+        /**
+         * Throw away the caller's unsent changes
+         * @description Back to what was sent. Refused as a save is, with `page` and `seen` in the query.
+         */
+        delete: operations["delete_api_v1_me_form_submissions_id_changes"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/form-submissions/{id}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -18566,7 +18634,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Uninstall a plugin: turned off and kept 30 days, or removed at once with now */
+        /** Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm */
         post: operations["post_api_v1_plugins_id_uninstall"];
         delete?: never;
         options?: never;
@@ -23275,6 +23343,23 @@ export interface paths {
         /** Set a tenant's subscription / apply a plan (operator) */
         put: operations["put_api_v1_tenants_id_subscription"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{id}/subscription/ended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Note that a tenant's subscription was ended at the payment provider, while no payment plugin is on (operator) */
+        post: operations["post_api_v1_tenants_id_subscription_ended"];
         delete?: never;
         options?: never;
         head?: never;
@@ -35082,6 +35167,41 @@ export interface components {
             /** @description In the office's list only: whether it has waited for the office longer than the form says is usual. */
             late?: boolean;
         };
+        FormSubmissionChangesResponse: {
+            data: {
+                data: {
+                    [key: string]: unknown;
+                };
+                /** @description Each newly attached file still held, by its upload reference. */
+                files: {
+                    [key: string]: {
+                        filename: string | null;
+                        byte_size: number;
+                    };
+                };
+                step?: number | null;
+                version: string;
+                updated_at: string;
+            } | null;
+        };
+        FormSubmissionChangesSaveRequest: {
+            /** @description All the answers as they stand on the page, keyed by field key. */
+            data: {
+                [key: string]: unknown;
+            };
+            /** @description Which step the person is on. */
+            step?: number | null;
+            /** @description A random word this open page chose, 8 to 64 letters, digits or dashes. */
+            page: string;
+            /** @description The version this page last read or saved; null when there was none. */
+            seen?: string | null;
+        };
+        FormSubmissionChangesSavedResponse: {
+            data: {
+                version: string;
+                updated_at: string;
+            };
+        };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
             data: {
@@ -35179,6 +35299,10 @@ export interface components {
             };
             /** @description An optional note for the reviewers. */
             note?: string | null;
+            /** @description The open page this comes from, when it keeps unsent changes. Refused with `changed_elsewhere` if another page saved since. */
+            page?: string;
+            /** @description The version of the unsent changes that page last read or saved. */
+            seen?: string | null;
         };
         FormSubmissionResubmitResponse: {
             data: components["schemas"]["FormSubmission"];
@@ -40972,6 +41096,11 @@ export interface components {
                 checked_at: string;
                 offline: boolean;
             } | null;
+            /** @description How many workspaces have it on, and whether it is on for all of them. Operators only. */
+            used_by?: {
+                workspaces: number;
+                all: boolean;
+            };
             install?: {
                 source: string;
                 store_host?: string | null;
@@ -41738,6 +41867,10 @@ export interface components {
         ProductConnectionUpdateRequest: {
             name: string;
         };
+        ProductFoundRequest: {
+            /** @description The `found.id` that was shown. */
+            found: string;
+        };
         ProductOAuthFinishRequest: {
             state?: string;
             code?: string;
@@ -41809,6 +41942,11 @@ export interface components {
             name: string | null;
             /** @description The other side has it more than once, so it is not linked and can't be sent again. */
             twice: boolean;
+            /** @description A record there that looks like this one, where the product can be asked for it. */
+            found: {
+                id: string;
+                name: string | null;
+            } | null;
             /**
              * Format: date-time
              * @description When it was being sent.
@@ -47146,6 +47284,8 @@ export interface components {
             enforcement_mode?: string | null;
             grace_until?: string | null;
             external_ref?: string | null;
+            /** @description It has a subscription, and no payment plugin is on that could tell about it or stop it. */
+            out_of_reach: boolean;
         };
         SubscriptionPutRequest: {
             plan_id?: number | null;
@@ -48737,7 +48877,7 @@ export interface components {
             ahead: boolean;
             reasons: {
                 /** @enum {string} */
-                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "storage" | "plugin" | "files" | "rows" | "error";
+                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "subscription" | "storage" | "plugin" | "files" | "rows" | "error";
                 /** @description Which tables or files, or what a plugin said. File names are left out for a connected AI app. */
                 details: string[];
                 /** @description How many more there are than the details name. */
@@ -49081,6 +49221,8 @@ export interface components {
                 purge_at: string;
                 /** @description Its time has come, and something still stands in the way. It can still be kept. */
                 is_late: boolean;
+                /** @description What stands in the way is its subscription, which nobody here can stop while payments are off. */
+                waits_for_subscription: boolean;
             } | null;
             /** @description How long it stays closed before it is deleted. */
             days: number;
@@ -81998,6 +82140,8 @@ export interface operations {
                             links: number;
                             /** @description Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already. */
                             unsure: components["schemas"]["ProductUnsureRecord"][];
+                            /** @description Changes to linked records that got no answer three times, so they were set aside. */
+                            not_sent: components["schemas"]["ProductUnsureRecord"][];
                             log: components["schemas"]["ProductSyncLogLine"][];
                         };
                     };
@@ -82839,6 +82983,204 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductFoundRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other product refused or could not be reached */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -125558,6 +125900,250 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unsent changes, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionChangesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSubmissionChangesSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description What is kept now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionChangesSavedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Changed on another open page, or not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query: {
+                /** @description The open page, as for a save. */
+                page: string;
+                /** @description The version that page last read or saved. */
+                seen?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Changed on another open page, or not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_form_submissions_id_files_fileid: {
         parameters: {
             query?: never;
@@ -134180,7 +134766,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -134392,7 +134978,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -148898,6 +149484,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleMessageResponse"];
+                };
+            };
+            /** @description Removing at once needs the plugin's name in confirm; details.deletes says what would go */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Internal error */
@@ -175592,6 +176187,82 @@ export interface operations {
             };
             /** @description Validation failed (bad status/mode/plan) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tenants_id_subscription_ended: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tenant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It has no subscription, or a payment plugin is on and tells about it itself */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

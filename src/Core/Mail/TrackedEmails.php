@@ -16,7 +16,7 @@ use Whity\Sdk\Mail\WorkspaceEmail;
 use Whity\Sdk\PluginInterface;
 
 /**
- * Tells a plugin that an email it sent came back (SDK 1.284, WHIT-2073).
+ * Tells a plugin that an email it sent came back (SDK 1.285, WHIT-2073).
  *
  * Nothing is stored. The email's own Message-ID says who sent it: workspace,
  * plugin and the plugin's reference, sealed with a key only this instance has.

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Http;
 
 /**
- * Two people editing one record (SDK 1.284).
+ * Two people editing one record (SDK 1.285).
  *
  * Whity's record pages and forms send the version of the record a person
  * opened. When it changed since, refuse the save: the page shows what the

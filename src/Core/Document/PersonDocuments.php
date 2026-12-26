@@ -20,7 +20,7 @@ use Whity\Sdk\Documents\ReadableDocument;
 use Whity\Sdk\Http\Request;
 
 /**
- * The work behind {@see \Whity\Sdk\Documents\DocumentFiles} (SDK 1.284), with
+ * The work behind {@see \Whity\Sdk\Documents\DocumentFiles} (SDK 1.285), with
  * the workspace as an argument, which only the host passes.
  *
  * The plugin names the person, so naming an administrator would open every

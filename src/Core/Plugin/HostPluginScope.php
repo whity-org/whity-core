@@ -259,14 +259,14 @@ final class HostPluginScope implements PluginScope
         return $this->pinned(WorkspaceBookings::class, fn (): WorkspaceBookings => new HostWorkspaceBookings($this->factory(Bookings::class), $this->workspaceId(...)));
     }
 
-    /** The issued documents one person may see here, read only (SDK 1.284). */
+    /** The issued documents one person may see here, read only (SDK 1.285). */
     public function documentFiles(): DocumentFiles
     {
         $this->allow(Service::DOCUMENT_FILES);
         return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), PluginIdentity::slugOf($this->plugin), PluginIdentity::nameOf($this->plugin), $this->workspaceId(...)));
     }
 
-    /** One person's calendar in this workspace, for a sync plugin (SDK 1.284). */
+    /** One person's calendar in this workspace, for a sync plugin (SDK 1.285). */
     public function calendar(): WorkspaceCalendar
     {
         $this->allow(Service::CALENDAR);

@@ -33,7 +33,7 @@ use Whity\Sdk\Calendar\WorkspaceCalendar;
 use Whity\Sdk\Http\Request;
 
 /**
- * SDK 1.284 against the real schema: a sync plugin reads one person's calendar,
+ * SDK 1.285 against the real schema: a sync plugin reads one person's calendar,
  * keeps outside events on it and changes that person's own events, and never
  * reaches another person, another workspace or another plugin's events.
  */

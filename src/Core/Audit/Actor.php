@@ -56,7 +56,7 @@ final class Actor
 
     /**
      * What core did because a plugin asked for it on a person's behalf (SDK
-     * 1.284), such as reading a document that person may see. The person is
+     * 1.285), such as reading a document that person may see. The person is
      * "for whom" and never the one who did it, so there is no profile here.
      *
      * @param string $name what people call the plugin

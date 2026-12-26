@@ -186,7 +186,7 @@ final class WorkspaceCodePluginsApiHandler
                     'dependsOn' => $this->loader->workspaceDependenciesOf($name),
                     // SDK 1.110: sold per seat, and how many this workspace has.
                     'seats' => $this->seats?->of($name, $tenantId),
-                    // SDK 1.284 and 1.284: what of people's own it can read, said before it is turned on.
+                    // SDK 1.285 and 1.285: what of people's own it can read, said before it is turned on.
                     'reads' => self::reads($name),
                 ];
             }

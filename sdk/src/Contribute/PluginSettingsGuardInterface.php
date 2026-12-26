@@ -8,7 +8,7 @@ use Whity\Sdk\Settings\SettingAnswer;
 use Whity\Sdk\Settings\SettingChange;
 
 /**
- * A plugin that answers before one of its own settings changes (SDK 1.284,
+ * A plugin that answers before one of its own settings changes (SDK 1.285,
  * WHIT-2114).
  *
  * Core asks when a person, an API script or an AI app changes a setting you

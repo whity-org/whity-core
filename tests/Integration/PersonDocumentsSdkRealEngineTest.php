@@ -33,7 +33,7 @@ use Whity\Sdk\Documents\ReadableDocument;
 use Whity\Sdk\Http\Request;
 use Whity\Storage\LocalStorageDriver;
 
-/** SDK 1.284 against the real schema: a plugin reads what a person who let it may see, and nothing else. */
+/** SDK 1.285 against the real schema: a plugin reads what a person who let it may see, and nothing else. */
 final class PersonDocumentsSdkRealEngineTest extends TestCase
 {
     private const OWNER = 11;

@@ -51,7 +51,9 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
     addToast(
       body?.details?.code === 'deletion_blocked'
         ? t('tenants.delete.blocked', 'Something has to end first: a payment, a refund, an invoice on its way, a renewal, or other workspaces selling on its platform.')
-        : t('tenants.delete.error', 'Failed to delete tenant'),
+        : body?.details?.code === 'billing_off'
+          ? t('tenants.delete.billingOff', 'It has a subscription, and no payment plugin is on that could stop it. Turn the payment plugin on, or open the workspace and see Plan and billing.')
+          : t('tenants.delete.error', 'Failed to delete tenant'),
       'error',
     );
   };

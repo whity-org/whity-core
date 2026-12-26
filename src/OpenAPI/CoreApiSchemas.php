@@ -2574,6 +2574,62 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/form-submissions/{id:\d+}/changes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What the caller has changed in a returned submission and not sent yet, or null',
+                    'description' => 'Only the caller sees it: not the reviewers, not whoever manages the form.',
+                    'tags' => ['forms'],
+                    'responses' => [
+                        200 => self::jsonResponse('The unsent changes, or null', 'FormSubmissionChangesResponse'),
+                        403 => self::errorResponse('An app or a key: only the person themselves'),
+                        404 => self::errorResponse('Not one of the caller\'s submissions'),
+                        409 => self::errorResponse('Not waiting for the caller\'s changes'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/form-submissions/{id:\d+}/changes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Keep the caller\'s unsent changes to a returned submission',
+                    'description' => 'Not validated, like a draft. `true` for a file question keeps the file already attached. Refused with `details.reason` `changed_elsewhere` when another open page saved since: nothing is written then. Sending or withdrawing the submission deletes them.',
+                    'tags' => ['forms'],
+                    'request' => 'FormSubmissionChangesSaveRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('What is kept now', 'FormSubmissionChangesSavedResponse'),
+                        403 => self::errorResponse('An app or a key: only the person themselves'),
+                        404 => self::errorResponse('Not one of the caller\'s submissions'),
+                        409 => self::errorResponse('Changed on another open page, or not waiting for the caller\'s changes'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/form-submissions/{id:\d+}/changes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Throw away the caller\'s unsent changes',
+                    'description' => 'Back to what was sent. Refused as a save is, with `page` and `seen` in the query.',
+                    'tags' => ['forms'],
+                    'parameters' => [
+                        self::queryParam('page', 'string', 'The open page, as for a save.', true),
+                        self::queryParam('seen', 'string', 'The version that page last read or saved.'),
+                    ],
+                    'responses' => [
+                        200 => ['description' => 'Deleted'],
+                        403 => self::errorResponse('An app or a key: only the person themselves'),
+                        404 => self::errorResponse('Not one of the caller\'s submissions'),
+                        409 => self::errorResponse('Changed on another open page, or not waiting for the caller\'s changes'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/me/form-submissions/{id:\d+}/files/{fileId:\d+}',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -4205,13 +4261,14 @@ final class CoreApiSchemas
                 ],
             ]),
             self::permissionRoute('POST', '/api/plugins/{id}/uninstall', 'plugins:uninstall', [
-                'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now',
+                'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm',
                 'tags' => ['platform-ops'],
                 'responses' => [
                     200 => self::jsonResponse('Plugin uninstalled', 'PluginUninstallResponse'),
                     400 => self::errorResponse('Invalid plugin identifier'),
                     404 => self::errorResponse('Plugin not found'),
                     409 => self::jsonResponse('Migration rollback failed', 'SimpleMessageResponse'),
+                    422 => self::errorResponse('Removing at once needs the plugin\'s name in confirm; details.deletes says what would go'),
                     500 => self::errorResponse('Internal error'),
                     503 => self::errorResponse('Database connection unavailable'),
                 ],
@@ -6347,7 +6404,8 @@ final class CoreApiSchemas
                     'requested_at' => self::str(),
                     'purge_at' => self::str() + ['description' => 'Until then any owner can keep it.'],
                     'is_late' => self::bool() + ['description' => 'Its time has come, and something still stands in the way. It can still be kept.'],
-                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late']],
+                    'waits_for_subscription' => self::bool() + ['description' => 'What stands in the way is its subscription, which nobody here can stop while payments are off.'],
+                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late', 'waits_for_subscription']],
                 'days' => self::int() + ['description' => 'How long it stays closed before it is deleted.'],
                 'type_to_confirm' => self::str() + ['description' => 'The handle, or the name when it has none.'],
                 'blocks' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionBlocks::ALL], 'description' => 'What has to end first.'],
@@ -7508,7 +7566,8 @@ final class CoreApiSchemas
                 'enforcement_mode' => self::str(true),
                 'grace_until' => self::str(true),
                 'external_ref' => self::str(true),
-            ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode']),
+                'out_of_reach' => self::bool() + ['description' => 'It has a subscription, and no payment plugin is on that could tell about it or stop it.'],
+            ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode', 'out_of_reach']),
             // Tenant-self view: omits the enforcement policy + provider ref.
             'SelfSubscription' => self::object([
                 'tenant_id' => self::int(),
@@ -12383,7 +12442,33 @@ final class CoreApiSchemas
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],
+                'page' => self::str() + ['description' => 'The open page this comes from, when it keeps unsent changes. Refused with `changed_elsewhere` if another page saved since.'],
+                'seen' => self::str(true) + ['description' => 'The version of the unsent changes that page last read or saved.'],
             ], ['data']),
+            'FormSubmissionChangesSaveRequest' => self::object([
+                'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'All the answers as they stand on the page, keyed by field key.'],
+                'step' => self::int(true) + ['description' => 'Which step the person is on.'],
+                'page' => self::str() + ['description' => 'A random word this open page chose, 8 to 64 letters, digits or dashes.'],
+                'seen' => self::str(true) + ['description' => 'The version this page last read or saved; null when there was none.'],
+            ], ['data', 'page']),
+            'FormSubmissionChangesSavedResponse' => self::dataEnvelope(self::object([
+                'version' => self::str(),
+                'updated_at' => self::str(),
+            ], ['version', 'updated_at'])),
+            'FormSubmissionChangesResponse' => self::dataEnvelope(self::object([
+                'data' => ['type' => 'object', 'additionalProperties' => true],
+                'files' => [
+                    'type' => 'object',
+                    'description' => 'Each newly attached file still held, by its upload reference.',
+                    'additionalProperties' => self::object([
+                        'filename' => self::str(true),
+                        'byte_size' => self::int(),
+                    ], ['filename', 'byte_size']),
+                ],
+                'step' => self::int(true),
+                'version' => self::str(),
+                'updated_at' => self::str(),
+            ], ['data', 'files', 'version', 'updated_at']) + ['nullable' => true]),
             'FormSubmissionResubmitResponse' => self::object([
                 'data' => SchemaBuilder::ref('FormSubmission'),
                 'meta' => self::object([
@@ -14956,6 +15041,10 @@ final class CoreApiSchemas
                     'offline' => self::bool(),
                 ], ['host', 'reviewed_at', 'checked_at', 'offline']), ['nullable' => true]),
                 // Operators only.
+                'used_by' => self::object([
+                    'workspaces' => self::int(),
+                    'all' => self::bool(),
+                ], ['workspaces', 'all']) + ['description' => 'How many workspaces have it on, and whether it is on for all of them. Operators only.'],
                 'install' => self::object([
                     'source' => self::str(),
                     'store_host' => self::str(true),
@@ -16923,7 +17012,7 @@ final class CoreApiSchemas
         );
         // WHIT-1368: deleting a workspace, for its owners.
         $mayNotDelete = [
-            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)'),
+            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`)'),
             422 => self::errorResponse('Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)'),
         ];
         array_push(
@@ -20592,6 +20681,17 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Tenant not found'),
                     409 => self::errorResponse('The system tenant is never subscribed'),
                     422 => self::errorResponse('Validation failed (bad status/mode/plan)'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tenants/{id:\d+}/subscription/ended', 'subscriptions:manage', [
+                'summary' => 'Note that a tenant\'s subscription was ended at the payment provider, while no payment plugin is on (operator)',
+                'tags' => ['subscription'],
+                // Only the person who ended it knows, so never an agent or a connected app.
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The updated subscription', 'SubscriptionResponse'),
+                    404 => self::errorResponse('Tenant not found'),
+                    409 => self::errorResponse('It has no subscription, or a payment plugin is on and tells about it itself'),
                 ] + self::authErrors(),
             ]),
             $selfRoute,

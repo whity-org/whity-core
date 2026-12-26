@@ -9,7 +9,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Db\DbBool;
 
 /**
- * Who let which plugin sync their calendar (SDK 1.284), and what becomes of the
+ * Who let which plugin sync their calendar (SDK 1.285), and what becomes of the
  * outside events while that plugin is off.
  *
  * `$plugin` is always the slug the loader gave the plugin. Its events are the

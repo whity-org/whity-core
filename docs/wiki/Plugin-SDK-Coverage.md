@@ -1224,6 +1224,7 @@ Planned: 0.2.27.
 - Response headers, and an opt-in policy that keeps a person-supplied URL off the server's own network: resolved once, every address public, connected to the checked address (HttpResponse::$headers, Http\Outbound\AddressPolicy) (SDK 1.122)
 - Connectors to outside products (Contribute\PluginConnectorsInterface, Connectors\Connector): the plugin declares its sign-in (OAuth 2.0 with PKCE, or typed keys), sync jobs, mappers and rate limit, reads one page and writes one record; core keeps the connection and its encrypted secrets, refreshes tokens, runs the sync on the queue with cursors, retries and rate limits, links ids both ways, shows a first-sync preview, and logs under Settings › Connections. Testing\FakeConnection for a connector's own tests. Contacts first (SDK 1.214)
 - A new record's reference (Connectors\OutboundRecord::$reference, OutsideRecord::$reference): the same on every try, so a record a stopped sync was sending is linked when it comes back and never made twice (SDK 1.280)
+- Looking one record up by its id (Connectors\FindsRecord), so a person can link a record that waits with the one already there (SDK 1.284)
 
 **Missing**
 

@@ -6,7 +6,7 @@ namespace Whity\Sdk\Documents;
 
 /**
  * The issued documents one person may see in this workspace, and their PDFs
- * (SDK 1.284), for a plugin that keeps copies somewhere else. Get it from
+ * (SDK 1.285), for a plugin that keeps copies somewhere else. Get it from
  * `$ctx->documentFiles()`; declare `documentFiles` in `getServices()`.
  *
  * Every call names the person, and gives nothing until that person let your

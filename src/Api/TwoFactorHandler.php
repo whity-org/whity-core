@@ -14,6 +14,7 @@ use Whity\Auth\BackupCodesService;
 use Whity\Auth\LoginThrottleService;
 use Whity\Auth\TokenValidator;
 use Whity\Auth\TotpStepFloor;
+use Whity\Auth\TwoFactorSetupKeys;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\RateLimit\ClientIp;
@@ -74,6 +75,14 @@ class TwoFactorHandler
         $this->tokenValidator = $tokenValidator;
         $this->auditLogger = $auditLogger;
         $this->proofThrottle = $proofThrottle;
+    }
+
+    /** Keeps one unfinished setup key per sign-in: set at boot. Without it each opening makes a new key. */
+    private ?TwoFactorSetupKeys $setupKeys = null;
+
+    public function setSetupKeys(TwoFactorSetupKeys $keys): void
+    {
+        $this->setupKeys = $keys;
     }
 
     /** EM.1 `two-step-off`: set at boot once mail is wired. */
@@ -400,8 +409,8 @@ class TwoFactorHandler
                 return Response::error('2FA is already enabled for this user', 400);
             }
 
-            // Generate new TOTP secret
-            $secret = $this->totpService->generateSecret();
+            // The same unfinished key for one sign-in, so the app never lists the account twice.
+            $secret = $this->setupKeys?->current($profileId, $claims) ?? $this->totpService->generateSecret();
 
             // Generate QR code URL
             $qrCodeUrl = $this->totpService->generateQrCodeUrl($user['email'], $secret);
@@ -498,6 +507,7 @@ class TwoFactorHandler
             // authoritative identity store that login challenges against. This
             // sets two_factor_enabled, the secret, and backup_codes_version = 1.
             $this->writeTwoFactorToProfile($profileId, $encryptedSecret, true, 1);
+            $this->setupKeys?->finish($profileId, $claims);
 
             // Generate 15 backup codes.
             $codes = $this->backupCodesService->generateCodes(15);

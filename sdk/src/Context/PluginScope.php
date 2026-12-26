@@ -144,14 +144,14 @@ interface PluginScope
 
     /**
      * One person's calendar in this workspace, for a plugin that keeps it in
-     * step with an outside one (SDK 1.284): read what is on it, keep outside
+     * step with an outside one (SDK 1.285): read what is on it, keep outside
      * events on it, and change or cancel the person's own events.
      */
     public function calendar(): WorkspaceCalendar;
 
     /**
      * The issued documents one person may see here, and their PDFs, read only
-     * (SDK 1.284).
+     * (SDK 1.285).
      */
     public function documentFiles(): DocumentFiles;
 

@@ -105,8 +105,15 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
             ->execute([$amro, 'amro@example.com']);
         $this->session($rania, 'r1');
         $epoch = $this->epoch($rania);
+        $this->unsentChanges($rania, $amro);
 
         self::assertSame(202, $this->call($this->event('account.deleted', 'sub-rania'))->getStatusCode());
+
+        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM form_submission_changes WHERE profile_id = ?', $rania), 'what was never sent goes');
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM form_submission_changes WHERE profile_id = ?', $amro));
+        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM form_drafts WHERE profile_id = ?', $rania), 'a first draft too');
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM form_drafts WHERE profile_id = ?', $amro));
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM form_submissions WHERE submitted_by_profile_id = ?', $rania), 'what was sent stays');
 
         self::assertFalse($this->linked('sub-rania'), 'a new Whity ID with the same address is a new person');
         self::assertSame(1, $this->memberships($rania), 'memberships stay until they leave');
@@ -420,6 +427,19 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
             "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, created_at)
              VALUES (:pid, :tid, :rid, NULL, 'active', :since)"
         )->execute([':pid' => $profileId, ':tid' => $tenantId, ':rid' => (int) $roleId->fetchColumn(), ':since' => $since ?? date('Y-m-d H:i:s')]);
+    }
+
+    /** Two people with unsent changes to the same returned form, and a first draft each (WHIT-2110); the first one sent it. */
+    private function unsentChanges(int $sender, int $other): void
+    {
+        $this->pdo->exec("INSERT INTO forms (id, tenant_id, form_key, name, status) VALUES (77, 3, 'leave', '{\"en\":\"Leave\"}', 'published')");
+        $this->pdo->prepare("INSERT INTO form_submissions (id, tenant_id, form_id, form_version, submitted_by_profile_id, data, submitted_at, created_at) VALUES (78, 3, 77, 1, ?, '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([$sender]);
+        foreach ([$sender, $other] as $n => $profileId) {
+            $this->pdo->prepare(
+                "INSERT INTO form_submission_changes (submission_id, tenant_id, profile_id, data, version, page) VALUES (78, 3, ?, '{\"reason\":\"private\"}', ?, 'a-page-1')"
+            )->execute([$profileId, str_repeat((string) $n, 32)]);
+            $this->pdo->prepare("INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, updated_at) VALUES (3, 77, ?, '{\"reason\":\"private\"}', NOW())")->execute([$profileId]);
+        }
     }
 
     private function session(int $profileId, string $name): void

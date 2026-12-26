@@ -6,7 +6,7 @@ namespace Whity\Sdk\Mail;
 
 /**
  * An email your plugin sent with {@see TrackedEmails::send()} that
- * the other mail server gave back (SDK 1.284).
+ * the other mail server gave back (SDK 1.285).
  *
  * It names the email by your own reference. The address, the subject and what
  * the other server wrote are never in it.

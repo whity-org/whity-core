@@ -38,7 +38,7 @@ final class CoreMessaging
         ?\Whity\Core\Mail\BrandedEmailSender $sender = null,
         // The usage ledger: each message counted on its channel (BM.17).
         ?\Whity\Core\Usage\UsageLedger $usage = null,
-        // SDK 1.284: a plugin hears that an email it sent came back.
+        // SDK 1.285: a plugin hears that an email it sent came back.
         ?\Whity\Core\Mail\TrackedEmails $tracked = null,
     ): MessagingService {
         $settings = new MessagingSettings($pdo, $secrets);

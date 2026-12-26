@@ -7,7 +7,7 @@ namespace Database\Migrations;
 use Whity\Database\Database;
 
 /**
- * Who let which plugin read the documents they may see (SDK 1.284, WHIT-2083).
+ * Who let which plugin read the documents they may see (SDK 1.285, WHIT-2083).
  *
  * One row for each person, workspace and plugin. Only the person makes one,
  * signed in; without it the plugin gets no title and no file of theirs.

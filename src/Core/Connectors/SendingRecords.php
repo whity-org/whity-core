@@ -11,7 +11,7 @@ use PDO;
  * noted before the call, forgotten together with keeping the link. After a cut
  * it says which record may have arrived, so it is never made twice by itself.
  *
- * @phpstan-type Sending array{id: int, job: string, record_type: string, whity_id: int, whity_version: ?string, reference: string, state: string, created_at: string}
+ * @phpstan-type Sending array{id: int, job: string, record_type: string, whity_id: int, whity_version: ?string, reference: string, state: string, found_id: ?string, found_name: ?string, created_at: string}
  */
 final class SendingRecords
 {
@@ -26,8 +26,12 @@ final class SendingRecords
     public const TWICE = 'twice';
     /** Archived in Whity while nobody knew: not shown, and unsure again when it returns. */
     public const GONE = 'gone';
+    /** A person said not to send it: no edit sends it either. */
+    public const LEFT = 'left';
+    /** A change to a linked record that got no answer three times: a person tries again, or its next edit does. */
+    public const NOT_SENT = 'not_sent';
     /** It may be there already: nothing but a person or our own reference moves it. */
-    public const HELD = [self::SENDING, self::UNSURE, self::TWICE, self::GONE];
+    public const HELD = [self::SENDING, self::UNSURE, self::TWICE, self::GONE, self::LEFT];
     /** After this many tries without an answer a person decides. */
     public const MOST_TRIES = 3;
 
@@ -40,7 +44,7 @@ final class SendingRecords
     {
         $held = $this->of($tenantId, $connectionId, $recordType, $whityId);
         if ($held !== null) {
-            $this->db->prepare('UPDATE connection_sync_sending SET state = :state, whity_version = :version, updated_at = :now WHERE tenant_id = :tid AND id = :id')
+            $this->db->prepare("UPDATE connection_sync_sending SET tries = CASE WHEN state = 'again' THEN tries ELSE 0 END, state = :state, whity_version = :version, updated_at = :now WHERE tenant_id = :tid AND id = :id")
                 ->execute([':state' => self::SENDING, ':version' => $whityVersion, ':now' => $now, ':tid' => $tenantId, ':id' => $held['id']]);
 
             return $held['reference'];
@@ -91,10 +95,122 @@ final class SendingRecords
         return $this->rows("job = :job AND state = 'again'", [':tid' => $tenantId, ':cid' => $connectionId, ':job' => $job], $limit);
     }
 
-    /** @return list<Sending> what waits for a person, oldest first */
+    /** @return list<Sending> new records that wait for a person, oldest first */
     public function unsure(int $tenantId, int $connectionId, int $limit): array
     {
         return $this->rows("state IN ('unsure', 'twice')", [':tid' => $tenantId, ':cid' => $connectionId], $limit);
+    }
+
+    /** @return Sending|null one that waits for a person and may be there already */
+    public function unsureOne(int $tenantId, int $connectionId, int $id): ?array
+    {
+        return $this->rows("state = 'unsure' AND id = :id", [':tid' => $tenantId, ':cid' => $connectionId, ':id' => $id])[0] ?? null;
+    }
+
+    /** @return list<Sending> changes that were set aside, oldest first */
+    public function notSent(int $tenantId, int $connectionId, int $limit): array
+    {
+        return $this->rows("state = 'not_sent'", [':tid' => $tenantId, ':cid' => $connectionId], $limit);
+    }
+
+    /**
+     * A change to a linked record got no answer: noted, and sent first at the
+     * next run. A new change starts counting from nothing.
+     *
+     * @return int the note's id
+     */
+    public function change(int $tenantId, int $connectionId, string $job, string $recordType, int $whityId, string $whityVersion, string $now): int
+    {
+        $held = $this->of($tenantId, $connectionId, $recordType, $whityId);
+        if ($held === null || $held['state'] !== self::AGAIN) {
+            $this->start($tenantId, $connectionId, $job, $recordType, $whityId, $whityVersion, $now);
+            $held = $this->of($tenantId, $connectionId, $recordType, $whityId);
+        }
+        $id = (int) ($held['id'] ?? 0);
+        $this->db->prepare("UPDATE connection_sync_sending SET state = 'again', whity_version = :version, updated_at = :now WHERE tenant_id = :tid AND id = :id")
+            ->execute([':version' => $whityVersion, ':now' => $now, ':tid' => $tenantId, ':id' => $id]);
+
+        return $id;
+    }
+
+    /**
+     * A record there looks like this one. Its name is a person's, kept only
+     * while a person is asked about it ({@see forgetFound()}).
+     */
+    public function found(int $tenantId, int $id, string $externalId, ?string $name, string $now): void
+    {
+        $this->db->prepare("UPDATE connection_sync_sending SET found_id = :xid, found_name = :name, updated_at = :now WHERE tenant_id = :tid AND id = :id AND state IN ('sending', 'unsure')")
+            ->execute([':xid' => $externalId, ':name' => $name === null ? null : mb_substr($name, 0, 255), ':now' => $now, ':tid' => $tenantId, ':id' => $id]);
+    }
+
+    /**
+     * A contact changed its name or email, so the name found for it may not be
+     * the right one to show, or to keep: what was found stays, by its id. One
+     * that was archived isn't asked about any more, and one that is gone for
+     * good leaves nothing.
+     */
+    public static function contactChanged(PDO $db, int $tenantId, int $contactId): void
+    {
+        $db->prepare("UPDATE connection_sync_sending SET found_name = NULL WHERE tenant_id = :tid AND record_type = 'contact' AND whity_id = :wid AND found_name IS NOT NULL")
+            ->execute([':tid' => $tenantId, ':wid' => $contactId]);
+    }
+
+    public static function contactArchived(PDO $db, int $tenantId, int $contactId): void
+    {
+        $db->prepare("UPDATE connection_sync_sending SET found_id = NULL, found_name = NULL WHERE tenant_id = :tid AND record_type = 'contact' AND whity_id = :wid")
+            ->execute([':tid' => $tenantId, ':wid' => $contactId]);
+    }
+
+    public static function contactDeleted(PDO $db, int $tenantId, int $contactId): void
+    {
+        $db->prepare("DELETE FROM connection_sync_sending WHERE tenant_id = :tid AND record_type = 'contact' AND whity_id = :wid")
+            ->execute([':tid' => $tenantId, ':wid' => $contactId]);
+    }
+
+    /** Nothing is linked for this connection any more. */
+    public static function forgetFound(PDO $db, int $tenantId, int $connectionId): void
+    {
+        $db->prepare('UPDATE connection_sync_sending SET found_id = NULL, found_name = NULL WHERE tenant_id = :tid AND connection_id = :cid')
+            ->execute([':tid' => $tenantId, ':cid' => $connectionId]);
+    }
+
+    /** That record isn't there any more. */
+    public function notFound(int $tenantId, int $connectionId, string $recordType, string $externalId): void
+    {
+        $this->db->prepare('UPDATE connection_sync_sending SET found_id = NULL, found_name = NULL WHERE tenant_id = :tid AND connection_id = :cid AND record_type = :rt AND found_id = :xid')
+            ->execute([':tid' => $tenantId, ':cid' => $connectionId, ':rt' => $recordType, ':xid' => $externalId]);
+    }
+
+    /**
+     * A person decided about an unsure one. False when somebody, or our own
+     * reference coming back, was first.
+     *
+     * @param self::AGAIN|self::LINKED $state
+     */
+    public function decided(int $tenantId, int $id, string $state, string $now): bool
+    {
+        $stmt = $this->db->prepare("UPDATE connection_sync_sending SET state = :state, found_id = NULL, found_name = NULL, tries = 0, updated_at = :now WHERE tenant_id = :tid AND id = :id AND state = 'unsure'");
+        $stmt->execute([':state' => $state, ':now' => $now, ':tid' => $tenantId, ':id' => $id]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * A person said not to send it. A new record is never sent then, a change is
+     * dropped. Null when it isn't waiting any more.
+     *
+     * @return int|null the record's id in Whity
+     */
+    public function leave(int $tenantId, int $connectionId, int $id, string $now): ?int
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE connection_sync_sending SET state = CASE WHEN state = 'not_sent' THEN 'linked' ELSE 'left' END, found_id = NULL, found_name = NULL, updated_at = :now
+              WHERE tenant_id = :tid AND connection_id = :cid AND id = :id AND state IN ('unsure', 'twice', 'not_sent') RETURNING whity_id"
+        );
+        $stmt->execute([':now' => $now, ':tid' => $tenantId, ':cid' => $connectionId, ':id' => $id]);
+        $whityId = $stmt->fetchColumn();
+
+        return $whityId === false ? null : (int) $whityId;
     }
 
     /** One more try without an answer. Returns how many there were. */
@@ -106,23 +222,24 @@ final class SendingRecords
         return (int) $stmt->fetchColumn();
     }
 
-    /** @param self::AGAIN|self::LINKED|self::TWICE|self::UNSURE|self::GONE $state */
+    /** @param self::AGAIN|self::LINKED|self::TWICE|self::UNSURE|self::GONE|self::NOT_SENT $state */
     public function become(int $tenantId, int $id, string $state, string $now): void
     {
-        $this->db->prepare('UPDATE connection_sync_sending SET state = :state, updated_at = :now WHERE tenant_id = :tid AND id = :id')
+        $found = $state === self::UNSURE ? '' : ', found_id = NULL, found_name = NULL';
+        $this->db->prepare("UPDATE connection_sync_sending SET state = :state{$found}, updated_at = :now WHERE tenant_id = :tid AND id = :id")
             ->execute([':state' => $state, ':now' => $now, ':tid' => $tenantId, ':id' => $id]);
     }
 
     /**
-     * A person asked for it. Null when it isn't unsure any more: it was linked, or somebody else asked first.
+     * A person asked for it. Null when it isn't waiting any more: it was linked, or somebody else asked first.
      *
      * @return int|null the record's id in Whity
      */
     public function askedAgain(int $tenantId, int $connectionId, int $id, string $now): ?int
     {
         $stmt = $this->db->prepare(
-            "UPDATE connection_sync_sending SET state = 'again', tries = 0, updated_at = :now
-              WHERE tenant_id = :tid AND connection_id = :cid AND id = :id AND state = 'unsure' RETURNING whity_id"
+            "UPDATE connection_sync_sending SET state = 'again', tries = 0, found_id = NULL, found_name = NULL, updated_at = :now
+              WHERE tenant_id = :tid AND connection_id = :cid AND id = :id AND state IN ('unsure', 'not_sent') RETURNING whity_id"
         );
         $stmt->execute([':now' => $now, ':tid' => $tenantId, ':cid' => $connectionId, ':id' => $id]);
         $whityId = $stmt->fetchColumn();
@@ -153,6 +270,8 @@ final class SendingRecords
             'whity_version' => is_string($r['whity_version']) ? $r['whity_version'] : null,
             'reference' => (string) $r['reference'],
             'state' => (string) $r['state'],
+            'found_id' => is_string($r['found_id'] ?? null) ? $r['found_id'] : null,
+            'found_name' => is_string($r['found_name'] ?? null) ? $r['found_name'] : null,
             'created_at' => (string) $r['created_at'],
         ], array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
