@@ -125,7 +125,7 @@ final class AuditSentences
      *   audit.sentence.email_verification_confirmed = {actor} confirmed an email address
      *   audit.sentence.email_verification_failed = An email confirmation failed
      *   audit.sentence.email_verification_requested = {actor} asked to confirm an email address
-     *   audit.sentence.loyalty_balance_corrected = {actor} corrected {target}'s loyalty balance
+     *   audit.sentence.loyalty_balance_corrected = {actor} corrected the loyalty balance of {target}
      *   audit.sentence.loyalty_code_renewed = {actor} got a new code for their loyalty card
      *   audit.sentence.loyalty_entry_undone = {actor} undid a loyalty entry of {target}
      *   audit.sentence.loyalty_name_check_done = {actor} checked a customer's name before a reward
@@ -295,6 +295,7 @@ final class AuditSentences
      *   audit.target.record = a record
      *   audit.target.role = a role
      *   audit.target.unit = a unit
+     *   audit.target.customer = a customer
      *   audit.target.payment = a payment
      *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
@@ -408,7 +409,7 @@ final class AuditSentences
         'email.verification.confirmed' => '{actor} confirmed an email address',
         'email.verification.failed' => 'An email confirmation failed',
         'email.verification.requested' => '{actor} asked to confirm an email address',
-        'loyalty.balance.corrected' => "{actor} corrected {target}'s loyalty balance",
+        'loyalty.balance.corrected' => '{actor} corrected the loyalty balance of {target}',
         'loyalty.code.renewed' => '{actor} got a new code for their loyalty card',
         'loyalty.entry.undone' => '{actor} undid a loyalty entry of {target}',
         'loyalty.name_check.done' => "{actor} checked a customer's name before a reward",

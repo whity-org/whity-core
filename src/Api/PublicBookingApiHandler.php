@@ -161,7 +161,7 @@ final class PublicBookingApiHandler
                 // WHIT-1298 (#2203): false when booking is refused until an admin
                 // sets up the bot check, so the page says so up front.
                 'bot_check_ready' => $this->bot->isReady(),
-            ]]);
+            ]])->withHeaders(['Cache-Control' => 'public, no-cache']);
         });
     }
 
@@ -578,7 +578,7 @@ final class PublicBookingApiHandler
                 ? \Whity\Core\Calendar\EmbedOrigins::frameAncestors(implode(',', $this->booking->settingsFor($workspace['id'])->embedOrigins))
                 : "'none'";
 
-            return Response::json(['data' => ['frame_ancestors' => $ancestors]]);
+            return Response::json(['data' => ['frame_ancestors' => $ancestors]])->withHeaders(['Cache-Control' => 'public, no-cache']);
         });
     }
 

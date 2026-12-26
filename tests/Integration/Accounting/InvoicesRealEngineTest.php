@@ -6,6 +6,7 @@ namespace Tests\Integration\Accounting;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
@@ -14,19 +15,38 @@ use Whity\Core\Accounting\InvoiceApprovals;
 use Whity\Core\Accounting\InvoiceCounter;
 use Whity\Core\Accounting\InvoiceQuoteConversion;
 use Whity\Core\Accounting\InvoiceRoutes;
+use Whity\Core\Accounting\InvoiceRouteSubject;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
-use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Audience\ExplicitRuleResolver;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
+use Whity\Core\Document\Routing\RoleRuleResolver;
+use Whity\Core\Document\Routing\RouteContentSheet;
+use Whity\Core\Document\Routing\RouteEdgeRepository;
+use Whity\Core\Document\Routing\RouteEventRepository;
+use Whity\Core\Document\Routing\RouteRecipientRepository;
+use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteStepRepository;
+use Whity\Core\Document\Routing\RouteSubjectRegistry;
+use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
+use Whity\Core\Document\Routing\RoutingRuleRegistry;
+use Whity\Core\Group\GroupResolver;
+use Whity\Core\Group\GroupRuleResolver;
+use Whity\Core\Group\UserGroupRepository;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Accounting\EInvoiceResult;
 use Whity\Sdk\Accounting\Invoice;
@@ -49,6 +69,8 @@ use Whity\Sdk\Sales\QuoteSnapshotLine;
  */
 final class InvoicesRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -350,10 +372,14 @@ final class InvoicesRealEngineTest extends TestCase
             /** @var list<int> */
             public array $sent = [];
             public ?int $routeId = 77;
+            public ?\Closure $meanwhile = null;
 
             public function issue(int $tenantId, ?int $actor, array $invoice): ?int
             {
                 $this->sent[] = (int) $invoice['id'];
+                if ($this->meanwhile !== null) {
+                    ($this->meanwhile)();
+                }
 
                 return $this->routeId;
             }
@@ -374,6 +400,104 @@ final class InvoicesRealEngineTest extends TestCase
         $approved = $this->invoices->get(1, $draft['id']);
         self::assertSame('issued', $approved['status']);
         self::assertSame('INV-2026-0001', $approved['number']);
+
+        // While the route starts, the invoice is already held.
+        $held = $this->draft();
+        $refused = null;
+        $route->meanwhile = function () use ($held, &$refused): void {
+            try {
+                $this->invoices->update(1, $held['id'], ['notes' => 'Something else']);
+            } catch (AccountingRejectedException $e) {
+                $refused = $e->getMessage();
+            }
+        };
+        $this->invoices->issue(1, $held['id'], self::AMRO);
+        self::assertSame('This invoice is waiting for approval', $refused);
+
+        // A route that approves by itself while it starts.
+        $atOnce = $this->draft();
+        $route->meanwhile = fn () => $this->invoices->approve(1, $atOnce['id'], self::AMRO);
+        $issued = $this->invoices->issue(1, $atOnce['id'], self::AMRO);
+        self::assertSame('issued', $issued['status']);
+        self::assertSame(77, $issued['route_id']);
+        self::assertSame('INV-2026-0002', $issued['number']);
+    }
+
+    /** WHIT-2056: people hear of a route once the invoice waits for it, and never of one that failed. */
+    public function testNobodyIsToldBeforeTheInvoiceIsSaved(): void
+    {
+        $draft = $this->draft();
+        /** @var list<array{open: bool, status: string}> $told */
+        $told = [];
+        $this->hooks->listen(Events::DOCUMENT_ROUTED, function (array $data) use (&$told, $draft): array {
+            $told[] = ['open' => $this->pdo->inTransaction(), 'status' => (string) $this->invoices->get(1, $draft['id'])['status']];
+
+            return $data;
+        });
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'invoice-approver', '', 1, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (11, 1, 901, 'active', 'member', CURRENT_TIMESTAMP)");
+        $approvals = new class ($this->router()) implements InvoiceApprovals {
+            public bool $fail = true;
+
+            public function __construct(private readonly DocumentRouter $router)
+            {
+            }
+
+            public function issue(int $tenantId, ?int $actor, array $invoice): int
+            {
+                $started = $this->router->issueOnSubject($tenantId, $actor, InvoiceRouteSubject::TYPE, (int) $invoice['id'], null, 'Invoice for Example Cafe', [
+                    ['rule_kind' => 'explicit', 'rule_config' => ['profile_ids' => [11]], 'decision' => true],
+                ]);
+                if ($this->fail) {
+                    throw new AccountingRejectedException('Something after the route started', 409);
+                }
+
+                return (int) $started['route']['id'];
+            }
+        };
+        $this->invoices->useApprovals($approvals);
+
+        try {
+            $this->invoices->issue(1, $draft['id'], self::AMRO);
+            self::fail('it failed after the route started');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame('Something after the route started', $e->clientMessage);
+        }
+        self::assertSame([], $told, 'nobody is told');
+        self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM document_routes'));
+        self::assertSame('draft', $this->invoices->get(1, $draft['id'])['status']);
+
+        $approvals->fail = false;
+        $waiting = $this->invoices->issue(1, $draft['id'], self::AMRO);
+        self::assertSame('waiting_approval', $waiting['status']);
+        self::assertSame([['open' => false, 'status' => 'waiting_approval']], $told);
+    }
+
+    private function router(): DocumentRouter
+    {
+        $rules = new RoutingRuleRegistry();
+        $rules->registerCoreRoutingRules(
+            new RoleRuleResolver($this->pdo),
+            new RoleBelowActorRuleResolver($this->pdo),
+            new ExplicitRuleResolver(),
+            new GroupRuleResolver(new GroupResolver($this->pdo, new UserGroupRepository($this->pdo), static fn (): RoutingRuleRegistry => $rules)),
+        );
+        $subjects = new RouteSubjectRegistry();
+        $subjects->register(new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices));
+
+        return new DocumentRouter(
+            $this->pdo,
+            new RouteRepository($this->pdo),
+            new RouteStepRepository($this->pdo),
+            new RouteEventRepository($this->pdo),
+            new RouteRecipientRepository($this->pdo),
+            new RouteEdgeRepository($this->pdo),
+            $rules,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            $this->hooks,
+            $subjects,
+            new RouteSubjectVersionRepository($this->pdo),
+        );
     }
 
     public function testAnInvoiceIsNotIssuedWhenItsChosenRouteNoLongerExists(): void
@@ -498,6 +622,31 @@ final class InvoicesRealEngineTest extends TestCase
         $held = $statement->fetchAll(PDO::FETCH_COLUMN);
         self::assertContains(CorePermissions::INVOICES_READ, $held);
         self::assertContains(CorePermissions::INVOICES_WRITE, $held);
+    }
+
+    /** WHIT-2039: whoever approves an invoice reads who it is for, its lines and its amounts, in its own currency. */
+    public function testWhoeverApprovesAnInvoiceReadsWhatItSays(): void
+    {
+        $subject = new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices);
+        $invoice = $this->draft();
+        $id = is_int($invoice['id']) ? $invoice['id'] : 0;
+        $sheet = new RouteContentSheet();
+        $subject->describe(1, $subject->snapshot(1, $id) ?? [], $sheet);
+        $content = $sheet->present();
+
+        self::assertNotNull($content);
+        $read = array_column($content['rows'], 'value', 'label');
+        self::assertSame('Example Cafe', $read['Customer'] ?? null);
+        self::assertMatchesRegularExpression('/^JOD \d+\.\d{3}$/', $read['Total'] ?? '');
+        self::assertSame(['Description', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'), 'nothing is discounted, so there is no discount column');
+        $decorating = $content['table']['rows'][1] ?? [];
+        self::assertSame(['Decorating', 'JOD 4.000', 'JOD 10.000'], [$decorating[0] ?? null, $decorating[2] ?? null, $decorating[3] ?? null]);
+
+        self::assertSame(['lines.variant_id', 'lines.tax_code'], self::leftOutOf($subject, 1, $id));
+
+        $bill = new RouteContentSheet();
+        (new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices, InvoiceRouteSubject::BILL))->describe(1, ['customer' => 'Jordan Flour Mills'], $bill);
+        self::assertSame(['Supplier' => 'Jordan Flour Mills'], array_column($bill->present()['rows'] ?? [], 'value', 'label'));
     }
 
     /** @return array<string, mixed> */

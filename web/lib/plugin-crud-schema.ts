@@ -135,6 +135,8 @@ export interface CrudField {
   helpTexts?: DeclaredNames;
   kind: CrudFieldKind;
   required: boolean;
+  /** Present when the schema accepts `null`: how an emptied field is saved. */
+  nullable?: true;
   /** Present for `kind: "select"` — the enum values as strings. */
   options?: string[];
   /** Present when the schema declares a maxLength constraint. */
@@ -536,6 +538,9 @@ function fieldsFromOperation(
     const helpTexts = declaredHelp(raw, prop);
     if (helpTexts !== null) {
       field.helpTexts = helpTexts;
+    }
+    if (prop.nullable === true) {
+      field.nullable = true;
     }
     if (kind === 'select' && prop.enum !== undefined) {
       field.options = prop.enum.map((value) => String(value));

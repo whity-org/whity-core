@@ -308,6 +308,12 @@ final class PluginTrust
         $stmt->execute();
     }
 
+    /** Whether the accepted revocation list names this version, whatever the action. */
+    public function isWithdrawn(string $plugin, string $version): bool
+    {
+        return $this->revocationOf($plugin, $version) !== null;
+    }
+
     /** @return array<string, mixed>|null The list entry naming this version. */
     private function revocationOf(string $plugin, string $version): ?array
     {

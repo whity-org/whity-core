@@ -11,6 +11,7 @@ use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\PublicFormLink;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Http\RequestHost;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\ProfileProvisioner;
@@ -159,15 +160,20 @@ final class EmailCodeSignInHandler
             // A newcomer's mail names the workspace the code joins.
             $workspace = $form['tenant_id'] ?? ($profileId === null ? $joinTenantId : null);
             if ($send) {
-                $this->mailer->send(
-                    $email,
-                    $issued['code'],
-                    $workspace === null ? null : $this->tenants->findNameById($workspace),
-                    ($body['language'] ?? null) === 'ar' ? 'ar' : 'en',
-                );
+                // Sent once the answer has gone out, so that neither how long
+                // it took nor a failed send says anything about the address.
+                $name = $workspace === null ? null : $this->tenants->findNameById($workspace);
+                $language = ($body['language'] ?? null) === 'ar' ? 'ar' : 'en';
+                AfterResponse::defer(function () use ($email, $issued, $name, $language): void {
+                    try {
+                        $this->mailer->send($email, $issued['code'], $name, $language);
+                    } catch (\Throwable $e) {
+                        \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] sending failed: ' . $e->getMessage());
+                    }
+                });
             }
         } catch (\Throwable $e) {
-            \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] sending failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] could not make a code: ' . $e->getMessage());
 
             return Response::error('We couldn\'t send the code. Try again later.', 503);
         }

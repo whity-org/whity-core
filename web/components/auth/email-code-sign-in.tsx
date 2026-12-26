@@ -15,6 +15,7 @@ import { Button } from '@whity/ui/button';
 import { OtpInput } from '@whity/ui/otp-input';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Input } from '@/components/ui/input';
+import { NothingCame } from '@/components/auth/nothing-came';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { api } from '@/lib/api/client';
 import { useThemeMode } from '@/lib/theme-mode-context';
@@ -390,6 +391,7 @@ export function EmailCodeSignIn({
           {t('emailCode.otherEmail', 'Use another email')}
         </Button>
       </div>
+      {!done && <NothingCame />}
     </form>
   );
 }

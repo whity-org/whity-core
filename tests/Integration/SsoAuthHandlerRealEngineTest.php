@@ -1015,7 +1015,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
 
         $pause();
         self::assertStringContainsString('/login?sso_error=access_paused', $come(), 'not linked yet');
-        self::assertSame(1, (int) $this->col("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.login.failure' AND metadata LIKE '%access_paused%'"));
+        self::assertSame(1, (int) $this->col("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.login.failure' AND CAST(metadata AS TEXT) LIKE '%access_paused%'"));
         $this->exec("UPDATE profiles SET status = 'inactive' WHERE id = {$this->profileId}");
         self::assertStringContainsString('/login?sso_error=no_membership', $come(), 'switched off, not linked yet');
         $this->exec("UPDATE profiles SET status = 'active' WHERE id = {$this->profileId}");

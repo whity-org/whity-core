@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteSubjectApprovedInterface;
+use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\RBAC\CorePermissions;
+use Whity\Sdk\Inventory\Quantity;
 
 /**
  * An invoice travelling its route (WHIT-1318 A2a, design section 32 §9.1):
  * subject type `accounting.invoice`. Approved, it is issued as the person who
  * decided; turned down or sent back, it is a draft again.
  */
-final class InvoiceRouteSubject implements RouteSubjectProviderInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
+final class InvoiceRouteSubject implements RouteSubjectProviderInterface, RouteSubjectContentInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
 {
     public const TYPE = 'accounting.invoice';
     /** A supplier bill travelling the bill route (WHIT-1318 A3a). */
@@ -68,6 +72,47 @@ final class InvoiceRouteSubject implements RouteSubjectProviderInterface, RouteS
                 'variant_id', 'description', 'quantity', 'quantity_decimals', 'unit_price_minor', 'discount_bp', 'tax_code', 'total_minor',
             ])), $invoice['lines']),
         ];
+    }
+
+    public function valuePermission(): ?string
+    {
+        return $this->type === self::BILL ? CorePermissions::BILLS_READ : null;
+    }
+
+    public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
+    {
+        $currency = $recorded['currency'] ?? null;
+        // The number is not recorded: a draft has none, and the page's title says it.
+        $sheet
+            ->row($this->type === self::BILL ? 'supplier' : 'customer', $recorded['customer'] ?? null)
+            ->row('date', $recorded['issue_date'] ?? null, RouteContentSheet::DATE)
+            ->row('due', $recorded['due_date'] ?? null, RouteContentSheet::DATE)
+            ->money('subtotal', $recorded['subtotal_minor'] ?? null, $currency)
+            ->money('tax', $recorded['tax_minor'] ?? null, $currency)
+            ->money('total', $recorded['total_minor'] ?? null, $currency)
+            ->table([
+                'description' => RouteContentSheet::TEXT,
+                'quantity' => RouteContentSheet::NUMBER,
+                'price' => RouteContentSheet::MONEY,
+                'discount' => RouteContentSheet::NUMBER,
+                'amount' => RouteContentSheet::MONEY,
+            ], $recorded['lines'] ?? null, static fn (array $l): array => [
+                'description' => RouteContentSheet::text($l['description'] ?? null),
+                'quantity' => self::quantity($l['quantity'] ?? null, $l['quantity_decimals'] ?? null),
+                'price' => RouteContentSheet::amount($l['unit_price_minor'] ?? null, $currency),
+                'discount' => RouteContentSheet::percent($l['discount_bp'] ?? null),
+                'amount' => RouteContentSheet::amount($l['total_minor'] ?? null, $currency),
+            ]);
+    }
+
+    private static function quantity(mixed $steps, mixed $decimals): ?string
+    {
+        if ($steps === null) {
+            return null;
+        }
+
+        return is_int($steps) && is_int($decimals) && $decimals >= 0 && $decimals <= Quantity::MAX_DECIMALS
+            ? (new Quantity($steps, $decimals))->toDecimal() : RouteContentSheet::UNSHOWN;
     }
 
     public function editableWhenSentBack(): bool

@@ -184,6 +184,14 @@ class SecurityHeadersTest extends TestCase
         }
     }
 
+    public function testAnAnswerThatSaysNothingAboutBeingKeptIsNotKept(): void
+    {
+        $headers = SecurityHeaders::headers('production');
+
+        $this->assertSame('private, no-store', SecurityHeaders::respectingHandlerCsp($headers, ['content-type' => 'application/pdf'])['Cache-Control'] ?? null);
+        $this->assertArrayNotHasKey('Cache-Control', SecurityHeaders::respectingHandlerCsp($headers, ['cache-control' => 'public, max-age=300']));
+    }
+
     public function testRespectingHandlerCspKeepsTheDefaultWhenResponseHasNone(): void
     {
         $securityHeaders = SecurityHeaders::headers('production');

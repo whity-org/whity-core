@@ -42,6 +42,9 @@ final class ProtectedResource
         // The split's areas and access levels for consent screens ({@see ScopeCatalogue}), read when asked.
         /** @var (\Closure(): list<array{id: string, title: string, titleAr: string, levels: array{read?: string, edit?: string}}>)|null */
         private readonly ?\Closure $scopeGroups = null,
+        // The operator's single sign-on client at the issuer ({@see SsoClient}), read when asked.
+        /** @var (\Closure(string): ?string)|null */
+        private readonly ?\Closure $ssoClient = null,
     ) {}
 
     /**
@@ -80,15 +83,17 @@ final class ProtectedResource
     /**
      * From MCP_OAUTH_ISSUER (or, given a resolver, the environment else the
      * saved Whity ID connection) and the MCP endpoint (APP_URL + /mcp).
+     *
+     * @param (\Closure(string): ?string)|null $ssoClient The operator's sign-on client at an issuer.
      */
-    public static function fromEnv(?string $resource, ?OAuthIssuer $issuer = null): self
+    public static function fromEnv(?string $resource, ?OAuthIssuer $issuer = null, ?\Closure $ssoClient = null): self
     {
         if ($issuer !== null) {
-            return new self($issuer, $resource);
+            return new self($issuer, $resource, ssoClient: $ssoClient);
         }
         $fromEnv = $_ENV['MCP_OAUTH_ISSUER'] ?? getenv('MCP_OAUTH_ISSUER');
         $fromEnv = is_string($fromEnv) ? rtrim(trim($fromEnv), '/') : '';
-        return new self($fromEnv === '' ? null : $fromEnv, $resource);
+        return new self($fromEnv === '' ? null : $fromEnv, $resource, ssoClient: $ssoClient);
     }
 
     /** The issuer as configured now, whether or not the resource is known. */
@@ -181,6 +186,12 @@ final class ProtectedResource
             'bearer_methods_supported' => ['header'],
             'resource_name'            => $this->resourceName,
         ];
+        // Which client of the issuer this installation signs people in with, so the issuer can tell
+        // whose entry it is. On the server's own document only: a split or an agent is not an installation.
+        $client = $this->ssoClient !== null ? ($this->ssoClient)($issuer) : null;
+        if ($client !== null) {
+            $document['sso_client_id'] = $client;
+        }
         // A consent screen's per-area choices, and the scopes it may put in
         // `scope` (each narrows the caller's RBAC, never widens it).
         $groups = $this->scopeGroups !== null ? ($this->scopeGroups)() : [];

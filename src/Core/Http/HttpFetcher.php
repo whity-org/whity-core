@@ -364,6 +364,9 @@ final class HttpFetcher implements HttpClient
         if ($this->transport !== null) {
             return ($this->transport)($pinnedUrl, $options);
         }
+        if (($options['http']['method'] ?? 'GET') !== 'GET') {
+            Outcome::done();
+        }
         if (TimedCall::possible()) {
             $http = $options['http'];
             $headers = array_values(array_filter(explode("\r\n", (string) $http['header'])));

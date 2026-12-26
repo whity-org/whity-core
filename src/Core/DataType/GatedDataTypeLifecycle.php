@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\DataType;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Sdk\DataType\DataTypeLifecycle;
 
 /**
@@ -48,6 +49,10 @@ use Whity\Sdk\DataType\DataTypeLifecycle;
  *     with no declared permission is not "open", it was never offered;
  *  3. the caller lacks the action's declared permission → 403 naming it,
  *     resolved through the same {@see RoleChecker} the RBAC middleware uses.
+ *
+ * The workspace's switch comes with them, as on the plugin's own routes: the
+ * types of a plugin that is off there are unknown, and those of a plugin whose
+ * paid access ended can be read and not changed.
  *
  * Only then does the transition run, and everything it enforces — the state
  * rules, the declared guards, the composition checks, the plugin veto — is
@@ -228,6 +233,25 @@ final class GatedDataTypeLifecycle implements DataTypeLifecycle
         return $outcomes;
     }
 
+    /** @var (\Closure(string, int): string)|null plugin name, tenant id => a CodePluginActivation::STATE_* */
+    private ?\Closure $pluginState = null;
+
+    /**
+     * Follow each workspace's switch for the plugin a type belongs to. Without
+     * it (a command with no workspaces' switches) every plugin counts as on.
+     *
+     * @param \Closure(string, int): string $pluginState
+     */
+    public function followPluginState(\Closure $pluginState): void
+    {
+        $this->pluginState = $pluginState;
+    }
+
+    private function pluginState(DataTypeDefinition $definition, int $tenantId): string
+    {
+        return $this->pluginState === null ? CodePluginActivation::STATE_ON : ($this->pluginState)($definition->source(), $tenantId);
+    }
+
     /**
      * Whether this caller may perform an action on this type — and if not, the
      * refusal to answer with.
@@ -256,6 +280,10 @@ final class GatedDataTypeLifecycle implements DataTypeLifecycle
             return LifecycleResult::unsupported($action . '_not_offered');
         }
 
+        if ($action !== LifecycleAction::READ && $this->pluginState($definition, $tenantId) !== CodePluginActivation::STATE_ON) {
+            return LifecycleResult::refused('plugin_read_only');
+        }
+
         if (!$this->may($definition, $action, $actorProfileId, $tenantId)) {
             return LifecycleResult::forbidden((string) $definition->permissionFor($action));
         }
@@ -277,6 +305,11 @@ final class GatedDataTypeLifecycle implements DataTypeLifecycle
     {
         $permission = $definition->permissionFor($action);
         if ($permission === null) {
+            return false;
+        }
+
+        $state = $this->pluginState($definition, $tenantId);
+        if ($state === CodePluginActivation::STATE_OFF || ($state !== CodePluginActivation::STATE_ON && $action !== LifecycleAction::READ)) {
             return false;
         }
 

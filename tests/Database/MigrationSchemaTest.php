@@ -245,7 +245,7 @@ final class MigrationSchemaTest extends TestCase
         // late migration still runs on an install that already has the newer ones. An
         // entry needs the orchestrator, as a permanent skip does.
         /** @var array<int, string> $heldByOpenPullRequest */
-        $heldByOpenPullRequest = [501 => 'pull request 3284'];
+        $heldByOpenPullRequest = [];
 
         $deleted = array_values(array_filter(
             $missing,
