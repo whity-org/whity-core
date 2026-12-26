@@ -85,6 +85,12 @@ export function DeleteWorkspace({
         // Something began meanwhile: the card names it once it is read again.
         void refetchSilent();
         return;
+      case 'billing_off':
+        addToast(
+          t('myWorkspaces.delete.billingOff', 'This workspace has a subscription, and payments are off here at the moment, so it can’t be stopped. Nothing changed. Ask whoever runs this installation.'),
+          'error',
+        );
+        return;
       case 'billing_unavailable':
         addToast(
           t('myWorkspaces.delete.billing', 'The payment service did not answer, so nothing changed. Try again in a few minutes.'),
@@ -430,7 +436,9 @@ export function ClosingWorkspace({ workspaceId, name, onKept }: { workspaceId: n
           </CardDescription>
           {closing.is_late && (
             <CardDescription>
-              {t('myWorkspaces.closing.lateText', 'Its time is over, but something still has to end first. You can still keep it.')}
+              {closing.waits_for_subscription
+                ? t('myWorkspaces.closing.lateSubscription', 'Its time is over, but its subscription has to end first, so that you aren’t charged for a workspace that is gone. Payments are off here at the moment: ask whoever runs this installation. You can still keep the workspace.')
+                : t('myWorkspaces.closing.lateText', 'Its time is over, but something still has to end first. You can still keep it.')}
             </CardDescription>
           )}
         </div>

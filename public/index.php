@@ -4005,6 +4005,7 @@ $subscriptionHandler = new \Whity\Api\SubscriptionApiHandler(
 );
 $router->register('GET', '/api/tenants/{id:\d+}/subscription', [$subscriptionHandler, 'getForTenant'], null, null, CorePermissions::SUBSCRIPTIONS_MANAGE);
 $router->register('PUT', '/api/tenants/{id:\d+}/subscription', [$subscriptionHandler, 'setForTenant'], null, null, CorePermissions::SUBSCRIPTIONS_MANAGE);
+$router->register('POST', '/api/tenants/{id:\d+}/subscription/ended', [$subscriptionHandler, 'endedElsewhere'], null, null, CorePermissions::SUBSCRIPTIONS_MANAGE);
 $router->register('GET', '/api/subscription',                  [$subscriptionHandler, 'getSelf'],      null, null, CorePermissions::SETTINGS_READ);
 
 // 13a-storage. The platform STORAGE DRIVER, built once and shared.
@@ -10040,6 +10041,8 @@ $workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
     static fn (): array => \Whity\Core\Tenant\Deletion\PurgeTables::describedBy($pluginLoader->getPlugins()),
 );
 $tenantsHandler->useDeletion($workspaceDeletion);
+// WHIT-2130: a subscription nobody here can stop, and the operator's word that it was ended.
+$subscriptionHandler->useRenewal(new \Whity\Core\Tenant\Deletion\WorkspaceRenewal($billingPortal), $auditLogger);
 \Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
     $db->getPdo(),
     $brandedEmailSender,

@@ -355,7 +355,8 @@ final class WorkspacePurgeRealEngineTest extends TestCase
                 $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, words) VALUES ({$id}, {$workspace}, 'note {$id}')");
             }
         }
-        $this->fillBoth();
+        // Its subscription is over: nothing here could stop one that is not (WHIT-2130).
+        $this->fillBoth(['tenant_plan' => ['status' => 'canceled']]);
         $silent = $this->createStub(PluginInterface::class);
         $silent->method('getName')->willReturn('Acme');
         $purge = function (object $plugin): PurgeResult {
