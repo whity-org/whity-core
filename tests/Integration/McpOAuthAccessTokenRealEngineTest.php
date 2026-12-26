@@ -141,6 +141,17 @@ final class McpOAuthAccessTokenRealEngineTest extends TestCase
         $this->verifier()->verify($this->token(['sub' => 'sub-1']));
     }
 
+    public function testATokenFromBeforeThePersonWasSignedOutEverywhereIsNull(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $moment = time() - 30;
+        $this->pdo->prepare('UPDATE profiles SET signed_out_before_issuer = ? WHERE id = ?')->execute([$moment, $profileId]);
+
+        self::assertNull($this->verifier()->verify($this->token(['sub' => 'sub-1', 'iat' => $moment])));
+        self::assertNotNull($this->verifier()->verify($this->token(['sub' => 'sub-1', 'iat' => $moment + 1])));
+    }
+
     public function testATokenWithNoMcpScopeIsRefused(): void
     {
         $this->member($this->linkedProfile('sub-1'), 7);

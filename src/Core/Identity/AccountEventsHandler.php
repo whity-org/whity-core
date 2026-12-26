@@ -10,6 +10,7 @@ use Whity\Auth\SessionService;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Http\HttpClient;
+use Whity\Core\Remote\RemoteRelay;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\WorkspaceOwnership;
@@ -41,6 +42,17 @@ use Whity\Sdk\Hooks\Events;
  *                    (token_epoch + 1 and every session revoked, as
  *                    deactivating does), because a closed Whity ID cannot
  *                    sign in and should not stay signed in either.
+ *   sessions.ended   ends what the person started here at or before the
+ *                    event's `toe`: their password at Whity ID changed
+ *                    (WHIT-2128). Sessions of that time are revoked, and the
+ *                    moment is kept on the profile, so a token without a row (a
+ *                    sign-in half done, an AI app's token from Whity ID) is
+ *                    refused as well. A session begun after `toe` stays, however
+ *                    late the event comes, which is why it isn't
+ *                    token_epoch + 1. Paired devices and MCP tokens end up to
+ *                    the event's ARRIVAL: until then an earlier session could
+ *                    still make one, and it would outlive that session. API keys
+ *                    and service keys stay: they run other systems.
  *   account.reopened nothing changes; they sign in again as before.
  *   account.deleted  (owner 2026-12-18, "Anonymise" and "Ask, then promote")
  *                    the profile stays, so what they did keeps its author,
@@ -89,10 +101,18 @@ final class AccountEventsHandler
 
     public const DELETED = 'account.deleted';
 
+    public const SESSIONS_ENDED = 'sessions.ended';
+
+    /**
+     * How far Whity ID's clock may be from this server's. For this endpoint only:
+     * a refused event isn't sent again, so the change would be lost.
+     */
+    public const CLOCK_SKEW_SECONDS = 300;
+
     /** The name a deleted person's profile keeps. */
     public const DELETED_NAME = 'Deleted person';
 
-    private const EVENTS = [self::CLOSED, self::REOPENED, self::DELETED];
+    private const EVENTS = [self::CLOSED, self::REOPENED, self::DELETED, self::SESSIONS_ENDED];
 
     public function __construct(
         private readonly ?IssuerJwtVerifier $verifier,
@@ -115,7 +135,7 @@ final class AccountEventsHandler
         ?WorkspaceOwnership $ownership = null,
         ?HookManager $hooks = null,
     ): self {
-        $verifier = IssuerJwtVerifier::fromEnv($resource, $http, $jwks, $issuer);
+        $verifier = IssuerJwtVerifier::fromEnv($resource, $http, $jwks, $issuer, self::CLOCK_SKEW_SECONDS);
         $client = $_ENV['SERVICE_TOKEN_ACTING_CLIENT'] ?? getenv('SERVICE_TOKEN_ACTING_CLIENT');
         $client = is_string($client) && trim($client) !== '' ? trim($client) : self::DEFAULT_CLIENT;
 
@@ -161,6 +181,14 @@ final class AccountEventsHandler
             return self::refused('invalid_request');
         }
 
+        $moment = 0;
+        if ($event === self::SESSIONS_ENDED) {
+            $moment = $claims['toe'] ?? null;
+            if (!is_int($moment) || $moment <= 0 || $moment > time() + self::CLOCK_SKEW_SECONDS) {
+                return self::refused('invalid_request');
+            }
+        }
+
         $applied = null;
         $this->db->beginTransaction();
         try {
@@ -171,7 +199,7 @@ final class AccountEventsHandler
             $insert->execute([$jti, $event]);
 
             if ($insert->rowCount() === 1) {
-                $applied = $this->apply($event, $issuer, $sub);
+                $applied = $this->apply($event, $issuer, $sub, $moment);
             }
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -195,7 +223,7 @@ final class AccountEventsHandler
      * @return array{profile_id: int, tenant_ids: list<int>, owners: list<array{tenant_id: int, promoted: ?int, waiting: bool}>}|null
      *         what {@see self::afterCommit()} announces, or null when nobody here is linked
      */
-    private function apply(string $event, string $issuer, string $sub): ?array
+    private function apply(string $event, string $issuer, string $sub, int $moment): ?array
     {
         $link = (new ExternalIdentityRepository($this->db))->findGlobalByIssuerSubject($issuer, $sub);
         if ($link === null) {
@@ -218,6 +246,10 @@ final class AccountEventsHandler
             (new SessionService($this->db))->revokeAllForProfile($profileId);
         }
 
+        if ($event === self::SESSIONS_ENDED) {
+            $this->endStartedBy($profileId, $moment);
+        }
+
         if ($event === self::DELETED) {
             $owners = $this->ownership?->releaseDeletedOwner($profileId) ?? [];
             $this->anonymise($profileId);
@@ -236,6 +268,43 @@ final class AccountEventsHandler
         ]);
 
         return ['profile_id' => $profileId, 'tenant_ids' => $tenantIds, 'owners' => $owners];
+    }
+
+    /**
+     * Ends the profile's sign-ins from $moment (Unix seconds, by Whity ID's clock) or
+     * earlier, and every device and personal token it has now.
+     */
+    private function endStartedBy(int $profileId, int $moment): void
+    {
+        // Never ahead of this server's clock, or a new sign-in here is refused until it catches up.
+        $here = min($moment, time());
+        // profiles is a sanctioned GLOBAL table (ADR 0005 §1).
+        $forward = $this->db->prepare(
+            'UPDATE profiles SET signed_out_before = ?, signed_out_before_issuer = ?, updated_at = NOW()
+              WHERE id = ? AND (signed_out_before_issuer IS NULL OR signed_out_before_issuer < ?)'
+        );
+        $forward->execute([$here, $moment, $profileId, $moment]);
+        if ($forward->rowCount() === 0) {
+            // Out of order: a later change already ended all this one would, and what was made since is good.
+            return;
+        }
+
+        (new SessionService($this->db))->revokeStartedBy($profileId, $here);
+
+        // @tenant-guard-ignore: a Whity ID is a person's GLOBAL sign-in (ADR 0005 §1); this ONE profile's own devices, whatever workspace each is in.
+        $devices = $this->db->prepare('SELECT id, tenant_id, jti, expires_at FROM devices WHERE profile_id = ?');
+        $devices->execute([$profileId]);
+        // @tenant-guard-ignore: the same, for this ONE profile's own MCP tokens.
+        $tokens = $this->db->prepare('SELECT jti, expires_at FROM mcp_tokens WHERE profile_id = ?');
+        $tokens->execute([$profileId]);
+        $revoke = $this->db->prepare('INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING');
+        foreach ($devices->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $revoke->execute([(string) $row['jti'], (string) $row['expires_at']]);
+            RemoteRelay::forgetDevice($this->db, (int) $row['tenant_id'], (int) $row['id']);
+        }
+        foreach ($tokens->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $revoke->execute([(string) $row['jti'], (string) $row['expires_at']]);
+        }
     }
 
     /**

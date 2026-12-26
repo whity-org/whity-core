@@ -7,6 +7,7 @@ namespace Whity\Mcp\Auth\OAuth;
 use PDO;
 use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\Oidc\JwksProvider;
+use Whity\Auth\SignedOutBefore;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Identity\ExternalIdentityRepository;
@@ -177,6 +178,11 @@ final class OAuthAccessTokenVerifier
             );
         }
         $profileId = (int) $link['profile_id'];
+        // WHIT-2128: made before the person was signed out everywhere. A plain
+        // 401, so the app signs in again.
+        if (SignedOutBefore::refusesIssuers($this->db, $profileId, $claims['iat'] ?? null)) {
+            return null;
+        }
         // WHIT-1532: a workspace agent's own resource stays in one workspace.
         $agentSplit = $split !== null && str_starts_with($split, self::AGENT_RESOURCE_PREFIX);
         [$tenantId, $allWorkspaces, $chosen] = $this->tenantFor($profileId, $claims, !$agentSplit);

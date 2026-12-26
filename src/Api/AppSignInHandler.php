@@ -8,6 +8,7 @@ use PDO;
 use Whity\Auth\CookieManager;
 use Whity\Auth\JwtParser;
 use Whity\Auth\NativeSignInCodes;
+use Whity\Auth\SignedOutBefore;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -111,7 +112,7 @@ final class AppSignInHandler
     public function show(Request $request, array $params = []): Response
     {
         $asked = $this->asked();
-        if ($asked === null || $this->isSpent($asked['jti']) || $asked['token_epoch'] !== $this->epochOf($asked['profile_id'])) {
+        if ($asked === null || $this->isSpent($asked['jti']) || $this->isSignedOutSince($asked)) {
             return $this->gone($asked['profile_id'] ?? null);
         }
         $words = $this->words($asked['profile_id'], $language);
@@ -136,7 +137,7 @@ final class AppSignInHandler
             return $this->gone($asked['profile_id'] ?? null);
         }
         CookieManager::clearAppSignInToken();
-        if (!$this->spend($asked['jti'], $asked['exp']) || $asked['token_epoch'] !== $this->epochOf($asked['profile_id'])) {
+        if (!$this->spend($asked['jti'], $asked['exp']) || $this->isSignedOutSince($asked)) {
             return $this->gone($asked['profile_id']);
         }
         // Anything but Continue is a no.
@@ -157,13 +158,14 @@ final class AppSignInHandler
             $asked['tenant_trust'],
             $asked['challenge'],
             $asked['token_epoch'],
+            askedAt: $asked['iat'],
         )] : ['error' => 'access_denied']);
     }
 
     /**
      * What waits for an answer, from the signed cookie; null when nothing does.
      *
-     * @return array{jti: string, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, token_epoch: int, port: int, challenge: string, state: string, check: string}|null
+     * @return array{jti: string, iat: int, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, token_epoch: int, port: int, challenge: string, state: string, check: string}|null
      */
     private function asked(): ?array
     {
@@ -177,7 +179,7 @@ final class AppSignInHandler
                 return null;
             }
         }
-        foreach (['exp', 'profile_id', 'provider_id', 'tenant_id', 'token_epoch', 'port'] as $number) {
+        foreach (['iat', 'exp', 'profile_id', 'provider_id', 'tenant_id', 'token_epoch', 'port'] as $number) {
             if (!is_int($claims[$number] ?? null)) {
                 return null;
             }
@@ -186,7 +188,7 @@ final class AppSignInHandler
             return null;
         }
 
-        /** @var array{jti: string, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, token_epoch: int, port: int, challenge: string, state: string, check: string} $claims */
+        /** @var array{jti: string, iat: int, exp: int, profile_id: int, email: string, provider_id: int, provider_key: string, tenant_id: int, tenant_trust: bool, token_epoch: int, port: int, challenge: string, state: string, check: string} $claims */
         return $claims;
     }
 
@@ -220,6 +222,18 @@ final class AppSignInHandler
         }
 
         return (string) (parse_url($this->appUrl, PHP_URL_HOST) ?: 'Whity');
+    }
+
+    /**
+     * Whether something ended the person's sessions since they were asked: a new
+     * epoch, or the moment Whity ID named (WHIT-2128).
+     *
+     * @param array{profile_id: int, token_epoch: int, iat: int} $asked
+     */
+    private function isSignedOutSince(array $asked): bool
+    {
+        return $asked['token_epoch'] !== $this->epochOf($asked['profile_id'])
+            || SignedOutBefore::refuses($this->db, $asked['profile_id'], $asked['iat']);
     }
 
     private function epochOf(int $profileId): int

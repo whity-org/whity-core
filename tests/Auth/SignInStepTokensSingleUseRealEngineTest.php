@@ -151,6 +151,20 @@ final class SignInStepTokensSingleUseRealEngineTest extends TestCase
         self::assertSame(401, $this->select($selection, 1)->getStatusCode());
     }
 
+    public function testBeingSignedOutEverywhereDuringTheWindowVoidsBothStepTokens(): void
+    {
+        $temp = $this->tempToken();
+        $selection = $this->selectionToken();
+        // What Whity ID's sessions.ended leaves (WHIT-2128): the moment, no new epoch.
+        $this->pdo->prepare('UPDATE profiles SET signed_out_before = ? WHERE id = ?')->execute([time(), self::PROFILE]);
+
+        self::assertSame(401, $this->twoStep($temp, TOTP::create($this->plainSecret)->now())->getStatusCode());
+        self::assertSame(401, $this->select($selection, 1)->getStatusCode());
+
+        $this->pdo->prepare('UPDATE profiles SET signed_out_before = ? WHERE id = ?')->execute([time() - 60, self::PROFILE]);
+        self::assertSame(200, $this->select($selection, 1)->getStatusCode(), 'a step begun after the moment goes on');
+    }
+
     /** A temp token as the password step mints it, for a two-workspace person. */
     private function tempToken(): string
     {

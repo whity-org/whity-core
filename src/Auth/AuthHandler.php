@@ -3698,7 +3698,7 @@ class AuthHandler
     /**
      * Whether a sign-in step token (type temp or tenant_select) may still be
      * used: its jti is not spent, and it was minted at the profile's current
-     * epoch (#2267). A token without an epoch claim counts as epoch 0, so one
+     * epoch (#2267), after the person was last signed out everywhere. A token without an epoch claim counts as epoch 0, so one
      * minted before this check shipped still works for a profile whose epoch
      * never moved.
      *
@@ -3713,7 +3713,23 @@ class AuthHandler
         $profileId = is_int($claims['profile_id'] ?? null) ? $claims['profile_id'] : 0;
         $tokenEpoch = is_int($claims['token_epoch'] ?? null) ? $claims['token_epoch'] : 0;
 
-        return $tokenEpoch >= $this->currentProfileTokenEpoch($profileId);
+        return $tokenEpoch >= $this->currentProfileTokenEpoch($profileId)
+            && !$this->signedOutSince($profileId, $claims['iat'] ?? null);
+    }
+
+    /**
+     * Whether the person was signed out everywhere since a sign-in step token
+     * was made (WHIT-2128). Fails closed.
+     *
+     * @param mixed $issuedAt The token's `iat`.
+     */
+    public function signedOutSince(int $profileId, mixed $issuedAt): bool
+    {
+        try {
+            return SignedOutBefore::refuses($this->db, $profileId, $issuedAt);
+        } catch (\Exception) {
+            return true;
+        }
     }
 
     /**

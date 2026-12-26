@@ -8,8 +8,11 @@ use Firebase\JWT\JWT;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\JwtParser;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Auth\SessionService;
+use Whity\Auth\SignedOutBefore;
+use Whity\Auth\TokenValidator;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Identity\AccountEventsHandler;
@@ -198,6 +201,228 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         self::assertSame($epoch + 1, $this->epoch($rania));
     }
 
+    public function testAPasswordChangeEndsWhatBeganBeforeItInEveryWorkspace(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $this->member($rania, 5);
+        $amro = $this->linkedProfile('sub-amro');
+        $this->session($rania, 'old', 3, 600);
+        $this->session($rania, 'other-workspace', 5, 600);
+        $this->session($rania, 'new', 3, 10);
+        $this->session($amro, 'amro', 3, 600);
+        $this->device($rania, 'old-device', 600);
+        // Made by the old session after the change, before the event came.
+        $this->device($rania, 'gap-device', 20);
+        $this->mcpToken($rania, 'old-ai', 600);
+        $this->mcpToken($rania, 'gap-ai', 20);
+        $this->device($amro, 'amro-device', 600);
+        $this->mcpToken($amro, 'amro-ai', 600);
+        $epoch = $this->epoch($rania);
+
+        // Late: she has signed in again since.
+        self::assertSame(202, $this->call($this->ended('sub-rania', time() - 60))->getStatusCode());
+
+        self::assertSame(['new-refresh'], $this->liveRefreshes($rania), 'the newer sign-in stays');
+        self::assertSame(1, $this->liveSessions($amro), 'nobody else is signed out');
+        self::assertSame(
+            ['gap-ai', 'gap-device', 'old-access', 'old-ai', 'old-device', 'old-refresh', 'other-workspace-access', 'other-workspace-refresh'],
+            $this->revoked(),
+            'access tokens too, at once',
+        );
+        self::assertSame($epoch, $this->epoch($rania), 'a new epoch would end the newer sign-in');
+        self::assertSame(2, $this->memberships($rania));
+        self::assertTrue($this->linked('sub-rania'));
+        self::assertSame([], $this->fired, 'the account is not closed: plugins hear nothing');
+    }
+
+    public function testATokenFromBeforeThePasswordChangeIsRefusedAndANewerOneIsNot(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $moment = time() - 60;
+        $this->call($this->ended('sub-rania', $moment));
+        $live = fn (int $iat): bool => (new TokenValidator(new JwtParser(str_repeat('s', 32)), $this->pdo))->isAccessTokenLive(
+            ['jti' => 'j' . $iat, 'profile_id' => $rania, 'active_tenant_id' => 3, 'token_epoch' => 0, 'iat' => $iat],
+        );
+
+        self::assertFalse($live($moment - 100));
+        self::assertFalse($live($moment), 'the same second counts as before');
+        self::assertTrue($live($moment + 1));
+    }
+
+    public function testTheSamePasswordChangeTwiceIsAppliedOnce(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $token = fn (): string => $this->event('sessions.ended', 'sub-rania', [], ['jti' => 'evt-same', 'toe' => time() - 60]);
+        self::assertSame(202, $this->call($token())->getStatusCode());
+        $this->session($rania, 'new', 3, 10);
+
+        self::assertSame(202, $this->call($token())->getStatusCode());
+
+        self::assertSame(1, $this->liveSessions($rania));
+
+    }
+
+    public function testAnOlderPasswordChangeArrivingLastDoesNotMoveTheMomentBack(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $moment = time() - 60;
+        $this->call($this->ended('sub-rania', $moment));
+        self::assertSame(202, $this->call($this->ended('sub-rania', $moment - 3600))->getStatusCode());
+
+        self::assertSame($moment, $this->rows('SELECT signed_out_before FROM profiles WHERE id = ?', $rania));
+    }
+
+    public function testAnOlderPasswordChangeArrivingLastLeavesWhatWasMadeSince(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $moment = time() - 60;
+        $this->call($this->ended('sub-rania', $moment));
+        $this->device($rania, 'paired-again', 0);
+
+        self::assertSame(202, $this->call($this->ended('sub-rania', $moment - 3600))->getStatusCode());
+
+        self::assertSame([], $this->revoked());
+    }
+
+    /** Whity ID's clock four minutes ahead: every time in the event is, not only its moment. */
+    public function testAnEventFromAClockAheadIsAccepted(): void
+    {
+        $ahead = time() + 240;
+        $claims = ['iat' => $ahead, 'exp' => $ahead + 300, 'toe' => $ahead];
+        foreach (['account.closed', 'sessions.ended'] as $i => $name) {
+            $person = $this->linkedProfile('sub-' . $i);
+            $this->session($person, 'old' . $i, 3, 600);
+
+            self::assertSame(202, $this->call($this->event($name, 'sub-' . $i, [], $claims))->getStatusCode(), $name);
+
+            self::assertSame(0, $this->liveSessions($person), $name);
+        }
+        // What Whity ID made counts by its clock, what was made here by ours.
+        self::assertLessThanOrEqual(time(), $this->rows('SELECT signed_out_before FROM profiles WHERE id = ?', $person));
+        self::assertSame($ahead, $this->rows('SELECT signed_out_before_issuer FROM profiles WHERE id = ?', $person));
+        self::assertTrue(SignedOutBefore::refusesIssuers($this->pdo, $person, $ahead - 5));
+        self::assertFalse(SignedOutBefore::refusesIssuers($this->pdo, $person, $ahead + 1));
+        self::assertFalse(SignedOutBefore::refuses($this->pdo, $person, time() + 1));
+    }
+
+    public function testAClockFurtherAheadIsRefusedAndNothingElseGetsTheRoom(): void
+    {
+        $this->linkedProfile('sub-rania');
+        $far = time() + 400;
+        $this->assertRefused($this->call($this->event('account.closed', 'sub-rania', [], ['iat' => $far, 'exp' => $far + 300])), 'authentication_failed');
+
+        $near = time() + 240;
+        $token = $this->event('account.closed', 'sub-rania', [], ['iat' => $near, 'exp' => $near + 300]);
+        $shared = new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider());
+        self::assertNull($shared->verify($token, self::AUDIENCE), 'every other place keeps its 30 seconds');
+    }
+
+    public function testAPasswordChangeOfAnUnknownPersonGetsTheSameAnswer(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $this->session($rania, 'old', 3, 600);
+
+        $response = $this->call($this->ended('sub-stranger', time()));
+
+        self::assertSame(202, $response->getStatusCode());
+        self::assertSame('', $response->getBody());
+        self::assertSame(1, $this->liveSessions($rania));
+    }
+
+    public function testAPasswordChangeSignedWithAnotherKeyOrWithoutAGoodMomentIsRefused(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $this->session($rania, 'old', 3, 600);
+        $other = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($other);
+        openssl_pkey_export($other, $otherPem);
+
+        $this->assertRefused($this->call($this->event('sessions.ended', 'sub-rania', [], [], [], $otherPem)), 'authentication_failed');
+        foreach (['none' => null, 'text' => (string) time(), 'zero' => 0, 'an hour ahead' => time() + 3600] as $why => $toe) {
+            $this->assertRefused($this->call($this->event('sessions.ended', 'sub-rania', [], ['toe' => $toe])), 'invalid_request', $why);
+        }
+
+        self::assertSame(1, $this->liveSessions($rania));
+        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM profiles WHERE id = ? AND signed_out_before IS NOT NULL', $rania));
+    }
+
+    public function testAMomentSlightlyAheadIsTakenAsNow(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+
+        self::assertSame(202, $this->call($this->ended('sub-rania', time() + 120))->getStatusCode());
+
+        self::assertLessThanOrEqual(time(), $this->rows('SELECT signed_out_before FROM profiles WHERE id = ?', $rania));
+    }
+
+    public function testTheMomentIsRightWhenTheDatabaseIsNotOnUtc(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('SQLite knows only UTC.');
+        }
+        foreach (['Asia/Amman', 'America/New_York'] as $i => $zone) {
+            $this->pdo->exec("SET TIME ZONE '" . $zone . "'");
+            $person = $this->linkedProfile('sub-' . $i);
+            $this->session($person, 'old' . $i, 3, 600);
+            $this->session($person, 'new' . $i, 3, 10);
+
+            $this->call($this->ended('sub-' . $i, time() - 60));
+
+            self::assertSame(['new' . $i . '-refresh'], $this->liveRefreshes($person), $zone);
+        }
+    }
+
+    public function testARefreshAtTheSameMomentCannotSlipThrough(): void
+    {
+        $dsn = (string) ($_ENV['PHPUNIT_PG_DSN'] ?? (getenv('PHPUNIT_PG_DSN') ?: ''));
+        if ($dsn === '') {
+            self::markTestSkipped('Needs PostgreSQL: two connections that write at the same time.');
+        }
+        $rania = $this->linkedProfile('sub-rania');
+        $this->session($rania, 'old', 3, 600);
+        $place = $this->pdo->query('SELECT current_database() AS db, current_schema() AS schema');
+        self::assertNotFalse($place);
+        $at = $place->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($at);
+        // The phone renews in a process of its own, and commits only while the event is waiting for it.
+        $phone = proc_open(
+            [PHP_BINARY, '-r', <<<'PHP'
+                [, $dsn, $user, $password, $schema] = $argv;
+                $db = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+                $db->exec('SET search_path TO "' . $schema . '", public');
+                $db->beginTransaction();
+                $db->exec("UPDATE sessions SET access_jti = 'renewed-access', refresh_jti = 'renewed-refresh' WHERE refresh_jti = 'old-refresh'");
+                echo "renewed\n";
+                for ($i = 0; $i < 100; $i++) {
+                    usleep(100_000);
+                    if ((int) $db->query('SELECT COUNT(*) FROM pg_locks WHERE NOT granted')->fetchColumn() > 0) {
+                        break;
+                    }
+                }
+                $db->commit();
+                PHP,
+                (string) preg_replace('/dbname=[^;]*/', 'dbname=' . $at['db'], $dsn),
+                (string) ($_ENV['PHPUNIT_PG_USER'] ?? (getenv('PHPUNIT_PG_USER') ?: 'whity')),
+                (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? (getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev')),
+                (string) $at['schema'],
+            ],
+            [1 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($phone);
+        self::assertSame("renewed\n", fgets($pipes[1]));
+
+        self::assertSame(202, $this->call($this->ended('sub-rania', time() - 60))->getStatusCode());
+        fclose($pipes[1]);
+        self::assertSame(0, proc_close($phone));
+
+        self::assertSame(0, $this->liveSessions($rania));
+        self::assertSame(['renewed-access', 'renewed-refresh'], $this->revoked(), 'the tokens it was just handed');
+
+        // The other order: ended first, then the phone renews.
+        self::assertFalse((new SessionService($this->pdo))->rotate('renewed-refresh', 'again-access', 'again-refresh', date('Y-m-d H:i:s', time() + 86400)));
+    }
+
     public function testASubjectNobodyIsLinkedToGetsTheSameAnswer(): void
     {
         $response = $this->call($this->event('account.closed', 'sub-stranger'));
@@ -280,7 +505,9 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
             $this->pdo,
         );
 
-        self::assertSame(202, $handler->receive($this->request($this->event('account.closed', 'sub-rania')))->getStatusCode());
+        self::assertSame(202, $handler->receive($this->request($this->event('account.closed', 'sub-rania', [], [
+            'iat' => time() + 240, 'exp' => time() + 540,
+        ])))->getStatusCode(), 'with the room for a clock that is ahead');
     }
 
     private function assertRefused(Response $response, string $err, string $why = ''): void
@@ -292,7 +519,7 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
     private function call(string $token): Response
     {
         $handler = new AccountEventsHandler(
-            new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider()),
+            new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider(), null, AccountEventsHandler::CLOCK_SKEW_SECONDS),
             self::AUDIENCE,
             $this->pdo,
             AccountEventsHandler::DEFAULT_CLIENT,
@@ -330,6 +557,11 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         $claims = array_filter($claims, static fn ($v): bool => $v !== null);
 
         return JWT::encode($claims, $pem ?? $this->privatePem, 'RS256', self::KID, $header + ['typ' => AccountEventsHandler::TOKEN_TYPE]);
+    }
+
+    private function ended(string $sub, int $moment): string
+    {
+        return $this->event('sessions.ended', $sub, [], ['toe' => $moment]);
     }
 
     private function http(): HttpClient
@@ -422,9 +654,54 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         )->execute([':pid' => $profileId, ':tid' => $tenantId, ':rid' => (int) $roleId->fetchColumn(), ':since' => $since ?? date('Y-m-d H:i:s')]);
     }
 
-    private function session(int $profileId, string $name): void
+    private function session(int $profileId, string $name, int $tenantId = 3, int $age = 0): void
     {
-        (new SessionService($this->pdo))->start($profileId, 3, $name . '-access', $name . '-refresh', date('Y-m-d H:i:s', time() + 86400), null, null);
+        (new SessionService($this->pdo))->start($profileId, $tenantId, $name . '-access', $name . '-refresh', date('Y-m-d H:i:s', time() + 86400), null, null);
+        $this->pdo->prepare('UPDATE sessions SET created_at = ' . $this->ago($age) . ' WHERE refresh_jti = ?')->execute([$name . '-refresh']);
+    }
+
+    private function device(int $profileId, string $jti, int $age): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO devices (profile_id, tenant_id, name, platform, jti, expires_at, created_at)
+             VALUES (?, 3, ?, ?, ?, ?, ' . $this->ago($age) . ')'
+        )->execute([$profileId, 'Laptop', 'windows', $jti, date('Y-m-d H:i:s', time() + 86400)]);
+    }
+
+    private function mcpToken(int $profileId, string $jti, int $age): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO mcp_tokens (jti, profile_id, tenant_id, name, expires_at, created_at)
+             VALUES (?, ?, 3, ?, ?, ' . $this->ago($age) . ')'
+        )->execute([$jti, $profileId, 'Assistant', date('Y-m-d H:i:s', time() + 86400)]);
+    }
+
+    /** SQL: the database's own time, $seconds ago. */
+    private function ago(int $seconds): string
+    {
+        return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
+            ? "NOW() - INTERVAL '" . $seconds . " seconds'"
+            : "datetime('now', '-" . $seconds . " seconds')";
+    }
+
+    /** @return list<string> */
+    private function liveRefreshes(int $profileId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT refresh_jti FROM sessions WHERE profile_id = ? AND revoked_at IS NULL ORDER BY refresh_jti');
+        $stmt->execute([$profileId]);
+
+        return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /** @return list<string> */
+    private function revoked(): array
+    {
+        $stmt = $this->pdo->query('SELECT jti FROM revoked_tokens');
+        self::assertNotFalse($stmt);
+        $jtis = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        sort($jtis);
+
+        return $jtis;
     }
 
     private function liveSessions(int $profileId): int
