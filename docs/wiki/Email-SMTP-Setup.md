@@ -173,7 +173,8 @@ PUT /api/v1/settings/mail/smtp-password
 
 # 3. check status (transport + whether a password is stored)
 GET /api/v1/settings/mail/status
-# → { "data": { "transport": "smtp", "has_smtp_password": true } }
+# → { "data": { "transport": "smtp", "has_smtp_password": true, "failures": null } }
+#   after a failed send: "failures": { "count": 3, "last_at": "2026-12-25T09:30:00Z" }, for the last 24 hours
 
 # 4. send a test message via the current transport
 POST /api/v1/settings/mail/test

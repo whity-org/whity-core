@@ -12,6 +12,7 @@ use Whity\Core\Mail\OutgoingEmail;
 use Whity\Core\Mail\ThreadedMailer;
 use Whity\Core\Messaging\MessagingSettings;
 use Whity\Sdk\Messaging\ChannelCapabilities;
+use Whity\Sdk\Messaging\DeliveryStatusUpdate;
 use Whity\Sdk\Messaging\MessageChannel;
 use Whity\Sdk\Messaging\OutboundMessage;
 use Whity\Sdk\Messaging\SendOutcome;
@@ -27,7 +28,8 @@ use Whity\Sdk\Messaging\SendOutcome;
  * IN: the workspace's forwarder posts the raw message to
  * `/api/public/messages/inbound/email/{workspace}`, signed with
  * `X-Whity-Signature: sha256=<hex hmac of the body>` under the workspace's
- * inbound secret. Unsigned or wrongly signed requests read as nothing.
+ * inbound secret. Unsigned or wrongly signed requests read as nothing. A
+ * delivery report about a message of ours marks that message failed.
  */
 final class EmailChannel implements MessageChannel
 {
@@ -53,6 +55,12 @@ final class EmailChannel implements MessageChannel
          * @var (Closure(int, string, int, bool): ?array{label: string, url: string})|null
          */
         private readonly ?Closure $accountLink = null,
+        /**
+         * Whether this workspace sent the message with this Message-ID (WHIT-2065).
+         *
+         * @var (Closure(int, string): bool)|null
+         */
+        private readonly ?Closure $wasSent = null,
     ) {
     }
 
@@ -194,6 +202,14 @@ final class EmailChannel implements MessageChannel
         if (str_starts_with($trimmed, '{')) {
             $decoded = json_decode($trimmed, true);
             $raw = is_array($decoded) && is_string($decoded['raw'] ?? null) ? $decoded['raw'] : '';
+        }
+
+        // An email of this workspace that came back is news about that message,
+        // not a new one from "Mail Delivery System". A report about any other
+        // email stays a message, so nobody loses it.
+        $returned = InboundEmailParser::returned($raw);
+        if ($returned !== null && $this->wasSent !== null && ($this->wasSent)($tenantId, $returned->messageId)) {
+            return $returned->final ? [new DeliveryStatusUpdate($returned->messageId, DeliveryStatusUpdate::FAILED, $returned->reason())] : [];
         }
 
         $message = InboundEmailParser::parse($raw);

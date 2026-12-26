@@ -12,6 +12,8 @@ namespace Whity\Http;
  * single-request fallback, the OPTIONS/204 preflight path and the 500 error
  * path), so a client can never receive a response without them.
  *
+ * An answer with no `Cache-Control` of its own is sent `private, no-store`.
+ *
  * Header rationale — each is chosen for a JSON API surface:
  *
  *  - X-Content-Type-Options: nosniff
@@ -65,6 +67,7 @@ final class SecurityHeaders
      */
     private const FRAMED_SANDBOX = 'sandbox allow-scripts allow-forms';
 
+    private const NOT_KEPT = 'private, no-store';
     private const NOSNIFF = 'nosniff';
     private const FRAME_OPTIONS = 'DENY';
     // JSON-only surface: lock everything down. frame-ancestors is the
@@ -156,6 +159,12 @@ final class SecurityHeaders
      */
     public static function respectingHandlerCsp(array $securityHeaders, array $responseHeaders): array
     {
+        // An answer that says nothing about being kept is not kept: most of
+        // them hold somebody's data, whatever their address ends in.
+        if (!isset($responseHeaders['cache-control'])) {
+            $securityHeaders['Cache-Control'] = self::NOT_KEPT;
+        }
+
         $handlerCsp = $responseHeaders[self::CSP_HEADER_KEY] ?? null;
         if (!is_string($handlerCsp)) {
             return $securityHeaders;

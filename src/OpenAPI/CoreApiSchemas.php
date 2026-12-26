@@ -9025,6 +9025,7 @@ final class CoreApiSchemas
                 'source' => self::str(true),
                 'status' => ['type' => 'string', 'enum' => ['received', 'queued', 'sent', 'delivered', 'read', 'failed', 'cancelled', 'noted']],
                 'status_detail' => self::str(true),
+                'status_reason' => self::str(true) + ['description' => 'Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English.'],
                 'attachments_not_shown' => self::int(),
                 'block' => ['oneOf' => [SchemaBuilder::ref('ChatCustomerBlock'), ['type' => 'null']], 'description' => 'Booking times, a form or a payment link the team sent (UC.5). Only the team sees it; the customer got words and the link.'],
                 // Set while an agent's reply is held; it can be cancelled until then.
@@ -23939,6 +23940,26 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('The version', 'SavedBlockVersionResponse'),
                     404 => self::errorResponse('Saved block or version not found, or not visible to the caller'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/saved-blocks/{id:\d+}/files/{fileId:\d+}/content', 'documents:read', [
+                'summary' => 'Download a file placed in a saved block',
+                'description' =>
+                    'Readable exactly when the saved block is. Images are served inline, anything else as an '
+                    . 'attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.',
+                'tags' => ['documents'],
+                'responses' => [
+                    200 => [
+                        'description' => 'The stored bytes, with the content type they were stored under',
+                        'content' => [
+                            'image/png' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                            'image/jpeg' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                            'application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                        ],
+                    ],
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
+                    404 => self::errorResponse('Saved block or file not found, or not visible to the caller'),
+                    503 => self::errorResponse('The stored file could not be read from storage'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/saved-blocks/{id:\d+}/usage', 'documents:read', [

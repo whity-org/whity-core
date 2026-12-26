@@ -7,6 +7,7 @@ namespace Tests\Core\Plugin\Workspace;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\FrontendFeaturesApiHandler;
 use Whity\Api\UnpaidFeatureApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
@@ -188,6 +189,73 @@ PHP);
         $helper = $this->told(self::HELPER, 'en');
         $this->assertFalse($helper['mayTurnOn']);
         $this->assertStringEndsWith('Ask an admin of this workspace to buy it in Settings › Plugins.', $helper['message']);
+    }
+
+    /** The screens stay open to read, and each says why nothing can be saved (WHIT-1127). */
+    public function testAnEndedPlanIsToldOnThePluginsOwnScreens(): void
+    {
+        $request = new Request('GET', '/api/frontend/features');
+        $access = function (int $profile = self::OWNER) use ($request): ?array {
+            $request->user = (object) ['profile_id' => $profile];
+            $this->activation->resetRequest();
+            $roles = $this->createStub(RoleChecker::class);
+            $roles->method('hasPermissionForProfile')->willReturn(true);
+            $answer = (new FrontendFeaturesApiHandler($this->loader, $roles, new Router(), new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter())), worksHere: $this->notice->worksHere(...)))
+                ->list($request);
+            $features = array_column(json_decode($answer->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'], null, 'id');
+            $this->assertArrayHasKey('wsstock-count', $features);
+            return $features['wsstock-count']['pluginAccess'] ?? null;
+        };
+        $this->paid = true;
+        $this->activation->setEnabled(self::BAKERY, 'WsStock', true);
+        $this->assertNull($access(), 'nothing to say while it is paid for');
+
+        $this->paid = false;
+        $this->activation->markLapsed(self::BAKERY, 'plugin.ws-stock', true);
+        $grace = $access();
+        $this->assertIsArray($grace);
+        $this->assertSame(['on', 'grace'], [$grace['state'], $grace['reason']]);
+        $this->assertNotNull($grace['graceUntil']);
+
+        $this->activation = new CodePluginActivation($this->pdo, static fn (): int => time() + 8 * 86400);
+        $this->activation->usePaidAccess(fn (): array => $this->loader->getPaidAccess());
+        $this->activation->useEntitlements(static fn (): bool => false);
+        $this->loader->setWorkspaceActivation($this->activation);
+        $ended = $access();
+        $this->assertIsArray($ended);
+        $this->assertSame(['read_only', 'lapsed'], [$ended['state'], $ended['reason']]);
+        foreach ([self::CUSTOMER, self::LEARNER, self::STRANGER] as $profile) {
+            $this->assertNull($access($profile), 'what the workspace pays for is not theirs to know');
+        }
+
+        // Somebody who works in two workspaces, one with an ended plan and one that pays.
+        $this->pdo->exec("INSERT INTO tenants (id, name) VALUES (2, 'example-florist')");
+        $this->pdo->exec("INSERT INTO roles (id, tenant_id, name) VALUES (902, 2, 'Florist staff')");
+        $this->pdo->exec('INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind) VALUES (' . self::OWNER . ", 2, 902, 'active', 'member')");
+        $this->activation->useEntitlements(static fn (int $workspace): bool => $workspace === 2);
+        $this->activation->setEnabled(2, 'WsStock', true);
+        TenantContext::reset();
+        TenantContext::setTenantId(2);
+        $this->assertNull($access(), 'one workspace never hears about the plan of another');
+        $this->assertNull($access(self::HELPER), 'nor does somebody who works only in the other one');
+        TenantContext::reset();
+        TenantContext::setTenantId(self::BAKERY);
+        $this->assertSame('read_only', $access()['state'] ?? null, 'and it is still told where it is true');
+    }
+
+    /** Without a signed-in person there is no list at all, so no word about a plan. */
+    public function testAVisitorIsToldNothing(): void
+    {
+        $this->paid = true;
+        $this->activation->setEnabled(self::BAKERY, 'WsStock', true);
+        $this->paid = false;
+        $this->activation->markLapsed(self::BAKERY, 'plugin.ws-stock', true);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $handler = new FrontendFeaturesApiHandler($this->loader, $roles, new Router(), new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter())), worksHere: $this->notice->worksHere(...));
+        $answer = $handler->list(new Request('GET', '/api/frontend/features'));
+        $this->assertSame(403, $answer->getStatusCode());
+        $this->assertStringNotContainsString('pluginAccess', $answer->getBody());
     }
 
     /** Paying is not enough: the page must open for them, and turning a plugin on must be theirs to do. */

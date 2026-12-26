@@ -45,6 +45,7 @@ use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Storage\UnusedFiles;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Response;
@@ -183,6 +184,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             new FormRenderer($this->fields, new PrefillResolver($this->pdo)),
             $submissionRepository,
             new PublicFormLink('https://records.example.test'),
+            $this->storage,
         );
     }
 
@@ -831,6 +833,30 @@ final class FormUploadsApiRealEngineTest extends TestCase
 
         self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
         self::assertSame(1, $this->claimedUploads());
+    }
+
+    public function testADeletedFormTakesTheFilesNobodySentWithIt(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $unsent = $this->upload($formId, self::PAPER);
+        $answered = $this->publishedFormWithFileField();
+        $sent = $this->upload($answered, self::PAPER);
+        $this->submit($answered, ['title' => 'Kept', 'paper' => $sent]);
+        $this->forms->transition(self::TENANT, $formId, 'published', 'archived');
+        $this->forms->transition(self::TENANT, $answered, 'published', 'archived');
+
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $this->enterTenant(self::TENANT);
+        self::assertSame(200, $this->manage->delete(self::json([]), ['id' => (string) $formId])->getStatusCode());
+        self::assertSame(409, $this->manage->delete(self::json([]), ['id' => (string) $answered])->getStatusCode());
+
+        self::assertTrue($this->storage->exists($unsent), 'the deletion can still be taken back');
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 0], (new UnusedFiles($this->pdo, $this->storage))->clean(new \DateTimeImmutable('+31 days')));
+        self::assertFalse($this->storage->exists($unsent));
+        self::assertTrue($this->storage->exists($sent), 'a form that stays keeps its files');
+        $rows = $this->pdo->prepare('SELECT COUNT(*) FROM stored_files WHERE storage_key = ?');
+        $rows->execute([$unsent]);
+        self::assertSame(0, (int) $rows->fetchColumn());
     }
 
     /** A fresh upload is not swept out from under somebody still filling the form in. */

@@ -8,11 +8,14 @@ use Closure;
 use PDOException;
 use PDOStatement;
 
-/** A prepared statement of {@see WebPdo}: it tells the connection when a limit stopped it. */
+/** A prepared statement of {@see WebPdo}: it tells the connection what ran and when a limit stopped it. */
 final class WebStatement extends PDOStatement
 {
-    /** @param Closure(PDOException): void $note */
-    protected function __construct(private readonly Closure $note)
+    /**
+     * @param Closure(PDOException): void $note
+     * @param Closure(string): void $ran
+     */
+    protected function __construct(private readonly Closure $note, private readonly Closure $ran)
     {
     }
 
@@ -20,7 +23,10 @@ final class WebStatement extends PDOStatement
     public function execute(?array $params = null): bool
     {
         try {
-            return parent::execute($params);
+            $done = parent::execute($params);
+            ($this->ran)($this->queryString);
+
+            return $done;
         } catch (PDOException $e) {
             ($this->note)($e);
             throw $e;

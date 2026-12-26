@@ -176,6 +176,7 @@ final class StoppedJobWords
         'core.proposals.projects' => ['Projects from accepted proposals', 'مشاريع العروض المقبولة', self::MADE],
         'core.routes.finalise' => ['Final document of an approval', 'المستند النهائي لموافقة', self::WHOLE],
         'core.sales.quote_expiry' => ['Expiry of quotes', 'انتهاء عروض الأسعار', self::NOTHING],
+        'core.storage.delete_unused_files' => ['Deletion of files nothing uses any more', 'حذف الملفات التي لم يعد شيء يستخدمها', self::DELETED],
         'core.usage.snapshot' => ['Count of what is used', 'حساب الاستخدام', self::NOTHING],
         'core.webhooks.prune' => ['Clean-up of the webhook log', 'تنظيف سجل خطافات الويب', self::NOTHING],
         'core.workspace.deletion_notice' => ['Notice that a workspace is being deleted', 'إشعار بحذف مساحة عمل', self::SENT],

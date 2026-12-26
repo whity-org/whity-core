@@ -36,6 +36,7 @@ final class AuditPresenter
         'agent' => ['audit.target.agent', 'an agent'],
         'api_key' => ['audit.target.api_key', 'an API key'],
         'payment' => ['audit.target.payment', 'a payment'],
+        'loyalty_account' => ['audit.target.customer', 'a customer'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
         'connection' => ['audit.target.connection', 'a connection'],
         'job' => ['audit.target.job', 'a background job'],
@@ -56,6 +57,7 @@ final class AuditPresenter
 
     /**
      * @param list<array<string, mixed>> $rows Raw audit_log rows.
+     * @param int|null $customersOf The workspace whose customers the reader may see; null names none.
      * @return list<array{
      *   actor: array{kind: string, name: string, agent: ?string, forPerson: ?string},
      *   target: ?array{type: string, name: string},
@@ -65,7 +67,7 @@ final class AuditPresenter
      *   how: ?string
      * }> One entry per row, in order.
      */
-    public function present(array $rows): array
+    public function present(array $rows, ?int $customersOf = null): array
     {
         $profileIds = [];
         $principals = [];
@@ -80,7 +82,7 @@ final class AuditPresenter
             }
         }
 
-        $targets = $this->targetNames($rows);
+        $targets = $this->targetNames($rows) + ['customers' => $customersOf === null ? [] : $this->customerNames($rows, $customersOf)];
         foreach ($targets['profiles'] as $profileId) {
             $profileIds[] = $profileId;
         }
@@ -194,7 +196,7 @@ final class AuditPresenter
      * @param array<string, mixed>                                 $row
      * @param array<int, string>                                   $names
      * @param array<string, array{name: string, tenant_id: int}>   $agents
-     * @param array{people: array<string, true>, roles: array<int, array{name: string, tenant_id: ?int}>, units: array<int, array{name: string, tenant_id: int}>, tenants: array<int, string>, profiles: list<int>} $targets
+     * @param array{people: array<string, true>, roles: array<int, array{name: string, tenant_id: ?int}>, units: array<int, array{name: string, tenant_id: int}>, tenants: array<int, string>, profiles: list<int>, customers: array<string, string>} $targets
      * @return array{actor: array{kind: string, name: string, agent: ?string, forPerson: ?string}, target: ?array{type: string, name: string}, sentence: string, sentenceTemplate: string, area: string, how: ?string}
      */
     private function presentRow(array $row, array $names, array $agents, array $targets): array
@@ -295,7 +297,7 @@ final class AuditPresenter
      * @param array<string, mixed> $row
      * @param array<string, mixed> $metadata
      * @param array<int, string>   $names
-     * @param array{people: array<string, true>, roles: array<int, array{name: string, tenant_id: ?int}>, units: array<int, array{name: string, tenant_id: int}>, tenants: array<int, string>, profiles: list<int>} $targets
+     * @param array{people: array<string, true>, roles: array<int, array{name: string, tenant_id: ?int}>, units: array<int, array{name: string, tenant_id: int}>, tenants: array<int, string>, profiles: list<int>, customers: array<string, string>} $targets
      * @return array{type: string, name: string}|null
      */
     private function targetOf(array $row, int $tenantId, array $metadata, array $names, array $targets): ?array
@@ -314,6 +316,7 @@ final class AuditPresenter
             'ou' => isset($targets['units'][$id]) && $targets['units'][$id]['tenant_id'] === $tenantId
                 ? $targets['units'][$id]['name']
                 : '',
+            'loyalty_account' => $targets['customers'][$tenantId . ':' . $id] ?? '',
             'tenant' => $tenantId === self::SYSTEM_TENANT_ID || $id === $tenantId ? ($targets['tenants'][$id] ?? '') : '',
             default => '',
         };
@@ -422,6 +425,40 @@ final class AuditPresenter
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $out['tenants'][(int) $row['id']] = (string) $row['name'];
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Whose loyalty accounts the rows are about, by workspace and account. The
+     * rows hold the account's id only (WHIT-2035), so a customer who is gone, or
+     * whom the reader may not see, is "a customer". An AI app reads no names.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return array<string, string>
+     */
+    private function customerNames(array $rows, int $tenantId): array
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            if (($row['target_type'] ?? null) === 'loyalty_account' && isset($row['target_id']) && (int) ($row['tenant_id'] ?? 0) === $tenantId) {
+                $ids[] = (int) $row['target_id'];
+            }
+        }
+        if ($ids === [] || PrivatePeople::areLeftOut()) {
+            return [];
+        }
+
+        [$in, $params] = self::inList(array_values(array_unique($ids)), 'l');
+        $stmt = $this->db->prepare(
+            'SELECT a.id, c.name FROM loy_accounts a JOIN contacts c ON c.id = a.contact_id AND c.tenant_id = a.tenant_id
+              WHERE a.tenant_id = :tenant_id AND a.id IN (' . $in . ')'
+        );
+        $stmt->execute($params + [':tenant_id' => $tenantId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[$tenantId . ':' . (int) $row['id']] = (string) $row['name'];
         }
 
         return $out;

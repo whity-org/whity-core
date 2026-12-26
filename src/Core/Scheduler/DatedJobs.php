@@ -73,6 +73,8 @@ final class DatedJobs
         \Whity\Core\Sales\QuoteExpiryJob::NAME => ['sales-quote-expiry-', 'YmdHi', 0, null, null],
         // Accepted proposals and their tasks in Taskaat (WHIT-1486).
         \Whity\Core\Proposals\ProposalProjectsJob::NAME => ['proposals-projects-', 'YmdHi', 0, null, null],
+        // The files of documents and forms deleted 30 days ago (WHIT-2041).
+        \Whity\Core\Storage\UnusedFilesJob::NAME => ['unused-files-', 'Ymd', 0, 0, null],
         // Plugins' lists for private chats (WHIT-1741).
         \Whity\Core\Chat\Lists\ChatListsCheckJob::NAME => ['chat-lists-check-', 'Ymd', 40, 2, null],
         // Earlier words of private chats older than 30 days (WHIT-1744).

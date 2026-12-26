@@ -23,7 +23,7 @@ final class DatedJobsRealEngineTest extends TestCase
 {
     use TwoConnections;
 
-    private const DAILY = 12;
+    private const DAILY = 13;
 
     /** Every hour, at minute 0; the goals' at minute 5. */
     private const HOURLY = [

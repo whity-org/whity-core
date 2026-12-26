@@ -1975,7 +1975,8 @@ $kernel->use(new \Whity\Http\Middleware\ApiKeyCalls(
 // no-op (email is best-effort) rather than taking down the process.
 $mailer = new \Whity\Core\Mail\LazyMailer(
     static fn(): \Whity\Core\Mail\Mailer =>
-        MailerFactory::fromSettings($settingsService, $globalSettingsRepository, $secretStore, $logger)
+        MailerFactory::fromSettings($settingsService, $globalSettingsRepository, $secretStore, $logger),
+    new \Whity\Core\Mail\MailFailures($globalSettingsRepository)
 );
 $emailVerificationService = new EmailVerificationService($db->getPdo());
 $profileEmailRepository = new ProfileEmailRepository($db->getPdo());
@@ -2555,6 +2556,7 @@ try {
 // the handler took null and served English while every check stayed green.
 $serverLabels = new \Whity\Core\i18n\ServerLabels($languageRegistry);
 
+$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
 $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $pluginLoader,
     $roleChecker,
@@ -2569,12 +2571,12 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
         // WHIT-1334: the Commission screen (design section 35 §4).
         \Whity\Core\Calendar\CommissionFeatures::all($router),
     ),
-    $tenantManifestHost
+    $tenantManifestHost,
+    $unpaidPluginNotice->worksHere(...)
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
 // WHIT-1960: why a direct link to a screen opens nothing, when it belongs to a
 // paid plugin this workspace could have. For the people who work here; null otherwise.
-$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
 $router->register('GET', '/api/frontend/features/{id}/unpaid', [new \Whity\Api\UnpaidFeatureApiHandler($unpaidPluginNotice, $serverLabels), 'show'], null, null, null, ['mcp' => ['expose' => false]]);
 // WHIT-1608: the business modules the phone and desktop apps show the caller,
 // assembled from the screens the frontend-features gate serves them plus each
@@ -4462,6 +4464,7 @@ $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
         new \Whity\Core\Document\SavedBlock\SavedBlockRepository($db->getPdo()),
         // E.17-E.18: and its plugin blocks as printed from their print views.
         new \Whity\Core\Document\Blocks\PluginBlockPrinter($documentBlockRegistry),
+        new \Whity\Core\Document\DocumentContentFiles($db->getPdo()),
     ),
 );
 $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
@@ -6250,6 +6253,7 @@ $router->register('PATCH',  '/api/saved-blocks/{id:\d+}',                       
 $router->register('DELETE', '/api/saved-blocks/{id:\d+}',                           [$savedBlocksHandler, 'delete'],  null, null, CorePermissions::DOCUMENTS_WRITE);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/versions/{version:\d+}',    [$savedBlocksHandler, 'version'], null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/usage',                     [$savedBlocksHandler, 'usage'],   null, null, CorePermissions::DOCUMENTS_READ);
+$router->register('GET',    '/api/saved-blocks/{id:\d+}/files/{fileId:\d+}/content', [$savedBlocksHandler, 'fileContent'], null, null, CorePermissions::DOCUMENTS_READ);
 
 // Agents in the editor (editor M6; E.30, E.31; owner's answers Q3, Q4, Q9).
 // Whity hosts no model: a person's request waits until their own agent picks
@@ -10759,6 +10763,8 @@ $securityHeaders = SecurityHeaders::headers($appEnv);
 if ($isWorker) {
     // Dispatch boot hook
     error_log("[FrankenPHP Worker] Booting...");
+    // WHIT-2049: a request PHP stops itself still gets a sentence, not an empty page.
+    \register_shutdown_function(static fn () => \Whity\Http\FatalAnswer::send(error_get_last()));
     $hookManager->dispatch('worker.boot', []);
 
     // #2519: track the shared plugin-topology epoch so admin plugin mutations
@@ -10809,6 +10815,7 @@ if ($isWorker) {
                 $corsHeaders = \Whity\Http\WebsiteCors::owns($request)
                     ? \Whity\Http\WebsiteCors::headers($request->getHeader('Origin'))
                     : ($publicFormGate->ownsCors($request) ? [] : Cors::headers($request->getHeader('Origin')));
+                \Whity\Http\FatalAnswer::begin($request, array_merge($corsHeaders, $securityHeaders));
 
                 $websitePreflight = \Whity\Http\WebsiteCors::preflight($request);
                 if ($websitePreflight !== null) {
@@ -10846,6 +10853,8 @@ if ($isWorker) {
 
                 // Send response to client
                 $response->send();
+                // The answer is out: an email that breaks after it must not replace it.
+                \Whity\Http\FatalAnswer::end();
                 // #1872: work deferred until the client has its answer (a customer
                 // team invitation's email). A no-op when nothing was deferred.
                 \Whity\Core\Http\AfterResponse::run();
@@ -10881,6 +10890,7 @@ if ($isWorker) {
                 }
                 error_log('[' . $requestId . '] ' . $e->getMessage() . "\n" . $e->getTraceAsString());
             } finally {
+                \Whity\Http\FatalAnswer::end();
                 // Dispatch request end hook
                 if ($logLifecycle) {
                     error_log("[FrankenPHP Worker] Request end");

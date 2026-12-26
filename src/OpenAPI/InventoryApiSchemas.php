@@ -588,7 +588,7 @@ final class InventoryApiSchemas
                 'expires' => self::bool() + ['description' => 'True when the item goes off and its stock has expiry dates.'],
                 'shelf_life_days' => self::int(true) + ['description' => 'Days it keeps once made or received, for working out expiry dates.'],
                 'sale_price_minor' => self::int(true) + ['description' => 'Selling price in the currency\'s minor units (cents, or fils with three decimals).'],
-                'purchase_price_minor' => self::int(true) + ['description' => 'Usual buying price in the currency\'s minor units.'],
+                'purchase_price_minor' => self::int(true) + ['description' => 'Usual buying price in the currency\'s minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one.'],
                 'currency' => self::str(true) + ['description' => 'The workspace\'s currency when left out and a price is set.'],
                 'tax_category' => self::str() + ['description' => 'The tax category it is sold under, as the workspace names it; empty for none.'],
                 'fields' => ['type' => 'object', 'additionalProperties' => true] + ['description' => 'The workspace\'s own fields for items, by key.'],

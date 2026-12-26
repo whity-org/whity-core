@@ -237,6 +237,26 @@ test('Edit stops a held reply and puts its words in the composer', async () => {
   expect(await screen.findByRole('textbox', { name: 'Your reply' })).toHaveValue('Sure, Thursday?');
 });
 
+test('an email that came back says why in the language of the reader', async () => {
+  mockApiClient.mockImplementation((url: string, init?: RequestInit) =>
+    url === '/api/v1/messages/conversations/42' && !init?.method
+      ? json(200, {
+          data: {
+            ...conversation,
+            messages: [
+              message({ id: 9, kind: 'outbound', body: 'Confirmed', status: 'failed', status_detail: 'The text the server keeps.', status_reason: 'returned.no_address', author: { id: 7, name: 'Lina' } }),
+            ],
+          },
+        })
+      : routes(url, init)
+  );
+  render(<Chat />);
+
+  // The key's own text, not the stored one, so a translation reaches the screen.
+  expect(await screen.findByText(/Not sent: the email came back, this address does not exist\./)).toBeInTheDocument();
+  expect(screen.queryByText(/The text the server keeps/)).not.toBeInTheDocument();
+});
+
 test('a failed reply says why and can be sent again', async () => {
   mockApiClient.mockImplementation((url: string, init?: RequestInit) =>
     url === '/api/v1/messages/conversations/42' && !init?.method
