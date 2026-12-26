@@ -235,6 +235,117 @@ final class PluginSettingsGuardRealEngineTest extends TestCase
         };
     }
 
+    public function testAnAiAppCannotConfirmNorSaveWithoutAnAnswer(): void
+    {
+        $this->guards->add('DemoCatalog', $this->guard(static function (SettingChange $c): SettingAnswer {
+            if ($c->key === 'sync_interval') {
+                throw new \RuntimeException('down');
+            }
+
+            return SettingAnswer::warn('Stored amounts keep their currency.');
+        }));
+        $agent = function (array $body): \Whity\Sdk\Http\Response {
+            TenantContext::reset();
+            TenantContext::setTenantId(self::TENANT_A);
+            $request = $this->req($body, self::TENANT_A);
+            $request->user = (object) ['profile_id' => self::USER_FULL, 'active_tenant_id' => self::TENANT_A, 'principal_kind' => \Whity\Mcp\Auth\McpPrincipal::KIND_AGENT];
+
+            return $this->makeHandler()->patch($request);
+        };
+
+        $confirmed = $agent(['settings' => [self::KEY_MODE => 'live'], 'confirm' => [self::KEY_MODE]]);
+        self::assertSame(409, $confirmed->getStatusCode());
+        self::assertSame(SettingsApiHandler::PERSON_MUST, $this->decode($confirmed)['error'] ?? null);
+        self::assertNull($this->storedTenant(self::KEY_MODE));
+
+        $override = $agent(['settings' => [self::KEY_INTERVAL => '600'], 'override_unanswered' => true]);
+        self::assertSame(409, $override->getStatusCode());
+        self::assertSame(SettingsApiHandler::PERSON_MUST, $this->decode($override)['error'] ?? null);
+        self::assertNull($this->storedTenant(self::KEY_INTERVAL));
+    }
+
+    public function testClearingAWorkspaceValueAsksWithTheValueThatWillBeInEffect(): void
+    {
+        $seen = [];
+        $this->guards->add('DemoCatalog', $this->guard(static function (SettingChange $c) use (&$seen): SettingAnswer {
+            $seen[] = $c;
+
+            return SettingAnswer::fine();
+        }));
+        $this->settings->setGlobal(self::KEY_INTERVAL, '900');
+        $this->settings->setTenant(self::TENANT_A, self::KEY_INTERVAL, '600');
+
+        self::assertSame(200, $this->patch(['settings' => [self::KEY_INTERVAL => null]])->getStatusCode());
+
+        self::assertCount(1, $seen);
+        self::assertSame(['600', null, '900'], [$seen[0]->before, $seen[0]->after, $seen[0]->afterInEffect]);
+        self::assertTrue($seen[0]->isCleared());
+        self::assertFalse($seen[0]->forEveryWorkspace());
+    }
+
+    public function testAValueThatEndsUpTheSameInEffectIsNotAsked(): void
+    {
+        $asked = 0;
+        $this->guards->add('DemoCatalog', $this->guard(static function () use (&$asked): SettingAnswer {
+            $asked++;
+
+            return SettingAnswer::refuse('No.');
+        }));
+        $this->settings->setGlobal(self::KEY_INTERVAL, '900');
+
+        self::assertSame(200, $this->patch(['settings' => [self::KEY_INTERVAL => '900']])->getStatusCode(), 'the same as the deployment gives now');
+        self::assertSame(200, $this->patch(['settings' => [self::KEY_INTERVAL => null]])->getStatusCode(), 'cleared, it still follows 900');
+        self::assertSame(0, $asked);
+    }
+
+    public function testTheGuardIsToldWhenTheDeploymentsValueChangesForEveryWorkspace(): void
+    {
+        $seen = [];
+        $this->guards->add('DemoCatalog', $this->guard(static function (SettingChange $c) use (&$seen): SettingAnswer {
+            $seen[] = $c;
+
+            return SettingAnswer::fine();
+        }));
+        TenantContext::reset();
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+
+        $response = $this->makeHandler()->patchGlobal($this->req(['settings' => [self::KEY_MODE => 'live']], self::SYSTEM_TENANT));
+
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertCount(1, $seen);
+        self::assertTrue($seen[0]->forEveryWorkspace());
+        self::assertSame(['off', 'live', 'live'], [$seen[0]->before, $seen[0]->after, $seen[0]->afterInEffect]);
+    }
+
+    public function testAPluginSwitchedOffForTheWorkspaceIsNotAsked(): void
+    {
+        $this->guards->add('DemoCatalog', $this->guard(static fn (): SettingAnswer => SettingAnswer::refuse('No.')));
+        $this->guards->setWorkspaceGate(new class implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate {
+            public function isPluginOffForWorkspace(string $pluginName, ?int $tenantId = null): bool
+            {
+                return $pluginName === 'DemoCatalog';
+            }
+
+            public function isOffForWorkspace(string $pluginKey, ?int $tenantId = null): bool
+            {
+                return false;
+            }
+
+            public function isToolsetOffForWorkspace(?string $toolset, ?int $tenantId = null): bool
+            {
+                return false;
+            }
+
+            public function isClassOffForWorkspace(string $class, ?int $tenantId = null): bool
+            {
+                return false;
+            }
+        });
+
+        self::assertSame(200, $this->patch(['settings' => [self::KEY_MODE => 'live']])->getStatusCode());
+        self::assertSame('live', $this->storedTenant(self::KEY_MODE));
+    }
+
     /** @param array<string, mixed> $body */
     private function patch(array $body): \Whity\Sdk\Http\Response
     {

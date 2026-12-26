@@ -680,7 +680,7 @@ final class SettingsApiHandler
             return Response::error('Validation failed', 422, $details);
         }
 
-        $asked = $this->askPlugins($body, $normalised, $tenantId);
+        $asked = $this->askPlugins($request, $body, $normalised, $tenantId);
         if ($asked !== null) {
             return $asked;
         }
@@ -717,24 +717,29 @@ final class SettingsApiHandler
      * @param array<string, string|null>  $normalised Validated writes, null clears.
      * @param int                         $tenantId   The workspace, or 0 for the deployment's own values.
      */
-    private function askPlugins(array $body, array $normalised, int $tenantId): ?Response
+    private function askPlugins(Request $request, array $body, array $normalised, int $tenantId): ?Response
     {
         if ($this->guards === null) {
             return null;
         }
         $catalog = $this->settings->catalog();
-        $current = $tenantId === 0 ? $this->settings->getGlobal() : $this->settings->effective($tenantId);
+        // Compare the value in effect, not the stored one: a workspace that
+        // clears its value follows the deployment's (or the default), and a
+        // value that ends up the same as now is not a change.
+        $current = $this->settings->effective($tenantId);
+        $fallback = $tenantId === 0 ? null : $this->settings->effective(0);
         $changes = [];
         foreach ($normalised as $key => $value) {
             if ($catalog->isCoreKey($key)) {
                 continue;
             }
             $after = $value === null ? null : $catalog->normalize($key, $value);
-            $before = $current[$key] ?? null;
-            if (($after ?? $catalog->defaultFor($key)) === $before) {
+            $before = $current[$key] ?? $catalog->defaultFor($key);
+            $inEffect = $after ?? ($fallback[$key] ?? $catalog->defaultFor($key));
+            if ($inEffect === $before) {
                 continue;
             }
-            $changes[$key] = [$before, $after];
+            $changes[$key] = [$before, $after, $inEffect];
         }
         if ($changes === []) {
             return null;
@@ -749,6 +754,19 @@ final class SettingsApiHandler
         );
         if ($answers['refused'] !== []) {
             return Response::error('This change was not saved.', 409, $answers['refused']);
+        }
+        // Only a person confirms, or saves without an answer: from an AI app
+        // `confirm` and `override_unanswered` are ignored.
+        if (self::isAgent($request)) {
+            $stopped = $answers['unanswered'] + $answers['warnings'];
+            if ($stopped !== []) {
+                return Response::json([
+                    'error' => self::PERSON_MUST,
+                    'details' => $stopped,
+                ], 409);
+            }
+
+            return null;
         }
         if ($answers['unanswered'] !== []
             && !(($body['override_unanswered'] ?? false) === true && \Whity\Core\Plugin\PluginOperatorGate::isOperator())) {
@@ -769,6 +787,18 @@ final class SettingsApiHandler
         }
 
         return null;
+    }
+
+    /** What an AI app is told when a plugin's warning, or no answer, stops its change. */
+    public const PERSON_MUST = 'A person must make this change on the settings page: it needs to be confirmed there.';
+
+    private static function isAgent(Request $request): bool
+    {
+        $user = $request->user;
+
+        return \Whity\Mcp\Auth\McpCallerScope::active() !== null || $request->isAgent()
+            || (is_object($user) && (($user->type ?? null) === 'mcp'
+                || ($user->principal_kind ?? null) === \Whity\Mcp\Auth\McpPrincipal::KIND_AGENT));
     }
 
     /**

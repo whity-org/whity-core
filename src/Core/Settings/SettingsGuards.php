@@ -36,6 +36,14 @@ final class SettingsGuards
         $this->clock = $clock ?? static fn (): float => microtime(true);
     }
 
+    private ?\Whity\Core\Plugin\Workspace\PluginWorkspaceGate $workspaceGate = null;
+
+    /** Plugins switched off for a workspace are not asked about its changes. */
+    public function setWorkspaceGate(\Whity\Core\Plugin\Workspace\PluginWorkspaceGate $gate): void
+    {
+        $this->workspaceGate = $gate;
+    }
+
     public function add(string $pluginName, PluginSettingsGuardInterface $guard): void
     {
         $this->guards[PluginNamespace::slug($pluginName)] = $guard;
@@ -44,13 +52,19 @@ final class SettingsGuards
     /**
      * Ask each key's own plugin about the changes.
      *
-     * @param array<string, array{0: ?string, 1: ?string}> $changes full key => [before, after], changed keys only
+     * The guard runs before anything is written, outside any transaction. PHP
+     * cannot stop it while it runs, so its time is measured once it returns:
+     * a slow answer is counted as no answer only afterwards.
+     *
+     * @param array<string, array{0: ?string, 1: ?string, 2?: ?string}> $changes full key => [before in effect, value asked for (null: cleared), in effect after], keys whose value in effect changes only
      * @return array{refused: array<string, string>, warnings: array<string, string>, unanswered: array<string, string>} messages by key, in $language
      */
     public function ask(SettingsCatalog $catalog, ?int $tenantId, array $changes, ?int $actorProfileId, string $language): array
     {
         $out = ['refused' => [], 'warnings' => [], 'unanswered' => []];
-        foreach ($changes as $key => [$before, $after]) {
+        foreach ($changes as $key => $change) {
+            [$before, $after] = $change;
+            $inEffect = $change[2] ?? $after;
             $source = $catalog->sourceOf($key);
             if ($source === null || $source === SettingsCatalog::CORE_SOURCE) {
                 continue;
@@ -59,12 +73,15 @@ final class SettingsGuards
             if ($guard === null) {
                 continue;
             }
+            if ($tenantId !== null && $this->workspaceGate?->isPluginOffForWorkspace($source, $tenantId) === true) {
+                continue;
+            }
             $separator = strpos($key, PluginSettingsRegistry::NAMESPACE_SEPARATOR);
             $bare = $separator === false ? $key : substr($key, $separator + 1);
             $label = $this->label($catalog, $key, $bare, $language);
             $started = ($this->clock)();
             try {
-                $answer = $guard->settingChanging(new SettingChange($tenantId, $bare, $before, $after, $actorProfileId));
+                $answer = $guard->settingChanging(new SettingChange($tenantId, $bare, $before, $after, $actorProfileId, $inEffect));
             } catch (\Throwable $e) {
                 $this->logger?->warning('[settings] the plugin that declared ' . $key . ' could not check a change: ' . $e->getMessage());
                 $out['unanswered'][$key] = self::unanswered($label, $language);

@@ -10530,6 +10530,7 @@ $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 $pluginLoader->setSettingsGuards($settingsGuards);
+$settingsGuards->setWorkspaceGate($pluginLoader);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
 $pluginLoader->setPaymentGateways($paymentGateways);
 // Plugins' connectors to outside products (SDK 1.214, WHIT-1583).

@@ -12,9 +12,10 @@ use Whity\Sdk\Settings\SettingChange;
  * WHIT-2114).
  *
  * Core asks when a person, an API script or an AI app changes a setting you
- * declared with `admin => true`, on the settings screen or its API. You are
- * asked only about your own keys, all of them in one request before anything
- * is written. Answer:
+ * declared with `admin => true`, on the settings screen or its API, and only
+ * when the value in effect changes (see {@see SettingChange::$afterInEffect}).
+ * You are asked only about your own keys, all of them in one request, before
+ * anything is written and outside any database transaction. Answer:
  *
  * - {@see SettingAnswer::fine()}: it is saved.
  * - {@see SettingAnswer::warn()}: the person sees your words and must confirm;
@@ -24,12 +25,27 @@ use Whity\Sdk\Settings\SettingChange;
  *   wrong, for example a currency setting while amounts exist that have no
  *   currency of their own.
  *
- * Answer quickly: read, change nothing. A throw, or an answer slower than
- * 2 seconds, counts as no answer, and nothing is saved; the platform operator
- * can still save it. Core never changes your stored data for you.
+ * Answer quickly: read, change nothing. A throw counts as no answer, and
+ * nothing is saved. Core cannot stop your code while it runs: it measures how
+ * long you took once you return, and an answer that took longer than 2 seconds
+ * also counts as no answer. The platform operator can still save a change with
+ * no answer. Core never changes your stored data for you.
  *
- * You are not asked when your own code saves through
- * {@see \Whity\Sdk\Settings\PluginSettingsStore}: check there yourself.
+ * Only a person confirms. A warning, or no answer, stops a change an AI app
+ * asked for: it gets the answer 409 and is told a person must make the change
+ * on the settings page. It cannot confirm, or save without an answer.
+ *
+ * When the deployment's value changes ({@see SettingChange::forEveryWorkspace()}),
+ * answer for every workspace without a value of its own; never name one.
+ *
+ * You are not asked:
+ *
+ * - while your plugin is switched off for the workspace, blocked, or removed;
+ * - when your own code saves through
+ *   {@see \Whity\Sdk\Settings\PluginSettingsStore}: check there yourself.
+ *
+ * No other part of core writes your settings: the command line and workspace
+ * setup write core's own settings only, and a workspace export only reads.
  * {@see \Whity\Sdk\Hooks\Events::PLUGIN_SETTINGS_CHANGED} still tells you
  * after any change.
  */
