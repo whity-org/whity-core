@@ -179,6 +179,7 @@ A phone sends answers when it can; `client_uuid` makes sending twice harmless.
 
 - Question states, notes and tests are sync resources for the learner's own devices, filtered to the learner. Answers are not sent back down.
 - SDK 1.280, `Sdk\Learning`: list courses and questions, add a draft version of a question by `uid` (never a silent change to a published one), enrol and end an enrolment; events `learn.item.published`, `learn.session.submitted`, `learn.enrolment.created`.
+- SDK 1.288: a plugin names a course's topics and skills and tags a question with them by key; the totals it reads name each topic and skill. Naming needs `learn_courses:manage`, tagging `learn_items:write`, both approved per workspace.
 
 ### Rules for the phone's sync client
 
