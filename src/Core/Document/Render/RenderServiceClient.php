@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Render;
 
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\CoreVersion;
 
 /**
@@ -279,7 +280,7 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
             throw DocumentRenderRejectedException::because(self::clientErrorFrom((string) $raw) ?? 'The render service refused this PDF');
         }
         if ($status !== 200 || !is_string($raw) || !str_starts_with($raw, 'WPG1')) {
-            error_log('[RenderServiceClient] POST /render/images failed with HTTP ' . $status);
+            ScrubbedErrorLog::write('[RenderServiceClient] POST /render/images failed with HTTP ' . $status);
             throw new RenderServiceUnavailableException('Render service returned HTTP ' . $status . ' for page images');
         }
 
