@@ -328,6 +328,33 @@ class BodyTokenModeTest extends TestCase
         unset($_COOKIE['refresh_token']);
     }
 
+    /** The browser's cookies are out of reach for scripts on the page, so what they open never comes back in a body. */
+    public function testABrowserSessionNeverComesBackInTheBody(): void
+    {
+        $handler = new AuthHandler($this->pdo, $this->jwtParser, new TokenValidator($this->jwtParser, $this->pdo));
+        $asApp = ['X-Auth-Mode' => 'token'];
+
+        $_COOKIE['refresh_token'] = $this->mintRefresh(0);
+        $this->assertSame(401, $handler->handleRefresh(new Request('POST', '/api/auth/refresh', $asApp))->getStatusCode(), 'an app sends its own token');
+
+        foreach ([
+            'switching' => fn (): \Whity\Sdk\Http\Response => $handler->handleSwitchTenant(new Request('POST', '/api/auth/switch-tenant', $asApp, (string) json_encode(['tenant_id' => self::TENANT_ID]))),
+            'a new password' => fn (): \Whity\Sdk\Http\Response => $handler->handleUpdateMe(new Request('PATCH', '/api/me', $asApp, (string) json_encode(['current_password' => self::PASSWORD, 'password' => 'Another-long-one-1']))),
+            'signing out the others' => fn (): \Whity\Sdk\Http\Response => $handler->handleLogoutOthers(new Request('POST', '/api/me/logout-others', $asApp)),
+        ] as $what => $act) {
+            $epoch = $this->pdo->query('SELECT token_epoch FROM profiles WHERE id = ' . self::USER_ID);
+            $this->assertNotFalse($epoch);
+            $_COOKIE['access_token'] = $this->mintAccess((int) $epoch->fetchColumn());
+            // A browser's session is a listed one; switching asks for that.
+            $jti = $this->jwtParser->parse($_COOKIE['access_token'])['jti'] ?? null;
+            $this->assertIsString($jti);
+            (new \Whity\Auth\SessionService($this->pdo))->start(self::USER_ID, self::TENANT_ID, $jti, 'refresh-' . $jti, date('Y-m-d H:i:s', time() + 86400), 'Test', null, 'family-' . $jti, 0);
+            $response = $act();
+            $this->assertSame(200, $response->getStatusCode(), $what . ': ' . $response->getBody());
+            $this->assertStringNotContainsString('_token"', $response->getBody(), $what);
+        }
+    }
+
     /**
      * A revoked refresh token is rejected in token-body mode too.
      */

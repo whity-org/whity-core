@@ -98,7 +98,7 @@ final class RemoteApiSchemas
             ]),
             self::route('GET', '/api/remote/frames', [
                 'summary' => 'Frames waiting for the caller',
-                'description' => 'After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.',
+                'description' => 'After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`. Only a few callers wait at once, each person with one computer and one phone. One that finds no place gets an empty answer at once, or 429, and asks again after `Retry-After`; frames that are already there always come at once.',
                 'tags' => $tags,
                 'parameters' => [
                     self::param('after', 'integer', 'The last seq the caller has; 0 to start.'),
@@ -110,6 +110,7 @@ final class RemoteApiSchemas
                         'next' => self::int(),
                     ], ['data', 'next'])),
                     422 => self::error('after or wait is not a whole number'),
+                    429 => self::error('No place to wait for a frame; see Retry-After'),
                 ] + $locked + self::auth(),
             ]),
             self::route('GET', '/api/remote/subscribe', [
