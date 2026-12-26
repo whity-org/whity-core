@@ -28,15 +28,20 @@ final class DataTypeSearchSource implements SearchSource
     }
 
     /**
-     * One source per registered type that opted in.
+     * One source per registered type that opted in, without those of a plugin
+     * that is off in the current workspace.
      *
+     * @param (\Closure(string): bool)|null $isVisible by plugin name; null counts every plugin as on
      * @return list<SearchSource>
      */
-    public static function fromRegistry(PDO $db, DataTypeRegistry $registry): array
+    public static function fromRegistry(PDO $db, DataTypeRegistry $registry, ?\Closure $isVisible = null): array
     {
         $sources = [];
         foreach ($registry->all() as $definition) {
-            if ($definition->search() !== null && $definition->permissionFor(LifecycleAction::READ) !== null) {
+            if ($definition->search() !== null
+                && $definition->permissionFor(LifecycleAction::READ) !== null
+                && ($isVisible === null || $isVisible($definition->source()))
+            ) {
                 $sources[] = new self($db, $definition);
             }
         }

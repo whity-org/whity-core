@@ -54,12 +54,12 @@ final class InvitationAcceptHandler
 
     /** What to say about a link that doesn't work, by {@see InvitationService::whyNot()}. */
     private const LINK = [
-        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it',
+        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it, or ask whoever invited you for a new one',
         InvitationService::LINK_USED => 'This invitation has already been accepted. Sign in to continue',
         InvitationService::LINK_EXPIRED => 'This invitation has expired. Ask whoever invited you for a new one',
         InvitationService::LINK_REPLACED => 'There is a newer invitation than this one. Use the link in the latest email',
         InvitationService::LINK_WITHDRAWN => 'This invitation was withdrawn or declined. Ask whoever invited you for a new one',
-        InvitationService::LINK_CLOSED => 'This invitation can\'t be used now. Ask whoever invited you',
+        InvitationService::LINK_CLOSED => 'This invitation can\'t be used any more. Ask the workspace for a new one',
     ];
 
     /** One answer for gone, and for somebody else's (WHIT-1365). */
@@ -151,6 +151,28 @@ final class InvitationAcceptHandler
     }
 
     /**
+     * POST /api/v1/invitations/opened (WHIT-2025): the page tells that it was
+     * opened, once it has loaded. The answer is the same for every token, and
+     * not being able to note it is nobody's problem on that page.
+     */
+    public function opened(Request $request): Response
+    {
+        $ip = ClientIp::fromRequest($request);
+        $throttled = $ip === null ? null : RateLimits::invitationOpenedPerAddress()->take($this->store, 'invite:opened:ip:' . ClientIp::countingKey($ip));
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+        $token = JsonBody::parsed($request)['token'] ?? null;
+        try {
+            $this->service->markOpened(is_string($token) ? $token : '');
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[invitations] opening not noted', $e);
+        }
+
+        return Response::json([], 204);
+    }
+
+    /**
      * POST /api/v1/invitations/accept — consume the token.
      *
      * A password is required only when the address has no profile yet; one sent
@@ -193,7 +215,12 @@ final class InvitationAcceptHandler
                 // (CE-7). Bound to a local first, as UsersApiHandler does: it is
                 // written by the policy for the person typing, not driver text.
                 $validationError = $e->getMessage();
-                return Response::error($validationError, 422);
+                // The code lets the page say it in the reader's language.
+                return Response::error($validationError, 422, ['code' => match (true) {
+                    $validationError === PasswordPolicy::BREACHED_MESSAGE => 'password_known',
+                    strlen($password) > PasswordPolicy::MAX_LENGTH => 'password_long',
+                    default => 'password_short',
+                }]);
             }
             $passwordHash = password_hash($password, PASSWORD_BCRYPT);
         }

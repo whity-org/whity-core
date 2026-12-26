@@ -505,7 +505,7 @@ test.describe('Roles delete guards (admin)', () => {
     await deleteDialog.getByRole('button', { name: 'Delete Role' }).click();
 
     await expect(
-      page.getByText(/Cannot delete role with active user assignments|Failed to delete role/i)
+      page.getByText('Somebody still has this role. Give them another one first.')
     ).toBeVisible();
     await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(deleteDialog).toBeHidden();

@@ -9,7 +9,7 @@
  */
 
 import React, { Suspense } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const replace = jest.fn();
@@ -30,6 +30,7 @@ const GET = jest.fn();
 jest.mock('@/lib/api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a), POST: jest.fn(), PATCH: jest.fn() } }));
 
 import MoneyPage from '@/app/(protected)/money/page';
+import { shortAmount } from '@/components/money/cash-columns';
 import ReportsPage from '@/app/(protected)/money/reports/page';
 
 const ok = (data: unknown) => ({ data: { data }, error: undefined, response: new Response(null, { status: 200 }) });
@@ -39,11 +40,17 @@ const OVERVIEW = {
   as_of: '2026-11-30',
   currency: 'JOD',
   money: { cash_minor: 400000, bank_minor: 800000, cheques_to_collect_minor: 500000, at_providers_minor: 0 },
-  to_collect: { total_minor: 2740320, late_minor: 660000, late_count: 1 },
-  to_pay: { total_minor: 132000, late_minor: 0, late_count: 0 },
+  to_collect: { total_minor: 2740320, late_minor: 660000, late_count: 1, not_due_minor: 2180320, credit_minor: 100000 },
+  to_pay: { total_minor: 132000, late_minor: 0, late_count: 0, not_due_minor: 132000, credit_minor: 0 },
   sales_tax: { due_minor: 120420 },
   this_month: { from: '2026-11-01', to: '2026-11-30', income_minor: 3020000, cost_of_sales_minor: 0, gross_profit_minor: 3020000, running_costs_minor: 247500, net_profit_minor: 2772500 },
+  last_month: { from: '2026-10-01', to: '2026-10-31', income_minor: 2000000, cost_of_sales_minor: 0, gross_profit_minor: 2000000, running_costs_minor: 0, net_profit_minor: 2000000 },
   cash_flow: [month('2026-10', 0, 0), month('2026-11', 1300000, 247500)],
+  ask_first: [
+    { id: 131, number: 'INV-2026-0131', contact_id: 1, contact_name: 'Fernlight Clinic', due_date: '2026-11-12', due_in_days: -18, owed_minor: 660000, currency: 'JOD' },
+    { id: 146, number: 'INV-2026-0146', contact_id: 2, contact_name: 'Comet Juniors', due_date: '2026-12-01', due_in_days: 1, owed_minor: 1640000, currency: 'JOD' },
+  ],
+  pay_next: [],
 };
 
 const PL = {
@@ -84,6 +91,82 @@ it('shows the Overview: money, owed both ways with what is late, and this month'
   expect(screen.getByTestId('this-month')).toHaveTextContent('JOD 2,772.500');
   expect(screen.getByTestId('tile-collect')).toHaveAttribute('href', '/money/invoices');
   expect(replace).not.toHaveBeenCalled();
+});
+
+it('splits what is owed into late and not due yet, and says what was paid ahead', async () => {
+  GET.mockResolvedValue(ok(OVERVIEW));
+  await renderAsync(<MoneyPage />);
+
+  expect(await screen.findByTestId('tile-collect')).toHaveTextContent('Not due yet JOD 2,180.320');
+  expect(screen.getByTestId('tile-collect').textContent?.replace(/[\u2066-\u2069]/g, '')).toContain('Less JOD 100.000 paid ahead');
+  expect(screen.getByTestId('tile-pay')).not.toHaveTextContent('paid ahead');
+});
+
+it('sets the profit beside the whole month before, and says when this month is not over', async () => {
+  const text = () => screen.getByTestId('this-month').textContent?.replace(/[\u2066-\u2069]/g, '');
+  // The 30th is November's last day: two whole months.
+  GET.mockResolvedValue(ok(OVERVIEW));
+  await renderAsync(<MoneyPage />);
+  await screen.findByTestId('month-compared');
+  expect(text()).toContain('JOD 772.500 more profit than all of October');
+  expect(text()).not.toContain('not over yet');
+  cleanup();
+
+  GET.mockResolvedValue(ok({ ...OVERVIEW, this_month: { ...OVERVIEW.this_month, to: '2026-11-12', net_profit_minor: 500000 } }));
+  await renderAsync(<MoneyPage />);
+  await screen.findByTestId('month-compared');
+  expect(text()).toContain('JOD 1,500.000 less profit than all of October');
+  expect(text()).toContain('October is a whole month. This one is not over yet.');
+  cleanup();
+
+  GET.mockResolvedValue(ok({ ...OVERVIEW, last_month: null }));
+  await renderAsync(<MoneyPage />);
+  await screen.findByTestId('this-month');
+  expect(screen.queryByTestId('month-compared')).toBeNull();
+});
+
+it('names who to ask first with a way to each invoice, and says so when nothing is to pay', async () => {
+  GET.mockResolvedValue(ok(OVERVIEW));
+  await renderAsync(<MoneyPage />);
+
+  const ask = await screen.findByTestId('ask-first');
+  expect(within(ask).getByRole('link', { name: /Fernlight Clinic/ })).toHaveAttribute('href', '/money/invoices/131');
+  expect(ask).toHaveTextContent('18 days late');
+  expect(ask).toHaveTextContent('Due in 1 day');
+  expect(screen.getByTestId('pay-next')).toHaveTextContent('You have no bills to pay.');
+});
+
+it('leaves out the lists the server did not send', async () => {
+  GET.mockResolvedValue(ok({ ...OVERVIEW, ask_first: null, pay_next: null }));
+  await renderAsync(<MoneyPage />);
+  await screen.findByTestId('this-month');
+  expect(screen.queryByTestId('ask-first')).toBeNull();
+  expect(screen.queryByTestId('pay-next')).toBeNull();
+});
+
+it('writes every month in and out in full, with the columns hidden from a screen reader', async () => {
+  GET.mockResolvedValue(ok(OVERVIEW));
+  await renderAsync(<MoneyPage />);
+  const rows = within(await screen.findByTestId('cash-amounts')).getAllByRole('listitem');
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toHaveTextContent('November');
+  expect(rows[1]).toHaveTextContent('JOD 1,300.000');
+  expect(screen.getByTestId('cash-columns')).toHaveAttribute('aria-hidden', 'true');
+  expect([0, 950000, 4934000, 12400000, 1250000000].map((minor) => shortAmount(minor, 'JOD'))).toEqual(['0', '950', '4.9K', '12.4K', '1.3M']);
+});
+
+it('offers a new invoice and a payment only to who may make them', async () => {
+  GET.mockResolvedValue(ok(OVERVIEW));
+  await renderAsync(<MoneyPage />);
+  await screen.findByTestId('this-month');
+  expect(screen.queryByTestId('overview-new-invoice')).toBeNull();
+  expect(screen.queryByTestId('overview-record-payment')).toBeNull();
+  cleanup();
+
+  permissions = [...permissions, 'invoices:write', 'payments:write'];
+  await renderAsync(<MoneyPage />);
+  expect(await screen.findByTestId('overview-new-invoice')).toHaveAttribute('href', '/money/invoices/new');
+  expect(screen.getByTestId('overview-record-payment')).toBeInTheDocument();
 });
 
 it('sends someone who does not read the books to their first tab, without fetching the Overview', async () => {

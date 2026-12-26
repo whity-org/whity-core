@@ -1,5 +1,7 @@
 # Plugin Development
 
+[العربية](Plugin-Development-ar.md)
+
 This is a step-by-step tutorial for building a complete Whity Core plugin from
 scratch. By the end you will have a working plugin, `HelloWorld`, that:
 
@@ -512,6 +514,22 @@ which makes the declaration required. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
+### A query has a time limit in a web request
+
+In a web request one query may run for 25 seconds and wait 5 seconds for a lock. Then Postgres
+stops it and you get a `PDOException` with SQLSTATE `57014` (too long) or `55P03` (lock). You
+don't have to catch it: the person reads "This took too long, so we stopped it. Try again in a
+moment." in their language, and the server's log names your route and the limit. If you do catch
+it and answer with a 5xx, they read the same sentence.
+
+If you answer with a file, read everything from the database before you return the response. A
+query that is stopped while a `StreamedResponse` is being sent leaves a file that looks complete.
+
+Work that takes longer belongs in a [background job](#step-10--run-work-in-the-background-async-jobs-sdk-128),
+which these limits don't touch. Your migrations have the command line's limits: 30 minutes for a
+statement, 5 seconds for a lock. Whoever runs the server sets both with `WEB_QUERY_TIMEOUT` and
+`WEB_LOCK_TIMEOUT`.
+
 ### Logs, errors, route limits and install callbacks (SDK 1.152)
 
 From the plugin context (#1686):
@@ -621,7 +639,8 @@ try {
 Since SDK 1.70 `user.creating` is **read-only**. Listeners receive `email` and
 `role_id` plus the execution context. The core ignores what they return, so a
 listener cannot change the new user's email or role; the role was already
-checked against the person creating the user. To refuse the create, throw
+checked against the person creating the user. So the email change in our example has no
+effect: it only shows what a hook looks like. To refuse the create, throw
 `Whity\Sdk\Hooks\HookVetoException`: nothing is written and the caller gets
 `409 Conflict` with your `reason()`. The password is never in any hook payload.
 Our plugin subscribes to it:
@@ -666,7 +685,7 @@ Key points (all enforced by the real
 > **Other lifecycle events.** `user.created` (sync, after insert),
 > `user.created.async` (queued), and the equivalent `role.*`, `tenant.*`, and
 > `ou.*` events are all dispatched by the core API handlers. The full list is in
-> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#lifecycle-when-hooks-fire). If you need a
+> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#events-fired-by-the-core). If you need a
 > hook point that the core does not yet dispatch, that dispatch call must be
 > added in core first — do not subscribe to an event name that is never fired.
 

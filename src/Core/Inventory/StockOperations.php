@@ -329,16 +329,15 @@ final class StockOperations
      */
     public function recordCount(int $tenantId, int $id, ?int $actor, array $rawLines): array
     {
-        $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Count');
-        if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
-            throw new InventoryRejectedException('Only a count still being counted takes quantities', 409);
-        }
         if ($rawLines === [] || count($rawLines) > StockLedger::MAX_LINES) {
             throw InventoryRejectedException::field('lines', 'Send 1 to ' . StockLedger::MAX_LINES . ' lines');
         }
-        $place = (int) $op['from_location_id'];
-
-        $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines, $place): void {
+        $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines): void {
+            $op = $this->lockedCount($tenantId, $id);
+            if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
+                throw new InventoryRejectedException('Only a count still being counted takes quantities', 409);
+            }
+            $place = (int) $op['from_location_id'];
             foreach ($rawLines as $i => $raw) {
                 $field = 'lines[' . $i . ']';
                 if (!is_array($raw)) {
@@ -403,15 +402,38 @@ final class StockOperations
     /**
      * Finishes a count. Lines not counted are left out. Differences post as
      * count corrections, after approval when one is worth more than the
-     * workspace's value.
+     * workspace's value. The count is held from pricing to posting, so what
+     * was weighed against that value is what posts.
      *
      * @return array<string, mixed>
      */
     public function finishCount(int $tenantId, int $id, ?int $actor): array
     {
-        $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Count');
+        $result = $this->db->transaction(fn (): array => $this->finishHeldCount($tenantId, $id, $actor));
+        if (($result['nobody_can_approve'] ?? false) === true) {
+            // After the commit: a notice is not part of the operation.
+            $this->approvals?->nobodyCanApprove($tenantId, $actor, $result);
+        }
+
+        return $result;
+    }
+
+    /** @return array<string, mixed> the row, locked until the transaction ends */
+    private function lockedCount(int $tenantId, int $id): array
+    {
+        if ($this->db->isPostgres()) {
+            $this->db->one('SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+        }
+
+        return $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Count');
+    }
+
+    /** @return array<string, mixed> */
+    private function finishHeldCount(int $tenantId, int $id, ?int $actor): array
+    {
+        $op = $this->lockedCount($tenantId, $id);
         if ($op['kind'] === 'count' && self::nobodyToApprove($op)) {
-            return $this->sendForApproval($tenantId, $id, $actor);
+            return $this->route($tenantId, $id, $actor);
         }
         if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
             throw new InventoryRejectedException('Only a count still being counted can be finished', 409);
@@ -442,9 +464,13 @@ final class StockOperations
             ];
             $this->hooks?->dispatch(Events::INVENTORY_COUNT_DIFFERENCES, $payload);
             $this->async(Events::INVENTORY_COUNT_DIFFERENCES_ASYNC, $payload);
+            // Neither did a listener change it.
+            if ($this->countDifferences($tenantId, $id) !== $differences) {
+                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+            }
         }
         if ($waiting) {
-            return $this->sendForApproval($tenantId, $id, $actor);
+            return $this->route($tenantId, $id, $actor);
         }
 
         return $this->post($tenantId, $id, $actor);

@@ -7044,7 +7044,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.",
+                "description": "What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit beside the whole month before, and money in and out over the last six months. With `invoices:read` also the customers to ask first, and with `bills:read` the bills to pay next. Minor units of the base currency.",
                 "responses": {
                     "200": {
                         "description": "The overview",
@@ -14774,6 +14774,7 @@
                 "tags": [
                     "apps"
                 ],
+                "description": "For the platform operator only.",
                 "responses": {
                     "204": {
                         "description": "Removed"
@@ -14841,7 +14842,7 @@
                 "tags": [
                     "apps"
                 ],
-                "description": "A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.",
+                "description": "A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -46604,7 +46605,7 @@
                 "tags": [
                     "contacts"
                 ],
-                "description": "Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.",
+                "description": "Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.",
                 "parameters": [
                     {
                         "name": "id",
@@ -58462,6 +58463,10 @@
                                             "properties": {
                                                 "can_start": {
                                                     "type": "boolean"
+                                                },
+                                                "takes_request_id": {
+                                                    "type": "boolean",
+                                                    "description": "The message POSTs take request_id (WHIT-2082)."
                                                 },
                                                 "private_chats": {
                                                     "type": "boolean"
@@ -82320,7 +82325,7 @@
                 "tags": [
                     "settings"
                 ],
-                "description": "What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.",
+                "description": "What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.",
                 "parameters": [
                     {
                         "name": "source",
@@ -84574,7 +84579,7 @@
                 "tags": [
                     "inventory"
                 ],
-                "description": "Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; opening stock is reversed, unless that stock has moved since (409).",
+                "description": "Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; opening stock is reversed, unless that stock has moved since (409).",
                 "parameters": [
                     {
                         "name": "kind",
@@ -90718,7 +90723,7 @@
                         }
                     },
                     "409": {
-                        "description": "Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
+                        "description": "Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90905,6 +90910,197 @@
                     },
                     "422": {
                         "description": "Missing token, or a password is required and was not supplied",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/invitations/check": {
+            "post": {
+                "operationId": "post_api_v1_invitations_check",
+                "summary": "What this workspace knows about each address of a list, before inviting them",
+                "tags": [
+                    "invitations"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InvitationCheckRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "A line for each address, in the order sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InvitationCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No list, or more than 50 addresses",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many lists checked",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/invitations/opened": {
+            "post": {
+                "operationId": "post_api_v1_invitations_opened",
+                "summary": "The invitation page was opened in a browser (public, rate-limited)",
+                "tags": [
+                    "invitations"
+                ],
+                "description": "Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InvitationOpenedRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Heard"
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -93499,7 +93695,7 @@
                         }
                     },
                     "401": {
-                        "description": "Invalid credentials or unverified email",
+                        "description": "Invalid credentials or unverified email. After the right password only: `details.reason` is `access_paused` when the person is suspended in every workspace they belong to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -113404,6 +113600,146 @@
                 }
             }
         },
+        "/api/v1/me/workspaces/{workspaceId}/invitations/check": {
+            "post": {
+                "operationId": "post_api_v1_me_workspaces_workspaceid_invitations_check",
+                "summary": "What one of my workspaces knows about each address of a list, before inviting them",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InvitationCheckRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "A line for each address, in the order sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InvitationCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No list, or more than 50 addresses",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many lists checked",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/workspaces/{workspaceId}/leave": {
             "get": {
                 "operationId": "get_api_v1_me_workspaces_workspaceid_leave",
@@ -131081,7 +131417,7 @@
         "/api/v1/plugins/{name}/core-grants/{role}/approve": {
             "post": {
                 "operationId": "post_api_v1_plugins_name_core_grants_role_approve",
-                "summary": "Grant a plugin role the core permissions the plugin asks for it in one workspace, all of them or the listed part",
+                "summary": "Grant a plugin role the core permissions the plugin asks for it in one workspace: the listed ones",
                 "tags": [
                     "platform-ops"
                 ],
@@ -131881,6 +132217,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PluginUpdateApproveRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Updated",
@@ -131888,6 +132234,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PluginUpdateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -131924,6 +132280,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another update waits now than the one shown; the answer carries it, with `code` update_changed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -149562,7 +149928,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role has active user assignments",
+                        "description": "Somebody has the role (`role_in_use`), or a waiting invitation gives it (`role_invited`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -156710,6 +157076,127 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/saved-blocks/{id}/files/{fileId}/content": {
+            "get": {
+                "operationId": "get_api_v1_saved_blocks_id_files_fileid_content",
+                "summary": "Download a file placed in a saved block",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Readable exactly when the saved block is. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "fileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The stored bytes, with the content type they were stored under",
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "The file has not changed since the ETag in If-None-Match"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Saved block or file not found, or not visible to the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The stored file could not be read from storage",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -173449,6 +173936,15 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "membership_status",
+                        "in": "query",
+                        "required": false,
+                        "description": "`suspended` lists the people whose access to this workspace is suspended, instead of those who have access (`active`, the default).",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -174160,6 +174656,103 @@
                 ]
             }
         },
+        "/api/v1/users/{id}/give-access-back": {
+            "post": {
+                "operationId": "post_api_v1_users_id_give_access_back",
+                "summary": "Give a suspended person their access to this workspace back",
+                "tags": [
+                    "users"
+                ],
+                "description": "They get the roles they had, so the caller must hold what those roles give.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether they may come in now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserStandingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not suspended, or no staff seat left",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/users/{id}/make-staff": {
             "post": {
                 "operationId": "post_api_v1_users_id_make_staff",
@@ -174660,6 +175253,103 @@
                     },
                     "422": {
                         "description": "Invalid user id, or the user has no email address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/users/{id}/suspend": {
+            "post": {
+                "operationId": "post_api_v1_users_id_suspend",
+                "summary": "Suspend a person in this workspace",
+                "tags": [
+                    "users"
+                ],
+                "description": "They are signed out of this workspace and may not use it until their access is given back. Their keys and connected apps are refused meanwhile. Other workspaces are not affected.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether they may come in now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserStandingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "An owner of the workspace, the caller themselves, or suspended already",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -181649,12 +182339,21 @@
                             },
                             "late_count": {
                                 "type": "integer"
+                            },
+                            "not_due_minor": {
+                                "type": "integer"
+                            },
+                            "credit_minor": {
+                                "type": "integer",
+                                "description": "Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this."
                             }
                         },
                         "required": [
                             "total_minor",
                             "late_minor",
-                            "late_count"
+                            "late_count",
+                            "not_due_minor",
+                            "credit_minor"
                         ]
                     },
                     "to_pay": {
@@ -181668,12 +182367,21 @@
                             },
                             "late_count": {
                                 "type": "integer"
+                            },
+                            "not_due_minor": {
+                                "type": "integer"
+                            },
+                            "credit_minor": {
+                                "type": "integer",
+                                "description": "Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this."
                             }
                         },
                         "required": [
                             "total_minor",
                             "late_minor",
-                            "late_count"
+                            "late_count",
+                            "not_due_minor",
+                            "credit_minor"
                         ]
                     },
                     "sales_tax": {
@@ -181688,6 +182396,40 @@
                         ]
                     },
                     "this_month": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "income_minor": {
+                                "type": "integer"
+                            },
+                            "cost_of_sales_minor": {
+                                "type": "integer"
+                            },
+                            "gross_profit_minor": {
+                                "type": "integer"
+                            },
+                            "running_costs_minor": {
+                                "type": "integer"
+                            },
+                            "net_profit_minor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "income_minor",
+                            "net_profit_minor"
+                        ]
+                    },
+                    "last_month": {
+                        "nullable": true,
+                        "description": "The whole month before this one, or null when nothing was posted in it.",
                         "type": "object",
                         "properties": {
                             "from": {
@@ -181758,6 +182500,102 @@
                                 "net_minor"
                             ]
                         }
+                    },
+                    "ask_first": {
+                        "nullable": true,
+                        "description": "Up to three open invoices: the oldest late first, then due soonest. Null without `invoices:read`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "number": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "contact_id": {
+                                    "type": "integer"
+                                },
+                                "contact_name": {
+                                    "type": "string"
+                                },
+                                "due_date": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "due_in_days": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "Days until it is due; below zero when it is late."
+                                },
+                                "owed_minor": {
+                                    "type": "integer"
+                                },
+                                "currency": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "number",
+                                "contact_id",
+                                "contact_name",
+                                "due_date",
+                                "due_in_days",
+                                "owed_minor",
+                                "currency"
+                            ]
+                        }
+                    },
+                    "pay_next": {
+                        "nullable": true,
+                        "description": "Up to three open bills, in the same order. Null without `bills:read`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "number": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "contact_id": {
+                                    "type": "integer"
+                                },
+                                "contact_name": {
+                                    "type": "string"
+                                },
+                                "due_date": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "due_in_days": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "Days until it is due; below zero when it is late."
+                                },
+                                "owed_minor": {
+                                    "type": "integer"
+                                },
+                                "currency": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "number",
+                                "contact_id",
+                                "contact_name",
+                                "due_date",
+                                "due_in_days",
+                                "owed_minor",
+                                "currency"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -181768,7 +182606,10 @@
                     "to_pay",
                     "sales_tax",
                     "this_month",
-                    "cash_flow"
+                    "last_month",
+                    "cash_flow",
+                    "ask_first",
+                    "pay_next"
                 ]
             },
             "AccountingPayment": {
@@ -196983,6 +197824,96 @@
                                 "items": {
                                     "type": "string"
                                 }
+                            },
+                            "kept": {
+                                "type": "object",
+                                "properties": {
+                                    "changed": {
+                                        "type": "integer"
+                                    },
+                                    "archived": {
+                                        "type": "integer"
+                                    },
+                                    "rows": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "result": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "changed",
+                                                        "archived"
+                                                    ]
+                                                },
+                                                "reason": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "name",
+                                                "result",
+                                                "reason"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "changed",
+                                    "archived",
+                                    "rows"
+                                ],
+                                "description": "What stayed after an undo, up to 200 of them by name; left out when everything went back."
+                            },
+                            "archived": {
+                                "type": "object",
+                                "properties": {
+                                    "by_undo": {
+                                        "type": "integer"
+                                    },
+                                    "by_hand": {
+                                        "type": "integer"
+                                    },
+                                    "rows": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "row": {
+                                                    "type": "integer"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "contact_id": {
+                                                    "type": "integer"
+                                                },
+                                                "result": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "by_undo",
+                                                        "by_hand"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "row",
+                                                "name",
+                                                "contact_id",
+                                                "result"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "by_undo",
+                                    "by_hand",
+                                    "rows"
+                                ],
+                                "description": "Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added."
                             }
                         }
                     },
@@ -197065,6 +197996,10 @@
                             "type": "string"
                         },
                         "description": "Tags added to every imported contact."
+                    },
+                    "bring_back": {
+                        "type": "boolean",
+                        "description": "Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact."
                     }
                 },
                 "required": [
@@ -200786,6 +201721,13 @@
                     "message": {
                         "type": "string",
                         "maxLength": 4000
+                    },
+                    "request_id": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9-]{16,64}$",
+                        "description": "The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409."
                     }
                 },
                 "required": [
@@ -216259,7 +217201,7 @@
                     "summary": {
                         "type": "object",
                         "nullable": true,
-                        "description": "Counts, and up to 200 rows with what each does and why."
+                        "description": "Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to."
                     },
                     "imported_at": {
                         "type": "string",
@@ -216728,7 +217670,7 @@
                     "purchase_price_minor": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Usual buying price in the currency's minor units."
+                        "description": "Usual buying price in the currency's minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one."
                     },
                     "currency": {
                         "type": "string",
@@ -218899,6 +219841,85 @@
                     "data"
                 ]
             },
+            "InvitationCheckRequest": {
+                "type": "object",
+                "properties": {
+                    "emails": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "description": "The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited."
+                    }
+                },
+                "required": [
+                    "emails"
+                ]
+            },
+            "InvitationCheckResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "email": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "new",
+                                                "invited",
+                                                "member"
+                                            ],
+                                            "description": "`invited`: an invitation is waiting. `member`: here already."
+                                        }
+                                    },
+                                    "required": [
+                                        "email",
+                                        "state"
+                                    ]
+                                }
+                            },
+                            "places": {
+                                "type": "object",
+                                "properties": {
+                                    "limit": {
+                                        "type": "integer"
+                                    },
+                                    "used": {
+                                        "type": "integer"
+                                    },
+                                    "blocks": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "limit",
+                                    "used",
+                                    "blocks"
+                                ],
+                                "nullable": true,
+                                "description": "The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited."
+                            }
+                        },
+                        "required": [
+                            "people",
+                            "places"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "InvitationCreateRequest": {
                 "type": "object",
                 "properties": {
@@ -218909,6 +219930,10 @@
                     "name": {
                         "type": "string",
                         "description": "What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called."
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address."
                     },
                     "role": {
                         "type": "string",
@@ -218922,9 +219947,13 @@
                         "type": "integer",
                         "description": "Organizational unit to place the person in on acceptance (see GET /api/ous)."
                     },
+                    "only_new": {
+                        "type": "boolean",
+                        "description": "True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists."
+                    },
                     "replaces": {
                         "type": "integer",
-                        "description": "An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept."
+                        "description": "An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept."
                     }
                 },
                 "required": [
@@ -218978,6 +220007,27 @@
                             "customer"
                         ],
                         "description": "`customer` when a customer invited a colleague (team invitations)."
+                    },
+                    "email_result": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "sent",
+                            "off",
+                            "failed",
+                            null
+                        ],
+                        "description": "The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known."
+                    },
+                    "emailed_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the mail server took it (UTC)."
+                    },
+                    "opened_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom."
                     }
                 },
                 "required": [
@@ -219031,6 +220081,17 @@
                 "required": [
                     "data",
                     "places"
+                ]
+            },
+            "InvitationOpenedRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "token"
                 ]
             },
             "InvitationPreviewResponse": {
@@ -224560,6 +225621,11 @@
                     "status_detail": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "status_reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English."
                     },
                     "attachments_not_shown": {
                         "type": "integer"
@@ -231323,7 +232389,7 @@
                         "items": {
                             "type": "string"
                         },
-                        "description": "Only these; absent or null for everything the plugin asks for this role."
+                        "description": "Only these. Approving needs the list that was shown; taking back without one takes back everything approved for this role."
                     }
                 },
                 "required": [
@@ -231828,6 +232894,34 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "PluginUpdateApproveRequest": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "description": "The version that was shown. When another one waits now, nothing is applied."
+                    },
+                    "new_permissions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The new permissions that were shown."
+                    },
+                    "new_domains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The new outside addresses that were shown."
+                    }
+                },
+                "required": [
+                    "version",
+                    "new_permissions",
+                    "new_domains"
                 ]
             },
             "PluginUpdateRequest": {
@@ -246961,6 +248055,104 @@
                                         "nullable": true,
                                         "additionalProperties": true,
                                         "description": "On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`)."
+                                    },
+                                    "content": {
+                                        "type": "object",
+                                        "properties": {
+                                            "rows": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "label": {
+                                                            "type": "string"
+                                                        },
+                                                        "value": {
+                                                            "type": "string"
+                                                        },
+                                                        "kind": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "text",
+                                                                "number",
+                                                                "money",
+                                                                "date",
+                                                                "time"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "label",
+                                                        "value",
+                                                        "kind"
+                                                    ]
+                                                }
+                                            },
+                                            "table": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "columns": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "label": {
+                                                                    "type": "string"
+                                                                },
+                                                                "kind": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "text",
+                                                                        "number",
+                                                                        "money",
+                                                                        "date",
+                                                                        "time"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "label",
+                                                                "kind"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "rows": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "columns",
+                                                    "rows"
+                                                ],
+                                                "nullable": true
+                                            },
+                                            "unshown": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "What was recorded but cannot be written here, by its label"
+                                            },
+                                            "value_withheld": {
+                                                "type": "boolean",
+                                                "description": "The caller has not the right to see the amounts of this record, so they are left out"
+                                            }
+                                        },
+                                        "required": [
+                                            "rows",
+                                            "table",
+                                            "unshown",
+                                            "value_withheld"
+                                        ],
+                                        "nullable": true,
+                                        "description": "On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show."
                                     }
                                 },
                                 "required": [
@@ -247068,6 +248260,20 @@
                                                                 "properties": {
                                                                     "key": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string",
+                                                                        "description": "On anything but a form: what the value is called, in the caller's language"
+                                                                    },
+                                                                    "kind": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "text",
+                                                                            "number",
+                                                                            "money",
+                                                                            "date",
+                                                                            "time"
+                                                                        ]
                                                                     },
                                                                     "before": {
                                                                         "nullable": true
@@ -247388,7 +248594,8 @@
                         "nullable": true
                     },
                     "invoiced_minor": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     },
                     "can_change": {
                         "type": "boolean",
@@ -247438,7 +248645,9 @@
                                 "currency",
                                 "total_minor"
                             ]
-                        }
+                        },
+                        "nullable": true,
+                        "description": "Null, like `invoiced_minor`, for somebody without `invoices:read`."
                     }
                 },
                 "required": [
@@ -250674,7 +251883,7 @@
                     "summary": {
                         "type": "object",
                         "nullable": true,
-                        "description": "What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why."
+                        "description": "What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to."
                     },
                     "imported_at": {
                         "type": "string",
@@ -250740,6 +251949,10 @@
                             null
                         ],
                         "description": "Invoices: whether the amounts include tax at the standard rate, or no tax."
+                    },
+                    "bring_back": {
+                        "type": "boolean",
+                        "description": "Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact."
                     }
                 },
                 "required": [
@@ -257104,6 +258317,10 @@
                             "inactive"
                         ]
                     },
+                    "switchedOffByInstallation": {
+                        "type": "boolean",
+                        "description": "The account is off and whoever runs the installation switched it off, so a workspace can not switch it on."
+                    },
                     "authMethod": {
                         "type": "string",
                         "enum": [
@@ -257489,6 +258706,33 @@
                     "data"
                 ]
             },
+            "UserStandingResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "status": {
+                                "type": "string",
+                                "enum": [
+                                    "active",
+                                    "suspended"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "status"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "UserTwoStepClearedResponse": {
                 "type": "object",
                 "properties": {
@@ -257585,7 +258829,7 @@
                             "active",
                             "inactive"
                         ],
-                        "description": "`inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant."
+                        "description": "`inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant."
                     },
                     "allowLocalPasswordOnIdpAccount": {
                         "type": "boolean",

@@ -35,6 +35,9 @@ import type { Transport } from '@whity/features/roles';
 import { createUsersAdapter } from '@/lib/users-adapter';
 
 let mockLanguage: string | null = null;
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { id: 99, tenant_id: 0 }, memberships: [] }),
+}));
 jest.mock('../../packages/features/src/i18n/useLanguageCode', () => ({ useLanguageCode: () => mockLanguage }));
 
 /** English-fallback translator: returns the caller-supplied source string. */
@@ -103,7 +106,7 @@ const canAll = () => true;
 function renderRecord(props: Partial<React.ComponentProps<typeof UserRecordScreen>> = {}) {
   const adapter = props.adapter ?? fakeAdapter();
   const onBack = props.onBack ?? jest.fn();
-  render(
+  const { unmount } = render(
     <UserRecordScreen
       adapter={adapter}
       userId={props.userId ?? 42}
@@ -111,9 +114,11 @@ function renderRecord(props: Partial<React.ComponentProps<typeof UserRecordScree
       t={t}
       onNotify={props.onNotify}
       onBack={onBack}
+      wholeAccounts={props.wholeAccounts}
+      standing={props.standing}
     />
   );
-  return { adapter, onBack };
+  return { adapter, onBack, unmount };
 }
 
 describe('UserRecordScreen — the record and what it states', () => {
@@ -404,7 +409,7 @@ describe('UserRecordScreen — P.3 save bar and A.2 actions', () => {
     const user = userEvent.setup();
     const setAccountStatus = jest.fn().mockResolvedValue(undefined);
     const onNotify = jest.fn();
-    renderRecord({ adapter: fakeAdapter({ setAccountStatus }), onNotify });
+    renderRecord({ adapter: fakeAdapter({ setAccountStatus }), onNotify, wholeAccounts: true });
 
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Deactivate' }));
@@ -417,6 +422,35 @@ describe('UserRecordScreen — P.3 save bar and A.2 actions', () => {
     );
     onNotify.mock.calls[0][2].onClick();
     expect(setAccountStatus).toHaveBeenLastCalledWith(42, 'active');
+  });
+
+  it('says who switched the account off, and offers no Reactivate then', async () => {
+    const user = userEvent.setup();
+    const off = { ...USER, accountStatus: 'inactive', switchedOffByInstallation: true };
+    renderRecord({
+      adapter: fakeAdapter({ getUser: jest.fn().mockResolvedValue(off), setAccountStatus: jest.fn() }),
+      standing: { suspend: jest.fn(), giveBack: jest.fn() },
+    });
+    expect(await screen.findByTestId('user-record-badge-deactivated')).toHaveAttribute('title', expect.stringContaining('Ask them to switch it on'));
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Suspend' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Reactivate' })).toBeNull();
+  });
+
+  it('offers a workspace Suspend and never Deactivate, and Give access back to a suspended person', async () => {
+    const user = userEvent.setup();
+    const standing = { suspend: jest.fn(), giveBack: jest.fn() };
+    const { unmount } = renderRecord({ adapter: fakeAdapter({ setAccountStatus: jest.fn() }), standing });
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }));
+    expect(standing.suspend).toHaveBeenCalledWith(expect.objectContaining({ id: 42 }));
+    unmount();
+
+    renderRecord({ adapter: fakeAdapter({ getUser: jest.fn().mockResolvedValue({ ...USER, status: 'suspended' }) }), standing });
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Give access back' }));
+    expect(standing.giveBack).toHaveBeenCalledWith(expect.objectContaining({ id: 42 }));
   });
 
   it('asks before deleting, naming the consequence, then goes back', async () => {

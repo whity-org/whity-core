@@ -84,7 +84,7 @@ Pick what you want to do:
 | You want to | Start here |
 |---|---|
 | Try Whity, or run it for your team | [Install Whity](docs/wiki/Whity-CLI.md) ([العربية](docs/wiki/Whity-CLI-ar.md)): two commands and two questions, without this repository |
-| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md), also without this repository |
+| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md) ([العربية](docs/wiki/Build-Your-Product-ar.md)), also without this repository |
 | Work on Whity's own code | The steps below |
 
 You need [Git](https://git-scm.com/downloads), [Docker](https://docs.docker.com/get-docker/) (open and running)
@@ -140,6 +140,7 @@ Environment variables (defaults shown are for development; **production fails fa
 | `FRANKENPHP_WORKERS` / `MAX_REQUESTS` | Worker pool size / requests before recycle | `8` / `500` |
 | `WORKER_MEMORY_LIMIT_MB` | Memory ceiling that triggers graceful worker recycling | `128` |
 | `DB_CONNECT_TIMEOUT` / `DB_MAX_LIFETIME` / `DB_PING_INTERVAL` | Connection-pool tuning (seconds) | `5` / `1800` / `5` |
+| `WEB_QUERY_TIMEOUT` / `WEB_LOCK_TIMEOUT` | How long one query of a web request may run / wait for a lock (`0` = no limit). Jobs, commands and migrations are never limited by these | `25s` / `5s` |
 | `INITIAL_ADMIN_PASSWORD` / `INITIAL_USER_PASSWORD` / `INITIAL_SYSTEM_ADMIN_PASSWORD` | Seed passwords (random if unset). Applied only when the account is created — an existing password is never rewritten | — |
 | `INITIAL_SUPERUSER_PASSWORD` | Seeds the system-tenant (id 0) superuser `superuser@example.com`, which can manage global base roles and every tenant (random if unset) | — |
 | `INITIAL_SYSTEM_ADMIN_EMAIL` | Address of the bootstrap (system-tenant) administrator. Set it to a mailbox you control — the default is unroutable, so it can never receive a password reset | `system@whity.local` |
@@ -220,7 +221,7 @@ CI runs these same jobs plus Playwright E2E on every PR.
 
 - [Architecture](docs/wiki/Architecture.md) — runtime, request lifecycle, ER diagram, deployment
 - [Permission System](docs/wiki/PERMISSION_SYSTEM.md) · [Tenant Isolation](docs/wiki/TENANT_ISOLATION.md) · [Hook System](docs/wiki/HOOK_SYSTEM.md)
-- [Build your product on Whity](docs/wiki/Build-Your-Product.md) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) — how a plugin works inside (with the `HelloWorld` example)
+- [Build your product on Whity](docs/wiki/Build-Your-Product.md) ([العربية](docs/wiki/Build-Your-Product-ar.md)) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) ([العربية](docs/wiki/Plugin-Development-ar.md)) — how a plugin works inside (with the `HelloWorld` example)
 - [Design System](docs/wiki/Design-System-Overview.md) · [Component Library](docs/wiki/Component-Library.md) · [UI Patterns](docs/wiki/UI-Patterns.md)
 - [Install Whity](docs/wiki/Whity-CLI.md) · [Installation from source](docs/wiki/Installation.md) · [CLI Reference](docs/wiki/CLI_REFERENCE.md) · [Deployment Guide](docs/wiki/DEPLOYMENT_GUIDE.md) · [Go-Live Checklist](docs/wiki/Go-Live-Checklist.md) — the project's own pass/fail gate for what's still outstanding before a production launch
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)

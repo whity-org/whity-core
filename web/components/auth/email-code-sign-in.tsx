@@ -15,6 +15,7 @@ import { Button } from '@whity/ui/button';
 import { OtpInput } from '@whity/ui/otp-input';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Input } from '@/components/ui/input';
+import { NothingCame } from '@/components/auth/nothing-came';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { api } from '@/lib/api/client';
 import { useThemeMode } from '@/lib/theme-mode-context';
@@ -197,7 +198,9 @@ export function EmailCodeSignIn({
       } else if (response.status === 401) {
         setCode('');
         setAskName(false);
-        setError(t('emailCode.wrong', 'That code is not right, or has expired. Check the latest email, or send a new code.'));
+        // The code was right, so another one would not help them.
+        if (details.reason === 'access_paused') setError(t('login.error.paused', 'Your access is paused. Ask your workspace’s administrator.'));
+        else setError(t('emailCode.wrong', 'That code is not right, or has expired. Check the latest email, or send a new code.'));
       } else if (response.status === 429) {
         setError(t('emailCode.tooMany', 'Too many tries. Wait a while, then try again.'));
       } else if (response.status === 409) {
@@ -388,6 +391,7 @@ export function EmailCodeSignIn({
           {t('emailCode.otherEmail', 'Use another email')}
         </Button>
       </div>
+      {!done && <NothingCame />}
     </form>
   );
 }

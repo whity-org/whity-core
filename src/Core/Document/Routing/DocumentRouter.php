@@ -4341,7 +4341,8 @@ final class DocumentRouter
      */
     private function broadcast(string $event, int $tenantId, ?int $documentId, array $payload): void
     {
-        if ($this->hooks === null) {
+        $hooks = $this->hooks;
+        if ($hooks === null) {
             return;
         }
 
@@ -4350,7 +4351,14 @@ final class DocumentRouter
             'document_id' => $documentId,
             'tenant_id' => $tenantId,
         ];
+        // A caller that holds its own transaction (a quote, an invoice) isn't
+        // saved yet: nobody is told before it is, or at all when it fails.
+        \Whity\Database\AfterCommit::run($this->db, static fn () => self::send($hooks, $event, $full));
+    }
 
+    /** @param array<string, mixed> $full */
+    private static function send(HookManager $hooks, string $event, array $full): void
+    {
         // THE SYNCHRONOUS HALF, AND WHY IT IS NOT REDUNDANT (#1054).
         //
         // `dispatchAsync()` PERSISTS an event; it does not run listeners. Nothing
@@ -4371,7 +4379,7 @@ final class DocumentRouter
         // spine is the record that survives a bad listener, so it is exactly the
         // thing that must not share a failure path with one.
         try {
-            $this->hooks->dispatch($event, $full);
+            $hooks->dispatch($event, $full);
         } catch (Throwable $e) {
             // AFTER THE COMMIT, and this is why the class docblock insists on
             // that ordering: a listener runs synchronously right here, and one
@@ -4383,7 +4391,7 @@ final class DocumentRouter
         }
 
         try {
-            $this->hooks->dispatchAsync($event . '.async', $full);
+            $hooks->dispatchAsync($event . '.async', $full);
         } catch (Throwable $e) {
             // The trail is already committed and is the system of record. A
             // broadcast that could not be recorded is a missed notification, not

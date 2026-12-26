@@ -82,6 +82,8 @@ import { useHomePath } from '@/lib/branding-context';
  *   sso.error.linkConflict = An account with that email already exists. Sign in with your password to link it.
  *   sso.error.noAccount = No account here matches that identity. Ask an administrator for an invite.
  *   sso.error.noMembership = Your account has no active workspace yet. Ask an administrator for access.
+ *   sso.error.paused = Your access is paused. Ask your workspace’s administrator.
+ *   sso.error.needsCodeApp = This workspace requires two-step sign-in, and it can’t be set up from this way of signing in. Ask an administrator for help.
  *   sso.error.stateMismatch = Your sign-in session could not be verified. Please try again.
  *   sso.error.expired = Your sign-in attempt timed out. Please try again.
  *   sso.error.inviteInvalid = That invitation can no longer be used. Ask the workspace to send a new one.
@@ -220,7 +222,9 @@ export default function LoginPage() {
   const [enrollmentToken, setEnrollmentToken] = useState<string | null>(null);
   // The address that was sent to set up two-step, put back for the sign-in after it.
   const enrolling = useRef('');
-  const [justEnrolled, setJustEnrolled] = useState(false);
+  // A provider signs them in without asking for the code, so afterwards the page must not promise one.
+  const enrolledBy = useRef<'password' | 'provider'>('password');
+  const [justEnrolled, setJustEnrolled] = useState<'password' | 'provider' | null>(null);
   // Multi-membership tenant selection (ADR 0005 §6): when login resolves to a
   // profile with 2+ active memberships, the backend returns
   // { requires_tenant_selection: true, memberships: [...] } WITHOUT minting a
@@ -292,18 +296,24 @@ export default function LoginPage() {
   }, [isAuthenticated, router, isMounted, destination]);
 
   // Surface the SSO return markers the backend appends on a hosted-login bounce
-  // (…/login?sso_error=<reason> or ?sso=select), then strip them from the URL so
+  // (…/login?sso_error=<reason>, ?sso=select or ?sso=enroll), then strip them from the URL so
   // a refresh or back-navigation does not re-toast. Runs once on mount.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ssoError = params.get('sso_error');
     const ssoFlow = params.get('sso');
-    if (!ssoError && ssoFlow !== 'select') {
+    if (!ssoError && ssoFlow !== 'select' && ssoFlow !== 'enroll') {
       return;
     }
     if (ssoError) {
       addToast(ssoErrorMessage(t, ssoError), 'error');
+    } else if (ssoFlow === 'enroll') {
+      // Signed in at the provider, and the workspace requires a code app they don't have yet:
+      // the same set-up a password sign-in opens. Its token is in a cookie.
+      enrolledBy.current = 'provider';
+      void Promise.resolve().then(() => setRequiresEnrollment(true));
     } else {
+      enrolledBy.current = 'provider';
       // The sign-in already happened at the provider, and an SSO-only account
       // has no password to retry with: read the pending selection from its
       // cookie and show the same picker a password sign-in gets. Not cancelled
@@ -357,6 +367,7 @@ export default function LoginPage() {
     setLoginError(null);
     try {
       // Check for 2FA requirement first
+      enrolledBy.current = 'password';
       // The client sends the CSRF header (WC-160) the auth POSTs need.
       const { data: loginBody, error: loginError_, response } = await api.POST('/api/v1/login', {
         body: { email, password } as never,
@@ -395,16 +406,20 @@ export default function LoginPage() {
           await enter();
         }
       } else {
-        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string };
+        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string; details?: { reason?: string } };
+        // Said only after the right password: another password, a code or a new workspace would not help them.
+        const paused = errorData.details?.reason === 'access_paused';
         // WHIT-1686: the same words for a wrong password and an address with
         // no account, as the server's 401 is the same for both, so nothing is
         // given away. The inline box (WC-98) says it in plain words and offers
         // the way in for somebody new; no technical toast.
-        setNoMatch(response.status === 401);
-        setRefused(true);
-        setRefusals((count) => count + 1);
+        setNoMatch(response.status === 401 && !paused);
+        setRefused(!paused);
+        if (!paused) setRefusals((count) => count + 1);
         setLoginError(
-          response.status === 401
+          paused
+            ? t('login.error.paused', 'Your access is paused. Ask your workspace’s administrator.')
+            : response.status === 401
             ? t('login.error.noMatch', 'That email and password don’t match an account here.')
             : errorData.message || t('login.error.retry', 'We couldn’t sign you in. Try again.')
         );
@@ -435,11 +450,18 @@ export default function LoginPage() {
     setSelectingTenant(true);
     setLoginError(null);
     try {
-      const { error: selectError, response } = await api.POST('/api/v1/auth/select-tenant', {
+      const { data: selected, error: selectError, response } = await api.POST('/api/v1/auth/select-tenant', {
         body: { tenant_id: tenantId } as never,
       });
 
-      if (response.ok) {
+      const body = ((selected ?? {}) as unknown) as { requires_2fa_enrollment?: boolean; enrollment_token?: string };
+      if (response.status === 202 && body.requires_2fa_enrollment) {
+        // That workspace requires a code app they don't have yet: no session until it is set up.
+        setPendingMemberships(null);
+        setRequiresEnrollment(true);
+        enrolling.current = email;
+        setEnrollmentToken(typeof body.enrollment_token === 'string' ? body.enrollment_token : null);
+      } else if (response.ok) {
         // Session issued for the chosen tenant — redirect in.
         await refreshAuth();
         await enter();
@@ -560,7 +582,7 @@ export default function LoginPage() {
     // must sign in again, this time completing the normal requires_2fa
     // challenge with the device they just enrolled. Said on the page, not in a
     // toast: it is the next thing to do.
-    setJustEnrolled(true);
+    setJustEnrolled(enrolledBy.current);
     setLoginError(null);
     setRequiresEnrollment(false);
     setEnrollmentToken(null);
@@ -611,6 +633,9 @@ export default function LoginPage() {
   // only a refusal. The offer reads the same for every refusal, so it says nothing
   // about whether the address has an account.
   const offersCode = codeSignIn.emailCode && returnTo.form !== null;
+  // The way to a new password stands in the refusal itself: under the button it was
+  // passed over, and people took the way for a lost code app instead (WHIT-2094).
+  const offersNewPassword = noMatch && !offersCode && loginError !== null;
   const codeFirst = offersCode && refusals >= REFUSALS_BEFORE_CODE_FIRST;
   const codeInstead = offersCode
     ? t('login.refused.code', 'Get a code by email instead')
@@ -681,7 +706,7 @@ export default function LoginPage() {
       {/* MANDATORY 2FA ENROLLMENT (WC-525): the account has no device
           enrolled and the grace period has already expired, so login
           cannot be completed without setting one up first. */}
-      {requiresEnrollment && enrollmentToken && (
+      {requiresEnrollment && (
         <TwoFactorSetupWizard
           bearerToken={enrollmentToken}
           onComplete={handleEnrollmentComplete}
@@ -693,10 +718,12 @@ export default function LoginPage() {
           email and password. */}
       {!requiresEnrollment && !requires2fa && !pendingMemberships && (
         <div className="space-y-4">
-          {justEnrolled && loginError === null && (
+          {justEnrolled !== null && loginError === null && (
             <Alert role="status" data-testid="login-just-enrolled">
               <AlertDescription>
-                {t('twoFactor.enrolled', 'Two-step sign-in is set up. Now sign in once more, and enter the code your app shows.')}
+                {justEnrolled === 'provider'
+                  ? t('twoFactor.enrolledProvider', 'Two-step sign-in is set up. Now sign in once more, the same way.')
+                  : t('twoFactor.enrolled', 'Two-step sign-in is set up. Now sign in once more, and enter the code your app shows.')}
               </AlertDescription>
             </Alert>
           )}
@@ -771,6 +798,15 @@ export default function LoginPage() {
                       <button type="button" onClick={toCode} className="font-medium text-link underline hover:text-link/80" data-testid="login-refused-code">
                         {codeInstead}
                       </button>
+                    </>
+                  )}
+                  {offersNewPassword && (
+                    <>
+                      {' '}
+                      <span>{t('login.password.forgotYour', 'Forgot your password?')}</span>{' '}
+                      <Link href="/forgot-password" className="font-medium text-link underline hover:text-link/80" data-testid="login-refused-new-password">
+                        {t('login.refused.newPassword', 'Choose a new one')}
+                      </Link>
                     </>
                   )}
                   {noMatch && !offersCode && newHereAction !== null && (
@@ -855,11 +891,13 @@ export default function LoginPage() {
 
             {/* WC-password-reset-2fa-recovery: self-service reset entry point,
                 under the button as TplSignInTwoColumn draws it (WHIT-1044). */}
-            <p className="pt-2 text-center">
-              <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
-                {t('login.password.forgotYour', 'Forgot your password?')}
-              </Link>
-            </p>
+            {!offersNewPassword && (
+              <p className="pt-2 text-center">
+                <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
+                  {t('login.password.forgotYour', 'Forgot your password?')}
+                </Link>
+              </p>
+            )}
 
             {signUpLinks}
 
@@ -867,7 +905,7 @@ export default function LoginPage() {
                 device (so "Forgot password?" alone can't get them back in)
                 needs this reachable from login too. */}
             <p className="text-center text-sm text-muted-foreground">
-              {t('login.recovery.prompt', 'Lost your authenticator too?')}{' '}
+              {t('login.recovery.prompt', 'Lost your password and your code app?')}{' '}
               <Link href="/account-recovery" className="font-medium text-link hover:underline">
                 {t('login.recovery.link', 'Recover your account')}
               </Link>

@@ -10,9 +10,12 @@ use DateTimeZone;
 use Throwable;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Http\Outcome;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Payments\CaptureMode;
 use Whity\Sdk\Payments\GatewayEvent;
@@ -151,6 +154,7 @@ final class PaymentIntents
 
             return $id;
         });
+        Outcome::done();
         try {
             $result = $gateway->createIntent(new IntentRequest(
                 $tenantId,
@@ -587,6 +591,7 @@ final class PaymentIntents
     {
         return $this->within($tenantId, function () use ($tenantId, $id, $work): array {
             [$before, $after] = $this->store->db->transaction(function () use ($tenantId, $id, $work): array {
+                QueryLimits::duringTransaction($this->store->db->pdo, LongWork::Payments);
                 $before = $this->store->lock($tenantId, $id) ?? throw PaymentRejectedException::notFound();
                 $after = $work($before);
                 foreach (self::news($before, $after) as $event => $payload) {
@@ -731,6 +736,7 @@ final class PaymentIntents
         if (self::at($refund['created_at']) <= $this->now()->modify('-' . self::RETRY_HOURS . ' hours')) {
             throw PaymentRejectedException::coded('refund_unknown', 'It is too long ago to ask again. Look at your provider, then say here whether it happened.');
         }
+        Outcome::done();
         try {
             $result = $this->gateway($intent)->refund(self::ref($intent), $refund['amount_minor'], $refund['reason'], $intent['reference'] . ':refund:' . $refund['id']);
         } catch (Throwable $e) {
@@ -824,6 +830,7 @@ final class PaymentIntents
      */
     private function ask(PaymentGateway $gateway, IntentRef $ref, Closure $what, array $expected, string $message): IntentStatus
     {
+        Outcome::done();
         try {
             $status = $what();
         } catch (Throwable $e) {

@@ -30,8 +30,9 @@ jest.mock('@/lib/open-page', () => ({ openPage: (path: string) => mockOpen(path)
 
 const GET = jest.fn();
 const POST = jest.fn();
+const OPENED = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => (a[0] === '/api/v1/invitations/opened' ? Promise.resolve(OPENED(...a)) : POST(...a)) },
 }));
 
 import AcceptInvitationPage from '@/app/accept-invitation/page';
@@ -66,6 +67,45 @@ describe('an invited person’s name and way in', () => {
   beforeEach(() => {
     [GET, POST, mockOpen].forEach((mock) => mock.mockReset());
     GET.mockResolvedValue(ok(preview));
+  });
+
+  // The server's sentence is English only, so the page never shows it.
+  it.each([
+    [{ code: 'password_known' }, 'Many people use this password'],
+    [{ code: 'password_long' }, 'too long. Choose a shorter one'],
+    [{ code: 'password_short' }, 'choose a stronger password'],
+    [{ field: 'name' }, 'Write your name with letters'],
+    [undefined, 'choose a stronger password'],
+  ])('says in its own words what to change: %j', async (details, words) => {
+    POST.mockResolvedValue({ error: { error: 'Server English', details }, response: new Response(null, { status: 422 }) });
+    await choose('Sara');
+    expect(await screen.findByText((text) => text.includes(words))).toBeInTheDocument();
+    expect(screen.queryByText(/Server English/)).toBeNull();
+    expect(screen.getByLabelText('Choose a password')).toHaveValue(PASSWORD);
+  });
+
+  it('says a password is too long before sending it, counting Arabic as the server does', async () => {
+    const user = userEvent.setup();
+    render(<AcceptInvitationPage />);
+    await user.type(await screen.findByLabelText('What do you want to be called?'), 'Sara');
+    for (const label of ['Choose a password', 'Confirm password']) {
+      await user.click(screen.getByLabelText(label));
+      await user.paste('س'.repeat(37));
+    }
+    await user.click(screen.getByRole('button', { name: 'Accept invitation' }));
+    expect(await screen.findByText(/too long/)).toBeInTheDocument();
+    expect(POST).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['suspended', 'Ask one of its administrators'],
+    ['seat_limit', 'Ask an administrator to make room'],
+    ['invitation_closed', 'Ask the workspace for a new one'],
+    ['invitation_withdrawn', 'Ask whoever invited you'],
+  ])('says what to do when it stops after the password: %s', async (code, words) => {
+    POST.mockResolvedValue({ error: { error: 'Server English', details: { code } }, response: new Response(null, { status: 409 }) });
+    await choose('Sara');
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
   });
 
   it('asks for the name first, and opens the app when the server signed them in', async () => {

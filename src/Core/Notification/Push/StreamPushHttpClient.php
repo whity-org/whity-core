@@ -78,6 +78,7 @@ final class StreamPushHttpClient implements PushHttpClient
             ],
         ]);
 
+        \Whity\Core\Http\Outcome::done();
         $result = @file_get_contents($pinnedUrl, false, $context, 0, 65536);
         if ($result === false) {
             return 0;

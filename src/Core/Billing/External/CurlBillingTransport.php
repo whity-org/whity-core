@@ -66,6 +66,9 @@ final class CurlBillingTransport implements BillingTransport
             curl_setopt($handle, CURLOPT_POSTFIELDS, $body);
         }
 
+        if (strtoupper($method) !== 'GET') {
+            \Whity\Core\Http\Outcome::done();
+        }
         $response = curl_exec($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $error = curl_error($handle);

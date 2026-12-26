@@ -155,7 +155,7 @@ final class WorkspaceExportColumns
             . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes',
         'document_route_templates' => 'id name description created_by created_at updated_at guided_review certificate_by_hand',
         'document_routes' => 'id document_id title created_by created_at template_id template_name subject_type subject_id superseded_by_route_id',
-        'document_source_files' => 'id source_id uploaded_by_profile_id created_at stored_file_id',
+        'document_source_files' => 'id source_id saved_block_id uploaded_by_profile_id created_at stored_file_id copied_from',
         'document_source_versions' => 'id source_id version title page blocks published_by_profile_id published_at own_fields theme theme_resolved',
         'document_sources' => 'id kind title lang default_view full_width page record_type blocks draft_version published_version scope required_permission created_by '
             . 'owner_ou_id updated_by created_at updated_at own_fields starter_key legacy_template_id theme numbering public_name',
@@ -213,7 +213,7 @@ final class WorkspaceExportColumns
         'inv_supplier_items' => 'id variant_id contact_id supplier_sku unit_id price_minor currency min_quantity lead_days is_preferred created_at updated_at',
         'inv_units' => 'id code name names dimension decimals to_base_num to_base_den is_seeded archived_at created_at updated_at',
         'inv_variants' => 'id item_id sku options sale_price_minor purchase_price_minor sort_order archived_at created_at updated_at',
-        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id link_shown',
+        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id link_shown email_result emailed_at opened_at',
         'invoice_lines' => 'id invoice_id position description quantity unit_amount_minor subtotal_minor discount_minor tax_rate_bp tax_minor total_minor created_at',
         'invoices' => 'id profile_id number series status currency subtotal_minor discount_minor tax_minor total_minor tax_rate_bp tax_label tax_inclusive '
             . 'seller_name seller_address seller_tax_id buyer_name buyer_address buyer_tax_id plan_id promotion_id period_start period_end issued_at due_at '
@@ -398,7 +398,7 @@ final class WorkspaceExportColumns
         'sales_deliveries' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'sales_orders' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'sales_quotes' => ['idempotency_key' => 'used once to stop the same thing happening twice', 'public_token_hash' => 'secret'],
-        'stored_files' => ['storage_key' => 'where Whity keeps the file; the file itself is in the export'],
+        'stored_files' => ['storage_key' => 'where Whity keeps the file; the file itself is in the export', 'unused_since' => 'only set on a file that waits to be deleted, which is not in the export'],
         'tenant_email_domains' => ['verification_token' => 'secret'],
         'tenant_notification_settings' => ['config' => 'may hold a secret', 'credentials_encrypted' => 'secret'],
         'tenant_plan' => ['external_ref' => "the payment provider's reference"],

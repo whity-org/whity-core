@@ -62,7 +62,7 @@ final class CoreJobs
                     new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
                     \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV),
                     $logger ?? new \Psr\Log\NullLogger()
-                )),
+                ), new \Whity\Core\Mail\MailFailures(new \Whity\Core\Settings\GlobalSettingsRepository($pdo))),
                 new \Whity\Core\Mail\EmailLayout(),
                 $mailSettings,
                 $logger
@@ -181,7 +181,7 @@ final class CoreJobs
                     new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
                     \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV),
                     $calendarLogger
-                )),
+                ), new \Whity\Core\Mail\MailFailures(new \Whity\Core\Settings\GlobalSettingsRepository($pdo))),
                 new \Whity\Core\Mail\EmailLayout(),
                 $calendarSettings,
                 $calendarLogger
@@ -531,6 +531,26 @@ final class CoreJobs
             $registry->register(
                 \Whity\Core\Webhooks\WebhooksPruneJob::NAME,
                 new \Whity\Core\Webhooks\WebhooksPruneJob(new \Whity\Core\Webhooks\WebhookStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV))),
+                false
+            );
+            // WHIT-2041: the files of documents and forms deleted 30 days ago. Internal: the scheduler queues it daily.
+            $registry->register(
+                \Whity\Core\Storage\UnusedFilesJob::NAME,
+                new \Whity\Core\Storage\UnusedFilesJob(static function () use ($pdo, $calendarSettings, $calendarLogger): \Whity\Core\Storage\UnusedFiles {
+                    $default = \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal(
+                        $calendarSettings,
+                        $_ENV,
+                        getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage',
+                        $calendarLogger,
+                    );
+
+                    return new \Whity\Core\Storage\UnusedFiles($pdo, new \Whity\Storage\TenantRoutingStorageDriver($default, new \Whity\Storage\TenantStorageResolver(
+                        $default,
+                        new \Whity\Storage\TenantStorageConfigRepository($pdo),
+                        new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+                        \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV),
+                    )));
+                }),
                 false
             );
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.

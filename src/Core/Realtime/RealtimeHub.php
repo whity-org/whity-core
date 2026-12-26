@@ -23,12 +23,15 @@ use Firebase\JWT\JWT;
  */
 final class RealtimeHub
 {
-    /** How long a listener's token lasts. The browser then asks for a new one, so leaving a workspace ends it. */
+    /** How long a listener's token lasts. The browser then asks for a new one, so leaving a workspace ends it by then at the latest. */
     public const TOKEN_SECONDS = 300;
 
     /** Names this hub in its tokens, so no other Whity token works on it. Never looked up. */
     private const RESOURCE = 'https://realtime.whity.invalid';
     private const ISSUER = 'whity-realtime';
+
+    /** Closes the line that hears it, on whatever topic: only {@see self::endLine()} may say it. */
+    private const ENDED = ['access' => 'ended'];
 
     /** @var (Closure(list<string>, string): void)|null */
     private readonly ?Closure $publish;
@@ -61,6 +64,16 @@ final class RealtimeHub
     public function toCustomerReaders(int $tenantId, array $data): void
     {
         $this->send([self::customersTopic($tenantId)], $data);
+    }
+
+    /**
+     * Close this person's open lines in the workspace now. The web server that
+     * holds them reads this (`web/app/api/live-updates/route.ts`); without it a
+     * line lasts until its token does.
+     */
+    public function endLine(int $tenantId, int $profileId): void
+    {
+        $this->say([self::accessTopic($tenantId, $profileId)], self::ENDED);
     }
 
     /** Whether there is a hub here to publish to (the web server's built-in one). */
@@ -130,6 +143,9 @@ final class RealtimeHub
         foreach ($pluginTopics as $pluginTopic) {
             $topics[] = self::pluginTopic($tenantId, $pluginTopic['plugin'], $pluginTopic['topic']);
         }
+        if ($topics !== []) {
+            $topics[] = self::accessTopic($tenantId, $profileId);
+        }
 
         return ['token' => $this->subscriberToken($topics), 'topics' => $topics, 'expires_in' => self::TOKEN_SECONDS];
     }
@@ -158,6 +174,17 @@ final class RealtimeHub
      */
     private function send(array $topics, array $data): void
     {
+        if ($data !== self::ENDED) {
+            $this->say($topics, $data);
+        }
+    }
+
+    /**
+     * @param list<string>              $topics
+     * @param array<string, int|string> $data
+     */
+    private function say(array $topics, array $data): void
+    {
         if ($this->publish === null || $topics === []) {
             return;
         }
@@ -171,6 +198,12 @@ final class RealtimeHub
     private static function personTopic(int $tenantId, int $profileId): string
     {
         return self::RESOURCE . "/workspaces/{$tenantId}/people/{$profileId}";
+    }
+
+    /** Only core says anything here, unlike a plugin's topics. */
+    private static function accessTopic(int $tenantId, int $profileId): string
+    {
+        return self::personTopic($tenantId, $profileId) . '/access';
     }
 
     private static function customersTopic(int $tenantId): string

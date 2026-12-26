@@ -328,7 +328,9 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         if (is_string($inverse['operation'] ?? null)) {
-            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], false);
+            // Approved: the person pressed Undo themselves, so it never becomes a
+            // request that waits for them while the action reads as undone.
+            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], true);
         }
 
         if (($inverse['handler'] ?? false) === true) {
@@ -1835,6 +1837,8 @@ final class ToolsCallHandler implements MethodHandler
         );
 
         // 8. Invoke the route handler.
+        \Whity\Database\QueryLimits::takeStopped();
+        \Whity\Core\Http\Outcome::start();
         try {
             $response = \Whity\Mcp\Auth\McpCallerScope::runAs(
                 $httpRequest->user,
@@ -1844,10 +1848,17 @@ final class ToolsCallHandler implements MethodHandler
             // The caller is told nothing more, so this line is the only trace of it.
             \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[mcp] %s failed (tenant %d): %s at %s:%d', $toolName, $tenantId, $e::class, $e->getFile(), $e->getLine()));
             $status = 500;
+            $stopped = \Whity\Database\QueryLimits::stopped();
             return [
                 'isError' => true,
-                'content' => [['type' => 'text', 'text' => 'Internal error']],
+                'content' => $stopped !== null
+                    ? self::contentOf($stopped->answer($httpRequest), $versionedPath)
+                    : [['type' => 'text', 'text' => 'Internal error']],
             ];
+        }
+        $stopped = $response->getStatusCode() >= 500 ? \Whity\Database\QueryLimits::stopped() : null;
+        if ($stopped !== null) {
+            $response = $stopped->answer($httpRequest);
         }
 
         // 9. Wrap in the MCP result shape.
