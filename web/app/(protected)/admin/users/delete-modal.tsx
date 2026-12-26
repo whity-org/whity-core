@@ -77,7 +77,7 @@ export function DeleteUserModal({
           <DialogDescription>
             {t(
               'users.delete.description',
-              'Are you sure you want to delete this user? This action cannot be undone.'
+              'They lose access to this workspace now, and their keys and connected apps here stop. Their documents, messages and bookings stay under their name. To let them back in, invite them again.'
             )}
           </DialogDescription>
         </DialogHeader>

@@ -76,7 +76,7 @@
  *   users.record.delete = Delete
  *   users.record.delete.cancel = Cancel
  *   users.record.delete.confirm = Delete person
- *   users.record.delete.description = They lose access to this workspace and their role here is removed. This cannot be undone.
+ *   users.record.delete.description = They lose access to this workspace now, and their keys and connected apps here stop. Their documents, messages and bookings stay under their name. To let them back in, invite them again.
  *   users.record.delete.error = Failed to delete this person
  *   users.record.delete.success = {name} was deleted
  *   users.record.delete.title = Delete {name}?
@@ -1034,7 +1034,7 @@ export function UserRecordScreen({
         title={t('users.record.delete.title', 'Delete {name}?', { name: current.name })}
         description={t(
           'users.record.delete.description',
-          'They lose access to this workspace and their role here is removed. This cannot be undone.'
+          'They lose access to this workspace now, and their keys and connected apps here stop. Their documents, messages and bookings stay under their name. To let them back in, invite them again.'
         )}
         confirmLabel={t('users.record.delete.confirm', 'Delete person')}
         cancelLabel={t('users.record.delete.cancel', 'Cancel')}
