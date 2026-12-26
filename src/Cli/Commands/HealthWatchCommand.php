@@ -153,6 +153,7 @@ final class HealthWatchCommand implements CliCommand
         ?callable $logger = null,
         ?string $heartbeatPath = null,
         private ?\Closure $outdated = null,
+        private readonly ?string $pluginDir = null,
     ) {
         $this->pdo = $pdo;
         $this->probes = $probes;
@@ -505,7 +506,7 @@ final class HealthWatchCommand implements CliCommand
         try {
             $loadedAt = (new PluginTopologyEpoch($pdo))->current();
             $loader = new PluginLoader(
-                dirname(__DIR__, 3) . '/plugins',
+                $this->pluginDir ?? dirname(__DIR__, 3) . '/plugins',
                 new Router(''),
                 null,
                 null,
@@ -514,6 +515,8 @@ final class HealthWatchCommand implements CliCommand
                 null,
                 $registry
             );
+            // WHIT-1338: a blocked plugin's code doesn't run here either.
+            $loader->setKillSwitch(\Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch($this->pdo(...)));
             $loader->load();
             $this->outdated = \Whity\Core\Queue\PluginJobs::outdated(
                 // Its own connection each time, as each pass has: the database may have been away.

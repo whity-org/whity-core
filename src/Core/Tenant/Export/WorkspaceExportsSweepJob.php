@@ -42,6 +42,16 @@ final class WorkspaceExportsSweepJob implements JobInterface
         foreach ($silent as $export) {
             $this->notifier?->failed($export['tenant_id'], $export['id']);
         }
+        // After giving up, so what a stopped worker had stored goes in the same hour.
+        foreach ($this->exports->leftBehind() as $export) {
+            try {
+                ($this->storage)()->delete($export['storage_key']);
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::failure('[workspace-export] could not remove export ' . $export['id'], $e);
+                continue;
+            }
+            $this->exports->cleared($export['tenant_id'], $export['id']);
+        }
 
         return ['removed' => $removed, 'given_up' => count($silent)];
     }

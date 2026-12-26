@@ -6,17 +6,25 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\InstallFromStoreApiHandler;
 use Whity\Api\PluginsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Exception\PluginAlreadyInstalled;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginStoredData;
+use Whity\Core\Plugin\PublicForm\PublicFormKeyRepository;
+use Whity\Core\Plugin\PluginTopologyEpoch;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Plugin\Trust\TrustedKeys;
+use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginRoleSeeder;
+use Whity\Core\Queue\JobRegistry;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\JobRunner;
 use Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -26,6 +34,11 @@ use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\JobInterface;
+use Whity\Storage\LocalStorageDriver;
+use Whity\Storage\StorageDriverInterface;
+use Whity\Storage\StorageException;
+use Whity\Storage\TenantStorageConfigRepository;
 
 /**
  * S7, WHIT-870, on the real schema (SQLite, or Postgres with PHPUNIT_PG_DSN):
@@ -282,6 +295,584 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertNull($this->records->install($this->plugin));
     }
 
+    /** WHIT-2101: "After that the data is deleted" also means what core stored for the plugin. */
+    public function testPurgeDeletesTheFilesAndSecretsOfThatPluginOnly(): void
+    {
+        [$job, $files, $slug, $workspaces] = $this->storedData();
+        foreach ($workspaces as $id) {
+            $files->put("tenants/{$id}/{$slug}/items/1/a.png", 'x');
+            $files->put("tenants/{$id}/{$slug}_tools/a.png", 'another plugin');
+            $files->put("tenants/{$id}/documents/1/a.pdf", 'the workspace');
+            $this->secret($id, $slug);
+            $this->secret($id, $slug . '_tools');
+        }
+
+        $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 29 * 86400));
+        self::assertCount(count($workspaces), $this->secretsOf($slug), 'kept inside the 30 days');
+
+        $result = $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+
+        self::assertSame([$this->plugin], $result['purged']);
+        self::assertSame([], $this->secretsOf($slug));
+        self::assertCount(count($workspaces), $this->secretsOf($slug . '_tools'));
+        foreach ($workspaces as $id) {
+            self::assertSame(["tenants/{$id}/{$slug}_tools/a.png", "tenants/{$id}/documents/1/a.pdf"], $this->sorted($files->list("tenants/{$id}/")));
+        }
+    }
+
+    /**
+     * A plugin installed later under the same name starts from nothing: it doesn't take
+     * over the addresses, switches and waiting work of the one that is gone (WHIT-2120).
+     */
+    public function testAPurgedPluginLeavesNoAddressSwitchOrJobBehind(): void
+    {
+        [$job, , $slug, [$one]] = $this->storedData();
+        $keys = new PublicFormKeyRepository($this->pdo);
+        $mine = $keys->issue($one, $this->plugin, 'contact', 'Site', ['https://example.com'], null);
+        $other = $keys->issue($one, $this->plugin . 'x', 'contact', 'Site', ['https://example.com'], null);
+        $jobs = new JobRepository($this->pdo);
+        $jobs->enqueue($one, $slug . ':send', ['email' => 'sara@example.com']);
+        $dead = (int) $jobs->enqueue($one, $slug . ':sync', ['email' => 'omar@example.com']);
+        $jobs->deadLetter($dead, 'no');
+        $jobs->enqueue($one, $slug . 'x:send', []);
+        $jobs->enqueue($one, 'core.work', []);
+        $switches = new CodePluginActivation($this->pdo);
+        $switches->setEnabled($one, $this->plugin, true);
+        $switches->setEnabled($one, $this->plugin . 'x', true);
+        $this->pdo->prepare('INSERT INTO plugin_agent_context_grants (plugin_name) VALUES (?)')->execute([$this->plugin]);
+
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        $names = $this->pdo->query('SELECT name FROM jobs');
+        self::assertNotFalse($names);
+        $names = $names->fetchAll(PDO::FETCH_COLUMN);
+        sort($names);
+        $left = [
+            'address' => $keys->findLive((string) $mine['key']) !== null,
+            'jobs' => $names,
+            'switch' => (new CodePluginActivation($this->pdo))->isOn($this->plugin, $one),
+        ];
+        $granted = $this->pdo->query('SELECT COUNT(*) FROM plugin_agent_context_grants');
+        self::assertNotFalse($granted);
+        $left['granted'] = (int) $granted->fetchColumn();
+
+        self::assertSame(['address' => false, 'jobs' => [$slug . 'x:send', 'core.work'], 'switch' => false, 'granted' => 0], $left);
+        self::assertNotNull($keys->findLive((string) $other['key']), "another plugin's address stays");
+        self::assertTrue((new CodePluginActivation($this->pdo))->isOn($this->plugin . 'x', $one), "another plugin's switch stays");
+    }
+
+    public function testAStorageThatDoesNotAnswerIsTriedAgain(): void
+    {
+        [$good, $files, $slug, $workspaces] = $this->storedData();
+        $files->put("tenants/{$workspaces[0]}/{$slug}/a.png", 'x');
+        $later = gmdate('Y-m-d H:i:s', time() + 31 * 86400);
+        $broken = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => throw new \RuntimeException('down')));
+
+        self::assertSame([$this->plugin], $broken->purge($this->loader, $later)['failed']);
+        self::assertDirectoryExists($this->pluginDir . '/' . $this->plugin);
+        self::assertSame([$this->plugin], $good->purge($this->loader, $later)['purged']);
+        self::assertSame([], $files->list("tenants/{$workspaces[0]}/"));
+    }
+
+    public function testFilesNobodyCanTellApartStay(): void
+    {
+        [, $files, , $workspaces] = $this->storedData();
+        $stored = new PluginStoredData($this->pdo, static fn () => $files);
+        $files->put("tenants/{$workspaces[0]}/documents/1/a.pdf", 'the workspace');
+        $files->put("tenants/{$workspaces[0]}/acme/a.png", 'x');
+        $this->secret($workspaces[0], 'acme');
+
+        self::assertSame(['files' => 0, 'secrets' => 0, 'left' => [$workspaces[0] => ['files' => 1, 'secrets' => 0]]], $stored->remove('Documents', []), "a name core's own folder has");
+        self::assertSame(['files' => 0, 'secrets' => 0, 'left' => [$workspaces[0] => ['files' => 1, 'secrets' => 1]]], $stored->remove('Acme', ['acme']), 'another plugin with the same slug stays');
+        self::assertSame(['files' => 1, 'secrets' => 1, 'left' => []], $stored->remove('Acme', ['Other', 'Acme_Tools']));
+        self::assertSame(["tenants/{$workspaces[0]}/documents/1/a.pdf"], $files->list("tenants/{$workspaces[0]}/"));
+    }
+
+    /**
+     * A workspace can have a plugin of its own with the same short name. Its files and secrets stay
+     * in that workspace, and go in the others. A name that only starts the same holds nothing back.
+     */
+    public function testAWorkspacesOwnPluginOfTheSameNameKeepsWhatIsThere(): void
+    {
+        [, $files, $slug, [$one, $two]] = $this->storedData();
+        [$three, $four] = [$this->workspace('three'), $this->workspace('four')];
+        $this->ownPlugin($one, strtoupper($this->plugin), live: true);
+        $this->ownPlugin($two, $this->plugin . '_tools', live: true);
+        $this->ownPlugin($three, $this->plugin, live: false); // published once, no longer in use
+        foreach ([$one, $two, $three, $four] as $id) {
+            $files->put("tenants/{$id}/{$slug}/a.png", 'x');
+            $files->put("tenants/{$id}/{$slug}/b.png", 'x');
+            $this->secret($id, $slug);
+        }
+        $log = new class extends \Psr\Log\AbstractLogger {
+            /** @var list<array<string, mixed>> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $context;
+            }
+        };
+
+        $job = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, null, $log, new PluginStoredData($this->pdo, static fn () => $files));
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        self::assertEqualsCanonicalizing([$one, $three], $this->secretsOf($slug));
+        self::assertSame([2, 0, 2, 0], array_map(static fn (int $id): int => count($files->list("tenants/{$id}/{$slug}/")), [$one, $two, $three, $four]));
+        self::assertSame([
+            ['plugin' => $this->plugin, 'tenant_id' => $one, 'files' => 2, 'secrets' => 1],
+            ['plugin' => $this->plugin, 'tenant_id' => $three, 'files' => 2, 'secrets' => 1],
+        ], $log->lines);
+    }
+
+    /** The storage goes down in the middle of a workspace. The next run finishes, and takes nothing else. */
+    public function testASecondRunFinishesWhatAFailedStorageLeft(): void
+    {
+        [$good, $files, $slug, [$one, $two]] = $this->storedData();
+        foreach ([$one, $two] as $id) {
+            $this->secret($id, $slug);
+            foreach (['a', 'b', 'c'] as $name) {
+                $files->put("tenants/{$id}/{$slug}/{$name}.png", 'x');
+            }
+            $files->put("tenants/{$id}/{$slug}_tools/a.png", 'another plugin');
+        }
+        $deleted = 0;
+        $failing = $this->createStub(StorageDriverInterface::class);
+        $failing->method('list')->willReturnCallback($files->list(...));
+        $failing->method('delete')->willReturnCallback(static function (string $key) use ($files, &$deleted): void {
+            if ($deleted === 2) {
+                throw new StorageException('down');
+            }
+            $files->delete($key);
+            $deleted++;
+        });
+        $later = gmdate('Y-m-d H:i:s', time() + 31 * 86400);
+        $broken = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => $failing));
+
+        self::assertSame([$this->plugin], $broken->purge($this->loader, $later)['failed']);
+        self::assertSame([1, 3], [count($files->list("tenants/{$one}/{$slug}/")), count($files->list("tenants/{$two}/{$slug}/"))]);
+        self::assertDirectoryExists($this->pluginDir . '/' . $this->plugin);
+        self::assertNotNull($this->records->removal($this->plugin));
+
+        self::assertSame([$this->plugin], $good->purge($this->loader, $later)['purged']);
+        self::assertSame([], $this->secretsOf($slug));
+        foreach ([$one, $two] as $id) {
+            self::assertSame(["tenants/{$id}/{$slug}_tools/a.png"], $files->list("tenants/{$id}/"));
+        }
+    }
+
+    /** WHIT-2108: at once is the same clean-up without the wait, and only after the plugin's name is given. */
+    public function testRemovingAtOnceAsksForTheNameAndLeavesNothing(): void
+    {
+        [, $files, $slug, [$one]] = $this->storedData();
+        $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $files->put("tenants/{$one}/{$slug}/a.png", 'x');
+        $this->secret($one, $slug);
+
+        foreach ([[], ['confirm' => strtolower($this->plugin)], ['confirm' => true]] as $wrong) {
+            $asked = $this->removeNow($wrong);
+            self::assertSame(422, $asked->getStatusCode());
+            $details = json_decode($asked->getBody(), true)['details'];
+            self::assertSame(['confirm_name', $this->plugin, 1, 1], [$details['reason'], $details['plugin'], $details['deletes']['files'], $details['deletes']['secrets']]);
+            self::assertSame([$this->table()], $details['deletes']['tables']);
+        }
+        self::assertSame('active', $this->mustBeListed()['status'], 'asking changes nothing');
+        self::assertSame([1, [$one]], [$this->tableRows(), $this->secretsOf($slug)]);
+        self::assertTrue($files->exists("tenants/{$one}/{$slug}/a.png"));
+
+        $done = $this->removeNow(['confirm' => $this->plugin]);
+
+        self::assertSame(200, $done->getStatusCode(), $done->getBody());
+        self::assertSame([1, 1], [$this->data($done)['files'], $this->data($done)['secrets']]);
+        self::assertFalse($this->tableExists(), "the plugin's down() ran");
+        self::assertSame([[], []], [$this->secretsOf($slug), $files->list("tenants/{$one}/")]);
+        self::assertDirectoryDoesNotExist($this->pluginDir . '/' . $this->plugin);
+        self::assertSame([], $this->records->removals());
+    }
+
+    public function testAnUninstalledPluginCanBeRemovedBeforeItsThirtyDaysAreOver(): void
+    {
+        [, $files] = $this->storedData();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+
+        self::assertSame(422, $this->removeNow([])->getStatusCode());
+        self::assertSame(200, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+        self::assertFalse($this->tableExists());
+        self::assertSame([], $this->records->removals());
+    }
+
+    public function testRemovingAtOnceKeepsEverythingItCouldNotDelete(): void
+    {
+        $this->installFromStore('1.0.0', [], failingDown: true);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $files = new LocalStorageDriver($this->workDir . '/files');
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+
+        $failed = $this->removeNow(['confirm' => $this->plugin]);
+
+        self::assertSame(409, $failed->getStatusCode());
+        self::assertDirectoryExists($this->pluginDir . '/' . $this->plugin);
+        self::assertNotNull($this->records->removal($this->plugin), 'off, kept, and can be asked for again');
+
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => throw new \RuntimeException('down')));
+        self::assertSame(503, $this->removeNow([])->getStatusCode(), 'what would go is not known');
+    }
+
+    /** It can't be undone: a key or an app is refused even with the right name, a person is not. */
+    public function testOnlyAPersonRemovesAtOnce(): void
+    {
+        [, $files] = $this->storedData();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $right = ['confirm' => $this->plugin];
+        $refused = [
+            'nobody' => $this->removeNow($right, null),
+            'an AI app' => $this->removeNow($right, (object) ['profile_id' => 1, 'type' => 'mcp']),
+            'an agent' => $this->removeNow($right, (object) ['profile_id' => 1, 'principal_kind' => \Whity\Mcp\Auth\McpPrincipal::KIND_AGENT]),
+            'inside an AI app call' => \Whity\Mcp\Auth\McpCallerScope::runAs((object) ['profile_id' => 1], fn () => $this->removeNow($right)),
+        ];
+        \Whity\Core\ApiKeys\ActiveApiKey::set(new \Whity\Core\ApiKeys\ActiveApiKey(1, self::OPERATOR, 1, 'personal', 'k', [], null));
+        try {
+            $refused['an API key'] = $this->removeNow($right);
+            $refused['an API key that only asks'] = $this->removeNow([]);
+        } finally {
+            \Whity\Core\ApiKeys\ActiveApiKey::reset();
+        }
+
+        foreach ($refused as $who => $response) {
+            self::assertSame(403, $response->getStatusCode(), $who);
+            self::assertStringContainsString('person_only', $response->getBody(), $who);
+        }
+        self::assertTrue($this->tableExists(), 'nothing went');
+        self::assertNotNull($this->records->removal($this->plugin));
+        self::assertSame(200, $this->removeNow($right)->getStatusCode());
+        self::assertFalse($this->tableExists());
+    }
+
+    public function testRemovingAtOnceSaysHowManyWorkspacesUseIt(): void
+    {
+        [, $files, , [$one, $two]] = $this->storedData();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $use = new \Whity\Core\Plugin\Workspace\CodePluginActivation($this->pdo);
+        $says = fn (): int => json_decode($this->removeNow([])->getBody(), true)['details']['deletes']['workspaces'];
+
+        $use->setAccess($this->plugin, $use::CHOOSE);
+        self::assertSame(0, $says());
+        $use->setEnabled(self::OPERATOR, $this->plugin, true);
+        $use->setEnabled($one, $this->plugin, true);
+        $use->setEnabled($two, $this->plugin, false);
+        self::assertSame(1, $says(), 'not the system workspace, not the one that turned it off');
+        $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(['workspaces' => 1, 'all' => false], $this->mustBeListed()['used_by']);
+        $use->setAccess($this->plugin, $use::ALL);
+        self::assertSame((int) $this->rows('SELECT COUNT(*) AS n FROM tenants WHERE id <> 0')[0]['n'], $says());
+        $use->setAccess($this->plugin, $use::OPERATOR);
+        self::assertSame(0, $says());
+    }
+
+    /** Who had it on hears it in the Inbox: removed, back, and in the end that the data is gone. Nobody else does. */
+    public function testTheWorkspacesThatHadItOnAreTold(): void
+    {
+        [$files, $one, $two, $off] = $this->usedInTwoWorkspaces();
+        $this->uninstall();
+        $this->pdo->prepare("UPDATE plugin_removals SET removed_at = '2026-12-10 22:30:00', purge_after = '2027-01-09 22:30:00' WHERE plugin_name = ?")->execute([$this->plugin]);
+
+        $told = $this->notices();
+        self::assertSame([$one['admin'], $one['owner'], $two['admin']], array_column($told, 'to'), 'owners and admins, not a member, not the workspace that turned it off, not the system workspace');
+        self::assertSame(["Shop orders was removed from one{$this->plugin}", 'أُزيلت إضافة طلبات المتجر من two' . $this->plugin], [$told[0]['subject'], $told[2]['subject']]);
+        self::assertStringNotContainsStringIgnoringCase('export', $told[0]['body']);
+
+        $this->plugins->reinstall(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame([
+            [$one['admin'], "Shop orders is back in one{$this->plugin}, with everything you saved in it."],
+            [$one['owner'], "Shop orders is back in one{$this->plugin}, with everything you saved in it."],
+            [$two['admin'], "عادت إضافة طلبات المتجر إلى two{$this->plugin} بكل ما حفظته فيها."],
+        ], array_map(static fn (array $n): array => [$n['to'], $n['subject']], $this->notices()));
+
+        $this->uninstall();
+        $this->notices();
+        // Switched on for another one meanwhile: it never had it, so it hears nothing.
+        (new \Whity\Core\Plugin\Workspace\CodePluginActivation($this->pdo))->setEnabled($off, $this->plugin, true);
+        $slug = strtolower($this->plugin);
+        $this->ownPlugin($two['id'], $this->plugin, live: true);
+        $files->put("tenants/{$two['id']}/{$slug}/a.png", 'x');
+        $job = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => $files));
+        self::assertSame([$this->plugin], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400))['purged']);
+
+        $gone = $this->notices();
+        self::assertSame([$one['admin'], $one['owner'], $two['admin']], array_column($gone, 'to'));
+        self::assertSame(["What Shop orders kept in one{$this->plugin} was deleted", 'حُذف معظم ما حفظته إضافة طلبات المتجر في two' . $this->plugin], [$gone[0]['subject'], $gone[2]['subject']]);
+        self::assertStringNotContainsString('A few files stayed', $gone[0]['body']);
+        self::assertStringEndsWith('بقيت ملفات قليلة، لأن إضافة أخرى بالاسم نفسه قد تستخدمها.', $gone[2]['body']);
+        self::assertSame([], $this->rows("SELECT channel FROM notification_deliveries WHERE channel <> 'in_app'"), 'in the Inbox only');
+    }
+
+    /** The same moment is another day in Amman, and Jordan's December is كانون الأول. */
+    public function testANoticeHasTheDatesOfItsWorkspace(): void
+    {
+        [, $one, $two] = $this->usedInTwoWorkspaces();
+        $this->records->markRemoved($this->plugin, $this->plugin, '1.0.0', true, null);
+        $this->pdo->prepare("UPDATE plugin_removals SET removed_at = '2026-12-10 22:30:00', purge_after = '2027-01-09 22:30:00' WHERE plugin_name = ?")->execute([$this->plugin]);
+
+        \Whity\Core\Plugin\PluginRemovalNotifier::forInstallation($this->pdo)->removed($this->plugin, null);
+
+        $body = array_column($this->notices(), 'body', 'to');
+        self::assertSame('Whoever runs this site removed it on 10 December 2026. Its screens are gone, and what you saved in it is kept until 9 January 2027. After that it is deleted for good. If you still need it, ask them before that day.', $body[$one['admin']]);
+        self::assertSame('أزالها مشغّل المنصة في 11 كانون الأول 2026. اختفت شاشاتها، ويبقى ما حفظته فيها حتى 10 كانون الثاني 2027. بعد ذلك يُحذف نهائيًا. إن كنت لا تزال تحتاج إليها فتواصل معه قبل ذلك اليوم.', $body[$two['admin']]);
+    }
+
+    public function testRemovingAtOnceSendsOneNotice(): void
+    {
+        [$files, $one] = $this->usedInTwoWorkspaces();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        $this->removeNow([]);
+        self::assertSame([], $this->notices(), 'asking tells nobody');
+
+        self::assertSame(200, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+
+        $told = $this->notices();
+        self::assertCount(3, $told);
+        self::assertSame([$one['admin'], "Shop orders was removed from one{$this->plugin}, with its data"], [$told[0]['to'], $told[0]['subject']]);
+        self::assertStringContainsString("What you saved in it is deleted and can't be brought back.", $told[0]['body']);
+        self::assertStringContainsString('حُذف ما حفظته فيها ولا يمكن استعادته.', $told[2]['body']);
+    }
+
+    /** The clean-up never touches a workspace's own bucket, so its notice says that those files are still there. */
+    #[TestWith([false, 'What Shop orders kept in one{plugin} was deleted, except files in your own storage', 'حُذف ما حفظته إضافة طلبات المتجر في two{plugin}، ما عدا الملفات في مساحة التخزين الخاصة بك'])]
+    #[TestWith([true, 'Shop orders was removed from one{plugin}, with its data', 'أُزيلت إضافة طلبات المتجر من two{plugin} مع بياناتها'])]
+    public function testAWorkspaceWithItsOwnStorageHearsThatItsFilesThereStay(bool $atOnce, string $english, string $arabic): void
+    {
+        [$files, $one, $two] = $this->usedInTwoWorkspaces();
+        foreach ([$one['id'], $two['id']] as $id) {
+            (new TenantStorageConfigRepository($this->pdo))->upsert($id, ['endpoint' => 'https://s3.example.com', 'region' => 'eu', 'bucket' => 'theirs', 'access_key' => 'k', 'secret_encrypted' => 'sealed']);
+        }
+        $stored = new PluginStoredData($this->pdo, static fn () => $files);
+        if ($atOnce) {
+            $this->plugins->setStoredData($stored);
+            self::assertSame(200, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+        } else {
+            $this->uninstall();
+            $this->notices();
+            (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: $stored))->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
+        }
+
+        $told = $this->notices();
+        self::assertSame(str_replace('{plugin}', $this->plugin, [$english, $arabic]), [$told[0]['subject'], $told[2]['subject']]);
+        self::assertStringEndsWith(' Files in your own storage are still there; delete them yourselves if you want.', $told[0]['body']);
+        self::assertStringEndsWith(' الملفات في مساحة التخزين الخاصة بك ما زالت فيها، ويمكنك حذفها بنفسك إن أردت.', $told[2]['body']);
+    }
+
+    /**
+     * A known limit: removing at once doesn't stop a job of the plugin that is running. What the
+     * job saves after its folder was emptied stays, until a plugin of that name is removed again.
+     */
+    public function testWhatARunningJobSavesAfterTheCleanUpStays(): void
+    {
+        [$clean, $files, $slug, [$one]] = $this->storedData();
+        $files->put("tenants/{$one}/{$slug}/before.txt", 'x');
+        $jobs = new JobRepository($this->pdo);
+        $jobs->enqueue($one, $slug . ':sync', []);
+        $registry = new JobRegistry();
+        $purged = [];
+        $registry->register($slug . ':sync', new class (function () use ($clean, $files, $slug, $one, &$purged): void {
+            $purged = $clean->purge($this->loader, only: $this->plugin)['purged'];
+            $files->put("tenants/{$one}/{$slug}/after.txt", 'x');
+            $this->secret($one, $slug);
+        }) implements JobInterface {
+            public function __construct(private readonly \Closure $work)
+            {
+            }
+
+            public function handle(array $payload): array
+            {
+                ($this->work)();
+
+                return [];
+            }
+        });
+
+        self::assertTrue((new JobRunner($jobs, $registry))->processNext());
+
+        self::assertSame([$this->plugin], $purged, 'a running job does not hold up the clean-up');
+        self::assertSame(["tenants/{$one}/{$slug}/after.txt"], $files->list("tenants/{$one}/"));
+        self::assertSame([$one], $this->secretsOf($slug));
+        self::assertSame([], $this->rows("SELECT id FROM jobs WHERE name = '{$slug}:sync'"), 'and the job is not run again');
+    }
+
+    /** What failed is not told as done. Once it works, those who had it on hear it, though nobody heard the beginning. */
+    public function testAFailedRemovalTellsNobodyUntilTheDataIsGone(): void
+    {
+        [$files] = $this->usedInTwoWorkspaces();
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => throw new \RuntimeException('down')));
+        self::assertSame(409, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+        self::assertSame([], $this->notices());
+
+        $this->plugins->setStoredData(new PluginStoredData($this->pdo, static fn () => $files));
+        self::assertSame(200, $this->removeNow(['confirm' => $this->plugin])->getStatusCode());
+        self::assertSame("What Shop orders kept in one{$this->plugin} was deleted", $this->notices()[0]['subject']);
+    }
+
+    /** Why the first notice offers no download: the copy of a workspace has nothing of a plugin that is off. */
+    public function testTheCopyOfAWorkspaceNamesAnUninstalledPluginsDataAsMissing(): void
+    {
+        [, $one] = $this->usedInTwoWorkspaces();
+        $this->uninstall();
+        $table = $this->table();
+        $this->pdo->exec("DROP TABLE {$table}");
+        $this->pdo->exec("CREATE TABLE {$table} (id INTEGER, tenant_id INTEGER)");
+        $this->pdo->exec("INSERT INTO {$table} VALUES (1, {$one['id']})");
+        $later = new PluginLoader($this->pluginDir, new Router(''));
+        $later->load();
+
+        self::assertNotContains($this->plugin, array_map(static fn ($p): string => $p->getName(), $later->getPlugins()));
+        $parts = array_filter((new \Whity\Core\Tenant\Export\ExportPlugins($this->pdo))->of($one['id'], $later->getPlugins()), static fn ($p): bool => $p->name === strtolower($table));
+        self::assertCount(1, $parts);
+        self::assertNull(array_values($parts)[0]->part);
+    }
+
+    private function uninstall(): void
+    {
+        self::assertSame(200, $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin])->getStatusCode());
+    }
+
+    /**
+     * On in two workspaces, the second in Arabic in Amman; off in a third.
+     *
+     * @return array{LocalStorageDriver, array{id: int, admin: int, owner: int}, array{id: int, admin: int}, int}
+     */
+    private function usedInTwoWorkspaces(): array
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        [$one, $two, $off] = [$this->workspace('one'), $this->workspace('two'), $this->workspace('off')];
+        $use = new \Whity\Core\Plugin\Workspace\CodePluginActivation($this->pdo);
+        $use->setAccess($this->plugin, $use::CHOOSE);
+        foreach ([$one, $two, self::OPERATOR] as $id) {
+            $use->setEnabled($id, $this->plugin, true);
+        }
+        $settings = new TenantSettingsRepository($this->pdo);
+        $settings->set($two, SettingsRegistry::LOCALE, 'ar-JO');
+        $settings->set($two, SettingsRegistry::TIMEZONE, 'Asia/Amman');
+        $people = [$this->member($one, 'admin'), $this->member($one, 'user'), $this->member($two, 'admin')];
+        $this->member($one, 'user');
+        $this->member($off, 'admin');
+        $this->pdo->prepare('INSERT INTO workspace_owners (tenant_id, profile_id) VALUES (?, ?)')->execute([$one, $people[1]]);
+
+        return [new LocalStorageDriver($this->workDir . '/files'), ['id' => $one, 'admin' => $people[0], 'owner' => $people[1]], ['id' => $two, 'admin' => $people[2]], $off];
+    }
+
+    private function member(int $workspace, string $role): int
+    {
+        $this->pdo->exec("INSERT INTO profiles (display_name, password_hash, two_factor_enabled, two_factor_secret, two_factor_backup_codes_version, token_epoch, status, created_at, updated_at) VALUES ('Someone', '', false, NULL, 0, 0, 'active', NOW(), NOW())");
+        $id = (int) $this->pdo->lastInsertId();
+        $roles = $this->pdo->prepare('SELECT id FROM roles WHERE tenant_id IS NULL AND name = ?');
+        $roles->execute([$role]);
+        $this->pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, is_primary, status, kind, created_at) VALUES (?, ?, ?, NULL, true, 'active', 'member', NOW())")->execute([$id, $workspace, (int) $roles->fetchColumn()]);
+
+        return $id;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(string $sql): array
+    {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute();
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    private int $readUpTo = 0;
+
+    /** @return list<array{to: int, subject: string, body: string}> the notices since the last look */
+    private function notices(): array
+    {
+        $new = $this->rows("SELECT id, recipient_profile_id, subject, body FROM notifications WHERE id > {$this->readUpTo} ORDER BY id");
+        $this->readUpTo = (int) (end($new)['id'] ?? $this->readUpTo);
+
+        return array_map(static fn (array $n): array => ['to' => (int) $n['recipient_profile_id'], 'subject' => (string) $n['subject'], 'body' => (string) $n['body']], $new);
+    }
+
+    /** @param array<string, mixed> $more */
+    private function removeNow(array $more, ?object $user = new \stdClass()): Response
+    {
+        $request = new Request('POST', '/x', [], (string) json_encode(['now' => true] + $more));
+        $request->user = $user;
+
+        return $this->plugins->uninstall($request, ['id' => $this->plugin]);
+    }
+
+    /** A folder core starts to use must be on the list, or a plugin of that name would take it along. */
+    public function testEveryFolderCoreWritesToIsKnown(): void
+    {
+        $found = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
+                preg_match_all("/StorageKey::build\\([^,]+, '([a-z-]+)|const (?:STORAGE_)?SEGMENT = '([a-z-]+)/", (string) file_get_contents($file->getPathname()), $m);
+                $found = [...$found, ...$m[1], ...$m[2]];
+            }
+        }
+
+        self::assertSame(PluginStoredData::CORE_FOLDERS, $this->sorted(array_values(array_unique(array_filter($found)))));
+    }
+
+    /**
+     * An uninstalled plugin, the job with a storage of its own, and two workspaces.
+     *
+     * @return array{PurgeRemovedPluginsJob, LocalStorageDriver, string, array{int, int}}
+     */
+    private function storedData(): array
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
+        $workspaces = [$this->workspace('one'), $this->workspace('two')];
+        $files = new LocalStorageDriver($this->workDir . '/files');
+
+        return [new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, stored: new PluginStoredData($this->pdo, static fn () => $files)), $files, strtolower($this->plugin), $workspaces];
+    }
+
+    private function workspace(string $name): int
+    {
+        $this->pdo->prepare('INSERT INTO tenants (name, slug) VALUES (?, ?)')->execute([$name . $this->plugin, $name . strtolower($this->plugin)]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** A plugin a workspace published for itself. */
+    private function ownPlugin(int $workspace, string $name, bool $live): void
+    {
+        $this->pdo->prepare("INSERT INTO plugin_manifest_versions (tenant_id, plugin_key, version, manifest, hash) VALUES (?, ?, '1.0.0', '{}', ?)")->execute([$workspace, $name, str_repeat('a', 64)]);
+        if ($live) {
+            $version = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO tenant_plugins (tenant_id, plugin_key, active_version_id) VALUES (?, ?, ?)')->execute([$workspace, $name, $version]);
+        }
+    }
+
+    private function secret(int $workspace, string $plugin): void
+    {
+        $this->pdo->prepare("INSERT INTO plugin_secrets (tenant_id, plugin, secret_key, value, created_at, updated_at) VALUES (?, ?, 'key', 'sealed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([$workspace, $plugin]);
+    }
+
+    /** @return list<int> */
+    private function secretsOf(string $plugin): array
+    {
+        $stmt = $this->pdo->prepare('SELECT tenant_id FROM plugin_secrets WHERE plugin = ?');
+        $stmt->execute([$plugin]);
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * @param list<string> $all
+     * @return list<string>
+     */
+    private function sorted(array $all): array
+    {
+        sort($all);
+
+        return $all;
+    }
+
     public function testAFailedDownKeepsTheCodeAndTheRowToTryAgain(): void
     {
         $this->installFromStore('1.0.0', [], failingDown: true);
@@ -396,6 +987,22 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame('1.1.0', $this->install()['version']);
         self::assertStringContainsString("'1.1.0'", $this->liveSource());
         self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL);
+    }
+
+    /** WHIT-2046: another worker still has the old version in memory. */
+    public function testAnUpdateTellsTheOtherWorkersToo(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $epoch  = new PluginTopologyEpoch($this->pdo);
+        $before = $epoch->current();
+
+        $this->update('2.0.0', ['acme:delete']);
+        self::assertSame($before, $epoch->current(), 'nothing runs differently while it waits');
+
+        $this->data($this->store()->approveUpdate(new Request('POST', '/x', [], (string) json_encode(
+            ['version' => '2.0.0', 'new_permissions' => ['acme:delete'], 'new_domains' => []]
+        )), ['name' => $this->plugin]));
+        self::assertGreaterThan($before, $epoch->current());
     }
 
     public function testAnUpdateAskingForANewPermissionWaitsAndTheOldVersionStays(): void
@@ -759,6 +1366,39 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         return (int) $stmt->fetchColumn();
     }
 
+    /**
+     * A class can't be loaded twice in one process, so a server that still holds the old
+     * version must not turn it on under the new version's name (WHIT-2123).
+     */
+    public function testTheOldCodeIsNotTurnedOnUnderTheNewVersionsName(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->plugins->disable(new Request('POST', '/x'), ['name' => $this->plugin]);
+        self::assertSame(200, $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode(), 'off and on is no new version');
+        self::assertFalse($this->loader->holdsReplacedCode());
+
+        // Another length: both versions are written within one second here.
+        $this->update('1.10.0', []);
+
+        self::assertTrue($this->loader->holdsReplacedCode(), 'the worker loop starts a fresh one');
+        foreach ([$this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]), $this->plugins->reEnable(new Request('POST', '/x'), ['id' => $this->plugin . '\\' . $this->plugin . 'Plugin'])] as $response) {
+            self::assertSame(409, $response->getStatusCode(), $response->getBody());
+            self::assertStringContainsString('plugin_new_version_loading', $response->getBody());
+        }
+        self::assertSame('disabled', $this->mustBeListed()['status']);
+    }
+
+    /** A process that never ran the plugin turns the new version on at once. */
+    public function testAnUpdateOfAPluginThatWasNeverOnHereCanBeTurnedOn(): void
+    {
+        $this->installFromStore('1.0.0', []);
+        $this->update('1.1.0', []);
+
+        self::assertSame(200, $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+        self::assertSame('1.1.0', $this->mustBeListed()['version']);
+    }
+
     /** @param list<string> $permissions */
     private function installFromStore(string $version, array $permissions, bool $failingDown = false): void
     {
@@ -810,6 +1450,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
             null,
             null,
             $trust,
+            epoch: new PluginTopologyEpoch($this->pdo),
         );
     }
 
@@ -968,11 +1609,14 @@ declare(strict_types=1);
 
 namespace {$name};
 
+use Whity\\Sdk\\PluginDisplayNameInterface;
 use Whity\\Sdk\\PluginInterface;
 
-final class {$class} implements PluginInterface{$roleInterface}
+final class {$class} implements PluginInterface, PluginDisplayNameInterface, \\Whity\\Sdk\\Tenant\\PluginTablesInterface{$roleInterface}
 {
+    public function getOwnedTables(): array { return ['{$table}' => self::SCOPE_GLOBAL]; }
     {$roleMethods}
+    public function getDisplayName(): array { return ['en' => 'Shop orders', 'ar' => 'طلبات المتجر']; }
     public function getName(): string { return '{$name}'; }
     public function getVersion(): string { return '{$version}'; }
     public function getRoutes(): array { return []; }

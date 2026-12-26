@@ -239,6 +239,41 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertSame([], $again->due());
     }
 
+    /** A log line that can't be written undoes the step, so nothing goes on as if the step had been kept. */
+    #[DataProvider('stepsWithALine')]
+    public function testAStepWhoseLogLineFailsIsNotTakenAsDone(string $line, string $stays, string $state): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL gives up the whole transaction.');
+        }
+        $this->fillBoth();
+        $audit = new AuditLogger($this->pdo, new NullLogger());
+        $purge = fn (): WorkspacePurge => new WorkspacePurge($this->pdo, $this->files, static fn (): array => [], $this->hooks, $audit, lookAgain: 0);
+        $lines = fn (): int => $this->scalar("SELECT COUNT(*) FROM audit_log WHERE action = '{$line}'");
+        $this->pdo->exec("ALTER TABLE audit_log ADD CONSTRAINT no_such_line CHECK (action <> '{$line}') NOT VALID");
+
+        $result = $purge()->run(self::GONE);
+
+        self::assertSame($state, $result->state, implode(' ', $result->reasons));
+        self::assertSame($stays, $this->row('SELECT lifecycle FROM tenants WHERE id = ' . self::GONE)['lifecycle']);
+        self::assertSame(0, $lines());
+        if ($stays === 'closing') {
+            self::assertSame('OURS', $this->files->get('tenants/' . self::GONE . '/documents/a.pdf'), 'not one file goes');
+            self::assertGreaterThan(0, $this->rowsOf('memberships', self::GONE));
+        }
+
+        $this->pdo->exec('ALTER TABLE audit_log DROP CONSTRAINT no_such_line');
+        self::assertSame(PurgeResult::DELETED, $purge()->run(self::GONE)->state);
+        self::assertSame(1, $lines(), 'once it can be written, the step is done and noted once');
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function stepsWithALine(): iterable
+    {
+        yield 'as it begins' => ['workspace.purge_started', 'closing', PurgeResult::HELD];
+        yield 'as it ends' => ['workspace.deleted', 'purging', PurgeResult::STUCK];
+    }
+
     /** WHIT-2033: the page with the stopped jobs stays quick, however large the workspace is and however slow its storage. */
     public function testHowFarItIsTakesAFewSecondsAtMost(): void
     {
@@ -515,7 +550,8 @@ final class WorkspacePurgeRealEngineTest extends TestCase
                 $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, words) VALUES ({$id}, {$workspace}, 'note {$id}')");
             }
         }
-        $this->fillBoth();
+        // Its subscription is over: nothing here could stop one that is not (WHIT-2130).
+        $this->fillBoth(['tenant_plan' => ['status' => 'canceled']]);
         $silent = $this->createStub(PluginInterface::class);
         $silent->method('getName')->willReturn('Acme');
         $purge = function (object $plugin): PurgeResult {

@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Plan\PlanValidationException;
 use Whity\Core\RBAC\CorePermissions;
@@ -13,6 +14,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Subscription\SubscriptionException;
 use Whity\Core\Subscription\SubscriptionService;
+use Whity\Core\Tenant\Deletion\WorkspaceRenewal;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 
@@ -24,6 +26,7 @@ use Whity\Http\JsonBody;
  * their OWN tenant's tier in a sovereign deployment:
  *   GET /api/tenants/{id}/subscription → getForTenant()
  *   PUT /api/tenants/{id}/subscription → setForTenant()
+ *   POST /api/tenants/{id}/subscription/ended → endedElsewhere()
  *
  * TENANT-SELF route (`settings:read`, wall-exempt so a lapsed tenant can still
  * reach it) — read-only view of the caller's own subscription:
@@ -50,6 +53,48 @@ final class SubscriptionApiHandler
         $this->plans = $plans;
         $this->roleChecker = $roleChecker;
         $this->db = $db;
+    }
+
+    private ?WorkspaceRenewal $renewal = null;
+    private ?AuditLogger $audit = null;
+
+    public function useRenewal(WorkspaceRenewal $renewal, AuditLogger $audit): void
+    {
+        $this->renewal = $renewal;
+        $this->audit = $audit;
+    }
+
+    /**
+     * POST /api/tenants/{id}/subscription/ended - the operator ended it at the
+     * payment provider (WHIT-2130). Only while no payment plugin is on: with
+     * one, it knows, and this would be overwritten.
+     *
+     * @param array<string, string> $params
+     */
+    public function endedElsewhere(Request $request, array $params): Response
+    {
+        $operator = $this->authorizeOperator($request);
+        if ($operator instanceof Response) {
+            return $operator;
+        }
+        $tenantId = (int) ($params['id'] ?? 0);
+        if (!$this->tenantExists($tenantId)) {
+            return Response::error('Tenant not found', 404);
+        }
+        if ($this->renewal?->isOutOfReach($this->db, $tenantId) !== true) {
+            return Response::error('There is no subscription here that a payment plugin could not tell about itself', 409);
+        }
+        $was = $this->subscriptions->getSubscription($tenantId) ?? [];
+        $this->subscriptions->setSubscription($tenantId, ['status' => SubscriptionService::STATUS_CANCELED]);
+        $this->audit?->record('subscription.ended_elsewhere', [
+            'tenant_id' => SubscriptionService::SYSTEM_TENANT_ID,
+            'actor_user_id' => $operator['userId'],
+            'target_type' => 'tenant',
+            'target_id' => $tenantId,
+            'metadata' => ['status_was' => $was['status'] ?? null, 'external_ref' => $was['external_ref'] ?? null],
+        ]);
+
+        return Response::json(['data' => $this->viewFor($tenantId, operator: true)]);
     }
 
     /**
@@ -161,6 +206,7 @@ final class SubscriptionApiHandler
             $view['enforcement_mode'] = $sub['enforcement_mode'] ?? null;
             $view['grace_until']      = $sub['grace_until'] ?? null;
             $view['external_ref']     = $sub['external_ref'] ?? null;
+            $view['out_of_reach']     = $this->renewal?->isOutOfReach($this->db, $tenantId) === true;
         }
 
         return $view;

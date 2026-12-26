@@ -4261,13 +4261,14 @@ final class CoreApiSchemas
                 ],
             ]),
             self::permissionRoute('POST', '/api/plugins/{id}/uninstall', 'plugins:uninstall', [
-                'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now',
+                'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm',
                 'tags' => ['platform-ops'],
                 'responses' => [
                     200 => self::jsonResponse('Plugin uninstalled', 'PluginUninstallResponse'),
                     400 => self::errorResponse('Invalid plugin identifier'),
                     404 => self::errorResponse('Plugin not found'),
                     409 => self::jsonResponse('Migration rollback failed', 'SimpleMessageResponse'),
+                    422 => self::errorResponse('Removing at once needs the plugin\'s name in confirm; details.deletes says what would go'),
                     500 => self::errorResponse('Internal error'),
                     503 => self::errorResponse('Database connection unavailable'),
                 ],
@@ -6401,7 +6402,8 @@ final class CoreApiSchemas
                     'requested_at' => self::str(),
                     'purge_at' => self::str() + ['description' => 'Until then any owner can keep it.'],
                     'is_late' => self::bool() + ['description' => 'Its time has come, and something still stands in the way. It can still be kept.'],
-                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late']],
+                    'waits_for_subscription' => self::bool() + ['description' => 'What stands in the way is its subscription, which nobody here can stop while payments are off.'],
+                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late', 'waits_for_subscription']],
                 'days' => self::int() + ['description' => 'How long it stays closed before it is deleted.'],
                 'type_to_confirm' => self::str() + ['description' => 'The handle, or the name when it has none.'],
                 'blocks' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionBlocks::ALL], 'description' => 'What has to end first.'],
@@ -7562,7 +7564,8 @@ final class CoreApiSchemas
                 'enforcement_mode' => self::str(true),
                 'grace_until' => self::str(true),
                 'external_ref' => self::str(true),
-            ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode']),
+                'out_of_reach' => self::bool() + ['description' => 'It has a subscription, and no payment plugin is on that could tell about it or stop it.'],
+            ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode', 'out_of_reach']),
             // Tenant-self view: omits the enforcement policy + provider ref.
             'SelfSubscription' => self::object([
                 'tenant_id' => self::int(),
@@ -15036,6 +15039,10 @@ final class CoreApiSchemas
                     'offline' => self::bool(),
                 ], ['host', 'reviewed_at', 'checked_at', 'offline']), ['nullable' => true]),
                 // Operators only.
+                'used_by' => self::object([
+                    'workspaces' => self::int(),
+                    'all' => self::bool(),
+                ], ['workspaces', 'all']) + ['description' => 'How many workspaces have it on, and whether it is on for all of them. Operators only.'],
                 'install' => self::object([
                     'source' => self::str(),
                     'store_host' => self::str(true),
@@ -16992,7 +16999,7 @@ final class CoreApiSchemas
         );
         // WHIT-1368: deleting a workspace, for its owners.
         $mayNotDelete = [
-            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)'),
+            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`)'),
             422 => self::errorResponse('Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)'),
         ];
         array_push(
@@ -20661,6 +20668,17 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Tenant not found'),
                     409 => self::errorResponse('The system tenant is never subscribed'),
                     422 => self::errorResponse('Validation failed (bad status/mode/plan)'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tenants/{id:\d+}/subscription/ended', 'subscriptions:manage', [
+                'summary' => 'Note that a tenant\'s subscription was ended at the payment provider, while no payment plugin is on (operator)',
+                'tags' => ['subscription'],
+                // Only the person who ended it knows, so never an agent or a connected app.
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The updated subscription', 'SubscriptionResponse'),
+                    404 => self::errorResponse('Tenant not found'),
+                    409 => self::errorResponse('It has no subscription, or a payment plugin is on and tells about it itself'),
                 ] + self::authErrors(),
             ]),
             $selfRoute,
