@@ -2215,6 +2215,14 @@ event outside, `changeOwn()` and `cancelOwn()` do it here as that person; they
 throw `CalendarRefused` with `CHANGED` if it changed here too, and
 `NOT_CHANGEABLE` for a booking or a meeting.
 
+`$ctx->documentFiles()` (SDK 1.285) works the same way for finished documents:
+declare `documentFiles`, call `switchOn($request)` when the person connects and
+`switchOff()` when they leave. Until they switch it on themselves, `list()` is
+empty and `find()` and `pdf()` give null, whoever you name, an administrator
+too. After that you get only the documents that person may see, asked again at
+every call. The activity log names your plugin as the one who read, for that
+person.
+
 ## Step 12h — Keep your customers or suppliers as core contacts (SDK 1.119)
 
 Core's Contacts already holds customers and suppliers (`is_customer`,

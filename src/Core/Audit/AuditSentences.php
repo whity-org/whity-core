@@ -127,7 +127,10 @@ final class AuditSentences
      *   audit.sentence.documents_comment_reopened = {actor} reopened a comment
      *   audit.sentence.documents_comment_resolved = {actor} resolved a comment
      *   audit.sentence.documents_document_file_added = {actor} added a finished PDF to a document
+     *   audit.sentence.documents_document_read_by_plugin = {actor} read a finished document
      *   audit.sentence.documents_document_withdrawn = {actor} withdrew a document
+     *   audit.sentence.documents_plugin_reading_off = A plugin can no longer read documents for {target}
+     *   audit.sentence.documents_plugin_reading_on = {target} let a plugin read the documents they may see
      *   audit.sentence.documents_suggestion_created = {actor} suggested a change
      *   audit.sentence.email_verification_confirmed = {actor} confirmed an email address
      *   audit.sentence.email_verification_failed = An email confirmation failed
@@ -412,8 +415,10 @@ final class AuditSentences
         'documents.comment.reopened' => '{actor} reopened a comment',
         'documents.comment.resolved' => '{actor} resolved a comment',
         'documents.document.file_added' => '{actor} added a finished PDF to a document',
-        'documents.document.read_by_plugin' => 'A plugin read a finished document for {actor}',
+        'documents.document.read_by_plugin' => '{actor} read a finished document',
         'documents.document.withdrawn' => '{actor} withdrew a document',
+        'documents.plugin_reading.off' => 'A plugin can no longer read documents for {target}',
+        'documents.plugin_reading.on' => '{target} let a plugin read the documents they may see',
         'documents.suggestion.created' => '{actor} suggested a change',
         'email.verification.confirmed' => '{actor} confirmed an email address',
         'email.verification.failed' => 'An email confirmation failed',

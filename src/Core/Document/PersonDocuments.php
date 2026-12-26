@@ -7,40 +7,71 @@ namespace Whity\Core\Document;
 use DateTimeImmutable;
 use DateTimeZone;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\Actor;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\Organizer\DocumentCriteria;
+use Whity\Core\Plugin\SignedInPerson;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Sdk\Documents\DocumentFiles;
+use Whity\Sdk\Documents\DocumentsRefused;
 use Whity\Sdk\Documents\DocumentTooLarge;
 use Whity\Sdk\Documents\ReadableDocument;
+use Whity\Sdk\Http\Request;
 
 /**
  * The work behind {@see \Whity\Sdk\Documents\DocumentFiles} (SDK 1.285), with
  * the workspace as an argument, which only the host passes.
  *
- * It asks what the web routes ask: `documents:read` first, as the router does,
- * then {@see DocumentVisibilityPolicy} for the row or the list. The web has
- * already made sure that the person may be here; a job hasn't, so this asks
- * that first, at every call: somebody suspended, removed or switched off since
- * the job was queued gets nothing.
+ * The plugin names the person, so naming an administrator would open every
+ * document. That person must therefore have let this plugin read for them
+ * ({@see DocumentReaders}). Then it asks what the web routes ask:
+ * `documents:read` first, as the router does, and {@see DocumentVisibilityPolicy}
+ * for the row or the list. The web has already made sure that the person may be
+ * here; a job hasn't, so this asks that too. All of it at every call: somebody
+ * who switched it off, or was suspended, removed or switched off since the job
+ * was queued, gets nothing.
  */
 final class PersonDocuments
 {
+    /** @param (\Closure(string): string)|null $displayName what people call a plugin, by the name it was loaded under */
     public function __construct(
         private readonly DocumentRepository $documents,
         private readonly DocumentArtifactRepository $artifacts,
         private readonly DocumentArtifactStore $store,
         private readonly DocumentVisibilityPolicy $visibility,
         private readonly RoleChecker $roles,
+        private readonly DocumentReaders $readers,
         private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?\Closure $displayName = null,
     ) {
     }
 
-    /** @return list<ReadableDocument> */
-    public function list(int $tenantId, int $profileId, string $search, int $limit): array
+    public function has(int $tenantId, string $plugin, int $profileId): bool
     {
-        $may = $this->permissions($tenantId, $profileId);
+        return $this->permissions($tenantId, $plugin, $profileId) !== null;
+    }
+
+    /** The person signed in to this request lets the plugin read for them ({@see SignedInPerson}). */
+    public function switchOn(int $tenantId, string $plugin, Request $request): void
+    {
+        $profileId = SignedInPerson::of($request);
+        if ($profileId === null || $this->own($tenantId, $profileId) === null) {
+            throw new DocumentsRefused('Only the person themself can let a plugin read their documents, signed in to this workspace.');
+        }
+        $this->readers->switchOn($tenantId, $profileId, $plugin);
+    }
+
+    /** Works for somebody who has left too. */
+    public function switchOff(int $tenantId, string $plugin, int $profileId): void
+    {
+        $this->readers->switchOff($tenantId, $profileId, $plugin);
+    }
+
+    /** @return list<ReadableDocument> */
+    public function list(int $tenantId, string $plugin, int $profileId, string $search, int $limit): array
+    {
+        $may = $this->permissions($tenantId, $plugin, $profileId);
         if ($may === null) {
             return [];
         }
@@ -53,17 +84,17 @@ final class PersonDocuments
         );
     }
 
-    public function find(int $tenantId, int $profileId, int $documentId): ?ReadableDocument
+    public function find(int $tenantId, string $plugin, int $profileId, int $documentId): ?ReadableDocument
     {
-        $row = $this->visible($tenantId, $profileId, $documentId);
+        $row = $this->visible($tenantId, $plugin, $profileId, $documentId);
 
         return $row === null ? null : $this->present($row, $this->artifacts->findLatestForDocument($documentId, $tenantId));
     }
 
-    /** @param string $plugin the slug the loader gave the plugin, for the activity log */
-    public function pdf(int $tenantId, string $plugin, int $profileId, int $documentId): ?string
+    /** @param string $name the name the plugin was loaded under, for the activity log */
+    public function pdf(int $tenantId, string $plugin, string $name, int $profileId, int $documentId): ?string
     {
-        $row = $this->visible($tenantId, $profileId, $documentId);
+        $row = $this->visible($tenantId, $plugin, $profileId, $documentId);
         if ($row === null || ($row['withdrawn_at'] ?? null) !== null) {
             return null;
         }
@@ -76,22 +107,23 @@ final class PersonDocuments
             throw new DocumentTooLarge((int) $artifact['byte_size']);
         }
         $bytes = $this->store->get((string) $artifact['storage_key']);
-        // Which document, for whom, by which plugin: never its title or what is in it.
+        // The plugin did it, for this person: it must not look as if they opened the
+        // document. Never its title or what is in it.
         $this->audit?->record('documents.document.read_by_plugin', [
             'tenant_id' => $tenantId,
-            'actor_user_id' => $profileId,
+            'actor' => Actor::pluginFor($plugin, $this->displayName !== null ? ($this->displayName)($name) : $name, $profileId),
             'target_type' => 'document',
             'target_id' => $documentId,
-            'metadata' => ['plugin' => $plugin, 'number' => (string) ($row['number'] ?? '')],
+            'metadata' => ['number' => (string) ($row['number'] ?? '')],
         ]);
 
         return $bytes;
     }
 
     /** @return array<string, mixed>|null */
-    private function visible(int $tenantId, int $profileId, int $documentId): ?array
+    private function visible(int $tenantId, string $plugin, int $profileId, int $documentId): ?array
     {
-        $may = $this->permissions($tenantId, $profileId);
+        $may = $this->permissions($tenantId, $plugin, $profileId);
         if ($may === null) {
             return null;
         }
@@ -100,8 +132,14 @@ final class PersonDocuments
         return $row !== null && $this->visibility->canView($row, $profileId, $may) ? $row : null;
     }
 
+    /** @return (callable(string, int|null=): bool)|null null when the plugin may not read for them */
+    private function permissions(int $tenantId, string $plugin, int $profileId): ?callable
+    {
+        return $this->readers->on($tenantId, $profileId, $plugin) ? $this->own($tenantId, $profileId) : null;
+    }
+
     /** @return (callable(string, int|null=): bool)|null null when they may not read documents here at all */
-    private function permissions(int $tenantId, int $profileId): ?callable
+    private function own(int $tenantId, int $profileId): ?callable
     {
         if (!$this->roles->isWorkingHere($profileId, $tenantId)) {
             return null;

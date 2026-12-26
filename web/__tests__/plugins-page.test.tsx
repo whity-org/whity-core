@@ -529,7 +529,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       expect(screen.queryByRole('button', { name: 'More actions for HelloWorld' })).not.toBeInTheDocument();
       // What of people's own it can read is said before it is turned on, and only for the plugin that can.
       expect(screen.getAllByText('Can read the calendars of people who switch it on for themselves.')).toHaveLength(1);
-      expect(screen.getAllByText('Can read the finished documents a person may see, for that person.')).toHaveLength(1);
+      expect(screen.getAllByText('Can read the finished documents of people who switch it on for themselves, and only those each of them may see.')).toHaveLength(1);
       expect(screen.getByText('Always on')).toBeInTheDocument();
 
       await user.click(screen.getByRole('switch', { name: 'Use HelloWorld in this workspace' }));

@@ -366,6 +366,7 @@ final class TenantOwnedTables
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
         // WHIT-1592: who a plugin's jobs act as, per workspace and plugin role.
         'plugin_actors' => '433_create_plugin_actors.php',
+        'plugin_document_readers' => '505_create_plugin_document_readers.php',
         // WHIT-838: a plugin's secrets, per workspace (migration 187).
         'plugin_secrets' => '187_create_plugin_secrets.php',
 

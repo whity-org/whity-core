@@ -7,11 +7,11 @@ namespace Whity\Core\Calendar;
 use DateTimeImmutable;
 use PDO;
 use Whity\Auth\RoleChecker;
-use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\Actor;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
+use Whity\Core\Plugin\SignedInPerson;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Calendar\CalendarItem;
 use Whity\Sdk\Calendar\CalendarRefused;
@@ -56,20 +56,11 @@ final class PersonCalendars
         return $this->may($tenantId, $profileId) && $this->syncs->on($tenantId, $profileId, $plugin);
     }
 
-    /**
-     * The person signed in to this request lets the plugin sync their calendar.
-     * Who that is comes from core's own record of who is acting, and the request
-     * must say the same: a job, an AI app, an API key or a name a plugin passes
-     * can't stand in for them.
-     */
+    /** The person signed in to this request lets the plugin sync their calendar ({@see SignedInPerson}). */
     public function switchOn(int $tenantId, string $plugin, Request $request): void
     {
-        $actor = AuditContext::getActor();
-        $profileId = (int) ($request->user->profile_id ?? 0);
-        $person = $actor->kind === Actor::PERSON && $actor->profileId === $profileId && AuditContext::getJob() === null
-            && $request->getActorKind() === Request::ACTOR_PERSON && !$request->isAgent()
-            && !in_array($request->user->type ?? null, ['api_key', 'mcp'], true) && ActiveApiKey::current() === null;
-        if (!$person || !$this->may($tenantId, $profileId)) {
+        $profileId = SignedInPerson::of($request);
+        if ($profileId === null || !$this->may($tenantId, $profileId)) {
             throw new CalendarRefused(CalendarRefused::FORBIDDEN, 'Only the person themself can switch their calendar sync on, signed in to this workspace.');
         }
         $this->syncs->switchOn($tenantId, $profileId, $plugin);

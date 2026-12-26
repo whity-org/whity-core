@@ -257845,7 +257845,7 @@
                                 "documents"
                             ]
                         },
-                        "description": "What of people's own it can read: calendars of people who switch it on, finished documents a person may see"
+                        "description": "What of people's own it can read: calendars of people who switch it on, finished documents of people who switch it on, only those each may see"
                     },
                     "seats": {
                         "type": "object",

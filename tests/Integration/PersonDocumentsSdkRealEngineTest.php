@@ -8,9 +8,14 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\Actor;
+use Whity\Core\Audit\AuditContext;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Audit\AuditPresenter;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
+use Whity\Core\Document\DocumentReaders;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\PersonDocuments;
@@ -22,11 +27,13 @@ use Whity\Core\RBAC\ResourceRoleAssignmentRepository;
 use Whity\Core\RBAC\ResourceTypeRegistry;
 use Whity\Database\Database;
 use Whity\Sdk\Documents\DocumentFiles;
+use Whity\Sdk\Documents\DocumentsRefused;
 use Whity\Sdk\Documents\DocumentTooLarge;
 use Whity\Sdk\Documents\ReadableDocument;
+use Whity\Sdk\Http\Request;
 use Whity\Storage\LocalStorageDriver;
 
-/** SDK 1.285 against the real schema: a plugin reads what the named person may see, and nothing else. */
+/** SDK 1.285 against the real schema: a plugin reads what a person who let it may see, and nothing else. */
 final class PersonDocumentsSdkRealEngineTest extends TestCase
 {
     private const AMRO = 11;
@@ -64,6 +71,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         $this->folder = sys_get_temp_dir() . '/person-documents-' . bin2hex(random_bytes(4));
         $this->store = new DocumentArtifactStore(new LocalStorageDriver($this->folder));
         $this->documents = $this->reading($this->roles);
+        $this->pdo->exec("INSERT INTO plugin_document_readers (tenant_id, profile_id, plugin) VALUES (1, 11, 'drive'), (1, 12, 'drive'), (2, 15, 'drive')");
     }
 
     private function reading(RoleChecker $roles): PersonDocuments
@@ -79,12 +87,30 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
             $this->store,
             new DocumentVisibilityPolicy(new RouteRecipientRepository($this->pdo), new ResourceRoleAssignmentRepository($this->pdo, new ResourceTypeRegistry())),
             $roles,
+            new DocumentReaders($this->pdo),
             $audit,
+            static fn (string $name): string => $name === 'GoogleDrive' ? 'Google Drive' : $name,
         );
+    }
+
+    /** As the person themself, signed in. */
+    private function switchOn(DocumentFiles $files, int $profileId): void
+    {
+        AuditContext::actingAs(Actor::person($profileId), static fn () => $files->switchOn(self::asks($profileId)));
+    }
+
+    private static function asks(int $profileId, string $kind = Request::ACTOR_PERSON, string $type = 'member'): Request
+    {
+        $request = new Request('GET', '/api/google-drive/return');
+        $request->user = (object) ['profile_id' => $profileId, 'type' => $type];
+        $request->setAttribute(Request::ATTR_ACTOR_KIND, $kind);
+
+        return $request;
     }
 
     protected function tearDown(): void
     {
+        AuditContext::reset();
         if (is_dir($this->folder)) {
             $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->folder, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
             foreach ($files as $file) {
@@ -94,9 +120,9 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         }
     }
 
-    private function files(?int $workspace = 1): DocumentFiles
+    private function files(?int $workspace = 1, string $plugin = 'drive'): DocumentFiles
     {
-        return new HostDocumentFiles($this->documents, 'drive', static fn (): ?int => $workspace);
+        return new HostDocumentFiles($this->documents, $plugin, 'GoogleDrive', static fn (): ?int => $workspace);
     }
 
     private function raise(int $tenantId, int $by, string $title): int
@@ -223,10 +249,88 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         $this->files()->pdf(self::AWSS, $quote);
         self::assertSame([], $this->noted);
         $this->files()->pdf(self::AMRO, $quote);
-        self::assertSame([['documents.document.read_by_plugin', [
-            'tenant_id' => 1, 'actor_user_id' => self::AMRO, 'target_type' => 'document', 'target_id' => $quote, 'metadata' => ['plugin' => 'drive', 'number' => 'Q-7'],
+        self::assertEquals([['documents.document.read_by_plugin', [
+            'tenant_id' => 1, 'actor' => Actor::pluginFor('drive', 'Google Drive', self::AMRO), 'target_type' => 'document', 'target_id' => $quote, 'metadata' => ['number' => 'Q-7'],
         ]]], $this->noted);
         self::assertDoesNotMatchRegularExpression('/Lina|secret/', (string) json_encode($this->noted));
+    }
+
+    public function testInTheLogThePluginDidItAndThePersonIsForWhom(): void
+    {
+        $audit = new AuditLogger($this->pdo);
+        AuditContext::setActor(Actor::person(self::AMRO));
+        // As in a page the person has open: even then the plugin read it, not they.
+        $audit->record('documents.document.read_by_plugin', ['tenant_id' => 1, 'actor' => Actor::pluginFor('drive', 'Google Drive', self::AMRO), 'target_type' => 'document', 'target_id' => 7, 'metadata' => ['number' => 'Q-7', '_plugin' => 'forged', '_plugin_name' => 'Forged']]);
+        $audit->record('documents.document.withdrawn', ['tenant_id' => 1, 'metadata' => ['_plugin_name' => 'Forged']]);
+        $rows = $this->pdo->query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 2')->fetchAll(PDO::FETCH_ASSOC);
+        [$other, $row] = $rows;
+        self::assertSame(['plugin', null, self::AMRO], [$row['actor_kind'], $row['actor_user_id'], (int) $row['on_behalf_of_profile_id']]);
+        self::assertEquals(['number' => 'Q-7', '_plugin' => 'drive', '_plugin_name' => 'Google Drive'], json_decode((string) $row['metadata'], true));
+        self::assertSame(['person', '[]'], [$other['actor_kind'], $other['metadata']], 'a caller can\'t name a plugin');
+
+        $shown = (new AuditPresenter($this->pdo))->present([$row])[0];
+        self::assertSame(['plugin', 'Google Drive for Amro Saleh', 'Amro Saleh'], [$shown['actor']['kind'], $shown['actor']['name'], $shown['actor']['forPerson']]);
+        self::assertSame('Google Drive for Amro Saleh read a finished document', $shown['sentence']);
+    }
+
+    public function testNamingAnAdministratorWhoNeverSwitchedItOnGivesNothing(): void
+    {
+        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $this->printed(1, $quote, '%PDF');
+        $this->may['1:12'][] = CorePermissions::DOCUMENTS_READ_ALL;
+        $files = $this->files();
+        $files->switchOff(self::AWSS);
+        self::assertFalse($files->has(self::AWSS));
+        self::assertSame([], $files->list(self::AWSS), 'not even a title');
+        self::assertNull($files->find(self::AWSS, $quote));
+        self::assertNull($files->pdf(self::AWSS, $quote));
+
+        $this->switchOn($files, self::AWSS);
+        self::assertTrue($files->has(self::AWSS));
+        self::assertSame('%PDF', $files->pdf(self::AWSS, $quote));
+        self::assertSame([], $this->files(plugin: 'other')->list(self::AWSS), 'one plugin says nothing for another');
+        $this->may['2:12'] = $this->may['1:12'];
+        self::assertFalse($this->files(2)->has(self::AWSS), 'nor one workspace for another');
+    }
+
+    public function testSwitchedOffBetweenTheListAndTheFileGivesNothing(): void
+    {
+        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $this->printed(1, $quote, '%PDF');
+        $files = $this->files();
+        self::assertCount(1, $files->list(self::AMRO));
+        $files->switchOff(self::AMRO);
+        self::assertNull($files->pdf(self::AMRO, $quote));
+        self::assertSame([], $this->noted);
+    }
+
+    public function testOnlyThePersonThemselfCanSwitchItOn(): void
+    {
+        $files = $this->files();
+        $files->switchOff(self::AMRO);
+        $tries = [
+            'somebody else is signed in' => [Actor::person(self::AWSS), self::asks(self::AMRO)],
+            'an AI app' => [Actor::agent('claude', self::AMRO), self::asks(self::AMRO, Request::ACTOR_AGENT)],
+            'an AI app, said to be a person' => [Actor::agent('claude', self::AMRO), self::asks(self::AMRO)],
+            'an API key' => [Actor::person(self::AMRO), self::asks(self::AMRO, type: 'api_key')],
+            'the plugin itself' => [Actor::plugin(self::AMRO, 'drive'), self::asks(self::AMRO)],
+            'nobody' => [Actor::system(), self::asks(self::AMRO)],
+            'staff of another workspace' => [Actor::person(self::EMAD), self::asks(self::EMAD)],
+            'a job' => [Actor::person(self::AMRO), self::asks(self::AMRO)],
+        ];
+        foreach ($tries as $who => [$actor, $request]) {
+            AuditContext::setActor($actor);
+            AuditContext::setJob($who === 'a job' ? 'drive:work' : null);
+            try {
+                $files->switchOn($request);
+                self::fail("{$who} switched it on");
+            } catch (DocumentsRefused) {
+                self::assertFalse($files->has(self::AMRO), $who);
+            }
+        }
+        AuditContext::reset();
+        $this->switchOn($files, self::AMRO);
+        self::assertTrue($files->has(self::AMRO));
     }
 
     public function testAWithdrawnDocumentGivesNoPdf(): void

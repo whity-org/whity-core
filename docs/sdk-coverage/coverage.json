@@ -791,7 +791,7 @@
                     "since": "1.103"
                 },
                 {
-                    "what": "$ctx->documentFiles() (Documents\\DocumentFiles): list and read the issued documents a person may see, with their PDF, under the host's visibility policy",
+                    "what": "$ctx->documentFiles() (Documents\\DocumentFiles): once the person switched it on themself, list and read the issued documents they may see, with their PDF, under the host's visibility policy",
                     "since": "1.285"
                 }
             ],

@@ -260,7 +260,7 @@ final class HostPluginScope implements PluginScope
     public function documentFiles(): DocumentFiles
     {
         $this->allow(Service::DOCUMENT_FILES);
-        return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), PluginIdentity::slugOf($this->plugin), $this->workspaceId(...)));
+        return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), PluginIdentity::slugOf($this->plugin), PluginIdentity::nameOf($this->plugin), $this->workspaceId(...)));
     }
 
     /** One person's calendar in this workspace, for a sync plugin (SDK 1.284). */

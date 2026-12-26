@@ -9,18 +9,17 @@ namespace Whity\Sdk\Documents;
  * (SDK 1.285), for a plugin that keeps copies somewhere else. Get it from
  * `$ctx->documentFiles()`; declare `documentFiles` in `getServices()`.
  *
- * Every call names the person, and answers what that person would get on the
- * Documents page: the same permission and the same rules on who sees which
- * document, asked again at every call. A document they may not see is null,
+ * Every call names the person, and gives nothing until that person let your
+ * plugin read their documents themself ({@see self::switchOn()}). Then it
+ * answers what they would get on the Documents page: the same permission and the
+ * same rules on who sees which document. Both are asked again at every call, so
+ * a background job stops when they switch it off, lose access, are suspended,
+ * leave or have their account switched off. A document they may not see is null,
  * exactly like one that does not exist. Reading only: nothing here changes,
  * withdraws or prints a document.
  *
- * Name the person who asked, never somebody who may see more. A background job
- * names the person it works for, so it stops when they lose access, are
- * suspended, leave or have their account switched off.
- *
- * Every PDF you read is in the activity log: your plugin, the person and the
- * document's number, never its title or what is in it.
+ * Every PDF you read is in the activity log as your plugin's doing, for that
+ * person, with the document's number and never its title or what is in it.
  */
 interface DocumentFiles
 {
@@ -28,7 +27,25 @@ interface DocumentFiles
     public const MAX_BYTES = 25 * 1024 * 1024;
 
     /**
-     * Their documents, newest first; empty when they may not read documents.
+     * Whether you may read this person's documents now. Ask before you read an
+     * empty list as "they have none".
+     */
+    public function has(int $profileId): bool;
+
+    /**
+     * The person signed in to this request lets your plugin read the documents
+     * they may see. Call it when they connect. There is no way to do it for
+     * somebody else: a job, an AI app and an API key are refused.
+     *
+     * @throws DocumentsRefused
+     */
+    public function switchOn(\Whity\Sdk\Http\Request $request): void;
+
+    /** End it for this person. Works for somebody who has left too. */
+    public function switchOff(int $profileId): void;
+
+    /**
+     * Their documents, newest first; empty when {@see self::has()} is false.
      *
      * @param string $search part of the title; empty for all
      * @param int $limit 1 to 100

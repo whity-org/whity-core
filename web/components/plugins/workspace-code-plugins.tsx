@@ -343,7 +343,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
                   ) : null}
                   {plugin.reads?.includes('documents') ? (
                     <p className="text-muted-foreground">
-                      {t('plugins.workspaceCode.readsDocuments', 'Can read the finished documents a person may see, for that person.')}
+                      {t('plugins.workspaceCode.readsDocuments', 'Can read the finished documents of people who switch it on for themselves, and only those each of them may see.')}
                     </p>
                   ) : null}
                   {change ? <p className="text-muted-foreground">{change}</p> : null}

@@ -387,7 +387,7 @@ Planned: 0.2.28. Tracked in [#1815](https://github.com/whity-org/whity-core/issu
 - route.sent_back, route.resubmitted, route.completed, route.signed and document.finalised events (SDK 1.94)
 - route.stamped event: a holder applied a company stamp on a stamp step (SDK 1.153)
 - Blocks a plugin adds to the document editor, drawn by Whity's renderer (documents.blocks, PluginDocumentBlocksInterface) (SDK 1.103)
-- $ctx->documentFiles() (Documents\DocumentFiles): list and read the issued documents a person may see, with their PDF, under the host's visibility policy (SDK 1.285)
+- $ctx->documentFiles() (Documents\DocumentFiles): once the person switched it on themself, list and read the issued documents they may see, with their PDF, under the host's visibility policy (SDK 1.285)
 
 **Missing**
 
