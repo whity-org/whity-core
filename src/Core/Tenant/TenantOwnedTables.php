@@ -158,6 +158,7 @@ final class TenantOwnedTables
         'calendar_plan_steps' => '372_create_calendar_plans.php',
         'calendar_plan_templates' => '372_create_calendar_plans.php',
         // Design 3.5: each person's own calendar view choices (CV.2, CV.4).
+        'calendar_outside_syncs' => '504_create_calendar_outside_syncs.php',
         'calendar_view_preferences' => '278_create_calendar_view_preferences.php',
         'calendar_event_people' => '284_extend_calendar_events.php',
         // Shared calendars (WHIT-1565, design section 49). Every query binds tenant_id.

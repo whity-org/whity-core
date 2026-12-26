@@ -75,6 +75,13 @@ final class AuditSentences
      *   audit.sentence.calendar_shared_event_changed = {actor} changed {target} in a shared calendar
      *   audit.sentence.calendar_shared_event_created = {actor} added {target} to a shared calendar
      *   audit.sentence.calendar_shared_event_deleted = {actor} removed {target} from a shared calendar
+     *   audit.sentence.calendar_sync_event_added = The calendar sync of {target} added an outside event
+     *   audit.sentence.calendar_sync_event_changed = The calendar sync of {target} changed an outside event
+     *   audit.sentence.calendar_sync_event_removed = The calendar sync of {target} removed an outside event
+     *   audit.sentence.calendar_sync_off = The calendar sync of {target} ended
+     *   audit.sentence.calendar_sync_on = {target} connected their calendar to an outside one
+     *   audit.sentence.calendar_sync_own_cancelled = The calendar sync of {target} cancelled their own event
+     *   audit.sentence.calendar_sync_own_changed = The calendar sync of {target} changed their own event
      *   audit.sentence.chat_events_changed = {actor} changed what Whity posts in a channel
      *   audit.sentence.chat_webhook_created = {actor} let a program post to a channel
      *   audit.sentence.chat_webhook_deleted = {actor} stopped a program posting to a channel
@@ -318,6 +325,14 @@ final class AuditSentences
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',
         'calendar.attendance.marked' => '{actor} marked whether a customer came',
         'calendar.attendance.reset' => '{actor} started a customer\'s count again',
+        // WHIT-2075: a person's calendar kept in step with an outside one. Never what an event says.
+        'calendar.sync.on' => '{target} connected their calendar to an outside one',
+        'calendar.sync.off' => 'The calendar sync of {target} ended',
+        'calendar.sync.event_added' => 'The calendar sync of {target} added an outside event',
+        'calendar.sync.event_changed' => 'The calendar sync of {target} changed an outside event',
+        'calendar.sync.event_removed' => 'The calendar sync of {target} removed an outside event',
+        'calendar.sync.own_changed' => 'The calendar sync of {target} changed their own event',
+        'calendar.sync.own_cancelled' => 'The calendar sync of {target} cancelled their own event',
         // WHIT-1565 (SH.4): the shared calendars.
         'calendar.shared_category.changed' => '{actor} changed shared calendar category {target}',
         'calendar.shared_category.created' => '{actor} added shared calendar category {target}',

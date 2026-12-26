@@ -2166,7 +2166,7 @@
                     "since": "1.98"
                 },
                 {
-                    "what": "$ctx->calendar() (Calendar\\WorkspaceCalendar): read one person's events, meetings, time off and bookings, keep outside events with place, notes and whole days, and change or cancel the person's own event as that person",
+                    "what": "$ctx->calendar() (Calendar\\WorkspaceCalendar): once the person switched it on themself, read their events, meetings, time off and bookings, keep outside events with place, notes and whole days, and change or cancel the person's own event as that person",
                     "since": "1.284"
                 },
                 {

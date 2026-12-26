@@ -2202,6 +2202,9 @@ logged.
 
 **Keep a calendar in step with an outside one (SDK 1.284).** Use
 `$ctx->calendar()`; every call names the person and acts for that person alone.
+Call `switchOn($request)` when they connect: only the person themself can, and
+until then their calendar reads as empty. Call `switchOff()` when they leave.
+Bookings come as a service and a time, without the customer.
 `keepOutside($profileId, new OutsideEvent(...))` keeps an outside event keyed by
 your own reference and answers whether anything changed. `Events::BOOKING_*` and
 `Events::CALENDAR_EVENT_*` (ids only) say when something changed here: read it

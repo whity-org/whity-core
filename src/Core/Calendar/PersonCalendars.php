@@ -7,17 +7,25 @@ namespace Whity\Core\Calendar;
 use DateTimeImmutable;
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\Audit\Actor;
+use Whity\Core\Audit\AuditContext;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Calendar\CalendarItem;
 use Whity\Sdk\Calendar\CalendarRefused;
 use Whity\Sdk\Calendar\OutsideEvent;
+use Whity\Sdk\Http\Request;
 
 /**
  * One person's calendar for a sync plugin (SDK 1.284): the work behind
  * {@see \Whity\Sdk\Calendar\WorkspaceCalendar}, with the workspace and the
- * plugin's prefix as arguments, which only the host passes.
+ * plugin's slug as arguments, which only the host passes.
+ *
+ * Nothing is read or written for a person who hasn't switched this plugin's
+ * sync on themself ({@see OutsideSyncs}), is no longer active staff here, or may
+ * not see calendars. All three are asked again at every call.
  *
  * Reads come from {@see CalendarItems}, so a plugin sees what the person sees.
  * Writes go through {@see BookingService}, so they take the person's lock, tell
@@ -38,19 +46,51 @@ final class PersonCalendars
         private readonly BookingRepository $bookings,
         private readonly CalendarRepository $calendar,
         private readonly RoleChecker $roles,
+        private readonly OutsideSyncs $syncs,
     ) {
         $this->items = new CalendarItems($bookings, $calendar);
     }
 
-    public function has(int $tenantId, int $profileId): bool
+    public function has(int $tenantId, string $plugin, int $profileId): bool
     {
-        return $profileId > 0 && $this->roles->isActiveStaff($profileId, $tenantId);
+        return $this->may($tenantId, $profileId) && $this->syncs->on($tenantId, $profileId, $plugin);
+    }
+
+    /**
+     * The person signed in to this request lets the plugin sync their calendar.
+     * Who that is comes from core's own record of who is acting, and the request
+     * must say the same: a job, an AI app, an API key or a name a plugin passes
+     * can't stand in for them.
+     */
+    public function switchOn(int $tenantId, string $plugin, Request $request): void
+    {
+        $actor = AuditContext::getActor();
+        $profileId = (int) ($request->user->profile_id ?? 0);
+        $person = $actor->kind === Actor::PERSON && $actor->profileId === $profileId && AuditContext::getJob() === null
+            && $request->getActorKind() === Request::ACTOR_PERSON && !$request->isAgent()
+            && !in_array($request->user->type ?? null, ['api_key', 'mcp'], true) && ActiveApiKey::current() === null;
+        if (!$person || !$this->may($tenantId, $profileId)) {
+            throw new CalendarRefused(CalendarRefused::FORBIDDEN, 'Only the person themself can switch their calendar sync on, signed in to this workspace.');
+        }
+        $this->syncs->switchOn($tenantId, $profileId, $plugin);
+    }
+
+    /** Works for somebody who has left too. */
+    public function switchOff(int $tenantId, string $plugin, int $profileId): void
+    {
+        $this->syncs->switchOff($tenantId, $profileId, $plugin);
+    }
+
+    private function may(int $tenantId, int $profileId): bool
+    {
+        return $profileId > 0 && $this->roles->isActiveStaff($profileId, $tenantId)
+            && $this->roles->hasPermissionForProfile($profileId, CorePermissions::CALENDAR_READ, $tenantId);
     }
 
     /** @return list<CalendarItem> */
-    public function between(int $tenantId, int $profileId, DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function between(int $tenantId, string $plugin, int $profileId, DateTimeImmutable $from, DateTimeImmutable $to): array
     {
-        if ($to <= $from || !$this->has($tenantId, $profileId)) {
+        if ($to <= $from || !$this->has($tenantId, $plugin, $profileId)) {
             return [];
         }
         $rows = array_values(array_filter(
@@ -63,7 +103,7 @@ final class PersonCalendars
         return array_map(fn (array $row): CalendarItem => $this->present($tenantId, $profileId, $row, $rooms, $names), $rows);
     }
 
-    public function find(int $tenantId, int $profileId, string $itemId): ?CalendarItem
+    public function find(int $tenantId, string $plugin, int $profileId, string $itemId): ?CalendarItem
     {
         if (preg_match('/^([a-z_]{1,20}):([1-9][0-9]{0,17})(:[0-9]{1,3})?$/', $itemId, $m) !== 1 || !in_array($m[1], self::SHARED, true)) {
             return null;
@@ -78,7 +118,7 @@ final class PersonCalendars
         // see, declined or cancelled is not found here either.
         $start = Interval::fromDb(str_replace('T', ' ', (string) $row['starts_at']));
         $end = Interval::fromDb(str_replace('T', ' ', (string) $row['ends_at']));
-        foreach ($this->between($tenantId, $profileId, $start, max($end, $start->modify('+1 second'))) as $item) {
+        foreach ($this->between($tenantId, $plugin, $profileId, $start, max($end, $start->modify('+1 second'))) as $item) {
             if ($item->id === $itemId) {
                 return $item;
             }
@@ -87,54 +127,72 @@ final class PersonCalendars
         return null;
     }
 
-    public function keepOutside(int $tenantId, string $prefix, int $profileId, OutsideEvent $event): bool
+    public function keepOutside(int $tenantId, string $plugin, int $profileId, OutsideEvent $event): bool
     {
-        $ref = self::ref($prefix, $event->ref);
-        if (!$this->has($tenantId, $profileId)) {
-            throw new CalendarRefused(CalendarRefused::FORBIDDEN, 'Outside events are only for active staff of this workspace.');
-        }
+        $ref = self::ref($plugin, $event->ref);
+        $allowed = function () use ($tenantId, $plugin, $profileId): void {
+            if (!$this->has($tenantId, $plugin, $profileId)) {
+                throw new CalendarRefused(CalendarRefused::FORBIDDEN, 'This person has not switched the sync on, or has no calendar here.');
+            }
+        };
+        $allowed();
         $when = self::interval($event->start, $event->end);
         $title = self::cut(trim($event->title) !== '' ? trim($event->title) : CalendarItems::BUSY, 200);
         $notes = self::cut($event->notes, 5000);
         $place = new EventPlace(null, self::cut(trim($event->location), EventPlace::LOCATION_MAX));
 
-        $id = $this->calendar->findEventByExternalRef($tenantId, $profileId, $ref);
-        if ($id === null) {
+        if ($this->calendar->findEventByExternalRef($tenantId, $profileId, $ref) === null) {
             $this->calendar->ensureStaff($tenantId, $profileId);
-            $this->service->createEvent($tenantId, $profileId, $title, $notes, $when, $event->allDay, $event->busy, null, $ref, $place);
+            // Two runs at once can both find nothing, so it is asked again under the person's lock.
+            $fresh = function () use ($allowed, $tenantId, $profileId, $ref): bool {
+                $allowed();
 
-            return true;
+                return $this->calendar->findEventByExternalRef($tenantId, $profileId, $ref) === null;
+            };
+            $made = $this->service->createEventIf($fresh, $tenantId, $profileId, $title, $notes, $when, $event->allDay, $event->busy, null, $ref, $place);
+            if ($made !== null) {
+                $this->syncs->note('calendar.sync.event_added', $tenantId, $profileId, $plugin, ['event_id' => (int) $made['event']['id']]);
+
+                return true;
+            }
         }
-        $now = $this->calendar->findEvent($tenantId, $id);
-        $same = $now !== null && $now['title'] === $title && $now['notes'] === $notes && $now['location'] === $place->location
+        $id = $this->calendar->findEventByExternalRef($tenantId, $profileId, $ref);
+        $now = $id !== null ? $this->calendar->findEvent($tenantId, $id) : null;
+        if ($id === null || $now === null) {
+            return false; // taken away again meanwhile
+        }
+        $same = $now['title'] === $title && $now['notes'] === $notes && $now['location'] === $place->location
             && $now['starts_at'] === Interval::toApi($when->start) && $now['ends_at'] === Interval::toApi($when->end)
             && $now['all_day'] === $event->allDay && $now['busy'] === $event->busy;
         if ($same) {
             return false;
         }
-        $this->service->updateEvent($tenantId, $id, $title, $notes, $when, $event->allDay, $event->busy, $place);
+        $this->service->updateEvent($tenantId, $id, $title, $notes, $when, $event->allDay, $event->busy, $place, check: $allowed);
+        $this->syncs->note('calendar.sync.event_changed', $tenantId, $profileId, $plugin, ['event_id' => $id]);
 
         return true;
     }
 
     /** Works for somebody who has left too: a plugin must be able to clean up. */
-    public function removeOutside(int $tenantId, string $prefix, int $profileId, string $ref): bool
+    public function removeOutside(int $tenantId, string $plugin, int $profileId, string $ref): bool
     {
-        $id = $this->calendar->findEventByExternalRef($tenantId, $profileId, self::ref($prefix, $ref));
+        $id = $this->calendar->findEventByExternalRef($tenantId, $profileId, self::ref($plugin, $ref));
         if ($id === null) {
             return false;
         }
         $this->service->cancelEvent($tenantId, $id);
+        $this->syncs->note('calendar.sync.event_removed', $tenantId, $profileId, $plugin, ['event_id' => $id]);
 
         return true;
     }
 
     /** @return list<string> */
-    public function outsideRefs(int $tenantId, string $prefix, int $profileId, string $after, int $limit): array
+    public function outsideRefs(int $tenantId, string $plugin, int $profileId, string $after, int $limit): array
     {
+        $prefix = OutsideSyncs::prefix($plugin);
         $stmt = $this->db->prepare(
             "SELECT external_ref FROM calendar_events
-              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND kind = 'external' AND status = 'confirmed'
+              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND kind = 'external' AND status IN ('confirmed', 'paused')
                 AND SUBSTR(external_ref, 1, :length) = :prefix AND external_ref > :after
               ORDER BY external_ref LIMIT :limit"
         );
@@ -151,6 +209,7 @@ final class PersonCalendars
 
     public function changeOwn(
         int $tenantId,
+        string $plugin,
         int $profileId,
         string $itemId,
         string $version,
@@ -162,7 +221,7 @@ final class PersonCalendars
         ?bool $allDay,
         ?bool $busy,
     ): CalendarItem {
-        $id = $this->own($tenantId, $profileId, $itemId, $version);
+        $id = $this->own($tenantId, $plugin, $profileId, $itemId, $version);
         $event = $this->calendar->findEvent($tenantId, $id) ?? throw new CalendarRefused(CalendarRefused::NOT_FOUND);
         $when = self::interval($start ?? Interval::fromApi($event['starts_at']), $end ?? Interval::fromApi($event['ends_at']));
         $title = $title !== null && trim($title) !== '' ? self::cut(trim($title), 200) : (string) $event['title'];
@@ -176,20 +235,26 @@ final class PersonCalendars
             $allDay ?? DbBool::of($event['all_day']),
             $busy ?? DbBool::of($event['busy']),
             $place,
+            // Again under the person's lock: an edit made since the first look must not be lost.
+            check: fn (): int => $this->own($tenantId, $plugin, $profileId, $itemId, $version),
         );
+        $this->syncs->note('calendar.sync.own_changed', $tenantId, $profileId, $plugin, ['event_id' => $id]);
 
-        return $this->find($tenantId, $profileId, $itemId) ?? throw new CalendarRefused(CalendarRefused::NOT_FOUND);
+        return $this->find($tenantId, $plugin, $profileId, $itemId) ?? throw new CalendarRefused(CalendarRefused::NOT_FOUND);
     }
 
-    public function cancelOwn(int $tenantId, int $profileId, string $itemId, string $version): void
+    public function cancelOwn(int $tenantId, string $plugin, int $profileId, string $itemId, string $version): void
     {
-        $this->service->cancelEvent($tenantId, $this->own($tenantId, $profileId, $itemId, $version));
+        $check = fn (): int => $this->own($tenantId, $plugin, $profileId, $itemId, $version);
+        $id = $check();
+        $this->service->cancelEvent($tenantId, $id, $check);
+        $this->syncs->note('calendar.sync.own_cancelled', $tenantId, $profileId, $plugin, ['event_id' => $id]);
     }
 
     /** The core id of the person's own event they may change now, still as `$version` says. */
-    private function own(int $tenantId, int $profileId, string $itemId, string $version): int
+    private function own(int $tenantId, string $plugin, int $profileId, string $itemId, string $version): int
     {
-        $item = $this->find($tenantId, $profileId, $itemId) ?? throw new CalendarRefused(CalendarRefused::NOT_FOUND, 'That item is not on this calendar.');
+        $item = $this->find($tenantId, $plugin, $profileId, $itemId) ?? throw new CalendarRefused(CalendarRefused::NOT_FOUND, 'That item is not on this calendar.');
         if (!$item->changeable) {
             throw new CalendarRefused(CalendarRefused::NOT_CHANGEABLE, "Only a person's own events can be changed from outside.");
         }
@@ -212,6 +277,10 @@ final class PersonCalendars
     {
         $booking = is_array($i['booking'] ?? null) ? $i['booking'] : null;
         $event = is_array($i['event'] ?? null) ? $i['event'] : null;
+        // What a customer is called, wrote or came for in their own words never reaches a plugin:
+        // a booking is its service and its time. CalendarItems names one without a service after the customer.
+        $service = $booking['service_name'] ?? null;
+        $title = $booking === null || (is_array($service) && array_filter($service) !== []) ? (string) $i['title'] : CalendarItems::BUSY;
         $guests = [];
         foreach ($i['people'] as $person) {
             $id = (int) $person['profile_id'];
@@ -220,16 +289,15 @@ final class PersonCalendars
             }
         }
         $parts = [
-            'title' => (string) $i['title'],
-            'notes' => $booking !== null ? (string) $booking['customer']['note'] : (string) ($event['notes'] ?? ''),
+            'title' => $title !== '' ? $title : CalendarItems::BUSY,
+            'notes' => (string) ($event['notes'] ?? ''),
             'location' => (string) $i['location'],
-            'room' => $rooms[(int) ($i['room_id'] ?? 0)] ?? '',
+            'room' => $booking !== null ? '' : $rooms[(int) ($i['room_id'] ?? 0)] ?? '',
             'start' => (string) $i['starts_at'],
             'end' => (string) $i['ends_at'],
             'all_day' => DbBool::of($i['all_day']),
             'busy' => DbBool::of($i['busy']),
             'confirmed' => $i['status'] === 'confirmed',
-            'customer' => $booking !== null ? (string) $booking['customer']['name'] : '',
             'guests' => $guests,
         ];
 
@@ -247,7 +315,6 @@ final class PersonCalendars
             $parts['busy'],
             $parts['confirmed'],
             $i['kind'] === CalendarRepository::KIND_EVENT && (int) $i['organiser_id'] === $profileId,
-            $parts['customer'],
             $guests,
             hash('sha256', (string) json_encode($parts, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)),
         );
@@ -311,13 +378,13 @@ final class PersonCalendars
         return new Interval($start, $end);
     }
 
-    private static function ref(string $prefix, string $ref): string
+    private static function ref(string $plugin, string $ref): string
     {
         if ($ref === '' || strlen($ref) > self::REF_MAX) {
             throw new CalendarRefused(CalendarRefused::INVALID, 'A reference is 1 to ' . self::REF_MAX . ' characters.');
         }
 
-        return $prefix . $ref;
+        return OutsideSyncs::prefix($plugin) . $ref;
     }
 
     private static function cut(string $text, int $length): string
