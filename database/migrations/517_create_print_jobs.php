@@ -34,6 +34,7 @@ final class CreatePrintJobs
                 request_key     VARCHAR(100)  NOT NULL,
                 kind            VARCHAR(10)   NOT NULL,
                 copies          INTEGER       NOT NULL DEFAULT 1,
+                -- @reference-lint-ignore: which stored document was printed, a fact of the print that outlives the document, like the activity log
                 document_id     BIGINT,
                 document_type   VARCHAR(80),
                 document_sha256 VARCHAR(64),
