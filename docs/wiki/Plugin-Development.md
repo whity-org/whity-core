@@ -1895,7 +1895,7 @@ $status = $documents->batch($batch->batchId); // status, counts, a result per it
 - **Nothing is issued in the call.** The batch is recorded and queued, and
   `queue:work` issues it a chunk at a time. `status` is `queued`, `running`,
   then `done`; `done` means every item has a result, so count `refused` and
-  `failed` or read `items`. `failed` (SDK 1.290) means the worker gave up: nothing
+  `failed` or read `items`. `failed` (SDK 1.282) means the worker gave up: nothing
   is running, and the items without a result wait until the operator runs it
   again. The person who sent the batch sees that in their Inbox.
 - **Each item is checked when it runs**, as the caller who sent the batch:

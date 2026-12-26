@@ -57,7 +57,7 @@ use Whity\Sdk\Documents\BulkIssueStatus;
  * CANCELLING ({@see cancel()}) marks the pending items `cancelled`; issued
  * documents stay.
  *
- * GIVING UP (SDK 1.290, WHIT-2145). When the job of a batch failed on every try,
+ * GIVING UP (SDK 1.282, WHIT-2145). When the job of a batch failed on every try,
  * or was cut off, the batch reads as `failed`. That is not stored: it is what the
  * queue says, so "Run again" by the operator makes it `running` again, and it goes
  * on with the items still pending. Whoever sent it is told in their Inbox
