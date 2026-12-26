@@ -1538,6 +1538,12 @@ final class BookingService
         if (($row['attendance'] ?? null) !== null || Interval::fromDb((string) $row['starts_at']) <= $this->now()) {
             throw new CalendarRejectedException('This booking has already started. To change it, please call us.', 422, ['code' => 'call_to_move']);
         }
+        // Whoever has it may be suspended or gone: the workspace decides who takes it (WHIT-2113).
+        foreach (is_array($row['items'] ?? null) && $row['items'] !== [] ? array_column($row['items'], 'profile_id') : [$row['profile_id']] as $person) {
+            if (!$this->calendar->isStaff($tenantId, (int) $person)) {
+                throw new CalendarRejectedException('This booking can\'t be moved online right now. To move it, please call us.', 422, ['code' => 'call_to_move']);
+            }
+        }
         $freeUntil = $this->freeUntil($tenantId, $row);
         $late = $row['status'] === BookingRepository::STATUS_CONFIRMED && $freeUntil !== null && $this->now() >= $freeUntil;
         if ($late && ($row['late_moved_at'] ?? null) !== null) {
