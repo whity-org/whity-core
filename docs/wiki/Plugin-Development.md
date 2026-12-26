@@ -510,7 +510,7 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. People's calendars (1.282) and documents (1.282) need it today. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.284) and documents (1.284) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
@@ -1505,10 +1505,15 @@ connection recycling.
 [`JobInterface`](../../sdk/src/JobInterface.php) is the full contract; the two
 obligations that bite hardest:
 
-- **Be idempotent.** Delivery is at-least-once. A worker killed after your side
-  effect but before the completion write re-runs your handler.
+- **Be idempotent.** Your handler runs again after it threw. A job whose worker
+  was killed in the middle is not run again by itself: it stays stopped until
+  whoever runs the installation chooses Run again, and then your handler gets
+  the same payload a second time.
 - **Signal failure by throwing.** A return value is the job's result; an
-  exception is a retry (then a dead-letter).
+  exception is a retry. The last try comes at least five minutes after the one
+  before it. When that fails too, whoever runs the installation sees it in their
+  Inbox and under System statistics, with Run again and Leave it. The message of
+  your exception isn't shown there; it is in the worker's log.
 
 The host restores the enqueuing tenant's `TenantContext` before calling, so
 scope your queries to it — and note that the tenant-isolation conformance kit
@@ -1909,7 +1914,9 @@ $status = $documents->batch($batch->batchId); // status, counts, a result per it
 - **Nothing is issued in the call.** The batch is recorded and queued, and
   `queue:work` issues it a chunk at a time. `status` is `queued`, `running`,
   then `done`; `done` means every item has a result, so count `refused` and
-  `failed` or read `items`.
+  `failed` or read `items`. `failed` (SDK 1.282) means the worker gave up: nothing
+  is running, and the items without a result wait until the operator runs it
+  again. The person who sent the batch sees that in their Inbox.
 - **Each item is checked when it runs**, as the caller who sent the batch:
   a person needs `documents:issue` and is read with the permissions they hold
   then; a background plugin issues only from its own slots, where allowed.
@@ -2078,7 +2085,7 @@ Without such a row, or when every item would get the same name, the card shows t
 
 - `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
 - `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
-- **Without a `version`, nothing is compared**, and an approved call runs over what somebody saved while it waited. Give one to every tool that changes something that exists. For the tools core makes from your own routes you write nothing: from SDK 1.282 a `PUT`, `PATCH` or `DELETE` whose address ends in the record's id is compared when a `GET` of the same address answers with `_version` (see `RecordVersion`) or a sync table's `version`. A `POST` that acts on a record is not.
+- **Without a `version`, nothing is compared**, and an approved call runs over what somebody saved while it waited. Give one to every tool that changes something that exists. For the tools core makes from your own routes you write nothing: from SDK 1.284 a `PUT`, `PATCH` or `DELETE` whose address ends in the record's id is compared when a `GET` of the same address answers with `_version` (see `RecordVersion`) or a sync table's `version`. A `POST` that acts on a record is not.
 
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
@@ -2223,7 +2230,7 @@ inside the person's lock before saving a booking, so answer from a cache. A
 throw is read as "not busy" and logged; an answer slower than 1.5 seconds is
 logged.
 
-**Keep a calendar in step with an outside one (SDK 1.282).** Use
+**Keep a calendar in step with an outside one (SDK 1.284).** Use
 `$ctx->calendar()`; every call names the person and acts for that person alone.
 Call `switchOn($request)` when they connect: only the person themself can, and
 until then their calendar reads as empty. Declare `calendar` in `getServices()`,
@@ -2238,7 +2245,7 @@ event outside, `changeOwn()` and `cancelOwn()` do it here as that person; they
 throw `CalendarRefused` with `CHANGED` if it changed here too, and
 `NOT_CHANGEABLE` for a booking or a meeting.
 
-`$ctx->documentFiles()` (SDK 1.282) works the same way for finished documents:
+`$ctx->documentFiles()` (SDK 1.284) works the same way for finished documents:
 declare `documentFiles`, call `switchOn($request)` when the person connects and
 `switchOff()` when they leave. Until they switch it on themselves, `list()` is
 empty and `find()` and `pdf()` give null, whoever you name, an administrator

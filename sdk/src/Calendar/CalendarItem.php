@@ -8,7 +8,7 @@ use DateTimeImmutable;
 
 /**
  * One thing on a person's calendar, as {@see WorkspaceCalendar} reads it
- * (SDK 1.282): an event, a meeting, time off or a booking. Whity has no
+ * (SDK 1.284): an event, a meeting, time off or a booking. Whity has no
  * repeating events: each time is an item of its own.
  *
  * A booking is its service and its time: who the customer is, what they wrote

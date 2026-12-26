@@ -7,7 +7,7 @@ namespace Whity\Sdk\Contribute;
 use Whity\Sdk\Mail\ReturnedEmail;
 
 /**
- * A plugin that wants to know when an email it sent came back (SDK 1.282,
+ * A plugin that wants to know when an email it sent came back (SDK 1.284,
  * WHIT-2073).
  *
  * Send with {@see \Whity\Sdk\Mail\TrackedEmails::send()}, and the host

@@ -273,9 +273,14 @@ final class SessionService
      * REUSE_GRACE_SECONDS ago, it is two tabs racing: 'grace', nothing changes.
      * Any other reuse means two holders of one family, so the whole session is
      * revoked (both current jtis blacklisted, the row stamped): 'revoked'.
-     * 'already_revoked' and 'unknown' change nothing.
+     * 'already_revoked' and 'unknown' change nothing. A live session's own current
+     * token is 'unknown' too: it was retired a moment ago and never used twice.
      *
-     * @return 'grace'|'revoked'|'already_revoked'|'unknown'
+     * 'ended' changes nothing either and is no reuse at all: the session was
+     * closed (a suspension, a sign-out, an administrator) and the browser that
+     * was still open came back with the token it held (WHIT-2131).
+     *
+     * @return 'grace'|'revoked'|'already_revoked'|'ended'|'unknown'
      */
     public function onRefreshReuse(string $jti, ?string $family, ?int $now = null): string
     {
@@ -292,24 +297,29 @@ final class SessionService
             // @tenant-guard-ignore: matched by a refresh jti from the caller's own signed token; jtis are unique platform-wide.
             $stmt = $this->db->prepare(
                 'SELECT id, access_jti, refresh_jti, expires_at, previous_refresh_jti, rotated_at, revoked_at
-                   FROM sessions WHERE previous_refresh_jti = ? ORDER BY id DESC LIMIT 1'
+                   FROM sessions WHERE previous_refresh_jti = ? OR refresh_jti = ? ORDER BY id DESC LIMIT 1'
             );
-            $stmt->execute([$jti]);
+            $stmt->execute([$jti, $jti]);
         }
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return 'unknown';
         }
-        if ($row['revoked_at'] !== null) {
-            return 'already_revoked';
-        }
-
         $rotatedAt = is_string($row['rotated_at']) ? strtotime($row['rotated_at']) : false;
-        if ($row['previous_refresh_jti'] === $jti
+        $racing = $row['previous_refresh_jti'] === $jti
             && $rotatedAt !== false
-            && $now - $rotatedAt <= self::REUSE_GRACE_SECONDS
-        ) {
+            && $now - $rotatedAt <= self::REUSE_GRACE_SECONDS;
+        if ($row['revoked_at'] !== null) {
+            return $racing || $row['refresh_jti'] === $jti ? 'ended' : 'already_revoked';
+        }
+        if ($racing) {
             return 'grace';
+        }
+        if ($row['refresh_jti'] === $jti) {
+            // Never rotated away, so nobody used it: a password change, a sign-out or a
+            // move to another workspace has retired it and is about to write the row.
+            // A second tab that comes in between ends nothing.
+            return 'unknown';
         }
 
         $this->blacklistAndStamp(

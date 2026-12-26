@@ -145,6 +145,8 @@ final class PluginJobRealEngineTest extends TestCase
         // does not make the worker permissive about names nothing declared.
         $id = $this->repo->enqueue(self::TENANT_A, 'helloworld:not_a_real_job', [], ['retain_result' => true]);
         self::assertNotNull($id);
+        // Queued long ago: a new one waits for a worker that knows the plugin (WHIT-2143).
+        $this->pdo->exec("UPDATE jobs SET created_at = '2026-12-01 08:00:00' WHERE id = {$id}");
 
         $this->command->execute(['--once', '--memory=0']);
 

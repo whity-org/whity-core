@@ -7,6 +7,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import UsersPage from '@/app/(protected)/admin/users/page';
 
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { id: 99, tenant_id: 0 }, memberships: [] }),
+}));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const mockHasPermission = jest.fn();

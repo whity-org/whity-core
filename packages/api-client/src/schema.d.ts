@@ -979,7 +979,7 @@ export interface paths {
         };
         /**
          * Money at a glance
-         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.
+         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit beside the whole month before, and money in and out over the last six months. With `invoices:read` also the customers to ask first, and with `bills:read` the bills to pay next. Minor units of the base currency.
          */
         get: operations["get_api_v1_accounting_overview"];
         put?: never;
@@ -12609,6 +12609,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What this workspace knows about each address of a list, before inviting them */
+        post: operations["post_api_v1_invitations_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The invitation page was opened in a browser (public, rate-limited)
+         * @description Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.
+         */
+        post: operations["post_api_v1_invitations_opened"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/{id}": {
         parameters: {
             query?: never;
@@ -15906,6 +15943,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/workspaces/{workspaceId}/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What one of my workspaces knows about each address of a list, before inviting them */
+        post: operations["post_api_v1_me_workspaces_workspaceid_invitations_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/workspaces/{workspaceId}/leave": {
         parameters: {
             query?: never;
@@ -16483,6 +16537,26 @@ export interface paths {
         put?: never;
         /** Cancel a message that has not been sent yet */
         post: operations["post_api_v1_messages_id_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/{id}/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message that failed once more, as a new message
+         * @description For a person: when sending was cut off, the first one may have arrived. Two people who ask at once send one.
+         */
+        post: operations["post_api_v1_messages_id_send_again"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17851,6 +17925,57 @@ export interface paths {
          * @description MULTIPART, one part named `file`: PDF, PNG, JPEG or Word. Answer the form's question with the `reference`.
          */
         post: operations["post_api_v1_platform_signup_handle_uploads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/stopped-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Background jobs that were cut off and stay stopped, one line for each workspace and kind of job (system tenant only) */
+        get: operations["get_api_v1_platform_stopped_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/stopped-jobs/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave a line of stopped jobs: they never run (system tenant only) */
+        post: operations["post_api_v1_platform_stopped_jobs_id_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/stopped-jobs/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a line of stopped jobs again (system tenant only) */
+        post: operations["post_api_v1_platform_stopped_jobs_id_run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24230,6 +24355,26 @@ export interface paths {
         patch: operations["patch_api_v1_users_id"];
         trace?: never;
     };
+    "/api/v1/users/{id}/give-access-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a suspended person their access to this workspace back
+         * @description They get the roles they had, so the caller must hold what those roles give.
+         */
+        post: operations["post_api_v1_users_id_give_access_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/make-staff": {
         parameters: {
             query?: never;
@@ -24293,6 +24438,26 @@ export interface paths {
         put?: never;
         /** Send this user a password-reset link (never returns a credential) */
         post: operations["post_api_v1_users_id_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a person in this workspace
+         * @description They are signed out of this workspace and may not use it until their access is given back. Their keys and connected apps are refused meanwhile. Other workspaces are not affected.
+         */
+        post: operations["post_api_v1_users_id_suspend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25830,11 +25995,17 @@ export interface components {
                 total_minor: number;
                 late_minor: number;
                 late_count: number;
+                not_due_minor: number;
+                /** @description Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this. */
+                credit_minor: number;
             };
             to_pay: {
                 total_minor: number;
                 late_minor: number;
                 late_count: number;
+                not_due_minor: number;
+                /** @description Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this. */
+                credit_minor: number;
             };
             sales_tax: {
                 due_minor: number;
@@ -25848,6 +26019,16 @@ export interface components {
                 running_costs_minor?: number;
                 net_profit_minor: number;
             };
+            /** @description The whole month before this one, or null when nothing was posted in it. */
+            last_month: {
+                from: string;
+                to: string;
+                income_minor: number;
+                cost_of_sales_minor?: number;
+                gross_profit_minor?: number;
+                running_costs_minor?: number;
+                net_profit_minor: number;
+            } | null;
             cash_flow: {
                 month: string;
                 from: string;
@@ -25858,6 +26039,30 @@ export interface components {
                 net_minor: number;
                 closing_minor?: number;
             }[];
+            /** @description Up to three open invoices: the oldest late first, then due soonest. Null without `invoices:read`. */
+            ask_first: {
+                id: number;
+                number: string | null;
+                contact_id: number;
+                contact_name: string;
+                due_date: string | null;
+                /** @description Days until it is due; below zero when it is late. */
+                due_in_days: number | null;
+                owed_minor: number;
+                currency: string;
+            }[] | null;
+            /** @description Up to three open bills, in the same order. Null without `bills:read`. */
+            pay_next: {
+                id: number;
+                number: string | null;
+                contact_id: number;
+                contact_name: string;
+                due_date: string | null;
+                /** @description Days until it is due; below zero when it is late. */
+                due_in_days: number | null;
+                owed_minor: number;
+                currency: string;
+            }[] | null;
         };
         AccountingPayment: {
             id: number;
@@ -37155,18 +37360,44 @@ export interface components {
                 enrollment_token?: string;
             };
         };
+        InvitationCheckRequest: {
+            /** @description The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited. */
+            emails: string[];
+        };
+        InvitationCheckResponse: {
+            data: {
+                people: {
+                    email: string;
+                    /**
+                     * @description `invited`: an invitation is waiting. `member`: here already.
+                     * @enum {string}
+                     */
+                    state: "new" | "invited" | "member";
+                }[];
+                /** @description The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited. */
+                places: {
+                    limit: number;
+                    used: number;
+                    blocks: boolean;
+                } | null;
+            };
+        };
         InvitationCreateRequest: {
             /** @description Email address to invite into this tenant. */
             email: string;
             /** @description What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called. */
             name?: string;
+            /** @description What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address. */
+            note?: string;
             /** @description Role to grant on acceptance, by name. Absent means the global `user` role. */
             role?: string;
             /** @description Role to grant on acceptance, by id (see GET /api/roles). */
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
-            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            /** @description True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists. */
+            only_new?: boolean;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept. */
             replaces?: number;
         };
         InvitationItem: {
@@ -37185,6 +37416,15 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /**
+             * @description The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.
+             * @enum {string|null}
+             */
+            email_result?: "sent" | "off" | "failed" | null;
+            /** @description When the mail server took it (UTC). */
+            emailed_at?: string | null;
+            /** @description When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom. */
+            opened_at?: string | null;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];
@@ -37196,6 +37436,9 @@ export interface components {
                 limit: number;
                 used: number;
             } | null;
+        };
+        InvitationOpenedRequest: {
+            token: string;
         };
         InvitationPreviewResponse: {
             data: {
@@ -46708,6 +46951,37 @@ export interface components {
         StampingContextResponse: {
             data: components["schemas"]["StampingContext"];
         };
+        StoppedJob: {
+            /** @description The newest job or event of the line. */
+            id: string;
+            /** @description What kind of job it is. */
+            label: {
+                en: string;
+                ar: string;
+            };
+            /** @description What it may have done before it was cut off. */
+            done: {
+                en: string;
+                ar: string;
+            };
+            workspace: string;
+            /** @description How many of this kind stopped in this workspace. */
+            times: number;
+            /** @description When the last one started. */
+            started_at: string | null;
+            /** @description True when it failed on every try, false when it was cut off. */
+            failed: boolean;
+            /** @description Whether it may run again. */
+            can_run: boolean;
+        };
+        StoppedJobSettledResponse: {
+            data: {
+                id: string;
+            };
+        };
+        StoppedJobsResponse: {
+            data: components["schemas"]["StoppedJob"][];
+        };
         StorageConfig: {
             id: number;
             tenant_id: number;
@@ -48262,6 +48536,8 @@ export interface components {
             kind?: "member" | "customer";
             /** @enum {string} */
             accountStatus?: "active" | "inactive";
+            /** @description The account is off and whoever runs the installation switched it off, so a workspace can not switch it on. */
+            switchedOffByInstallation?: boolean;
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
         };
@@ -48372,6 +48648,13 @@ export interface components {
         UserResponse: {
             data: components["schemas"]["User"];
         };
+        UserStandingResponse: {
+            data: {
+                id: number;
+                /** @enum {string} */
+                status: "active" | "suspended";
+            };
+        };
         UserTwoStepClearedResponse: {
             data: {
                 profile_id: number;
@@ -48405,7 +48688,7 @@ export interface components {
             /** @description Organizational unit to move the user to. An explicit null removes them from their unit. */
             ou_id?: number | null;
             /**
-             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
+             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
              * @enum {string}
              */
             accountStatus?: "active" | "inactive";
@@ -116428,7 +116711,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
+            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116585,6 +116868,169 @@ export interface operations {
             };
             /** @description Missing token, or a password is required and was not supplied */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_invitations_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description A line for each address, in the order sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, or more than 50 addresses */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_invitations_opened: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationOpenedRequest"];
+            };
+        };
+        responses: {
+            /** @description Heard */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -118544,7 +118990,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid credentials or unverified email */
+            /** @description Invalid credentials or unverified email. After the right password only: `details.reason` is `access_paused` when the person is suspended in every workspace they belong to */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -134505,6 +134951,114 @@ export interface operations {
             };
         };
     };
+    post_api_v1_me_workspaces_workspaceid_invitations_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description A line for each address, in the order sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, or more than 50 addresses */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_workspaces_workspaceid_leave: {
         parameters: {
             query?: never;
@@ -137561,6 +138115,91 @@ export interface operations {
             };
             /** @description The message has already been sent or does not exist */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_messages_id_send_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new message */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagingMessageResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller may not write to customers, or is not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message was already sent again, or it did not fail */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message cannot be sent: empty, too long, the channel is off, or the address is not valid */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -145110,6 +145749,223 @@ export interface operations {
             };
             /** @description Too many for now */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_stopped_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stopped jobs, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedJobsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_stopped_jobs_id_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They are left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedJobSettledResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_stopped_jobs_id_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They wait in the queue again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedJobSettledResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting any more, or may not run again */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -161751,7 +162607,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Role has active user assignments */
+            /** @description Somebody has the role (`role_in_use`), or a waiting invitation gives it (`role_invited`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -180069,6 +180925,8 @@ export interface operations {
                 two_step?: string;
                 /** @description `active` or `inactive`. Both are listed when omitted. */
                 account_status?: string;
+                /** @description `suspended` lists the people whose access to this workspace is suspended, instead of those who have access (`active`, the default). */
+                membership_status?: string;
             };
             header?: never;
             path?: never;
@@ -180652,6 +181510,82 @@ export interface operations {
             };
         };
     };
+    post_api_v1_users_id_give_access_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether they may come in now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserStandingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not suspended, or no staff seat left */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_users_id_make_staff: {
         parameters: {
             query?: never;
@@ -181041,6 +181975,82 @@ export interface operations {
             };
             /** @description Invalid user id, or the user has no email address */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_users_id_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether they may come in now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserStandingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An owner of the workspace, the caller themselves, or suspended already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

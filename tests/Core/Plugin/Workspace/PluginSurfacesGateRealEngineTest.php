@@ -162,8 +162,8 @@ PHP);
             TenantContext::reset();
         };
         $waiting = function (): int {
-            $count = $this->pdo->query("SELECT COUNT(*) FROM jobs WHERE status = 'pending'");
-            $this->assertNotFalse($count);
+            $count = $this->pdo->prepare("SELECT COUNT(*) FROM jobs WHERE status = 'pending' AND available_at <= :now");
+            $count->execute([':now' => date('Y-m-d H:i:s')]);
 
             return (int) $count->fetchColumn();
         };
@@ -192,6 +192,9 @@ PHP);
             $work($start());
             $this->assertSame(0, $waiting());
             $this->assertSame(['on', 'on in the workspace'], $GLOBALS['wsbakes_baked']);
+            $kept = $this->pdo->prepare("SELECT COUNT(*) FROM jobs WHERE status = 'pending'");
+            $kept->execute();
+            $this->assertSame(1, (int) $kept->fetchColumn(), 'it is looked at again in a while: the plugin may be back by then (WHIT-2144)');
 
             $this->assertTrue($this->loader->reEnablePlugin('WsBakes\\Plugin'));
             $epoch->bump();

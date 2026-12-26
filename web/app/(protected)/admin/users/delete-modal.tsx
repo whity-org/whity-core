@@ -14,6 +14,7 @@ import {
 import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
 import type { User } from './page';
+import { useInvitationsSent } from '@/components/invitations/invitations-sent';
 import { useApproverCoverage, wouldStrandTenant } from '@/hooks/useApproverCoverage';
 
 interface DeleteUserModalProps {
@@ -35,6 +36,7 @@ export function DeleteUserModal({
   // WC-797 §4a: removal reaches the same unrecoverable state the approval-gate
   // toggle does, and does it looking like an unrelated edit.
   const { coverage } = useApproverCoverage(isOpen);
+  const invitationsSent = useInvitationsSent(user.id, isOpen);
   const removalWouldStrandTenant = wouldStrandTenant(coverage, user.id, null);
 
   const handleDelete = async () => {
@@ -56,6 +58,7 @@ export function DeleteUserModal({
       }
 
       addToast(t('users.delete.success', 'User deleted successfully'), 'success');
+      if (!(await invitationsSent.revokeTicked())) addToast(invitationsSent.notRevoked, 'error');
       onSuccess();
     } catch (error) {
       const message =
@@ -88,6 +91,8 @@ export function DeleteUserModal({
               {user.email}
             </div>
           </div>
+
+          {invitationsSent.list}
 
           {removalWouldStrandTenant && (
             <p

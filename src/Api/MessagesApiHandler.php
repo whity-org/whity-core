@@ -214,6 +214,23 @@ final class MessagesApiHandler
         });
     }
 
+    /** Send a message that failed once more. A person decides it: it may have arrived. */
+    /** @param array<string, string> $params */
+    public function sendAgain(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $tenantId, int $profileId) use ($request, $params): Response {
+            if ($request->isAgent()) {
+                return Response::error('Only a person can send a message again, because it may have arrived', 403);
+            }
+            $message = $this->messaging->sendAgain($tenantId, (int) ($params['id'] ?? 0), $profileId);
+            if ($message === null) {
+                return Response::error('This message was already sent again, or it did not fail', 409);
+            }
+
+            return Response::json(['data' => MessagesPresenter::message($message)], 201);
+        });
+    }
+
     /** @param array<string, string> $params */
     public function channels(Request $request, array $params = []): Response
     {

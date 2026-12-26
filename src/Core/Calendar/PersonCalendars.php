@@ -19,7 +19,7 @@ use Whity\Sdk\Calendar\OutsideEvent;
 use Whity\Sdk\Http\Request;
 
 /**
- * One person's calendar for a sync plugin (SDK 1.282): the work behind
+ * One person's calendar for a sync plugin (SDK 1.284): the work behind
  * {@see \Whity\Sdk\Calendar\WorkspaceCalendar}, with the workspace and the
  * plugin's slug as arguments, which only the host passes.
  *

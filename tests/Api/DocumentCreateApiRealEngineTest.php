@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Api;
 
 use Whity\Core\Document\Issuing\BulkIssuing;
+use Whity\Core\Document\Issuing\FailedBatchesInboxSource;
 use Whity\Core\Document\Issuing\IssueBatchJob;
 use Whity\Core\Queue\JobRepository;
 use Whity\Sdk\Documents\BulkIssueItem;
@@ -1402,6 +1403,58 @@ final class DocumentCreateApiRealEngineTest extends TestCase
         self::assertNotNull($done);
         self::assertSame(BulkIssueItemResult::REPLAYED, $done->items[0]->status);
         self::assertSame(1, $this->countDocuments(), 'the origin key replayed the document');
+    }
+
+    /** The job failed on every try: the batch said "running" for ever, and nobody told the person who sent it. */
+    public function testABatchThatGaveUpSaysSoAndGoesOnWhenItRunsAgain(): void
+    {
+        [$documents, $bulk] = $this->bulkFacade();
+        $template = $this->circular('Payslip');
+        $request = new BulkIssueRequest(TemplateRef::source($template), [
+            new BulkIssueItem(values: ['template.reference' => 'PAY-1']),
+            new BulkIssueItem(values: ['template.reference' => 'PAY-2']),
+        ], 'payroll:2027-01');
+        $sent = $this->asPerson(self::RAISER, fn () => $documents->issueMany($request));
+        $other = $this->asPerson(self::RAISER, fn () => $documents->issueMany(new BulkIssueRequest(TemplateRef::source($template), $request->items, 'payroll:2027-02')));
+        $bulk->run(self::TENANT, $sent->batchId, 1);
+        $read = fn (int $id): BulkIssueStatus => $this->asPerson(self::RAISER, fn () => $documents->batch($id)) ?? throw new \RuntimeException('no batch');
+        $inbox = new FailedBatchesInboxSource($this->pdo);
+        self::assertSame(BulkIssueStatus::RUNNING, $read($sent->batchId)->status);
+        self::assertSame(0, $inbox->count(self::TENANT, self::RAISER, true));
+
+        $jobs = new JobRepository($this->pdo);
+        $find = $this->pdo->query('SELECT id, payload FROM jobs ORDER BY id');
+        self::assertNotFalse($find);
+        $mine = 0;
+        foreach ($find->fetchAll(PDO::FETCH_ASSOC) as $job) {
+            if ((json_decode((string) $job['payload'], true)['batch_id'] ?? null) === $sent->batchId) {
+                $mine = (int) $job['id'];
+            }
+        }
+        $jobs->deadLetter($mine, 'the database was away');
+
+        $failed = $read($sent->batchId);
+        self::assertSame([BulkIssueStatus::FAILED, true, 1, 2], [$failed->status, $failed->isDone(), $failed->finished(), $failed->total]);
+        self::assertSame(BulkIssueStatus::QUEUED, $read($other->batchId)->status, 'another batch is not touched');
+        $lines = $inbox->list(self::TENANT, self::RAISER, true, 10, 0);
+        self::assertSame(['Making your documents stopped: 1 of 2 done'], array_column($lines, 'title'));
+        self::assertSame(['text' => 'batch_failed', 'made' => 1, 'total' => 2], $lines[0]->meta);
+        self::assertSame(0, $inbox->count(self::TENANT, self::RAISER + 1000, true), 'only whoever sent it');
+        self::assertSame(0, $inbox->count(self::TENANT + 1, self::RAISER, true));
+
+        // The operator runs it again: it goes on with what is left.
+        $this->pdo->exec("UPDATE jobs SET status = 'pending', attempts = 0 WHERE id = {$mine}");
+        self::assertSame(BulkIssueStatus::RUNNING, $read($sent->batchId)->status);
+        self::assertSame(0, $inbox->count(self::TENANT, self::RAISER, true));
+        $bulk->run(self::TENANT, $sent->batchId);
+        self::assertSame([BulkIssueStatus::DONE, 2], [$read($sent->batchId)->status, $read($sent->batchId)->issued]);
+        self::assertSame(2, $this->countDocuments());
+
+        // One that gave up can still be cancelled.
+        $this->pdo->exec("UPDATE jobs SET status = 'dead'");
+        self::assertSame(BulkIssueStatus::FAILED, $read($other->batchId)->status);
+        self::assertSame(BulkIssueStatus::CANCELLED, $this->asPerson(self::RAISER, fn () => $documents->cancelBatch($other->batchId))?->status);
+        self::assertSame(0, $inbox->count(self::TENANT, self::RAISER, true));
     }
 
     /** Each item is checked as the person when it runs; a batch is only theirs to read. */

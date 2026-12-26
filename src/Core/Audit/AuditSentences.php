@@ -256,6 +256,8 @@ final class AuditSentences
      *   audit.sentence.tenant_signup_settings_updated = {actor} changed the sign-up settings
      *   audit.sentence.tenant_updated = {actor} changed workspace {target}
      *   audit.sentence.user_created = {actor} added {target}
+     *   audit.sentence.user_access_given_back = {actor} gave {target} access to the workspace again
+     *   audit.sentence.user_suspended = {actor} suspended {target}
      *   audit.sentence.user_deleted = {actor} removed {target}
      *   audit.sentence.user_group_deleted = {actor} deleted a group
      *   audit.sentence.user_made_staff = {actor} made {target} staff
@@ -266,6 +268,8 @@ final class AuditSentences
      *   audit.sentence.connection_disconnected = {actor} disconnected {target}
      *   audit.sentence.connection_paused = {actor} paused connection {target}
      *   audit.sentence.connection_record_sent_again = {actor} sent a record again through connection {target}
+     *   audit.sentence.job_left = {actor} left the stopped job {target}
+     *   audit.sentence.job_run_again = {actor} ran the stopped job {target} again
      *   audit.sentence.connection_resumed = {actor} resumed connection {target}
      *   audit.sentence.connection_signed_in = {actor} signed in to connection {target} again
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
@@ -294,6 +298,7 @@ final class AuditSentences
      *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
+     *   audit.target.job = a background job
      *   audit.target.agent = an agent
      *   audit.target.person = a person
      *   audit.target.platform = the platform
@@ -536,8 +541,10 @@ final class AuditSentences
         'tenant.signup.requested' => 'Someone asked to join as a customer',
         'tenant.signup.settings_updated' => '{actor} changed the sign-up settings',
         'tenant.updated' => '{actor} changed workspace {target}',
+        'user.access_given_back' => '{actor} gave {target} access to the workspace again',
         'user.created' => '{actor} added {target}',
         'user.deleted' => '{actor} removed {target}',
+        'user.suspended' => '{actor} suspended {target}',
         'user.made_staff' => '{actor} made {target} staff',
         'user.membership.added' => '{actor} added {target} to the workspace',
         'connection.accepted' => '{actor} accepted the first sync of connection {target}',
@@ -547,6 +554,8 @@ final class AuditSentences
         'connection.disconnected' => '{actor} disconnected {target}',
         'connection.paused' => '{actor} paused connection {target}',
         'connection.record_sent_again' => '{actor} sent a record again through connection {target}',
+        'job.left' => '{actor} left the stopped job {target}',
+        'job.run_again' => '{actor} ran the stopped job {target} again',
         'connection.resumed' => '{actor} resumed connection {target}',
         'connection.signed_in' => '{actor} signed in to connection {target} again',
         'user.membership.removed' => '{actor} removed {target} from the workspace',

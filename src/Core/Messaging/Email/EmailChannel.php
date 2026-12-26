@@ -62,7 +62,7 @@ final class EmailChannel implements MessageChannel
          * @var (Closure(int, string): bool)|null
          */
         private readonly ?Closure $wasSent = null,
-        /** Emails plugins sent, so the one that sent an email hears that it came back (SDK 1.282). */
+        /** Emails plugins sent, so the one that sent an email hears that it came back (SDK 1.284). */
         private readonly ?TrackedEmails $tracked = null,
     ) {
     }

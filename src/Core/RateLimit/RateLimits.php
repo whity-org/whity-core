@@ -124,6 +124,16 @@ final class RateLimits
         return RateLimitRule::keyed('invitation_accept.address', 30, self::HOUR);
     }
 
+    /**
+     * An invitation page saying it was opened, per address. Higher than accepting:
+     * a whole university can share one address, and every answer is the same, so
+     * trying many tokens tells nobody anything (WHIT-2025).
+     */
+    public static function invitationOpenedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('invitation_opened.address', 300, self::HOUR);
+    }
+
     /** Admin invitations sent from one workspace. */
     public static function invitationsPerWorkspace(): RateLimitRule
     {
@@ -134,6 +144,12 @@ final class RateLimits
     public static function invitationsPerPerson(): RateLimitRule
     {
         return RateLimitRule::keyed('invitations.person', 50, self::HOUR);
+    }
+
+    /** Lists of addresses one person has checked before inviting; each holds at most 50. */
+    public static function invitationChecksPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('invitations.check', 30, self::HOUR);
     }
 
     /** Team invitations sent by one person in a workspace, per hour. */

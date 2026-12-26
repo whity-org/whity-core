@@ -7,7 +7,7 @@ namespace Whity\Sdk\Mail;
 use Whity\Sdk\PluginInterface;
 
 /**
- * Send an email as a workspace and hear when it comes back (SDK 1.282,
+ * Send an email as a workspace and hear when it comes back (SDK 1.284,
  * WHIT-2073).
  *
  * A host service, resolved from the container:
@@ -21,7 +21,7 @@ use Whity\Sdk\PluginInterface;
  * digits and `. _ : / -`. The host hands it back, and nothing else about the
  * email.
  *
- * Absent (null from the container) on a host older than 1.282; use
+ * Absent (null from the container) on a host older than 1.284; use
  * {@see WorkspaceEmails} there.
  */
 interface TrackedEmails

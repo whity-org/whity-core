@@ -9,7 +9,7 @@ use Whity\Sdk\Documents\DocumentFiles;
 use Whity\Sdk\Documents\ReadableDocument;
 use Whity\Sdk\Http\Request;
 
-/** {@see PersonDocuments} pinned to the workspace the call runs in (SDK 1.282). */
+/** {@see PersonDocuments} pinned to the workspace the call runs in (SDK 1.284). */
 final class HostDocumentFiles implements DocumentFiles
 {
     use PinnedWorkspace;

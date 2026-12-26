@@ -382,6 +382,7 @@ Planned: 0.2.28. Tracked in [#1815](https://github.com/whity-org/whity-core/issu
 - Preflight an issue without writing (SDK 1.66)
 - document.revised (SDK 1.68)
 - Issue in bulk from one template as a background job (Documents::issueMany) (SDK 1.83)
+- A bulk issue whose worker gave up says so (Documents\BulkIssueStatus::FAILED), and the person who sent it sees it in their Inbox (SDK 1.282)
 - Issue events for documents raised by form submissions (SDK 1.94)
 - Published constants for document.routed and document.route_acted (SDK 1.94)
 - route.sent_back, route.resubmitted, route.completed, route.signed and document.finalised events (SDK 1.94)

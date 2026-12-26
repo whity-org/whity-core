@@ -393,7 +393,7 @@ navigates to `/admin/x/{featureId}/{recordId}`, and the page renders the record'
 — as a form when the caller may `PATCH` it, and as a description list, with the reason, when
 they may not.
 
-**Two people can have the same record open.** Since SDK 1.282 the later save can be refused
+**Two people can have the same record open.** Since SDK 1.284 the later save can be refused
 instead of replacing the earlier one. The page then says who saved and when, shows what they
 changed, keeps everything that was typed, and offers "Save mine" and "Use their version". A
 field only the other person changed keeps their value, also with "Save mine". Your plugin takes

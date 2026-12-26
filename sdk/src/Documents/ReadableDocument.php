@@ -6,7 +6,7 @@ namespace Whity\Sdk\Documents;
 
 use DateTimeImmutable;
 
-/** An issued document somebody may see, as {@see DocumentFiles} lists it (SDK 1.282). */
+/** An issued document somebody may see, as {@see DocumentFiles} lists it (SDK 1.284). */
 final class ReadableDocument
 {
     /**

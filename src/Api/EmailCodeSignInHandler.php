@@ -253,6 +253,11 @@ final class EmailCodeSignInHandler
                 return Response::json(['data' => ['status' => 'pending_approval']], 200);
             }
             if (in_array($joined['result'], [CustomerSignupService::CONFIRM_REFUSED, CustomerSignupService::CONFIRM_DOMAIN], true)) {
+                $paused = $this->auth->pausedAccess($profileId, $email, $request, $tenantId, 'email_code');
+                if ($paused !== null) {
+                    return $paused;
+                }
+
                 return Response::error('You can\'t join this workspace. Contact it if you think this is wrong.', 409, ['reason' => 'refused']);
             }
         }

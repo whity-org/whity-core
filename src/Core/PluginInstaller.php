@@ -401,6 +401,9 @@ final class PluginInstaller
         if (!@rename($live, $aside)) {
             throw new PluginPackageInvalid('The update could not be applied.');
         }
+        // It is off from now, not from when it was staged: its jobs wait a day from then
+        // ({@see PluginLoader::jobsWaitUntil()}), and an update can wait for days.
+        @touch(is_dir($pending) ? $pending . '/' . PluginLoader::DIR_DISABLED_SENTINEL : $pending);
         $target = $this->pluginDir . '/' . $name . (is_dir($pending) ? '' : '.php.disabled');
         if (!@rename($pending, $target)) {
             @rename($aside, $live);

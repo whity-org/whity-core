@@ -365,6 +365,33 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         self::assertSame(401, $this->verify($this->ask('gone@uni.example', $this->slug), $this->code())->getStatusCode());
     }
 
+    /**
+     * WHIT-2106: they were told the right code was wrong. After it, and only
+     * then, from a form's page as from the sign-in page.
+     */
+    public function testSomebodySuspendedHearsItAfterTheRightCodeOnly(): void
+    {
+        $this->joinAs('lina@uni.example');
+        $lina = (int) $this->scalar("SELECT profile_id FROM profile_emails WHERE email = 'lina@uni.example'");
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$lina}");
+        foreach ([null, $this->slug] as $from) {
+            $challenge = $this->ask('lina@uni.example', $from);
+            $right = $this->code();
+            self::assertStringNotContainsString('paused', $this->verify($challenge, $right === '000000' ? '000001' : '000000')->getBody());
+            $told = $this->verify($challenge, $right);
+            self::assertSame([401, "Your access is paused. Ask your workspace's administrator.", ['reason' => 'access_paused']], [$told->getStatusCode(), $this->decode($told)['error'], $this->decode($told)['details'] ?? null], (string) $from);
+        }
+
+        // Turned down is not told apart, and neither is an account that is switched off.
+        $this->pdo->exec("UPDATE memberships SET rejected_at = CURRENT_TIMESTAMP WHERE profile_id = {$lina}");
+        self::assertStringNotContainsString('paused', $this->verify($this->ask('lina@uni.example'), $this->code())->getBody());
+        $this->pdo->exec("UPDATE memberships SET rejected_at = NULL WHERE profile_id = {$lina}");
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = {$lina}");
+        foreach ([null, $this->slug] as $from) {
+            self::assertStringNotContainsString('paused', $this->verify($this->ask('lina@uni.example', $from), $this->code())->getBody());
+        }
+    }
+
     public function testTwoStepVerificationIsStillAskedFor(): void
     {
         $this->joinAs('two@uni.example');

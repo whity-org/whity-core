@@ -5,6 +5,7 @@ import { NoAccess } from "@/components/no-access";
 import { humanizeCode } from "@/lib/plain-words";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { SetupChecks } from "@/components/admin/setup-checks";
+import { StoppedJobs } from "@/components/admin/stopped-jobs";
 import {
   Card,
   CardContent,
@@ -398,6 +399,7 @@ export default function AdminStats() {
       )}
 
       <SetupChecks />
+      <StoppedJobs />
 
       {/* Stats Cards */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">

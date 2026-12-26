@@ -134,7 +134,7 @@ namespace Whity\Sdk;
  *   record changed while the call waited, and an approved call runs over what
  *   somebody saved meanwhile: name it on every tool that changes something that
  *   exists. Tools core makes from your PUT, PATCH and DELETE routes are checked
- *   for you from SDK 1.282, where the same address answers a GET with `_version`.
+ *   for you from SDK 1.284, where the same address answers a GET with `_version`.
  * - `title` and `titleAr` (string, at most 80 characters): the tool in plain
  *   words for the person, in English and Arabic, on the approvals card and in
  *   the activity. Without them the card shows `description`.

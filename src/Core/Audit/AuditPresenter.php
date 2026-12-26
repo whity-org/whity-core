@@ -39,6 +39,7 @@ final class AuditPresenter
         'loyalty_account' => ['audit.target.customer', 'a customer'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
         'connection' => ['audit.target.connection', 'a connection'],
+        'job' => ['audit.target.job', 'a background job'],
         'platform' => ['audit.target.platform', 'the platform'],
         'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],
         'platform_plan' => ['audit.target.platform_plan', 'a plan'],
@@ -265,7 +266,7 @@ final class AuditPresenter
                 ? ($names[(int) $row['actor_user_id']] ?? '')
                 : (string) ($metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY] ?? '');
             $name = $name !== '' ? $name : $this->label('audit.actor.plugin', 'A plugin');
-            // SDK 1.282: what it did for a person reads "Google Drive for Sami", never as Sami.
+            // SDK 1.284: what it did for a person reads "Google Drive for Sami", never as Sami.
             $person = $names[(int) ($row['on_behalf_of_profile_id'] ?? 0)] ?? '';
 
             return [

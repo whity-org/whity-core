@@ -39,7 +39,7 @@ use Whity\Sdk\Mail\WorkspaceEmail;
 use Whity\Sdk\PluginInterface;
 
 /**
- * SDK 1.282 (WHIT-2073): the plugin that sent an email, and no other, hears
+ * SDK 1.284 (WHIT-2073): the plugin that sent an email, and no other, hears
  * that it came back. From the send to the report on the inbound route.
  */
 final class TrackedEmailsRealEngineTest extends TestCase

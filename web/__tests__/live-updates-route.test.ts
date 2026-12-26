@@ -62,3 +62,29 @@ it('answers 503 when there is no hub, or something else is at its address', asyn
   };
   expect((await ask()).status).toBe(503);
 });
+
+it('closes the line, here and at the hub, once the reader may not come in any more', async () => {
+  let closed = false;
+  const say = (text: string) => new TextEncoder().encode(text);
+  hub = () =>
+    new Response(
+      new ReadableStream({
+        start(events) {
+          events.enqueue(say('data: {"chat":4,"kind":"message"}\n\n'));
+          // In two pieces, as a network may deliver it.
+          events.enqueue(say('id: 1\ndata: {"access":'));
+          events.enqueue(say('"ended"}\n\n'));
+          events.enqueue(say('data: {"chat":5,"kind":"message"}\n\n'));
+        },
+        cancel() {
+          closed = true;
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream' } }
+    );
+  const text = await (await ask()).text();
+  expect(text).toContain('"chat":4');
+  expect(text).not.toContain('"chat":5');
+  await new Promise((done) => setTimeout(done, 20));
+  expect(closed).toBe(true);
+});

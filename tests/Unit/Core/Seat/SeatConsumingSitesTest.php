@@ -73,6 +73,9 @@ final class SeatConsumingSitesTest extends TestCase
         // rather than by an operator. Always the workspace's first member, so a
         // seat limit of one or more admits it.
         'src/Core/Tenant/WorkspaceFounder.php' => true,
+        // Giving a suspended person their access back (WHIT-2091). Its one caller,
+        // UsersApiHandler, asks SeatService first, with their rows held.
+        'src/Core/Tenant/MemberSuspension.php' => true,
         // The shared repository: SSO just-in-time provisioning and email-domain
         // auto-join both arrive here.
         'src/Core/Identity/MembershipRepository.php' => true,

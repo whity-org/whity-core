@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Settings;
 
 /**
- * Your answer to a {@see SettingChange} (SDK 1.282, WHIT-2114): fine, a
+ * Your answer to a {@see SettingChange} (SDK 1.284, WHIT-2114): fine, a
  * warning the person must confirm before it is saved, or a refusal. Say why
  * in plain words, in English and, when you have it, Arabic; the person reads
  * the one in their language.

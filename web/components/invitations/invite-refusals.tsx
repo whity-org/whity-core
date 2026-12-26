@@ -1,0 +1,121 @@
+"use client";
+
+/** Why an invitation wasn't sent, and how many people the plan still has room for. */
+
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { Alert, AlertDescription } from "@whity/ui/alert";
+import { Button } from "@whity/ui/button";
+import { useTranslation } from "@whity/features/i18n";
+import { useCapabilities } from "@/hooks/useCapabilities";
+import { BILLING_VIEW } from "@/lib/capabilities";
+
+/** What the plan includes and what is used of it; null when nothing is limited. */
+export type InvitePlaces = { limit: number; used: number } | null | undefined;
+
+/** Why an invitation wasn't sent, in the reader's words. */
+export interface InviteRefusal {
+  text: string;
+  /** The plan is full: more room is bought on Billing. */
+  full: boolean;
+}
+
+export function useInviteRefusal(): (error: unknown, response?: Response) => InviteRefusal {
+  const t = useTranslation("admin");
+  return (error, response) => {
+    const details = (error as { details?: { code?: string; reason?: string; field?: string } } | undefined)?.details;
+    const said = (text: string): InviteRefusal => ({ text, full: false });
+    if (details?.code === "seat_limit") {
+      return {
+        text: t(
+          "invitations.refused.full",
+          "Every place on the plan is used. Take back a waiting invitation, or move to a larger plan. Nobody already here is removed.",
+        ),
+        full: true,
+      };
+    }
+    if (details?.code === "already_member") {
+      return said(t("invitations.refused.member", "This person is already in the workspace. Find them in Users to change what they can do."));
+    }
+    if (details?.code === "invitation_gone") {
+      return said(t("invitations.refused.gone", "That invitation is no longer open. It was accepted, revoked or replaced. If they still need one, invite them again."));
+    }
+    if (details?.reason === "exceeds_your_access") {
+      return said(t("invitations.refused.role", "This role can do things you cannot, so you cannot give it to anyone. Choose another role, or ask somebody who has it to invite them."));
+    }
+    if (details?.code === "invitation_closed") {
+      return said(t("invitations.refused.closed", "This invitation no longer works, because whoever sent it can no longer give its role. Revoke it and invite the person again."));
+    }
+    if (details?.code === "suspended") {
+      return said(t("invitations.refused.suspended", "This person’s access to this workspace is suspended, so an invitation would not let them in. Give it back first, under Users with the Suspended filter."));
+    }
+    if (details?.field === "email") {
+      return said(t("invitations.refused.email", "This is not a complete email address. Check it and try again."));
+    }
+    if (details?.field === "role_id") {
+      return said(t("invitations.refused.roleGone", "This role is no longer there. Close this window, open it again and choose another."));
+    }
+    if (details?.field === "name") {
+      return said(t("invitations.refused.name", "Write the name with letters, up to 100 characters."));
+    }
+    if (details?.field === "note") {
+      return said(t("invitations.note.refused", "Write what you will ask of them in plain words, up to 300 characters, with no web or email address."));
+    }
+    if (response?.status === 429) {
+      return said(t("invitations.refused.tooMany", "Too many invitations were sent just now. Try again later."));
+    }
+    return said(t("invitations.refused.other", "The invitation was not sent. Check your connection and try again."));
+  };
+}
+
+/** Where more places come from: Billing opens the workspace on screen, so for another one it is said in words. */
+export function MorePlaces({ elsewhere }: { elsewhere: boolean }) {
+  const t = useTranslation("admin");
+  return elsewhere ? (
+    <p>{t("invitations.places.elsewhere", "Open that workspace to add places.")}</p>
+  ) : (
+    <div>
+      <OpenBilling />
+    </div>
+  );
+}
+
+function OpenBilling() {
+  const t = useTranslation("admin");
+  const { hasPermission } = useCapabilities();
+  if (!hasPermission(BILLING_VIEW)) return null;
+  return (
+    <Button asChild variant="outline" size="sm" className="mt-2">
+      <Link href="/billing">{t("invitations.places.billing", "Open Billing")}</Link>
+    </Button>
+  );
+}
+
+export function InviteRefused({ refusal, elsewhere = false }: { refusal: InviteRefusal | null; elsewhere?: boolean }) {
+  const shown = useRef<HTMLDivElement>(null);
+  // It is last in the form, so on a phone it can come out behind the buttons.
+  useEffect(() => shown.current?.scrollIntoView({ block: "center" }), [refusal]);
+  if (refusal === null) return null;
+  return (
+    <Alert ref={shown} variant="destructive">
+      <AlertDescription>
+        {refusal.text}
+        {refusal.full && <MorePlaces elsewhere={elsewhere} />}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export function PlacesUsed({ places, elsewhere }: { places: InvitePlaces; elsewhere: boolean }) {
+  const t = useTranslation("admin");
+  if (!places) return null;
+  return (
+    <div className="text-sm text-muted-foreground">
+      {t("invitations.places.used", "{used} of {limit} places on the plan used", {
+        used: places.used,
+        limit: places.limit,
+      })}
+      {places.used >= places.limit && <MorePlaces elsewhere={elsewhere} />}
+    </div>
+  );
+}

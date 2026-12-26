@@ -213,7 +213,7 @@ final class WorkspaceExportColumns
         'inv_supplier_items' => 'id variant_id contact_id supplier_sku unit_id price_minor currency min_quantity lead_days is_preferred created_at updated_at',
         'inv_units' => 'id code name names dimension decimals to_base_num to_base_den is_seeded archived_at created_at updated_at',
         'inv_variants' => 'id item_id sku options sale_price_minor purchase_price_minor sort_order archived_at created_at updated_at',
-        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id link_shown',
+        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id link_shown email_result emailed_at opened_at',
         'invoice_lines' => 'id invoice_id position description quantity unit_amount_minor subtotal_minor discount_minor tax_rate_bp tax_minor total_minor created_at',
         'invoices' => 'id profile_id number series status currency subtotal_minor discount_minor tax_minor total_minor tax_rate_bp tax_label tax_inclusive '
             . 'seller_name seller_address seller_tax_id buyer_name buyer_address buyer_tax_id plan_id promotion_id period_start period_end issued_at due_at '
@@ -237,7 +237,7 @@ final class WorkspaceExportColumns
         'meetings' => 'id body_id meeting_number title scheduled_at held_at location status created_by_profile_id created_at',
         'memberships' => 'id profile_id role_id ou_id is_primary status created_at kind rejected_at contact_email added_to_existing',
         'messages' => 'id conversation_id kind author_profile_id by_agent source body_text body_html external_id in_reply_to status status_detail '
-            . 'attachments_not_shown send_after sent_at created_at chat_meta reply_to_message_id thread_root_id in_chat edited_at deleted_at pinned_at '
+            . 'attachments_not_shown send_after send_started_at sent_at created_at chat_meta reply_to_message_id thread_root_id in_chat edited_at deleted_at pinned_at '
             . 'pinned_by_profile_id changed_at channel channel_address client_id',
         'notification_templates' => 'id type channel locale subject body_text body_html created_at updated_at',
         'opening_hours' => 'id subject_type subject_id weekday on_date opens closes note created_at',

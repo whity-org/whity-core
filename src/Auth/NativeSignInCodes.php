@@ -28,7 +28,10 @@ final class NativeSignInCodes
 
     /**
      * Mint a code for a person the provider just signed in, and return the
-     * code itself: 32 random bytes, base64url, shown to no one but the app.
+     * code itself, base64url, shown to no one but the app: 28 random bytes and
+     * the person's `token_epoch` when they said yes (WHIT-2117). The hash
+     * covers both, so the app can't change it, and whatever ends the person's
+     * sessions ends their unused code too, without having to know about it.
      */
     public function issue(
         int $profileId,
@@ -37,10 +40,11 @@ final class NativeSignInCodes
         int $providerTenantId,
         bool $tenantTrust,
         string $codeChallenge,
+        int $tokenEpoch,
         int $ttlSeconds = self::TTL_SECONDS,
     ): string {
         $this->purgeExpired();
-        $code = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $code = rtrim(strtr(base64_encode(random_bytes(28) . pack('N', $tokenEpoch)), '+/', '-_'), '=');
         $stmt = $this->pdo->prepare(
             'INSERT INTO native_sign_in_codes
                 (code_hash, profile_id, email, provider_id, provider_tenant_id, tenant_trust, code_challenge, expires_at)
@@ -65,13 +69,15 @@ final class NativeSignInCodes
      * exactly one row for the caller to get it. Expiry is for the caller to
      * check ({@see self::isExpired()}), so an expired code is still spent.
      *
-     * @return array{profile_id: int, email: string, provider_id: int, provider_tenant_id: int, tenant_trust: bool, code_challenge: string, expires_at: int}|null
+     * @return array{profile_id: int, email: string, provider_id: int, provider_tenant_id: int, tenant_trust: bool, code_challenge: string, expires_at: int, token_epoch: int, current: bool}|null
+     *         `current`: nothing ended the person's sessions since the code was made
      */
     public function consume(string $code): ?array
     {
         $hash = hash('sha256', $code);
         $select = $this->pdo->prepare(
-            'SELECT profile_id, email, provider_id, provider_tenant_id, tenant_trust, code_challenge, expires_at
+            'SELECT profile_id, email, provider_id, provider_tenant_id, tenant_trust, code_challenge, expires_at,
+                    (SELECT token_epoch FROM profiles WHERE profiles.id = profile_id) AS epoch_now
                FROM native_sign_in_codes WHERE code_hash = ?'
         );
         $select->execute([$hash]);
@@ -91,7 +97,13 @@ final class NativeSignInCodes
             return null;
         }
 
+        $bytes = (string) base64_decode(strtr($code, '-_', '+/'));
+        $made = strlen($bytes) === 32 ? unpack('N', $bytes, 28) : false;
+        $epoch = is_array($made) ? (int) $made[1] : -1;
+
         return [
+            'token_epoch'        => $epoch,
+            'current'            => $row['epoch_now'] !== null && $epoch === (int) $row['epoch_now'],
             'profile_id'         => (int) $row['profile_id'],
             'email'              => (string) $row['email'],
             'provider_id'        => (int) $row['provider_id'],
