@@ -98,17 +98,25 @@ final class MailSettingsApiRealEngineTest extends TestCase
         self::assertFalse($data['has_smtp_password']);
     }
 
+    /**
+     * @phpstan-impure it is asked again after each email
+     * @return array<string, mixed>|null
+     */
+    private function failures(): ?array
+    {
+        return $this->decode($this->handler->status(
+            $this->req('GET', '/api/settings/mail/status', null, self::USER_FULL, self::SYSTEM_TENANT)
+        ))['data']['failures'];
+    }
+
     /** WHIT-2074: a count and a time, for a day; never who it was for. */
     public function testStatusSaysHowManyEmailsCouldNotBeSent(): void
     {
         TenantContext::setTenantId(self::SYSTEM_TENANT);
-        $failures = fn (): ?array => $this->decode($this->handler->status(
-            $this->req('GET', '/api/settings/mail/status', null, self::USER_FULL, self::SYSTEM_TENANT)
-        ))['data']['failures'];
-        $works = false;
+        $works = new \ArrayObject();
         $transport = $this->createStub(\Whity\Core\Mail\Mailer::class);
-        $transport->method('send')->willReturnCallback(static function () use (&$works): void {
-            if (!$works) {
+        $transport->method('send')->willReturnCallback(static function () use ($works): void {
+            if (count($works) === 0) {
                 throw new \Whity\Core\Mail\MailException('refused someone@example.com');
             }
         });
@@ -119,7 +127,7 @@ final class MailSettingsApiRealEngineTest extends TestCase
                 return $now;
             })
         );
-        self::assertNull($failures());
+        self::assertNull($this->failures());
 
         foreach ([1, 2] as $count) {
             $now += 60;
@@ -128,13 +136,13 @@ final class MailSettingsApiRealEngineTest extends TestCase
                 self::fail('the caller still hears of it');
             } catch (\Whity\Core\Mail\MailException) {
             }
-            self::assertSame(['count' => $count, 'last_at' => gmdate('Y-m-d\TH:i:s\Z', $now)], $failures());
+            self::assertSame(['count' => $count, 'last_at' => gmdate('Y-m-d\TH:i:s\Z', $now)], $this->failures());
         }
         self::assertStringNotContainsString('@', (string) $this->globals->get(\Whity\Core\Mail\MailFailures::KEY));
 
-        $works = true;
+        $works->append(true);
         $mailer->send('someone@example.com', 'Your code', 'text');
-        self::assertSame(2, $failures()['count'] ?? null, 'one that goes out hides none');
+        self::assertSame(2, $this->failures()['count'] ?? null, 'one that goes out hides none');
         self::assertNull((new \Whity\Core\Mail\MailFailures($this->globals, static fn (): int => $now + 86400))->recent(), 'a day later it is gone');
     }
 
