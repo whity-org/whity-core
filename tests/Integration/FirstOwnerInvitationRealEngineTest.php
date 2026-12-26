@@ -7,21 +7,32 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\RoleChecker;
 use Whity\Cli\Commands\FirstOwnerInvitation;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Http\FrontendUrls;
 use Whity\Core\Identity\InvitationMailer;
 use Whity\Core\Identity\InvitationService;
+use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
+use Whity\Core\Notification\CoreTransports;
+use Whity\Core\Notification\NotificationDispatcher;
+use Whity\Core\Notification\NotificationRepository;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
+use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\OwnershipNotifier;
 use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Core\Tenant\WorkspaceOwnership;
+use Whity\Database\Database;
 use Whity\Sdk\Hooks\Events;
 
 /**
@@ -59,7 +70,7 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
         }
         // What the accept page's route uses.
         $this->service = new InvitationService($this->pdo, new ProfileProvisioner($this->pdo), $hooks);
-        $this->service->useOwnership(new WorkspaceOwnership($this->pdo, new AuditLogger($this->pdo), $hooks));
+        $this->service->useOwnership(new WorkspaceOwnership($this->pdo, new AuditLogger($this->pdo), $hooks, $this->notifier()));
         $this->command = new FirstOwnerInvitation($this->pdo, $this->mailer());
     }
 
@@ -129,6 +140,71 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
         $this->service->accept($this->tokenInMail(), null);
         self::assertTrue((new WorkspaceOwners($this->pdo))->isOwner(self::T, $sara));
         self::assertSame([['admin', 'member', 'active']], $this->places($sara, self::T));
+    }
+
+    /** What they saw as a customer is their own, and stays that; the rest comes with the owner's place alone. */
+    public function testACustomerWhoBecomesTheOwnerHoldsNoPlaceAsOneAnyMore(): void
+    {
+        $sara = $this->person('Sara Example', 'sara@example.com');
+        $this->place($sara, 'user', 'customer');
+        $this->place($sara, 'user', 'customer', primary: false);
+        $this->pdo->exec("INSERT INTO contacts (tenant_id, name, email, profile_id, created_at, updated_at) VALUES
+            (40, 'Sara at home', 'sara@example.com', {$sara}, NOW(), NOW()), (40, 'Sara at work', 'sara@example.com', NULL, NOW(), NOW())");
+        $roles = new RoleChecker(Database::withFactory(fn (): PDO => $this->pdo), new PermissionRegistry());
+        self::assertFalse($roles->hasPermissionForProfile($sara, 'users:read', self::T));
+        RoleChecker::clearCache();
+
+        $this->invite('40', 'sara@example.com');
+        $this->service->accept($this->tokenInMail(), null);
+
+        $places = $this->places($sara, self::T);
+        self::assertSame(['member'], array_values(array_unique(array_column($places, 1))), 'no place as a customer is left beside it');
+        self::assertContains('admin', array_column($places, 0));
+        self::assertTrue($roles->hasPermissionForProfile($sara, 'users:read', self::T), 'no longer held to what a customer may do');
+        self::assertSame((string) $sara, $this->one("SELECT profile_id FROM contacts WHERE name = 'Sara at home'"), 'the link they had stays');
+        self::assertSame('', $this->one("SELECT profile_id FROM contacts WHERE name = 'Sara at work'"), 'and their address links nothing more');
+    }
+
+    public function testThoseWhoRunItAreToldWhoTheOwnerIsNow(): void
+    {
+        $omar = $this->person('Omar Example', 'omar@example.com');
+        $lina = $this->person('Lina Example', 'lina@example.com');
+        $gone = $this->person('Gone Example', 'gone@example.com');
+        $user = $this->person('User Example', 'user@example.com');
+        $client = $this->person('Client Example', 'client@example.com');
+        $elsewhere = $this->person('Else Example', 'else@example.com');
+        $this->place($omar, 'admin');
+        $this->place($lina, 'admin');
+        $this->place($gone, 'admin', status: 'suspended');
+        $this->place($user, 'user');
+        $this->place($client, 'admin', 'customer');
+        $this->place($elsewhere, 'admin', tenant: self::OTHER);
+        $this->invite('40', 'sara@example.com');
+        $token = $this->tokenInMail();
+        self::assertSame('0', $this->one('SELECT COUNT(*) FROM notifications'));
+        $this->sent->exchangeArray([]);
+
+        $this->service->accept($token, 'hash', 'en', 'Sara Example');
+
+        $stmt = $this->pdo->query('SELECT recipient_profile_id, subject, body FROM notifications WHERE tenant_id = 40 ORDER BY recipient_profile_id');
+        self::assertNotFalse($stmt);
+        $told = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        self::assertSame([$omar, $lina], array_map('intval', array_column($told, 'recipient_profile_id')));
+        self::assertSame('Sara Example now owns Example Bakery', $told[0]['subject']);
+        self::assertStringContainsString('Example Bakery had no owner. Whoever runs this Whity invited Sara Example', (string) $told[0]['body']);
+        self::assertSame(['lina@example.com', 'omar@example.com'], self::sorted(array_column($this->sent->getArrayCopy(), 'to')));
+        self::assertStringNotContainsString($token, json_encode([$told, $this->sent->getArrayCopy()], JSON_THROW_ON_ERROR));
+    }
+
+    /** A notice that fails takes nothing back. */
+    public function testTheOwnerStaysTheOwnerWhenNobodyCouldBeTold(): void
+    {
+        $this->place($this->person('Omar Example', 'omar@example.com'), 'admin');
+        $this->invite('40', 'sara@example.com');
+        $token = $this->tokenInMail();
+        $this->mailBroken = true;
+        self::assertSame(InvitationService::ACCEPT_JOINED, $this->service->accept($token, 'hash')['result']);
+        self::assertTrue((new WorkspaceOwners($this->pdo))->hasOwners(self::T));
     }
 
     public function testSomebodySuspendedIsNotLetInByIt(): void
@@ -311,6 +387,11 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
 
     private function mailer(): InvitationMailer
     {
+        return new InvitationMailer($this->sender(), 'https://bakery.example/accept-invitation', $this->pdo);
+    }
+
+    private function sender(): BrandedEmailSender
+    {
         $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
         $transport = new class ($this->sent, fn (): bool => $this->mailBroken) implements Mailer {
             /** @param \ArrayObject<int, array{to: string, text: string}> $sent */
@@ -327,7 +408,7 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
             }
         };
 
-        return new InvitationMailer(new BrandedEmailSender($transport, new EmailLayout(), $settings), 'https://bakery.example/accept-invitation', $this->pdo);
+        return new BrandedEmailSender($transport, new EmailLayout(), $settings);
     }
 
     private function tokenInMail(): string
@@ -361,6 +442,33 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
         }
 
         return [$code, $out];
+    }
+
+    /**
+     * @param list<string> $all
+     * @return list<string>
+     */
+    private static function sorted(array $all): array
+    {
+        sort($all);
+
+        return $all;
+    }
+
+    private function notifier(): OwnershipNotifier
+    {
+        return new OwnershipNotifier(
+            new NotificationDispatcher(new NotificationRepository($this->pdo), CoreTransports::make(), new QueueService(new JobRepository($this->pdo))),
+            $this->sender(),
+            new ProfileEmailRepository($this->pdo),
+            new FrontendUrls(['FRONTEND_URL' => 'https://app.example.test']),
+        );
+    }
+
+    private function place(int $profileId, string $role, string $kind = 'member', string $status = 'active', int $tenant = self::T, bool $primary = true): void
+    {
+        $this->pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, is_primary, created_at)
+            VALUES (?, ?, (SELECT id FROM roles WHERE name = ? AND tenant_id IS NULL), ?, ?, ?, NOW())")->execute([$profileId, $tenant, $role, $status, $kind, $primary ? 1 : 0]);
     }
 
     private function person(string $name, string $email): int

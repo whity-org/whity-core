@@ -49,6 +49,10 @@ final class OwnershipNotifier
             'removed.body' => '%s removed you as an owner of %s. You keep your other roles there.',
             'promoted.subject' => 'You now own %s',
             'promoted.body' => 'The only owner of %s deleted their Whity ID. You have been an admin there the longest, so you are now its owner: you look after its plan and payments and decide who else owns it. You can hand it over or invite co-owners from Settings › Owners.',
+            'first.subject' => '%s now owns %s',
+            'first.body' => '%2$s had no owner. Whoever runs this Whity invited %1$s, who accepted and is now its owner. You stay on as an admin.',
+            'first.surprise' => 'Did you not expect this? Ask whoever runs this Whity.',
+            'first.cta' => 'See the owners',
             'cta.app' => 'Open Whity',
         ],
         'ar' => [
@@ -73,6 +77,10 @@ final class OwnershipNotifier
             'removed.body' => 'أزالك %s من مالكي %s. وتبقى أدوارك الأخرى فيها كما هي.',
             'promoted.subject' => 'أصبحت مالك %s',
             'promoted.body' => 'حذف المالك الوحيد لـ %s حسابه في Whity ID. ولأنك أقدم مسؤول فيها، أصبحت الآن مالكها: تتولى خطتها ومدفوعاتها وتقرر من يشاركك ملكيتها. ويمكنك تسليمها أو دعوة شركاء في الملكية من الإعدادات › المالكون.',
+            'first.subject' => 'أصبح %s مالك %s',
+            'first.body' => 'لم يكن لـ %2$s مالك. دعا القائمون على تشغيل Whity هنا %1$s، فقبل الدعوة وأصبح مالكها. وتبقى أنت مسؤولًا فيها.',
+            'first.surprise' => 'ألم تكن تتوقع ذلك؟ اسأل القائمين على تشغيل Whity هنا.',
+            'first.cta' => 'اعرض المالكين',
             'cta.app' => 'افتح Whity',
         ],
     ];
@@ -209,6 +217,22 @@ final class OwnershipNotifier
             [sprintf($w['promoted.body'], $workspaceName)],
             $w['cta.app'],
             $this->home(),
+            ['tenant_id' => $tenantId],
+        );
+    }
+
+    /** Tells an administrator who the first owner is, when one came by the server's invitation (WHIT-2100). */
+    public function firstOwner(int $tenantId, string $workspaceName, int $adminId, string $ownerName): void
+    {
+        $w = $this->words($tenantId);
+        $this->tell(
+            $tenantId,
+            $adminId,
+            self::TYPE_DECIDED,
+            sprintf($w['first.subject'], $ownerName, $workspaceName),
+            [sprintf($w['first.body'], $ownerName, $workspaceName), $w['first.surprise']],
+            $w['first.cta'],
+            $this->url('/admin/settings/owners'),
             ['tenant_id' => $tenantId],
         );
     }

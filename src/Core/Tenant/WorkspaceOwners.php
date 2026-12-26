@@ -57,6 +57,23 @@ final class WorkspaceOwners
         }
     }
 
+    /** @return list<int> The owners, and the active staff who hold the base `admin` role. */
+    public function withAdmins(int $tenantId, int $exceptProfileId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT m.profile_id
+               FROM memberships m
+               LEFT JOIN roles r ON r.id = m.role_id
+               LEFT JOIN workspace_owners o ON o.tenant_id = m.tenant_id AND o.profile_id = m.profile_id
+              WHERE m.tenant_id = :t AND m.status = 'active' AND m.kind = 'member' AND m.profile_id <> :p
+                AND (o.profile_id IS NOT NULL OR (r.name = 'admin' AND r.tenant_id IS NULL))
+              ORDER BY m.profile_id"
+        );
+        $stmt->execute([':t' => $tenantId, ':p' => $exceptProfileId]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
     public function count(int $tenantId): int
     {
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM workspace_owners WHERE tenant_id = :t');

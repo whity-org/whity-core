@@ -307,13 +307,16 @@ final class WorkspaceOwnership
             throw new OwnershipException(OwnershipException::NOT_OPEN);
         }
         $stmt = $this->db->prepare(
-            "SELECT id, role_id, kind FROM memberships WHERE tenant_id = :t AND profile_id = :p AND status = 'active' ORDER BY id"
+            "SELECT id, role_id, kind FROM memberships WHERE tenant_id = :t AND profile_id = :p AND status = 'active' ORDER BY is_primary DESC, id"
         );
         $stmt->execute([':t' => $tenantId, ':p' => $profileId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if ($rows === []) {
             throw new OwnershipException(OwnershipException::NOT_MEMBER);
         }
+        // A customer until now: no place as one stays beside the owner's.
+        $this->db->prepare("UPDATE memberships SET kind = 'member' WHERE tenant_id = :t AND profile_id = :p AND kind = 'customer'")
+            ->execute([':t' => $tenantId, ':p' => $profileId]);
         $admin = array_filter($rows, static fn (array $row): bool => (int) $row['role_id'] === $adminRoleId && $row['kind'] === 'member');
         if ($admin === []) {
             $this->db->prepare("UPDATE memberships SET role_id = :role, ou_id = NULL, kind = 'member' WHERE id = :id AND tenant_id = :t")
@@ -330,6 +333,10 @@ final class WorkspaceOwnership
         $this->announce(Events::WORKSPACE_OWNER_ADDED, [
             'tenant_id' => $tenantId, 'profile_id' => $profileId, 'added_by' => null, 'offer_id' => null,
         ]);
+        // Nobody becomes the owner over the heads of those who run it unnoticed.
+        foreach ($this->owners->withAdmins($tenantId, $profileId) as $adminId) {
+            $this->notifier?->firstOwner($tenantId, $this->workspaceName($tenantId), $adminId, $this->displayName($profileId));
+        }
     }
 
     /**

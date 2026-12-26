@@ -54,7 +54,7 @@ final class LeavingNotifier
         $path = $bookings > 0 ? '/calendar' : ($conversations > 0 ? '/messages' : '/admin/users');
         $subject = sprintf($w['subject'], $this->nameOf('SELECT display_name FROM profiles WHERE id = :id', $profileId), $this->nameOf('SELECT name FROM tenants WHERE id = :id', $tenantId));
 
-        foreach ($this->admins($tenantId, $profileId) as $adminId) {
+        foreach ((new WorkspaceOwners($this->db))->withAdmins($tenantId, $profileId) as $adminId) {
             try {
                 $this->dispatcher->dispatch($tenantId, $adminId, self::TYPE, [
                     'channels' => ['in_app'],
@@ -71,23 +71,6 @@ final class LeavingNotifier
                 ScrubbedErrorLog::failure('[leaving-notifier] to profile ' . $adminId, $e);
             }
         }
-    }
-
-    /** @return list<int> The owners, and the active staff who hold the base `admin` role. */
-    private function admins(int $tenantId, int $exceptProfileId): array
-    {
-        $stmt = $this->db->prepare(
-            "SELECT DISTINCT m.profile_id
-               FROM memberships m
-               LEFT JOIN roles r ON r.id = m.role_id
-               LEFT JOIN workspace_owners o ON o.tenant_id = m.tenant_id AND o.profile_id = m.profile_id
-              WHERE m.tenant_id = :t AND m.status = 'active' AND m.kind = 'member' AND m.profile_id <> :p
-                AND (o.profile_id IS NOT NULL OR (r.name = 'admin' AND r.tenant_id IS NULL))
-              ORDER BY m.profile_id"
-        );
-        $stmt->execute([':t' => $tenantId, ':p' => $exceptProfileId]);
-
-        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     private function nameOf(string $sql, int $id): string
