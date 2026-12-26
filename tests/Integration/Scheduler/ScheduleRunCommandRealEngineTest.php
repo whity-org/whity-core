@@ -65,6 +65,33 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         self::assertSame(['[schedule:run] started without the global settings: no hourly, daily or monthly job will be queued'], $errors);
     }
 
+    /** Both ways it is started, `whity-cli` and `public/index.php`, make it with no arguments: then it has the settings. */
+    public function testAsProductionStartsItItHasTheSettings(): void
+    {
+        $dsn = getenv('PHPUNIT_PG_DSN');
+        if (!is_string($dsn) || $dsn === '') {
+            self::markTestSkipped('The command connects to PostgreSQL by itself.');
+        }
+        $root = dirname(__DIR__, 3);
+        self::assertStringContainsString('new \\Whity\\Cli\\Commands\\ScheduleRunCommand();', (string) file_get_contents($root . '/public/index.php'));
+        self::assertStringContainsString("'schedule:run' => 'Whity\\Cli\\Commands\\ScheduleRunCommand'", (string) file_get_contents($root . '/src/Cli/CliRunner.php'));
+        self::assertStringContainsString('new $commandClass()', (string) file_get_contents($root . '/src/Cli/CliRunner.php'));
+        $before = $_ENV;
+        try {
+            foreach (['host' => 'DB_HOST', 'port' => 'DB_PORT', 'dbname' => 'DB_NAME'] as $part => $name) {
+                if (preg_match("/{$part}=([^;]+)/", $dsn, $m) === 1) {
+                    $_ENV[$name] = $m[1];
+                }
+            }
+            $_ENV['DB_USER'] = (string) getenv('PHPUNIT_PG_USER');
+            $_ENV['DB_PASSWORD'] = (string) getenv('PHPUNIT_PG_PASSWORD');
+            $command = new ScheduleRunCommand();
+        } finally {
+            $_ENV = $before;
+        }
+        self::assertInstanceOf(GlobalSettingsRepository::class, (new \ReflectionProperty($command, 'globals'))->getValue($command));
+    }
+
     public function testTickEnqueuesDueScheduleUnderItsTenantAndAdvancesNextRun(): void
     {
         $id = $this->schedules->register(self::TENANT, 'demo.job', '*/5 * * * *', ['x' => 1]);
