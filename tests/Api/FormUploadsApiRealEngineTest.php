@@ -35,6 +35,8 @@ use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\Form\FormUploadStore;
 use Whity\Core\Form\FormUploadSweeper;
+use Whity\Core\Form\UnsentUploadsCountJob;
+use Whity\Commands\FormUploadsSweepCommand;
 use Whity\Core\Form\PrefillResolver;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\SubmissionIssuer;
@@ -900,6 +902,36 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(1, $result['swept']);
         self::assertTrue($this->storage->exists($held), 'the file the draft names must survive');
         self::assertFalse($this->storage->exists($orphan), 'a file the draft no longer names goes');
+    }
+
+    /** WHIT-1913: the number is what a sweep then removes, and counting removes nothing. */
+    public function testCountingSaysWhatASweepWouldRemoveAndDeletesNothing(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $held = $this->upload($formId, self::PAPER);
+        $orphan = $this->upload($formId, self::PAPER . 'replaced');
+        $this->keepDraft($formId, ['paper' => $held]);
+        $sweeper = new FormUploadSweeper($this->uploadRows, $this->storage);
+        self::assertSame(['files' => 0, 'bytes' => 0, 'held' => 0, 'complete' => true], $sweeper->count(3600), 'attached just now');
+
+        $this->backdateUploads(2 * 86400);
+        $expected = ['files' => 1, 'bytes' => strlen(self::PAPER . 'replaced'), 'held' => 1, 'complete' => true];
+        self::assertSame($expected, (new UnsentUploadsCountJob($this->uploadRows))->handle([]));
+
+        $command = new FormUploadsSweepCommand($sweeper);
+        ob_start();
+        $code = $command->execute(['--dry-run']);
+        $said = (string) ob_get_clean();
+        self::assertSame(0, $code);
+        self::assertStringContainsString('1 unclaimed form uploads', $said);
+        self::assertStringContainsString('Nothing was deleted', $said);
+        self::assertSame(1, $command->execute(['--dryrun']), 'a mistyped option deletes nothing');
+        self::assertTrue($this->storage->exists($held));
+        self::assertTrue($this->storage->exists($orphan));
+
+        self::assertSame($expected['files'], $sweeper->sweep()['swept']);
+        self::assertFalse($this->storage->exists($orphan));
+        self::assertSame(['files' => 0, 'bytes' => 0, 'held' => 1, 'complete' => true], $sweeper->count());
     }
 
     public function testTheSweepRemovesADraftsFilesOnceTheDraftIsDeleted(): void
