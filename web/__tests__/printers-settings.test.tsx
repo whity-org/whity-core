@@ -26,7 +26,8 @@ const mockApiFetch = jest.fn();
 jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args) }));
 
 import PrintersPage from '@/app/(protected)/admin/settings/printers/page';
-import { stateText } from '@/app/(protected)/admin/settings/printers/printers-shared';
+import { positionFrom } from '@/app/(protected)/admin/settings/printers/label-fields';
+import { stateText, USUAL_LABEL } from '@/app/(protected)/admin/settings/printers/printers-shared';
 
 const printer = (over: Record<string, unknown> = {}) => ({
   id: 4, name: 'Counter', system_name: 'EPSON TM-T20III', kind: 'receipt', on: true, missing: false, role_ids: [2], max_copies: 10, ...over,
@@ -43,7 +44,7 @@ const overview = (over: Record<string, unknown> = {}) => ({
   on: true, computers: [computer()], jobs: [], roles: [{ id: 2, name: 'Counter staff', can_print: true }, { id: 3, name: 'Helper', can_print: false }], ...over,
 });
 
-let answers: Record<string, { status?: number; data?: unknown }>;
+let answers: Record<string, { status?: number; code?: string; data?: unknown }>;
 const calls = (method: string, path: string) =>
   mockApiFetch.mock.calls.filter(([p, init]) => p === `/api/v1/printing${path}` && ((init as RequestInit | undefined)?.method ?? 'GET') === method);
 const sent = (method: string, path: string) => JSON.parse((calls(method, path)[0][1] as { body: string }).body) as Record<string, unknown>;
@@ -55,7 +56,7 @@ beforeEach(() => {
   mockApiFetch.mockImplementation((path: string, init?: RequestInit) => {
     const found = answers[`${init?.method ?? 'GET'} ${path.replace('/api/v1/printing', '')}`];
     const status = found === undefined ? 404 : (found.status ?? 200);
-    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve({ data: found?.data ?? null }) });
+    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve({ data: found?.data ?? null, details: { code: found?.code } }) });
   });
   window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
@@ -137,7 +138,7 @@ it('does not turn a printer on until it has a role, and warns about a role that 
   await userEvent.click(within(sheet).getByTestId('printer-kind-label'));
   await userEvent.click(within(sheet).getByTestId('printer-save'));
   // The usual number of copies for labels, not the one for receipts.
-  await waitFor(() => expect(sent('PATCH', '/printers/4')).toEqual({ name: 'EPSON TM-T20III', kind: 'label', on: true, role_ids: [3], max_copies: null }));
+  await waitFor(() => expect(sent('PATCH', '/printers/4')).toEqual({ name: 'EPSON TM-T20III', kind: 'label', on: true, role_ids: [3], max_copies: null, label: USUAL_LABEL }));
 });
 
 it('sends a test page with a key of its own, and not while one is under way', async () => {
@@ -150,7 +151,7 @@ it('sends a test page with a key of its own, and not while one is under way', as
   answers['GET '] = { data: overview({ jobs: [job({ state: 'waiting', ended_at: null })], computers: [computer({ status: 'offline' })] }) };
   render(<PrintersPage />);
   expect(await screen.findByTestId('test-4')).toBeDisabled();
-  expect(screen.getByText('Test page: waiting, the computer is offline')).toBeInTheDocument();
+  expect(screen.getByText('Test print: waiting, the computer is offline')).toBeInTheDocument();
 });
 
 it('asks before removing a computer, and says so when it failed', async () => {
@@ -168,4 +169,80 @@ it('never says that something was printed for certain', () => {
   expect(stateText({ state: 'sent', reason: null }, t)).toBe('Sent to the printer');
   expect(stateText({ state: 'unknown', reason: 'no_answer' }, t)).toBe('May have printed. Check the printer.');
   expect(stateText({ state: 'failed', reason: 'something_new' }, t)).toBe('Not printed');
+});
+
+it('saves the size of the labels, and only sizes a printer can hold', async () => {
+  answers = { 'GET ': { data: overview() }, 'PATCH /printers/4': { data: {} } };
+  await act(async () => void render(<PrintersPage />));
+  await userEvent.click(screen.getByTestId('edit-4'));
+  expect(screen.queryByTestId('label-width_mm')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('printer-kind-label'));
+  const type = async (field: string, text: string) => {
+    await userEvent.clear(screen.getByTestId(field));
+    await userEvent.type(screen.getByTestId(field), text);
+  };
+  await type('label-width_mm', '300');
+  expect(screen.getByText('From 10 to 120.')).toBeInTheDocument();
+  expect(screen.getByTestId('printer-save')).toBeDisabled();
+  await type('label-width_mm', '57.5');
+  await userEvent.click(screen.getByTestId('label-between-nothing'));
+  expect(screen.queryByTestId('label-between_mm')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('printer-save'));
+  expect(sent('PATCH', '/printers/4')).toMatchObject({
+    kind: 'label', max_copies: null,
+    label: { width_mm: 57.5, height_mm: 30, print_width_mm: 76, move_right_mm: 0, move_down_mm: 0, between: 'nothing', between_mm: 0, dpi: 203, darkness: 8, speed: 3, turned: false },
+  });
+});
+
+it('works the position out from the numbers on the test label', async () => {
+  const label = { ...USUAL_LABEL, width_mm: 80, height_mm: 50, move_right_mm: 0.5 };
+  answers = { 'GET ': { data: overview({ computers: [computer({ printers: [printer({ kind: 'label', label })] })] }) }, 'PATCH /printers/4': { data: {} } };
+  await act(async () => void render(<PrintersPage />));
+  expect(screen.getByTestId('test-4')).toHaveTextContent('Print a test label');
+  await userEvent.click(screen.getByTestId('edit-4'));
+  expect(screen.getByText('It can’t print the outer 2 mm on the left and on the right.')).toBeInTheDocument();
+  await userEvent.type(screen.getByTestId('seen-left'), '2');
+  await userEvent.type(screen.getByTestId('seen-right'), '3');
+  await userEvent.type(screen.getByTestId('seen-top'), '1');
+  expect(screen.getByTestId('seen-use')).toBeDisabled();
+  await userEvent.type(screen.getByTestId('seen-bottom'), '0');
+  await userEvent.click(screen.getByTestId('seen-use'));
+  expect(screen.getByTestId('label-move_right_mm')).toHaveValue('-0.5');
+  await userEvent.click(screen.getByTestId('printer-save'));
+  expect(sent('PATCH', '/printers/4')).toMatchObject({ label: { print_width_mm: 76, move_right_mm: -0.5, move_down_mm: 1 } });
+});
+
+it('finds where the printer doesn’t print when both sides are missing', () => {
+  const was = { ...USUAL_LABEL, move_down_mm: 9.5 };
+  expect(positionFrom({ left: 0, right: 0, top: 0, bottom: 0 }, was)).toEqual({ print_width_mm: 76, move_right_mm: 0, move_down_mm: 9.5 });
+  expect(positionFrom({ left: 1, right: 3, top: 2, bottom: 0 }, was)).toEqual({ print_width_mm: 48, move_right_mm: -2, move_down_mm: 10 });
+});
+
+it('says what is missing when no code can be made, and only offers to try again when that may help', async () => {
+  answers = { 'GET ': { data: overview({ computers: [] }) }, 'POST /codes': { status: 409, code: 'no_handle' } };
+  const { unmount } = render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('add-computer'));
+  expect(await screen.findByRole('link', { name: 'Go to my workspaces' })).toHaveAttribute('href', '/workspaces');
+  expect(screen.queryByText('Try again')).not.toBeInTheDocument();
+  unmount();
+  answers['POST /codes'] = { status: 500 };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('add-computer'));
+  expect(await screen.findByText('Try again')).toBeInTheDocument();
+});
+
+it('goes on looking until a computer that was just let in has sent its printers', async () => {
+  jest.useFakeTimers();
+  try {
+    answers = { 'GET ': { data: overview({ computers: [computer({ printers: [] })] }) } };
+    await act(async () => void render(<PrintersPage />));
+    answers['GET '] = { data: overview() };
+    await act(async () => void (await jest.advanceTimersByTimeAsync(3100)));
+    expect(screen.getByTestId('printer-4')).toBeInTheDocument();
+    const asked = calls('GET', '').length;
+    await act(async () => void (await jest.advanceTimersByTimeAsync(9000)));
+    expect(calls('GET', '')).toHaveLength(asked);
+  } finally {
+    jest.useRealTimers();
+  }
 });

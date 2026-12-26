@@ -117,7 +117,7 @@ export function PrintSheet({ documentId, title, printers, onClose, onBrowserPrin
       >
         <SheetHeader>
           <SheetTitle>{t('printers.print.title', 'Print')}</SheetTitle>
-          <SheetDescription dir="auto">{title}</SheetDescription>
+          <SheetDescription><bdi>{title}</bdi></SheetDescription>
         </SheetHeader>
         {job === null ? (
           <form
@@ -143,7 +143,7 @@ export function PrintSheet({ documentId, title, printers, onClose, onBrowserPrin
               ))}
             </fieldset>
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium">{t('printers.print.copies', 'Copies')}</span>
+              <span className="block text-sm font-medium">{t('printers.print.copies', 'Copies')}</span>
               <Input value={copies} dir="ltr" inputMode="numeric" className="w-28" aria-invalid={copiesWrong} onChange={(e) => change(() => setCopies(e.target.value))} data-testid="print-copies" />
               {copiesWrong && <span className="block text-sm text-destructive">{t('printers.print.copiesHint', 'From 1 to {most}.', { most: printer.max_copies })}</span>}
             </label>

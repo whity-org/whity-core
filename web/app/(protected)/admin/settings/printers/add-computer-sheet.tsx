@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -27,20 +28,22 @@ export function AddComputerSheet({ onClose }: { onClose: () => void }) {
   const t = useTranslation('admin');
   const phone = usePhoneWidth();
   const [code, setCode] = useState<Code | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Core's reason, or '' when there is none and trying again may help.
+  const [failed, setFailed] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const asked = useRef(false);
 
   const make = async () => {
-    setFailed(false);
+    setFailed(null);
     setOver(false);
     setCode(null);
     try {
       const response = await apiFetch('/api/v1/printing/codes', { method: 'POST' });
-      if (!response.ok) throw new Error('not made');
-      setCode(((await response.json()) as { data: Code }).data);
+      const answer = (await response.json()) as { data?: Code; details?: { code?: string } };
+      if (response.ok && answer.data) setCode(answer.data);
+      else setFailed(answer.details?.code ?? '');
     } catch {
-      setFailed(true);
+      setFailed('');
     }
   };
 
@@ -73,7 +76,20 @@ export function AddComputerSheet({ onClose }: { onClose: () => void }) {
         </SheetHeader>
 
         <div className="space-y-6 px-4 pb-4">
-          {failed ? (
+          {failed === 'no_handle' ? (
+            <div className="grid justify-items-start gap-3">
+              <Alert>
+                <AlertDescription>{t('printers.add.noAddress', 'This workspace has no address yet, and the computer needs one to find it. An owner chooses it with the workspace’s name.')}</AlertDescription>
+              </Alert>
+              <Button variant="outline" asChild>
+                <Link href="/workspaces">{t('printers.add.chooseAddress', 'Go to my workspaces')}</Link>
+              </Button>
+            </div>
+          ) : failed === 'too_many_computers' ? (
+            <Alert>
+              <AlertDescription>{t('printers.add.full', 'This workspace has as many computers as it can. Remove one first.')}</AlertDescription>
+            </Alert>
+          ) : failed !== null ? (
             <div className="grid justify-items-start gap-3">
               <Alert variant="destructive">
                 <AlertDescription>{t('printers.add.failed', 'A code could not be made. Try again.')}</AlertDescription>

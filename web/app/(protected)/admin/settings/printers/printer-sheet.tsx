@@ -10,7 +10,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
 import { usePhoneWidth } from '../data-feed/feed-shared';
-import { KINDS, kindText, type ManagedPrinter, type PrinterKind, type PrintRole } from './printers-shared';
+import { LabelFields, labelFrom, labelWrong, typedLabel } from './label-fields';
+import { KINDS, USUAL_LABEL, kindText, type ManagedPrinter, type PrinterKind, type PrintRole } from './printers-shared';
 
 /**
  * One printer (WHIT-2155): its name, what it prints, who may use it, and
@@ -26,6 +27,7 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
   // Opening a printer that was never set up means setting it up.
   const [on, setOn] = useState(printer.name === null ? true : printer.on);
   const [copies, setCopies] = useState(String(printer.max_copies));
+  const [label, setLabel] = useState(() => typedLabel(printer.label ?? USUAL_LABEL));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +48,7 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
           kind,
           on,
           role_ids: chosen,
+          ...(kind === 'label' ? { label: labelFrom(label) } : {}),
           // The usual number for another kind of printer, unless it was typed for it.
           ...(kind === 'document' || (kindChanged && copies === String(printer.max_copies)) ? { max_copies: null } : { max_copies: most }),
         }),
@@ -118,9 +121,11 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
             ))}
           </fieldset>
 
+          {kind === 'label' && <LabelFields value={label} saved={printer.kind === 'label' && printer.name !== null ? (printer.label ?? null) : null} onChange={setLabel} />}
+
           {kind !== 'document' && (
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium">{t('printers.edit.copies', 'Most copies in one go')}</span>
+              <span className="block text-sm font-medium">{t('printers.edit.copies', 'Most copies in one go')}</span>
               <Input value={copies} dir="ltr" inputMode="numeric" className="w-28" aria-invalid={copiesWrong} onChange={(e) => setCopies(e.target.value)} data-testid="printer-copies" />
               <span className="block text-sm text-muted-foreground">{t('printers.edit.copiesHint', 'From 1 to 1,000.')}</span>
             </label>
@@ -142,7 +147,7 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
 
           <SheetFooter className="px-0">
             <Button type="button" variant="outline" onClick={onClose}>{t('connections.cancel', 'Cancel')}</Button>
-            <Button type="submit" loading={saving} disabled={name.trim() === '' || copiesWrong || (on && chosen.length === 0)} data-testid="printer-save">
+            <Button type="submit" loading={saving} disabled={name.trim() === '' || copiesWrong || (kind === 'label' && labelWrong(label)) || (on && chosen.length === 0)} data-testid="printer-save">
               {t('connections.save', 'Save')}
             </Button>
           </SheetFooter>
