@@ -195,6 +195,7 @@
         "customer.assigned": "مُسندة إلى {name}",
         "customer.assignedLabel": "المسؤول",
         "customer.close": "إغلاق",
+        "customer.copied": "وصلته نسخة من هذه المحادثة",
         "customer.kind": "عميل",
         "customer.noteOnly": "يراها الفريق فقط",
         "customer.openContact": "فتح جهة الاتصال",

@@ -114,7 +114,7 @@ final class ConversationReadersTest extends TestCase
         'DeletionPreview::COUNTS' => 1,
         // Its OPEN_CONVERSATIONS names the kind customer; only those are assigned to somebody.
         'WorkspaceLeaving::openConversations' => 1,
-        'WorkspaceLeaving::unassignConversations' => 1,
+        'MemberDeparture::unassignConversations' => 1,
         // Only a message to or from a channel is queued or has a channel's id. A private message has the status noted and no such id.
         'MessageRepository::applyStatus' => 2,
         'MessageRepository::cancel' => 1,

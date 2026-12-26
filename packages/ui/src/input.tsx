@@ -328,6 +328,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           {pickerInput("date")}
           <DatePicker
             id={inputId}
+            describedBy={props["aria-describedby"]}
             disabled={disabled}
             className={className}
             placeholder={props.placeholder ?? datePickerLabels?.placeholder}

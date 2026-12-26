@@ -13,7 +13,9 @@ and [Node.js](https://nodejs.org/en/download), open Docker Desktop, and go to st
 
 **For your team** you need two things first:
 
-- **A server:** a rented computer that is always on. Choose Ubuntu 24.04, with nothing else on it.
+- **A server:** a rented computer that is always on. Choose Ubuntu 24.04 and 4 GB
+  of memory, with nothing else on it. With less than 2 GB Whity is slow. If your hosting company
+  has a firewall, let ports 80 and 443 through.
 - **A web address** for Whity, such as `office.example.com`. Where you bought the name, add an
   "A record" for it with your server's number (its IP address). It can take an hour or more before
   the address works everywhere.
@@ -113,7 +115,7 @@ Whity Core installer  ·  free and open source (AGPL-3.0)
 ? Web address for Whity › office.examplebakery.jo
 ? Your email (first owner) › amro@examplebakery.jo
 
-✓ Downloaded Whity Core 0.2.29
+✓ Downloaded Whity Core 0.2.42
 ✓ Started the database and the app
 ✓ Got a certificate for office.examplebakery.jo
 ✓ Made your owner account
@@ -126,7 +128,7 @@ Whity is ready.
 
 Before it changes anything it checks Docker, the ports and that the domain resolves; if one is
 missing it says what to do and "Nothing was changed". It installs the latest release into
-`./whity` (name one with `whity install v0.2.29`; the oldest it supports is v0.2.21), writes the
+`./whity` (name one with `whity install v0.2.42`; the oldest it supports is v0.2.21), writes the
 files below with generated secrets, starts the database, runs migrations and seed, starts
 everything and checks it. [Caddy](https://caddyserver.com) sits in front and gets the certificate
 from Let's Encrypt; the step only shows ✓ once the address answers over HTTPS. If Let's Encrypt

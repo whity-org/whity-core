@@ -25,6 +25,8 @@ class MailException extends \RuntimeException
         $m = $this->getMessage();
 
         return match (true) {
+            str_contains($m, 'password is missing')
+                => 'the password for this mail server is missing — enter it again, or remove the username if the server needs no sign-in',
             str_contains($m, 'connect failed')
                 => 'could not reach the mail server — check the host, port, and that outbound SMTP is allowed',
             str_contains($m, 'STARTTLS')

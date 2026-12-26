@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Sdk\Http\Outbound;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpFailure;
@@ -87,6 +88,26 @@ final class StreamHttpClientTest extends TestCase
         $this->expectException(HttpFailure::class);
 
         (new StreamHttpClient(timeoutSeconds: 1, allowHttp: true))->send('GET', $this->base . '/slow', []);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function drips(): array
+    {
+        return ['in the answer' => ['body'], 'in the headers' => ['headers']];
+    }
+
+    #[DataProvider('drips')]
+    public function testAnAnswerThatNeverEndsIsLeft(string $where): void
+    {
+        $url = $where === 'body' ? $this->base . '/drip' : $this->dripsHeaders();
+        $started = hrtime(true);
+        try {
+            (new StreamHttpClient(timeoutSeconds: 1, allowHttp: true))->send('GET', $url, []);
+            self::fail('it ended');
+        } catch (HttpFailure $e) {
+            self::assertSame('The request to 127.0.0.1 timed out.', $e->getMessage());
+        }
+        self::assertLessThan(6.0, (hrtime(true) - $started) / 1_000_000_000);
     }
 
     public function testPlainHttpIsRefusedUnlessAskedFor(): void
@@ -209,6 +230,25 @@ final class StreamHttpClientTest extends TestCase
         self::assertSame(200, $answer->status);
         self::assertSame("bakery.example.com:{$port}", $answer->body);
         self::assertSame(1, $lookups, 'resolved once');
+    }
+
+    /** A server of its own that sends a header now and then, for 12 seconds. */
+    private function dripsHeaders(): string
+    {
+        $this->stop();
+        $port = $this->freePort();
+        $code = '$s = stream_socket_server("tcp://127.0.0.1:' . $port . '"); $c = stream_socket_accept($s, 10);'
+            . ' fread($c, 4096); fwrite($c, "HTTP/1.1 200 OK\r\n"); for ($i = 0; $i < 60; $i++) { @fwrite($c, "X-$i: 1\r\n"); usleep(200000); }';
+        $process = proc_open(
+            [PHP_BINARY, '-r', $code],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $this->server = $process;
+        usleep(500_000);
+
+        return 'http://127.0.0.1:' . $port . '/x';
     }
 
     private function serverIs(string $id): bool

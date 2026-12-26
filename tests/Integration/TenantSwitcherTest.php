@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\LiveSession;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Auth\AuthHandler;
@@ -474,13 +475,13 @@ final class TenantSwitcherTest extends TestCase
 
     private function setAccessCookie(int $profileId, int $tenantId): void
     {
-        $_COOKIE['access_token'] = $this->jwtParser->create([
+        $_COOKIE['access_token'] = LiveSession::forAccess($this->pdo, $this->jwtParser, $this->jwtParser->create([
             'profile_id'       => $profileId,
             'active_tenant_id' => $tenantId,
             'email'            => 'alice@example.com',
             'role'             => 'admin',
             'token_epoch'      => 0,
-        ], 900, 'access');
+        ], 900, 'access'));
     }
 
     /**

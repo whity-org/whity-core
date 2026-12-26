@@ -155,6 +155,21 @@ final class BlockContract
     ];
 
     /**
+     * The line of help under a form field (SDK 1.279), merged into every input
+     * leaf: `help` is plain text, {en, ar} like a `label`, at most
+     * {@see \Whity\Sdk\I18n\FieldLabel::HELP_MAX_LENGTH} characters in each
+     * language. The renderer shows it under the field and links it to the
+     * control, so a screen reader reads it too.
+     *
+     * Not to be confused with a `stat`'s `hint`, the small line under a number.
+     *
+     * @var array<string, PropRule>
+     */
+    public const HELP_PROPS = [
+        'help' => ['type' => 'string', 'required' => false],
+    ];
+
+    /**
      * The child-list keys a type may carry, for the types that carry more than
      * the usual one.
      *
@@ -195,6 +210,9 @@ final class BlockContract
             if (self::isLiveDataRule($rule)) {
                 $rules[$type]['props'] += self::LIVE_DATA_PROPS;
             }
+            if (self::isInputRule($type, $rule)) {
+                $rules[$type]['props'] += self::HELP_PROPS;
+            }
         }
 
         return $rules;
@@ -221,6 +239,19 @@ final class BlockContract
             && $source['required']
             && \in_array($source['type'], ['apiPath', 'recordPath'], true)
             && !isset($rule['props']['name']);
+    }
+
+    /**
+     * Whether a type is a field of a form: a leaf that submits a value under
+     * its `name`. A `selector` names its choice too, and stands outside forms.
+     *
+     * @param BlockRule $rule
+     */
+    private static function isInputRule(string $type, array $rule): bool
+    {
+        return !$rule['container']
+            && ($rule['props']['name']['type'] ?? null) === 'inputName'
+            && $type !== 'selector';
     }
 
     /**

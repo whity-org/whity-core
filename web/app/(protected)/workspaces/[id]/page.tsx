@@ -220,6 +220,7 @@ function WorkspacePage({
         isOpen={inviting}
         onOpenChange={setInviting}
         workspaceName={name}
+        places={workspace.invite_places}
         roleOptions={(workspace.invite_roles ?? []).map((role) => ({ value: role.name, label: roleWords(role.name) }))}
         send={(body) =>
           api.POST('/api/v1/me/workspaces/{workspaceId}/invitations', {

@@ -81,7 +81,7 @@ class PluginIsolationTest extends TestCase
      * AC #2: After 3 consecutive errors the plugin transitions to 'failed', the
      * status surface reflects it with error details, and it can be re-enabled.
      */
-    public function testPluginFailsAfterThreeConsecutiveErrorsAndCanBeReEnabled(): void
+    public function testErrorsAreShownAndNeverSwitchThePluginOff(): void
     {
         $this->writeThrowingPlugin('FlakyPlugin', '/api/flaky/run');
 
@@ -95,15 +95,14 @@ class PluginIsolationTest extends TestCase
         $this->assertNotNull($match);
         $handler = $match['handler'];
 
-        // Three failed invocations push the plugin into the failed state.
-        for ($i = 0; $i < 3; $i++) {
+        for ($i = 0; $i < 5; $i++) {
             $response = $handler(new Request('GET', '/api/flaky/run'), []);
             $this->assertSame(500, $response->getStatusCode());
         }
 
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $this->assertSame(PluginState::Active, $loader->getLifecycle($key)?->getState());
 
-        // Admin status surface shows the failed plugin with error details.
+        // Admin status surface shows the plugin's errors.
         $statuses = $loader->getPluginStatuses();
         $flaky = null;
         foreach ($statuses as $status) {
@@ -113,18 +112,14 @@ class PluginIsolationTest extends TestCase
             }
         }
         $this->assertNotNull($flaky);
-        $this->assertSame('failed', $flaky['state']);
+        $this->assertSame('active', $flaky['state']);
+        $this->assertSame(5, $flaky['consecutive_errors']);
         $this->assertIsArray($flaky['last_error']);
         $this->assertSame('intentional plugin explosion', $flaky['last_error']['message']);
-
-        // Manual re-enable returns the plugin to the active state.
-        $this->assertTrue($loader->reEnablePlugin($key));
-        $this->assertSame(PluginState::Active, $loader->getLifecycle($key)?->getState());
-        $this->assertSame(0, $loader->getLifecycle($key)?->getConsecutiveErrors());
     }
 
     /**
-     * A failed plugin short-circuits to a safe 503 without invoking the plugin
+     * A plugin that failed while loading short-circuits to a safe 503 without invoking the plugin
      * code again (the error boundary refuses to run a disabled handler).
      */
     public function testFailedPluginHandlerShortCircuits(): void
@@ -138,18 +133,14 @@ class PluginIsolationTest extends TestCase
         $this->assertNotNull($match);
         $handler = $match['handler'];
 
-        for ($i = 0; $i < 3; $i++) {
-            $handler(new Request('GET', '/api/dead/run'), []);
-        }
-
         $key = 'Whity\\Plugins\\DeadPlugin';
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $loader->getLifecycle($key)?->quarantine('failed while loading');
 
         // Subsequent calls are short-circuited with a service-unavailable response.
         $response = $handler(new Request('GET', '/api/dead/run'), []);
         $this->assertSame(503, $response->getStatusCode());
-        // Error count stays capped; the plugin code was not executed again.
-        $this->assertSame(3, $loader->getLifecycle($key)?->getConsecutiveErrors());
+        // The plugin code was not executed.
+        $this->assertSame(0, $loader->getLifecycle($key)?->getConsecutiveErrors());
     }
 
     /**
@@ -251,12 +242,7 @@ class PluginIsolationTest extends TestCase
         $loader->load();
 
         $key = 'ReloadPlugin\\Plugin';
-        $match = $this->router->match(new Request('GET', '/api/reload/run'));
-        $this->assertNotNull($match);
-        $handler = $match['handler'];
-        for ($i = 0; $i < 3; $i++) {
-            $handler(new Request('GET', '/api/reload/run'), []);
-        }
+        $loader->getLifecycle($key)?->quarantine('failed while loading');
         $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
 
         // Modify the plugin file on disk and reload.

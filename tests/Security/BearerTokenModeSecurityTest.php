@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Security;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Support\LiveSession;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\AuthHandler;
 use Whity\Auth\JwtParser;
@@ -303,13 +304,13 @@ class BearerTokenModeSecurityTest extends TestCase
         $handler = new AuthHandler($this->pdo, $this->jwtParser, $tv);
 
         // Mint a post-cutover access token for the switch-tenant user in Tenant B.
-        $accessToken = $this->jwtParser->create([
+        $accessToken = LiveSession::forAccess($this->pdo, $this->jwtParser, $this->jwtParser->create([
             'profile_id'       => self::SWITCH_USER_ID,
             'active_tenant_id' => self::TENANT_B_ID,
             'email'            => self::SWITCH_EMAIL,
             'role'             => self::ROLE_NAME,
             'token_epoch'      => 0,
-        ], 900, 'access');
+        ], 900, 'access'));
 
         $body    = json_encode(['tenant_id' => self::TENANT_ID]);
         $request = new Request('POST', '/api/auth/switch-tenant', [
