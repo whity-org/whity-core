@@ -18,12 +18,34 @@ use Whity\Core\Queue\QueueService;
 use Whity\Core\Scheduler\DatedJobs;
 use Whity\Core\Settings\GlobalSettingsRepository;
 
-/** What runs once a day or once a month is queued once, also when the scheduler was away at its time (WHIT-2135). */
+/** What runs once an hour, a day or a month is queued once, also when the scheduler was away at its time (WHIT-2135). */
 final class DatedJobsRealEngineTest extends TestCase
 {
     use TwoConnections;
 
     private const DAILY = 12;
+
+    /** Every hour, at minute 0; the goals' at minute 5. */
+    private const HOURLY = [
+        \Whity\Core\Billing\Cash\CashRemindersJob::NAME,
+        \Whity\Core\Loyalty\LoyaltyExpiryJob::NAME,
+        \Whity\Core\Notification\Jobs\AgentDailySummaryJob::NAME,
+        \Whity\Core\Form\FormDraftRemindersJob::NAME,
+        \Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME,
+        \Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME,
+        \Whity\Core\Calendar\AttendanceAutoMarkJob::NAME,
+        \Whity\Core\Goals\KpiCountJob::NAME,
+        \Whity\Core\Goals\GoalsDailyJob::NAME,
+        \Whity\Core\Chat\PrivateChats\PrivateChatDailyJob::NAME,
+        \Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME,
+        \Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME,
+        \Whity\Core\Sales\QuoteExpiryJob::NAME,
+        \Whity\Core\Proposals\ProposalProjectsJob::NAME,
+        \Whity\Mcp\Tools\McpCallKeysPruneJob::NAME,
+    ];
+
+    /** Tried every hour, and the day's key keeps it to one run. */
+    private const USAGE = \Whity\Core\Usage\UsageSnapshotJob::NAME;
 
     private PDO $pdo;
     /** @var list<string> */
@@ -38,9 +60,9 @@ final class DatedJobsRealEngineTest extends TestCase
     {
         $this->at('2026-12-04 23:59');
         $times = [];
-        for ($minute = 0; $minute < 1440; $minute++) {
+        for ($minute = 0; $minute < 1440; $minute += 5) {
             $now = new DateTimeImmutable('2026-12-05 00:00 +' . $minute . ' minutes', new DateTimeZone('UTC'));
-            foreach ($this->jobs()->queueDue($now, $this->fails(...)) as $job) {
+            foreach ($this->dated($this->jobs()->queueDue($now, $this->fails(...))) as $job) {
                 $times[$job] = $now->format('H:i');
             }
         }
@@ -154,6 +176,46 @@ final class DatedJobsRealEngineTest extends TestCase
         self::assertContains(ProposalsMonthlyJob::NAME, $this->at('2027-01-05 05:00'));
     }
 
+    public function testEachHourlyJobOnceAnHour(): void
+    {
+        $this->at('2026-12-09 23:59');
+        for ($minute = 0; $minute < 180; $minute++) {
+            $this->all((new DateTimeImmutable('2026-12-10 00:00 +' . $minute . ' minutes'))->format('Y-m-d H:i'));
+        }
+        $times = array_count_values($this->rows());
+        ksort($times);
+        $expected = array_fill_keys(self::HOURLY, 3) + [self::USAGE => 1];
+        ksort($expected);
+        self::assertSame($expected, array_diff_key($times, array_flip($this->dated(array_keys($times)))));
+    }
+
+    /** A round that took longer than a minute passed over minute 0, and after a long stop only the latest hour counts. */
+    public function testAnHourlyJobThatWasMissedIsQueuedAtTheNextRoundAndOnlyOnce(): void
+    {
+        $job = self::HOURLY[0];
+        $this->all('2026-12-10 11:59');
+        self::assertContains($job, $this->all('2026-12-10 12:02'));
+        $this->pdo->exec('DELETE FROM jobs');
+        self::assertSame([], array_diff($this->all('2026-12-10 12:06'), [\Whity\Core\Goals\GoalsDailyJob::NAME]));
+        self::assertSame([], $this->all('2026-12-10 12:07'));
+        self::assertContains($job, $this->all('2026-12-12 17:30'));
+        self::assertNotContains($job, $this->all('2026-12-12 17:31'));
+        self::assertSame(1, array_count_values($this->rows())[$job]);
+    }
+
+    public function testAnHourlyJobAndClocks(): void
+    {
+        $job = self::HOURLY[0];
+        self::assertNotContains($job, $this->all('2026-12-10 11:30'), 'a first start queues nothing of the past');
+        self::assertContains($job, $this->all('2026-12-10 12:00'));
+        $this->pdo->exec('DELETE FROM jobs');
+        self::assertNotContains($job, $this->all('2026-12-10 11:58'), 'set back a little');
+        self::assertNotContains($job, $this->all('2026-12-10 12:01'));
+        self::assertContains($job, $this->all('2026-12-10 20:00'));
+        self::assertNotContains($job, $this->all('2026-12-10 13:30'), 'it was far ahead, and is right again');
+        self::assertContains($job, $this->all('2026-12-10 14:00'));
+    }
+
     /** Where clocks change at night, and far from UTC: the times are UTC, so nothing moves. */
     #[DataProvider('zones')]
     public function testTheTimeZoneDoesNotMatter(string $zone, string $day): void
@@ -163,7 +225,7 @@ final class DatedJobsRealEngineTest extends TestCase
         $seen = [];
         for ($minute = 0; $minute < 2880; $minute += 5) {
             $now = (new DateTimeImmutable("{$day} 00:00 +{$minute} minutes", $utc))->setTimezone(new DateTimeZone($zone));
-            foreach ($this->jobs()->queueDue($now, $this->fails(...)) as $job) {
+            foreach ($this->dated($this->jobs()->queueDue($now, $this->fails(...))) as $job) {
                 $seen[$job][] = $now->setTimezone($utc)->format('d H:i');
             }
         }
@@ -183,7 +245,22 @@ final class DatedJobsRealEngineTest extends TestCase
     /** @return list<string> */
     private function at(string $utc, ?PDO $pdo = null): array
     {
+        return $this->dated($this->all($utc, $pdo));
+    }
+
+    /** @return list<string> the hourly ones too */
+    private function all(string $utc, ?PDO $pdo = null): array
+    {
         return $this->jobs($pdo)->queueDue(new DateTimeImmutable($utc, new DateTimeZone('UTC')), $this->fails(...));
+    }
+
+    /**
+     * @param list<string> $jobs
+     * @return list<string> without the hourly ones
+     */
+    private function dated(array $jobs): array
+    {
+        return array_values(array_diff($jobs, self::HOURLY, [self::USAGE]));
     }
 
     private function jobs(?PDO $pdo = null): DatedJobs
@@ -195,14 +272,20 @@ final class DatedJobsRealEngineTest extends TestCase
 
     private function fails(string $job, \Throwable $e): void
     {
-        $this->failed[] = $job;
+        array_push($this->failed, ...$this->dated([$job]));
     }
 
     private function queued(): int
     {
-        $stmt = $this->pdo->query('SELECT COUNT(*) FROM jobs');
+        return count($this->dated($this->rows()));
+    }
+
+    /** @return list<string> the job of each row in the queue */
+    private function rows(): array
+    {
+        $stmt = $this->pdo->query('SELECT name FROM jobs');
         self::assertNotFalse($stmt);
 
-        return (int) $stmt->fetchColumn();
+        return array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 }

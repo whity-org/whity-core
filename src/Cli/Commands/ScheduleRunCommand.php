@@ -274,101 +274,11 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
-        // WHIT-1153: cash payments about to end, once an hour; each payment's
-        // reminder goes out once.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Billing\Cash\CashRemindersJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'billing-cash-reminders-' . $bucket,
-            ]);
-        }
-
-        // Once a day or once a month (WHIT-2135).
+        // Once an hour, a day or a month (WHIT-2135).
         if ($this->globals !== null) {
             (new \Whity\Core\Scheduler\DatedJobs($this->globals, $this->queue))->queueDue($now, function (string $job, \Throwable $e): void {
-                $this->logger->error('[schedule:run] failed to queue a daily or monthly job', ['name' => $job, 'error' => $e->getMessage()]);
+                $this->logger->error('[schedule:run] failed to queue an hourly, daily or monthly job', ['name' => $job, 'error' => $e->getMessage()]);
             });
-        }
-
-        // WHIT-1522: loyalty stamps and points past their last day, once an hour:
-        // a day ends at another hour in another time zone.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Loyalty\LoyaltyExpiryJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'loyalty-expiry-' . $bucket,
-            ]);
-        }
-
-        // EM.1: the agents' daily summary, once an hour; the job sends only
-        // where it is 18:00, and at most once a day per person.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Notification\Jobs\AgentDailySummaryJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'agents-daily-summary-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1762: reminders about unfinished forms, once an hour; the job sends only
-        // in the workspace's daytime.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Form\FormDraftRemindersJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'forms-unfinished-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1874: what waits for each person, once an hour; the job sends only in the
-        // workspace's daytime, on its work days, and at most once a day.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'documents-waiting-email-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1373: what waits at a step whose people have all left, once an hour; its
-        // administrators are told at most once a week for each.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'documents-waiting-for-nobody-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
-        // that turned it on marks only its own ended days.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Calendar\AttendanceAutoMarkJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'calendar-attendance-auto-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1511: KPIs, once an hour; each workspace is counted once after
-        // its own day ends.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Goals\KpiCountJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'goals-count-kpis-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1512: goals' daily snapshots and check-in reminders, once an
-        // hour; each workspace's day is taken once.
-        if ((int) $now->format('i') === 5) {
-            $this->queue->dispatch(\Whity\Core\Goals\GoalsDailyJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'goals-daily-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1746: private chats' summary and emails, once an hour; the job
-        // sends only where it is 18:00, and once a day.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Chat\PrivateChats\PrivateChatDailyJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'private-chat-daily-' . $bucket,
-            ]);
         }
 
         // WHIT-1583: connected products' sync jobs that are due, every minute.
@@ -410,52 +320,6 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Core\Audit\AuditSealJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'audit-seal-' . $bucket,
-            ]);
-        }
-
-        // WHIT-931: MCP idempotency keys older than a day, once an hour.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'mcp-call-keys-prune-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1367: copies of workspaces past their week, once an hour.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'workspace-exports-sweep-' . $bucket,
-            ]);
-            // WHIT-1368: workspaces whose 14 days are over, and those half done.
-            $this->queue->dispatch(\Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'workspace-purge-' . $bucket,
-            ]);
-        }
-
-        // Section 33 §5: the usage ledger's snapshot meters, once a day. Every
-        // hour tries, and the day's key keeps it to one run.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Usage\UsageSnapshotJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'usage-snapshot-' . $now->format('Ymd'),
-            ]);
-        }
-
-        // WHIT-1321: sent quotes past their valid-until date, once an hour.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Sales\QuoteExpiryJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'sales-quote-expiry-' . $bucket,
-            ]);
-        }
-
-        // WHIT-1486: accepted proposals and their tasks in Taskaat, once an hour.
-        if ((int) $now->format('i') === 0) {
-            $this->queue->dispatch(\Whity\Core\Proposals\ProposalProjectsJob::NAME, [], [
-                'tenant_id' => 0,
-                'idempotency_key' => 'proposals-projects-' . $bucket,
             ]);
         }
 
