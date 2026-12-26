@@ -258,9 +258,11 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         $progress->save($this->pdo, self::GONE);
         if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
             // Counting it never ends: another connection holds the table.
-            $schema = (string) $this->row('SELECT current_schema() AS name')['name'];
+            $here = $this->row('SELECT current_schema() AS place, current_database() AS base');
+            $schema = (string) $here['place'];
             $other = new PDO(
-                (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN')),
+                // Each test has a database of its own.
+                (string) preg_replace('/dbname=[^;]*/', 'dbname=' . $here['base'], (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN'))),
                 (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'),
                 (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: ''),
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
