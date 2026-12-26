@@ -12,7 +12,8 @@ use Whity\Database\Database;
  *
  * One row per submission, and only its sender reads it: the reviewers go on seeing
  * what was sent. It goes when the submission is sent again or withdrawn, in the same
- * transaction, and with the submission or the person.
+ * transaction, and with the submission or the person. Nobody can refuse a submission
+ * while it waits for its sender, so a refused one has none.
  *
  *  - `version` changes with every save. A page may write only over a version it has seen.
  *  - `page` is the open page that saved last, a random word it chose. That page may go

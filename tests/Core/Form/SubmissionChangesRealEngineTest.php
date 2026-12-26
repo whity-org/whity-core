@@ -14,6 +14,8 @@ use Whity\Api\FormSubmissionWithdrawalApiHandler;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentWithdrawal;
 use Whity\Core\Document\Routing\RouteAction;
+use Whity\Core\Document\Routing\RouteVerdict;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
@@ -32,6 +34,9 @@ use Whity\Storage\StorageDriverInterface;
  * Changes to a returned submission that its sender has not sent yet (WHIT-2110):
  * kept for that person only, never overwritten by another open page unsaid, and
  * gone once the submission is sent or withdrawn.
+ *
+ * GitHub runs this on PostgreSQL too because it names SchemaFromMigrations, which
+ * {@see Flow} builds it with: the test with two connections runs only there.
  */
 final class SubmissionChangesRealEngineTest extends TestCase
 {
@@ -155,6 +160,32 @@ final class SubmissionChangesRealEngineTest extends TestCase
 
         self::assertSame(422, $this->sendAgain(['subject' => ''], self::LAPTOP, $version)->getStatusCode());
         self::assertSame(1, $this->rows());
+    }
+
+    /** Refusing comes after it was sent again, and that already removed them. */
+    public function testARefusedSubmissionHasNone(): void
+    {
+        $f = $this->flow;
+        $version = self::version($this->save(self::LAPTOP, null, ['subject' => 'Changed']));
+        foreach ([Flow::COORDINATOR, Flow::HEAD] as $reviewer) {
+            foreach ([[RouteAction::ACKNOWLEDGED, RouteVerdict::REJECTED], [RouteAction::TAKEN_BACK, null]] as [$action, $verdict]) {
+                try {
+                    $f->router->act(Flow::TENANT, $reviewer, $this->route, $action, 'No.', $verdict);
+                    self::fail('It waits for its sender, so nobody else may move or end it.');
+                } catch (RoutingRejectedException) {
+                }
+            }
+        }
+        self::assertSame(1, $this->rows());
+
+        self::assertSame(200, $this->sendAgain(['subject' => 'Changed'], self::LAPTOP, $version)->getStatusCode());
+        $f->router->act(Flow::TENANT, Flow::COORDINATOR, $this->route, RouteAction::FORWARDED, null);
+        $f->router->act(Flow::TENANT, Flow::HEAD, $this->route, RouteAction::ACKNOWLEDGED, 'Not this year.', RouteVerdict::REJECTED);
+
+        self::assertSame(0, $this->rows());
+        self::assertSame([409, 'not_sent_back'], self::refusal($this->save(self::LAPTOP, $version, ['subject' => 'Late'])));
+        self::assertSame(409, $this->show()->getStatusCode());
+        self::assertSame(0, $this->rows());
     }
 
     public function testWithdrawingOrDeletingTheSubmissionTakesThemAlong(): void
