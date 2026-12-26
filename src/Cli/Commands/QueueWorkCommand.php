@@ -77,10 +77,19 @@ final class QueueWorkCommand implements CliCommand
     private ?int $connectionMaxAge = null;
     private ?Database $database = null;
 
-    /** The connection wrapper a job may use: reset after each one, so what it lost ends with it (WHIT-2088). */
+    /**
+     * The connection wrapper a job may use: reset after each one, so what it lost ends with it (WHIT-2088).
+     * It keeps its connection, and the worker ends at that one's age between two
+     * jobs; never a second connection in the middle of one (WHIT-2122).
+     */
     public function resetAfterEach(Database $database): void
     {
         $this->database = $database;
+        $age = $database->getMaxLifetimeSeconds();
+        if ($age > 0) {
+            $this->connectionMaxAge = $age;
+            $database->setMaxLifetimeSeconds(PHP_INT_MAX);
+        }
     }
 
     public function recycleAfterConnectionAge(?int $seconds): void
@@ -112,9 +121,8 @@ final class QueueWorkCommand implements CliCommand
             // One connection for both, as in a request.
             $kernel = \Whity\Core\Kernel\HostKernel::boot();
             $database = $kernel['db'];
-            $this->database = $database;
+            $this->resetAfterEach($database);
             $pdo = $database->getPdo();
-            $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             // A plugin builds its own job handlers and resolves what they need
             // from the host service container — the documented data-access seam.
             // The worker is a bare CLI process that registers nothing, so without

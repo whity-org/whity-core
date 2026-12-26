@@ -85,6 +85,38 @@ final class WorkerRuntime
         return $requestIndex > 0 && $requestIndex % self::GC_CADENCE === 0;
     }
 
+    /** Up to a fifth less than $seconds, so that what starts together doesn't end together. */
+    public static function spread(int $seconds): int
+    {
+        return $seconds > 0 ? $seconds - random_int(0, intdiv($seconds, 5)) : $seconds;
+    }
+
+    /**
+     * Wait until the workers that came before have had their moment to end, a
+     * quarter of a second each. Between two requests only: this worker takes
+     * none while it waits. It waits $atMost seconds at most, so that many workers
+     * don't outlast the time a container has to stop, and not at all without a lock file.
+     */
+    public static function waitForTurn(string $lockFile, int $microseconds = 250_000, float $atMost = 5.0): void
+    {
+        $lock = @fopen($lockFile, 'c');
+        if ($lock === false) {
+            return;
+        }
+        $until = microtime(true) + $atMost;
+        while (!flock($lock, LOCK_EX | LOCK_NB)) {
+            if (microtime(true) >= $until) {
+                fclose($lock);
+
+                return;
+            }
+            usleep(20_000);
+        }
+        usleep($microseconds);
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+
     /**
      * Resolve whether debug-level behavior is enabled for the given environment.
      *

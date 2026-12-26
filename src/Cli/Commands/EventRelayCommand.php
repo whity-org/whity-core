@@ -38,6 +38,8 @@ final class EventRelayCommand implements CliCommand, CommandHelp
 {
     private ?EventRelay $relay;
     private ?Database $database = null;
+    /** Seconds after which it ends, so that it starts again with a new connection. Null: never. */
+    private ?int $connectionMaxAge = null;
     /** @var (\Closure(): void)|null */
     private ?\Closure $resetRequest = null;
     private LoggerInterface $logger;
@@ -71,10 +73,22 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         };
     }
 
-    /** The connection wrapper a listener may use: reset after each one, so what it lost ends with it (WHIT-2088). */
+    /**
+     * The connection wrapper a listener may use: reset after each one, so what it lost ends with it (WHIT-2088).
+     *
+     * The event store and some listeners hold its connection itself, from the
+     * start. So the wrapper keeps that one, and the relay ends at its age
+     * (WHIT-2122): with a second one, only the second would be reset, and what a
+     * listener left open on the first would take the later events' writes with it.
+     */
     public function resetAfterEach(Database $database): void
     {
         $this->database = $database;
+        $age = $database->getMaxLifetimeSeconds();
+        if ($age > 0) {
+            $this->connectionMaxAge = $age;
+            $database->setMaxLifetimeSeconds(PHP_INT_MAX);
+        }
     }
 
     /**
@@ -93,7 +107,7 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         // event was relayed, marked delivered, and reached nobody.
         $kernel = \Whity\Core\Kernel\HostKernel::boot();
         $database = $kernel['db'];
-        $this->database = $database;
+        $this->resetAfterEach($database);
         $this->resetRequest = $kernel['resetRequest'];
         $hooks = $kernel['hookManager'];
         $this->outdated ??= \Whity\Core\Queue\PluginJobs::outdated(
@@ -203,6 +217,10 @@ final class EventRelayCommand implements CliCommand, CommandHelp
 
             if ($opts['maxRuntime'] > 0 && (time() - $startedAt) >= $opts['maxRuntime']) {
                 $this->logger->info('[events:relay] stopping (max-runtime reached)', ['seconds' => time() - $startedAt]);
+                break;
+            }
+            if ($this->connectionMaxAge !== null && (time() - $startedAt) >= $this->connectionMaxAge) {
+                $this->logger->info('[events:relay] stopping (database connection lifetime reached)', ['seconds' => time() - $startedAt]);
                 break;
             }
         }
