@@ -164,7 +164,8 @@ final class FeedGate
     private function isActiveMember(int $tenantId, int $profileId): bool
     {
         $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' LIMIT 1"
+            "SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id
+              WHERE m.tenant_id = :tenant_id AND m.profile_id = :profile_id AND m.status = 'active' AND p.status <> 'inactive' LIMIT 1"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 

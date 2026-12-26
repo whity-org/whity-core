@@ -75,7 +75,7 @@ final class CommissionCloses
         if ($found['to'] >= $this->today($tenantId)) {
             throw new CalendarRejectedException('Close a period once it has ended.', 409, ['reason' => 'not_ended']);
         }
-        $this->assertOpen($tenantId, $found);
+        $this->refuseOverlap($tenantId, $found['from'], $found['to']);
         $lines = array_values(array_filter($this->commission->report($tenantId, $period, $language), static fn (array $r): bool => $r['rated'] === true));
         if ($lines === []) {
             throw new CalendarRejectedException('Nothing to close: no done bookings for anyone with a rate in this period.', 409, ['reason' => 'nothing_to_close']);
@@ -84,12 +84,11 @@ final class CommissionCloses
         $now = (new DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
         $this->db->beginTransaction();
         try {
-            // WHIT-2013: one close at a time in a workspace, and asked again now, so nobody's days are booked twice.
-            // NO KEY: rows that only point at the workspace are still written meanwhile.
+            // One close at a time per workspace, and the days are looked at again.
             if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
                 $this->db->prepare('SELECT id FROM tenants WHERE id = :t FOR NO KEY UPDATE')->execute([':t' => $tenantId]);
             }
-            $this->assertOpen($tenantId, $found);
+            $this->refuseOverlap($tenantId, $found['from'], $found['to']);
             $this->db->prepare(
                 'INSERT INTO calendar_commission_closes (tenant_id, period_start, period_end, closed_by_profile_id, closed_at)
                  VALUES (:t, :from, :to, :by, :at)'
@@ -272,10 +271,9 @@ final class CommissionCloses
         return is_array($row) ? ['period_start' => substr((string) $row['period_start'], 0, 10), 'period_end' => substr((string) $row['period_end'], 0, 10)] : null;
     }
 
-    /** @param array<string, mixed> $period */
-    private function assertOpen(int $tenantId, array $period): void
+    private function refuseOverlap(int $tenantId, string $from, string $to): void
     {
-        $overlap = $this->overlapping($tenantId, $period['from'], $period['to']);
+        $overlap = $this->overlapping($tenantId, $from, $to);
         if ($overlap !== null) {
             throw new CalendarRejectedException("Some of these days were closed already ({$overlap['period_start']} to {$overlap['period_end']}).", 409, ['reason' => 'already_closed']);
         }

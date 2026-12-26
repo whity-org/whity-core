@@ -58,6 +58,12 @@ final class AgentEmailNotifierTest extends TestCase
              VALUES ({$this->profileId}, 'amro@example.test', true, true, CURRENT_TIMESTAMP)"
         );
 
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (900, 'baker', '', 1, CURRENT_TIMESTAMP)");
+        $this->pdo->exec(
+            "INSERT INTO memberships (profile_id, tenant_id, role_id, is_primary, status, created_at)
+             VALUES ({$this->profileId}, 1, 900, true, 'active', CURRENT_TIMESTAMP)"
+        );
+
         $agents = new AgentRepository($this->pdo);
         $this->agentId = $agents->create(self::TENANT, ['slug' => 'billing', 'name' => 'Billing assistant', 'name_ar' => 'مساعد الفواتير', 'role' => 'Sends reminders', 'tone' => 'plain', 'language' => 'auto'], $this->profileId);
         $assignmentId = (new AgentAssignmentRepository($this->pdo))->assign($this->agentId, $this->profileId, self::TENANT, []);
@@ -100,6 +106,38 @@ final class AgentEmailNotifierTest extends TestCase
         self::assertSame(1, preg_match_all('/<a href="https:/', (string) $html));
         self::assertStringContainsString('href="https://app.example.test/admin/approvals"', (string) $html);
         self::assertStringNotContainsString('Approve', $text);
+    }
+
+    /** WHIT-1965: an Arabic email names what waits in Arabic, and says how many a list has. */
+    public function testAnArabicEmailNamesTheOperationInArabic(): void
+    {
+        $this->settings->setTenant(self::TENANT, \Whity\Core\Settings\SettingsRegistry::LOCALE, 'ar');
+        $notifier = new AgentEmailNotifier(
+            $this->pdo,
+            $this->proposals,
+            new ProfileEmailRepository($this->pdo),
+            new DatabaseSharedStore($this->pdo),
+            $this->sender,
+            'https://app.example.test/admin/approvals',
+            null,
+            static fn (string $tool): ?string => ['auth.sign_in' => 'تسجيل الدخول'][$tool] ?? null,
+        );
+
+        self::assertTrue($notifier->proposalCreated($this->propose('Sign in', 'auth.sign_in')));
+        self::assertStringContainsString('تسجيل الدخول', $this->mailer->sent[0][1]);
+        self::assertStringNotContainsString('Sign in', $this->mailer->sent[0][1] . $this->mailer->sent[0][2]);
+
+        $list = $this->propose('Sign in × 2', 'auth.sign_in');
+        $this->pdo->prepare('UPDATE agent_proposals SET item_list = :list WHERE id = :id')->execute([
+            ':list' => json_encode(['items' => [['arguments' => []], ['arguments' => []]]]),
+            ':id'   => $list['proposal_id'],
+        ]);
+        self::assertTrue($notifier->proposalCreated($list));
+        self::assertStringContainsString('تسجيل الدخول × 2', $this->mailer->sent[1][1]);
+
+        // Nothing in Arabic for it: its own words, as before.
+        self::assertTrue($notifier->proposalCreated($this->propose('Sign in again', 'auth.other')));
+        self::assertStringContainsString('Sign in again', $this->mailer->sent[2][1]);
     }
 
     public function testAtMostOneAnHourAndTheNextSaysHowManyWait(): void
@@ -152,6 +190,10 @@ final class AgentEmailNotifierTest extends TestCase
 
         // 17:00 UTC is 17:00 in UTC (the default zone): not yet.
         self::assertSame(['sent' => 0], $job('2026-11-12 17:00:00')->handle([]));
+        // Suspended (WHIT-2113): their agent stays theirs, and the workspace's news stops until they are back.
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended'");
+        self::assertSame(['sent' => 0], $job('2026-11-12 18:00:00')->handle([]));
+        $this->pdo->exec("UPDATE memberships SET status = 'active'");
         self::assertSame(['sent' => 1], $job('2026-11-12 18:00:00')->handle([]));
         // A second run in the same hour sends nothing twice.
         self::assertSame(['sent' => 0], $job('2026-11-12 18:30:00')->handle([]));

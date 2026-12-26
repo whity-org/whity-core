@@ -6,6 +6,32 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.280
+
+NEVER THE SAME RECORD TWICE IN A CONNECTED PRODUCT (WHIT-2036): when a sync is cut off while it makes a record on the other side, nobody knows whether it arrived. `Connectors\OutboundRecord::$reference` is now a random text for each new record, the same on every try, and empty for one that is linked. It says nothing about the workspace, a person or the record. If the other product takes a key against repeats, send it as that key (`Idempotency-Key: <reference>`). If it has only a free field, write it there, look for it before making a new one, and give it back as `Connectors\OutsideRecord::$reference`: then Whity links the record by itself, within the same connection and kind of record. Without it, a person is asked on the connection's page before the record is sent again. A try that gets no answer is repeated at most three times. To use them, require `^1.280`.
+
+Additive: both have a default, and a connector that ignores them works as before.
+
+## 1.279
+
+A LINE OF HELP UNDER A FORM FIELD (WHIT-1995): a form had no place to explain a field, so a plugin put a paragraph above the form. On a block screen every input now takes `help`, plain text or `{en, ar}` like its `label`. On a `screen: 'crud'` form add `I18n\FieldLabel::help('Printed on the label.', 'يُطبع على الملصق.')` to the property in the request body; it is the OpenAPI marker `x-whity-help`. The line stands under the field and is linked to it, together with the field's error, so a screen reader reads both. It is shown as written, never as HTML or Markdown, with at most 200 characters in each language (`FieldLabel::HELP_MAX_LENGTH`): a longer one is refused.
+
+Additive: a field without help is drawn exactly as before, and an older host shows the form without the line.
+
+## 1.278
+
+WHOSE CARD IS IT (WHIT-1988): a customer's code shows whose card it is, not who holds it. Before a reward, someone now asks the customer their name. In code that hands rewards over, show the person at the counter "Ask for their name", then `$account->contactName` and `$account->mobileEnd` (the last 3 digits of the mobile), and after they say it matches call `redeem($account->id, $rewardId, $ref, $profileId, checked: Accounts::CHECKED_NAME)`. Without `checked` it is refused with `LoyaltyRefused::NEEDS_CHECK` and nothing is handed over. `$account->needsCheck` is false where the workspace turned the check off. Ask an open question, and never pass `checked` when nobody asked. **Only a person can check a name:** `$profileId` must be the person signed in to Whity whose request it is, and core keeps who it was. A job, a schedule, an event listener told later, a public address, an API key and an AI app get `LoyaltyRefused::PERSON_ONLY`. Earning never needs it. `FakeLoyaltyAccounts` does the same; `needsCheck: false` turns it off `names:` and `mobileEnds:` say whose cards they are, and `personIsHere: false` acts as a job or an app.
+
+**Change your plugin if it calls `redeem()`:** the check is on by default, so a reward handed over without `checked` is refused on a host with 1.278. Require `^1.278`: an older host doesn't know the argument.
+
+Additive in the types: one optional last argument on `Loyalty\Accounts::redeem()`, three optional ones on `Account`, three constants. Only the host implements `Accounts`; a test double of your own that implements it needs the new argument too, or use `FakeLoyaltyAccounts`.
+
+## 1.276
+
+NAMES FOR COLUMNS AND FIELDS (WHIT-1985): a `screen: 'crud'` feature named each column and field from its key, so `is_published` read "Is Published" in Arabic too. Add `I18n\FieldLabel::of('Published', 'منشور')` to the property in the route's `schema` and the list, its sorting and filters, a print or an export of it, the forms and the record page all use that name, in the reader's language. It is the OpenAPI marker `x-whity-label`. Declare it on the row the list returns and on the body a create or update takes.
+
+Additive: a property without a label keeps the name made from its key, with one name everybody reads that one, and an older host ignores the marker. To use the class, require `^1.276`.
+
 ## 1.273
 
 THE WORKSPACE'S TIME ZONE AND TODAY (WHIT-1951): `$ctx->dates()->timeZone()` answers the workspace's IANA zone name, such as `Asia/Amman`, and `$ctx->dates()->today()` its current date, as a `DateTimeImmutable` at the start of the day in that zone (00:00, or 01:00 where the clocks jump forward at midnight). A plugin no longer works out the day itself, and so no longer gets it wrong in UTC after midnight. There is no new setting: it is the workspace's Time zone setting, else the installation's, else `UTC`, the same one the template engine reads. Like `country()`, both read the workspace at each call and need no declaration; call them once per request or job, not per row. Require `^1.273`: on an older host the methods don't exist.
@@ -53,6 +79,7 @@ Additive: a skin that sets none of these looks as before. An older host refuses 
 THE REST OF A BRAND'S PICTURES (WHIT-1772, WHIT-1773): `brand.icon` is the app's icon with its own background, for an installed app and the browser tab, with a file for phones that cut icons to a shape and one for 16 pixels; before, the mark was always put on white. `brand.standalone` is the logo where the product stands alone: signing in, an error, a public page, offline. `brand.loader` takes the place of the spinner while a page or a panel loads. `art.error` and `art.home` are drawings for error pages and for Home. An icon or logo a workspace sets by hand still wins over the skin's. In PHP: `Skin::icon()`, `standaloneLogo()`, `loader()`, `errorArt()` and `homeArt()`.
 
 Additive: a skin that sets none of these looks as before. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.256`.
+
 ## 1.255
 
 SIGNING IN FROM A PLUGIN'S OWN APP (WHIT-1810): `'public' => 'token'` on POST `/api/<slug>/auth/<name>` opens one route to an app that has no session yet, so it can swap a one-time code for a token. A `rateLimit` from 1 to 60 calls a minute per address is required, and the route isn't registered without it. The host removes cookies and credentials, takes small JSON bodies only, refuses other sites' pages, sends the answer as `no-store` and keeps codes and tokens out of its logs. The handler decides everything from the code, which must be random, used once, short-lived and bound to the app with PKCE. A plugin installed from a store needs a live Verified mark. The rules and a checklist are in `docs/wiki/Plugin-Sign-In-Exchange.md`.
@@ -130,6 +157,7 @@ Additive: new classes only. A plugin that supplies no list sees no change.
 SKIN NAMES (WHIT-1738): a skin's check now knows what it names in Whity. `MENU_IDS` and the type `MenuId` list Whity's own menu entries, the skin schema offers them while you type, and `validateSkin` warns about an entry that doesn't exist and suggests the nearest one. A plugin's screen is `plugin-<feature id>`. With the new option `texts` (key to words) it also warns about a key in `words` that no text has. The `whity` command does all of this without installing anything: `whity skin make`, `check`, `preview`, `build` and `words`.
 
 Purely additive: one list, one type and one option. An unknown id or key stays a warning, so every skin that was accepted still is.
+
 ## 1.241
 
 PRIVATE ROLES (WHIT-1735): a plugin can say that the people who hold one of its roles are private, such as the learners of a school. `'private' => true` in `getRoles()`, or `"private": true` on a role in `plugin.json`. Core's lists of people, searches and pickers leave somebody out for a connected AI app when all their active roles in the workspace are private. People in Whity and API keys see the lists as before, and headcounts still count everybody. The mark is stored with the role, so it stays when the plugin is disabled, and an administrator can't remove it. The plugin still decides what its own routes and tools answer (`Mcp\CallingApp`).
@@ -249,16 +277,19 @@ Purely additive: one new value for `'public'` and one new class.
 LOYALTY FOR PLUGINS (design section 45 §11.1): `Loyalty\Accounts`, a host service with which a plugin that scans a customer's code, or a till connection, does what the counter does: `find()` an account by its code however it is typed, `get()`, `forContact()`, `join()`, `earn()` stamps or points, `earnForSpend()` by the programme's rule and tier, `redeem()` a reward and `reverse()` by the caller's `externalRef`. Every write carries that reference and counts once: the same one again answers the entry it made with `Entry::$repeated`, and undoing again answers the same reversal. The ledger stays append-only. A person given as acting must hold `loyalty:write`; refusals throw `Loyalty\LoyaltyRefused` with the API's codes. `Loyalty\Account`, `Entry`, `Tier` and `Reward` are what it answers; `Testing\FakeLoyaltyAccounts` keeps the same promises in memory (WHIT-1576). New events `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`, each with its `.async` twin, told after every entry wherever it was written, never for a repeated reference (WHIT-1577).
 
 Purely additive: one new host service, new classes and eight new event names.
+
 ## 1.211
 
 CUSTOMER REFERRALS (design section 45 §11): `Loyalty\Referrals`, a host service with which a plugin reads a customer's referral code (`codeFor()`), who they invited and who invited them (`forContact()`, `find()`, as `Loyalty\Referral`) and whether the workspace runs referrals (`enabled()`). New event `referral.qualified`, with its `.async` twin, when a friend a customer invited buys for the first time; core then gives both perks or waits for a person. `Testing\FakeReferrals` stands in for it. Core: invite a friend by link, WhatsApp or QR code, perks as loyalty entries or coupons, fraud guards and a report (migrations 420 and 421, WHIT-1551).
 
 Purely additive: one new host service, one new event and new classes.
+
 ## 1.208
 
 A MENU BROUGHT IN WITH ITS SECTIONS AND ADD-ONS (design section 45 §6.8): two host services beside `Catalogue\Listings`, so a plugin that imports a menu from a till no longer brings it in flat. `Catalogue\Sections` lists, makes, renames, moves and deletes the menu's headings (`Catalogue\Section`); `Catalogue\AddOnGroups` does the same for the shared groups of choices (`Catalogue\AddOnGroup` with its `Catalogue\AddOn`s), whose `choices` are replaced as a whole list. Writes act as a person with `catalogue:write` and do what the routes do; refusals are `CatalogueRejected`. A listing is attached as before, with `category_id` and `addon_group_ids` on `Listings::create()` and `update()`. `Testing\FakeSections` and `Testing\FakeAddOnGroups` keep them in memory, and `Testing\FakeListings::useSections()` and `useAddOnGroups()` make a fake listing's ids count as on the host (WHIT-1578).
 
 Purely additive: two new host services, new value classes, fakes and two new methods on a fake.
+
 ## 1.204
 
 COUPONS FOR ONE CUSTOMER (design section 45 §6.2): `Promotions\CouponIssuer`, a host service with which a plugin or a core feature gives one person a coupon of their own, for a referral, an apology or a birthday: `issue(NewCoupon)`, `revoke()` for a refund and `find()`, each by what earned it (`sourceType`, `sourceId`), which makes one coupon at most. `Promotions\NewCoupon` says how much comes off, until when and whether once; `Promotions\IssuedCoupon` is the coupon as it stands. It takes money off through `Promotions\Promotions` like any coupon, for its customer only: `Promotion::$forProfileId` and `Promotion::isFor()`, and `PromotionRejected::NOT_A_CUSTOMER`. `Testing\FakeCouponIssuer` works with `Testing\FakePromotions`, which gains `remove()`. Core: the customer sees theirs in their area, and people with `promotions:issued:read` see who was given which (migration 419, WHIT-1552).
@@ -270,11 +301,13 @@ Purely additive: one new host service, new classes, one new constant and one new
 ROW-LEVEL DATASETS IN THE DATA FEED (design section 43 §4.4, DF.4): `Contribute\FeedDatasets` offers core a plugin's `Feed\Dataset`s, each an OData entity set that Power BI, Excel and other BI tools read through the workspace's feed, named under the plugin's namespace (`loyalty_plus_Rewards`). A dataset declares its name, labels, permission and typed `Feed\Field`s; core adds `id`, `updated_at` and `deleted`, parses `$filter` into `Feed\Condition`s, and asks for one keyset page at a time with a `Feed\Request`. `Testing\FeedDatasetContractTestCase` checks yours. A plugin's `WorkspaceReports` reports are in the feed already, flattened (WHIT-1554).
 
 Purely additive: one new optional interface, one interface a plugin's dataset implements, three value classes and a test kit.
+
 ## 1.201
 
 A PLUGIN'S LOYALTY CARDS REACH CUSTOMERS' WALLETS (design section 45 §11, MK.29): `Contribute\PluginWalletPassIssuersInterface` offers core a plugin's `Loyalty\WalletPassIssuer`. Core shows customers the wallets a workspace has set up, and tells the issuer from a background job when a balance, a programme or its rewards change. `Loyalty\WalletPassServer` is an issuer whose wallet calls back: core gives it a public address under `WalletPassServer::PATH`, where a phone fetches its card and asks for the latest one. `Loyalty\WalletPass::$programId` says which cards belong to the same programme (WHIT-1525).
 
 Purely additive: two new optional interfaces and one new field with a default.
+
 ## 1.200
 
 SELLING FOR A WORKSPACE (design section 45 §4.3): `Billing\SellerCheckout`, an optional interface beside `Billing\BillingPortal`, for a subscription whose money is a workspace's and not the installation's: a platform's plans, sold by its owner to its vendors. `sellerIsReady()`, `priceRefForSeller()`, `startCheckoutForSeller()` and `endForSeller()`, which stops a subject from renewing. Its subjects are `platform-…`; `accessFor()` and `verifyNotification()` answer for them as for any other, and `Billing\AccessRefresh` takes them too. Core: what a vendor pays its platform (migration 413, WHIT-1519).
@@ -286,6 +319,7 @@ Purely additive: one optional interface. A portal without it is never asked to s
 LOYALTY CARDS IN A PHONE'S WALLET (design section 45 §11, MK.29): the contract `Loyalty\WalletPassIssuer` for Apple Wallet and Google Wallet, with `WalletPass` (what a customer's card shows), `WalletPlace` (a shop, near which the phone may show it) and `WalletPassException`. `Testing\FakeWalletPassIssuer` stands in for a wallet, and `Testing\WalletPassIssuerContractTestCase` checks yours. Core has no issuer and calls none yet. Core: stamps, points, tiers and rewards for one workspace, handed over at the counter (WHIT-1522).
 
 Purely additive: one new contract and its test kit.
+
 ## 1.198
 
 MARKETPLACES (design section 45 §4.4, §4.5): `Platform\Platforms`, a host service that says which platform the workspace the call runs in is on (`Platform\Membership`) or owns, reads a rule as it is or was, the commission of a vendor, and what a vendor's plan limits; refusals throw `Platform\PlatformRefused`. Five optional interfaces in `Contribute` for what a plugin adds to a platform while it is on in the owner's workspace: `PlatformRulesInterface`, `PlatformSignupInterface` (questions when a workspace applies) and `PlatformCategoryFieldsInterface` (both of `Platform\PlatformField`), `PlatformReportsInterface` (`Platform\PlatformReport`) and `PlatformScreensInterface`. New events `platform.vendor.applied`, `approved`, `refused`, `suspended` and `left` and `platform.rule.changed`, each with its `.async` twin, and the veto `platform.vendor.approving`; all of them run in the workspace that owns the platform, whoever acted. `Testing\FakePlatforms`: the service in memory, for plugins' tests. Core: the API of platforms and their vendors, sign-up with a form, and both sides in Waiting for you (migration 407, WHIT-1519).
@@ -309,11 +343,13 @@ Purely additive: one new optional interface, two new interfaces only the host im
 STATE MACHINES (design section 45 §6.4, MK.10): `Contribute\StateMachineExtensions`, states and steps a plugin adds to a kind of core record, under its own namespace and permissions, as a detour on a step core has; `States\StateMachines`, a host service from the container, reads the machine as the workspace has it, a record's state, the steps a person may take and its history, and takes a step as a person, or as a job when the step is automatic. `States\Machine`, `State`, `Step` and `StateChange` are what it answers; refusals throw `States\StateRejected` with a stable reason. Every step may be refused by the record's own rule or by a listener to `<event>.transitioning`, and is told as `<event>.transitioned` with an `.async` twin. `Testing\FakeStateMachines` keeps the same rules in memory for a plugin's tests. Core: one append-only history, `state_changes`, for every subject (WHIT-1520).
 
 Purely additive: one new optional interface, one new interface only the host implements, and new classes.
+
 ## 1.194
 
 PLATFORM TABLES IN THE ISOLATION KIT (design section 45 §4.1): `Tenant\TenantTableRegistry` takes the tables a platform's owner reads across its vendors, through `withPlatformTable()` with one of `PLATFORM_ROOT`, `PLATFORM_ROWS` and `VENDOR_ROWS`, and answers `platformKind()` and `platformTables()`. On those tables `platform_id = :platform_id` is a scope, checked for each table in a statement that is fixed text in plain SQL; everything else is refused. On every other table it scopes nothing, as before. A plugin can list its own tables and never one of the host's. `Platform\PlatformRule`: one typed rule of a platform, with its default, limits and labels in English and Arabic. Core: platforms, their rules, plans, categories and vendors (migration 406, WHIT-1519).
 
 Purely additive: an optional constructor parameter, new methods and constants, and one new class. A registry without platform tables scans as it did, but for one fix: a line break written as `\n` in a double-quoted string now separates two words, so `"SELECT *\nFROM contacts"` with no scope is found.
+
 ## 1.193
 
 PAYMENT GATEWAYS (design section 45 §7, MK.12): `Contribute\PluginPaymentGatewaysInterface` gives workspaces a way to take their customers' money, one `Payments\PaymentGateway` per provider: ask for a payment, capture now or later, void, refund, read where it is, and verify the provider's notifications. Host service `Payments\GatewayNotifications` for a gateway with an address of its own. Events `payment.authorised`, `payment.captured`, `payment.failed` and `payment.refunded`, each with its `.async` twin. `Testing\PaymentGatewayContractTestCase` checks a gateway and `Testing\FakePaymentGateway` stands in for one. Core: cash, Money › Takings, and booking deposits taken or reserved through the gateway a workspace chose (WHIT-1518).
@@ -433,6 +469,7 @@ Purely additive: one new event. No existing interface changes.
 SCREENS FOR A WORKSPACE'S CUSTOMERS (design section 41 §9, CA.17–CA.19; owner, 25 Nov 2026, "Accept all (Recommended)"): `Contribute\PluginCustomerScreensInterface::getCustomerScreens()` puts a plugin's `blocks` or `embed` screens in the customer area at `/@handle`, as a tab (`placement: tab`), a card on Home (`home`, blocks only) or a page reached from a link (`page`), with an optional `count`. A screen needs one of the plugin's customer-grade permissions (`PluginCustomerPermissionsInterface`), and a customer sees it only while they hold it. Deny by default: the area calls plugins only with a five-minute customer token bound to the workspace in the address, and that token opens only routes declared `'customer' => true` in `getRoutes()` (which needs a `requiredPermission` and cannot be public or a service route); every route a customer screen reads or writes must be one of those. On a customer route `Http\CustomerCall::from()` gives the customer's profile, workspace and contact ids, set by the host, so a plugin scopes its queries by them; staff calling it keep their usual permission checks and get no `CustomerCall`. `Testing\CustomerIsolationTestCase` (`customerRequest`, `assertNotYours`, `assertYours`, `assertNeedsACustomer`) checks that one customer never gets another's records. Core: `GET /api/customer-area/{handle}/x/{screen}` and `POST …/x/{screen}/token`, plugin tabs in the area's tabs and Home cards (WHIT-1424).
 
 Purely additive for plugins: one new optional interface, one new optional route key (an older host ignores both), and new classes. Sessions calling plugin routes are unchanged.
+
 ## 1.173
 
 DESKTOP DATA SYNC: `Contribute\PluginSyncResourcesInterface`, optional, names the route paths a plugin serves through `Sync\SyncController` (`getSyncResources()` returns `/api/...` paths such as `/api/demo-catalog/items`). Whity Desktop runs the same plugin on the person's computer and relays each declared resource both ways between the device and the workspace through the sync wire contract the controller already speaks: the changes feed, idempotent create on `clientUuid`, optimistic update and delete, tombstones; a row changed on both ends is parked for a person to resolve. On the server the declaration does nothing. DemoCatalog declares its items (whity-desktop ADR 0001, decision 4) (WHIT-1422).

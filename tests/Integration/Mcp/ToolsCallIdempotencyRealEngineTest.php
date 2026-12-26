@@ -490,6 +490,8 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
         self::assertCount(2, $calls);
         self::assertArrayNotHasKey('replayed', $calls[0]['metadata']);
         self::assertTrue($calls[1]['metadata']['replayed']);
+        self::assertSame([['name'], ['name']], array_map(static fn (array $r): array => $r['metadata']['fields'], $calls));
+        self::assertStringNotContainsString('Leave request', (string) json_encode($calls), 'WHIT-2052: which fields, never their values');
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────

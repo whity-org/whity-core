@@ -23,6 +23,8 @@ final class CalendarFeed
         private readonly PDO $db,
         private readonly CalendarRepository $calendar,
         private readonly BookingRepository $bookings,
+        /** @var (\Closure(int, string, int): bool)|null (profile, permission, tenant) */
+        private readonly ?\Closure $hasPermission = null,
     ) {
     }
 
@@ -57,6 +59,13 @@ final class CalendarFeed
             return null;
         }
         [$tenantId, $profileId] = [(int) $row['tenant_id'], (int) $row['profile_id']];
+        // An account that is switched off reads nothing. The address works
+        // again when it is switched back on, as the person's sign-in does.
+        $account = $this->db->prepare("SELECT 1 FROM profiles WHERE id = :profile_id AND status <> 'inactive'");
+        $account->execute([':profile_id' => $profileId]);
+        if ($account->fetchColumn() === false) {
+            return null;
+        }
 
         // WHIT-1285 (#2215): only while they are active staff here. Someone
         // removed or suspended loses the feed for good: the address is
@@ -64,6 +73,10 @@ final class CalendarFeed
         if (!$this->isActiveStaff($tenantId, $profileId)) {
             $this->revoke($tenantId, $profileId);
 
+            return null;
+        }
+        // A calendar they may no longer open is not read here either.
+        if ($this->hasPermission !== null && !($this->hasPermission)($profileId, \Whity\Core\RBAC\CorePermissions::CALENDAR_READ, $tenantId)) {
             return null;
         }
 
@@ -110,6 +123,8 @@ final class CalendarFeed
             ];
         }
         foreach ($this->calendar->listEvents($tenantId, [$profileId], $from, $to) as $event) {
+            // A colleague's private event they are invited to reads as it does on the calendar.
+            $event = CalendarItems::redactedFor($event, $profileId);
             $events[] = [
                 'uid' => 'event-' . $event['id'] . '-' . $tenantId . '@whity',
                 'start' => Interval::fromApi($event['starts_at']) ?? $now,

@@ -34,10 +34,11 @@
  * different answers and only one of them may be shown to a person (#867).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import {
   deriveCrudModel,
+  withReaderLabels,
   effectiveCapabilities,
   fetchSpec,
   type CrudColumn,
@@ -114,9 +115,8 @@ const crudRecordFacts: RecordFactsFn<CrudRecordFields> = (fields, t) => ({
   // The same sentence the feature's own header carries, so a record page and
   // the screen it came from attribute the data to the same plugin in the same
   // words.
-  subtitle: t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-    plugin: fields.plugin,
-  }),
+  subtitle:
+    fields.plugin === 'core' ? undefined : t('feature.providedBy', 'Provided by the {plugin} plugin.', { plugin: fields.plugin }),
 });
 
 /** How the record fetch ended. */
@@ -465,9 +465,14 @@ export function CrudRecordScreen({
   onBack: () => void;
 }) {
   const t = useTranslation('plugin');
+  const { dir } = useDirection();
   const basePath = feature.resource?.basePath ?? null;
 
-  const [model, setModel] = useState<CrudModel | null>(null);
+  const [declaredModel, setModel] = useState<CrudModel | null>(null);
+  const model = useMemo(
+    () => (declaredModel === null ? null : withReaderLabels(declaredModel, dir)),
+    [declaredModel, dir]
+  );
   const [isSpecLoading, setIsSpecLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
 

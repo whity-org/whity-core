@@ -1,9 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * WHIT-1766: 50 calls an AI app asked for together, on one card. The list
- * scrolls in its own box, Approve stays within reach and waits until the
- * person has looked through all of it. The list itself is made up here (an app
+ * WHIT-1766: 50 calls an AI app asked for together, on one card. The whole
+ * list stands on the page, with Approve under it (WHIT-2008). The list itself is made up here (an app
  * has to ask for one); everything around it is the real app. The pictures are
  * attached to the report.
  */
@@ -75,19 +74,39 @@ test.describe('A list for one approval', () => {
         const box = page.getByRole('list', { name: language === 'ar' ? 'محتوى هذه القائمة' : 'What is in this list' });
         await expect(box.getByRole('checkbox')).toHaveCount(50);
         const approve = page.getByRole('button', { name: /50/ }).last();
-        await expect(approve).toBeDisabled();
-        await approve.scrollIntoViewIfNeeded();
-        await testInfo.attach(`${device}-${language}-1-before`, { body: await page.screenshot(), contentType: 'image/png' });
+        expect(await box.evaluate((element) => element.scrollHeight - element.clientHeight), 'no item is cut off').toBeLessThanOrEqual(0);
+        await testInfo.attach(`${device}-${language}-1-top`, { body: await page.screenshot(), contentType: 'image/png' });
 
-        await box.evaluate((element) => element.scrollTo(0, element.scrollHeight));
         await expect(approve).toBeEnabled();
         await approve.scrollIntoViewIfNeeded();
-        await testInfo.attach(`${device}-${language}-2-looked-through`, { body: await page.screenshot(), contentType: 'image/png' });
+        await testInfo.attach(`${device}-${language}-2-end`, { body: await page.screenshot(), contentType: 'image/png' });
         expect(await sideways(page), 'nothing sticks out sideways').toBeLessThanOrEqual(0);
 
         // Clicking it at its middle reaches it: no bar of the phone lies over it.
         await approve.click({ trial: true });
       });
     }
+
+    // WHIT-2008: what each one sends, on the narrowest phone.
+    test(`what each one does on a small phone (${language})`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: HEADERS });
+      const calls = [
+        { name: 'INV-2026-0001', diff: null, arguments: { id: 1, to: ['bakery@example.com', 'second@example.com'], notes: { en: 'Thank you', ar: 'شكرًا لكم' } } },
+        { name: 'INV-2026-0002', diff: [{ label: 'due_date', before: '2027-01-05', after: '2027-02-05' }], arguments: { id: 2, due_date: '2027-02-05', copy_to: 'second@example.com' } },
+        { name: 'BILL-2026-0003', diff: null, arguments: { id: 3, lines: [{ description: 'Flour', quantity: 3 }], access_code: '•••' } },
+      ];
+      const proposal = { ...list(language), items: calls.map((call, i) => ({ item: i + 1, status: 'waiting', message: null, ...call })) };
+      await page.route(
+        (url) => url.pathname === '/api/v1/me/agent-proposals',
+        (route) => route.fulfill({ json: { data: [proposal] } }),
+      );
+      await page.goto('/admin/approvals');
+      await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
+      await expect(page.getByRole('checkbox')).toHaveCount(3);
+      await page.evaluate(() => document.fonts.ready);
+      await testInfo.attach(`small-phone-${language}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+      expect(await sideways(page), 'nothing sticks out sideways').toBeLessThanOrEqual(0);
+    });
   }
 });

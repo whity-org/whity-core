@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Crm;
 
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteSubjectApprovedInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
@@ -41,25 +42,34 @@ final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteS
     {
         return static function (int $tenantId, ?int $actor, array $deal, int $value) use ($router, $templates, $settings): ?int {
             $templateId = (int) ($settings($tenantId)[SettingsRegistry::CRM_WON_ROUTE_TEMPLATE_ID] ?? 0);
-            $template = $templateId > 0 ? $templates->findById($templateId, $tenantId) : null;
-            if ($template === null) {
+            if ($templateId <= 0) {
                 return null;
+            }
+            $template = $templates->findById($templateId, $tenantId);
+            if ($template === null) {
+                // Chosen but no longer there is not "none chosen", as for quotes.
+                throw new CrmRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']);
             }
             $steps = RouteTemplateInstantiation::toRouteSteps(
                 $templates->stepsFor((int) $template['id'], $tenantId),
                 $templates->edgesFor((int) $template['id'], $tenantId),
             );
-            $issued = $router->issueOnSubject(
-                $tenantId,
-                $actor,
-                self::TYPE,
-                (int) $deal['id'],
-                null,
-                trim('Won: ' . $deal['title']),
-                $steps,
-                (int) $template['id'],
-                (string) $template['name'],
-            );
+            try {
+                $issued = $router->issueOnSubject(
+                    $tenantId,
+                    $actor,
+                    self::TYPE,
+                    (int) $deal['id'],
+                    null,
+                    trim('Won: ' . $deal['title']),
+                    $steps,
+                    (int) $template['id'],
+                    (string) $template['name'],
+                );
+            } catch (RoutingRejectedException $e) {
+                // Said to whoever sends it, who can then ask for somebody to be put there (WHIT-1373).
+                throw new CrmRejectedException($e->clientMessage, 422, $e->nobodyAt === null ? [] : ['code' => 'nobody_at_step', 'step' => $e->nobodyAt]);
+            }
             unset($value);
 
             return (int) $issued['route']['id'];

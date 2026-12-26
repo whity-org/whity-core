@@ -130,6 +130,29 @@ beforeEach(() => {
   addToast.mockReset();
 });
 
+test('an answer from somebody the thread was copied to shows their address', async () => {
+  mockApiClient.mockImplementation((url: string, init?: RequestInit) =>
+    url === '/api/v1/messages/conversations/42' && !init?.method
+      ? json(200, {
+          data: {
+            ...conversation,
+            messages: [
+              message({ id: 1, kind: 'inbound', body: 'Two cakes please', status: 'received' }),
+              message({ id: 2, kind: 'inbound', body: 'And candles', status: 'received', source: 'copied', copied_from: 'copied@example.test' }),
+            ],
+          },
+        })
+      : routes(url, init)
+  );
+  render(<Chat />);
+
+  const copied = (await screen.findByText('And candles')).closest('li') as HTMLElement;
+  expect(within(copied).getAllByText('copied@example.test')[0]).toBeInTheDocument();
+  expect(within(copied).getByText('Copied on this conversation')).toBeInTheDocument();
+  const own = screen.getByText('Two cakes please').closest('li') as HTMLElement;
+  expect(within(own).queryByText('Copied on this conversation')).toBeNull();
+});
+
 test('shows the conversation, marks it read, and puts the "n new" line above the unread', async () => {
   render(<Chat unread={1} />);
 

@@ -15,6 +15,8 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Connectors\ConnectionService;
 use Whity\Core\Connectors\ConnectionsInboxSource;
 use Whity\Core\Connectors\ConnectionStore;
+use Whity\Core\Connectors\ConnectorsDueJob;
+use Whity\Core\Connectors\ConnectorSyncJob;
 use Whity\Core\Connectors\ConnectorSync;
 use Whity\Core\Connectors\Connectors;
 use Whity\Core\Connectors\ContactRecords;
@@ -23,6 +25,8 @@ use Whity\Core\Connectors\OAuth;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactService;
 use Whity\Core\Contacts\ContactTags;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
 use Whity\Core\RateLimit\SharedStoreRateLimitStore;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -64,6 +68,10 @@ final class ConnectorsRealEngineTest extends TestCase
     private array $queued = [];
     /** @var list<string> */
     private array $audited = [];
+    /** @var list<\Fiber<void, void, void, string>> runs that were cut off: kept, so nothing of them goes on */
+    protected array $gone = [];
+    /** Cut the run off inside the transaction that keeps the link. */
+    private bool $cutInTransaction = false;
 
     protected function setUp(): void
     {
@@ -102,7 +110,13 @@ final class ConnectorsRealEngineTest extends TestCase
         self::assertNull($this->connectors->offer('FakeCrmPlugin', $this->oauthCrm));
 
         $this->http = new RecordedHttpClient();
-        $clock = fn (): int => $this->time;
+        $clock = function (): int {
+            if ($this->cutInTransaction && $this->pdo->inTransaction() && \Fiber::getCurrent() !== null) {
+                \Fiber::suspend('in the transaction');
+            }
+
+            return $this->time;
+        };
         $oauth = new OAuth($this->http);
         $this->sync = new ConnectorSync($this->store, $this->links, $this->connectors, $oauth, $this->http, new SharedStoreRateLimitStore(new ArraySharedStore()), null, $clock);
         $this->service = new ConnectionService(
@@ -263,6 +277,406 @@ final class ConnectorsRealEngineTest extends TestCase
         $this->sync->run(1, $id, 'people-in');
         self::assertSame('active', $this->statusOf($id));
         self::assertSame(0, $inbox->count(1, self::OWNER, true));
+    }
+
+    public function testASyncWhoseWorkerWasGoneRunsAgainAfterAPause(): void
+    {
+        $id = $this->connected();
+        $jobs = new JobRepository($this->pdo);
+        $due = new ConnectorsDueJob($this->store, new QueueService($jobs));
+        $only = function () use ($id): void {
+            $this->pdo->exec("UPDATE connection_sync_jobs SET next_run_at = NULL WHERE connection_id = {$id}");
+            $this->pdo->exec("UPDATE connection_sync_jobs SET next_run_at = '2020-01-01 00:00:00', waiting_until = NULL WHERE connection_id = {$id} AND job = 'people-in'");
+        };
+        $only();
+        self::assertSame(['queued' => 1], $due->handle([]));
+        self::assertSame(['queued' => 0], $due->handle([]), 'one at a time');
+
+        // The worker takes it and is gone; the queue gives the job up.
+        self::assertNotNull($jobs->reserve());
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
+        self::assertSame(1, $jobs->reclaimExpired(300));
+        self::assertSame(['queued' => 0], $due->handle([]), 'a slow worker may still be on it');
+        self::assertSame(0, $this->jobRow($id, 'people-in')['failures']);
+
+        $this->pdo->exec("UPDATE jobs SET updated_at = '2020-01-01 00:00:00'");
+        self::assertSame(['queued' => 0], $due->handle([]));
+        $row = $this->jobRow($id, 'people-in');
+        self::assertSame(1, $row['failures'], 'it counts as a failed run, so it waits');
+        self::assertNotNull($row['waiting_until']);
+        self::assertContains('The sync was stopped before it finished. It goes on from there at the next run.', array_column($this->store->logPage(1, $id, 50), 'message'));
+        self::assertSame(1, (int) $this->value("SELECT COUNT(*) FROM jobs WHERE status = 'dead'"), 'the stopped job stays to be seen');
+
+        $only();
+        self::assertSame(['queued' => 1], $due->handle([]), 'and it runs again');
+        self::assertSame(ConnectorSyncJob::NAME, $jobs->reserve()['name'] ?? null);
+    }
+
+    /** Cut before the call: nobody can tell it from one cut after, so a person decides, and the rest goes out. */
+    public function testCutBeforeTheCallAPersonDecidesAndTheRestGoesOut(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->onPush = function (string $when): void {
+            self::assertFalse($this->pdo->inTransaction(), 'the note is committed before the call');
+            self::assertSame('sending', $this->value('SELECT state FROM connection_sync_sending'));
+            \Fiber::suspend($when);
+        };
+        self::assertSame('before', $this->cutOff($id));
+        self::assertSame([], $this->crm->pushed);
+
+        $this->newContact('Emad Nasser', 'emad@example.com');
+        $result = $this->sync->run(1, $id, 'people-out');
+        self::assertSame(1, $result['created'], 'the one behind it goes');
+        self::assertSame(['emad@example.com'], $this->sent());
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+
+        // An edit doesn't send it by another route, and it is said once.
+        $this->edit($amro, 'Amro H. Saleh');
+        $this->sync->run(1, $id, 'people-out');
+        $this->store->saveCursor(1, $id, 'people-out', null, $this->now());
+        $this->sync->run(1, $id, 'people-out');
+        self::assertSame(['emad@example.com'], $this->sent());
+        self::assertCount(1, array_filter($this->store->logPage(1, $id, 50), static fn (array $l): bool => str_contains((string) $l['message'], 'wasn\'t sent again')));
+
+        // A person looked: it isn't there.
+        $row = $this->unsure($id)[0];
+        self::assertSame('Amro H. Saleh', $row['name']);
+        $params = ['id' => (string) $id, 'record' => (string) $row['id']];
+        self::assertSame(403, $this->as(self::SALES, 'sendAgain', null, $params)->getStatusCode());
+        self::assertSame(403, $this->as(self::OWNER, 'sendAgain', null, $params, 1, 'mcp')->getStatusCode(), 'never an AI app');
+        self::assertSame(404, $this->as(self::OWNER, 'sendAgain', null, $params, 2)->getStatusCode(), 'never another workspace');
+        self::assertCount(1, $this->unsure($id));
+        $this->ok(200, $this->as(self::OWNER, 'sendAgain', null, $params));
+        self::assertContains('connection.record_sent_again', $this->audited);
+        self::assertSame(409, $this->as(self::OWNER, 'sendAgain', null, $params)->getStatusCode(), 'pressed twice, sent once');
+        $this->sync->run(1, $id, 'people-out');
+        $this->sync->run(1, $id, 'people-out');
+        self::assertSame(['emad@example.com', 'amro@example.com'], $this->sent());
+        self::assertSame([], $this->unsure($id));
+        self::assertNotNull($this->links->byWhity(1, $id, 'contact', $amro));
+    }
+
+    /** Cut after it arrived, and the product gives our reference back: a sure match. */
+    public function testCutAfterTheCallOurReferenceLinksIt(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->keepsReferences = true;
+        $this->crm->onPush = $this->cutWhen('after');
+        self::assertSame('after', $this->cutOff($id));
+        $this->edit($amro, 'Amro H. Saleh');
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(1, $this->crm->pushed);
+        self::assertCount(1, $this->unsure($id));
+
+        self::assertSame(1, $this->sync->run(1, $id, 'people-in')['linked']);
+        self::assertSame([], $this->unsure($id));
+        self::assertSame(1, $this->rows('contacts'));
+        self::assertSame('Amro H. Saleh', $this->value('SELECT name FROM contacts'), 'what came back is older than the edit');
+
+        // The edit made meanwhile goes out as a change of the same record.
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(1, $this->crm->people);
+        self::assertSame('Amro H. Saleh', array_values($this->crm->people)[0]['name']);
+        self::assertSame('', $this->crm->references[1], 'a linked record needs no reference');
+        self::assertSame('linked', $this->value('SELECT state FROM connection_sync_sending'));
+    }
+
+    /** The same cut, and only the email fits: not linked, not made here a second time, a person is asked. */
+    public function testCutAfterTheCallAnEmailIsNoProof(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->onPush = $this->cutWhen('after');
+        self::assertSame('after', $this->cutOff($id));
+        $this->crm->put('p7', 'Ibrahim Mansour', 'ibrahim@example.com');
+        $result = $this->sync->run(1, $id, 'people-in');
+        self::assertSame(1, $result['failed']);
+        self::assertSame(1, $result['created'], 'the others come in');
+        self::assertNull($this->links->byWhity(1, $id, 'contact', $amro));
+        self::assertSame(2, $this->rows('contacts'));
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(1, $this->crm->pushed);
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+        self::assertNotSame([], array_filter($this->store->logPage(1, $id, 50), static fn (array $l): bool => str_contains((string) $l['message'], 'only its details match') && $l['external_id'] !== null));
+    }
+
+    public function testTwoWithOurReferenceAreForAPerson(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->keepsReferences = true;
+        $this->crm->onPush = $this->cutWhen('after');
+        $this->cutOff($id);
+        $copy = array_values($this->crm->people)[0];
+        $this->crm->people['copy'] = ['id' => 'copy', 'seq' => ++$this->crm->seq] + $copy;
+        self::assertSame(2, $this->sync->run(1, $id, 'people-in')['failed']);
+        self::assertNull($this->links->byWhity(1, $id, 'contact', $amro));
+        self::assertSame(1, $this->rows('contacts'));
+        $row = $this->unsure($id)[0];
+        self::assertTrue($row['twice']);
+        self::assertSame(409, $this->as(self::OWNER, 'sendAgain', null, ['id' => (string) $id, 'record' => (string) $row['id']])->getStatusCode(), 'a third one helps nobody');
+
+        // One is deleted there and the other changed: that one is linked.
+        $this->crm->remove('copy');
+        $kept = array_key_first($this->crm->people);
+        $this->crm->people[$kept]['seq'] = ++$this->crm->seq;
+        self::assertSame(1, $this->sync->run(1, $id, 'people-in')['linked']);
+        self::assertSame([], $this->unsure($id));
+    }
+
+    /** No answer, but it had arrived, and the product made it again: the second one is seen when it comes in. */
+    public function testASecondOneThatComesInLaterIsNotLinkedEither(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->keepsReferences = true;
+        $this->crm->onPush = function (string $when): void {
+            if ($when === 'after' && count($this->crm->references) === 1) {
+                throw ConnectorException::temporary('Fake CRM didn\'t answer.');
+            }
+        };
+        $this->sync->run(1, $id, 'people-out');
+        $this->time += 61;
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(2, $this->crm->people);
+        self::assertNotNull($this->links->byWhity(1, $id, 'contact', $amro));
+        $this->sync->run(1, $id, 'people-in');
+        self::assertNull($this->links->byWhity(1, $id, 'contact', $amro));
+        self::assertTrue($this->unsure($id)[0]['twice']);
+        self::assertSame(1, $this->rows('contacts'), 'nor made here a second time');
+        $this->edit($amro, 'Amro H. Saleh');
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(2, $this->crm->people);
+    }
+
+    /** The reference is this connection's: another connection to the same product makes nothing of it. */
+    public function testAReferenceMeansNothingToAnotherConnection(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->keepsReferences = true;
+        $this->crm->onPush = $this->cutWhen('after');
+        $this->cutOff($id);
+        $this->sync->run(1, $id, 'people-out');
+        $this->crm->accountId = 'portal-8';
+        $other = $this->connected();
+        $this->sync->run(1, $other, 'people-in');
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'), 'still waits in its own connection');
+        self::assertNull($this->links->byWhity(1, $id, 'contact', $amro));
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', (string) $this->value('SELECT reference FROM connection_sync_sending'));
+    }
+
+    /** Cut half way through keeping the link: all of it is undone, the note stays. */
+    public function testCutWhileTheLinkIsKeptLeavesTheNote(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->cutInTransaction = true;
+        self::assertSame('in the transaction', $this->cutOff($id));
+        self::assertCount(1, $this->crm->pushed);
+        self::assertNull($this->links->byWhity(1, $id, 'contact', $amro));
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(1, $this->crm->pushed);
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+    }
+
+    /** Cut after the link is kept: that one is finished. */
+    public function testCutAfterTheLinkIsKeptNothingIsUnsure(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $emad = $this->newContact('Emad Nasser', 'emad@example.com');
+        $this->crm->onPush = function (string $when): void {
+            if ($when === 'before' && count($this->crm->pushed) === 1) {
+                \Fiber::suspend('second');
+            }
+        };
+        self::assertSame('second', $this->cutOff($id));
+        self::assertNotNull($this->links->byWhity(1, $id, 'contact', $amro));
+        $this->sync->run(1, $id, 'people-out');
+        self::assertSame(['amro@example.com'], $this->sent());
+        self::assertSame([$emad], array_column($this->unsure($id), 'whity_id'));
+    }
+
+    /** No answer is not a cut: it is tried again as before, now under the same reference. */
+    public function testNoAnswerIsTriedAgainUnderTheSameReference(): void
+    {
+        [$id] = $this->oneToSend();
+        $this->crm->onPush = function (string $when): void {
+            if ($when === 'after' && count($this->crm->references) === 1) {
+                throw ConnectorException::temporary('Fake CRM didn\'t answer.');
+            }
+        };
+        self::assertSame(1, $this->sync->run(1, $id, 'people-out')['failed']);
+        self::assertSame([], $this->unsure($id));
+        $this->time += 61;
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(2, $this->crm->references);
+        self::assertSame($this->crm->references[0], $this->crm->references[1]);
+        self::assertSame(32, strlen($this->crm->references[0]));
+        self::assertSame('linked', $this->value('SELECT state FROM connection_sync_sending'));
+    }
+
+    /** One that never gets an answer: three tries, then a person, and the ones behind it go out. */
+    public function testAfterThreeTriesWithoutAnAnswerTheOthersGoOn(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->newContact('Emad Nasser', 'emad@example.com');
+        $this->crm->onPush = function (string $when): void {
+            if ($when === 'after' && $this->crm->pushed[count($this->crm->pushed) - 1]['fields']['email_address'] === 'amro@example.com') {
+                throw ConnectorException::temporary('Fake CRM broke.');
+            }
+        };
+        for ($try = 1; $try <= 2; $try++) {
+            self::assertArrayHasKey('retry_in', $this->sync->run(1, $id, 'people-out'));
+            self::assertSame([], $this->unsure($id), "try {$try}");
+            $this->time += 3601;
+        }
+        self::assertSame(['amro@example.com', 'amro@example.com'], $this->sent());
+
+        $result = $this->sync->run(1, $id, 'people-out');
+        self::assertSame([1, 1], [$result['failed'], $result['created']]);
+        self::assertSame(['amro@example.com', 'amro@example.com', 'amro@example.com', 'emad@example.com'], $this->sent());
+        self::assertCount(1, array_unique(array_slice($this->crm->references, 0, 3)));
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+        self::assertNotSame([], array_filter($this->store->logPage(1, $id, 50), static fn (array $l): bool => str_contains((string) $l['message'], 'No answer came three times')));
+
+        // Neither the next runs nor an edit send it; a person does, and then it has three tries again.
+        $this->edit($amro, 'Amro H. Saleh');
+        $this->time += 3601;
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount(4, $this->crm->pushed);
+        $this->ok(200, $this->as(self::OWNER, 'sendAgain', null, ['id' => (string) $id, 'record' => (string) $this->unsure($id)[0]['id']]));
+        self::assertArrayHasKey('retry_in', $this->sync->run(1, $id, 'people-out'));
+        self::assertSame([], $this->unsure($id));
+        self::assertSame(1, (int) $this->value('SELECT tries FROM connection_sync_sending'));
+    }
+
+    /** A rate limit is an answer: it made nothing, so it doesn't use up a try. */
+    public function testARateLimitIsNotATryWithoutAnAnswer(): void
+    {
+        [$id] = $this->oneToSend();
+        $calls = 0;
+        $this->crm->onPush = function (string $when) use (&$calls): void {
+            if ($when === 'before' && ++$calls <= 5) {
+                throw $calls === 1 ? ConnectorException::temporary('Fake CRM broke.') : ConnectorException::rateLimited(5);
+            }
+        };
+        for ($run = 1; $run <= 5; $run++) {
+            $this->sync->run(1, $id, 'people-out');
+            $this->time += 3601;
+        }
+        self::assertSame([], $this->unsure($id));
+        self::assertSame(1, $this->sync->run(1, $id, 'people-out')['created']);
+    }
+
+    /** Archived ones leave the list, never hide the others, and are unsure again when they return. */
+    public function testArchivedRecordsDontHideTheOnesThatWait(): void
+    {
+        [$id, $amro] = $this->oneToSend();
+        $this->crm->onPush = $this->cutWhen('before');
+        $this->cutOff($id);
+        $this->sync->run(1, $id, 'people-out');
+        $archived = [];
+        for ($i = 0; $i < 101; $i++) {
+            $archived[] = $this->newContact("Old {$i}", "old{$i}@example.com");
+        }
+        $this->pdo->exec('DELETE FROM connection_sync_sending');
+        $add = $this->pdo->prepare("INSERT INTO connection_sync_sending (tenant_id, connection_id, job, record_type, whity_id, reference, state) VALUES (1, ?, 'people-out', 'contact', ?, ?, 'unsure')");
+        foreach ([...$archived, $amro] as $contact) {
+            $add->execute([$id, $contact, 'r' . $contact]);
+        }
+        $this->pdo->exec("UPDATE contacts SET archived_at = NOW() WHERE email LIKE 'old%'");
+        self::assertSame([$amro], array_column($this->unsure($id), 'whity_id'));
+        self::assertSame(101, (int) $this->value("SELECT COUNT(*) FROM connection_sync_sending WHERE state = 'gone'"));
+
+        $this->pdo->exec("UPDATE contacts SET archived_at = NULL WHERE id = {$archived[0]}");
+        $this->edit($archived[0], 'Old again');
+        $before = count($this->crm->pushed);
+        $this->sync->run(1, $id, 'people-out');
+        self::assertCount($before, $this->crm->pushed, 'it may be there, so it isn\'t sent');
+        self::assertEqualsCanonicalizing([$amro, $archived[0]], array_column($this->unsure($id), 'whity_id'));
+    }
+
+    /** @return array{0: int, 1: int} a running connection, and a new contact it has not sent */
+    private function oneToSend(): array
+    {
+        $id = $this->connected();
+        $this->sync->run(1, $id, 'people-in');
+        $this->sync->run(1, $id, 'people-out');
+
+        return [$id, $this->newContact('Amro Saleh', 'amro@example.com')];
+    }
+
+    /**
+     * Run the job until something suspends it, and never go on: what a worker
+     * that is gone leaves. The database undoes a transaction left open.
+     */
+    private function cutOff(int $id): ?string
+    {
+        $run = new \Fiber(function () use ($id): void {
+            $this->sync->run(1, $id, 'people-out');
+        });
+        $this->gone[] = $run;
+        $where = $run->start();
+        self::assertTrue($run->isSuspended(), 'the run was cut off');
+        if ($this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
+        $this->crm->onPush = null;
+        $this->cutInTransaction = false;
+
+        return $where;
+    }
+
+    /** @return \Closure(string): void */
+    private function cutWhen(string $at): \Closure
+    {
+        return static function (string $when) use ($at): void {
+            if ($when === $at) {
+                \Fiber::suspend($when);
+            }
+        };
+    }
+
+    private function newContact(string $name, string $email): int
+    {
+        $this->time += 5;
+        $this->contact($name, $email);
+
+        return (int) $this->value("SELECT id FROM contacts WHERE email = '{$email}'");
+    }
+
+    private function edit(int $contact, string $name): void
+    {
+        $this->time += 5;
+        $this->pdo->prepare('UPDATE contacts SET name = ?, updated_at = ? WHERE id = ?')->execute([$name, $this->now(), $contact]);
+    }
+
+    /** @return list<string> */
+    private function sent(): array
+    {
+        return array_map(static fn (array $p): string => (string) $p['fields']['email_address'], $this->crm->pushed);
+    }
+
+    /** @return list<array{id: int, whity_id: int, name: ?string, twice: bool}> as the connection's page shows them */
+    private function unsure(int $id): array
+    {
+        /** @var list<array{id: int, whity_id: int, name: ?string, twice: bool}> */
+        return $this->ok(200, $this->as(self::OWNER, 'show', null, ['id' => (string) $id]))['unsure'];
+    }
+
+    public function testAConnectionPausedOrDisconnectedDuringASyncStaysSo(): void
+    {
+        $id = $this->connected();
+        $this->store->setStatus(1, $id, 'failing', 'Fake CRM is down for maintenance.', $this->now());
+        $this->crm->meanwhile = fn () => $this->ok(200, $this->as(self::OWNER, 'pause', null, ['id' => (string) $id]));
+        $this->sync->run(1, $id, 'people-in');
+        self::assertSame('paused', $this->statusOf($id), 'the run that worked does not turn it on again');
+
+        $this->ok(200, $this->as(self::OWNER, 'resume', null, ['id' => (string) $id]));
+        $this->time += 3600;
+        $this->crm->meanwhile = fn () => $this->ok(200, $this->as(self::OWNER, 'disconnect', null, ['id' => (string) $id]));
+        $this->crm->fail = ConnectorException::signInNeeded('Sign in again.');
+        $this->sync->run(1, $id, 'people-in');
+        self::assertSame('disconnected', $this->statusOf($id));
+
+        $this->store->saveRenewed(1, $id, ['access_token' => 'access-2'], null, [], $this->now());
+        self::assertSame([], $this->store->secret(1, $id), 'tokens renewed meanwhile are not kept');
     }
 
     public function testRateLimitsParkTheJobInsteadOfWaitingInTheWorker(): void
