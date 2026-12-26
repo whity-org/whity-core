@@ -345,6 +345,10 @@ class BodyTokenModeTest extends TestCase
             $epoch = $this->pdo->query('SELECT token_epoch FROM profiles WHERE id = ' . self::USER_ID);
             $this->assertNotFalse($epoch);
             $_COOKIE['access_token'] = $this->mintAccess((int) $epoch->fetchColumn());
+            // A browser's session is a listed one; switching asks for that.
+            $jti = $this->jwtParser->parse($_COOKIE['access_token'])['jti'] ?? null;
+            $this->assertIsString($jti);
+            (new \Whity\Auth\SessionService($this->pdo))->start(self::USER_ID, self::TENANT_ID, $jti, 'refresh-' . $jti, date('Y-m-d H:i:s', time() + 86400), 'Test', null, 'family-' . $jti, 0);
             $response = $act();
             $this->assertSame(200, $response->getStatusCode(), $what . ': ' . $response->getBody());
             $this->assertStringNotContainsString('_token"', $response->getBody(), $what);

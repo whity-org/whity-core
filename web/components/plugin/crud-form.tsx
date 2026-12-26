@@ -26,6 +26,7 @@ import type {
   ReferenceConfig,
 } from '@/lib/plugin-crud-schema';
 import { usePluginData } from '@/lib/use-plugin-data';
+import { fieldHelp } from '@/components/plugin/field-help';
 import { Button } from '@whity/ui/button';
 import { BilingualInput } from '@/components/bilingual-input';
 import { Input } from '@/components/ui/input';
@@ -221,6 +222,7 @@ function ReferenceField({
 }) {
   const t = useTranslation('plugin');
   const inputId = `crud-field-${field.name}`;
+  const help = fieldHelp(inputId, field.help, error);
   const state = usePluginData<Array<Record<string, unknown>>>(
     reference.resource,
     (body) => (Array.isArray(body) ? (body as Array<Record<string, unknown>>) : null)
@@ -269,6 +271,7 @@ function ReferenceField({
             id={inputId}
             className="w-full"
             aria-invalid={error !== undefined}
+            aria-describedby={help.describedBy}
           >
             <SelectValue
               placeholder={
@@ -289,7 +292,8 @@ function ReferenceField({
           </SelectContent>
         </Select>
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {help.line}
+      {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
     </div>
   );
 }
@@ -330,6 +334,7 @@ export function CrudFields({
       {fields.map((field) => {
         const inputId = `crud-field-${field.name}`;
         const error = errors[field.name];
+        const help = fieldHelp(inputId, field.help, error);
         const value = values[field.name];
         const text = typeof value === 'string' ? value : '';
 
@@ -343,13 +348,15 @@ export function CrudFields({
                 <input
                   id={inputId}
                   type="checkbox"
+                  aria-describedby={help.describedBy}
                   checked={value === true}
                   onChange={(event) => onChange(field.name, event.target.checked)}
                   className="size-4 rounded border-border"
                 />
                 <span className="text-sm font-medium">{field.label}</span>
               </label>
-              {error && <p className="text-xs text-destructive">{error}</p>}
+              {help.line}
+              {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
             </div>
           );
         }
@@ -366,8 +373,10 @@ export function CrudFields({
                 id={inputId}
                 value={localized}
                 onChange={(next) => onChange(field.name, next)}
+                describedBy={help.describedBy}
               />
-              {error && <p className="text-xs text-destructive">{error}</p>}
+              {help.line}
+              {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
             </div>
           );
         }
@@ -401,6 +410,7 @@ export function CrudFields({
                   id={inputId}
                   className="w-full"
                   aria-invalid={error !== undefined}
+                  aria-describedby={help.describedBy}
                 >
                   <SelectValue
                     placeholder={t('crud.select.placeholder', 'Select {label}', {
@@ -422,6 +432,7 @@ export function CrudFields({
                 value={text}
                 maxLength={field.maxLength}
                 aria-invalid={error !== undefined}
+                aria-describedby={help.describedBy}
                 onChange={(event) => onChange(field.name, event.target.value)}
               />
             ) : (
@@ -431,11 +442,13 @@ export function CrudFields({
                 value={text}
                 maxLength={field.maxLength}
                 aria-invalid={error !== undefined}
+                aria-describedby={help.describedBy}
                 onChange={(event) => onChange(field.name, event.target.value)}
               />
             )}
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {help.line}
+            {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
           </div>
         );
       })}

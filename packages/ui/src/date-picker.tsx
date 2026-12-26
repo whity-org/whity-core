@@ -74,6 +74,8 @@ export interface DatePickerProps {
    */
   className?: string
   id?: string
+  /** The ids of what describes the field, such as its help and its error. */
+  describedBy?: string
   name?: string
   /**
    * The language the field and the calendar are written in (a BCP 47 tag, for
@@ -161,6 +163,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
       clearable = true,
       className,
       id,
+      describedBy,
       name,
       locale,
     },
@@ -226,6 +229,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
           <button
             type="button"
             id={id}
+            aria-describedby={describedBy}
             data-slot="date-picker-trigger"
             disabled={disabled}
             className={cn(
