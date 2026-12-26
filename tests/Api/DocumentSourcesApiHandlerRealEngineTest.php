@@ -693,7 +693,7 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
     {
         $this->pdo->exec('PRAGMA foreign_keys = ON');
         $this->pdo->exec('CREATE TABLE learnco_lessons (id INTEGER PRIMARY KEY, body TEXT, cover_file INTEGER, attachments JSON)');
-        $keep = [];
+        $keep = $documents = [];
         foreach (['name', 'address', 'number', 'list', 'none'] as $how) {
             $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
             $url = (string) $this->data($this->upload(self::WRITER, $id, self::PNG . $how, "{$how}.png", 'image/png'))['url'];
@@ -709,8 +709,12 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
                 $how === 'number' ? (int) $file : null,
                 $how === 'list' ? (string) json_encode([(int) $file]) : null,
             ]);
-            $this->remove(self::WRITER, $id);
+            $documents[] = $id;
             $keep[] = "{$how}.png";
+        }
+        // Only now: SQLite gives the number of a deleted document to the next one.
+        foreach ($documents as $id) {
+            $this->remove(self::WRITER, $id);
         }
         self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 4], $this->clean('+31 days'));
         self::assertSame(array_slice($keep, 0, 4), $this->column('SELECT filename FROM stored_files ORDER BY id'));

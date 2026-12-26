@@ -139,7 +139,7 @@ final class UnusedFiles
         $plugins = $this->pluginColumns ??= $this->pluginColumns();
         foreach ($plugins['text'] as [$table, $column]) {
             foreach ($names as $name) {
-                // @tenant-guard-ignore: a plugin's table may not say whose a row is; a match in any only keeps the file.
+                // Not by workspace: a plugin's table may not say whose a row is; a match in any only keeps the file.
                 if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE " . $this->contains($column) . ' LIMIT 1', [':name' => $name])) {
                     return true;
                 }
@@ -147,13 +147,13 @@ final class UnusedFiles
         }
         foreach ($plugins['list'] as [$table, $column]) {
             // A list of numbers: one that only looks like this file's keeps it as well.
-            // @tenant-guard-ignore: as above.
+            // Not by workspace, as above.
             if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE " . $this->contains($column) . ' LIMIT 1', [':name' => (string) $id])) {
                 return true;
             }
         }
         foreach ($plugins['number'] as [$table, $column]) {
-            // @tenant-guard-ignore: as above.
+            // Not by workspace, as above.
             if ($this->finds("SELECT 1 FROM \"{$table}\" t WHERE CAST(t.\"{$column}\" AS TEXT) = :id LIMIT 1", [':id' => (string) $id])) {
                 return true;
             }
