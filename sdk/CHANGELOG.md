@@ -6,9 +6,9 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.283
+## 1.284
 
-IT'S ALREADY THERE (WHIT-2036): when a sync was cut off, a person can link the record that waits with one on the other side that looks the same, instead of sending it again. Core asks first whether that record still exists, so a connector offers this by implementing `Connectors\FindsRecord`: `find()` returns one record by its id, or null when it isn't there. To use it, require `^1.283`.
+IT'S ALREADY THERE (WHIT-2036): when a sync was cut off, a person can link the record that waits with one on the other side that looks the same, instead of sending it again. Core asks first whether that record still exists, so a connector offers this by implementing `Connectors\FindsRecord`: `find()` returns one record by its id, or null when it isn't there. To use it, require `^1.284`.
 
 Additive: a connector without it works as before, and the person can send the record again or leave it.
 
