@@ -25,9 +25,10 @@ import {
 } from '@whity/ui/dropdown-menu';
 import { api, apiFetch } from '@/lib/api/client';
 import { DiscussInChat, recordLink } from '@/components/chat/discuss-in-chat';
+import { PrintSheet, printersForDocuments, type UsablePrinter } from '@/components/print-sheet';
 import { useToast } from '@/lib/toast-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { DOCUMENTS_ISSUE, DOCUMENTS_WITHDRAW } from '@/lib/capabilities';
+import { DOCUMENTS_ISSUE, DOCUMENTS_WITHDRAW, PRINTERS_PRINT } from '@/lib/capabilities';
 
 import { FileIntoCollectionDialog } from '../collection-dialogs';
 import type { DocumentCollection } from '../types';
@@ -52,6 +53,7 @@ export function DocumentHeaderActions({ record, onWithdrawn, onFileAdded }: Docu
   const current = record.artifacts[0] ?? null;
 
   const [busy, setBusy] = useState<'download' | 'print' | null>(null);
+  const [printers, setPrinters] = useState<UsablePrinter[]>([]);
   const [filing, setFiling] = useState(false);
   const [collections, setCollections] = useState<DocumentCollection[]>([]);
   const [filedIn, setFiledIn] = useState<number[]>(record.collection_ids ?? []);
@@ -109,6 +111,20 @@ export function DocumentHeaderActions({ record, onWithdrawn, onFileAdded }: Docu
       setBusy(null);
     }
   }, [addToast, fetchPdf]);
+
+  /** The workspace's printers when there are any (WHIT-2155), else the browser's print window. */
+  const startPrint = useCallback(async () => {
+    if (has(PRINTERS_PRINT)) {
+      setBusy('print');
+      const found = await printersForDocuments();
+      setBusy(null);
+      if (found.length > 0) {
+        setPrinters(found);
+        return;
+      }
+    }
+    await print();
+  }, [has, print]);
 
   const openFiling = useCallback(async () => {
     setFiling(true);
@@ -202,7 +218,7 @@ export function DocumentHeaderActions({ record, onWithdrawn, onFileAdded }: Docu
         variant="outline"
         disabled={current === null || busy !== null}
         title={current === null ? noFile : undefined}
-        onClick={() => void print()}
+        onClick={() => void startPrint()}
       >
         <IconPrinter className="size-4 me-1" aria-hidden />
         {t('record.actions.print', 'Print')}
@@ -246,6 +262,18 @@ export function DocumentHeaderActions({ record, onWithdrawn, onFileAdded }: Docu
           event.target.value = '';
         }}
       />
+      {printers.length > 0 && (
+        <PrintSheet
+          documentId={record.id}
+          title={record.title}
+          printers={printers}
+          onClose={() => setPrinters([])}
+          onBrowserPrint={() => {
+            setPrinters([]);
+            void print();
+          }}
+        />
+      )}
       <ConfirmAction
         open={finished !== null}
         onOpenChange={(open) => {

@@ -757,6 +757,32 @@ final class DocumentsApiHandler
     }
 
     /**
+     * The current PDF of a document the caller may see, for printing it from
+     * the browser (WHIT-2155). The same rules as {@see content()}.
+     *
+     * @param array<string, string> $params
+     */
+    public function currentPdf(Request $request, array $params): string|Response
+    {
+        $resolved = $this->resolveVisibleDocument($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, , $document] = $resolved;
+        $artifact = $this->artifacts->findLatestForDocument((int) $document['id'], $tenantId);
+        if ($artifact === null || $artifact['content_type'] !== 'application/pdf') {
+            return Response::error('This document has no PDF yet', 409, ['code' => 'no_pdf']);
+        }
+        try {
+            return $this->store->get((string) $artifact['storage_key']);
+        } catch (StorageException $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[DocumentsApiHandler] reading a stored artifact failed', $e);
+
+            return Response::error('Document content is temporarily unavailable', 503);
+        }
+    }
+
+    /**
      * GET /api/documents/{id}/artifacts/{artifactId}/content — ONE artifact's
      * bytes, superseded or not.
      *
