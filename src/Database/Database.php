@@ -198,6 +198,24 @@ class Database
      */
     public static function connect(): self
     {
+        return self::open(null);
+    }
+
+    /**
+     * The connection of web requests: as {@see connect()}, with a limit on how
+     * long one statement may run and wait for a lock (WHIT-2032). Set in the
+     * connection's own start-up options, so a rollback, DISCARD ALL and a
+     * reconnect all return to them.
+     *
+     * Never for the command line, a worker, a migration, a backup or a restore.
+     */
+    public static function connectForWeb(): self
+    {
+        return self::open(QueryLimits::fromEnv($_ENV));
+    }
+
+    private static function open(?QueryLimits $limits): self
+    {
         $required = ['DB_USER', 'DB_PASSWORD'];
         foreach ($required as $var) {
             if (empty($_ENV[$var] ?? null)) {
@@ -214,13 +232,15 @@ class Database
 
         $dsn = "pgsql:host={$host};port={$port};dbname={$dbName}";
 
-        $factory = static function () use ($dsn, $user, $password, $connectTimeout): PDO {
-            return new PDO($dsn, $user, $password, [
+        $factory = static function () use ($dsn, $user, $password, $connectTimeout, $limits): PDO {
+            $options = [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_PERSISTENT => false,
                 PDO::ATTR_TIMEOUT => $connectTimeout,
-            ]);
+            ];
+
+            return $limits === null ? new PDO($dsn, $user, $password, $options) : new WebPdo($dsn, $user, $password, $options, $limits);
         };
 
         return new self($factory);
