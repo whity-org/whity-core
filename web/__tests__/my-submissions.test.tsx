@@ -259,7 +259,9 @@ describe('where it is (WHIT-1873)', () => {
     expect(edit).toHaveLength(1);
     expect(edit[0].compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The time before is still there; what is asked now isn't said twice.
-    expect(where).toHaveTextContent('Add the licence.');
+    expect(where).toHaveTextContent(/Asked earlier · Clerk check · 14 Dec 2026, .*Add the licence\./);
+    expect(where).not.toHaveTextContent('Changes asked for');
+    expect(within(where).getAllByText(/14 Dec 2026/).map((one) => one.tagName)).toEqual(['BDI', 'BDI']);
     expect(where).not.toHaveTextContent('Name the driver.');
   });
 

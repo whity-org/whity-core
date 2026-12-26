@@ -238,7 +238,7 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
           <DialogDescription>
             {detail !== null && (
               <>
-                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · {dateTime(detail.submitted_at) ?? ""} ·{" "}
+                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · <bdi>{dateTime(detail.submitted_at) ?? ""}</bdi> ·{" "}
                 <bdi>{routingLabel(detail)}</bdi>
               </>
             )}
@@ -253,7 +253,7 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
           </section>
         )}
         {mine && detail?.progress && (
-          <SubmissionProgressView progress={{ ...detail.progress, notes: detail.progress.notes.filter((note) => note !== toChange).reverse() }} submissionId={submissionId} />
+          <SubmissionProgressView progress={{ ...detail.progress, notes: detail.progress.notes.filter((note) => note !== toChange).reverse() }} submissionId={submissionId} askedAgain={toChange !== undefined && toChange !== null} />
         )}
         {error !== null ? (
           <AreaError message={error} retryLabel={t("builder.retry", "Try again")} onRetry={() => void load()} />
@@ -297,9 +297,10 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
 /**
  * WHIT-920: where the sender's own submission is — each stage and its outcome,
  * and the notes written for them. Who reviewed it shows only when the workspace
- * shows reviewer names.
+ * shows reviewer names. `askedAgain`: what is asked now stands above, so a request still
+ * listed here is an older one.
  */
-function SubmissionProgressView({ progress, submissionId }: { progress: SubmissionProgress; submissionId: number }) {
+function SubmissionProgressView({ progress, submissionId, askedAgain }: { progress: SubmissionProgress; submissionId: number; askedAgain: boolean }) {
   const t = useTranslation("forms")
   const { date, dateTime } = useDateDisplay()
   const usual = useUsualAnswer()
@@ -365,7 +366,7 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
             <span className="text-muted-foreground">
               {statusWord(stage)}
               {stage.reviewers && stage.reviewers.length > 0 ? ` · ${stage.reviewers.join(", ")}` : ""}
-              {since(stage) !== null ? ` · ${since(stage)}` : ""}
+              {since(stage) !== null && <> · <bdi>{since(stage)}</bdi></>}
             </span>
           </li>
         ))}
@@ -393,13 +394,15 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
               <li key={`${note.at}-${index}`} className="rounded-control bg-muted px-3 py-2 text-sm">
                 <p className="text-xs text-muted-foreground">
                   {note.kind === "sent_back"
-                    ? t("progress.note.sentBack", "Changes asked for")
+                    ? askedAgain
+                      ? t("progress.note.askedEarlier", "Asked earlier")
+                      : t("progress.note.sentBack", "Changes asked for")
                     : note.kind === "not_approved"
                       ? t("progress.note.notApproved", "Why it was not approved")
                       : t("progress.note.note", "Note")}
                   {note.stage ? ` · ${note.stage}` : ""}
                   {note.from ? ` · ${note.from}` : ""}
-                  {` · ${dateTime(note.at) ?? ""}`}
+                  {" · "}<bdi>{dateTime(note.at) ?? ""}</bdi>
                 </p>
                 <p dir="auto" className="whitespace-pre-wrap">{note.note}</p>
               </li>
