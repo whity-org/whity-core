@@ -420,8 +420,10 @@ TenantContext::setLogger($logger);
 // versions). Selection is config-driven so activation is a deploy-time env change.
 $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromEnv($_ENV);
 
-// 1. Initialize database connection
-$db = Database::connect();
+// 1. Initialize database connection. Only web requests get a limit on their
+// queries (WHIT-2032): the workers and the command line boot this same file
+// (WHITY_HOST_KERNEL_BOOT), and their work may rightly take long.
+$db = PHP_SAPI === 'cli' || defined('WHITY_HOST_KERNEL_BOOT') ? Database::connect() : Database::connectForWeb();
 // Expose the shared, lazy, self-healing Database service to plugin route
 // handlers (WC-169): plugins resolve it at request time via
 // \Whity\app(Database::class) — the same service container the HookManager
@@ -6424,7 +6426,8 @@ $decisionRecorder = new \Whity\Core\Convening\DecisionRecorder(
         $routeRepository,
         $routeStepRepository,
         $routeRecipientRepository
-    )
+    ),
+    $hookManager
 );
 
 $conveningBodiesHandler = new \Whity\Api\ConveningBodiesApiHandler($conveningBodyRepository);
