@@ -588,6 +588,8 @@ final class CoreJobs
                 }),
                 false
             );
+            // WHIT-1913: files attached to forms that were never sent, counted only. Internal: daily.
+            $registry->register(\Whity\Core\Form\UnsentUploadsCountJob::NAME, new \Whity\Core\Form\UnsentUploadsCountJob(new \Whity\Core\Form\FormUploadRepository($pdo)), false);
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
             // WHIT-1819: what a comparison of looks showed stays, the people in it don't. Internal: daily.

@@ -37,6 +37,10 @@ use PDO;
  */
 final class FormUploadRepository
 {
+    /** {@see countUnclaimed()} stops after this many pages. */
+    private const COUNT_PAGE = 1000;
+    private const COUNT_PAGES = 100;
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -293,6 +297,74 @@ final class FormUploadRepository
         $draftCutoff = date('Y-m-d H:i:s', time() - max(0, $draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS));
         $limit = max(1, $limit);
 
+        // @tenant-guard-ignore: retention sweep — same cross-tenant job as the
+        // SELECT in {@see unclaimed()}, one row at a time by primary key.
+        $delete = $this->db->prepare(
+            'DELETE FROM form_uploads WHERE id = :id AND claimed_at IS NULL'
+        );
+
+        $deleted = [];
+        // Bounded: at most ten pages of candidates per pass, held or not.
+        foreach ($this->unclaimed($cutoff, $draftCutoff, $limit, 10) as $upload) {
+            if ($upload['held']) {
+                continue;
+            }
+            $delete->execute([':id' => $upload['id']]);
+            if ($delete->rowCount() === 1) {
+                $deleted[] = $upload['storage_key'];
+                // WHIT-1159: an unclaimed upload's file goes from the one store
+                // too. Nothing else shares its key: claiming is what would.
+                \Whity\Core\Storage\StoredFiles::forget($this->db, $upload['tenant_id'], $upload['storage_key']);
+            }
+            if (count($deleted) >= $limit) {
+                break;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * What {@see sweepUnclaimed()} would delete if it ran until nothing was left,
+     * and what it would keep because a draft or saved changes still name it
+     * (WHIT-1913). Reads only.
+     *
+     * @return array{files: int, bytes: int, held: int, complete: bool} `complete` is false past 100,000 uploads
+     */
+    public function countUnclaimed(int $olderThanSeconds): array
+    {
+        $found = ['files' => 0, 'bytes' => 0, 'held' => 0, 'complete' => true];
+        $seen = 0;
+        $uploads = $this->unclaimed(
+            date('Y-m-d H:i:s', time() - max(0, $olderThanSeconds)),
+            date('Y-m-d H:i:s', time() - FormUploadSweeper::DRAFT_TTL_SECONDS),
+            self::COUNT_PAGE,
+            self::COUNT_PAGES + 1,
+        );
+        foreach ($uploads as $upload) {
+            if (++$seen > self::COUNT_PAGE * self::COUNT_PAGES) {
+                $found['complete'] = false;
+                break;
+            }
+            if ($upload['held']) {
+                $found['held']++;
+                continue;
+            }
+            $found['files']++;
+            $found['bytes'] += $upload['byte_size'];
+        }
+
+        return $found;
+    }
+
+    /**
+     * Uploads nobody sent, from before the cutoff, oldest first; `held` is one a
+     * live draft or saved changes of its uploader still name.
+     *
+     * @return \Generator<int, array{id: int, tenant_id: int, storage_key: string, byte_size: int, held: bool}>
+     */
+    private function unclaimed(string $cutoff, string $draftCutoff, int $limit, int $pages): \Generator
+    {
         // A retention sweep, and deliberately cross-tenant: an operator job with
         // no tenant context (no session, no request). Narrowing it to one tenant
         // would mean either enumerating tenants here or leaving every tenant but
@@ -304,25 +376,17 @@ final class FormUploadRepository
         // (No guard tag: the stored_files join matches on tenant_id, which the
         // scanner counts; the sweep is still cross-tenant.)
         $select = $this->db->prepare(
-            'SELECT u.id, u.tenant_id, u.form_id, u.uploaded_by_profile_id, f.storage_key FROM form_uploads u
+            'SELECT u.id, u.tenant_id, u.form_id, u.uploaded_by_profile_id, f.storage_key, f.byte_size FROM form_uploads u
                JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
               WHERE u.claimed_at IS NULL AND u.created_at < :cutoff AND u.id > :after
               ORDER BY u.id ASC
               LIMIT ' . $limit
         );
 
-        // @tenant-guard-ignore: retention sweep — same cross-tenant job as the
-        // SELECT above, one row at a time by primary key.
-        $delete = $this->db->prepare(
-            'DELETE FROM form_uploads WHERE id = :id AND claimed_at IS NULL'
-        );
-
-        $deleted = [];
         $after = 0;
         /** @var array<string, list<string>> $draftKeys */
         $draftKeys = [];
-        // Bounded: at most ten pages of candidates per pass, held or not.
-        for ($page = 0; $page < 10 && count($deleted) < $limit; $page++) {
+        for ($page = 0; $page < $pages; $page++) {
             $select->execute([':cutoff' => $cutoff, ':after' => $after]);
             $rows = $select->fetchAll(PDO::FETCH_ASSOC);
             if ($rows === []) {
@@ -331,35 +395,26 @@ final class FormUploadRepository
 
             foreach ($rows as $row) {
                 $after = (int) $row['id'];
-                if (count($deleted) >= $limit) {
-                    break;
-                }
                 $key = (string) $row['storage_key'];
-                if ($row['uploaded_by_profile_id'] !== null && in_array($key, $this->heldByDraft(
-                    $draftKeys,
-                    (int) $row['tenant_id'],
-                    (int) $row['form_id'],
-                    (int) $row['uploaded_by_profile_id'],
-                    $draftCutoff,
-                ), true)) {
-                    continue;
-                }
-
-                $delete->execute([':id' => (int) $row['id']]);
-                if ($delete->rowCount() === 1) {
-                    $deleted[] = $key;
-                    // WHIT-1159: an unclaimed upload's file goes from the one store
-                    // too. Nothing else shares its key: claiming is what would.
-                    \Whity\Core\Storage\StoredFiles::forget($this->db, (int) $row['tenant_id'], $key);
-                }
+                yield [
+                    'id' => $after,
+                    'tenant_id' => (int) $row['tenant_id'],
+                    'storage_key' => $key,
+                    'byte_size' => (int) $row['byte_size'],
+                    'held' => $row['uploaded_by_profile_id'] !== null && in_array($key, $this->heldByDraft(
+                        $draftKeys,
+                        (int) $row['tenant_id'],
+                        (int) $row['form_id'],
+                        (int) $row['uploaded_by_profile_id'],
+                        $draftCutoff,
+                    ), true),
+                ];
             }
 
             if (count($rows) < $limit) {
                 break;
             }
         }
-
-        return $deleted;
     }
 
     /**
