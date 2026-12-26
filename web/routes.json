@@ -1091,7 +1091,7 @@
         "waiting-approvals"
       ],
       "settings_ids": [],
-      "since": "0.2.42"
+      "since": "0.2.43"
     },
     {
       "path": "/admin/x/:featureId",
