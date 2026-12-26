@@ -299,6 +299,9 @@ final class WorkspaceDeletion
 
                 return true;
             }
+            if ($this->renewal->isOutOfReach($this->db, $tenantId)) {
+                throw new \RuntimeException('It has a subscription, and no payment plugin is on to stop it.');
+            }
             if (!$this->renewal->isTheOwnersToEnd($tenantId)) {
                 return false;
             }

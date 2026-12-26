@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Whity\Core\Tenant\Deletion;
 
+use PDO;
 use Whity\Core\Billing\External\BillingSubject;
 use Whity\Core\Billing\External\ResolvingBillingPortal;
+use Whity\Core\Subscription\SubscriptionService;
 use Whity\Sdk\Billing\RenewalControl;
 
 /**
@@ -51,6 +53,23 @@ final class WorkspaceRenewal
         }
 
         return false;
+    }
+
+    /**
+     * Whether it has a subscription that nobody here can ask about or stop: the
+     * payment plugin is off, as after an update, or it is blocked or gone. What
+     * Whity wrote down last is then all there is to go by.
+     */
+    public function isOutOfReach(PDO $db, int $tenantId): bool
+    {
+        if ($this->portal->isConfigured()) {
+            return false;
+        }
+        $stmt = $db->prepare('SELECT COUNT(*) FROM tenant_plan WHERE tenant_id = :tenant_id AND external_ref IS NOT NULL
+            AND (status IS NULL OR status NOT IN (:canceled, :expired))');
+        $stmt->execute([':tenant_id' => $tenantId, ':canceled' => SubscriptionService::STATUS_CANCELED, ':expired' => SubscriptionService::STATUS_EXPIRED]);
+
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     public function canStop(): bool
