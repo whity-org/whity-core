@@ -284,10 +284,8 @@ final class WalkinQueue
     private function staffNames(int $tenantId): array
     {
         $out = [];
-        foreach ($this->calendar->listStaff($tenantId) as $s) {
-            if ($s['bookable']) {
-                $out[$s['profile_id']] = $s['display_name'];
-            }
+        foreach ($this->calendar->listBookable($tenantId) as $s) {
+            $out[$s['profile_id']] = $s['display_name'];
         }
 
         return $out;

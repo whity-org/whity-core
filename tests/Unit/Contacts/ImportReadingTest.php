@@ -37,6 +37,65 @@ final class ImportReadingTest extends TestCase
         self::assertSame(['Emad Nasser', '', 'both'], $rows[2]);
     }
 
+    public function testTheMemoryUsedDependsOnTheRowsNotOnTheFile(): void
+    {
+        $strings = self::xlsx([
+            // Two million strings nobody's row shows, after the ones the rows do.
+            'xl/sharedStrings.xml' => '<sst><si><t>Name</t></si><si><t>Tax number</t></si><si><t>supplier</t></si>' . str_repeat('<si/>', 2_000_000) . '</sst>',
+        ]);
+        $sheet = self::xlsx([
+            'xl/worksheets/data.xml' => '<worksheet><sheetData><row><c t="str"><v>Name</v></c></row>' . str_repeat('<row/>', 2_000_000) . '</sheetData></worksheet>',
+        ]);
+
+        // Linux forgets the highest point so far, so that it is this test's own.
+        @file_put_contents('/proc/self/clear_refs', '5');
+        $before = self::peakKilobytes();
+        self::assertSame(['Name', 'Tax number', 'Type'], SpreadsheetReader::read($strings, 'suppliers.xlsx')[0]);
+        self::assertSame([['Name']], SpreadsheetReader::read($sheet, 'suppliers.xlsx'));
+        if ($before === null) {
+            self::markTestSkipped('The memory of the whole process is not shown here.');
+        }
+        // Read whole, either file took over 200 MB.
+        self::assertLessThan(100_000, self::peakKilobytes() - $before);
+    }
+
+    public function testASheetWithManyNodesIsRefusedInPlainWords(): void
+    {
+        $this->expectException(ContactRejectedException::class);
+        SpreadsheetReader::read(self::xlsx([
+            'xl/worksheets/data.xml' => '<worksheet><sheetData>' . str_repeat('<row/>', 7_000_000) . '</sheetData></worksheet>',
+        ]), 'suppliers.xlsx');
+    }
+
+    public function testASheetThatIsBrokenOrDeclaresItsOwnRulesIsRefused(): void
+    {
+        foreach (['<worksheet><sheetData><row>', '<!DOCTYPE worksheet [<!ENTITY a "b">]><worksheet><sheetData/></worksheet>'] as $sheet) {
+            try {
+                SpreadsheetReader::read(self::xlsx(['xl/worksheets/data.xml' => $sheet]), 'suppliers.xlsx');
+                self::fail('it was read');
+            } catch (ContactRejectedException $e) {
+                self::assertSame('The Excel sheet could not be read', $e->clientMessage);
+            }
+        }
+    }
+
+    public function testColumnsPastTheLastOneAreLeftOut(): void
+    {
+        $rows = SpreadsheetReader::read(self::xlsx([
+            'xl/worksheets/data.xml' => '<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>Name</v></c><c r="ZZZZZZZZZZZZZZZZZZZZ1" t="str"><v>x</v></c></row></sheetData></worksheet>',
+        ]), 'suppliers.xlsx');
+
+        self::assertSame([['Name']], $rows);
+    }
+
+    /** The most memory the process has used, what XML libraries take included; PHP's own count leaves that out. */
+    private static function peakKilobytes(): ?int
+    {
+        $status = @file_get_contents('/proc/self/status');
+
+        return is_string($status) && preg_match('/^VmHWM:\s+(\d+) kB/m', $status, $m) === 1 ? (int) $m[1] : null;
+    }
+
     public function testOldExcelAndEmptyFilesAreRefusedInPlainWords(): void
     {
         try {
@@ -84,7 +143,8 @@ final class ImportReadingTest extends TestCase
         self::assertNull(PhoneNumber::countryCode('+0'));
     }
 
-    private static function xlsx(): string
+    /** @param array<string, string> $parts parts to put in place of the usual ones */
+    private static function xlsx(array $parts = []): string
     {
         $path = tempnam(sys_get_temp_dir(), 'xlsx-test-');
         self::assertIsString($path);
@@ -100,6 +160,9 @@ final class ImportReadingTest extends TestCase
             . '<row r="2"><c r="A2" t="inlineStr"><is><t>Ahmad Khalil Supplies</t></is></c><c r="B2"><v>1.2345678901E10</v></c><c r="C2" t="s"><v>2</v></c></row>'
             . '<row r="3"><c r="A3" t="str"><v>Emad Nasser</v></c><c r="C3" t="inlineStr"><is><t>both</t></is></c></row>'
             . '</sheetData></worksheet>');
+        foreach ($parts as $name => $xml) {
+            $zip->addFromString($name, $xml);
+        }
         $zip->close();
         $bytes = (string) file_get_contents($path);
         unlink($path);

@@ -66,6 +66,7 @@ import { SubjectParts } from '@/components/agents/proposal-subject';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
 import { DecidedList } from './decided-list';
+import { useDateWords } from '@/components/agents/date-words';
 import { ListItems } from './list-items';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -88,6 +89,7 @@ export default function ApprovalsPage() {
 function Approvals() {
   const t = useTranslation('admin');
   const language = useFormattingLocale();
+  const dateWords = useDateWords();
   const dates = useDateDisplay();
   // Times through the shared date display: local, and nothing at all when the
   // workspace hides dates.
@@ -113,8 +115,6 @@ function Approvals() {
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
   // WHIT-1766: the items the person unticked, by list.
   const [leftOut, setLeftOut] = useState<ReadonlyMap<number, Set<number>>>(() => new Map());
-  // The lists the person has looked through to the end.
-  const [looked, setLooked] = useState<ReadonlySet<number>>(() => new Set());
   // AG.1: a Needs verifying proposal is approved only after "confirm it's you".
   const [gated, setGated] = useState<{
     proposal: AgentProposal;
@@ -237,7 +237,7 @@ function Approvals() {
     // What it is about, under the title, as the Inbox row says it (WHIT-1641).
     summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
     // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
-    changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language)),
+    changes: proposal.previewFailed ? [] : cardChanges(proposalChanges(proposal, language, dateWords)),
     children: proposal.previewFailed ? <PreviewFailedLine /> : proposal.items ? undefined : <SentInFull call={proposal} />,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
@@ -459,8 +459,8 @@ function Approvals() {
         ? {
             onEdit: undefined,
             onApprove: () => void decide(proposal, 'approve', undefined, { items: kept }),
-            // Check first: every one has been on screen before Approve works.
-            approveDisabled: kept.length === 0 || !(proposal.tier === 1 || looked.has(proposal.id)),
+            // The whole list stands above Approve.
+            approveDisabled: kept.length === 0,
             labels: { ...labels, approve: t('approvals.list.approveN', 'Approve {count}').replace('{count}', String(kept.length)) },
             undoText: proposal.undoWindowSeconds
               ? t('approvals.items.undoEach', 'Each one can be undone on its own for {window}').replace(
@@ -472,8 +472,6 @@ function Approvals() {
               <ListItems
                 proposal={proposal}
                 leftOut={out}
-                seen={proposal.tier === 1 || looked.has(proposal.id)}
-                onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
                 onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
               />
             ),

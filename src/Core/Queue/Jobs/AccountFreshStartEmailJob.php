@@ -30,6 +30,7 @@ final class AccountFreshStartEmailJob implements JobInterface
             (int) ($payload['profile_id'] ?? 0),
             (int) ($payload['workspace_id'] ?? 0),
             ($payload['since_change'] ?? false) === true,
+            is_int($payload['added_email_id'] ?? null) ? $payload['added_email_id'] : null,
         )];
     }
 }

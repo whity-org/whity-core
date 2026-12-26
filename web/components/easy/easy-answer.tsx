@@ -18,6 +18,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
 import { changesInRow } from '@/components/agents/decide-in-row';
+import { useDateWords } from '@/components/agents/date-words';
 import { OtherLanguages } from '@/components/agents/other-languages';
 import { proposalChanges } from '@/components/agents/proposal-changes';
 import { SentInFull } from '@/components/agents/sent-in-full';
@@ -180,13 +181,14 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
   const step = useStep();
   const words = usePreviewFailedWords();
   const language = useFormattingLocale();
+  const dates = useDateWords();
   const [busy, setBusy] = useState<'approve' | 'decline' | 'preview' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const who = row.who ?? t('easy.agent', 'An agent');
   // The record it acts on is named above by its subject, not by its number.
   const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;
   // Every one of them, whether it is answered here or on its own page (WHIT-2008).
-  const changes = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language);
+  const changes = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language, dates);
   // Yes is here only for what may be approved from a row of the Inbox: small, undoable and shown in full (WHIT-2039).
   const opens = !proposal.previewFailed && changesInRow(proposal) === null;
 

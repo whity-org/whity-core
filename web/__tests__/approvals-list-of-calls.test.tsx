@@ -1,7 +1,7 @@
 /** WHIT-1766 — an app's list on the Approvals screen: tick, approve what is kept, see what became of each. */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mockApiClient = jest.fn();
@@ -129,15 +129,14 @@ describe('what each one will do (WHIT-2008)', () => {
     expect(within(item).getByRole('checkbox')).toBeChecked();
   });
 
-  it('does the same for one request, with its secrets covered', async () => {
+  it('does the same for one request, as the server sends it: a secret covered, a currency code not', async () => {
     const diff = [{ label: 'Due date', before: '1 May', after: '1 June' }];
-    proposals = [list({ items: null, summary: 'Change an invoice', diff, arguments: { id: 7, due_date: '2027-06-01', copy_to: 'second@example.com', api_token: 'abc' } })];
+    proposals = [list({ items: null, summary: 'Change an invoice', diff, arguments: { id: 7, due_date: '2027-06-01', api_token: '•••', currency_code: 'JOD' } })];
     render(<ApprovalsPage />);
 
     await userEvent.click(await screen.findByRole('button', { name: /^Everything it sends \(4\)/ }));
-    expect(screen.getByText('second@example.com')).toBeInTheDocument();
     expect(screen.getByText('•••')).toBeInTheDocument();
-    expect(screen.queryByText('abc')).not.toBeInTheDocument();
+    expect(screen.getByText('JOD')).toBeInTheDocument();
   });
 });
 
@@ -152,22 +151,36 @@ it('is opened on its own from the list view, even when it can be undone', async 
   expect(await screen.findByText('Each one can be undone on its own for 30 minutes')).toBeInTheDocument();
 });
 
-it('waits with Approve until the whole list was looked through', async () => {
-  const sizes = [
-    jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(3000),
-    jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400),
-  ];
+it('puts Approve under the whole list, which is never cut off in a box of its own', async () => {
   proposals = [list()];
   render(<ApprovalsPage />);
 
   const box = await screen.findByRole('list', { name: 'What is in this list' });
-  expect(screen.getByRole('button', { name: 'Approve 50' })).toBeDisabled();
-  expect(screen.getByText('Look through the whole list to approve it.')).toBeInTheDocument();
+  expect(box.className).not.toMatch(/max-h|overflow/);
+  const last = within(box).getAllByRole('listitem')[49];
+  const approve = screen.getByRole('button', { name: 'Approve 50' });
+  expect(last.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
 
-  fireEvent.scroll(box, { target: { scrollTop: 2600 } });
-  expect(screen.getByRole('button', { name: 'Approve 50' })).toBeEnabled();
-  expect(screen.queryByText('Look through the whole list to approve it.')).not.toBeInTheDocument();
-  sizes.forEach((size) => size.mockRestore());
+it('writes a date the way the workspace does, on one line, and leaves a number that looks like one', async () => {
+  const diff = [{ label: 'due_date', before: '2027-01-05', after: '2027-02-05' }, { label: 'starts_at', after: '2027-02-05 09:30' }, { label: 'number', after: 'INV-2027-02-05' }, { label: 'other', after: '2027-02-31' }];
+  proposals = [list({ items: [row(1, { diff })] })];
+  render(<ApprovalsPage />);
+
+  const text = within(await screen.findByRole('list', { name: 'What is in this list' })).getByRole('listitem').textContent;
+  expect(text).toContain('Due date: 5\u00a0Jan\u00a02027 → 5\u00a0Feb\u00a02027');
+  expect(text).toContain('Starts at: 5\u00a0Feb\u00a02027\u00a009:30');
+  expect(text).toContain('Number: INV-2027-02-05');
+  expect(text).toContain('Other: 2027-02-31');
+});
+
+it('says which field on the line that opens its other language', async () => {
+  proposals = [list({ items: [row(1, { arguments: { id: 1, notes: { en: 'Thank you', ar: 'شكرًا' } } })] })];
+  render(<ApprovalsPage />);
+
+  const item = within(await screen.findByRole('list', { name: 'What is in this list' })).getByRole('listitem');
+  expect(within(item).getByRole('button', { name: 'Notes · Also in Arabic' })).toBeInTheDocument();
+  expect(within(item).queryByText('Notes', { exact: true })).not.toBeInTheDocument();
 });
 
 it('shows a row for the person under the name, which is not said twice', async () => {

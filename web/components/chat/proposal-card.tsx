@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { useFormattingLocale, useTranslation, type TranslateFn } from '@whity/features/i18n';
+import { useDateWords, type DateWords } from '@/components/agents/date-words';
 import { proposalChanges, type ReadableChange } from '@/components/agents/proposal-changes';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
 import { SubjectParts } from '@/components/agents/proposal-subject';
@@ -23,16 +24,17 @@ import type { ChatProposal } from '@/lib/chat-wire';
 const SHOWN = 6;
 
 /** What it changes, as Approvals and easy mode word it; none for a list, a plan or a preview that failed. */
-function changesOf(asked: AgentProposal, language: string | undefined): ReadableChange[] {
+function changesOf(asked: AgentProposal, language: string | undefined, dates: DateWords): ReadableChange[] {
   if (asked.previewFailed || asked.items) return [];
   // The record is named by its subject, not by its number.
   const { id, ...args } = (asked.arguments ?? {}) as Record<string, unknown>;
-  return proposalChanges({ ...asked, arguments: id !== undefined && !asked.subject ? { id, ...args } : args }, language);
+  return proposalChanges({ ...asked, arguments: id !== undefined && !asked.subject ? { id, ...args } : args }, language, dates);
 }
 
 export function ProposalCard({ proposal, place }: { proposal: ChatProposal; place: { chat: number; message: number; thread: number | null } }) {
   const t = useTranslation('chat');
   const language = useFormattingLocale();
+  const dates = useDateWords();
   const router = useRouter();
   const params = useSearchParams();
   const mine = proposal.can_decide && proposal.status === 'waiting';
@@ -44,7 +46,7 @@ export function ProposalCard({ proposal, place }: { proposal: ChatProposal; plac
     return ((await response.json()) as { data: AgentProposal[] }).data.find((one) => one.id === proposal.id) ?? null;
   }, [mine, proposal.id]);
   const asked = mine ? read.data : null;
-  const changes = asked === null ? [] : changesOf(asked, language);
+  const changes = asked === null ? [] : changesOf(asked, language, dates);
 
   const open = () => {
     const here = new URLSearchParams(params?.toString() ?? '');
