@@ -311,6 +311,23 @@ final class JobRepository
     }
 
     /**
+     * Put back a job this worker took and didn't start. The try that
+     * {@see reserve()} counted is given back with it.
+     */
+    public function giveBack(int $id, int $attempt, int $seconds): bool
+    {
+        // @tenant-guard-ignore: worker puts back a job it never started, by id (system infra; cross-tenant queue).
+        $stmt = $this->pdo->prepare(
+            "UPDATE jobs
+                SET status = 'pending', reserved_at = NULL, attempts = attempts - 1, available_at = :available_at, updated_at = NOW()
+              WHERE id = :id AND status = 'reserved' AND attempts = :attempt"
+        );
+        $stmt->execute([':available_at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $id, ':attempt' => $attempt]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
      * Dead-letter an exhausted job (kept for inspection/replay).
      */
     public function deadLetter(int $id, string $error): void

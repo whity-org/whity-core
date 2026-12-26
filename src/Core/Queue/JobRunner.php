@@ -54,6 +54,33 @@ final class JobRunner
         $this->activation = $activation;
     }
 
+    /** How long a job waits for its plugin to be turned on again, and how often it is looked at. */
+    private const WAITS_FOR_PLUGIN = 86400;
+    private const LOOKS_AGAIN = 300;
+
+    /** @var (\Closure(string): ?int)|null */
+    private ?\Closure $turnedOffSince = null;
+
+    /**
+     * A store update leaves the plugin off until the operator turns it on, and
+     * a worker that starts in between has no handler for its jobs. They wait
+     * then, for a day (WHIT-2144).
+     *
+     * @param \Closure(string): ?int $turnedOffSince a plugin's slug => since when it is off for everybody; null when it isn't
+     */
+    public function setTurnedOff(\Closure $turnedOffSince): void
+    {
+        $this->turnedOffSince = $turnedOffSince;
+    }
+
+    private function waitsForItsPlugin(string $name): bool
+    {
+        $slug = strstr($name, JobRegistry::NAMESPACE_SEPARATOR, true);
+        $since = $slug === false || $this->turnedOffSince === null ? null : ($this->turnedOffSince)($slug);
+
+        return $since !== null && time() - $since < self::WAITS_FOR_PLUGIN;
+    }
+
     /** What else to reset after every job: the web kernel's per-request reads (#2205). */
     private ?\Closure $afterJob = null;
 
@@ -102,6 +129,12 @@ final class JobRunner
         $name = (string) $job['name'];
         $handler = $this->registry->get($name);
 
+        if ($handler === null && $this->waitsForItsPlugin($name)) {
+            $this->repo->giveBack($id, (int) $job['attempts'], self::LOOKS_AGAIN);
+            $this->logger->info('Job waits: its plugin is turned off', ['job' => $name, 'id' => $id]);
+
+            return;
+        }
         if ($handler === null) {
             $this->logger->error('No handler registered for job', ['job' => $name, 'id' => $id]);
             $this->repo->deadLetter($id, 'No handler registered for job: ' . $name);

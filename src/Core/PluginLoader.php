@@ -4603,6 +4603,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * Since when the plugin with this slug is turned off for everybody, by its
+     * mark on disk; null when it isn't (WHIT-2144). Its code isn't loaded: the
+     * installer makes sure that the name on disk is the plugin's own.
+     */
+    public function turnedOffSince(string $slug): ?int
+    {
+        clearstatcache();
+        foreach (glob($this->pluginDir . '/*/' . self::DIR_DISABLED_SENTINEL) ?: [] as $mark) {
+            if (\Whity\Core\Support\SourceSlug::from(basename(dirname($mark))) === $slug) {
+                return filemtime($mark) ?: null;
+            }
+        }
+        foreach (glob($this->pluginDir . '/*.php.disabled') ?: [] as $file) {
+            // The mark is the file's new name, which only the change time tells.
+            if (\Whity\Core\Support\SourceSlug::from(basename($file, '.php.disabled')) === $slug) {
+                return filectime($file) ?: null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Persist an administrative disable to disk so other workers converge (WC-210).
      *
      * Single-file plugins are renamed `Foo.php` -> `Foo.php.disabled` (discovery
