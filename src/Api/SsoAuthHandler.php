@@ -149,6 +149,8 @@ final class SsoAuthHandler
          * accepts only some email domains can take them. Null ignores the claim.
          */
         private readonly ?\Whity\Core\Identity\WhityIdEmails $whityIdEmails = null,
+        /** WHIT-2117: asks the person before an app gets its code. Null refuses `mode=native`. */
+        private readonly ?AppSignInHandler $appSignIn = null,
     ) {
     }
 
@@ -543,7 +545,7 @@ final class SsoAuthHandler
         // reauth, a link, a join, a form or an invitation.
         $native = null;
         if ($this->query('mode') === 'native') {
-            if ($this->nativeCodes === null || $reauth !== null || $linkProfileId !== null
+            if ($this->nativeCodes === null || $this->appSignIn === null || $reauth !== null || $linkProfileId !== null
                 || $joinTenantId !== null || $form !== null || $inviteToken !== ''
             ) {
                 return $this->fail('native_unavailable');
@@ -917,10 +919,10 @@ final class SsoAuthHandler
         }
 
         // WHIT-1406: a native app gets a one-time code on its loopback
-        // listener and exchanges it for a token-mode session itself. No
-        // cookie is set here: the browser that signed in holds nothing.
+        // listener, once the person said so, and exchanges it for a token-mode
+        // session itself. The browser that signed in holds no session.
         if ($this->nativeCallback !== null) {
-            return $this->nativeReturn($flow, $profileId, $email, $providerId, $tenantId, $ctx, $request);
+            return $this->nativeReturn($flow, $profileId, $email, $providerId, $tenantId, $ctx);
         }
 
         // Mint the session (sets cookies as a side effect). Global-trust logs the
@@ -1436,7 +1438,7 @@ final class SsoAuthHandler
         if ($native !== null) {
             // The app is waiting on 127.0.0.1; a bounce to the login page would
             // leave it waiting. The reason is the same non-enumerating code.
-            return self::loopbackRedirect($native, ['error' => $reason]);
+            return self::loopbackRedirect((int) $native['native_port'], (string) $native['native_state'], ['error' => $reason]);
         }
 
         $reauth = $this->reauthCallback;
@@ -1502,55 +1504,36 @@ final class SsoAuthHandler
      * `/start`, with the app's own state echoed, so a redirect can't be
      * pointed anywhere else by anything that happened in between.
      *
-     * @param array<string, mixed> $flow
      * @param array<string, string> $query
      */
-    private static function loopbackRedirect(array $flow, array $query): Response
+    public static function loopbackRedirect(int $port, string $state, array $query): Response
     {
-        $port = (int) $flow['native_port'];
-        $query = ['state' => (string) $flow['native_state']] + $query;
+        $query = ['state' => $state] + $query;
 
-        return new Response(302, '', ['Location' => 'http://127.0.0.1:' . $port . '/callback?' . http_build_query($query)]);
+        // 303: what follows an answer from a form is always a plain GET.
+        return new Response(303, '', ['Location' => 'http://127.0.0.1:' . $port . '/callback?' . http_build_query($query)]);
     }
 
     /**
-     * WHIT-1406: the person is signed in by the provider; give the native app a
-     * one-time code bound to the PKCE challenge it sent, and audit it. The code
-     * carries the provider's trust tier, so `exchange()` confines the session
-     * exactly as a browser sign-in through the same provider would be.
+     * The person is signed in by the provider: ask them whether the app may be
+     * too (WHIT-1406, WHIT-2117). Only their Continue makes the app's one-time
+     * code, bound to the PKCE challenge it sent. It carries the provider's trust
+     * tier, so `exchange()` confines the session exactly as a browser sign-in
+     * through the same provider would be.
      *
      * @param array<string, mixed> $flow
      */
-    private function nativeReturn(
-        array $flow,
-        int $profileId,
-        string $email,
-        int $providerId,
-        int $tenantId,
-        FederatedProviderContext $ctx,
-        Request $request,
-    ): Response {
-        if ($this->nativeCodes === null || !is_string($flow['native_challenge'] ?? null)) {
+    private function nativeReturn(array $flow, int $profileId, string $email, int $providerId, int $tenantId, FederatedProviderContext $ctx): Response
+    {
+        if ($this->appSignIn === null || !is_string($flow['native_challenge'] ?? null)) {
             return $this->fail('native_unavailable');
         }
-        $code = $this->nativeCodes->issue(
-            $profileId,
-            $email,
-            $providerId,
-            $tenantId,
-            !$ctx->isGlobalTrust(),
-            (string) $flow['native_challenge'],
-            self::NATIVE_CODE_TTL,
-        );
-        $this->audit?->record('auth.native.code_issued', [
-            'tenant_id'   => null,
-            'actor_id'    => $profileId,
-            'target_type' => 'profile',
-            'target_id'   => $profileId,
-            'metadata'    => ['provider_key' => (string) ($flow['provider_key'] ?? ''), 'port' => (int) $flow['native_port']],
-        ]);
 
-        return self::loopbackRedirect($flow, ['code' => $code]);
+        return $this->appSignIn->ask($profileId, $email, $providerId, (string) ($flow['provider_key'] ?? ''), $tenantId, !$ctx->isGlobalTrust(), [
+            'port' => (int) $flow['native_port'],
+            'challenge' => (string) $flow['native_challenge'],
+            'state' => (string) $flow['native_state'],
+        ]);
     }
 
     /**

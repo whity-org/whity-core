@@ -9256,6 +9256,15 @@ $oidcEngine = new \Whity\Auth\Oidc\OidcEngine(
     $jwtParser
 );
 $externalIdentityRepository = new \Whity\Core\Identity\ExternalIdentityRepository($db->getPdo());
+// WHIT-2117: a person says yes before an app on their device is signed in.
+$appSignInHandler = new \Whity\Api\AppSignInHandler(
+    $db->getPdo(),
+    $jwtParser,
+    new \Whity\Auth\NativeSignInCodes($db->getPdo()),
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    static fn (int $profileId): string => $requestLanguage->resolve($profileId),
+    $auditLogger,
+);
 $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     $oidcEngine,
     new \Whity\Core\Identity\IdentityProviderRepository($db->getPdo()),
@@ -9305,6 +9314,7 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     // WHIT-1547: the other proved addresses Whity ID sends (`whity_emails`),
     // so one account can join workspaces that accept only some email domains.
     new \Whity\Core\Identity\WhityIdEmails($db->getPdo(), $emailDomainPolicy, $auditLogger),
+    $appSignInHandler,
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
@@ -9319,6 +9329,8 @@ $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAu
 // listener for a token-mode session. Public like the rest of /auth/sso/
 // (EnforceTenantIsolation::PUBLIC_ROUTE_PREFIXES); the code is the credential.
 $router->register('POST', '/api/auth/sso/native/exchange', [$ssoAuthHandler, 'exchange'], null);
+$router->register('GET', '/api/auth/sso/native/confirm', [$appSignInHandler, 'show'], null);
+$router->register('POST', '/api/auth/sso/native/confirm', [$appSignInHandler, 'answer'], null);
 // WHIT-994: after a sign-in that found no workspace. Public like select-tenant:
 // the caller holds only the short-lived workspace_setup cookie the callback
 // set (no session). The POST creates their workspace only when every gate in

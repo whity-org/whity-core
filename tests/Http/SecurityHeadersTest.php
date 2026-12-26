@@ -159,6 +159,22 @@ class SecurityHeadersTest extends TestCase
         );
     }
 
+    /** WHIT-2117: only that exact policy goes without the sandbox; one letter more and it is any other handler's. */
+    public function testTheScriptlessFormPageKeepsItsOriginAndNothingElseDoes(): void
+    {
+        $page = SecurityHeaders::SCRIPTLESS_FORM_PAGE;
+        $this->assertStringContainsString("default-src 'none'", $page);
+        $this->assertStringContainsString("frame-ancestors 'none'", $page);
+        $this->assertStringNotContainsString('script-src', $page);
+
+        $own = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page]);
+        $this->assertArrayNotHasKey('Content-Security-Policy', $own, 'the page\'s own policy is the one sent');
+        $this->assertSame('DENY', $own['X-Frame-Options'] ?? null);
+
+        $other = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page . "; script-src 'self'"]);
+        $this->assertStringContainsString('sandbox', $other['Content-Security-Policy'] ?? '');
+    }
+
     public function testRespectingHandlerCspKeepsTheDefaultWhenResponseHasNone(): void
     {
         $securityHeaders = SecurityHeaders::headers('production');

@@ -65,6 +65,15 @@ final class SecurityHeaders
      */
     private const FRAMED_SANDBOX = 'sandbox allow-scripts allow-forms';
 
+    /**
+     * The policy of a page the server writes itself, with a plain form and no
+     * script at all (WHIT-2117). Sent as it is, without the sandbox: that would
+     * take the page's origin, and with it the cookie its form needs. Nothing is
+     * lost, since no script can run under it. The form may lead on to an app
+     * listening on this same device, which `form-action` checks as well.
+     */
+    public const SCRIPTLESS_FORM_PAGE = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'";
+
     private const NOSNIFF = 'nosniff';
     private const FRAME_OPTIONS = 'DENY';
     // JSON-only surface: lock everything down. frame-ancestors is the
@@ -158,6 +167,12 @@ final class SecurityHeaders
     {
         $handlerCsp = $responseHeaders[self::CSP_HEADER_KEY] ?? null;
         if (!is_string($handlerCsp)) {
+            return $securityHeaders;
+        }
+
+        if ($handlerCsp === self::SCRIPTLESS_FORM_PAGE) {
+            unset($securityHeaders[self::CSP_HEADER_NAME]);
+
             return $securityHeaders;
         }
 

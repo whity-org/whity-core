@@ -135,6 +135,17 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             phones: new \Whity\Core\Identity\PersonalPhone($this->pdo),
             audit: new AuditLogger($this->pdo, new NullLogger()),
             nativeCodes: new \Whity\Auth\NativeSignInCodes($this->pdo, fn (): int => $this->now),
+            appSignIn: $this->appSignIn = new \Whity\Api\AppSignInHandler(
+                $this->pdo,
+                $this->jwtParser,
+                new \Whity\Auth\NativeSignInCodes($this->pdo, fn (): int => $this->now),
+                self::APP_URL,
+                fn (): string => $this->reads,
+                new AuditLogger($this->pdo, new NullLogger()),
+                static function (string $token): void {
+                    $_COOKIE['app_sign_in_token'] = $token;
+                },
+            ),
         );
         $this->handler = ($this->makeHandler)();
 
@@ -142,6 +153,9 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         $_GET = [];
         $_COOKIE = [];
     }
+
+    private \Whity\Api\AppSignInHandler $appSignIn;
+    private string $reads = 'en';
 
     /** Puts error_log back after a test that captured it. */
     private ?\Closure $restoreErrorLog = null;
@@ -1367,6 +1381,42 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         return $query;
     }
 
+    /** What the page's form sends, through the checks that stand before every request. */
+    private function answerApp(?string $check, string $answer = 'continue'): \Whity\Sdk\Http\Response
+    {
+        $request = new Request(
+            'POST',
+            \Whity\Api\AppSignInHandler::PAGE,
+            ['Content-Type' => 'application/x-www-form-urlencoded', 'Cookie' => 'access_token=somebody', 'Origin' => 'null'],
+            http_build_query(['check' => $check, 'answer' => $answer]),
+        );
+
+        return (new \Whity\Http\Middleware\RequestBodyValidator())->handle(
+            $request,
+            fn (Request $r): \Whity\Sdk\Http\Response => (new \Whity\Http\Middleware\CsrfGuard())->handle($r, fn (Request $r2): \Whity\Sdk\Http\Response => $this->appSignIn->answer($r2)),
+        );
+    }
+
+    private function appPage(): \Whity\Sdk\Http\Response
+    {
+        return $this->appSignIn->show(new Request('GET', \Whity\Api\AppSignInHandler::PAGE, [], ''));
+    }
+
+    private function checkOnPage(): string
+    {
+        self::assertSame(1, preg_match('/name="check" value="([0-9a-f]{32})"/', $this->appPage()->getBody(), $m));
+
+        return (string) ($m[1] ?? '');
+    }
+
+    /** @return array<string, string> what the app hears once the person pressed Continue */
+    private function continueInApp(): array
+    {
+        self::assertSame(\Whity\Api\AppSignInHandler::PAGE, $this->location($this->runCallback()));
+
+        return $this->loopbackQuery($this->answerApp($this->checkOnPage()));
+    }
+
     /** @param array<string, string> $headers */
     private function exchange(string $code, string $verifier = self::NATIVE_VERIFIER, array $headers = ['X-Auth-Mode' => 'token']): \Whity\Sdk\Http\Response
     {
@@ -1424,15 +1474,73 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertStringContainsString('sso_error=native_unavailable', $this->location($res));
     }
 
-    public function testNativeCallbackSendsAOneTimeCodeToTheLoopbackAndSetsNoSession(): void
+    /** WHIT-2117: signing in at the provider alone gives an app nothing. */
+    public function testThePersonIsAskedBeforeAnAppGetsAnything(): void
     {
         $this->linkIdentity();
         $this->primeNativeFlow();
 
         $res = $this->runCallback();
+        self::assertSame(\Whity\Api\AppSignInHandler::PAGE, $this->location($res), 'to the page, not to the app');
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
 
-        self::assertSame(302, $res->getStatusCode());
-        $query = $this->loopbackQuery($res);
+        $page = $this->appPage();
+        self::assertSame(200, $page->getStatusCode());
+        foreach (['An app on this device wants to sign in to', 'Alice', 'alice@acme.test', 'press Cancel', '>Continue<', '>Cancel<'] as $said) {
+            self::assertStringContainsString($said, $page->getBody());
+        }
+        self::assertStringNotContainsString('<script', $page->getBody());
+        self::assertStringNotContainsString('43127', $page->getBody());
+        self::assertSame(\Whity\Http\SecurityHeaders::SCRIPTLESS_FORM_PAGE, $page->getHeaders()['content-security-policy'] ?? null);
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'), 'looking at the page answers nothing');
+
+        $this->reads = 'ar';
+        self::assertStringContainsString('dir="rtl"', $this->appPage()->getBody());
+        self::assertStringContainsString('متابعة', $this->appPage()->getBody());
+    }
+
+    public function testCancelTellsTheAppAndMakesNoCode(): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $this->runCallback();
+        $check = $this->checkOnPage();
+
+        self::assertSame(['state' => 'app-state-12345678', 'error' => 'access_denied'], $this->loopbackQuery($this->answerApp($check, 'cancel')));
+        self::assertSame(410, $this->answerApp($check)->getStatusCode(), 'a no stays a no');
+        self::assertSame(410, $this->appPage()->getStatusCode());
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
+        self::assertSame(1, (int) $this->col("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.native.cancelled'"));
+    }
+
+    public function testOnlyThePagesOwnAnswerCountsAndOnlyOnce(): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+        $this->runCallback();
+        $check = $this->checkOnPage();
+        $cookie = $_COOKIE['app_sign_in_token'];
+
+        self::assertSame(410, $this->answerApp(null)->getStatusCode(), 'without what the page holds');
+        self::assertSame(410, $this->answerApp(str_repeat('0', 32))->getStatusCode(), 'with a guess');
+        unset($_COOKIE['app_sign_in_token']);
+        self::assertSame(410, $this->answerApp($check)->getStatusCode(), 'without the cookie');
+        $_COOKIE['app_sign_in_token'] = $this->jwtParser->create(['check' => $check] + (array) $this->jwtParser->parse($cookie), 300, 'oidc_flow');
+        self::assertSame(410, $this->answerApp($check)->getStatusCode(), 'with a cookie made for something else');
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
+
+        $_COOKIE['app_sign_in_token'] = $cookie;
+        self::assertArrayHasKey('code', $this->loopbackQuery($this->answerApp($check)));
+        self::assertSame(410, $this->answerApp($check)->getStatusCode(), 'pressed twice');
+        self::assertSame(1, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'));
+    }
+
+    public function testNativeCallbackSendsAOneTimeCodeToTheLoopbackAndSetsNoSession(): void
+    {
+        $this->linkIdentity();
+        $this->primeNativeFlow();
+
+        $query = $this->continueInApp();
         self::assertSame('app-state-12345678', $query['state']);
         self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $query['code']);
         self::assertArrayNotHasKey('access_token', $_COOKIE, 'the browser gets no session');
@@ -1445,7 +1553,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         $this->linkIdentity();
         $this->primeNativeFlow();
-        $code = $this->loopbackQuery($this->runCallback())['code'];
+        $code = $this->continueInApp()['code'];
 
         $res = $this->exchange($code);
         self::assertSame(200, $res->getStatusCode(), $res->getBody());
@@ -1472,7 +1580,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         $this->linkIdentity();
         $this->primeNativeFlow();
-        $code = $this->loopbackQuery($this->runCallback())['code'];
+        $code = $this->continueInApp()['code'];
 
         $wrong = $this->exchange($code, 'another-verifier-0123456789abcdefghijklmnopqrstuvwxyz');
         self::assertSame(401, $wrong->getStatusCode());
@@ -1490,7 +1598,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         $this->linkIdentity();
         $this->primeNativeFlow();
-        $code = $this->loopbackQuery($this->runCallback())['code'];
+        $code = $this->continueInApp()['code'];
 
         $this->now += SsoAuthHandler::NATIVE_CODE_TTL + 1;
         $res = $this->exchange($code);
@@ -1505,7 +1613,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         $this->linkIdentity();
         $this->primeNativeFlow();
-        $code = $this->loopbackQuery($this->runCallback())['code'];
+        $code = $this->continueInApp()['code'];
 
         self::assertSame(400, $this->exchange($code, self::NATIVE_VERIFIER, [])->getStatusCode(), 'no X-Auth-Mode: token');
         self::assertSame(400, $this->exchange('short', self::NATIVE_VERIFIER)->getStatusCode());
@@ -1530,7 +1638,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         $this->linkIdentity();
         $this->primeNativeFlow();
-        $stale = $this->loopbackQuery($this->runCallback())['code'];
+        $stale = $this->continueInApp()['code'];
         $this->now += SsoAuthHandler::NATIVE_CODE_TTL + 1;
         self::assertSame(1, (int) $this->col('SELECT COUNT(*) FROM native_sign_in_codes'), 'the expired row waits for a sweep');
 
