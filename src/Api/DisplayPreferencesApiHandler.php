@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\EasyMode\EasyModeStart;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -26,6 +27,9 @@ use Whity\Core\Response;
  * `appModeOwn`: a plugin on in this workspace brings an easy mode of its own, so
  * core shows neither its easy frame nor the choice here (WHIT-1820).
  *
+ * The order of the person's lists in this workspace (WHIT-2151): `inboxOrder` and
+ * `responsesOrder`, newest or oldest, null while they haven't chosen.
+ *
  * Session-gated and strictly self-scoped: the profile comes from the validated
  * token, never the body. No RBAC permission (self-service, like language).
  */
@@ -45,6 +49,7 @@ final class DisplayPreferencesApiHandler
         private readonly TokenValidator $tokenValidator,
         private readonly PDO $db,
         private readonly ?EasyModeStart $easyMode = null,
+        private readonly ?ListOrders $orders = null,
     ) {}
 
     /**
@@ -88,7 +93,11 @@ final class DisplayPreferencesApiHandler
         $contrast = $body['contrast'] ?? null;
         $appMode = $body['appMode'] ?? null;
         $askAppMode = $body['askAppMode'] ?? null;
-        if ($textSize === null && $technical === null && $animations === null && $contrast === null && $appMode === null && $askAppMode === null) {
+        $orders = $this->orders === null ? [] : array_filter([
+            ListOrders::INBOX => $body['inboxOrder'] ?? null,
+            ListOrders::RESPONSES => $body['responsesOrder'] ?? null,
+        ], static fn (mixed $order): bool => $order !== null);
+        if ($textSize === null && $technical === null && $animations === null && $contrast === null && $appMode === null && $askAppMode === null && $orders === []) {
             return Response::error('Nothing to change', 422);
         }
         if ($textSize !== null && !in_array($textSize, self::TEXT_SIZES, true)) {
@@ -108,6 +117,15 @@ final class DisplayPreferencesApiHandler
         }
         if ($askAppMode !== null && !is_bool($askAppMode)) {
             return Response::error('askAppMode must be true or false', 422);
+        }
+
+        foreach ($orders as $order) {
+            if (!in_array($order, ListOrders::ORDERS, true)) {
+                return Response::error('inboxOrder and responsesOrder must be newest or oldest', 422);
+            }
+        }
+        foreach ($orders as $list => $order) {
+            $this->orders?->choose($tenantId, $profileId, $list, $order);
         }
 
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
@@ -149,7 +167,7 @@ final class DisplayPreferencesApiHandler
     }
 
     /**
-     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string, appMode: string|null, askAppMode: bool, appModeStart: string, appModeAsked: bool, appModeOwn: bool}|null
+     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string, appMode: string|null, askAppMode: bool, appModeStart: string, appModeAsked: bool, appModeOwn: bool, inboxOrder: string|null, responsesOrder: string|null}|null
      */
     private function read(int $profileId, int $tenantId): ?array
     {
@@ -171,6 +189,8 @@ final class DisplayPreferencesApiHandler
             'appModeStart'         => $this->easyMode?->startsWith($profileId, $tenantId) ?? EasyModeStart::FULL,
             'appModeAsked'         => $this->easyMode?->asks($profileId, $tenantId) ?? false,
             'appModeOwn'           => $this->easyMode?->ownIn($tenantId) ?? false,
+            'inboxOrder'           => $this->orders?->chosen($tenantId, $profileId, ListOrders::INBOX),
+            'responsesOrder'       => $this->orders?->chosen($tenantId, $profileId, ListOrders::RESPONSES),
         ];
     }
 

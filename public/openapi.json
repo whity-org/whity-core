@@ -75669,7 +75669,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Newest first, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted \u2014 both ordinary states, not failures.",
+                "description": "Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted \u2014 both ordinary states, not failures.",
                 "parameters": [
                     {
                         "name": "form_id",
@@ -75687,6 +75687,20 @@
                         "description": "Restrict to one submitter.",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "required": false,
+                        "description": "`oldest` for the first sent first, `chosen` for the order the caller chose for this list or their workspace starts with. Left out, newest first. A response sent again after changes keeps its place.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "chosen",
+                                "newest",
+                                "oldest"
+                            ]
                         }
                     },
                     {
@@ -112369,13 +112383,13 @@
                 "tags": [
                     "inbox"
                 ],
-                "description": "At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order=newest`, the Inbox's list: urgent first, then the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.",
+                "description": "At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order`, the Inbox's list: urgent first, then the newest or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. Longest waiting counts a form from the day it was first sent.",
                 "parameters": [
                     {
                         "name": "limit",
                         "in": "query",
                         "required": false,
-                        "description": "How many rows (default 6, max 200; with `order=newest` default 25, max 100)",
+                        "description": "How many rows (default 6, max 200; with `order` default 25, max 100)",
                         "schema": {
                             "type": "integer"
                         }
@@ -112384,16 +112398,21 @@
                         "name": "order",
                         "in": "query",
                         "required": false,
-                        "description": "`newest` for the list of the Inbox and Home; omit for the oldest first",
+                        "description": "The list of the Inbox and Home: `chosen` for the order the caller chose or their workspace starts with, or one by name. Left out, a few of the oldest rows and no pages.",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "chosen",
+                                "newest",
+                                "oldest"
+                            ]
                         }
                     },
                     {
                         "name": "state",
                         "in": "query",
                         "required": false,
-                        "description": "With `order=newest`: `done` for what the caller has dealt with instead",
+                        "description": "With `order`: `done` for what the caller has dealt with instead, always newest first",
                         "schema": {
                             "type": "string"
                         }
@@ -112402,7 +112421,7 @@
                         "name": "source",
                         "in": "query",
                         "required": false,
-                        "description": "With `order=newest`: only this kind, a key from `types`",
+                        "description": "With `order`: only this kind, a key from `types`",
                         "schema": {
                             "type": "string"
                         }
@@ -112411,7 +112430,7 @@
                         "name": "cursor",
                         "in": "query",
                         "required": false,
-                        "description": "With `order=newest`: the next_cursor of the previous page",
+                        "description": "With `order`: the next_cursor of the previous page",
                         "schema": {
                             "type": "string"
                         }
@@ -204655,6 +204674,26 @@
                     "appModeOwn": {
                         "type": "boolean",
                         "description": "A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here."
+                    },
+                    "inboxOrder": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "newest",
+                            "oldest",
+                            null
+                        ],
+                        "description": "What the Inbox's To do starts with in this workspace (WHIT-2151). Null while the person hasn't chosen."
+                    },
+                    "responsesOrder": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "newest",
+                            "oldest",
+                            null
+                        ],
+                        "description": "What a form's responses start with in this workspace (WHIT-2151). Null while the person hasn't chosen."
                     }
                 },
                 "required": [
@@ -204720,6 +204759,22 @@
                     "askAppMode": {
                         "type": "boolean",
                         "description": "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."
+                    },
+                    "inboxOrder": {
+                        "type": "string",
+                        "enum": [
+                            "newest",
+                            "oldest"
+                        ],
+                        "description": "What the Inbox's To do starts with, in this workspace."
+                    },
+                    "responsesOrder": {
+                        "type": "string",
+                        "enum": [
+                            "newest",
+                            "oldest"
+                        ],
+                        "description": "What a form's responses start with, in this workspace."
                     }
                 }
             },
@@ -213314,6 +213369,14 @@
                         "items": {
                             "$ref": "#/components/schemas/FormSubmission"
                         }
+                    },
+                    "order": {
+                        "type": "string",
+                        "enum": [
+                            "newest",
+                            "oldest"
+                        ],
+                        "description": "The order these are in (WHIT-2151)."
                     }
                 },
                 "required": [
@@ -259971,6 +260034,14 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "order": {
+                        "type": "string",
+                        "enum": [
+                            "newest",
+                            "oldest"
+                        ],
+                        "description": "The order these rows are in (WHIT-2151)."
                     },
                     "types": {
                         "type": "array",

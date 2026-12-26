@@ -10587,7 +10587,7 @@ export interface paths {
         };
         /**
          * List the tenant's submissions
-         * @description Newest first, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted — both ordinary states, not failures.
+         * @description Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted — both ordinary states, not failures.
          */
         get: operations["get_api_v1_form_submissions"];
         put?: never;
@@ -15826,7 +15826,7 @@ export interface paths {
         };
         /**
          * What is waiting for the caller: every inbox source and their agent proposals, oldest first
-         * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order=newest`, the Inbox's list: urgent first, then the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.
+         * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order`, the Inbox's list: urgent first, then the newest or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. Longest waiting counts a form from the day it was first sent.
          */
         get: operations["get_api_v1_me_waiting"];
         put?: never;
@@ -32490,6 +32490,16 @@ export interface components {
             appModeAsked: boolean;
             /** @description A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here. */
             appModeOwn: boolean;
+            /**
+             * @description What the Inbox's To do starts with in this workspace (WHIT-2151). Null while the person hasn't chosen.
+             * @enum {string|null}
+             */
+            inboxOrder?: "newest" | "oldest" | null;
+            /**
+             * @description What a form's responses start with in this workspace (WHIT-2151). Null while the person hasn't chosen.
+             * @enum {string|null}
+             */
+            responsesOrder?: "newest" | "oldest" | null;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -32512,6 +32522,16 @@ export interface components {
             appMode?: "easy" | "full";
             /** @description The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again. */
             askAppMode?: boolean;
+            /**
+             * @description What the Inbox's To do starts with, in this workspace.
+             * @enum {string}
+             */
+            inboxOrder?: "newest" | "oldest";
+            /**
+             * @description What a form's responses start with, in this workspace.
+             * @enum {string}
+             */
+            responsesOrder?: "newest" | "oldest";
         };
         Document: {
             id: number;
@@ -35244,6 +35264,11 @@ export interface components {
         };
         FormSubmissionListResponse: {
             data: components["schemas"]["FormSubmission"][];
+            /**
+             * @description The order these are in (WHIT-2151).
+             * @enum {string}
+             */
+            order?: "newest" | "oldest";
         };
         FormSubmissionProgress: {
             state: string;
@@ -48905,6 +48930,11 @@ export interface components {
                 total: number;
             };
             unavailable: string[];
+            /**
+             * @description The order these rows are in (WHIT-2151).
+             * @enum {string}
+             */
+            order?: "newest" | "oldest";
             types?: {
                 key: string;
                 label: string;
@@ -105742,6 +105772,8 @@ export interface operations {
                 form_id?: number;
                 /** @description Restrict to one submitter. */
                 submitted_by?: number;
+                /** @description `oldest` for the first sent first, `chosen` for the order the caller chose for this list or their workspace starts with. Left out, newest first. A response sent again after changes keeps its place. */
+                order?: "chosen" | "newest" | "oldest";
                 /** @description 1 for only those that have waited for the office longer than their form says is usual. */
                 late?: number;
                 /** @description Page size (default 50, max 200). */
@@ -134120,15 +134152,15 @@ export interface operations {
     get_api_v1_me_waiting: {
         parameters: {
             query?: {
-                /** @description How many rows (default 6, max 200; with `order=newest` default 25, max 100) */
+                /** @description How many rows (default 6, max 200; with `order` default 25, max 100) */
                 limit?: number;
-                /** @description `newest` for the list of the Inbox and Home; omit for the oldest first */
-                order?: string;
-                /** @description With `order=newest`: `done` for what the caller has dealt with instead */
+                /** @description The list of the Inbox and Home: `chosen` for the order the caller chose or their workspace starts with, or one by name. Left out, a few of the oldest rows and no pages. */
+                order?: "chosen" | "newest" | "oldest";
+                /** @description With `order`: `done` for what the caller has dealt with instead, always newest first */
                 state?: string;
-                /** @description With `order=newest`: only this kind, a key from `types` */
+                /** @description With `order`: only this kind, a key from `types` */
                 source?: string;
-                /** @description With `order=newest`: the next_cursor of the previous page */
+                /** @description With `order`: the next_cursor of the previous page */
                 cursor?: string;
             };
             header?: never;

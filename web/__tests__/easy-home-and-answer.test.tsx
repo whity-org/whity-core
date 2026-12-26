@@ -108,6 +108,22 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
+  it('puts the oldest first across core and plugins for who chose that (WHIT-2151)', async () => {
+    const application = { ...requestRow, at: '2026-12-23 09:00:00', item: { ...request, meta: { ...request.meta, subject_type: 'form_submission', document_id: null, sent_at: '2026-12-01 08:00:00' } } };
+    mockEasy = { actions: [], next: [{ plugin: 'salons', source: '/api/salons/easy-next' }] };
+    mockPluginRoute = async () => ({ ok: true, status: 200, json: async () => ({ data: [{ id: '1', title: 'A salon request', line: null, action: 'Open', path: '/x', kind: 'waiting', at: '2026-12-10T08:00:00Z' }] }) });
+    const newest = { ...waits(application), order: 'newest' };
+    mockWaiting = { ...newest, order: 'oldest' } as typeof mockWaiting;
+    const { unmount } = render(<EasyHome greeting="Good morning, Amro" />);
+    expect(await screen.findByRole('heading', { name: 'Purchase of flour' })).toBeInTheDocument();
+    unmount();
+
+    // Newest first goes by the day it came, which is also after the salon's.
+    mockWaiting = { ...newest, data: [{ ...application, at: '2026-12-02 09:00:00' }] } as typeof mockWaiting;
+    render(<EasyHome greeting="Good morning, Amro" />);
+    expect(await screen.findByRole('heading', { name: 'A salon request' })).toBeInTheDocument();
+  });
+
   it('counts what waits as the list does', async () => {
     mockWaiting = waits(requestRow, proposalRow);
     render(<EasyAnswer />);

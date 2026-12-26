@@ -30,7 +30,7 @@ By how undoable an action is (P.4): undoable actions happen at once with **Undo*
 
 | Screen | Pattern | Notes |
 | --- | --- | --- |
-| Inbox (A02) | List | One list of everything waiting, urgent first, then newest (M.43); To do, Mentions, Updates, Done; one filter, All types; states the app composes and translates |
+| Inbox (A02) | List | One list of everything waiting, urgent first, then newest, or oldest for who chose that (M.43); To do, Mentions, Updates, Done; one filter, All types; states the app composes and translates |
 | Users (A10) | List + record | Invite people; filters for role, unit, two-step; bulk change role; the record has Overview, Access, History and the save bar |
 | Roles (A12) | List + record | Built-in roles marked and read-only; the Access tab is a grid of areas by See, Create, Change, Delete, Approve |
 | User groups (A11) | List + drawer | Groups are rules; the drawer shows who is in it right now |

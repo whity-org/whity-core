@@ -2454,7 +2454,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('GET', '/api/form-submissions', 'forms:read', [
                 'summary' => "List the tenant's submissions",
-                'description' => 'Newest first, optionally narrowed by `form_id` or `submitted_by`. '
+                'description' => 'Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. '
                     . 'Each row carries the form key and name so a list renders without a round trip '
                     . 'per row. `document_id` is null for a submission to a form with no route template '
                     . '(it collected, it did not circulate) and for one whose document was later '
@@ -2463,6 +2463,7 @@ final class CoreApiSchemas
                 'parameters' => [
                     self::queryParam('form_id', 'integer', 'Restrict to one form.'),
                     self::queryParam('submitted_by', 'integer', 'Restrict to one submitter.'),
+                    ['name' => 'order', 'in' => 'query', 'required' => false, 'description' => '`oldest` for the first sent first, `chosen` for the order the caller chose for this list or their workspace starts with. Left out, newest first. A response sent again after changes keeps its place.', 'schema' => ['type' => 'string', 'enum' => ['chosen', 'newest', 'oldest']]],
                     self::queryParam('late', 'integer', '1 for only those that have waited for the office longer than their form says is usual.'),
                     self::queryParam('limit', 'integer', 'Page size (default 50, max 200).'),
                     self::queryParam('offset', 'integer', 'Rows to skip.'),
@@ -9660,7 +9661,8 @@ final class CoreApiSchemas
                     'total' => self::int(),
                 ], ['inbox', 'proposals', 'total']),
                 'unavailable' => ['type' => 'array', 'items' => self::str()],
-                // Only with `order=newest` (WHIT-1816).
+                // Only with `order` (WHIT-1816).
+                'order' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'The order these rows are in (WHIT-2151).'],
                 'types' => ['type' => 'array', 'items' => self::object([
                     'key' => self::str(),
                     'label' => self::str(),
@@ -12371,7 +12373,10 @@ final class CoreApiSchemas
                 'easy' => self::bool() + ['description' => 'In the caller\'s own list only: whether it opens on their easy page.'],
                 'late' => self::bool() + ['description' => 'In the office\'s list only: whether it has waited for the office longer than the form says is usual.'],
             ], ['id', 'tenant_id', 'form_id', 'form_version', 'data', 'submitted_at']),
-            'FormSubmissionListResponse' => self::listEnvelope('FormSubmission'),
+            'FormSubmissionListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSubmission')],
+                'order' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'The order these are in (WHIT-2151).'],
+            ], ['data']),
             'FormSubmissionDetailResponse' => self::dataEnvelope([
                 'allOf' => [
                     SchemaBuilder::ref('FormSubmission'),
@@ -14739,6 +14744,8 @@ final class CoreApiSchemas
                 'appModeStart' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => "What the workspace starts people with who haven't chosen (WHIT-1812). The person's own answer always wins."],
                 'appModeAsked' => self::bool() + ['description' => 'Whether a workspace of theirs asks its people after they sign in (WHIT-1812).'],
                 'appModeOwn' => self::bool() + ['description' => 'A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here.'],
+                'inboxOrder' => ['type' => 'string', 'nullable' => true, 'enum' => ['newest', 'oldest', null], 'description' => "What the Inbox's To do starts with in this workspace (WHIT-2151). Null while the person hasn't chosen."],
+                'responsesOrder' => ['type' => 'string', 'nullable' => true, 'enum' => ['newest', 'oldest', null], 'description' => "What a form's responses start with in this workspace (WHIT-2151). Null while the person hasn't chosen."],
             ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode', 'askAppMode', 'appModeStart', 'appModeAsked', 'appModeOwn']),
             'EasyModeAction' => self::object([
                 'key' => self::str(),
@@ -14768,6 +14775,8 @@ final class CoreApiSchemas
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
                 'appMode' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => 'Easy mode or the full app (WHIT-1800), in every workspace.'],
                 'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
+                'inboxOrder' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => "What the Inbox's To do starts with, in this workspace."],
+                'responsesOrder' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => "What a form's responses start with, in this workspace."],
             ], []),
             'NotificationPreferencesUpdateRequest' => self::object([
                 'preferences' => ['type' => 'array', 'items' => SchemaBuilder::ref('NotificationPreferenceEntry'), 'description' => 'Entries of `{type, channel, enabled}` to set for the signed-in user. Transactional notification types cannot be turned off.'],
@@ -21675,15 +21684,16 @@ final class CoreApiSchemas
                 'schema' => [
                     'summary' => "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
                     'description' => 'At most `limit` rows, with the real totals in `counts`. A source that fails is named in '
-                        . '`unavailable` and the rest is still served. With `order=newest`, the Inbox\'s list: urgent first, then '
-                        . 'the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.',
+                        . '`unavailable` and the rest is still served. With `order`, the Inbox\'s list: urgent first, then the newest '
+                        . 'or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. '
+                        . 'Longest waiting counts a form from the day it was first sent.',
                     'tags' => ['inbox'],
                     'parameters' => [
-                        self::queryParam('limit', 'integer', 'How many rows (default 6, max 200; with `order=newest` default 25, max 100)'),
-                        self::queryParam('order', 'string', '`newest` for the list of the Inbox and Home; omit for the oldest first'),
-                        self::queryParam('state', 'string', 'With `order=newest`: `done` for what the caller has dealt with instead'),
-                        self::queryParam('source', 'string', 'With `order=newest`: only this kind, a key from `types`'),
-                        self::queryParam('cursor', 'string', 'With `order=newest`: the next_cursor of the previous page'),
+                        self::queryParam('limit', 'integer', 'How many rows (default 6, max 200; with `order` default 25, max 100)'),
+                        ['name' => 'order', 'in' => 'query', 'required' => false, 'description' => 'The list of the Inbox and Home: `chosen` for the order the caller chose or their workspace starts with, or one by name. Left out, a few of the oldest rows and no pages.', 'schema' => ['type' => 'string', 'enum' => ['chosen', 'newest', 'oldest']]],
+                        self::queryParam('state', 'string', 'With `order`: `done` for what the caller has dealt with instead, always newest first'),
+                        self::queryParam('source', 'string', 'With `order`: only this kind, a key from `types`'),
+                        self::queryParam('cursor', 'string', 'With `order`: the next_cursor of the previous page'),
                     ],
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),

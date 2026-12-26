@@ -776,6 +776,11 @@ final class SettingsRegistry
     // only adds an offer; the normal form stays, and both share one draft.
     public const FORMS_GUIDED_MODE = 'forms.guided_mode';
 
+    // WHIT-2151. What the Inbox's To do and a form's responses start with, for
+    // people who haven't chosen: `newest` (M.43) or `oldest`, for an office that
+    // answers in the order people applied.
+    public const LISTS_START_ORDER = 'lists.start_order';
+
     // WHIT-1874. One email on work days to each person with a request or document
     // waiting for them: how many, and how long the oldest has waited. Off until an
     // admin turns it on, because it emails people who never asked for it.
@@ -1480,6 +1485,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
         self::FORMS_GUIDED_MODE,
+        self::LISTS_START_ORDER,
         self::DOCUMENTS_WAITING_EMAIL,
         self::EASY_MODE_ASK,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
@@ -1598,6 +1604,7 @@ final class SettingsRegistry
         // DEFAULT sits: `minimal` is the middle value and stays the default,
         // because it is what shipped and adding a quieter level must not change
         // what any existing tenant discloses.
+        self::LISTS_START_ORDER => ['newest', 'oldest'],
         self::DOCUMENTS_QR_PUBLIC_DETAIL => ['undated', 'minimal', 'stage', 'described', 'signed'],
         // 'internal' stores errors in this deployment's own database (no extra
         // infrastructure); 'sentry' ships them to any Sentry-PROTOCOL backend —
@@ -1822,6 +1829,7 @@ final class SettingsRegistry
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
         self::FORMS_GUIDED_MODE => 'false',
+        self::LISTS_START_ORDER => 'newest',
         self::DOCUMENTS_WAITING_EMAIL => 'false',
         self::EASY_MODE_START => 'full',
         self::EASY_MODE_ASK => 'false',
@@ -2411,7 +2419,7 @@ final class SettingsRegistry
             self::DOCUMENTS_ROUTING_APPROVAL_QUORUM => self::validateRoutingApprovalQuorum($value),
             self::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS => self::validateRoutingNotificationChannels($value),
             self::DOCUMENTS_QR_ENABLED => self::validateBoolean($value, self::DOCUMENTS_QR_ENABLED),
-            self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
+            self::DOCUMENTS_QR_PUBLIC_DETAIL, self::LISTS_START_ORDER => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
             self::DOCUMENTS_WAITING_EMAIL => self::validateBoolean($value, self::DOCUMENTS_WAITING_EMAIL),

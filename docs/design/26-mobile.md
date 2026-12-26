@@ -32,7 +32,7 @@ A **bottom tab bar** (M.2, CH.3): **Home**, **Inbox**, the centre **Create** but
 | Tab | What it holds | Cards |
 | --- | --- | --- |
 | Home | Waiting for you, one decision at a time by default or as a list (M.10); today's numbers | `TmHome`, `TmDecisionVariants` |
-| Inbox | To do, Mentions, Updates, Done, with one filter beside them; urgent first, then newest; search at the bottom (M.43) | `TmInbox` |
+| Inbox | To do, Mentions, Updates, Done, with the order and one filter beside them; urgent first, then newest, or oldest for who chose that; search at the bottom (M.43) | `TmInbox` |
 | Create | Ask an agent, then six tiles chosen by role and editable (M.11) | `TmCreateAgents`, `TmCreateFlows` |
 | Chat | People and agents in one chat: direct chats and groups (CH.1–CH.3), and Agents today | `TmChat`, `TmCreateAgents`, `TmSearchMobile` |
 | More | Your card, workspaces, My work, Manage (admins), You, Help (M.41) | `TmMore` and the pages below |

@@ -5551,6 +5551,7 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
     new \Whity\Core\Form\UsualAnswerTime($db->getPdo(), $settingsService),
+    new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService),
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
 // WHIT-1714: forms already sent, moved to another route: shown first, then moved.
@@ -8298,7 +8299,7 @@ $router->register('DELETE', '/api/me/push-devices/{id:\d+}', [$pushDevicesHandle
 // WHIT-1812: what each workspace's people start with, and whether they are asked.
 $easyModeStart = new \Whity\Core\EasyMode\EasyModeStart($db->getPdo(), $settingsService, static fn (int $tenantId): array => $pluginLoader->getEasyModes($tenantId));
 \Whity\register_service(\Whity\Sdk\Easy\EasyMode::class, new \Whity\Core\EasyMode\HostEasyMode($db->getPdo(), $easyModeStart));
-$displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo(), $easyModeStart);
+$displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo(), $easyModeStart, new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService));
 $router->register('GET', '/api/me/display-preferences', [$displayPreferencesHandler, 'get'], null);
 $router->register('PUT', '/api/me/display-preferences', [$displayPreferencesHandler, 'update'], null);
 
@@ -9884,7 +9885,7 @@ $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$age
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/preview', [$agentProposalsHandler, 'previewAgain'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
 // WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
-// oldest first for Home, urgent and newest first for the Inbox. Session-gated and self-scoped like the two surfaces it reads.
+// in the order the person chose (WHIT-2151). Session-gated and self-scoped like the two surfaces it reads.
 $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
     $inboxSourceRegistry,
     $agentProposals,
@@ -9892,6 +9893,7 @@ $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
     $agentProposalSubjects,
     static fn (): array => \Whity\Core\Navigation\HiddenNavIds::all($settingsService),
     $mcpToolCatalogue,
+    new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService),
 );
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only

@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Badge } from "@whity/ui/badge"
 import { Button } from "@whity/ui/button"
 import { DataTable } from "@whity/ui/data-table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@whity/ui/dialog"
+import { OrderMenu } from "@whity/ui/order-menu"
 import { AccessDeniedPanel, AreaError, EmptyFirstTime, LoadingRows } from "@whity/ui/page-states"
 
 import { useDateDisplay } from "../datetime"
@@ -16,7 +17,7 @@ import { MoveRouteDialog } from "./move-route-dialog"
 import { ResponsesSummaryCards } from "./responses-summary"
 import { UnfinishedCard } from "./unfinished-forms"
 import { useUsualAnswer } from "./usual-answer"
-import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
+import type { FieldDraft, FormsScreenEnv, ResponsesOrder, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
 import { ContentDirection } from "@whity/ui/content-direction"
 
@@ -88,26 +89,46 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   const [openId, setOpenId] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
   const [summary, setSummary] = useState<ResponsesSummary | null>(null)
+  const [order, setOrder] = useState<ResponsesOrder>("newest")
+  // What was picked here; until then the server knows what this person starts with.
+  const picked = useRef<ResponsesOrder | null>(null)
 
   const load = useCallback(async () => {
     setFailure(null)
     // The summary is a bonus: a server without it leaves the table as it was.
     void api.getSummary(formId, "").then((result) => setSummary(result.ok ? result.data : null))
     // The late ones are the oldest, so the newest 200 may not have them.
-    void api.listLateSubmissions(formId, "").then((result) => {
+    void api.listLateSubmissions(formId, picked.current, "").then((result) => {
       const found = result.ok ? result.data : []
       setLate(found)
       if (found.length === 0) setOnlyLate(false)
     })
-    const result = await api.listSubmissions(formId, t("responses.error", "The responses could not be loaded."))
-    if (result.ok) setRows(result.data)
-    else setFailure({ denied: result.status === 403, message: result.message })
+    const asked = picked.current
+    const result = await api.listResponses(formId, asked, t("responses.error", "The responses could not be loaded."))
+    // Another order was picked while this one was read.
+    if (asked !== picked.current) return
+    if (result.ok) {
+      setRows(result.data.rows)
+      setOrder(result.data.order)
+    } else setFailure({ denied: result.status === 403, message: result.message })
   }, [api, formId, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch on mount is the effect
     void load()
   }, [load])
+
+  const reorder = async (next: ResponsesOrder) => {
+    picked.current = next
+    setOrder(next)
+    void load()
+    const kept = await api.rememberResponsesOrder(next, t("responses.order.failed", "The order could not be saved for next time."))
+    if (!kept.ok) env.notify(kept.message, "error")
+  }
+  const orders = [
+    { value: "newest", label: t("responses.order.newest", "Newest first") },
+    { value: "oldest", label: t("responses.order.oldest", "Oldest first") },
+  ] as const
 
   const headers = [t("responses.col.reference", "Reference"), t("responses.col.submitted", "Submitted"), t("responses.col.routing", "Where it is")]
 
@@ -164,6 +185,17 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
           {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
         </>
       )}
+      <div className="space-y-2">
+      {rows.length > 1 && (
+        <div className="flex justify-end">
+          <OrderMenu
+            value={order}
+            options={orders}
+            label={t("responses.order.label", "Order: {name}", { name: order === "oldest" ? orders[1].label : orders[0].label })}
+            onChange={(next) => void reorder(next)}
+          />
+        </div>
+      )}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}
         data={onlyLate ? late : rows}
@@ -181,6 +213,7 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
             ) },
         ]}
       />
+      </div>
       {moving && (
         <MoveRouteDialog
           env={env}
