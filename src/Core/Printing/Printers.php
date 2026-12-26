@@ -41,7 +41,7 @@ final class Printers
 
     /**
      * What the computer sees now. A new printer starts off; one that is gone is
-     * marked missing and keeps its name for when it comes back.
+     * marked missing and keeps its name for when it comes back, if an admin gave it one.
      *
      * @param list<array{key: string, name: string, language: string|null, kind: string}> $seen
      */
@@ -72,7 +72,10 @@ final class Printers
             }
         }
         $missing = $this->db->prepare('UPDATE print_printers SET missing_since = :now WHERE id = :id AND tenant_id = :t AND missing_since IS NULL');
+        // One nobody ever set up has nothing to keep; without this a computer could add rows for ever.
+        $forget = $this->db->prepare('DELETE FROM print_printers WHERE id = :id AND tenant_id = :t AND name IS NULL');
         foreach ($known as $gone) {
+            $forget->execute([':id' => $gone['id'], ':t' => $tenantId]);
             $missing->execute([':now' => $now, ':id' => $gone['id'], ':t' => $tenantId]);
         }
     }

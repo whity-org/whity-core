@@ -78,7 +78,8 @@ final class PrintJobs
 
     /**
      * Puts a job in the printer's line. The same key from the same person finds
-     * the job it already made, whatever became of it.
+     * the job it already made, whatever became of it, for as long as ended jobs are
+     * kept (30 days).
      *
      * @param Printer $printer
      * @param array{type: string, bytes: string}|null $document what Whity made; null for a test page, which the computer draws
@@ -134,6 +135,14 @@ final class PrintJobs
             // Two presses at the same moment: the other one made it.
             return $job['printer_id'] === $printer['id'] && $job['kind'] === $kind ? ['job' => $job, 'new' => false] : 'key_reused';
         }
+        // Turning off writes first and cancels after; this looks again after it
+        // wrote. So whichever came first, no job is left waiting behind it.
+        $refused = $this->refusal($job);
+        if ($refused !== null) {
+            $this->end($job, self::CANCELLED, $refused);
+
+            return $refused;
+        }
         if ($this->nudge !== null) {
             ($this->nudge)($tenantId, $printer['computer_id']);
         }
@@ -163,8 +172,7 @@ final class PrintJobs
                 return null;
             }
             $job = self::row($row);
-            $printer = $this->printers->find($tenantId, $job['printer_id']);
-            $refused = $printer === null ? PrintAccess::PRINTER_OFF : $this->access->refusal($tenantId, $job['profile_id'], $printer, $job['kind'], $job['plugin']);
+            $refused = $this->refusal($job);
             if ($refused !== null) {
                 $this->end($job, self::CANCELLED, $refused);
                 continue;
@@ -173,19 +181,31 @@ final class PrintJobs
                 "UPDATE print_jobs SET state = 'sending', collected_at = :now WHERE id = :id AND tenant_id = :t AND state = 'waiting'"
             );
             $take->execute([':now' => $this->at(0), ':id' => $job['id'], ':t' => $tenantId]);
-            if ($take->rowCount() === 1) {
-                return ['state' => self::SENDING, 'collected_at' => $this->at(0)] + $job;
+            if ($take->rowCount() !== 1) {
+                continue;
             }
+            $job = ['state' => self::SENDING, 'collected_at' => $this->at(0)] + $job;
+            // Turned off or removed at the same moment: it was not handed out yet.
+            $refused = $this->refusal($job);
+            if ($refused === null) {
+                return $job;
+            }
+            $this->end($job, self::CANCELLED, $refused);
         }
     }
 
     /**
-     * The document of a job the computer took and hasn't answered for.
+     * The document of a job the computer took and hasn't answered for, while the
+     * person who asked may still print there.
      *
      * @return array{type: string, sha256: string, bytes: string}|null
      */
     public function document(int $tenantId, int $computerId, int $id): ?array
     {
+        $job = $this->find($tenantId, $id);
+        if ($job === null || $job['computer_id'] !== $computerId || $this->refusal($job) !== null) {
+            return null;
+        }
         $stmt = $this->db->prepare(
             "SELECT document_type, document_sha256, document FROM print_jobs
               WHERE id = :id AND tenant_id = :t AND computer_id = :c AND state = 'sending' AND document IS NOT NULL"
@@ -235,21 +255,19 @@ final class PrintJobs
     /** A removed computer: what waits is cancelled, what it took may have printed. */
     public function endForComputer(int $tenantId, int $computerId): void
     {
-        foreach ($this->open($tenantId, 'j.computer_id = :value', $computerId) as $job) {
-            $job['state'] === self::WAITING ? $this->end($job, self::CANCELLED, 'computer_removed') : $this->end($job, self::UNKNOWN, 'computer_removed');
-        }
+        $this->endAll($tenantId, 'j.computer_id = :value', $computerId, 'computer_removed');
     }
 
-    /** A printer that was turned off. */
+    /** A printer that was turned off: the same. */
     public function cancelForPrinter(int $tenantId, int $printerId): void
     {
-        $this->cancelAll($this->open($tenantId, 'j.printer_id = :value', $printerId), PrintAccess::PRINTER_OFF);
+        $this->endAll($tenantId, 'j.printer_id = :value', $printerId, PrintAccess::PRINTER_OFF);
     }
 
-    /** Printing was turned off for the workspace. */
+    /** Printing was turned off for the workspace: the same. */
     public function cancelForWorkspace(int $tenantId): void
     {
-        $this->cancelAll($this->open($tenantId, 'j.tenant_id = :value', $tenantId), PrintAccess::OFF);
+        $this->endAll($tenantId, 'j.tenant_id = :value', $tenantId, PrintAccess::OFF);
     }
 
     /** Ends what ran out of time: what nobody took, and what a computer never answered for. */
@@ -329,12 +347,35 @@ final class PrintJobs
         return array_values(array_map(self::row(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
-    /** @param list<Job> $jobs */
-    private function cancelAll(array $jobs, string $reason): void
+    /**
+     * Why this job may not go out any more: the access was taken away, or the
+     * printer now prints something else or fewer copies than it was made for.
+     *
+     * @param Job $job
+     */
+    private function refusal(array $job): ?string
     {
-        foreach ($jobs as $job) {
-            if ($job['state'] === self::WAITING) {
-                $this->end($job, self::CANCELLED, $reason);
+        $printer = $this->printers->find($job['tenant_id'], $job['printer_id']);
+        if ($printer === null) {
+            return PrintAccess::PRINTER_OFF;
+        }
+        $refused = $this->access->refusal($job['tenant_id'], $job['profile_id'], $printer, $job['kind'], $job['plugin']);
+        if ($refused !== null || $job['kind'] === self::TEST) {
+            return $refused;
+        }
+
+        return $job['kind'] !== $printer['kind'] || $job['copies'] > Printers::maxCopies($printer) ? 'printer_changed' : null;
+    }
+
+    /**
+     * Ends what is open: what waits is cancelled, what a computer took may have
+     * printed. Looks again for a job that a computer took meanwhile.
+     */
+    private function endAll(int $tenantId, string $where, int $value, string $reason): void
+    {
+        for ($i = 0; $i < 5 && ($open = $this->open($tenantId, $where, $value)) !== []; $i++) {
+            foreach ($open as $job) {
+                $this->end($job, $job['state'] === self::WAITING ? self::CANCELLED : self::UNKNOWN, $reason);
             }
         }
     }

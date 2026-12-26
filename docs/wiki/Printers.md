@@ -32,7 +32,7 @@ A person prints on a printer when all of these are true, and Whity checks them a
 | Not printed | It never reached the printer. The page says why. |
 | May have printed | The computer stopped while it was sending. Look at the printer. Whity never sends it again by itself, because it could come out twice. |
 
-A document is deleted from Whity as soon as its print ends. Removing a computer, turning a printer off or turning printing off cancels what waits, deletes those documents and works at once.
+A document is deleted from Whity as soon as its print ends. Removing a computer, turning a printer off or turning printing off works at once: what waits is cancelled, what the computer already took becomes "May have printed", and their documents are deleted.
 
 Every print, and every change to a computer or a printer, is in the audit log with who did it. The document itself never is.
 

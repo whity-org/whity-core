@@ -236,8 +236,9 @@ final class PrintingApiHandler
         if (!is_array($roleIds) || !array_is_list($roleIds) || count($roleIds) > 200) {
             return Response::error('Choose who may use this printer.', 422, ['field' => 'role_ids']);
         }
+        $known = $this->assignable->names($tenantId);
         foreach ($roleIds as $roleId) {
-            if (!is_int($roleId) || (!in_array($roleId, $printer['role_ids'], true) && !$this->assignable->isAssignable($roleId, $tenantId))) {
+            if (!is_int($roleId) || (!isset($known[$roleId]) && !in_array($roleId, $printer['role_ids'], true))) {
                 return Response::error('Choose who may use this printer.', 422, ['field' => 'role_ids']);
             }
         }
@@ -384,7 +385,8 @@ final class PrintingApiHandler
      */
     private function ownJob(Request $request, array $params): array|Response
     {
-        $who = $this->who($request, CorePermissions::PRINTERS_PRINT);
+        // Someone who only manages printers follows the test page they sent.
+        $who = $this->who($request, CorePermissions::PRINTERS_PRINT, CorePermissions::PRINTERS_MANAGE);
         if ($who instanceof Response) {
             return $who;
         }
@@ -511,7 +513,7 @@ final class PrintingApiHandler
     }
 
     /** @return array{0: int, 1: int}|Response workspace, person */
-    private function who(Request $request, string $permission): array|Response
+    private function who(Request $request, string ...$anyOf): array|Response
     {
         $tenantId = TenantContext::getTenantId();
         $actor = $request->user;
@@ -521,7 +523,7 @@ final class PrintingApiHandler
         }
         if (\Whity\Mcp\Auth\McpCallerScope::active() !== null || $request->isAgent() || ActiveApiKey::current() !== null
             || in_array($actor->type ?? null, ['mcp', ApiKeyGate::CLAIM_TYPE], true)
-            || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId)) {
+            || array_filter($anyOf, fn (string $permission): bool => $this->roles->hasPermissionForProfile($profileId, $permission, $tenantId)) === []) {
             return Response::error('Forbidden', 403);
         }
 

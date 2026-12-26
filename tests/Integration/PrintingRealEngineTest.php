@@ -274,10 +274,10 @@ final class PrintingRealEngineTest extends TestCase
         }
         self::assertSame(429, $this->pair($code, 'example-bakery', '203.0.113.99')->getStatusCode(), 'twenty for one workspace');
         self::assertSame(422, $this->pair('AAAAA-AAAAA', 'example-cafe', '203.0.113.99')->getStatusCode(), 'another workspace still answers');
-        for ($i = 0; $i < 79; $i++) {
+        for ($i = 0; $i < 90; $i++) {
             self::assertSame(422, $this->pair('AAAAA-AAAAA', 'nobody-' . $i, '192.0.2.' . $i)->getStatusCode());
         }
-        self::assertSame(429, $this->pair('AAAAA-AAAAA', 'example-cafe', '198.51.100.200')->getStatusCode(), 'a hundred in all');
+        self::assertSame(422, $this->pair('AAAAA-AAAAA', 'example-cafe', '198.51.100.200')->getStatusCode(), 'a hundred wrong ones stop nobody else');
     }
 
     public function testAComputerNobodyApprovedIsForgotten(): void
@@ -327,6 +327,79 @@ final class PrintingRealEngineTest extends TestCase
         self::assertNull($this->ok($this->computer($credential, 'next')));
         self::assertFalse($this->ok($this->computer($credential, 'me'))['printing']);
         self::assertSame(PrintAccess::OFF, $this->receipt(self::AWSS, $printer, 'receipt-3'));
+    }
+
+    public function testTurningOffAlsoClosesAJobTheComputerTook(): void
+    {
+        [$credential, $printer] = $this->ready();
+        foreach ([fn () => $this->as(self::AMRO, 'savePrinter', ['on' => false], ['id' => (string) $printer]), fn () => $this->turn(false)] as $i => $off) {
+            $job = $this->made($this->receipt(self::AWSS, $printer, 'receipt-' . $i));
+            self::assertSame($job, $this->ok($this->computer($credential, 'next'))['id']);
+            $off();
+            self::assertSame(['unknown', ['printer_off', 'printing_off'][$i]], $this->state($job), 'it may be on paper already');
+            self::assertSame(404, $this->computer($credential, 'document', [], ['id' => (string) $job])->getStatusCode());
+            self::assertSame(0, $this->documents());
+            self::assertSame(204, $this->answered($credential, $job, 'sent')->getStatusCode(), 'the computer still says how it went');
+            self::assertSame(['sent', null], $this->state($job));
+            $this->allow($printer);
+        }
+    }
+
+    public function testATakenJobKeepsItsDocumentFromSomeoneWhoLostTheRight(): void
+    {
+        [$credential, $printer] = $this->ready();
+        $job = $this->made($this->receipt(self::AWSS, $printer, 'receipt-1'));
+        $this->ok($this->computer($credential, 'next'));
+        $this->pdo->exec('DELETE FROM role_permissions WHERE role_id = ' . self::COUNTER);
+        RoleChecker::clearCache();
+        self::assertSame(404, $this->computer($credential, 'document', [], ['id' => (string) $job])->getStatusCode());
+    }
+
+    public function testAJobMadeOrTakenWhilePrintingIsTurnedOffDoesNotStay(): void
+    {
+        [$credential, $printer, $computer] = $this->ready();
+        $row = $this->printers->find(self::BAKERY, $printer) ?? self::fail('no such printer');
+        // On at the first look, off at the second: someone turned it off in between.
+        $looks = 0;
+        $jobs = new PrintJobs($this->pdo, $this->printers, new PrintAccess($this->roles, static function () use (&$looks): bool {
+            return ++$looks % 2 === 1;
+        }), clock: fn (): int => $this->now);
+        self::assertSame('printing_off', $jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'receipt-1', 1, ['type' => 'application/pdf', 'bytes' => '%PDF']));
+        self::assertSame(0, $this->documents());
+
+        $job = $this->made($this->receipt(self::AWSS, $printer, 'receipt-2'));
+        $looks = 0;
+        self::assertNull($jobs->take(self::BAKERY, $computer));
+        self::assertSame(['cancelled', 'printing_off'], $this->state($job), 'it was not handed out');
+        self::assertSame(0, $this->documents());
+        self::assertNull($this->ok($this->computer($credential, 'next')));
+    }
+
+    public function testAPrinterThatNowPrintsSomethingElseDoesNotGetTheOldJob(): void
+    {
+        [$credential, $printer] = $this->ready();
+        $id = ['id' => (string) $printer];
+        $job = $this->made($this->receipt(self::AWSS, $printer, 'receipt-1'));
+        $this->ok($this->as(self::AMRO, 'savePrinter', ['kind' => 'label'], $id));
+        self::assertNull($this->ok($this->computer($credential, 'next')));
+        self::assertSame(['cancelled', 'printer_changed'], $this->state($job));
+
+        $this->ok($this->as(self::AMRO, 'savePrinter', ['kind' => 'receipt'], $id));
+        $row = $this->printers->find(self::BAKERY, $printer) ?? self::fail('no such printer');
+        $many = $this->made($this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'receipt-2', 10, ['type' => 'application/pdf', 'bytes' => '%PDF']));
+        $this->ok($this->as(self::AMRO, 'savePrinter', ['max_copies' => 2], $id));
+        self::assertNull($this->ok($this->computer($credential, 'next')));
+        self::assertSame(['cancelled', 'printer_changed'], $this->state($many));
+    }
+
+    public function testAPrinterNobodySetUpLeavesNoRowBehind(): void
+    {
+        [$credential, $printer] = $this->ready();
+        for ($i = 0; $i < 3; $i++) {
+            $this->computer($credential, 'report', ['printers' => [['key' => 'k' . $i, 'name' => 'New one']]]);
+        }
+        self::assertSame(2, $this->rows('print_printers'), 'the one with a name, and the last one seen');
+        self::assertTrue(($this->printers->find(self::BAKERY, $printer)['missing_since'] ?? null) !== null);
     }
 
     public function testARightTakenAwayWhileAJobWaitsStopsIt(): void
@@ -430,6 +503,7 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame(50, $this->ok($this->as(self::AMRO, 'savePrinter', ['max_copies' => 50], $id))['max_copies']);
         self::assertSame(10, $this->ok($this->as(self::AMRO, 'savePrinter', ['max_copies' => null], $id))['max_copies']);
         self::assertSame(422, $this->as(self::AMRO, 'savePrinter', ['role_ids' => [201]], $id)->getStatusCode(), 'a role of the cafe');
+        self::assertSame(422, $this->as(self::AMRO, 'savePrinter', ['role_ids' => [9999999999]], $id)->getStatusCode(), 'more than the database can hold');
         $this->now += PrintComputers::ONLINE_SECONDS;
         self::assertSame('offline', $this->ok($this->as(self::AMRO, 'overview'))['computers'][0]['status']);
         self::assertFalse($this->ok($this->as(self::AWSS, 'mine'))[0]['online']);

@@ -54,7 +54,7 @@ final class RateLimits
         return RateLimitRule::keyed('referral_open.address', 30, self::HOUR);
     }
 
-    /** Wrong codes for connecting a printing computer (WHIT-2155), three ways: per address, per workspace, and in all. */
+    /** Wrong codes for connecting a printing computer (WHIT-2155), three ways: per address, per workspace, and in all, the last far above what a few addresses can use up for everyone. */
     public static function runnerCodePerAddress(): RateLimitRule
     {
         return RateLimitRule::keyed('runner_code.address', 10, 10 * self::MINUTE);
@@ -67,7 +67,7 @@ final class RateLimits
 
     public static function runnerCodeAltogether(): RateLimitRule
     {
-        return RateLimitRule::keyed('runner_code.all', 100, 10 * self::MINUTE);
+        return RateLimitRule::keyed('runner_code.all', 1000, 10 * self::MINUTE);
     }
 
     /** Prints one person asks for (WHIT-2155): a busy counter, not a loop. */

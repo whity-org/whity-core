@@ -85,6 +85,14 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'POST /api/v1/webhooks/payments/{gateway}', 'POST /api/v1/public/chat-webhooks/{secret}',
                 ],
             ],
+            'a computer that prints' => [
+                'Whity Runner on a shop\'s computer (WHIT-2155). Its own credential names the computer and so the workspace; pairing takes '
+                . 'a one-time code that works in the named workspace only. Every query is bound to that workspace and that computer.',
+                [
+                    'POST /api/v1/runner/pair', 'GET /api/v1/runner/me', 'PUT /api/v1/runner/printers', 'POST /api/v1/runner/jobs/next',
+                    'GET /api/v1/runner/jobs/{id}/document', 'POST /api/v1/runner/jobs/{id}/result', 'GET /api/v1/runner/live',
+                ],
+            ],
             'branding' => [
                 'A workspace\'s logo and colours are public by design: they are on its public pages and emails.',
                 [

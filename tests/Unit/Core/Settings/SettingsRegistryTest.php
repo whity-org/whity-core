@@ -199,6 +199,7 @@ final class SettingsRegistryTest extends TestCase
              // WHIT-1988: asking for the name before a loyalty reward.
              'loyalty.redeem_check',
              'feed.enabled',
+             'printing.enabled',
              // WHIT-1416: the customer area.
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.show_new', 'splash.show_tips', 'splash.show_offers', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
              // WHIT-1438: plugin customer screens turned off.
@@ -606,7 +607,8 @@ final class SettingsRegistryTest extends TestCase
         // 216 since WHIT-1988: loyalty.redeem_check.
         // 218 since WHIT-2115: website.contact_email and contact_confirm.
         // 219 since WHIT-2151: lists.start_order.
-        self::assertCount(219, $describe);
+        // 220 since WHIT-2155: printing.enabled.
+        self::assertCount(220, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

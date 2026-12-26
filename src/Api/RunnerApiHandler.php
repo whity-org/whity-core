@@ -17,6 +17,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Store\SharedStoreInterface;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Tenant\WorkspaceClosedException;
 use Whity\Http\JsonBody;
 
 /**
@@ -91,9 +92,13 @@ final class RunnerApiHandler
         }
         $paired = null;
         if ($tenantId !== null) {
-            TenantContext::setTenantId($tenantId);
-            if ($this->access->isOn($tenantId)) {
-                $paired = $this->computers->pair($tenantId, $code, $name, (string) $platform, $version);
+            try {
+                TenantContext::setTenantId($tenantId);
+                if ($this->access->isOn($tenantId)) {
+                    $paired = $this->computers->pair($tenantId, $code, $name, (string) $platform, $version);
+                }
+            } catch (WorkspaceClosedException) {
+                // A workspace that is closing answers like one that isn't there.
             }
         }
         if ($paired === null) {

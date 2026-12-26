@@ -118,9 +118,12 @@ final class PrintComputers
         return count($this->list($tenantId)) < self::MAX_COMPUTERS;
     }
 
-    /** Lets a waiting computer in. False when there is none, or it waited too long. */
+    /** Lets a waiting computer in. False when there is none, it waited too long, or the workspace has no room. */
     public function approve(int $tenantId, int $id, int $profileId): bool
     {
+        if (count(array_filter($this->list($tenantId), static fn (array $c): bool => $c['approved_at'] !== null)) >= self::MAX_COMPUTERS) {
+            return false;
+        }
         $stmt = $this->db->prepare(
             'UPDATE print_computers SET approved_at = :now, approved_by = :p
               WHERE id = :id AND tenant_id = :t AND approved_at IS NULL AND removed_at IS NULL AND created_at > :cut'
