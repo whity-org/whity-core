@@ -212,15 +212,16 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         } else {
             self::assertSame(['Example Bakery'], array_column($line, 'name'));
             self::assertSame([$begun, $rowsGone, $filesGone], [$line[0]['begun'], $line[0]['rows'] > 0, $line[0]['files'] > 0]);
-            self::assertSame(count($files->list('tenants/' . self::GONE . '/')), $line[0]['files_left']);
-            self::assertSame(array_sum($again->preview(self::GONE)['rows']), $line[0]['rows_left']);
+            $listed = in_array($place, ['before it begins', 'just begun'], true) ? null : count($files->list('tenants/' . self::GONE . '/'));
+            $listed === null ? self::assertNull($line[0]['files_left']) : self::assertGreaterThanOrEqual($listed, $line[0]['files_left']);
+            self::assertSame($begun ? array_sum($again->preview(self::GONE)['rows']) : null, $line[0]['rows_left']);
             foreach (StoppedJobWords::deletions($line) as $says) {
                 self::assertStringContainsString('Example Bakery', $says);
-                $begun ? self::assertStringContainsString((string) $line[0]['rows_left'], $says) : self::assertStringNotContainsString((string) $line[0]['rows_left'], $says);
+                self::assertSame($begun, str_contains($says, (string) ($line[0]['rows_left'] ?? 'nobody counted')));
             }
             self::assertSame($begun ? 1 : 0, $noted('workspace.purge_started'));
             if ($place === 'files') {
-                self::assertSame([40, 17], [$line[0]['files'], $line[0]['files_left']], 'noted every 20 files; the count of what is left is exact');
+                self::assertSame([40, $listed + 5], [$line[0]['files'], $line[0]['files_left']], 'both noted every 20 files');
             }
             $gone = DeletionProgress::of($this->pdo, self::GONE)->rows;
             self::assertSame(PurgeResult::DELETED, $again->run(self::GONE)->state);
@@ -236,6 +237,49 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertSame('THEIRS', $files->get('tenants/' . self::STAYS . '/documents/a.pdf'));
         self::assertSame([1, 1], [$noted('workspace.purge_started'), $noted('workspace.deleted')], 'written down once, whatever was cut off');
         self::assertSame([], $again->due());
+    }
+
+    /** WHIT-2033: the page with the stopped jobs stays quick, however large the workspace is and however slow its storage. */
+    public function testHowFarItIsTakesAFewSecondsAtMost(): void
+    {
+        $this->fillBoth(['tenants' => ['name' => 'Example Bakery']]);
+        $asked = 0;
+        $slow = $this->createStub(StorageDriverInterface::class);
+        $slow->method('list')->willReturnCallback(static function () use (&$asked): array {
+            $asked++;
+
+            return [];
+        });
+        $progress = new DeletionProgress();
+        $progress->rows = ['kpis' => 7];
+        $progress->files = 1_000_000;
+        $progress->filesLeft = 3_000_000;
+        $this->pdo->exec("UPDATE tenants SET lifecycle = 'purging', deletion_purge_at = '2026-12-01 08:00:00' WHERE id = " . self::GONE);
+        $progress->save($this->pdo, self::GONE);
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            // Counting it never ends: another connection holds the table.
+            $schema = (string) $this->row('SELECT current_schema() AS name')['name'];
+            $other = new PDO(
+                (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN')),
+                (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'),
+                (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: ''),
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+            );
+            $other->beginTransaction();
+            $other->exec("LOCK TABLE \"{$schema}\".kpis IN ACCESS EXCLUSIVE MODE");
+        }
+        $purge = new WorkspacePurge($this->pdo, $slow, fn (): array => $this->described, $this->hooks);
+
+        $from = microtime(true);
+        $line = $purge->soFar($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? 2000 : 0);
+        self::assertLessThan(5, microtime(true) - $from);
+        self::assertSame(0, $asked, 'the storage is not asked');
+        self::assertSame(['Example Bakery', true, 7, 1_000_000, null, 3_000_000], array_values($line[0]));
+        self::assertFalse($this->pdo->inTransaction());
+        $other = null;
+        $says = StoppedJobWords::deletions($line);
+        self::assertStringContainsString('records deleted: 7, files deleted: at least 1000000. Still there: records: too many to count here, files: at most 3000000.', $says['en']);
+        self::assertStringContainsString('أكثر من أن تُعد هنا', $says['ar']);
     }
 
     /** @return iterable<string, array{0: string, 1: bool, 2: bool, 3: bool, 4?: bool}> place, begun, rows gone, files gone, all over */

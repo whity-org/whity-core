@@ -40,7 +40,7 @@ final class StoppedJobsRealEngineTest extends TestCase
     private StoppedJobs $stopped;
     /** @var list<string> */
     private array $ran = [];
-    private bool $filesDown = false;
+    private bool $storageWrong = false;
 
     protected function setUp(): void
     {
@@ -197,8 +197,8 @@ final class StoppedJobsRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE tenants SET lifecycle = 'purging', deletion_progress = '{\"rows\":{\"kpis\":7},\"files\":20}' WHERE id = 2");
         self::assertStringContainsString('Example Garage', $this->lines()[1]['done']['en']);
         self::assertStringContainsString('records deleted: 7, files deleted: at least 20.', $this->lines()[1]['done']['en']);
-        $this->filesDown = true;
-        self::assertStringContainsString('Part of the data may be deleted already', $this->lines()[1]['done']['en'], 'the storage does not answer');
+        $this->storageWrong = true;
+        self::assertStringContainsString('Part of the data may be deleted already', $this->lines()[1]['done']['en'], 'the storage is set up wrongly');
         self::assertSame('A job of the app gone', $this->lines()[0]['label']['en']);
         self::assertSame(409, $this->as('leave', $sync)->getStatusCode());
         self::assertSame(200, $this->as('run', $purge)->getStatusCode());
@@ -255,8 +255,7 @@ final class StoppedJobsRealEngineTest extends TestCase
         $roles = $this->createStub(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $p, string $permission, ?int $t = null): bool => $p === self::OPERATOR && $permission === 'settings:manage');
         $files = $this->createStub(\Whity\Storage\StorageDriverInterface::class);
-        $files->method('list')->willReturnCallback(fn (): array => $this->filesDown ? throw new \RuntimeException('down') : []);
-        $handler = new StoppedJobsApiHandler($this->stopped, $roles, fn (): WorkspacePurge => new WorkspacePurge($this->pdo, $files, static fn (): array => [], new \Whity\Core\Hooks\HookManager()));
+        $handler = new StoppedJobsApiHandler($this->stopped, $roles, fn (): WorkspacePurge => $this->storageWrong ? throw new \RuntimeException('no bucket') : new WorkspacePurge($this->pdo, $files, static fn (): array => [], new \Whity\Core\Hooks\HookManager()));
         TenantContext::setTenantId($tenant);
         $request = new Request($what === 'list' ? 'GET' : 'POST', '/api/platform/stopped-jobs');
         $request->user = (object) ['profile_id' => $profile, 'type' => $type];

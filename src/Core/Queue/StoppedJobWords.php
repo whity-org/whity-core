@@ -24,7 +24,7 @@ final class StoppedJobWords
     public const UNKNOWN = 'unknown';
 
     /** Workspaces named in one line; the rest is a number. */
-    private const MOST_NAMED = 3;
+    public const MOST_NAMED = 3;
 
     /** @var array<string, array{en: string, ar: string}> */
     public const DONE = [
@@ -191,7 +191,7 @@ final class StoppedJobWords
     /**
      * The deletion of closed workspaces says how far it got.
      *
-     * @param list<array{name: string, begun: bool, rows: int, files: int, rows_left: int, files_left: int}> $workspaces
+     * @param list<array{name: string, begun: bool, rows: int, files: int, rows_left: ?int, files_left: ?int}> $workspaces
      * @return array{en: string, ar: string}
      */
     public static function deletions(array $workspaces): array
@@ -206,8 +206,10 @@ final class StoppedJobWords
                 $ar[] = "{$n}: لم يُحذف شيء بعد.";
                 continue;
             }
-            $en[] = "{$n}: records deleted: {$w['rows']}, files deleted: at least {$w['files']}. Still there: records: {$w['rows_left']}, files: {$w['files_left']}.";
-            $ar[] = "{$n}: السجلات المحذوفة: {$w['rows']}، الملفات المحذوفة: {$w['files']} على الأقل. المتبقي: السجلات: {$w['rows_left']}، الملفات: {$w['files_left']}.";
+            [$rowsEn, $rowsAr] = $w['rows_left'] === null ? ['too many to count here', 'أكثر من أن تُعد هنا'] : [$w['rows_left'], $w['rows_left']];
+            [$filesEn, $filesAr] = $w['files_left'] === null ? ['not counted yet', 'لم تُعد بعد'] : ["at most {$w['files_left']}", "{$w['files_left']} على الأكثر"];
+            $en[] = "{$n}: records deleted: {$w['rows']}, files deleted: at least {$w['files']}. Still there: records: {$rowsEn}, files: {$filesEn}.";
+            $ar[] = "{$n}: السجلات المحذوفة: {$w['rows']}، الملفات المحذوفة: {$w['files']} على الأقل. المتبقي: السجلات: {$rowsAr}، الملفات: {$filesAr}.";
         }
         if (($more = count($workspaces) - self::MOST_NAMED) > 0) {
             $en[] = "Other workspaces: {$more}.";

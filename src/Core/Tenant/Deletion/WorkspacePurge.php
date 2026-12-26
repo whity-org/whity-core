@@ -6,6 +6,7 @@ namespace Whity\Core\Tenant\Deletion;
 
 use PDO;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Queue\StoppedJobWords;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Billing\External\ResolvingBillingPortal;
 use Whity\Core\Hooks\HookManager;
@@ -56,6 +57,9 @@ final class WorkspacePurge
 
     /** Files deleted between two notes of how many; each table notes its own. */
     private const NOTE_FILES = 20;
+
+    /** The operator's page waits this long for the counts of all workspaces together. */
+    private const COUNT_MS = 2000;
 
     /** Seconds between the two looks. */
     private const LOOK_AGAIN = 3600;
@@ -386,28 +390,68 @@ final class WorkspacePurge
 
     /**
      * For the operator, when the job was cut off (WHIT-2033): of each workspace
-     * whose turn it is, what is deleted and what is left. Reads only.
+     * whose turn it is, what is deleted and what is left. Reads only, and
+     * within a few seconds however large they are: what can't be counted by then
+     * is null, and the files are as the deletion itself noted them.
      *
-     * @return list<array{name: string, begun: bool, rows: int, files: int, rows_left: int, files_left: int}>
+     * @return list<array{name: string, begun: bool, rows: int, files: int, rows_left: ?int, files_left: ?int}>
      */
-    public function soFar(): array
+    public function soFar(int $milliseconds = self::COUNT_MS): array
     {
         $out = [];
+        $until = microtime(true) + $milliseconds / 1000;
         foreach ($this->due() as $tenantId) {
             $row = $this->row($tenantId);
             $progress = DeletionProgress::of($this->db, $tenantId);
-            $left = $this->preview($tenantId);
+            $begun = $row['lifecycle'] === WorkspaceLifecycle::PURGING;
             $out[] = [
                 'name' => (string) $row['name'],
-                'begun' => $row['lifecycle'] === WorkspaceLifecycle::PURGING,
+                'begun' => $begun,
                 'rows' => array_sum($progress->rows),
                 'files' => $progress->files,
-                'rows_left' => array_sum($left['rows']),
-                'files_left' => $left['files'],
+                // Before it begins nothing is counted: the line says that nothing is deleted.
+                'rows_left' => $begun && count($out) < StoppedJobWords::MOST_NAMED ? $this->rowsLeft($tenantId, $until) : null,
+                'files_left' => $progress->filesLeft,
             ];
         }
 
         return $out;
+    }
+
+    /** Null when they can't all be counted until then. */
+    private function rowsLeft(int $tenantId, float $until): ?int
+    {
+        $postgres = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        $columns = array_map(static fn (string $table): array => [$table, 'tenant_id'], array_filter(
+            $this->tables->withTenantId(),
+            static fn (string $table): bool => !isset(WorkspaceData::kept()[$table]),
+        ));
+        foreach ($this->tables->namedElsewhere() as [$table, $column]) {
+            if (in_array(self::answerFor($table, $column), ['delete', 'clear'], true)) {
+                $columns[] = [$table, $column];
+            }
+        }
+        $sum = 0;
+        $this->db->beginTransaction();
+        try {
+            foreach ($columns as [$table, $column]) {
+                $left = (int) floor(($until - microtime(true)) * 1000);
+                if ($left <= 0) {
+                    return null;
+                }
+                if ($postgres) {
+                    $this->db->exec("SET LOCAL statement_timeout = {$left}");
+                }
+                $sum += $this->tables->count($table, $column, $tenantId);
+            }
+
+            return $sum;
+        } catch (\PDOException $e) {
+            // 57014: the database stopped a count that took too long.
+            return $e->getCode() === '57014' ? null : throw $e;
+        } finally {
+            $this->db->rollBack();
+        }
     }
 
     /** From here on there is no way back, and nobody sees the workspace again. */
@@ -558,7 +602,12 @@ final class WorkspacePurge
         $failed = [];
         $stuck = [];
         $inARow = 0;
-        foreach ($this->filesOf($tenantId) as $key) {
+        $files = $this->filesOf($tenantId);
+        // Kept for whoever asks how far it is: listing them all again takes long.
+        $left = count($files);
+        $progress->filesLeft = $left;
+        $progress->save($this->db, $tenantId);
+        foreach ($files as $key) {
             try {
                 $this->files->delete($key);
             } catch (\Throwable $e) {
@@ -572,6 +621,7 @@ final class WorkspacePurge
             }
             $inARow = 0;
             $progress->files++;
+            $progress->filesLeft = --$left;
             if ($progress->files % self::NOTE_FILES === 0) {
                 $progress->save($this->db, $tenantId);
             }
