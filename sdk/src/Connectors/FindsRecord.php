@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Connectors;
 
 /**
- * A {@see Connector} that can look one record up by its id (SDK 1.283). When a
+ * A {@see Connector} that can look one record up by its id (SDK 1.282). When a
  * sync was cut off and a record on the other side looks like the one Whity was
  * sending, a person can say "It's already there"; core asks here first whether
  * it still is, and then links the two. Without this, that isn't offered.

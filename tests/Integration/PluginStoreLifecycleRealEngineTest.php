@@ -923,7 +923,9 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->update('2.0.0', ['acme:delete']);
         self::assertSame($before, $epoch->current(), 'nothing runs differently while it waits');
 
-        $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $this->data($this->store()->approveUpdate(new Request('POST', '/x', [], (string) json_encode(
+            ['version' => '2.0.0', 'new_permissions' => ['acme:delete'], 'new_domains' => []]
+        )), ['name' => $this->plugin]));
         self::assertGreaterThan($before, $epoch->current());
     }
 
