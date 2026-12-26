@@ -185,6 +185,17 @@ final class MessageRepository
         return $stmt->fetchColumn() !== false;
     }
 
+    /** Whether this workspace sent a message under this external id. */
+    public function wasSent(int $tenantId, string $externalId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM messages WHERE tenant_id = :tid AND external_id = :e AND kind = 'outbound' LIMIT 1"
+        );
+        $stmt->execute([':tid' => $tenantId, ':e' => $externalId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * Serialize concurrent inbound webhook deliveries sharing (tenantId, externalId)
      * on PostgreSQL via a transaction-scoped advisory lock (#2537).
