@@ -6,6 +6,7 @@ namespace Whity\Cli\Commands;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Whity\Cli\StopSignal;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditOrigin;
 use Whity\Core\Hooks\HookManager;
@@ -24,16 +25,16 @@ use Whity\Database\Database;
  * the queue is empty; periodically reclaim lease-expired jobs from crashed
  * workers.
  *
- * SHUTDOWN SAFETY without ext-pcntl (not in the FrankenPHP image): the loop
- * exits cleanly at a JOB BOUNDARY on any recycle trigger — `--max-jobs`,
+ * SHUTDOWN SAFETY: on SIGTERM (`docker stop`, every deploy) the loop takes no
+ * new job, finishes the one it has and ends ({@see StopSignal}); the Compose
+ * service's `stop_grace_period` is the time it gets for that (WHIT-2033). It
+ * also exits cleanly at a JOB BOUNDARY on any recycle trigger — `--max-jobs`,
  * `--max-runtime`, or the `--memory` ceiling — so a supervisor (docker
  * `restart: unless-stopped`) starts a fresh process, bounding memory growth in
- * the persistent worker. A HARD kill (docker stop → SIGTERM) mid-job is safe by
- * construction: the job's lease expires and the reaper (`reclaimExpired`)
- * returns it to `pending` for another attempt — and handlers are idempotent by
- * the JobInterface contract, so a re-run causes no double effect. (Trap-based
- * finish-current-job-then-stop graceful shutdown would additionally need
- * ext-pcntl added to the image — a separate follow-up.)
+ * the persistent worker. After a HARD kill mid-job the job's lease expires and
+ * the job is `stopped` ({@see JobRepository::stopAbandoned()}): the operator decides.
+ * While its worker lives, a job is never given to another one, however long it
+ * takes ({@see JobRepository::hold()}).
  *
  * OUTGOING WEBHOOKS (WHIT-1505) have a queue of their own, the
  * `webhook_deliveries` table. Any worker sends one whenever it finds no job to
@@ -76,6 +77,22 @@ final class QueueWorkCommand implements CliCommand
      */
     private ?int $connectionMaxAge = null;
     private ?Database $database = null;
+    private readonly StopSignal $stop;
+
+    /**
+     * The connection wrapper a job may use: reset after each one, so what it lost ends with it (WHIT-2088).
+     * It keeps its connection, and the worker ends at that one's age between two
+     * jobs; never a second connection in the middle of one (WHIT-2122).
+     */
+    public function resetAfterEach(Database $database): void
+    {
+        $this->database = $database;
+        $age = $database->getMaxLifetimeSeconds();
+        if ($age > 0) {
+            $this->connectionMaxAge = $age;
+            $database->setMaxLifetimeSeconds(PHP_INT_MAX);
+        }
+    }
 
     public function recycleAfterConnectionAge(?int $seconds): void
     {
@@ -95,6 +112,8 @@ final class QueueWorkCommand implements CliCommand
         ?\Closure $sendWebhook = null,
         ?\Closure $outdated = null
     ) {
+        // First of all: a container's main process ignores a signal nobody listens for.
+        $this->stop = StopSignal::listen();
         $this->sendWebhook = $sendWebhook;
         $this->logger = $logger ?? new NullLogger();
         if ($repo === null || $runner === null) {
@@ -106,9 +125,8 @@ final class QueueWorkCommand implements CliCommand
             // One connection for both, as in a request.
             $kernel = \Whity\Core\Kernel\HostKernel::boot();
             $database = $kernel['db'];
-            $this->database = $database;
+            $this->resetAfterEach($database);
             $pdo = $database->getPdo();
-            $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             // A plugin builds its own job handlers and resolves what they need
             // from the host service container — the documented data-access seam.
             // The worker is a bare CLI process that registers nothing, so without
@@ -496,6 +514,8 @@ final class QueueWorkCommand implements CliCommand
                 // WHIT-2042: a plugin switched off or updated for everybody counts from the next job.
                 // The kernel loaded the plugins' classes first, so its loader is the one to ask.
                 $outdated ??= PluginJobs::outdated((new \Whity\Core\Plugin\PluginTopologyEpoch($pdo))->current(...), $kernel['pluginLoader'], $kernel['pluginEpoch'], $this->logger);
+                // WHIT-2144: while an update has a plugin turned off, its jobs wait.
+                $runner->setPluginJobsWaitUntil(static fn (string $slug): ?int => $loaded->loader?->jobsWaitUntil($slug));
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
                 if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {
@@ -538,11 +558,10 @@ final class QueueWorkCommand implements CliCommand
                 break;
             }
 
-            // Periodically return lease-expired jobs (crashed workers) to pending.
+            // Periodically mark the jobs whose worker is gone: the operator decides about them.
             if (time() - $lastReclaim >= $opts['reclaim']) {
-                $reclaimed = $this->repo->reclaimExpired($opts['visibility']);
-                if ($reclaimed > 0) {
-                    $this->logger->info('[queue:work] reclaimed stuck jobs', ['count' => $reclaimed]);
+                foreach ($this->repo->stopAbandoned($opts['visibility']) as $stopped) {
+                    $this->logger->warning('[queue:work] a job was cut off and stays stopped', ['job' => $stopped['name'], 'id' => $stopped['id']]);
                 }
                 $lastReclaim = time();
             }
@@ -574,6 +593,10 @@ final class QueueWorkCommand implements CliCommand
                 ($this->sleeper)($opts['sleep']);
             }
 
+            if ($this->stop->asked()) {
+                $this->logger->info('[queue:work] asked to stop', ['processed' => $processed]);
+                break;
+            }
             if ($opts['maxRuntime'] > 0 && (time() - $startedAt) >= $opts['maxRuntime']) {
                 $this->logger->info('[queue:work] recycling (max-runtime reached)', ['seconds' => time() - $startedAt]);
                 break;

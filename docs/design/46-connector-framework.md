@@ -70,7 +70,7 @@ All four tables are tenant-owned. The worker's unpredicated reads (what is due a
 - **Errors in words.** A connector throws `ConnectorException` with a sentence a person can act on. Anything else is logged as "The other system's answer couldn't be read" with the exception's class only, so a token in a message never reaches the log.
 - **First sync preview** (rule 2): a new connection is `preview`. Its first run reads what would come in and counts what would be matched, made and skipped, writes nothing, and keeps no cursor. Nothing syncs until a person accepts.
 
-## 5. The Plugin SDK (1.214, additive; the reference in 1.280, `FindsRecord` in 1.282)
+## 5. The Plugin SDK (1.214, additive; the reference in 1.280, `FindsRecord` in 1.283)
 
 ```php
 final class HubSpot implements PluginInterface, Contribute\PluginConnectorsInterface

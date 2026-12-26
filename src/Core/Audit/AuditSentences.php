@@ -260,6 +260,8 @@ final class AuditSentences
      *   audit.sentence.connection_record_left = {actor} left a record unsent through connection {target}
      *   audit.sentence.connection_record_linked = {actor} linked a record through connection {target}
      *   audit.sentence.connection_record_sent_again = {actor} sent a record again through connection {target}
+     *   audit.sentence.job_left = {actor} left the stopped job {target}
+     *   audit.sentence.job_run_again = {actor} ran the stopped job {target} again
      *   audit.sentence.connection_resumed = {actor} resumed connection {target}
      *   audit.sentence.connection_signed_in = {actor} signed in to connection {target} again
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
@@ -289,6 +291,7 @@ final class AuditSentences
      *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
+     *   audit.target.job = a background job
      *   audit.target.agent = an agent
      *   audit.target.person = a person
      *   audit.target.platform = the platform
@@ -535,6 +538,8 @@ final class AuditSentences
         'connection.record_left' => '{actor} left a record unsent through connection {target}',
         'connection.record_linked' => '{actor} linked a record through connection {target}',
         'connection.record_sent_again' => '{actor} sent a record again through connection {target}',
+        'job.left' => '{actor} left the stopped job {target}',
+        'job.run_again' => '{actor} ran the stopped job {target} again',
         'connection.resumed' => '{actor} resumed connection {target}',
         'connection.signed_in' => '{actor} signed in to connection {target} again',
         'user.membership.removed' => '{actor} removed {target} from the workspace',

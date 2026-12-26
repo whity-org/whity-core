@@ -312,7 +312,7 @@ final class ConnectorsRealEngineTest extends TestCase
         // The worker takes it and is gone; the queue gives the job up.
         self::assertNotNull($jobs->reserve());
         $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
-        self::assertSame(1, $jobs->reclaimExpired(300));
+        self::assertCount(1, $jobs->stopAbandoned(300));
         self::assertSame(['queued' => 0], $due->handle([]), 'a slow worker may still be on it');
         self::assertSame(0, $this->jobRow($id, 'people-in')['failures']);
 

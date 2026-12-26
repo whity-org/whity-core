@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.282.0",
+    "sdk_version": "1.283.0",
     "core_version": "0.2.42",
     "updated": "2026-12-25",
     "ratings": {
@@ -769,6 +769,10 @@
                 {
                     "what": "Issue in bulk from one template as a background job (Documents::issueMany)",
                     "since": "1.83"
+                },
+                {
+                    "what": "A bulk issue whose worker gave up says so (Documents\\BulkIssueStatus::FAILED), and the person who sent it sees it in their Inbox",
+                    "since": "1.282"
                 },
                 {
                     "what": "Issue events for documents raised by form submissions",
@@ -2150,7 +2154,7 @@
                 },
                 {
                     "what": "Looking one record up by its id (Connectors\\FindsRecord), so a person can link a record that waits with the one already there",
-                    "since": "1.282"
+                    "since": "1.283"
                 }
             ],
             "missing": [

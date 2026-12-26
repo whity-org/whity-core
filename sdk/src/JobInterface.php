@@ -20,9 +20,10 @@ namespace Whity\Sdk;
  *    max_attempts, after which the job is dead-lettered.
  *
  * Contract the handler must uphold:
- *  - **Be idempotent.** Delivery is AT-LEAST-ONCE: a handler may run more than
- *    once for the same job (a worker crash after the side effect but before the
- *    completion write, or a lease-expiry reclaim). Design handle() so a repeat
+ *  - **Be idempotent.** A handler may run more than once for the same job: after
+ *    it threw, or when the operator runs a job again that was cut off (its worker
+ *    was killed; the host never repeats such a job by itself, because nobody
+ *    knows how far it got). Design handle() so a repeat
  *    run is safe (upsert/dedupe/conditional writes), and use an enqueue-time
  *    idempotency key to avoid duplicate enqueues.
  *  - **Signal failure by THROWING.** A thrown exception marks the attempt failed

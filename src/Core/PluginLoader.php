@@ -4708,6 +4708,40 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return false;
     }
 
+    /** How long the jobs of a plugin that is turned off wait for it. */
+    private const JOBS_WAIT = 86400;
+
+    /**
+     * Until when the jobs of the plugin with this slug may wait, for a worker
+     * that has no code for them (WHIT-2144). Turned off for everybody, as an
+     * update leaves it: a day from then. Blocked, or not here any more: 0, they
+     * never run. On: null, this worker is only older than the job.
+     */
+    public function jobsWaitUntil(string $slug): ?int
+    {
+        clearstatcache();
+        foreach (glob($this->pluginDir . '/*') ?: [] as $path) {
+            $isFile = !is_dir($path);
+            $name = $isFile ? preg_replace('/\.php(\.disabled)?$/D', '', basename($path), 1, $isPlugin) : basename($path);
+            if (($isFile && $isPlugin === 0) || \Whity\Core\Support\SourceSlug::from((string) $name) !== $slug) {
+                continue;
+            }
+            if ($this->isKilledName((string) $name)) {
+                return 0;
+            }
+            // A plugin of one file is marked by its file's new name, which only the change time tells.
+            $since = match (true) {
+                !$isFile => @filemtime($path . '/' . self::DIR_DISABLED_SENTINEL),
+                str_ends_with($path, '.disabled') => @filectime($path),
+                default => false,
+            };
+
+            return $since === false ? null : $since + self::JOBS_WAIT;
+        }
+
+        return 0;
+    }
+
     /**
      * Persist an administrative disable to disk so other workers converge (WC-210).
      *

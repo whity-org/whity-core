@@ -136,6 +136,45 @@ final class QueueWorkCommandRealEngineTest extends TestCase
         self::assertSame(['job', 'webhook', 'job', 'webhook'], $order);
     }
 
+    /** WHIT-2033: a deploy stops the worker in the middle of a job. */
+    public function testAskedToStopItFinishesItsJobAndTakesNoOther(): void
+    {
+        if (!function_exists('pcntl_signal') || !function_exists('posix_kill')) {
+            self::markTestSkipped('Needs signals (pcntl, posix).');
+        }
+        $steps = [];
+        $this->registry->register('job', new class (static function (string $step) use (&$steps): void {
+            $steps[] = $step;
+        }) implements JobInterface {
+            public function __construct(private readonly \Closure $step)
+            {
+            }
+
+            public function handle(array $payload): array
+            {
+                ($this->step)('first half');
+                posix_kill((int) getmypid(), SIGTERM);
+                ($this->step)('second half');
+
+                return [];
+            }
+        });
+        $this->repo->enqueue(self::TENANT, 'job', []);
+        $this->repo->enqueue(self::TENANT, 'job', []);
+
+        try {
+            self::assertSame(0, $this->command->execute(['--memory=0']));
+        } finally {
+            pcntl_signal(SIGTERM, SIG_DFL);
+            pcntl_signal(SIGINT, SIG_DFL);
+        }
+        self::assertSame(['first half', 'second half'], $steps);
+        self::assertSame(1, $this->countJobs(), 'the next one waits, untouched');
+        $left = $this->pdo->prepare('SELECT status FROM jobs');
+        $left->execute();
+        self::assertSame('pending', $left->fetchColumn());
+    }
+
     public function testEmptyQueueOnceReturnsImmediately(): void
     {
         $handler = $this->countingHandler();

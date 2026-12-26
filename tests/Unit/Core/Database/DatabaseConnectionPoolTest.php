@@ -113,6 +113,86 @@ class DatabaseConnectionPoolTest extends TestCase
         $this->assertSame(2, $factoryCalls, 'A dropped connection must trigger exactly one reconnect');
     }
 
+    /** A write is never sent a second time (it may have been saved), and the next statement has a new connection. */
+    public function testAWriteIsNotSentAgainAfterACut(): void
+    {
+        $sent = 0;
+        $dead = $this->createMock(PDO::class);
+        $cut = static function () use (&$sent): never {
+            $sent++;
+            throw new PDOException('SQLSTATE[08006] server closed the connection unexpectedly');
+        };
+        $statement = $this->createMock(PDOStatement::class);
+        $statement->method('execute')->willReturnCallback($cut);
+        $dead->method('prepare')->willReturn($statement);
+        $dead->method('exec')->willReturnCallback($cut);
+        $dead->method('inTransaction')->willReturn(false);
+
+        $writes = [
+            static fn (Database $db) => $db->query('INSERT INTO t (a) VALUES (1) RETURNING id'),
+            static fn (Database $db) => $db->query('WITH x AS (DELETE FROM t RETURNING a) SELECT * FROM x'),
+            static fn (Database $db) => $db->exec('UPDATE t SET a = a + 1'),
+        ];
+        foreach ($writes as $write) {
+            $sent = $calls = 0;
+            $db = Database::withFactory(function () use (&$calls, $dead): PDO {
+                return $calls++ === 0 ? $dead : $this->makeHealthyPdo();
+            });
+            try {
+                $write($db);
+                $this->fail('The caller must hear of it.');
+            } catch (PDOException) {
+                $this->assertSame([1, 1], [$sent, $calls]);
+            }
+            $db->query('SELECT 1');
+            $this->assertSame(2, $calls);
+        }
+    }
+
+    /** Only what surely changes and holds nothing may be sent again. */
+    public function testWhatMayBeSentAgain(): void
+    {
+        foreach ([
+            'SELECT * FROM t WHERE a = ?',
+            "select count(*), max(a) from t where (a = 1 or b in (1, 2)) and c = 'setval(x); for update'",
+            'SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.a = t.a) ORDER BY updated_at',
+            'SHOW statement_timeout',
+            'VALUES (1), (2)',
+        ] as $sql) {
+            $this->assertTrue(Database::onlyReads($sql), $sql);
+        }
+        foreach ([
+            "SELECT setval('t_id_seq', 5)", "SELECT nextval('t_id_seq')", 'SELECT pg_try_advisory_lock(1)', 'SELECT pg_advisory_xact_lock(1, 2)',
+            'SELECT a FROM t FOR UPDATE', "SELECT a FROM t\nFOR NO KEY UPDATE SKIP LOCKED", 'SELECT a FROM t FOR SHARE OF t', 'SELECT a FROM t FOR KEY SHARE',
+            'SELECT whity_calendar_holds_sync(1, 2)', 'SELECT public.one_of_a_plugin(1)', 'SELECT "One of a plugin"(1)', "SELECT set_config('a', 'b', false)", 'SELECT * INTO copy FROM t',
+            'SELECT 1; DELETE FROM t', 'WITH x AS (DELETE FROM t RETURNING a) SELECT * FROM x', 'INSERT INTO t (a) VALUES (1)', 'CALL p()',
+            "SELECT 'a' /* ' */, setval('s', 1) /* ' */", "SELECT count(*) FROM t WHERE a = 'x' AND nextval('s') > 1", "SELECT E'it\\'s', setval('s', 1)", "SELECT \$a\$ ' \$a\$, setval('s', 1)", "SELECT 1 -- '\n, setval('s', 1) -- '", "SELECT 1 /* /* */ ' */, setval('s', 1) -- '",
+        ] as $sql) {
+            $this->assertFalse(Database::onlyReads($sql), $sql);
+        }
+    }
+
+    /** Inside a transaction the connection is never swapped, however old it is. */
+    public function testATransactionKeepsItsConnection(): void
+    {
+        $calls = 0;
+        $pdo = $this->createMock(PDO::class);
+        $statement = $this->createMock(PDOStatement::class);
+        $pdo->method('prepare')->willReturn($statement);
+        $pdo->method('inTransaction')->willReturn(true);
+        $pdo->expects($this->never())->method('rollBack');
+        $db = Database::withFactory(static function () use (&$calls, $pdo): PDO {
+            $calls++;
+
+            return $pdo;
+        });
+        $db->setMaxLifetimeSeconds(0);
+        $db->setPingIntervalSeconds(0);
+        $db->query('SELECT 1');
+        $db->query('UPDATE t SET a = 1');
+        $this->assertSame(1, $calls);
+    }
+
     /**
      * A connection error that is NOT a recoverable disconnect (e.g. a SQL syntax
      * error) must propagate and must NOT trigger a reconnect/retry loop.
