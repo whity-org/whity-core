@@ -110,6 +110,8 @@ final class QueueWorkCommand implements CliCommand
             $this->database = $database;
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
+            // It ends at that age between two jobs; never a second connection in the middle of one (WHIT-2122).
+            $database->setMaxLifetimeSeconds(PHP_INT_MAX);
             // A plugin builds its own job handlers and resolves what they need
             // from the host service container — the documented data-access seam.
             // The worker is a bare CLI process that registers nothing, so without

@@ -269,6 +269,60 @@ final class LostTransactionInWorkersRealEngineTest extends TestCase
         $command->execute([]);
     }
 
+    /**
+     * WHIT-2122: past the age of its connection the relay used to go on with two,
+     * the event store's and a new one, and reset only the new one. A transaction
+     * a listener left open on the first then took every later write with it.
+     */
+    public function testTheRelayDoesNotOutliveItsConnection(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has a connection of its own for each.');
+        }
+        $store = new DomainEventStore($this->pdo);
+        foreach (['uses the wrapper', 'leaves a transaction open', 'saves'] as $name) {
+            $store->append(1, 'work.async', ['name' => $name]);
+            usleep(5_000); // Their ids are in order of time.
+        }
+        $seen = [];
+        $runs = 0;
+        do {
+            $db = Database::withFactory(fn (): PDO => $this->secondConnection($this->pdo), 1);
+            $pdo = $db->getPdo();
+            $hooks = new HookManager();
+            $hooks->listen('work.async', static function (array $data) use ($db, $pdo, &$seen): void {
+                $seen[] = $data['name'];
+                if ($data['name'] === 'uses the wrapper') {
+                    usleep(1_100_000);
+                    $db->query('SELECT 1');
+                } elseif ($data['name'] === 'leaves a transaction open') {
+                    $pdo->beginTransaction();
+                } else {
+                    $pdo->exec("UPDATE tenants SET name = 'saved' WHERE id = 1");
+                }
+            });
+            $command = new EventRelayCommand(new EventRelay(new DomainEventStore($pdo), $hooks), null, static function (int $seconds): void {});
+            $command->resetAfterEach($db);
+            ob_start();
+            try {
+                self::assertSame(0, $command->execute(['--once']));
+            } finally {
+                ob_end_clean();
+            }
+            // The process ends, and its container starts the next one.
+            unset($command, $hooks, $pdo);
+            $db->disconnect();
+            unset($db);
+            gc_collect_cycles();
+            $name = $this->pdo->query('SELECT name FROM tenants WHERE id = 1');
+            self::assertNotFalse($name);
+        } while (++$runs < 3 && count($seen) < 3);
+
+        self::assertSame(['uses the wrapper', 'leaves a transaction open', 'saves'], $seen);
+        self::assertSame('saved', $name->fetchColumn(), 'what the last one wrote is there');
+        self::assertGreaterThan(1, $runs, 'it ended at the age of its connection');
+    }
+
     /** Whichever comes first is cut inside its transaction, and carries on regardless. */
     private function work(string $name): void
     {
