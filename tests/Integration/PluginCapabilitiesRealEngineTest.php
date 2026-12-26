@@ -201,6 +201,12 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
         $scope->database();
     }
 
+    public function testNorPeoplesCalendars(): void
+    {
+        $this->expectException(ServiceNotDeclared::class);
+        (new HostPluginScope(self::plugin('Legacy', null)))->calendar();
+    }
+
     public function testTablesThatAreNotThePluginsAreDropped(): void
     {
         $first = self::plugin('Northwind', [Service::DATABASE], ['northwind_orders', 'users', 'Bad-Name', 'tenants']);

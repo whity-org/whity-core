@@ -83,7 +83,7 @@ final class PersonCalendars
 
     private function may(int $tenantId, int $profileId): bool
     {
-        return $profileId > 0 && $this->roles->isActiveStaff($profileId, $tenantId)
+        return $profileId > 0 && $this->roles->isWorkingHere($profileId, $tenantId)
             && $this->roles->hasPermissionForProfile($profileId, CorePermissions::CALENDAR_READ, $tenantId);
     }
 

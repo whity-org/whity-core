@@ -466,6 +466,26 @@ class RoleChecker
     }
 
     /**
+     * Active staff here with an account that is switched on. Switching an
+     * account off leaves its memberships alone, so work done in somebody's name
+     * while they are not signed in (a job, a sync) asks this and not only
+     * {@see self::isActiveStaff()}.
+     */
+    public function isWorkingHere(int $profileId, int $tenantId): bool
+    {
+        if (!$this->isActiveStaff($profileId, $tenantId)) {
+            return false;
+        }
+        try {
+            $statement = $this->db->query("SELECT 1 FROM profiles WHERE id = :profileId AND status = 'active'", [':profileId' => $profileId]);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
      * Whether the profile is ONLY a customer in this workspace: it holds at
      * least one active membership here and every active one is `kind =
      * customer` (WHIT-915). A profile that is both staff and a customer (two

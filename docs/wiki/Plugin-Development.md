@@ -508,7 +508,7 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.284) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
@@ -2203,7 +2203,8 @@ logged.
 **Keep a calendar in step with an outside one (SDK 1.284).** Use
 `$ctx->calendar()`; every call names the person and acts for that person alone.
 Call `switchOn($request)` when they connect: only the person themself can, and
-until then their calendar reads as empty. Call `switchOff()` when they leave.
+until then their calendar reads as empty. Declare `calendar` in `getServices()`,
+also when you declare nothing else yet: the page that turns the plugin on says it. Call `switchOff()` when they leave.
 Bookings come as a service and a time, without the customer.
 `keepOutside($profileId, new OutsideEvent(...))` keeps an outside event keyed by
 your own reference and answers whether anything changed. `Events::BOOKING_*` and

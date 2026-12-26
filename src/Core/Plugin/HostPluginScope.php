@@ -342,11 +342,17 @@ final class HostPluginScope implements PluginScope
         return $log;
     }
 
+    /**
+     * What a person's own calendar holds is named on the page that turns the
+     * plugin on, so a plugin that declares nothing can't have it either.
+     */
+    private const MUST_DECLARE = [Service::CALENDAR];
+
     /** Refuse a service a declaring plugin left out. */
     private function allow(string $service): void
     {
         $declared = PluginCapabilities::forPlugin($this->plugin);
-        if ($declared !== null && !in_array($service, $declared['services'], true)) {
+        if ($declared === null ? in_array($service, self::MUST_DECLARE, true) : !in_array($service, $declared['services'], true)) {
             throw ServiceNotDeclared::named($this->plugin->getName(), $service);
         }
     }
