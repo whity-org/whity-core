@@ -105,7 +105,9 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             null,
             new NullLogger(),
             new AuditLogger($this->pdo, new NullLogger()),
-            null
+            null,
+            // As public/index.php wires it (WHIT-2136); no rule exists until a test adds one.
+            new \Whity\Auth\TwoFactorPolicyResolver(\Whity\Database\Database::withFactory(fn (): PDO => $this->pdo), new NullLogger()),
         );
 
         $extRepo = new ExternalIdentityRepository($this->pdo);
@@ -850,6 +852,33 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             $this->col("SELECT last_login_at FROM external_identities WHERE subject = '" . self::SUBJECT . "'"),
             'a successful federated login stamps last_login_at'
         );
+    }
+
+    /** WHIT-2136: past the workspace's deadline without a code app, they are led to set one up, not told they have no workspace. */
+    public function testAProviderSignInThatNeedsACodeAppOpensItsSetUp(): void
+    {
+        $this->linkIdentity();
+        $this->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days, created_at) VALUES ({$this->tenantId}, 'tenant', NULL, 0, '2026-01-01 00:00:00')");
+        $signIn = function (int $provider, int $tenant): string {
+            $this->primeFlow(providerId: $provider, tenantId: $tenant);
+            $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+            $to = $this->location($this->runCallback());
+            self::assertArrayNotHasKey('access_token', $_COOKIE);
+
+            return $to;
+        };
+        self::assertSame(self::APP_URL . '/login?sso=enroll', $signIn($this->providerId, 0));
+        // The workspace's own provider may not change the person's account, so it says so.
+        self::assertStringContainsString('sso_error=needs_code_app', $signIn($this->tenantProviderId, $this->tenantId));
+        // Nor can an app be set up while password sign-in is off.
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::PASSWORD_SIGN_IN, 'false');
+        self::assertStringContainsString('sso_error=needs_code_app', $signIn($this->providerId, 0));
+
+        // Once it is set up, the same sign-in goes straight in.
+        $this->exec("UPDATE profiles SET two_factor_enabled = true WHERE id = {$this->profileId}");
+        $this->primeFlow();
+        $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+        self::assertSame(self::APP_URL . '/dashboard', $this->location($this->runCallback()));
     }
 
     public function testCallbackRefusesADeactivatedProfileEvenWithAnActiveMembership(): void

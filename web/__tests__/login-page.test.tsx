@@ -1186,6 +1186,65 @@ describe('LoginPage - returning from SSO with several workspaces (WHIT-848)', ()
     });
   });
 
+  // WHIT-2136: the answer is a 202 with no session; it used to lead back to an empty sign-in page.
+  test('a workspace that requires a code app opens its set-up', async () => {
+    (global.fetch as jest.Mock).mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/auth/select-tenant') {
+        return Promise.resolve(
+          init?.method === 'POST'
+            ? { ok: true, status: 202, json: async () => ({ requires_2fa_enrollment: true, enrollment_token: 'pick.jwt' }) }
+            : { ok: true, status: 200, json: async () => ({ data: { memberships } }) }
+        );
+      }
+      if (url === '/api/v1/auth/2fa/setup') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ secret: 'JBSWY3DPEHPK3PXP', qrCodeUrl: '' }) });
+      }
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+    });
+    renderReturn();
+    fireEvent.click(await screen.findByRole('button', { name: /Example Clinic/ }));
+
+    expect(await screen.findByText(/You need a code app on your phone/)).toBeInTheDocument();
+    const setup = (global.fetch as jest.Mock).mock.calls.find(([url]) => url === '/api/v1/auth/2fa/setup');
+    expect(setup?.[1]?.headers?.Authorization).toBe('Bearer pick.jwt');
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  test('coming back from a provider without the code app opens its set-up, and promises no code afterwards', async () => {
+    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+      if (url === '/api/v1/auth/2fa/setup') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ secret: 'JBSWY3DPEHPK3PXP', qrCodeUrl: '' }) });
+      }
+      if (url === '/api/v1/auth/2fa/confirm') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ backup_codes: ['AAAA'] }) });
+      }
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+    });
+    window.history.pushState({}, '', '/login?sso=enroll');
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+          <ToastContainer />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText(/You need a code app on your phone/)).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+    // The token is in a cookie: the page has none to send, and says it is not another site.
+    const setup = (global.fetch as jest.Mock).mock.calls.find(([url]) => url === '/api/v1/auth/2fa/setup');
+    expect(setup?.[1]?.headers?.Authorization).toBeUndefined();
+    expect(setup?.[1]?.headers?.['X-Requested-With']).toBe('XMLHttpRequest');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.change(screen.getByLabelText(/Enter the 6-digit code/), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    const said = await screen.findByTestId('login-just-enrolled');
+    expect(said).toHaveTextContent('sign in once more, the same way');
+    expect(said).not.toHaveTextContent('code your app shows');
+  });
+
   test.each([
     ['an expired selection', () => Promise.resolve({ ok: false, status: 401 })],
     ['a network failure', () => Promise.reject(new Error('offline'))],

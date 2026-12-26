@@ -8,6 +8,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
+use Whity\Auth\CookieManager;
 use Whity\Auth\TotpService;
 use Whity\Auth\BackupCodesService;
 use Whity\Auth\LoginThrottleService;
@@ -97,6 +98,9 @@ class TwoFactorHandler
      * two_factor_enabled=true (never true yet for an enrollment-token caller)
      * and status() merely reports the (still-false) state.
      *
+     * Last, the same token from the cookie the provider callback set
+     * (WHIT-2136): only when the request names nobody else.
+     *
      * @param Request $request The incoming HTTP request.
      * @return array<string, mixed>|null Decoded claims, or null when no valid token.
      */
@@ -112,8 +116,9 @@ class TwoFactorHandler
             return $this->tokenValidator->validateAccessTokenFromBearer($m[1])
                 ?? $this->tokenValidator->validateTwoFactorEnrollmentToken($m[1]);
         }
+        $fromSignIn = $authHeader === null ? CookieManager::getTwoFactorEnrollmentToken() : null;
 
-        return null;
+        return $fromSignIn !== null ? $this->tokenValidator->validateTwoFactorEnrollmentToken($fromSignIn) : null;
     }
 
         /**
@@ -508,6 +513,9 @@ class TwoFactorHandler
             }
 
             $this->audit('auth.2fa.enabled', $profileId);
+            if (CookieManager::getTwoFactorEnrollmentToken() !== null) {
+                CookieManager::clearTwoFactorEnrollmentToken();
+            }
 
             return Response::json([
                 'backup_codes' => $codes,

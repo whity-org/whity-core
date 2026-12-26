@@ -658,7 +658,7 @@ class EnforceTenantIsolation
                 return $payload;
             }
         } else {
-            $token = $this->extractToken($request);
+            $token = $this->extractToken($request) ?? $this->codeAppSetUpCookie($request, $path);
             $payload = $token === null ? null : $this->jwtParser->parse($token);
             $payload = $this->signedInClaims($payload, $path, $request);
         }
@@ -1046,6 +1046,18 @@ class EnforceTenantIsolation
         ]);
 
         return null;
+    }
+
+    /**
+     * After a provider signed somebody in who must set up a code app first, the token for
+     * that is in its own cookie (WHIT-2136): read on the two set-up steps only, when the
+     * request carries no other sign-in, and held to its type like any other token.
+     */
+    private function codeAppSetUpCookie(Request $request, string $path): ?string
+    {
+        return $request->getMethod() === 'POST' && preg_match('#^/api(?:/v1)?/auth/2fa/(?:setup|confirm)$#', $path) === 1
+            ? \Whity\Auth\CookieManager::getTwoFactorEnrollmentToken()
+            : null;
     }
 
     private function bearerFromHeader(Request $request): ?string
