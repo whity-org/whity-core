@@ -357,6 +357,7 @@ final class LifecycleResult implements LifecycleOutcome
                 'retired_records_cannot_be_trashed' => 'A retired record cannot be trashed — retirement is not a mistake to undo',
                 'restore_before_retiring' => 'Restore this record before retiring it — a trashed record is a mistake, not an achievement',
                 'trash_before_deleting' => 'Move this record to the trash before deleting it',
+                'plugin_read_only' => 'This plugin is read-only until its access is renewed',
                 'nothing_to_restore' => 'This record is not in the trash, so there is nothing to restore',
                 'composition_is_permanent' => 'This record owns a retired record, and a retired record is never deleted',
                 'cascade_would_nest' => 'This record owns rows that own rows of their own. Core deletes one level of '

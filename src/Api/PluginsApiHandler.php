@@ -31,6 +31,8 @@ use Whity\Sdk\Tenant\PluginTablesInterface;
 use Whity\Core\Plugin\StoreCatalogueEntry;
 use Whity\Core\Plugin\Store\StoreMarks;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 use Whity\Sdk\PluginRolesInterface;
 
 /**
@@ -482,7 +484,8 @@ class PluginsApiHandler
         }
 
         try {
-            (new PluginMigrationRunner($this->pdo))->applyForPlugin($plugin);
+            $pdo = $this->pdo;
+            QueryLimits::during($pdo, LongWork::PluginMigrations, static fn (): array => (new PluginMigrationRunner($pdo))->applyForPlugin($plugin));
         } catch (\Throwable $e) {
             $this->migrationFailed($plugin, $key, $e);
         }
@@ -490,7 +493,7 @@ class PluginsApiHandler
         // SDK 1.152 (#1686): installed or upgraded, once per version. A failing
         // callback is logged and retried next time; it never blocks the enable.
         try {
-            (new \Whity\Core\Plugin\PluginInstallCallbacks($this->pdo))->run($plugin);
+            QueryLimits::during($pdo, LongWork::PluginMigrations, static fn () => (new \Whity\Core\Plugin\PluginInstallCallbacks($pdo))->run($plugin));
         } catch (\Throwable $e) {
             error_log('[PluginsApiHandler] install callbacks for ' . $key . ' failed: ' . $e::class);
         }
@@ -916,7 +919,8 @@ class PluginsApiHandler
         }
         // While the loader still knows the plugin's name. Also when it is waiting out its 30 days: a first try may have failed.
         $warning = $this->endCoreAccess($identifier);
-        $result = $job->purge($loader, only: $name, atOnce: $atOnce);
+        // It runs the plugin's own clean-up, so it may take as long as its migrations do.
+        $result = QueryLimits::during($this->pdo, LongWork::PluginMigrations, static fn (): array => $job->purge($loader, only: $name, atOnce: $atOnce));
         $this->bumpTopologyEpoch();
         if ($result['purged'] !== [$name]) {
             error_log('[PluginsApiHandler] uninstall failed: ' . ($result['reasons'][$name] ?? 'not found'));
@@ -1256,22 +1260,14 @@ class PluginsApiHandler
      */
     private static function installFacts(array $install): array
     {
-        $permissions = PluginRecords::decodeList($install['permissions'] ?? null);
-        $domains = PluginRecords::decodeList($install['outside_domains'] ?? null);
-        $waiting = $install['pending_version'] ?? null;
-
         return [
             'source' => (string) $install['source'],
             'store_host' => $install['store_host'] ?? null,
             'installed_by' => $install['installed_by_name'] ?? null,
             'installed_at' => (string) $install['installed_at'],
-            'permissions' => $permissions,
-            'outside_domains' => $domains,
-            'update_waiting' => $waiting === null ? null : [
-                'version' => (string) $waiting,
-                'new_permissions' => array_values(array_diff(PluginRecords::decodeList($install['pending_permissions'] ?? null), $permissions)),
-                'new_domains' => array_values(array_diff(PluginRecords::decodeList($install['pending_domains'] ?? null), $domains)),
-            ],
+            'permissions' => PluginRecords::decodeList($install['permissions'] ?? null),
+            'outside_domains' => PluginRecords::decodeList($install['outside_domains'] ?? null),
+            'update_waiting' => PluginRecords::waiting($install),
         ];
     }
 

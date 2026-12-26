@@ -465,8 +465,8 @@ every workspace that turned the plugin on. One of `--tenant` or
 keep working; take one back with `--all-workspaces`.
 
 The same list, with Approve and Take back, is in Plugins, in the plugin's
-details. An approval grants exactly what the plugin asked for that role and
-only what you hold yourself. It is recorded in `plugin_core_grants` with who
+details. An approval names the permissions it approves (the API refuses one
+without them, `permissions_required`), grants exactly those and only what you hold yourself. It is recorded in `plugin_core_grants` with who
 approved it and written to the audit log as `plugin.core_grant_approve` (and
 `plugin.core_grant_revoke`). Turning the plugin off in a workspace removes the
 approvals and the grants there. Turning it off or uninstalling it for the

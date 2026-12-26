@@ -478,10 +478,18 @@ class PluginsCommand extends BaseCommand implements CliCommand
         }
         [$plugin, $role] = $positional;
 
+        $body = ['tenant_id' => $all ? 0 : $tenantId];
+        if ($approve) {
+            // The API approves only what it is told, so ask what the plugin asks for now; the answer prints it.
+            $listed = json_decode($this->callApi('GET', '/api/plugins/' . rawurlencode($plugin) . '/core-grants')->getBody(), true);
+            $asked = is_array($listed) ? ($listed['data']['requests'][$role] ?? null) : null;
+            $body['permissions'] = is_array($asked) ? $asked : [];
+        }
+
         $response = $this->callApi(
             'POST',
             '/api/plugins/' . rawurlencode($plugin) . '/core-grants/' . rawurlencode($role) . ($approve ? '/approve' : '/revoke'),
-            ['tenant_id' => $all ? 0 : $tenantId]
+            $body
         );
         if ($response->getStatusCode() !== 200) {
             echo "Error: " . $response->getBody() . "\n";

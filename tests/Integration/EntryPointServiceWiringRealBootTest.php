@@ -102,6 +102,34 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
     }
 
     /**
+     * WHIT-2032: web requests have a limit on their queries. The workers and
+     * the command line start the same file and have none.
+     */
+    public function testOnlyAWebRequestHasALimitOnItsQueries(): void
+    {
+        $limits = "[\$db->query('SHOW statement_timeout')->fetchColumn(), \$db->query('SHOW lock_timeout')->fetchColumn()]";
+        $web = $this->runProbe(<<<PHP
+            define('STDERR', fopen('php://stderr', 'w'));
+            ob_start();
+            \$_SERVER['REQUEST_URI'] = '/api/health';
+            require __DIR__ . '/public/index.php';
+            ob_end_clean();
+            whity_probe_emit({$limits});
+            echo 'asked';
+            PHP, asWebServer: true);
+        self::assertSame(['25s', '5s'], $web);
+        @unlink($this->probePath);
+
+        $worker = $this->runProbe(<<<PHP
+            require __DIR__ . '/vendor/autoload.php';
+            require_once __DIR__ . '/src/helpers.php';
+            \$db = \Whity\Core\Kernel\HostKernel::boot()['db'];
+            whity_probe_emit({$limits});
+            PHP);
+        self::assertSame(['0', '0'], $worker);
+    }
+
+    /**
      * The SDK rendering seam resolves after a real boot, fully assembled
      * (#1072).
      *
@@ -992,7 +1020,7 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function runProbe(string $body): array
+    private function runProbe(string $body, bool $asWebServer = false): array
     {
         $root = dirname(__DIR__, 2);
         $env = $this->hostEnvironment();
@@ -1010,7 +1038,7 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
 
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         $process = proc_open(
-            [PHP_BINARY, $this->probePath],
+            $asWebServer ? $this->askedOverHttp() : [PHP_BINARY, $this->probePath],
             $descriptors,
             $pipes,
             $root
@@ -1032,6 +1060,24 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         $decoded = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
 
         return $decoded;
+    }
+
+    /**
+     * The probe behind PHP's own web server, asked once: the one way to run
+     * index.php as a web request without FrankenPHP.
+     *
+     * @return list<string>
+     */
+    private function askedOverHttp(): array
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($socket);
+        $address = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+        $ask = 'for ($i = 0; $i < 100 && !@file_get_contents("http://' . $address . '/"); $i++) { usleep(100000); }';
+
+        return ['sh', '-c', escapeshellarg(PHP_BINARY) . ' -S ' . $address . ' ' . escapeshellarg($this->probePath)
+            . ' & server=$!; ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($ask) . '; kill $server'];
     }
 
     /**

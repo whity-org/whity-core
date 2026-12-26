@@ -764,6 +764,38 @@ describe('PluginsPage rejected screens (#953)', () => {
       await waitFor(() =>
         expect(mockApiPost).toHaveBeenCalledWith('/api/v1/plugins/{name}/update/approve', {
           params: { path: { name: 'HelloWorld' } },
+          body: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: ['api.example.com'] },
+        }),
+      );
+    });
+
+    it('shows the update that waits now when it changed, and approves that one on the next press', async () => {
+      const user = userEvent.setup();
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([
+        { ...ACTIVE_PLUGIN, install: { update_waiting: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: [] } } },
+      ]);
+      mockApiPost.mockResolvedValueOnce({
+        error: {
+          error: 'The update changed. Look at it again.',
+          details: { code: 'update_changed', version: '2.1.0', new_permissions: ['hello:delete', 'hello:export'], new_domains: ['api.example.com'] },
+        },
+      });
+      mockApiPost.mockResolvedValue({ data: { data: { status: 'updated' } } });
+
+      render(<PluginsPage />);
+      await user.click(await screen.findByRole('button', { name: 'Review access' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Allow and update' }));
+
+      const dialog = await screen.findByRole('dialog', { name: 'HelloWorld 2.1.0 asks for more access' });
+      expect(within(dialog).getByText('New permissions it asks for: 2')).toBeInTheDocument();
+      expect(within(dialog).getByText(/sends data to api\.example\.com/)).toBeInTheDocument();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Allow and update' }));
+      await waitFor(() =>
+        expect(mockApiPost).toHaveBeenLastCalledWith('/api/v1/plugins/{name}/update/approve', {
+          params: { path: { name: 'HelloWorld' } },
+          body: { version: '2.1.0', new_permissions: ['hello:delete', 'hello:export'], new_domains: ['api.example.com'] },
         }),
       );
     });
