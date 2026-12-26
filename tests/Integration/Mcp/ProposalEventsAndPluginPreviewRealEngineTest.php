@@ -198,7 +198,7 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
         self::assertIsArray($after);
         self::assertSame('Short', $after['en']);
         self::assertSame(1, preg_match('/^(س+)… \(\+(\d+)\)$/u', $after['ar'], $cut));
-        self::assertSame(600, mb_strlen($cut[1]) + (int) $cut[2], 'nothing is lost without being counted');
+        self::assertSame(600, mb_strlen($cut[1] ?? '') + (int) ($cut[2] ?? 0), 'nothing is lost without being counted');
         self::assertLessThanOrEqual(ProposalDiffRegistry::MAX_TEXT, mb_strlen($rows[0]['after'] ?? ''));
     }
 
