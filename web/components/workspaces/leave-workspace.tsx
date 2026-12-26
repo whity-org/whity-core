@@ -188,7 +188,7 @@ export function useLeaveWorkspace(onLeft: () => void): {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {blocked === null
-                ? t('myWorkspaces.leave.text', 'You lose access at once, and only a new invitation brings you back. What you made there stays, under your name.')
+                ? t('myWorkspaces.leave.text', 'You lose access at once, and your keys and connected apps there end. The documents, messages and bookings you made stay. Only a new invitation lets you in again, and your keys and connected apps don’t come back.')
                 : why(blocked, failed)}
             </AlertDialogDescription>
           </AlertDialogHeader>

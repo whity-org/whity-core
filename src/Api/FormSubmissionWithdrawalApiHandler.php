@@ -78,6 +78,9 @@ final class FormSubmissionWithdrawalApiHandler
                 return $this->refusal($tenantId, $id, $profileId);
             }
 
+            // WHIT-2110: changes they had not sent go too.
+            (new \Whity\Core\Form\SubmissionChanges($this->db))->delete($tenantId, $id);
+
             $submission = $this->submissions->find($tenantId, $id, $profileId);
             $documentId = $submission['document_id'] ?? null;
             $document = is_int($documentId) ? $this->documents->findById($documentId, $tenantId) : null;

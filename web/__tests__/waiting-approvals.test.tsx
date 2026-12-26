@@ -10,6 +10,7 @@ jest.mock('@/lib/api/client', () =>
 const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7 } }) }));
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => true, loading: false }) }));
 let mockQuery = '';
 jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mockQuery),
@@ -122,6 +123,32 @@ describe('Waiting for approval', () => {
     expect(within(dialog).queryByRole('button', { name: /^Remind Ibrahim/ })).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hand over "Leave request" from Ibrahim Mansour' }));
     expect(screen.getByText('Hand over from Ibrahim Mansour')).toBeInTheDocument();
+  });
+
+  it('says who stands in for somebody who is away', async () => {
+    rows = [
+      row({ people: [person(1, 'Awss Haddad', { stand_in: 'Emad Nasser' })] }),
+      row({ route_id: 6, stage: null, people: [person(2, 'Awss Haddad', { stand_in: 'Emad Nasser' })] }),
+      row({ route_id: 7, people: [person(3, 'Awss Haddad', { stand_in: null })] }),
+    ];
+    show();
+    const [at, alone, there] = await screen.findAllByTestId('waiting-row');
+    expect(at).toHaveTextContent('With Awss Haddad (Emad Nasser stands in) at "Head"');
+    expect(alone).toHaveTextContent('With Awss Haddad, Emad Nasser stands in');
+    expect(there).not.toHaveTextContent('stands in');
+  });
+
+  it('says what to do when nobody here may take it', async () => {
+    rows = [row({ stuck: true, sent_back: true, can_move: true, can_end: true, people: [person(3, 'Emad Nasser', { can_answer: false, can_remind: false, can_hand_over: false })] })];
+    const others = mockApiClient.getMockImplementation() as (url: string, options?: RequestInit) => Promise<unknown>;
+    mockApiClient.mockImplementation((url: string, options?: RequestInit) => (url.includes('/move-to') ? json(200, { data: { step_id: 4, people: [], more: false } }) : others(url, options)));
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Move "Leave request" to somebody' }));
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText(/Nobody here may take it/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Invite somebody' })).toHaveAttribute('href', '/admin/users');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'End it' }));
+    expect(await screen.findByText('End this?')).toBeInTheDocument();
   });
 
   it('has one button a row on a phone', async () => {

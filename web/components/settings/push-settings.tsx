@@ -109,6 +109,11 @@ export function PushSettings() {
       email: false,
     },
     {
+      id: 'customer-messages',
+      types: ['messages.received'],
+      label: t('settings.push.kind.customerMessages', 'New messages from customers'),
+    },
+    {
       id: 'forms-unfinished',
       types: ['form.unfinished'],
       label: t('settings.push.kind.unfinished', 'Reminders about forms you started and did not send'),
@@ -127,6 +132,11 @@ export function PushSettings() {
       id: 'documents-sent',
       types: ['document.routing.delivered'],
       label: t('settings.push.kind.delivered', 'Documents sent to you'),
+    },
+    {
+      id: 'standing-in',
+      types: ['away.stand_in', 'away.stand_in_gone', 'away.stand_in_over'],
+      label: t('settings.push.kind.standingIn', 'Standing in for somebody who is away'),
     },
     {
       id: 'documents-opinions',

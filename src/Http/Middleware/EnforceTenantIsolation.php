@@ -128,6 +128,8 @@ class EnforceTenantIsolation
         // resolve; InvitationAcceptHandler rate-limits per IP and answers one
         // generic message for every way a token can fail.
         '/api/v1/invitations/accept',
+        // WHIT-2025: that page notes it was opened. Rate-limited, one answer for every token.
+        '/api/v1/invitations/opened',
         // WHIT-915: the emailed link of a workspace customer sign-up. Like an
         // invitation, the token names its own tenant.
         '/api/v1/public/signup/confirm',
@@ -658,7 +660,7 @@ class EnforceTenantIsolation
                 return $payload;
             }
         } else {
-            $token = $this->extractToken($request);
+            $token = $this->extractToken($request) ?? $this->codeAppSetUpCookie($request, $path);
             $payload = $token === null ? null : $this->jwtParser->parse($token);
             $payload = $this->signedInClaims($payload, $path, $request);
         }
@@ -1046,6 +1048,18 @@ class EnforceTenantIsolation
         ]);
 
         return null;
+    }
+
+    /**
+     * After a provider signed somebody in who must set up a code app first, the token for
+     * that is in its own cookie (WHIT-2136): read on the two set-up steps only, when the
+     * request carries no other sign-in, and held to its type like any other token.
+     */
+    private function codeAppSetUpCookie(Request $request, string $path): ?string
+    {
+        return $request->getMethod() === 'POST' && preg_match('#^/api(?:/v1)?/auth/2fa/(?:setup|confirm)$#', $path) === 1
+            ? \Whity\Auth\CookieManager::getTwoFactorEnrollmentToken()
+            : null;
     }
 
     private function bearerFromHeader(Request $request): ?string

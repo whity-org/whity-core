@@ -6,6 +6,7 @@ namespace Whity\Cli\Commands;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Whity\Cli\StopSignal;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditOrigin;
 use Whity\Core\Hooks\HookManager;
@@ -24,16 +25,16 @@ use Whity\Database\Database;
  * the queue is empty; periodically reclaim lease-expired jobs from crashed
  * workers.
  *
- * SHUTDOWN SAFETY without ext-pcntl (not in the FrankenPHP image): the loop
- * exits cleanly at a JOB BOUNDARY on any recycle trigger — `--max-jobs`,
+ * SHUTDOWN SAFETY: on SIGTERM (`docker stop`, every deploy) the loop takes no
+ * new job, finishes the one it has and ends ({@see StopSignal}); the Compose
+ * service's `stop_grace_period` is the time it gets for that (WHIT-2033). It
+ * also exits cleanly at a JOB BOUNDARY on any recycle trigger — `--max-jobs`,
  * `--max-runtime`, or the `--memory` ceiling — so a supervisor (docker
  * `restart: unless-stopped`) starts a fresh process, bounding memory growth in
- * the persistent worker. A HARD kill (docker stop → SIGTERM) mid-job is safe by
- * construction: the job's lease expires and the reaper (`reclaimExpired`)
- * returns it to `pending` for another attempt — and handlers are idempotent by
- * the JobInterface contract, so a re-run causes no double effect. (Trap-based
- * finish-current-job-then-stop graceful shutdown would additionally need
- * ext-pcntl added to the image — a separate follow-up.)
+ * the persistent worker. After a HARD kill mid-job the job's lease expires and
+ * the job is `stopped` ({@see JobRepository::stopAbandoned()}): the operator decides.
+ * While its worker lives, a job is never given to another one, however long it
+ * takes ({@see JobRepository::hold()}).
  *
  * OUTGOING WEBHOOKS (WHIT-1505) have a queue of their own, the
  * `webhook_deliveries` table. Any worker sends one whenever it finds no job to
@@ -66,6 +67,9 @@ final class QueueWorkCommand implements CliCommand
     /** @var (\Closure(): bool)|null Sends one outgoing webhook that is due. */
     private ?\Closure $sendWebhook;
 
+    /** @var (\Closure(): bool)|null whether the plugins changed since this worker loaded them (WHIT-2042) */
+    private ?\Closure $outdated;
+
     /**
      * #2205: the worker's services hold the raw PDO, so `Database`'s own
      * connection lifetime never rotates it. The worker recycles instead once it
@@ -73,6 +77,22 @@ final class QueueWorkCommand implements CliCommand
      */
     private ?int $connectionMaxAge = null;
     private ?Database $database = null;
+    private readonly StopSignal $stop;
+
+    /**
+     * The connection wrapper a job may use: reset after each one, so what it lost ends with it (WHIT-2088).
+     * It keeps its connection, and the worker ends at that one's age between two
+     * jobs; never a second connection in the middle of one (WHIT-2122).
+     */
+    public function resetAfterEach(Database $database): void
+    {
+        $this->database = $database;
+        $age = $database->getMaxLifetimeSeconds();
+        if ($age > 0) {
+            $this->connectionMaxAge = $age;
+            $database->setMaxLifetimeSeconds(PHP_INT_MAX);
+        }
+    }
 
     public function recycleAfterConnectionAge(?int $seconds): void
     {
@@ -82,14 +102,18 @@ final class QueueWorkCommand implements CliCommand
     /**
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
      * @param \Closure(): bool|null $sendWebhook Sends one outgoing webhook that is due; false when there is none.
+     * @param \Closure(): bool|null $outdated Whether the plugins changed since they were loaded: the worker then ends.
      */
     public function __construct(
         ?JobRunner $runner = null,
         ?JobRepository $repo = null,
         ?LoggerInterface $logger = null,
         ?\Closure $sleeper = null,
-        ?\Closure $sendWebhook = null
+        ?\Closure $sendWebhook = null,
+        ?\Closure $outdated = null
     ) {
+        // First of all: a container's main process ignores a signal nobody listens for.
+        $this->stop = StopSignal::listen();
         $this->sendWebhook = $sendWebhook;
         $this->logger = $logger ?? new NullLogger();
         if ($repo === null || $runner === null) {
@@ -101,9 +125,8 @@ final class QueueWorkCommand implements CliCommand
             // One connection for both, as in a request.
             $kernel = \Whity\Core\Kernel\HostKernel::boot();
             $database = $kernel['db'];
-            $this->database = $database;
+            $this->resetAfterEach($database);
             $pdo = $database->getPdo();
-            $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             // A plugin builds its own job handlers and resolves what they need
             // from the host service container — the documented data-access seam.
             // The worker is a bare CLI process that registers nothing, so without
@@ -141,7 +164,10 @@ final class QueueWorkCommand implements CliCommand
             $registry = new JobRegistry();
             // Pass the PDO so the internal notification-delivery job (+ its default
             // log transports) is registered and thus RUNNABLE by the worker.
-            CoreJobs::register($registry, $pdo, null, $this->logger);
+            // The kernel's kinds of request, invoices and orders included, so the
+            // daily email knows who sent each one (WHIT-2139).
+            $routeSubjects = \Whity\app(\Whity\Core\Document\Routing\RouteSubjectRegistry::class);
+            CoreJobs::register($registry, $pdo, null, $this->logger, $routeSubjects instanceof \Whity\Core\Document\Routing\RouteSubjectRegistry ? $routeSubjects : null);
             // Core FIRST, then plugins: core owns the unprefixed `core.` names and
             // a plugin's are namespaced under its own plugin name, so the order is
             // not load-bearing for correctness — but it does mean a plugin that
@@ -212,7 +238,7 @@ final class QueueWorkCommand implements CliCommand
                 new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
                 $workerSecrets,
                 $workerLogger
-            ));
+            ), new \Whity\Core\Mail\MailFailures(new \Whity\Core\Settings\GlobalSettingsRepository($pdo)));
             // E2: the customer's email is the workspace's HTML card, in its brand.
             $workerSender = new \Whity\Core\Mail\BrandedEmailSender($workerMailer, new \Whity\Core\Mail\EmailLayout(), $workerSettings, $workerLogger);
             $workerSender->useGate(new \Whity\Core\Mail\EmailGate($workerSettings, $pdo));
@@ -277,12 +303,15 @@ final class QueueWorkCommand implements CliCommand
                 new \Whity\Core\Messaging\Jobs\DeliverMessageJob(static fn (): \Whity\Core\Messaging\MessagingService => $messaging),
                 false
             );
-            $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
+            // WHIT-2042: which plugins are on in which workspace, the web wiring's own
+            // object: paid access, cash cover, the store licence and the kill list
+            // count here exactly as in a request, for the plugins' hooks and jobs.
+            $activation = $kernel['workspaceActivation'];
             $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
             // WHIT-1511: what KPIs are counted from, plugins' metrics included once they load below.
             $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
             \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry);
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $activation->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry, $activation);
             // What a workspace still pays platforms ends before the workspace is deleted.
             \Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)->subscribe($hookManager);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
@@ -342,6 +371,8 @@ final class QueueWorkCommand implements CliCommand
                     null,
                     $workerLogger,
                     new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    null,
+                    $workerSender->gate(),
                 ),
                 \Whity\Core\Http\FrontendUrls::fromEnv(),
                 $workerSender,
@@ -479,21 +510,15 @@ final class QueueWorkCommand implements CliCommand
             );
             if ($runner === null) {
                 $runner = new JobRunner($repo, $registry, $this->logger);
-                // WHIT-1123: a plugin's jobs don't run where it is off.
-                $activation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
-                // WHIT-1125: and pause while a paid plugin is read-only there.
-                $activation->usePaidAccess(static fn (): array => $loaded->loader?->getPaidAccess() ?? []);
-                $activation->useTemplateKeys(static fn (): array => $loaded->loader?->getWorkspaceTemplateKeysByPlugin() ?? []);
-                $entitlements = new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo));
-                $activation->useEntitlements(static function (int $tenantId, string $key) use ($entitlements): bool {
-                    try {
-                        return $entitlements->isGranted($tenantId, $key);
-                    } catch (\Throwable) {
-                        return false;
-                    }
-                });
+                // WHIT-1123: a plugin's jobs don't run where it is off, and
+                // WHIT-1125: pause while a paid plugin is read-only there.
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
+                // WHIT-2042: a plugin switched off or updated for everybody counts from the next job.
+                // The kernel loaded the plugins' classes first, so its loader is the one to ask.
+                $outdated ??= PluginJobs::outdated((new \Whity\Core\Plugin\PluginTopologyEpoch($pdo))->current(...), $kernel['pluginLoader'], $kernel['pluginEpoch'], $this->logger);
+                // WHIT-2144: while an update has a plugin turned off, its jobs wait.
+                $runner->setPluginJobsWaitUntil(static fn (string $slug): ?int => $loaded->loader?->jobsWaitUntil($slug));
                 // WHIT-1505: outgoing webhooks, whose queue is their own table.
                 $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
                 if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {
@@ -509,6 +534,7 @@ final class QueueWorkCommand implements CliCommand
         }
         $this->repo = $repo;
         $this->runner = $runner;
+        $this->outdated = $outdated;
         $this->sleeper = $sleeper ?? static function (int $seconds): void {
             if ($seconds > 0) {
                 sleep($seconds);
@@ -529,11 +555,16 @@ final class QueueWorkCommand implements CliCommand
         $this->logger->info('[queue:work] started', ['queue' => $opts['queue'], 'once' => $opts['once']]);
 
         while (true) {
-            // Periodically return lease-expired jobs (crashed workers) to pending.
+            // Before a job is taken, so it waits for the worker that starts next.
+            if ($this->outdated !== null && ($this->outdated)()) {
+                $this->logger->info('[queue:work] recycling (plugins changed)', ['processed' => $processed]);
+                break;
+            }
+
+            // Periodically mark the jobs whose worker is gone: the operator decides about them.
             if (time() - $lastReclaim >= $opts['reclaim']) {
-                $reclaimed = $this->repo->reclaimExpired($opts['visibility']);
-                if ($reclaimed > 0) {
-                    $this->logger->info('[queue:work] reclaimed stuck jobs', ['count' => $reclaimed]);
+                foreach ($this->repo->stopAbandoned($opts['visibility']) as $stopped) {
+                    $this->logger->warning('[queue:work] a job was cut off and stays stopped', ['job' => $stopped['name'], 'id' => $stopped['id']]);
                 }
                 $lastReclaim = time();
             }
@@ -565,6 +596,10 @@ final class QueueWorkCommand implements CliCommand
                 ($this->sleeper)($opts['sleep']);
             }
 
+            if ($this->stop->asked()) {
+                $this->logger->info('[queue:work] asked to stop', ['processed' => $processed]);
+                break;
+            }
             if ($opts['maxRuntime'] > 0 && (time() - $startedAt) >= $opts['maxRuntime']) {
                 $this->logger->info('[queue:work] recycling (max-runtime reached)', ['seconds' => time() - $startedAt]);
                 break;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Contacts;
 
 use PDO;
+use Whity\Core\Connectors\SendingRecords;
 use Whity\Core\Db\DbBool;
 
 /**
@@ -104,6 +105,9 @@ final class ContactRepository
         $stmt = $this->db->prepare('UPDATE contacts SET ' . implode(', ', $sets) . ' WHERE tenant_id = :tenant_id AND id = :id');
         $this->bind($stmt, $params);
         $stmt->execute();
+        if (array_key_exists(':name', $params) || array_key_exists(':email', $params)) {
+            SendingRecords::contactChanged($this->db, $tenantId, $id);
+        }
 
         return $stmt->rowCount() > 0;
     }
@@ -139,6 +143,44 @@ final class ContactRepository
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;
+    }
+
+    /**
+     * The archived contacts with the same email, tax number or phone (either
+     * of a contact's two) as these fields, or the same name when asked.
+     *
+     * @param array<string, mixed> $fields
+     * @return list<array<string, mixed>>
+     */
+    public function archivedLike(int $tenantId, array $fields, bool $byName): array
+    {
+        $text = static fn (string $field): string => trim((string) ($fields[$field] ?? ''));
+        $any = [];
+        $params = [':tenant_id' => $tenantId];
+        foreach (['email' => true, 'tax_number' => true, 'name' => $byName] as $field => $use) {
+            if ($use && $text($field) !== '') {
+                $any[] = $field === 'tax_number' ? 'tax_number = :tax_number' : 'LOWER(' . $field . ') = LOWER(:' . $field . ')';
+                $params[':' . $field] = $text($field);
+            }
+        }
+        foreach (['mobile', 'phone'] as $field) {
+            if ($text($field) !== '') {
+                $any[] = 'mobile = :' . $field . '1 OR phone = :' . $field . '2';
+                $params[':' . $field . '1'] = $params[':' . $field . '2'] = $text($field);
+            }
+        }
+        if ($any === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM contacts
+              WHERE tenant_id = :tenant_id AND archived_at IS NOT NULL AND (' . implode(' OR ', $any) . ')
+              ORDER BY id LIMIT 100'
+        );
+        $stmt->execute($params);
+
+        /** @var list<array<string, mixed>> */
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**
@@ -195,6 +237,9 @@ final class ContactRepository
               WHERE tenant_id = :tenant_id AND id = :id'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $id]);
+        if ($archived) {
+            SendingRecords::contactArchived($this->db, $tenantId, $id);
+        }
 
         return $stmt->rowCount() > 0;
     }
@@ -211,6 +256,7 @@ final class ContactRepository
         if ($stmt->rowCount() === 0) {
             return false;
         }
+        SendingRecords::contactDeleted($this->db, $tenantId, $id);
         // The data feed answers it as deleted for 90 days (WHIT-1469).
         \Whity\Core\Report\Feed\FeedDeletions::record($this->db, $tenantId, \Whity\Core\Report\Feed\FeedDeletions::CONTACTS, [$id]);
 

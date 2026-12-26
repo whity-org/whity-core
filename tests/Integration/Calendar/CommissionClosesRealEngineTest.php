@@ -40,6 +40,7 @@ final class CommissionClosesRealEngineTest extends TestCase
     /** @var list<CommissionClose> */
     private array $booked = [];
     private bool $booksRefuse = false;
+    private ?\Closure $meanwhile = null;
 
     protected function setUp(): void
     {
@@ -57,7 +58,15 @@ final class CommissionClosesRealEngineTest extends TestCase
         $settings->setTenant(1, 'timezone', 'Asia/Amman');
         $this->calendar = new CalendarRepository($this->pdo);
         $services = new ServiceRepository($this->pdo);
-        $clock = static fn (): DateTimeImmutable => new DateTimeImmutable(self::NOW, new DateTimeZone('UTC'));
+        $clock = function (): DateTimeImmutable {
+            // A colleague's click lands while the report is worked out: after the check, before the save.
+            if ($this->meanwhile !== null && in_array('report', array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) {
+                [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+                $meanwhile();
+            }
+
+            return new DateTimeImmutable(self::NOW, new DateTimeZone('UTC'));
+        };
         $booking = new BookingService($this->pdo, $this->calendar, $services, new BookingRepository($this->pdo), $settings, null, clock: $clock);
         $this->commission = new Commission($this->pdo, $booking, $this->calendar, $services, $clock);
         $this->tasting = $services->insert(1, [
@@ -101,6 +110,20 @@ final class CommissionClosesRealEngineTest extends TestCase
         }
         // Another workspace sees none.
         self::assertSame([], $closes->list(2));
+    }
+
+    /** WHIT-2013: two people close the same month at the same moment. */
+    public function testTwoClosesAtTheSameMomentBookTheMonthOnce(): void
+    {
+        $closes = $this->closes($this->books());
+        $this->meanwhile = fn () => $this->closes($this->books())->close(1, 'last_month', 12);
+        try {
+            $closes->close(1, 'last_month', 11);
+            self::fail('Closed twice');
+        } catch (CalendarRejectedException $e) {
+            self::assertSame('already_closed', $e->extra['reason']);
+        }
+        self::assertCount(1, $this->booked);
     }
 
     public function testAPeriodStillRunningCannotBeClosed(): void

@@ -13,6 +13,7 @@ use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Plan\PlanValidationException;
+use Whity\Http\Validation\Field;
 
 /**
  * The code registry of known website-settings keys (Website Settings feature).
@@ -401,6 +402,10 @@ final class SettingsRegistry
      * Empty turns the form off ({@see \Whity\Api\PublicContactApiHandler}).
      */
     public const WEBSITE_CONTACT_WORKSPACE = 'website.contact_workspace';
+    /** Where each request from that form is emailed at once (WHIT-2115). Empty sends none. */
+    public const WEBSITE_CONTACT_EMAIL = 'website.contact_email';
+    /** Whether the visitor gets a short confirmation email (WHIT-2115). */
+    public const WEBSITE_CONTACT_CONFIRM = 'website.contact_confirm';
 
     // NUMBERING is GLOBAL-ONLY, unlike everything above. A per-tenant
     // override would make the meaning of the (series, number) uniqueness
@@ -775,6 +780,11 @@ final class SettingsRegistry
     // and tenant-overridable: a workspace's admins try it on their own forms. It
     // only adds an offer; the normal form stays, and both share one draft.
     public const FORMS_GUIDED_MODE = 'forms.guided_mode';
+
+    // WHIT-2151. What the Inbox's To do and a form's responses start with, for
+    // people who haven't chosen: `newest` (M.43) or `oldest`, for an office that
+    // answers in the order people applied.
+    public const LISTS_START_ORDER = 'lists.start_order';
 
     // WHIT-1874. One email on work days to each person with a request or document
     // waiting for them: how many, and how long the oldest has waited. Off until an
@@ -1436,6 +1446,8 @@ final class SettingsRegistry
         // The operator's own website; no workspace has one of these.
         self::WEBSITE_PLANS,
         self::WEBSITE_CONTACT_WORKSPACE,
+        self::WEBSITE_CONTACT_EMAIL,
+        self::WEBSITE_CONTACT_CONFIRM,
     ];
 
     /**
@@ -1445,6 +1457,7 @@ final class SettingsRegistry
      * @var list<string>
      */
     private const BOOL_KEYS = [
+        self::WEBSITE_CONTACT_CONFIRM,
         self::SIGNUP_CUSTOMER_INVITES,
         self::SPLASH_SHOW_NEW,
         self::SPLASH_SHOW_TIPS,
@@ -1485,6 +1498,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
         self::FORMS_GUIDED_MODE,
+        self::LISTS_START_ORDER,
         self::DOCUMENTS_WAITING_EMAIL,
         self::EASY_MODE_ASK,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
@@ -1603,6 +1617,7 @@ final class SettingsRegistry
         // DEFAULT sits: `minimal` is the middle value and stays the default,
         // because it is what shipped and adding a quieter level must not change
         // what any existing tenant discloses.
+        self::LISTS_START_ORDER => ['newest', 'oldest'],
         self::DOCUMENTS_QR_PUBLIC_DETAIL => ['undated', 'minimal', 'stage', 'described', 'signed'],
         // 'internal' stores errors in this deployment's own database (no extra
         // infrastructure); 'sentry' ships them to any Sentry-PROTOCOL backend —
@@ -1827,6 +1842,7 @@ final class SettingsRegistry
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
         self::FORMS_GUIDED_MODE => 'false',
+        self::LISTS_START_ORDER => 'newest',
         self::DOCUMENTS_WAITING_EMAIL => 'false',
         self::DOCUMENTS_ANSWER_DAYS => '3',
         self::EASY_MODE_START => 'full',
@@ -1898,6 +1914,8 @@ final class SettingsRegistry
         // contact form is off until a workspace is named.
         self::WEBSITE_PLANS => '',
         self::WEBSITE_CONTACT_WORKSPACE => '',
+        self::WEBSITE_CONTACT_EMAIL => '',
+        self::WEBSITE_CONTACT_CONFIRM => 'false',
         // Off with no starting role and no domain limit: a workspace that never
         // opened sign-up takes nobody.
         self::SIGNUP_MODE => 'off',
@@ -2417,7 +2435,7 @@ final class SettingsRegistry
             self::DOCUMENTS_ROUTING_APPROVAL_QUORUM => self::validateRoutingApprovalQuorum($value),
             self::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS => self::validateRoutingNotificationChannels($value),
             self::DOCUMENTS_QR_ENABLED => self::validateBoolean($value, self::DOCUMENTS_QR_ENABLED),
-            self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
+            self::DOCUMENTS_QR_PUBLIC_DETAIL, self::LISTS_START_ORDER => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
             self::DOCUMENTS_WAITING_EMAIL => self::validateBoolean($value, self::DOCUMENTS_WAITING_EMAIL),
@@ -2501,6 +2519,10 @@ final class SettingsRegistry
                 ? null
                 : self::COMPANY_EMAIL . ' must be an email address.',
             self::WEBSITE_PLANS => \Whity\Core\Plan\WebsitePlans::problem($value),
+            self::WEBSITE_CONTACT_EMAIL => $value === '' || Field::isEmail($value)
+                ? null
+                : self::WEBSITE_CONTACT_EMAIL . ' must be a valid email address (or empty).',
+            self::WEBSITE_CONTACT_CONFIRM => self::validateBoolean($value, self::WEBSITE_CONTACT_CONFIRM),
             self::WEBSITE_CONTACT_WORKSPACE => $value === '' || preg_match('/^[a-z0-9][a-z0-9-]{0,254}$/', $value) === 1
                 ? null
                 : self::WEBSITE_CONTACT_WORKSPACE . ' must be a workspace slug (lowercase letters, digits and hyphens).',

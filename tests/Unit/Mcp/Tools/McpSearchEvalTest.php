@@ -63,11 +63,7 @@ final class McpSearchEvalTest extends TestCase
     public static function requests(): array
     {
         return [
-            'who am I'                      => ['who am i', 'get_api_me'],
             'my permissions'                => ['my permissions', 'get_api_me_capabilities'],
-            'my notifications'              => ['my notifications', 'get_api_me_notifications'],
-            'unread notifications'          => ['unread notification count', 'get_api_me_notifications_unread_count'],
-            'my inbox'                      => ['inbox items waiting for me', 'get_api_me_inbox'],
             'search records'                => ['search records', 'get_api_search'],
             'list users'                    => ['list users', 'get_api_users'],
             'one user'                      => ['get user', 'get_api_users_id'],

@@ -6,6 +6,7 @@ namespace Whity\Core\Import\Sources\Writers;
 
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\ChartOfAccounts;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceWriter;
@@ -21,7 +22,8 @@ use Whity\Core\Import\Sources\SourceWriter;
  * of the parent's name when Whity has one of the same type, else at the top.
  * An account without a number gets the next free `QB-0001`.
  *
- * Undo removes the accounts it made while nothing is posted to them.
+ * Undo removes the accounts it made while nothing is posted to them; one
+ * somebody changed or chose somewhere since stays.
  */
 final class AccountWriter implements SourceWriter
 {
@@ -141,7 +143,7 @@ final class AccountWriter implements SourceWriter
         return ['entity_id' => (int) $account['id'], 'before' => null];
     }
 
-    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void
     {
         if ($action !== 'created' || !$this->exists($tenantId, $entityId)) {
             return;
@@ -158,6 +160,12 @@ final class AccountWriter implements SourceWriter
                 409,
                 ['code' => 'account_in_use', 'account_id' => $entityId],
             );
+        }
+        $account = $this->db->one('SELECT code, name, updated_at FROM acc_accounts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $entityId]);
+        if ($account !== null && ($undo->since((string) $account['updated_at']) || $undo->isUsed('acc_accounts', $entityId))) {
+            $undo->staysChanged($account['code'] . ' ' . $account['name'], 'Changed or used after the import, so the account stays');
+
+            return;
         }
         $this->db->run('DELETE FROM acc_accounts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $entityId]);
     }

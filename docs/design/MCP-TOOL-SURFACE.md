@@ -119,15 +119,16 @@ Checked against the 2026-07-28 specification and the SEP index on 2026-10-31.
 | `discoverable` (the default) | through search and call | listed | yes | yes |
 | `off` | no | no | no | no (not exposed) |
 
-**Core always-on tools (five, all read-only):**
+**Core always-on tools (four, all read-only):**
 
 | Everyday request | Operation | Bytes |
 |---|---|---|
-| Who am I | `get_api_me` | 271 |
-| My inbox | `get_api_me_inbox` | 614 |
+| Who am I | `init_session` (WHIT-794 replaced `get_api_me`, 271) | not yet measured |
 | Get a document | `get_api_documents_id` | 346 |
 | List templates | `get_api_document_sources` (editor M4c replaced `get_api_document_templates`, 259) | not yet measured |
 | Search records | `get_api_search` (`GET /api/search`, WHIT-783, toolset `core.search`) | about 900 |
+
+"My inbox" (`get_api_me_inbox`, 614) was the fifth until WHIT-2071. Its handler knew only the browser's sign-in, so it refused every app, and the inbox can hold other people's names and other apps' plans. An app reads its own waiting requests with `get_proposal`; the person has their Inbox. The notification tools and `get_api_me` had the same fault and are no longer offered either.
 
 Core has no cross-record search route today; nothing derived matches search, find or lookup. The owner decided to build `GET /api/search` (WHIT-783, §5.13), which serves this tool and the ⌘K command palette (register 2.1c). Until it ships, document listing stands in. Measured with document listing, the five cost 2,885 bytes, about 720 tokens. With search and call, the bare `/mcp` comes to about 1.1k tokens.
 
@@ -199,7 +200,7 @@ No `enable_toolset` tool (§7).
 | Description | ≤ 500 characters | Authored: refused. Derived core: CI (none exceeds it today). Derived plugin: warning at load. |
 | Search summary | ≤ 200 characters | Cut automatically in results. CI warns for core summaries over it. |
 | `inputSchema` | ≤ 8 KB encoded | Warning at load; CI for core. |
-| Core always-on tools | 5, about 3 KB | CI (`McpToolBudgetTest`). |
+| Core always-on tools | 4, about 3 KB | CI (`McpToolBudgetTest`). |
 | Plugin always-on tools | 1 per plugin, read-only, admin-enabled | Loader demotes extras; the admin page enforces read-only. |
 | Bare `/mcp` list | ≤ 12 tools and ≤ 10 KB encoded (about 2.5k tokens) | At runtime, per tenant: past the cap, admin-enabled plugin tools are dropped from the list (still searchable) in plugin-key order, with a warning. Config: `MCP_LIST_MAX_TOOLS`, `MCP_LIST_MAX_BYTES`. |
 | Search and call tool definitions | ≤ 2 KB together | CI. |
@@ -312,7 +313,7 @@ The effective mode is the stricter of the grant and the ceiling. People's own cl
 
 1. An agent's call in Ask first mode stores an `agent_proposals` row (the table is planned in `IMPLEMENTATION-NOTES.md`). The row holds: the AI principal, the granting person, the tenant, the operationId, the arguments, a diff, the permissions it would use (scope), the undo window, and the status (waiting · approved · declined · expired · undone).
 2. `call_operation` returns a normal tool result, not an error. It carries `proposal: {id, status: "waiting", summary, permissions, undoWindowSeconds}`, so the model can tell the person what is waiting. Before storing it, core checks that the granting person could make the call (token narrowing and RBAC): a person is never asked to approve what could not run (WHIT-825).
-   - **Following up (WHIT-825).** `get_proposal {id}` is listed for agents only, and is read-only. It returns the status of the calling agent's own proposal: same workspace, same person, same agent. Any other id reads as not found. Once approved, `result` is `{done, operation, reference}` and not what the operation answered (WHIT-1844): the answer can hold anything about anybody, and stays with the person in Approvals. `reference` has the proposal's number, and the record's when the answer has a whole number under `id`. An operation marked `resultAfterApproval: 'full'` in code answers in full.
+   - **Following up (WHIT-825).** `get_proposal {id}` is listed for agents only, and is read-only. It returns the status of the calling agent's own proposal: same workspace, same person, same agent. Any other id reads as not found. Once approved, `result` is `{done, operation, reference}` and not what the operation answered (WHIT-1844): the answer can hold anything about anybody, and stays with the person in Approvals. Without an `id` it lists the caller's own requests that still wait, with a link to each in Approvals and no arguments or preview (WHIT-2061). `reference` has the proposal's number, and the record's when the answer has a whole number under `id`. An operation marked `resultAfterApproval: 'full'` in code answers in full.
 3. **The diff.** An operation can declare a preview: a read-only dry run that returns what would change. Core write routes get one where it is cheap, such as updates (before → after of the touched fields). An operation without one stores the arguments, and the card shows them as "Show all". Built in WHIT-833: a tool registers its preview on `ProposalDiffRegistry` (tool name → `callable(arguments, tenantId): ?array`), and the result is stored as the proposal's `diff`. `get_proposal` returns it as well. A preview that returns nothing leaves the proposal without a diff. One that fails never stops the agent from asking, but the card then says it couldn't be shown and offers Try again and Decline; approving is refused until it shows (WHIT-1641).
 4. **Who decides.** The granting person approves, edits or declines in the approvals inbox (7.5b). Only the granting person may approve, edit or decline (decided), because approving executes as them.
 5. **Approval executes it.** At approval the server re-checks everything for the granting person in the proposal's own tenant: exposure, entitlement, token toolsets, the grant and RBAC. It then runs the operation with actor "agent for person", and the approver recorded as the decider. The tenant comes from the row, never from ambient state. If the arguments were edited, they are validated again.

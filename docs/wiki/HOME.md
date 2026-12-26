@@ -8,7 +8,7 @@ Welcome to the Whity Core documentation.
 - **[Installation from source](Installation.md)** — For developers: run it with Docker Compose, or deploy the published images
 - **[Setup pitfalls](Setup-Pitfalls.md)** — Config problems people hit running Whity, and the fix for each
 - **[Architecture](Architecture.md)** — How a request flows through the worker, the plugin loader and the tenant context
-- **[Plugin Development](Plugin-Development.md)** — Build plugins
+- **[Plugin Development](Plugin-Development.md)** ([العربية](Plugin-Development-ar.md)) — Build plugins
 - **[Public forms for plugins](Plugin-Public-Forms.md)** — Take anonymous form submissions with no proxy
 - **[Signing in from a plugin's own app](Plugin-Sign-In-Exchange.md)** — Swap a one-time code for a token before there is a session
 - **[Translatable fields for plugins](Plugin-Localized-Text.md)** — Keep a plugin's data in Arabic and English
@@ -49,7 +49,7 @@ Welcome to the Whity Core documentation.
 - **[Document Render Service](Document-Render-Service.md)** — Operating the optional `whity_render` PDF tier: the published `ghcr.io/<repo>/render` image, why its tag must match the app's, the memory a render actually costs, and the settings that bound it.
 - **[Compatibility for products built on Whity](Downstream-Compatibility.md)** — What stays the same across minor releases (route manifest, nav ids, the #2386 variables and settings, theming keys), how removals are announced, and what can be themed today.
 - **[Same-origin setup](Same-Origin-Setup.md)** — Whity and another app on one origin behind Caddy: paths, cookies, CSRF, SSO, client IP and the service worker (#2386).
-- **[Build your product on Whity](Build-Your-Product.md)** — From an empty folder to your own product running on a real Whity: `whity new`, `whity dev`, your screen, your brand (WHIT-1724).
+- **[Build your product on Whity](Build-Your-Product.md)** ([العربية](Build-Your-Product-ar.md)) — From an empty folder to your own product running on a real Whity: `whity new`, `whity dev`, your screen, your brand (WHIT-1724).
 - **[Brand your product: skins](Brand-Your-Product.md)** — Your colour, fonts, logo, menu, sign-in and words in one folder, with three sample brands, and how a product with many screens moves to it (WHIT-1738).
 - **[Product file](Product-File.md)** — one `product.json` that sets a product's name, theme, home page, hidden menu items and default settings, without ever overwriting an administrator (WHIT-1723).
 - **[Stable routes and ids](Stable-Routes-And-Ids.md)** — The route manifest at `/web-build/routes.json` and the nav and settings ids that stay the same across minor releases (#2386).

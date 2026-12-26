@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Inventory\Import;
 
 use Whity\Core\Db\DbBool;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
@@ -21,7 +22,7 @@ use Whity\Sdk\Inventory\Quantity;
  * A row names the item by its SKU and the supplier by their contact name (or
  * one supplier is chosen for the whole file). A blank cell keeps what is
  * there. Making a supplier the preferred one takes that from the others, and
- * undo gives it back.
+ * undo gives it back, unless somebody chose again since.
  *
  * TENANT-OWNED: every statement binds `tenant_id`.
  */
@@ -163,7 +164,7 @@ final class SupplierPriceRows
      * Applies one planned row.
      *
      * @param array<string, mixed> $row
-     * @return array{id: int, unpreferred: list<int>}
+     * @return array{id: int, unpreferred: list<int>, written: array<string, mixed>}
      */
     public function apply(int $tenantId, array $row): array
     {
@@ -187,30 +188,62 @@ final class SupplierPriceRows
         }
         $saved = $this->supplierItems->set($tenantId, $data, $this->currency);
 
-        return ['id' => (int) $saved['id'], 'unpreferred' => $unpreferred];
+        return ['id' => (int) $saved['id'], 'unpreferred' => $unpreferred, 'written' => self::input($saved)];
     }
 
     /**
      * Puts back one recorded change: a made row goes, a changed one gets its
-     * values back, and the supplier it took "preferred" from gets it back.
+     * values back, and the supplier it took "preferred" from gets it back. What
+     * somebody changed since stays.
      *
      * @param array<string, mixed> $change
      */
-    public function undo(int $tenantId, array $change): void
+    public function undo(int $tenantId, array $change, ImportUndo $undo): void
     {
         $id = (int) $change['entity_id'];
         $exists = $this->db->one('SELECT id FROM inv_supplier_items WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) !== null;
-        if ($change['action'] === 'created') {
-            if ($exists) {
-                $this->supplierItems->remove($tenantId, $id);
+        $chosenSince = false;
+        if ($exists) {
+            $shown = $this->supplierItems->show($tenantId, $id);
+            $now = self::input($shown);
+            $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
+            $written = is_array($written) ? $written : null;
+            $since = $undo->since((string) $shown['updated_at']);
+            $name = $shown['sku'] . ' · ' . $shown['contact_name'];
+            $chosenSince = !$now['is_preferred'];
+            if ($change['action'] === 'created') {
+                // Another supplier made the preferred one says nothing about this price.
+                if ($written === null ? $since : self::parts(['is_preferred' => false] + $now) !== self::parts(['is_preferred' => false] + $written)) {
+                    $undo->staysChanged($name);
+                } else {
+                    $this->supplierItems->remove($tenantId, $id);
+                }
+            } elseif (is_array($change['before'] ?? null)) {
+                $back = $undo->restorable($name, self::parts($change['before']), $written === null ? null : self::parts($written), self::parts($now), $since);
+                if (($back['is_preferred'] ?? false) === true && $this->db->one(
+                    'SELECT id FROM inv_supplier_items WHERE tenant_id = :tenant_id AND variant_id = :variant_id AND id <> :id AND is_preferred = TRUE',
+                    [':tenant_id' => $tenantId, ':variant_id' => $now['variant_id'], ':id' => $id]
+                ) !== null) {
+                    unset($back['is_preferred']); // another supplier is the preferred one now
+                }
+                if ($back !== []) {
+                    $data = $back + $now;
+                    if (is_array($back['price'] ?? null)) {
+                        foreach (['unit', 'price_minor', 'currency', 'min_quantity'] as $field) {
+                            $data[$field] = $back['price'][$field] ?? null;
+                        }
+                    }
+                    $this->supplierItems->set($tenantId, $data, $this->currency);
+                }
             }
-        } elseif (is_array($change['before'] ?? null)) {
-            $this->supplierItems->set($tenantId, $change['before'], $this->currency);
         }
-        $unpreferred = $change['extra']['unpreferred'] ?? [];
+        // Not when somebody took "preferred" from this supplier since; then that choice stays.
+        $unpreferred = $chosenSince ? [] : ($change['extra']['unpreferred'] ?? []);
         foreach (is_array($unpreferred) ? $unpreferred : [] as $other) {
             $this->db->run(
-                'UPDATE inv_supplier_items SET is_preferred = TRUE, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
+                'UPDATE inv_supplier_items SET is_preferred = TRUE, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id
+                    AND NOT EXISTS (SELECT 1 FROM inv_supplier_items p WHERE p.tenant_id = inv_supplier_items.tenant_id
+                                       AND p.variant_id = inv_supplier_items.variant_id AND p.is_preferred = TRUE)',
                 [':tenant_id' => $tenantId, ':id' => (int) $other]
             );
         }
@@ -237,6 +270,23 @@ final class SupplierPriceRows
             'variant_id' => (int) $shown['variant_id'], 'contact_id' => (int) $shown['contact_id'], 'unit' => (string) $shown['unit'],
             'price_minor' => (int) $shown['price_minor'], 'currency' => (string) $shown['currency'], 'supplier_sku' => (string) $shown['supplier_sku'],
             'min_quantity' => $shown['min_quantity'], 'lead_days' => $shown['lead_days'], 'is_preferred' => $shown['is_preferred'] === true,
+        ];
+    }
+
+    /**
+     * What can change by itself: a price means nothing without its currency,
+     * its unit and the least of that unit they take.
+     *
+     * @param array<mixed> $input
+     * @return array<string, mixed>
+     */
+    private static function parts(array $input): array
+    {
+        return [
+            'price' => ['unit' => $input['unit'], 'price_minor' => $input['price_minor'], 'currency' => $input['currency'], 'min_quantity' => $input['min_quantity']],
+            'supplier_sku' => $input['supplier_sku'],
+            'lead_days' => $input['lead_days'],
+            'is_preferred' => $input['is_preferred'],
         ];
     }
 

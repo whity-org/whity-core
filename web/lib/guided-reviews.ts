@@ -15,14 +15,12 @@ export type GuidedReviewItem = components['schemas']['GuidedReviewItem'];
 
 export const REVIEWS_PATH = '/admin/reviews';
 
-/** Not asked at all while `wanted` is false, such as when nothing waits for them. */
-export function useGuidedReviews(wanted = true) {
+export function useGuidedReviews() {
   return useFetch<GuidedReviewItem[]>(async () => {
-    if (!wanted) return [];
     const { data, response } = await api.GET('/api/v1/me/reviews');
     if (!response.ok) throw new Error('reviews');
     return data?.data ?? [];
-  }, [wanted]);
+  }, []);
 }
 
 export function reviewHref(item: GuidedReviewItem): string {

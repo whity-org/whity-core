@@ -182,3 +182,98 @@ it('checks with the matching and runs on the kind’s path when nothing is missi
   expect(await screen.findByTestId('import-undo')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Go to things' })).toHaveAttribute('href', '/example');
 });
+
+describe('after an undo', () => {
+  const undoWith = async (summary: Record<string, unknown>) => {
+    GET.mockResolvedValue({ data: { data: [notes] }, response: new Response(null, { status: 200 }) });
+    apiFetch.mockImplementation(async (url: string) => {
+      const counts = { create: 2, update: 1, skip: 0, rows: [] };
+      if (url === '/api/v1/example/imports/notes') return json(job(), 201);
+      if (url.endsWith('/9/check')) return json(job({ status: 'checked', summary: counts }));
+      if (url.endsWith('/9/run')) return json(job({ status: 'imported', can_undo: true, summary: counts }));
+      if (url.endsWith('/9/undo')) return json(job({ status: 'undone', summary: { ...counts, ...summary } }));
+      return json(null, 404);
+    });
+    render(<ImportScreen />);
+    fireEvent.change(await screen.findByLabelText('Spreadsheet'), { target: { files: [new File(['Code\nA1'], 'notes.csv', { type: 'text/csv' })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-read'));
+    });
+    await screen.findByTestId('import-create', {}, { timeout: 3000 });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-run'));
+    });
+    const undo = await screen.findByTestId('import-undo');
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    return screen.findByTestId('import-undone');
+  };
+
+  it('says everything is as before when it is', async () => {
+    expect(await undoWith({})).toHaveTextContent('Everything is as it was before it.');
+    expect(screen.queryByTestId('import-kept-changed')).not.toBeInTheDocument();
+  });
+
+  it('counts and names what stayed', async () => {
+    const said = await undoWith({
+      kept: {
+        changed: 3,
+        archived: 1,
+        rows: [
+          { name: 'Northwind', result: 'changed', reason: 'Changed after the import' },
+          { name: 'Orbit', result: 'archived', reason: 'Something was added to it' },
+        ],
+      },
+    });
+    expect(said).not.toHaveTextContent('Everything is as it was before it.');
+    expect(screen.getByTestId('import-kept-changed')).toHaveTextContent('Changed after the import, so the newer values stay: 3');
+    expect(screen.getByTestId('import-kept-changed')).toHaveTextContent('Northwind');
+    expect(screen.getByTestId('import-kept-changed')).toHaveTextContent('And 2 more');
+    expect(screen.getByTestId('import-kept-archived')).toHaveTextContent('Orbit');
+  });
+});
+
+describe('archived contacts the rows are about', () => {
+  it('brings them back unless told not to, and names the ones somebody archived', async () => {
+    GET.mockResolvedValue({ data: { data: [notes] }, response: new Response(null, { status: 200 }) });
+    const bodies: Record<string, unknown>[] = [];
+    apiFetch.mockImplementation(async (url: string, init?: { body?: string }) => {
+      if (url === '/api/v1/example/imports/notes') return json(job(), 201);
+      if (url.endsWith('/9/check')) {
+        const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>;
+        bodies.push(body);
+        const archived = {
+          by_undo: 1,
+          by_hand: 1,
+          rows: [
+            { row: 2, name: 'Northwind', contact_id: 4, result: 'by_undo' },
+            { row: 3, name: 'Orbit', contact_id: 5, result: 'by_hand' },
+          ],
+        };
+        const back = body.bring_back !== false;
+        return json(job({ status: 'checked', summary: { create: back ? 1 : 2, update: back ? 1 : 0, skip: 0, rows: [], archived } }));
+      }
+      return json(null, 404);
+    });
+    render(<ImportScreen />);
+    fireEvent.change(await screen.findByLabelText('Spreadsheet'), { target: { files: [new File(['Code\nA1'], 'notes.csv', { type: 'text/csv' })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-read'));
+    });
+
+    const box = await screen.findByRole('checkbox', { name: 'Bring back the archived contact' }, { timeout: 3000 });
+    expect(box).toBeChecked();
+    expect(bodies[0]).not.toHaveProperty('bring_back');
+    expect(screen.getByTestId('import-archived-by-undo')).toHaveTextContent('Northwind');
+    expect(screen.getByTestId('import-archived-by-hand')).toHaveTextContent('Archived by somebody, so not brought back: 1');
+    expect(screen.getByTestId('import-archived-by-hand')).toHaveTextContent('Orbit');
+
+    await act(async () => {
+      fireEvent.click(box);
+    });
+    await waitFor(() => expect(screen.getByTestId('import-create')).toHaveTextContent('2'), { timeout: 3000 });
+    expect(bodies[bodies.length - 1]).toHaveProperty('bring_back', false);
+    expect(screen.getByRole('checkbox', { name: 'Bring back the archived contact' })).not.toBeChecked();
+  });
+});

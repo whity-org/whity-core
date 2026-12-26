@@ -19,6 +19,7 @@ use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteAdministrators;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteEventRepository;
 use Whity\Core\Document\Routing\RouteFinalDocumentFile;
@@ -31,6 +32,7 @@ use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectChanges;
+use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Routing\RouteWhereabouts;
@@ -41,11 +43,13 @@ use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Form\SubmissionEvents;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\ServerLabels;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Text\SearchText;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Routing\ResolvedRecipient;
 
@@ -107,6 +111,8 @@ final class RoutesApiHandler
         private readonly ?GuidedReview $guided = null,
         // WHIT-1866: certificates signed by hand.
         private readonly ?RouteCertificates $certificate = null,
+        // WHIT-2039: the words beside what a version recorded, in the reader's language.
+        private readonly ?ServerLabels $labels = null,
         private readonly ?AuditLoggerInterface $audit = null,
         private readonly ?HookManager $hooks = null,
     ) {
@@ -150,6 +156,7 @@ final class RoutesApiHandler
         // person who asked, even when they may read every response.
         if ($this->opinions?->isOnlyReviewer($tenantId, $type, $subjectId, $callerId) === true) {
             $asked = $this->subjects->get($type);
+            $version = $this->versions->latest($tenantId, $type, $subjectId)['version'] ?? null;
 
             return Response::json(['data' => [
                 'subject' => [
@@ -158,10 +165,11 @@ final class RoutesApiHandler
                     'title' => $asked?->title($tenantId, $subjectId),
                     ...($asked instanceof FormSubmissionRouteSubject ? ['names' => (object) $asked->names($tenantId, $subjectId)] : []),
                     'document_id' => null,
-                    'version' => $this->versions->latest($tenantId, $type, $subjectId)['version'] ?? null,
+                    'version' => $version,
                     'content_hash' => null,
                     'can_send_back' => false,
                     'form' => $this->submissions?->contentForReviewer($tenantId, $subjectId),
+                    'content' => $this->recordedContent($tenantId, $type, $subjectId, $version, $this->showsValue($tenantId, $type, $subjectId, $callerId, true))?->present(),
                 ],
                 'routes' => [],
                 'people' => new \stdClass(),
@@ -172,6 +180,7 @@ final class RoutesApiHandler
         $provider = $this->subjects->get($type);
         $defaultQuorum = $this->router->defaultQuorum($tenantId);
         $changes = new RouteSubjectChanges($this->versions, $this->events);
+        $showsValue = $this->showsValue($tenantId, $type, $subjectId, $callerId, false);
         $people = [];
 
         $routes = [];
@@ -220,7 +229,7 @@ final class RoutesApiHandler
                 // WHIT-1016: what people entered at the steps that ask for values.
                 'values' => RoutingPresenter::values($entered),
                 // What changed since the version the caller last acted on.
-                'changes' => $changes->since($tenantId, $route, $callerId),
+                'changes' => $this->changedSince($changes, $tenantId, $type, $subjectId, $route, $callerId, $showsValue),
                 // Whether this route can send it back to anybody: a route with a
                 // document sends back to the document's author, one without to
                 // the subject's (nobody, for an anonymous submission).
@@ -251,6 +260,7 @@ final class RoutesApiHandler
             'can_send_back' => $provider?->author($tenantId, $subjectId) !== null,
             // WHIT-1858: who sent it, by the names below.
             'author_profile_id' => $author = $provider?->author($tenantId, $subjectId),
+            'content' => $this->recordedContent($tenantId, $type, $subjectId, $latest['version'] ?? null, $showsValue)?->present(),
         ];
         if ($author !== null) {
             $people[$author] = true;
@@ -272,6 +282,96 @@ final class RoutesApiHandler
             'my_opinions' => $this->myOpinions($tenantId, $type, $subjectId, $callerId),
             'opinion_ended' => $ended,
         ]]);
+    }
+
+    /**
+     * What a version recorded, to read before deciding on it (WHIT-2039), or
+     * null when this kind of subject or version has nothing to read.
+     */
+    private function recordedContent(int $tenantId, string $type, int $subjectId, ?int $version, bool $showsValue): ?RouteContentSheet
+    {
+        $provider = $this->subjects->get($type);
+        if ($version === null || !$provider instanceof RouteSubjectContentInterface) {
+            return null;
+        }
+        $recorded = $this->versions->find($tenantId, $type, $subjectId, $version)['data'] ?? null;
+        if (!is_array($recorded)) {
+            return null;
+        }
+        $sheet = new RouteContentSheet($this->labels, $showsValue);
+        /** @var array<string, mixed> $recorded */
+        $provider->describe($tenantId, $recorded, $sheet);
+
+        return $sheet;
+    }
+
+    /**
+     * Whether the caller sees what the stock or the purchase is worth: whoever
+     * is or was asked to decide on it does, for themselves or for somebody
+     * away; everybody else needs the permission that shows it elsewhere.
+     */
+    private function showsValue(int $tenantId, string $type, int $subjectId, int $callerId, bool $onlyReviewer): bool
+    {
+        $provider = $this->subjects->get($type);
+        $permission = $provider instanceof RouteSubjectContentInterface ? $provider->valuePermission() : null;
+        if ($permission === null) {
+            return true;
+        }
+        if (!\Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, true)) {
+            return false;
+        }
+
+        return $this->roleChecker->hasPermissionForProfile($callerId, $permission, $tenantId)
+            || (!$onlyReviewer && $this->wasAskedToDecide($tenantId, $type, $subjectId, $callerId));
+    }
+
+    private function wasAskedToDecide(int $tenantId, string $type, int $subjectId, int $callerId): bool
+    {
+        foreach ($this->routes->listForSubject($type, $subjectId, $tenantId) as $route) {
+            $routeId = (int) $route['id'];
+            $deciding = [];
+            foreach ($this->steps->listForRoute($routeId, $tenantId) as $step) {
+                if ($step['decision'] === true || in_array($step['kind'], [RouteStepKind::DECIDE, RouteStepKind::SIGN, RouteStepKind::STAMP], true)) {
+                    $deciding[(int) $step['id']] = true;
+                }
+            }
+            foreach ($this->recipients->listForRoute($routeId, $tenantId) as $item) {
+                if ((int) $item['profile_id'] === $callerId && $item['role'] === RouteRecipientRepository::ROLE_STEP && isset($deciding[(int) $item['step_id']])) {
+                    return true;
+                }
+            }
+            foreach ($this->recipients->coveredItems($tenantId, $routeId, $callerId) as $item) {
+                if (isset($deciding[(int) $item['step_id']])) {
+                    return true;
+                }
+            }
+            foreach ($this->events->listForRoute($routeId, $tenantId) as $event) {
+                if ($event['actor_profile_id'] === $callerId && $event['on_behalf_of_profile_id'] !== null && isset($deciding[(int) $event['step_id']])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What changed since the version the caller last acted on. A subject whose
+     * content is read as a sheet answers with the sheet's own rows and lines.
+     *
+     * @param array<string, mixed> $route
+     * @return array{seen_version: ?int, current_version: ?int, changes: list<array<string, mixed>>}
+     */
+    private function changedSince(RouteSubjectChanges $changes, int $tenantId, string $type, int $subjectId, array $route, int $callerId, bool $showsValue): array
+    {
+        $since = $changes->since($tenantId, $route, $callerId);
+        if (!$this->subjects->get($type) instanceof RouteSubjectContentInterface) {
+            return $since;
+        }
+        $before = $since['changes'] === [] ? null : $this->recordedContent($tenantId, $type, $subjectId, $since['seen_version'], $showsValue);
+        $now = $before === null ? null : $this->recordedContent($tenantId, $type, $subjectId, $since['current_version'], $showsValue);
+
+        return ['changes' => $before !== null && $now !== null ? $now->changesSince($before) : []] + $since;
     }
 
     /**
@@ -398,6 +498,8 @@ final class RoutesApiHandler
         $takeBack = $whereabouts->takeBack($tenantId, $callerId, $routeId);
         $sent = $whereabouts->sent($tenantId, $callerId, $routeId);
         $asked = $whereabouts->returnAsked($tenantId, $routeId);
+        // The caller stands in for whoever has it, but sent it themselves.
+        $ownRequestWith = $this->recipients->ownRequestHeldBy($tenantId, $routeId, $callerId);
         // Too late to take it back, and somebody at a stage has it: they can be asked.
         $mayAsk = $takeBack !== null && !$takeBack['can'] && $now !== null && $now['state'] === RouteWhereabouts::WAITING
             && !in_array($callerId, $this->recipients->holdersNow($tenantId, $routeId), true);
@@ -415,6 +517,7 @@ final class RoutesApiHandler
             'return_asked' => $asked === null ? null : ['by' => $asked['by'], 'at' => $asked['at'], 'mine' => $asked['profile_id'] === $callerId],
             'can_ask_return' => $mayAsk && $whereabouts->returnAsked($tenantId, $routeId, $callerId) === null,
             'stuck' => $this->stuck($request, $tenantId, $callerId, $route),
+            'own_request_with' => $ownRequestWith === null ? null : $this->recipients->memberName($tenantId, $ownRequestWith),
         ]]);
     }
 
@@ -489,6 +592,9 @@ final class RoutesApiHandler
     /** People offered at once; a search narrows them. */
     private const MOVE_TO = 20;
 
+    /** People looked at for one answer, however large the workspace: each takes several questions. */
+    private const LOOKED_AT = 100;
+
     /**
      * GET /api/v1/routes/{routeId}/move-to?q=…&item_id=… — who a step nobody can
      * answer may go to; with `item_id`, who one person's item may go to (WHIT-2133).
@@ -512,16 +618,16 @@ final class RoutesApiHandler
         if ($step !== null) {
             // From the path or from the server, as bySubject() reads it.
             $words = $query['q'] ?? $_GET['q'] ?? null;
-            $q = mb_strtolower(trim(is_string($words) ? $words : ''));
-            $stmt = $this->db->prepare(
-                "SELECT DISTINCT profile_id FROM memberships WHERE tenant_id = :tenant_id AND status = 'active' AND kind = 'member' ORDER BY profile_id"
-            );
-            $stmt->execute([':tenant_id' => $tenantId]);
-            $names = (new DocumentPeople($this->db))->names($tenantId, array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN))));
-            asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+            $q = SearchText::fold(is_string($words) ? $words : '');
+            $ids = $this->membersNamed($tenantId, $q);
+            $more = count($ids) > self::LOOKED_AT;
+            $ids = array_slice($ids, 0, self::LOOKED_AT);
+            $names = (new DocumentPeople($this->db))->names($tenantId, $ids);
             $deciders = $step['sent_back'] ? $this->router->askedToDecide($tenantId, $route) : [];
-            foreach ($names as $id => $name) {
-                if (in_array($id, $deciders, true) || ($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)
+            foreach ($ids as $id) {
+                $name = $names[$id] ?? null;
+                // Matched once more on the name that is shown: a private person's own name finds nobody.
+                if ($name === null || in_array($id, $deciders, true) || ($q !== '' && !str_contains(SearchText::fold($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)
                     || ($step['sent_back'] && !$this->mayOpenForm($tenantId, $route, $id))) {
                     continue;
                 }
@@ -549,6 +655,30 @@ final class RoutesApiHandler
             || $item['role'] !== RouteRecipientRepository::ROLE_STEP
             ? null
             : ['step_id' => (int) $item['step_id'], 'cohort_event_id' => (int) $item['created_by_event_id'], 'sent_back' => false];
+    }
+
+    /**
+     * Members in the order of their names, one more than are looked at. Whoever has
+     * no name is found by their address, as {@see DocumentPeople::names()} shows it.
+     *
+     * @return list<int>
+     */
+    private function membersNamed(int $tenantId, string $folded): array
+    {
+        $name = "COALESCE(NULLIF(TRIM(p.display_name), ''), pe.email)";
+        $match = $folded === '' ? '' : ' AND ' . SearchText::sqlFold($name) . " LIKE :pattern ESCAPE '\\'";
+        $stmt = $this->db->prepare(
+            "SELECT p.id FROM profiles p
+               LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = TRUE
+              WHERE p.status <> 'inactive'
+                AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id
+                                                          AND m.status = 'active' AND m.kind = 'member'){$match}
+              ORDER BY LOWER({$name}), p.id
+              LIMIT " . (self::LOOKED_AT + 1)
+        );
+        $stmt->execute([':tenant_id' => $tenantId] + ($folded === '' ? [] : [':pattern' => SearchText::containsPattern($folded)]));
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /**

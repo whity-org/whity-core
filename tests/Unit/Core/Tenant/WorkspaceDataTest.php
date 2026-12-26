@@ -7,6 +7,7 @@ namespace Tests\Unit\Core\Tenant;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Storage\StoredFiles;
 use Whity\Core\Tenant\IndirectlyScopedTables;
 use Whity\Core\Tenant\SanctionedGlobalTables;
 use Whity\Core\Tenant\WorkspaceData;
@@ -104,6 +105,58 @@ final class WorkspaceDataTest extends TestCase
         sort($found);
         sort($decided);
         self::assertSame($found, $decided, 'A column holds a workspace\'s id under another name: say in WorkspaceData::NAMED_ELSEWHERE what a deletion does with it.');
+    }
+
+    /** A file in a shared document leaves with an export, whoever has a private copy of that document. */
+    public function testAFileIsPrivateOnlyWhileEveryDocumentItIsInIs(): void
+    {
+        $pdo = self::$pdo;
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (902, 'Learnco', 'learnco-files')");
+            foreach (['tenant', 'personal'] as $i => $scope) {
+                $pdo->exec('INSERT INTO document_sources (id, tenant_id, kind, title, lang, default_view, blocks, scope) VALUES (' . (9101 + $i) . ", 902, 'note', 'x', 'en', 'page', '[]', '{$scope}')");
+            }
+            foreach ([9201 => [9101, 9102], 9202 => [9102]] as $file => $documents) {
+                $pdo->exec("INSERT INTO stored_files (id, tenant_id, kind, storage_key, content_type, byte_size) VALUES ({$file}, 902, 'document_source', 'k{$file}', 'image/png', 1)");
+                foreach ($documents as $document) {
+                    $pdo->exec("INSERT INTO document_source_files (tenant_id, source_id, stored_file_id) VALUES (902, {$document}, {$file})");
+                }
+            }
+            $rows = $pdo->query('SELECT t.id FROM stored_files t WHERE t.tenant_id = 902 AND NOT (' . WorkspaceData::privateRowSql('stored_files') . ')');
+            self::assertNotFalse($rows);
+            self::assertSame([9201], array_map(intval(...), $rows->fetchAll(PDO::FETCH_COLUMN)));
+        } finally {
+            $pdo->rollBack();
+        }
+    }
+
+    /**
+     * A file no listed column points at is deleted with its document or form, and
+     * left out of an export. A column counts by its name, or by its foreign key.
+     */
+    public function testEveryColumnThatPointsAtAStoredFileIsListed(): void
+    {
+        $found = [];
+        foreach (WorkspaceData::tables() as $table) {
+            foreach ($this->columns($table) as $column) {
+                if (preg_match('/(^|_)file_id$/', $column) === 1) {
+                    $found[] = "{$table}.{$column}";
+                }
+            }
+        }
+        $keys = self::$pdo->query(self::$pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
+            ? "SELECT c.relname || '.' || a.attname FROM pg_constraint k
+                 JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class p ON p.oid = k.confrelid
+                 JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+                WHERE k.contype = 'f' AND p.relname = 'stored_files' AND k.connamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())"
+            : "SELECT m.name || '.' || k.\"from\" FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) k WHERE m.type = 'table' AND k.\"table\" = 'stored_files'");
+        self::assertNotFalse($keys);
+        $found = array_values(array_unique([...$found, ...array_map(strval(...), $keys->fetchAll(PDO::FETCH_COLUMN))]));
+        sort($found);
+        $listed = array_map(static fn (string $table, string $column): string => "{$table}.{$column}", array_keys(StoredFiles::POINTERS), StoredFiles::POINTERS);
+        sort($listed);
+        self::assertSame($found, $listed, 'A column points at a stored file: add it to StoredFiles::POINTERS, or the file can be deleted while it is used.');
     }
 
     public function testWhatStaysAfterADeletionIsAWorkspacesTable(): void

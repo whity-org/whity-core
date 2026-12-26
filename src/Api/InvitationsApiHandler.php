@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\ChosenName;
 use Whity\Core\Identity\InvitationMailer;
+use Whity\Core\Identity\InvitationNote;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RateLimit\RateLimited;
@@ -135,6 +136,9 @@ final class InvitationsApiHandler
      * Also POST /api/v1/me/workspaces/{workspaceId}/invitations (WHIT-1365):
      * the same rules and limits, in the workspace the path names.
      *
+     * `only_new` refuses an address with an invitation waiting here, instead of
+     * replacing it: a list never emails anybody twice (WHIT-2019).
+     *
      * `replaces` names an open staff invitation sent to a wrong address: it is
      * taken back and its role, unit and name go to the new one (WHIT-2018).
      *
@@ -148,6 +152,58 @@ final class InvitationsApiHandler
         }
 
         return Response::json(['data' => $send() + (array) (json_decode($response->getBody(), true)['data'] ?? [])], 201);
+    }
+
+    /** The most addresses one list may hold. */
+    private const LIST_MAX = 50;
+
+    /**
+     * POST /api/v1/invitations/check — what is known in this workspace about
+     * each address of a list, before anything is sent (WHIT-2019). The addresses
+     * are neither stored nor logged, and sending asks everything again. An address
+     * with an account elsewhere is `new`, like one nobody has: see
+     * {@see self::list()}. Also /api/v1/me/workspaces/{workspaceId}/invitations/check.
+     *
+     * @param array<string, string> $params
+     */
+    public function check(Request $request, array $params = []): Response
+    {
+        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+        $emails = JsonBody::parsed($request)['emails'] ?? null;
+        if (!is_array($emails) || $emails === [] || count($emails) > self::LIST_MAX || array_filter($emails, 'is_string') !== $emails) {
+            return Response::error('Send between 1 and ' . self::LIST_MAX . ' email addresses', 422, ['field' => 'emails']);
+        }
+        $rule = RateLimits::invitationChecksPerPerson();
+        $key = 'invite:check:actor:' . $ctx['userId'];
+        if ($rule->blocked($this->store, $key) !== null) {
+            return RateLimited::response($this->store->ttl($key));
+        }
+        $rule->record($this->store, $key);
+
+        try {
+            $people = [];
+            foreach ($emails as $email) {
+                $email = strtolower(trim($email));
+                $people[] = ['email' => $email, 'state' => match (true) {
+                    $this->service->isActiveMember($ctx['tenantId'], $email) => 'member',
+                    $this->service->isInvited($ctx['tenantId'], $email) => 'invited',
+                    default => 'new',
+                }];
+            }
+            $places = $this->places($ctx['tenantId']);
+
+            return Response::json(['data' => [
+                'people' => $people,
+                'places' => $places === null ? null : $places + ['blocks' => $this->seats?->enforcementMode($ctx['tenantId']) === \Whity\Core\Seat\SeatService::MODE_BLOCK],
+            ]])->withHeaders(['Cache-Control' => 'private, no-store']);
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[invitations] check failed', $e);
+
+            return Response::error('Failed to check the list', 500);
+        }
     }
 
     /**
@@ -171,6 +227,7 @@ final class InvitationsApiHandler
             return [Response::error('A valid email address is required', 422, ['field' => 'email']), null];
         }
 
+        $onlyNew = ($body['only_new'] ?? false) === true;
         $replaces = $body['replaces'] ?? null;
         $old = null;
         if ($replaces !== null) {
@@ -179,7 +236,7 @@ final class InvitationsApiHandler
                 return [$this->gone(), null];
             }
             // The same checks as for a new one: what they may not give, they may not pass on.
-            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name']];
+            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name'], 'note' => $body['note'] ?? $old['note']];
         }
 
         // WHIT-1980: optional, and only a suggestion; the person's own word wins.
@@ -191,10 +248,19 @@ final class InvitationsApiHandler
             }
         }
 
+        // WHIT-2025: what they will be asked to do; it goes into the email.
+        $note = null;
+        if (is_string($body['note'] ?? null) ? trim($body['note']) !== '' : ($body['note'] ?? null) !== null) {
+            $note = InvitationNote::clean($body['note']);
+            if ($note === null) {
+                return [Response::error('Use plain words, up to ' . InvitationNote::MAX_LENGTH . ' characters, with no web or email address', 422, ['field' => 'note']), null];
+            }
+        }
+
         $roleRef = $body['role_id'] ?? $body['role'] ?? null;
         $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
         if ($roleId === null) {
-            return [Response::error('That role does not exist in this tenant', 422), null];
+            return [Response::error('That role does not exist in this tenant', 422, ['field' => 'role_id']), null];
         }
         // #2235: an invitation hands out its role on accept, so the inviter must
         // hold it. The default role is the workspace's choice, not the caller's.
@@ -207,7 +273,7 @@ final class InvitationsApiHandler
 
         $ouId = $this->resolveOuId($body['ou_id'] ?? null, $ctx['tenantId']);
         if ($ouId === false) {
-            return [Response::error('That organizational unit does not exist in this tenant', 422), null];
+            return [Response::error('That organizational unit does not exist in this tenant', 422, ['field' => 'ou_id']), null];
         }
         // #2514: accepting an invitation places the invitee into its OU, inheriting
         // every role on that OU chain, so the inviter must hold those permissions.
@@ -242,6 +308,24 @@ final class InvitationsApiHandler
 
                 return [$this->gone(), null];
             }
+            if ($onlyNew && $this->service->isInvited($ctx['tenantId'], $email)) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                return [Response::error('That address already has an invitation waiting', 409, ['code' => 'already_invited']), null];
+            }
+            if ($this->service->isSuspended($ctx['tenantId'], $email)) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                if ($this->service->wasTurnedDown($ctx['tenantId'], $email)) {
+                    return [Response::error('This person\'s registration was turned down, so an invitation would not let them in', 409, ['code' => 'turned_down']), null];
+                }
+
+                return [Response::error('This person\'s access to this workspace is suspended, so an invitation would not let them in', 409, ['code' => 'suspended']), null];
+            }
             $seat = $this->seats?->decide($ctx['tenantId'], null, $email);
             if ($seat !== null && !$seat->allowed) {
                 if ($ownTx && $this->db->inTransaction()) {
@@ -251,7 +335,7 @@ final class InvitationsApiHandler
                 return [$this->noPlace($seat), null];
             }
 
-            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed, $name);
+            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed, $name, $note);
             if ($ownTx && $this->db->inTransaction()) {
                 // Nothing was sent, so a wrong address isn't taken back either.
                 $result['result'] === InvitationService::INVITE_ALREADY_MEMBER ? $this->db->rollBack() : $this->db->commit();
@@ -333,6 +417,13 @@ final class InvitationsApiHandler
             // An expired one gave its place up, so it needs one again (WHIT-2018).
             // A customer's holds none.
             $this->seats?->lockTenant($ctx['tenantId']);
+            if ($this->service->isClosed($id, $ctx['tenantId'])) {
+                if ($ownTx) {
+                    $this->db->rollBack();
+                }
+
+                return Response::error('Whoever sent this invitation may no longer give its role. Take it back and invite them again', 409, ['code' => 'invitation_closed']);
+            }
             $open = $this->service->openStaffInvitation($id, $ctx['tenantId']);
             $seat = $open === null ? null : $this->seats?->decide($ctx['tenantId'], null, $open['email']);
             if ($seat !== null && !$seat->allowed) {
@@ -391,7 +482,7 @@ final class InvitationsApiHandler
             return $throttled;
         }
         $ttlDays = $this->ttlDays($tenantId);
-        $result = $this->service->resend($invitationId, $tenantId, $ttlDays);
+        $result = $this->service->isClosed($invitationId, $tenantId) ? null : $this->service->resend($invitationId, $tenantId, $ttlDays);
         if ($result === null) {
             return Response::error('This invitation is no longer waiting.', 409);
         }

@@ -97,6 +97,7 @@ final class CoreTables
         'calendar_service_staff' => '248_create_calendar_bookings.php',
         'calendar_services' => '248_create_calendar_bookings.php',
         'calendar_staff' => '247_create_calendar.php',
+        'calendar_outside_syncs' => '504_create_calendar_outside_syncs.php',
         'calendar_view_preferences' => '278_create_calendar_view_preferences.php',
         'calendar_event_people' => '284_extend_calendar_events.php',
         // Shared calendars (WHIT-1565, design section 49).
@@ -158,6 +159,7 @@ final class CoreTables
         'plugin_role_approvals' => '221_track_plugin_role_grants.php',
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
         'plugin_actors' => '433_create_plugin_actors.php',
+        'plugin_document_readers' => '513_create_plugin_document_readers.php',
         'plugin_versions_seen' => '339_create_plugin_versions_seen.php',
         'plugin_agent_context_grants' => '227_create_plugin_agent_context_grants.php',
         'agent_proposals' => '176_create_agent_proposals.php',
@@ -209,6 +211,7 @@ final class CoreTables
         'external_links' => '425_create_external_links.php',
         'connection_sync_jobs' => '426_create_connection_sync.php',
         'connection_sync_log' => '426_create_connection_sync.php',
+        'connection_sync_sending' => '502_create_connection_sync_sending.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',
@@ -323,6 +326,7 @@ final class CoreTables
         'form_uploads' => '133_create_form_uploads.php',
         'form_draft_reminders' => '476_create_form_draft_reminders.php',
         'form_drafts' => '210_create_form_drafts.php',
+        'form_submission_changes' => '511_create_form_submission_changes.php',
         'form_guided_runs' => '463_create_form_guided_test.php',
         'plugin_document_links' => '214_create_plugin_document_links.php',
         'forms' => '127_create_forms.php',

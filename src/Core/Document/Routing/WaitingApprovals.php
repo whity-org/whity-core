@@ -40,7 +40,7 @@ final class WaitingApprovals
      * @param bool $documents and everything else
      * @param \Closure(string, int): bool $readable may the reader read this subject (type, id)
      * @return array{
-     *     entries: list<array{route_id: int, step_id: int, subject_type: string, subject_id: int, has_document: bool, title: ?string, stage: ?string, stuck: bool, sent_back: bool, since: string, late_by: int, people: list<array{item_id: int, profile_id: int, name: string, since: string, late_by: int, can_answer: bool}>, people_total: int}>,
+     *     entries: list<array{route_id: int, step_id: int, subject_type: string, subject_id: int, has_document: bool, title: ?string, stage: ?string, stuck: bool, sent_back: bool, since: string, late_by: int, people: list<array{item_id: int, profile_id: int, name: string, since: string, late_by: int, can_answer: bool, stand_in: ?string}>, people_total: int}>,
      *     total: int, late: int, stuck: int, too_many: bool, holders: list<array{id: int, name: string}>
      * }
      */
@@ -92,6 +92,10 @@ final class WaitingApprovals
             $one['people'] = array_slice($one['people'], 0, self::PEOPLE);
             $entries[] = $one;
         }
+        $standIns = $this->standIns($tenantId, $entries);
+        $entries = array_map(static fn (array $one): array => [
+            'people' => array_map(static fn (array $person): array => $person + ['stand_in' => $standIns[$person['item_id']] ?? null], $one['people']),
+        ] + $one, $entries);
 
         return [
             'entries' => $entries,
@@ -101,6 +105,27 @@ final class WaitingApprovals
             'too_many' => $tooMany,
             'holders' => array_map(static fn (int $id, string $name): array => ['id' => $id, 'name' => $name], array_keys($holders), array_values($holders)),
         ];
+    }
+
+    /**
+     * Who answers for the people on this page while they are away (WHIT-2134).
+     *
+     * @param list<array{route_id: int, step_id: int, sent_back: bool, people: list<array{item_id: int, profile_id: int, can_answer: bool, ...}>, ...}> $entries
+     * @return array<int, string> name by item
+     */
+    private function standIns(int $tenantId, array $entries): array
+    {
+        $items = [];
+        foreach ($entries as $one) {
+            foreach ($one['sent_back'] ? [] : $one['people'] as $person) {
+                if ($person['can_answer']) {
+                    $items[] = ['id' => $person['item_id'], 'route_id' => $one['route_id'], 'step_id' => $one['step_id'], 'profile_id' => $person['profile_id']];
+                }
+            }
+        }
+        $instead = (new RouteRecipientRepository($this->db))->heardByStandIn($tenantId, $items);
+        $names = (new DocumentPeople($this->db))->names($tenantId, array_values(array_unique($instead)));
+        return array_filter(array_map(static fn (int $id): string => $names[$id] ?? '', $instead), static fn (string $name): bool => $name !== '');
     }
 
     /**

@@ -103,6 +103,8 @@ final class SettingsRegistryTest extends TestCase
              'forms.show_reviewer_names',
              // WHIT-1688: whether people are offered the guided way (beta). Off.
              'forms.guided_mode',
+             // WHIT-2151: what the Inbox and a form's responses start with.
+             'lists.start_order',
              // WHIT-1874: one email on work days of what waits. Off.
              'documents.waiting_email', 'documents.answer_days',
              // WHIT-1812: easy mode's start and question.
@@ -166,7 +168,7 @@ final class SettingsRegistryTest extends TestCase
             'branding.credit_label',
             'branding.credit_url',
              'website.plans',
-             'website.contact_workspace',
+             'website.contact_workspace', 'website.contact_email', 'website.contact_confirm',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
              'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.unlisted_domains', 'signup.customer_invites',
              // WHIT-1043.
@@ -385,8 +387,10 @@ final class SettingsRegistryTest extends TestCase
         // 74 since WHIT-1688: forms.guided_mode.
         // 75 since WHIT-1722: branding_skin.
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
-        // 79 since WHIT-2133: documents.answer_days.
-        self::assertCount(79, SettingsRegistry::tenantTextKeys());
+        // 78 since WHIT-1874: documents.waiting_email.
+        // 79 since WHIT-2151: lists.start_order.
+        // 80 since WHIT-2133: documents.answer_days.
+        self::assertCount(80, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -601,8 +605,10 @@ final class SettingsRegistryTest extends TestCase
         // 214 since WHIT-1804: the three splash.show_* switches.
         // 215 since WHIT-1874: documents.waiting_email.
         // 216 since WHIT-1988: loyalty.redeem_check.
-        // 217 since WHIT-2133: documents.answer_days.
-        self::assertCount(217, $describe);
+        // 218 since WHIT-2115: website.contact_email and contact_confirm.
+        // 219 since WHIT-2151: lists.start_order.
+        // 220 since WHIT-2133: documents.answer_days.
+        self::assertCount(220, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

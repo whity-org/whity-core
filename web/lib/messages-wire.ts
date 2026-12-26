@@ -48,6 +48,8 @@ export interface Message {
   source: string | null;
   status: MessageStatus;
   status_detail: string | null;
+  /** Why an email came back, as a code; `status_detail` has it in English. */
+  status_reason?: string | null;
   attachments_not_shown: number;
   send_after: string | null;
   sent_at: string | null;
@@ -71,6 +73,8 @@ export interface ConversationDetail extends Conversation {
   messages: Message[];
   /** "Send by" (UC.3): the channels this customer wrote on, the one they last used first. */
   send_by?: { channel: string; address: string }[];
+  /** Set when they wrote from the website form: an answer here can't reach them (WHIT-2115). */
+  website_request?: { contact: string | null; is_email: boolean; language?: string | null } | null;
 }
 
 export interface MessagingSettings {
@@ -122,6 +126,7 @@ export function contactLabel(conversation: Pick<Conversation, 'contact' | 'custo
 export function displayAddress(address: string): string {
   if (address.startsWith('visitor:')) return '';
   if (address.startsWith('profile:')) return '';
+  if (address.startsWith('website:')) return '';
   return address;
 }
 

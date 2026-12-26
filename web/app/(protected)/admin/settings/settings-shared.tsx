@@ -22,6 +22,7 @@ import * as React from 'react';
 import type { components } from '@whity/api-client';
 import type { useToast } from '@/lib/toast-context';
 import { Badge } from '@whity/ui/badge';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Input } from '@/components/ui/input';
 import { EasyModeStartControl } from './easy-mode-start-control';
 import { FieldSelect } from '@/components/field-select';
@@ -118,6 +119,8 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   'documents.waiting_email',
   // WHIT-2133: after how many working days an approval is late.
   'documents.answer_days',
+  // WHIT-2151: what the Inbox and a form's responses start with.
+  'lists.start_order',
 ];
 
 /**
@@ -286,6 +289,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.documents.answer_days.help',
         'After that it is shown as late. Whoever has it and the administrators are told once. 0 turns this off. A step in a route can have its own number.'
+      ),
+    },
+    'lists.start_order': {
+      label: t('settings.meta.lists.start_order.label', 'What people see first in their work'),
+      help: t(
+        'settings.meta.lists.start_order.help',
+        'For the Inbox and the responses to a form. Each person can change it for themselves, and urgent items always come first. Oldest first puts whoever sent a form first at the top, also after changes or a move to another route.'
       ),
     },
     'easy_mode.start': {
@@ -735,6 +745,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'The workspace whose Messages inbox receives the contact form on your website. Leave empty to turn the form off.'
       ),
     },
+    'website.contact_email': {
+      label: t('settings.meta.website.contact_email.label', 'Email each request to'),
+      help: t(
+        'settings.meta.website.contact_email.help',
+        'Every request from that form is emailed here at once. Reply to the email to write to the person. Leave empty to send none.'
+      ),
+    },
+    'website.contact_confirm': {
+      label: t('settings.meta.website.contact_confirm.label', 'Confirm to the person'),
+      help: t(
+        'settings.meta.website.contact_confirm.help',
+        'Someone who leaves an email gets a short email in their language: we got it, and one of us will write to you. At most one a day.'
+      ),
+    },
     'plugins.store_allowed_hosts': {
       label: t('settings.meta.plugins.store_allowed_hosts.label', 'Trusted plugin stores'),
       help: t(
@@ -890,6 +914,13 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'A line beside Built on Whity on the public pages that names who runs this installation for its users.'
       ),
       keys: ['branding.credit_label', 'branding.credit_url'],
+    },
+    {
+      // The operator's own website: its contact form and its plans.
+      id: 'website',
+      title: t('settings.section.website.title', 'Your website'),
+      description: t('settings.section.website.description', 'The contact form on your website, and the plans it shows.'),
+      keys: ['website.contact_workspace', 'website.contact_email', 'website.contact_confirm', 'website.plans'],
     },
     {
       id: 'plugin-store',
@@ -1061,6 +1092,11 @@ export function isTruthyFlag(value: string): boolean {
 /** Common protocol acronyms shown uppercased in enum dropdowns. */
 const ENUM_ACRONYMS = new Set(['smtp', 'tls', 'ssl', 's3', 'oidc', 'mcp']);
 
+/** The choices of `lists.start_order` in words. */
+export function listOrderLabel(t: TranslateFn, order: string): string {
+  return order === 'oldest' ? t('settings.listOrder.oldest', 'Oldest first') : t('settings.listOrder.newest', 'Newest first');
+}
+
 /** Human-facing label for an enum option value (e.g. "smtp" → "SMTP"). */
 export function enumOptionLabel(option: string): string {
   const lower = option.toLowerCase();
@@ -1215,6 +1251,61 @@ export function fieldErrorsFrom(error: unknown): Record<string, string> {
  * Extract a human-friendly message from a failed client call. Prefers per-field
  * `details` messages, then the top-level `error` string, then the fallback.
  */
+/** A plugin's warning about one of its own settings, which the person confirms before it is saved (WHIT-2114). */
+export interface SettingWarning {
+  key: string;
+  message: string;
+}
+
+/** The warnings a 409 asks the person to confirm, or null when the answer is not that. */
+export function confirmNeededFrom(error: unknown): SettingWarning[] | null {
+  if (!error || typeof error !== 'object' || !('confirm_needed' in error)) {
+    return null;
+  }
+  const list = (error as { confirm_needed?: unknown }).confirm_needed;
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  const warnings = list.filter(
+    (w): w is SettingWarning =>
+      !!w && typeof w === 'object' && typeof (w as SettingWarning).key === 'string' && typeof (w as SettingWarning).message === 'string'
+  );
+  return warnings.length > 0 ? warnings : null;
+}
+
+/** Shows a plugin's warnings in its own words; saving again with them confirmed is the caller's. */
+export function ConfirmSettingChange({
+  warnings,
+  onConfirm,
+  onCancel,
+}: {
+  warnings: SettingWarning[] | null;
+  onConfirm: (keys: string[]) => void | Promise<void>;
+  onCancel: () => void;
+}) {
+  const t = useTranslation('admin');
+  return (
+    <ConfirmAction
+      open={warnings !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={t('settings.confirmChange.title', 'Save this change?')}
+      description={
+        <span className="flex flex-col gap-2" data-testid="setting-warnings">
+          {(warnings ?? []).map((w) => (
+            <span key={w.key}>{w.message}</span>
+          ))}
+        </span>
+      }
+      confirmLabel={t('settings.confirmChange.confirm', 'Save the change')}
+      cancelLabel={t('settings.confirmChange.cancel', 'Cancel')}
+      variant="default"
+      onConfirm={() => onConfirm((warnings ?? []).map((w) => w.key))}
+    />
+  );
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === 'object') {
     if ('details' in error) {

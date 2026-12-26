@@ -41,6 +41,13 @@ concurrency:
   group: security-scan-${{ github.ref }}
   cancel-in-progress: true
 
+# GitHub sometimes sends the repository at a crawl: 23 minutes instead of seconds.
+# Under 1 MB a second for a whole minute, git gives up and checkout tries again,
+# three times in all (WHIT-2096).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   codeql:
     name: CodeQL (JavaScript/TypeScript)

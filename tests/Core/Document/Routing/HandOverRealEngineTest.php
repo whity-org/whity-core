@@ -110,6 +110,45 @@ final class HandOverRealEngineTest extends TestCase
         self::assertSame('Member Zaid (نقل الموافقة إلى نفسه)', $approvals->values(Flow::TENANT, (int) $route['id'], true)['route.approvals.1.name']);
     }
 
+    /** The same for a step nobody can answer: with a reason, seen by the people involved, and never one's own request. */
+    public function testAnAdministratorTakesAStepNobodyCanAnswer(): void
+    {
+        $route = $this->withHead();
+        $item = $this->item($route, Flow::HEAD);
+        $step = $this->step($item);
+        foreach ([Flow::MEMBER, Flow::REVIEWER, Flow::APPLICANT] as $owner) {
+            $this->flow->pdo->exec('INSERT INTO workspace_owners (tenant_id, profile_id) VALUES (1, ' . $owner . ')');
+        }
+        $take = fn (int $by, string $reason): Response => $this->flow->routesApi(true)->moveTo(
+            Flow::request('POST', '/api/routes/' . $route['id'] . '/move-to', $by, ['step_id' => $step, 'profile_id' => $by, 'reason' => $reason]),
+            ['routeId' => (string) $route['id']],
+        );
+        self::assertSame(422, $take(Flow::MEMBER, 'I do it')->getStatusCode(), 'Somebody can answer.');
+        $this->flow->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . Flow::HEAD);
+        $this->clearNotices();
+
+        self::assertSame(422, $take(Flow::MEMBER, ' ')->getStatusCode(), 'It needs a reason.');
+        self::assertSame(422, $take(Flow::APPLICANT, 'I am the owner')->getStatusCode(), 'Never what they sent themselves.');
+        self::assertSame(422, $take(Flow::COORDINATOR, 'I know it')->getStatusCode(), 'They dealt with an earlier step.');
+        self::assertSame([], $this->told());
+
+        self::assertSame(200, $take(Flow::MEMBER, 'Lina has left')->getStatusCode());
+        $told = $this->told();
+        self::assertContains([Flow::APPLICANT, HandedOverNotice::TYPE_NOW_WITH], $told);
+        self::assertContains([Flow::REVIEWER, HandedOverNotice::TYPE_TOOK_OVER], $told);
+        self::assertSame([], array_filter($told, static fn (array $one): bool => in_array($one[0], [Flow::MEMBER, Flow::HEAD], true)), 'They know already, or have left.');
+        self::assertSame(count($told), count(array_unique($told, SORT_REGULAR)), 'Once each.');
+        foreach ($this->texts() as $text) {
+            self::assertStringNotContainsString('has left', $text, 'The reason is on the record only.');
+        }
+        $entry = $this->entry($route, RouteAction::HANDED_ON);
+        self::assertSame([Flow::MEMBER, 'Lina has left', [Flow::MEMBER]], [$entry['actor_profile_id'], $entry['note'], $entry['asked_profile_ids']]);
+
+        $this->approve($route, Flow::MEMBER);
+        self::assertSame([['Member Zaid', true]], $this->approvals($route));
+        self::assertTrue($this->entry($route, RouteAction::ACKNOWLEDGED)['took_over']);
+    }
+
     public function testNeverToWhoeverSentItOrStandsBesideThem(): void
     {
         $route = $this->withHead();

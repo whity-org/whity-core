@@ -110,6 +110,7 @@ company_stamp_holders.role_id -> roles CASCADE
 company_stamp_holders.stamp_id -> company_stamps CASCADE
 connection_sync_jobs.connection_id -> connections CASCADE
 connection_sync_log.connection_id -> connections CASCADE
+connection_sync_sending.connection_id -> connections CASCADE
 contacts.company_id -> contacts SET NULL
 convening_bodies.ou_id -> organizational_units SET NULL
 convening_body_members.body_id -> convening_bodies CASCADE
@@ -174,6 +175,7 @@ document_route_template_steps.template_id -> document_route_templates CASCADE
 document_routes.document_id -> documents CASCADE
 document_routes.superseded_by_route_id -> document_routes SET NULL
 document_routes.template_id -> document_route_templates SET NULL
+document_source_files.saved_block_id -> saved_blocks CASCADE
 document_source_files.source_id -> document_sources CASCADE
 document_source_files.stored_file_id -> stored_files SET NULL
 document_source_versions.source_id -> document_sources CASCADE
@@ -188,6 +190,7 @@ form_draft_reminders.form_id -> forms CASCADE
 form_drafts.form_id -> forms CASCADE
 form_fields.form_id -> forms CASCADE
 form_guided_runs.form_id -> forms CASCADE
+form_submission_changes.submission_id -> form_submissions CASCADE
 form_submissions.booking_id -> calendar_bookings SET NULL
 form_submissions.contact_id -> contacts SET NULL
 form_submissions.document_id -> documents SET NULL

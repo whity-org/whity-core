@@ -139,6 +139,29 @@ final class WorkspaceExporterTest extends TestCase
         self::assertSame([], $files);
     }
 
+    /** What is left of a deleted document or form is not in the copy, and counted; a file in use is. */
+    public function testAFileOfADeletedDocumentOrFormIsLeftOutAndCounted(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $insert = $this->pdo->prepare("INSERT INTO stored_files (id, tenant_id, kind, storage_key, content_type, byte_size, filename) VALUES (?, ?, ?, ?, 'application/pdf', 5, ?)");
+        foreach (['document_source', 'form_upload', 'document_source'] as $i => $kind) {
+            $key = 'tenants/' . self::OURS . "/files/more-{$i}.pdf";
+            $this->storage->put($key, "MORE-{$i}");
+            $insert->execute([101 + $i, self::OURS, $kind, $key, "more-{$i}.pdf"]);
+        }
+        $this->pdo->exec('UPDATE acc_invoices SET receipt_stored_file_id = 103');
+        $this->export();
+
+        $all = implode("\n", [...array_keys($this->zip), ...$this->zip]);
+        self::assertStringNotContainsString('MORE-0', $all);
+        self::assertStringNotContainsString('more-0', $all);
+        self::assertStringNotContainsString('MORE-1', $all);
+        self::assertStringNotContainsString('more-1', $all);
+        self::assertSame('MORE-2', $this->zip['files/103 more-2.pdf'], 'a receipt still points at it');
+        self::assertCount(2, $this->lines('data/stored_files.jsonl'));
+        self::assertSame(2, json_decode($this->zip['manifest.json'], true)['left_out']['stored_files']);
+    }
+
     /** Only how many messages there are. Not what was reported, and not the words or files of a message taken back, which stay 30 days (WHIT-1744). */
     public function testNothingOfAPrivateChatIsInACopy(): void
     {

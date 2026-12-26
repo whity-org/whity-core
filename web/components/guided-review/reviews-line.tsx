@@ -5,10 +5,10 @@ import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
 import { REVIEWS_PATH, useGuidedReviews, useReviewsTitle } from '@/lib/guided-reviews';
 
-/** Over the Inbox: the way to the easy review pages, while something waits there. */
-export function ReviewsLine({ wanted }: { wanted: boolean }) {
+/** Over the Inbox: the way to the easy review pages, while something waits there. The list itself has no certificates to sign. */
+export function ReviewsLine() {
   const t = useTranslation('documents');
-  const { data } = useGuidedReviews(wanted);
+  const { data } = useGuidedReviews();
   const titleOf = useReviewsTitle();
   if (!data?.length) return null;
   return (

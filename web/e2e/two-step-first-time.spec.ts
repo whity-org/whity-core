@@ -63,7 +63,8 @@ test.describe('two-step sign-in, set up before the first sign-in', () => {
     await page.touchscreen.tap(4, 4);
     await expect(dialog.locator('code')).toHaveText(secret);
 
-    await dialog.getByRole('button', { name: 'التالي' }).click();
+    // Until the app was opened from here, going on says that it was added (WHIT-2089).
+    await dialog.getByRole('button', { name: 'أضفته، تابع' }).click();
     const code = dialog.locator('#two-step-setup-code');
     await expect(code).toHaveAttribute('inputmode', 'numeric');
     await expect(code).toBeFocused();

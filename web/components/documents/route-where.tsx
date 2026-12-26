@@ -66,6 +66,18 @@ export function useRouteWhere(routeId: number, version: unknown): RouteWhereStat
   return { data, failed, reload };
 }
 
+/** The names as they are read out: "Dana, Omar stands in" alone, "Dana (Omar stands in)" among others. */
+function withStandIns(t: Translate, now: RouteNow): string[] {
+  const alone = now.people.length === 1 && now.more === 0 && !now.stage;
+  return now.people.map((name) => {
+    const standIn = now.stand_ins?.find((one) => one.for === name)?.name;
+    if (standIn === undefined) return name;
+    return alone
+      ? t('where.standsIn', '{name}, {standIn} stands in', { name, standIn })
+      : t('where.standsInAmong', '{name} ({standIn} stands in)', { name, standIn });
+  });
+}
+
 /** "Head Lina, Head", "Rana, Sami and 2 more, Coordinator", or the stage alone. */
 function whoText(t: Translate, arabic: boolean, people: string[], more: number, stage: string | null): string {
   const comma = arabic ? '، ' : ', ';
@@ -84,7 +96,7 @@ export function useWhereText(): (now: RouteNow) => string {
       const when = now.since === null ? null : dateTime(now.since);
       switch (now.state) {
         case 'waiting': {
-          const who = whoText(t, arabic, now.people, now.more, now.stage) || t('where.nextStage', 'the next stage');
+          const who = whoText(t, arabic, withStandIns(t, now), now.more, now.stage) || t('where.nextStage', 'the next stage');
           return when === null ? t('where.with', 'With {who}', { who }) : t('where.withSince', 'With {who}, since {when}', { who, when });
         }
         case 'with_author':
@@ -273,7 +285,7 @@ export function RouteWhereLine({
   const title = nobody
     ? t('where.nobody', 'Nobody has it')
     : can
-      ? t('where.sentTo', 'Sent to {who}', { who: whoText(t, arabic, now.people, now.more, now.stage) })
+      ? t('where.sentTo', 'Sent to {who}', { who: whoText(t, arabic, withStandIns(t, now), now.more, now.stage) })
       : whereText(now);
   const details = nobody
     ? [t('where.nobody.detail', 'The stage you sent it to has no one in it. Take it back, or ask an administrator to add somebody and then send it again.')]
@@ -297,6 +309,8 @@ export function RouteWhereLine({
                   : null,
           ]
         : [];
+  const own = where.own_request_with ?? null;
+  if (own !== null) details.push(t('where.ownRequest', 'You sent this, so you can’t answer it for {name}. It waits for them until they are back.', { name: own || t('where.somebody', 'Somebody') }));
   const detail = details.filter(Boolean).join(' ');
 
   async function run() {

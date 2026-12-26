@@ -281,7 +281,7 @@ final class FormSubmissionRepository
     }
 
     /**
-     * A page of the tenant's submissions, newest first, optionally narrowed to
+     * A page of the tenant's submissions, newest first unless asked otherwise, optionally narrowed to
      * one form and/or one submitter.
      *
      * The join to `forms` is what lets a list render "which form was this?"
@@ -299,6 +299,7 @@ final class FormSubmissionRepository
         int $limit = 50,
         int $offset = 0,
         ?array $onlyIds = null,
+        bool $oldestFirst = false,
     ): array {
         if ($onlyIds === []) {
             return [];
@@ -327,7 +328,9 @@ final class FormSubmissionRepository
         // tick cannot tie — a tie makes the boundary between two pages
         // non-deterministic, which shows up as a row appearing twice or not at
         // all while somebody pages through.
-        $sql .= ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
+        $sql .= $oldestFirst
+            ? ' ORDER BY s.submitted_at ASC, s.id ASC LIMIT :limit OFFSET :offset'
+            : ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
 
         $stmt = $this->db->prepare($sql);
         foreach ($params as $name => $value) {
@@ -475,7 +478,10 @@ final class FormSubmissionRepository
         return $stmt->rowCount() === 1;
     }
 
-    /** End one for the workspace, because nobody is left to change it (WHIT-2132). The caller checks that. */
+    /**
+     * End one for the workspace, because nobody is left to change it (WHIT-2132). The
+     * caller checks that, and holds the transaction. Changes nobody sent go with it.
+     */
     public function markEnded(int $tenantId, int $id, int $endedBy): bool
     {
         $stmt = $this->db->prepare(
@@ -483,8 +489,12 @@ final class FormSubmissionRepository
               WHERE tenant_id = :tenant_id AND id = :id AND withdrawn_at IS NULL'
         );
         $stmt->execute([':ended_by' => $endedBy, ':tenant_id' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) {
+            return false;
+        }
+        (new SubmissionChanges($this->db))->delete($tenantId, $id);
 
-        return $stmt->rowCount() === 1;
+        return true;
     }
 
     /**

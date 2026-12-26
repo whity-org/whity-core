@@ -73,4 +73,27 @@ class WorkspaceRecipients
 
         return $profiles;
     }
+
+    /**
+     * Whoever holds the permission, and the owners: who hears that something waits
+     * and nobody can act on it.
+     *
+     * @return list<int>
+     */
+    public function ownersAndHolding(int $tenantId, string $permission): array
+    {
+        $owners = $this->db->prepare(
+            "SELECT o.profile_id FROM workspace_owners o
+              WHERE o.tenant_id = :tenant_id
+                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
+              ORDER BY o.profile_id LIMIT 50"
+        );
+        $owners->execute([':tenant_id' => $tenantId]);
+
+        return array_values(array_unique([
+            ...$this->profilesHolding($tenantId, $permission),
+            ...array_map(intval(...), $owners->fetchAll(PDO::FETCH_COLUMN)),
+        ]));
+    }
 }

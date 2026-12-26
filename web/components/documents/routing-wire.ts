@@ -595,8 +595,12 @@ export interface RouteNow {
   /** The first few names; `more` counts the rest. */
   people: string[];
   more: number;
+  /** Who decides for one of `people` while they are away. */
+  stand_ins?: { for: string; name: string }[];
   since: string | null;
   outcome: RouteVerdictName | null;
+  /** WHIT-2132: with `with_author`, somebody else changes it, because whoever sent it has no access. Absent from an older server. */
+  instead?: boolean;
 }
 
 /** The routing detail on an inbox item, when the item came from routing. */

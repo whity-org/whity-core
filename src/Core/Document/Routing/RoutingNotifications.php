@@ -152,6 +152,8 @@ final class RoutingNotifications
         private readonly ?SubmissionNames $submissions = null,
         /** WHIT-1859: when set, it emails what is passed on along the easy review pages, with the summary. */
         private readonly ?\Whity\Core\Document\RouteTemplate\GuidedReviewEmail $reviewsEmailed = null,
+        /** Null tells no stand-in (WHIT-2104). */
+        private readonly ?RouteRecipientRepository $recipients = null,
     ) {
     }
 
@@ -247,7 +249,7 @@ final class RoutingNotifications
             && FormSentBackEmail::isOnFor($this->signRequestsEmailed, $tenantId, (int) ($payload['subject_id'] ?? 0));
         $emailedByTheForm = $emailedByTheForm || ($this->reviewsEmailed?->sends($payload) ?? false);
 
-        foreach ($recipients as $recipient) {
+        foreach ([...$recipients, ...($own ? [] : $this->standIns($tenantId, $recipients))] as $recipient) {
             if (!is_array($recipient) || !isset($recipient['profile_id'])) {
                 continue;
             }
@@ -260,7 +262,9 @@ final class RoutingNotifications
             $delivery = RouteSatisfaction::isDelivery($recipient['satisfied_by'] ?? null);
 
             $recipientChannels = $channels;
-            if ($this->signRequestsEmailed !== null && isset($recipient['step_id'])
+            // The emails that take this one's place go to the person themselves, never to their stand-in.
+            $insteadOf = isset($recipient['instead_of']) ? (string) $recipient['instead_of'] : null;
+            if ($insteadOf === null && $this->signRequestsEmailed !== null && isset($recipient['step_id'])
                 && SignRequestEmail::isSignStep($this->signRequestsEmailed, $tenantId, (int) $recipient['step_id'])) {
                 $recipientChannels = array_values(array_diff($channels, ['email']));
                 if ($recipientChannels === []) {
@@ -269,7 +273,7 @@ final class RoutingNotifications
                 }
             }
 
-            if ($emailedByTheForm && !($own && $this->signRequestsEmailed !== null
+            if ($insteadOf === null && $emailedByTheForm && !($own && $this->signRequestsEmailed !== null
                 && !FormSentBackEmail::goesToSender($this->signRequestsEmailed, $tenantId, (int) ($payload['subject_id'] ?? 0), (int) $recipient['profile_id']))) {
                 $recipientChannels = array_values(array_diff($recipientChannels, ['email']));
                 if ($recipientChannels === []) {
@@ -291,13 +295,13 @@ final class RoutingNotifications
                     // purpose: an operator's phrasing for a circular is a
                     // decision about their own organisation, and a seeded English
                     // sentence would be the thing they had to discover and undo.
-                    'subject' => ($words = self::words($type = $delivery ? self::TYPE_DELIVERED : self::TYPE_AWAITING, 'en', $title, $names, $own))[0],
+                    'subject' => ($words = self::words($type = $delivery ? self::TYPE_DELIVERED : self::TYPE_AWAITING, 'en', $title, $names, $own, $insteadOf))[0],
                     'body' => $words[1],
                     // Enough for a client to open the right thing without a
                     // second request, and nothing that is not already on the wire
                     // elsewhere. `satisfied_by` rides along so a template can vary
                     // on it without core shipping two of everything.
-                    'data' => self::arabic($type, $titleAr, $names, $own) + [
+                    'data' => self::arabic($type, $titleAr, $names, $own, $insteadOf) + [
                         'document_id' => $documentId,
                         'subject_type' => isset($payload['subject_type']) ? (string) $payload['subject_type'] : null,
                         'subject_id' => isset($payload['subject_id']) ? (int) $payload['subject_id'] : null,
@@ -312,6 +316,31 @@ final class RoutingNotifications
                 ]
             );
         }
+    }
+
+    /**
+     * Whoever stands in for somebody away who was just asked: it is on their list too
+     * (WHIT-2104). Once each, and not when it came to them anyway.
+     *
+     * @param array<int|string, mixed> $recipients
+     * @return list<array<string, mixed>>
+     */
+    private function standIns(int $tenantId, array $recipients): array
+    {
+        $asked = array_filter($recipients, static fn (mixed $one): bool => is_array($one) && isset($one['profile_id'], $one['step_id'])
+            && !RouteSatisfaction::isDelivery($one['satisfied_by'] ?? null));
+        $told = array_map(intval(...), array_column($asked, 'profile_id'));
+        $out = [];
+        foreach ($asked as $one) {
+            $standIn = $this->recipients?->standInFor($tenantId, (int) $one['step_id'], (int) $one['profile_id']);
+            if ($this->recipients === null || $standIn === null || in_array($standIn, $told, true)) {
+                continue;
+            }
+            $told[] = $standIn;
+            $out[] = ['profile_id' => $standIn, 'instead_of' => $this->recipients->memberName($tenantId, (int) $one['profile_id'])] + $one;
+        }
+
+        return $out;
     }
 
     /**
@@ -412,9 +441,9 @@ final class RoutingNotifications
      * @param array{title: ?string, applicant: ?string} $names
      * @return array{subjectAr: string, bodyAr: string}
      */
-    private static function arabic(string $type, ?string $title, array $names, bool $own): array
+    private static function arabic(string $type, ?string $title, array $names, bool $own, ?string $insteadOf = null): array
     {
-        [$subject, $body] = self::words($type, 'ar', $title, $names, $own);
+        [$subject, $body] = self::words($type, 'ar', $title, $names, $own, $insteadOf);
 
         return ['subjectAr' => $subject, 'bodyAr' => $body];
     }
@@ -428,7 +457,7 @@ final class RoutingNotifications
      * @param bool $own The reader sent it, so it does not say who did.
      * @return array{0: string, 1: string}
      */
-    private static function words(string $type, string $language, ?string $title, array $names, bool $own): array
+    private static function words(string $type, string $language, ?string $title, array $names, bool $own, ?string $insteadOf = null): array
     {
         $ar = $language === 'ar';
         $what = $title ?? ($ar ? 'مستند' : 'A document');
@@ -451,6 +480,10 @@ final class RoutingNotifications
         };
 
         // The column holds 255 characters, and a form's name can be long.
+        if ($insteadOf !== null && $insteadOf !== '') {
+            $body = ($ar ? "وصلك لأنك تنوب عن {$insteadOf}. " : "It came to you because you stand in for {$insteadOf}. ") . $body;
+        }
+
         return [mb_substr($subject, 0, 250), $which . $body];
     }
 

@@ -93,7 +93,7 @@ final class WaitingApprovalsApiHandler
     }
 
     /**
-     * @param array{route_id: int, step_id: int, subject_type: string, subject_id: int, has_document: bool, title: ?string, stage: ?string, stuck: bool, sent_back: bool, since: string, late_by: int, people: list<array{item_id: int, profile_id: int, name: string, since: string, late_by: int, can_answer: bool}>, people_total: int} $one
+     * @param array{route_id: int, step_id: int, subject_type: string, subject_id: int, has_document: bool, title: ?string, stage: ?string, stuck: bool, sent_back: bool, since: string, late_by: int, people: list<array{item_id: int, profile_id: int, name: string, since: string, late_by: int, can_answer: bool, stand_in: ?string}>, people_total: int} $one
      * @return array<string, mixed>
      */
     private function entry(int $tenantId, int $me, bool $acts, array $one): array

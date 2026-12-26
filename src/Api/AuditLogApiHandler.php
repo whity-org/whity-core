@@ -119,25 +119,31 @@ final class AuditLogApiHandler
      * @param array{agents: bool, routes: bool} $scope
      * @param array<string, mixed> $params
      */
-    private function mergedList(int $tenantId, array $query, array $scope, string $where, array $params, int $logTotal, PaginationParams $p): Response
+    private function mergedList(int $tenantId, array $query, array $scope, string $where, array $params, int $logTotal, PaginationParams $p, ?int $customersOf): Response
     {
         $reach = $p->offset + $p->perPage;
+        // The other records move an entry of the log back by at most their number,
+        // so the log is only read from there. Reading it from the newest entry on
+        // took all the memory on a far page (WHIT-2049).
+        $others = $this->history->count($tenantId, $query, $scope);
+        $skipped = max(0, $p->offset - $others);
         // @tenant-guard-ignore: tenant_id predicate is appended to $where only for non-system tenants; system tenant (id 0) reads all audit rows by design
         $stmt = $this->db->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM audit_log' . $where . ' ORDER BY created_at DESC, id DESC LIMIT :limit'
+            'SELECT ' . self::COLUMNS . ' FROM audit_log' . $where . ' ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
         );
         foreach ($params as $key => $value) {
             $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
-        $stmt->bindValue(':limit', $reach, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $reach - $skipped, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $skipped, PDO::PARAM_INT);
         $stmt->execute();
         /** @var list<array<string, mixed>> $rows */
         $rows = array_map(static fn (array $r): array => $r + ['source' => 'audit'], $stmt->fetchAll(PDO::FETCH_ASSOC));
         $rows = array_merge($rows, $this->history->rows($tenantId, $query, $scope, $reach));
         usort($rows, static fn (array $a, array $b): int => [(string) $b['created_at'], (int) $b['id']] <=> [(string) $a['created_at'], (int) $a['id']]);
-        $page = array_slice($rows, $p->offset, $p->perPage);
+        $page = array_slice($rows, $p->offset - $skipped, $p->perPage);
 
-        $entries = $this->toPublicEntries($page);
+        $entries = $this->toPublicEntries($page, $customersOf);
         foreach ($entries as $i => $entry) {
             // Which record it is, so a client keys rows by source and id.
             $entries[$i]['source'] = (string) ($page[$i]['source'] ?? 'audit');
@@ -145,7 +151,7 @@ final class AuditLogApiHandler
 
         return Response::json([
             'data' => $entries,
-            'pagination' => $p->meta($logTotal + $this->history->count($tenantId, $query, $scope)),
+            'pagination' => $p->meta($logTotal + $others),
         ], 200);
     }
 
@@ -192,7 +198,7 @@ final class AuditLogApiHandler
             // the log alone (`source=audit` asks for it outright).
             $scope = $this->history->scope($query);
             if ($scope['agents'] || $scope['routes']) {
-                return $this->mergedList($tenantId, $query, $scope, $where, $params, $total, $p);
+                return $this->mergedList($tenantId, $query, $scope, $where, $params, $total, $p, $this->customersOf($userId, $tenantId));
             }
 
             // Newest-first; bound LIMIT/OFFSET as integers (cast, not interpolated
@@ -215,7 +221,7 @@ final class AuditLogApiHandler
             $rows = $listStmt->fetchAll(PDO::FETCH_ASSOC);
 
             return Response::json([
-                'data' => $this->toPublicEntries($rows),
+                'data' => $this->toPublicEntries($rows, $this->customersOf($userId, $tenantId)),
                 'pagination' => $p->meta($total),
             ], 200);
         } catch (\Exception $e) {
@@ -326,10 +332,11 @@ final class AuditLogApiHandler
             if ($stream === false) {
                 return Response::error('Failed to export audit logs', 500);
             }
+            $customersOf = $this->customersOf((int) ($request->user->profile_id ?? 0), $tenantId);
             if ($format === 'ndjson') {
-                $this->writeNdjsonExport($stream, $tenantId, $query);
+                $this->writeNdjsonExport($stream, $tenantId, $query, $customersOf);
             } else {
-                $this->writeExport($stream, $tenantId, $query);
+                $this->writeExport($stream, $tenantId, $query, $customersOf);
             }
             rewind($stream);
 
@@ -368,7 +375,7 @@ final class AuditLogApiHandler
      * @param resource              $stream
      * @param array<string, string> $query
      */
-    public function writeExport($stream, int $tenantId, array $query): void
+    public function writeExport($stream, int $tenantId, array $query, ?int $customersOf = null): void
     {
         $technical = ($query['technical'] ?? '') === '1';
         $isSystem = $tenantId === self::SYSTEM_TENANT_ID;
@@ -395,7 +402,7 @@ final class AuditLogApiHandler
         }
         CsvCell::writeRow($stream, $header);
 
-        foreach ($this->exportBatches($tenantId, $query) as [$rows, $presented, $workspaces, $areaNames]) {
+        foreach ($this->exportBatches($tenantId, $query, $customersOf) as [$rows, $presented, $workspaces, $areaNames]) {
             foreach ($rows as $i => $row) {
                 $words = $presented[$i];
                 $cells = [
@@ -427,13 +434,13 @@ final class AuditLogApiHandler
      * @param resource              $stream
      * @param array<string, string> $query
      */
-    public function writeNdjsonExport($stream, int $tenantId, array $query): void
+    public function writeNdjsonExport($stream, int $tenantId, array $query, ?int $customersOf = null): void
     {
         $technical = ($query['technical'] ?? '') === '1';
         $isSystem = $tenantId === self::SYSTEM_TENANT_ID;
         $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
 
-        foreach ($this->exportBatches($tenantId, $query) as [$rows, $presented, $workspaces, $areaNames]) {
+        foreach ($this->exportBatches($tenantId, $query, $customersOf) as [$rows, $presented, $workspaces, $areaNames]) {
             foreach ($rows as $i => $row) {
                 $words = $presented[$i];
                 $line = [
@@ -467,7 +474,7 @@ final class AuditLogApiHandler
      * @param array<string, string> $query
      * @return \Generator<int, array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: array<int, string>, 3: array<string, string>}>
      */
-    private function exportBatches(int $tenantId, array $query): \Generator
+    private function exportBatches(int $tenantId, array $query, ?int $customersOf): \Generator
     {
         [$where, $params] = $this->filters($tenantId, $query);
         $isSystem = $tenantId === self::SYSTEM_TENANT_ID;
@@ -497,7 +504,7 @@ final class AuditLogApiHandler
 
             /** @var list<array<string, mixed>> $rows */
             $rows = $this->presenter->shown(array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
-            $presented = $this->presenter->present($rows);
+            $presented = $this->presenter->present($rows, $customersOf);
             $workspaces = $isSystem ? $this->workspaceNames($rows) : [];
 
             if ($rows !== []) {
@@ -602,7 +609,7 @@ final class AuditLogApiHandler
             $rows = $listStmt->fetchAll(PDO::FETCH_ASSOC);
 
             return Response::json([
-                'data' => $this->toPublicEntries($rows),
+                'data' => $this->toPublicEntries($rows, $this->customersOf($userId, $tenantId)),
                 'pagination' => $p->meta($total),
             ], 200);
         } catch (\Exception $e) {
@@ -814,14 +821,20 @@ final class AuditLogApiHandler
         return $names;
     }
 
+    /** The workspace whose customers this reader may see by name in the log; null when they may not see customers. */
+    private function customersOf(int $profileId, int $tenantId): ?int
+    {
+        return $this->roleChecker->hasPermissionForProfile($profileId, CorePermissions::CONTACTS_READ, $tenantId) ? $tenantId : null;
+    }
+
     /**
      * @param list<array<string, mixed>> $rows
      * @return list<array<string, mixed>>
      */
-    private function toPublicEntries(array $rows): array
+    private function toPublicEntries(array $rows, ?int $customersOf): array
     {
         $rows = $this->presenter->shown($rows);
-        $presented = $this->presenter->present($rows);
+        $presented = $this->presenter->present($rows, $customersOf);
 
         return array_map(
             fn (array $row, array $words): array => $this->toPublicEntry($row) + $words,

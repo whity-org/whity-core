@@ -208,6 +208,7 @@ export function WaitingApprovals() {
           from={open.person === undefined ? undefined : { itemId: open.person.item_id, name: open.person.name }}
           onClose={() => setOpen(null)}
           onChanged={again}
+          onEnd={open.person === undefined && open.row.can_end ? () => setOpen({ row: open.row, act: 'end' }) : undefined}
         />
       )}
       {open?.act === 'end' && <EndIt routeId={open.row.route_id} withdraws={open.row.can_move} onClose={() => setOpen(null)} onChanged={again} />}
@@ -268,16 +269,23 @@ function useWords(row: Waiting) {
   const title = row.title ?? (form ? t('waiting.aForm', 'A form') : t('waiting.aDocument', 'A document'));
   const name = (one: Person) => (one.name === '' ? t('where.somebody', 'Somebody') : one.name);
   const others = row.people_total - 1;
+  // WHIT-2134: whoever answers for them while they are away.
+  const withStandIn = (one: Person) =>
+    !one.stand_in
+      ? name(one)
+      : others === 0 && row.stage === null
+        ? t('where.standsIn', '{name}, {standIn} stands in', { name: name(one), standIn: one.stand_in })
+        : t('where.standsInAmong', '{name} ({standIn} stands in)', { name: name(one), standIn: one.stand_in });
   const who =
     row.people.length === 0
       ? ''
       : others === 0
-        ? name(row.people[0])
+        ? withStandIn(row.people[0])
         : others === 1
-          ? t('waiting.two', '{one} and {two}', { one: name(row.people[0]), two: name(row.people[1] ?? row.people[0]) })
-          : t('waiting.andMore', '{name} and {count} more', { name: name(row.people[0]), count: others });
+          ? t('waiting.two', '{one} and {two}', { one: withStandIn(row.people[0]), two: withStandIn(row.people[1] ?? row.people[0]) })
+          : t('waiting.andMore', '{name} and {count} more', { name: withStandIn(row.people[0]), count: others });
   const lateWord = (days: number) => (days === 1 ? t('waiting.lateOne', 'Late by 1 day') : t('waiting.late', 'Late by {count} days', { count: days }));
-  return { title, name, who, lateWord, since: date(row.since) };
+  return { title, name, withStandIn, who, lateWord, since: date(row.since) };
 }
 
 function WaitingRow({
@@ -404,7 +412,7 @@ function PeopleOf({
   onClose: () => void;
 }) {
   const t = useTranslation('documents');
-  const { title, name, lateWord } = useWords(row);
+  const { title, withStandIn, lateWord } = useWords(row);
   const hidden = row.people_total - row.people.length;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -420,7 +428,7 @@ function PeopleOf({
             <li key={person.item_id} className="flex flex-wrap items-center gap-3 py-3">
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-medium">
-                  <bdi>{name(person)}</bdi>
+                  <bdi>{withStandIn(person)}</bdi>
                 </p>
                 {(person.late_by > 0 || !person.can_answer) && (
                   <p className="text-sm text-muted-foreground">{person.can_answer ? lateWord(person.late_by) : t('waiting.noAccess', 'No access any more')}</p>

@@ -200,7 +200,7 @@ export function usePaletteData(options: PaletteDataOptions): PaletteData {
     // The last answer stays on screen while a fresh one loads.
     let live = true;
     api
-      .GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit: WAITING_LIMIT } } })
+      .GET('/api/v1/me/waiting', { params: { query: { order: 'chosen', limit: WAITING_LIMIT } } })
       .then(({ data: body }) => (body === undefined ? null : (body as unknown as WaitingResponse)))
       .then(
         (body) => {

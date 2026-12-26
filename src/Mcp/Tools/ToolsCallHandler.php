@@ -160,6 +160,100 @@ final class ToolsCallHandler implements MethodHandler
         $this->recordPlugin = $plugin;
     }
 
+    /** @var (\Closure(string, array<string, mixed>, int): ?string)|null */
+    private ?\Closure $recordVersion = null;
+
+    /**
+     * Gives the version of the record a call to a core route hands over or
+     * changes, from the route's path, the call's arguments and the workspace,
+     * so an approved call is refused when somebody changed it meanwhile
+     * (WHIT-2055, WHIT-1986).
+     *
+     * @param \Closure(string, array<string, mixed>, int): ?string $version
+     */
+    public function setRecordVersion(\Closure $version): void
+    {
+        $this->recordVersion = $version;
+    }
+
+    /**
+     * The version of what a call acts on: the one its plugin names, else that
+     * of the record a core route changes, else the one a plugin's own address
+     * answers with. Null when there is none to compare.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws \RuntimeException when there is one and it can't be read
+     */
+    private function versionFor(string $toolName, array $arguments, McpPrincipal $principal): ?string
+    {
+        $named = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+        if ($named !== null) {
+            return $named;
+        }
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+        if ($declaration === null) {
+            return null;
+        }
+        $version = $this->recordVersion === null ? null : ($this->recordVersion)((string) ($declaration['path'] ?? ''), $arguments, $principal->tenantId);
+
+        return $version ?? $this->versionAtAddress($declaration, $arguments, $principal);
+    }
+
+    /**
+     * The version a plugin's own address gives for the record a PUT, PATCH or
+     * DELETE there changes: `_version`, or a sync table's numeric `version`.
+     * Read as the caller, and only where they may read it.
+     *
+     * @param array<string, mixed> $declaration
+     * @param array<string, mixed> $arguments
+     * @throws \RuntimeException when it can't be read just now
+     */
+    private function versionAtAddress(array $declaration, array $arguments, McpPrincipal $principal): ?string
+    {
+        $plugin = $declaration['namespacePrefix'] ?? null;
+        $path   = (string) ($declaration['path'] ?? '');
+        if (!is_string($plugin) || $plugin === '' || !str_ends_with($path, '}')
+            || !in_array(strtoupper((string) ($declaration['method'] ?? '')), ['PUT', 'PATCH', 'DELETE'], true)) {
+            return null;
+        }
+        [$concrete, $names] = $this->substitutePath($path, $arguments);
+        $matched = $this->router->match(new Request('GET', $concrete));
+        if ($matched === null || $matched['namespacePrefix'] !== $plugin) {
+            return null;
+        }
+        $permission = $matched['requiredPermission'] ?? null;
+        $role       = $matched['requiredRole'] ?? null;
+        if (is_string($permission) && $permission !== '') {
+            $may = $this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId);
+        } else {
+            $may = !is_string($role) || $role === '' || $this->roleChecker->hasRoleForProfile($principal->userId, $role, $principal->tenantId);
+        }
+        if (!$may) {
+            return null;
+        }
+
+        $request = $this->buildRequest('GET', $concrete, array_intersect_key($arguments, array_flip($names)), $names, [], $principal);
+        try {
+            $response = \Whity\Mcp\Auth\McpCallerScope::runAs($request->user, static fn () => ($matched['handler'])($request, $matched['params']));
+        } catch (\Throwable $e) {
+            throw new \RuntimeException('The record could not be read.', 0, $e);
+        }
+        if ($response->getStatusCode() >= 500) {
+            throw new \RuntimeException('The record could not be read.');
+        }
+        $answer = $response->getStatusCode() === 200 ? json_decode($response->getBody(), true) : null;
+        $record = is_array($answer) && is_array($answer['data'] ?? null) ? $answer['data'] : $answer;
+        if (!is_array($record)) {
+            return null;
+        }
+        $version = $record['_version'] ?? null;
+        if (!is_string($version) || $version === '') {
+            $version = is_int($record['version'] ?? null) ? (string) $record['version'] : null;
+        }
+
+        return $version === null ? null : hash('sha256', $version);
+    }
+
     /** WHIT-812: on an agent's result, the action to undo and until when. */
     public const META_UNDO = 'dev.whity/undo';
 
@@ -203,7 +297,7 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * What an approved call acts on is still as it was when it was asked for
      * (SDK 1.249): the person approved what the card showed, not what the record
-     * became. Nothing to compare when the plugin named no version then.
+     * became. Nothing to compare when no version was named then.
      *
      * @param array<string, mixed> $arguments
      * @throws McpException
@@ -214,7 +308,7 @@ final class ToolsCallHandler implements MethodHandler
             return;
         }
         try {
-            $now = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+            $now = $this->versionFor($toolName, $arguments, $principal);
         } catch (\RuntimeException) {
             $now = null;
         }
@@ -297,7 +391,9 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         if (is_string($inverse['operation'] ?? null)) {
-            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], false);
+            // Approved: the person pressed Undo themselves, so it never becomes a
+            // request that waits for them while the action reads as undone.
+            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], true);
         }
 
         if (($inverse['handler'] ?? false) === true) {
@@ -1360,7 +1456,7 @@ final class ToolsCallHandler implements MethodHandler
         // first is still waiting is that proposal, not a second card.
         // Read before the preview: a change between the two is then caught, not missed.
         try {
-            $version = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+            $version = $this->versionFor($toolName, $arguments, $principal);
         } catch (\RuntimeException) {
             return self::notAsked('What this would change could not be read just now, so nothing was asked for. Try again.');
         }
@@ -1551,7 +1647,7 @@ final class ToolsCallHandler implements MethodHandler
         $caller   = $this->callerOf($principal);
         foreach ($checked as $i => $arguments) {
             try {
-                $versions[] = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $context, $caller);
+                $versions[] = $this->versionFor($toolName, $arguments, $principal);
             } catch (\RuntimeException) {
                 return self::notAsked('Nothing was asked for: item ' . ($i + 1) . ' could not be read just now. Try again.');
             }
@@ -1653,6 +1749,12 @@ final class ToolsCallHandler implements MethodHandler
                 . 'Tell them, and stop here: do not make these calls one by one. They can leave items out. '
                 . "Afterwards get_proposal with id {$id} says what happened to each item.",
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]]];
+    }
+
+    /** Where a person decides on what was asked for. */
+    public function approvalsUrl(): string
+    {
+        return $this->approvalsUrl;
     }
 
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */
@@ -1804,6 +1906,8 @@ final class ToolsCallHandler implements MethodHandler
         );
 
         // 8. Invoke the route handler.
+        \Whity\Database\QueryLimits::takeStopped();
+        \Whity\Core\Http\Outcome::start();
         try {
             $response = \Whity\Mcp\Auth\McpCallerScope::runAs(
                 $httpRequest->user,
@@ -1813,10 +1917,17 @@ final class ToolsCallHandler implements MethodHandler
             // The caller is told nothing more, so this line is the only trace of it.
             \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[mcp] %s failed (tenant %d): %s at %s:%d', $toolName, $tenantId, $e::class, $e->getFile(), $e->getLine()));
             $status = 500;
+            $stopped = \Whity\Database\QueryLimits::stopped();
             return [
                 'isError' => true,
-                'content' => [['type' => 'text', 'text' => 'Internal error']],
+                'content' => $stopped !== null
+                    ? self::contentOf($stopped->answer($httpRequest), $versionedPath)
+                    : [['type' => 'text', 'text' => 'Internal error']],
             ];
+        }
+        $stopped = $response->getStatusCode() >= 500 ? \Whity\Database\QueryLimits::stopped() : null;
+        if ($stopped !== null) {
+            $response = $stopped->answer($httpRequest);
         }
 
         // 9. Wrap in the MCP result shape.

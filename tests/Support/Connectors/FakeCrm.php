@@ -9,6 +9,7 @@ use Whity\Sdk\Connectors\ApiKeySignIn;
 use Whity\Sdk\Connectors\Connection;
 use Whity\Sdk\Connectors\Connector;
 use Whity\Sdk\Connectors\ConnectorException;
+use Whity\Sdk\Connectors\FindsRecord;
 use Whity\Sdk\Connectors\OAuth2SignIn;
 use Whity\Sdk\Connectors\OutboundRecord;
 use Whity\Sdk\Connectors\OutsideRecord;
@@ -27,16 +28,22 @@ use Whity\Sdk\Connectors\SyncJob;
  * {@see $people} to change the outside side, and set {@see $fail} to make the
  * next call fail.
  */
-final class FakeCrm implements Connector
+final class FakeCrm implements Connector, FindsRecord
 {
     public const KEY = 'secret-key-123';
     public const TOKEN_URL = 'https://crm.example.com/oauth/token';
 
-    /** @var array<string, array{id: string, seq: int, name: string, email: string, deleted: bool}> */
+    /** @var array<string, array{id: string, seq: int, name: string, email: string, deleted: bool, reference?: string}> */
     public array $people = [];
     public int $seq = 0;
     /** @var ConnectorException|\Throwable|null thrown by the next pull or push, once */
     public ?\Throwable $fail = null;
+    /** Whether it keeps Whity's reference and gives it back. */
+    public bool $keepsReferences = false;
+    /** @var (\Closure(string): void)|null told `before` the record arrives and `after`, while Whity still waits */
+    public ?\Closure $onPush = null;
+    /** @var list<string> the reference of each push */
+    public array $references = [];
     /** Runs once, while the next pull is under way. */
     public ?\Closure $meanwhile = null;
     /** @var list<array{id: ?string, fields: array<string, mixed>}> what Whity pushed */
@@ -105,28 +112,48 @@ final class FakeCrm implements Connector
         $changed = array_values(array_filter($this->people, static fn (array $p): bool => $p['seq'] > $after));
         usort($changed, static fn (array $a, array $b): int => $a['seq'] <=> $b['seq']);
         $page = array_slice($changed, 0, $this->pageSize);
-        $records = array_map(static fn (array $p): OutsideRecord => new OutsideRecord(
+        $records = array_map(fn (array $p): OutsideRecord => new OutsideRecord(
             $p['id'],
             'v' . $p['seq'],
             ['full_name' => $p['name'], 'email_address' => $p['email']],
             $p['deleted'],
+            reference: $this->keepsReferences ? ($p['reference'] ?? null) : null,
         ), $page);
         $last = $page === [] ? $after : $page[count($page) - 1]['seq'];
 
         return new Page($records, (string) $last, count($changed) > count($page));
     }
 
+    public function find(Connection $connection, SyncJob $job, string $externalId): ?OutsideRecord
+    {
+        $this->check($connection);
+        $this->maybeFail();
+        $p = $this->people[$externalId] ?? null;
+
+        return $p === null || $p['deleted'] ? null : new OutsideRecord($p['id'], 'v' . $p['seq'], ['full_name' => $p['name'], 'email_address' => $p['email']]);
+    }
+
     public function push(Connection $connection, SyncJob $job, OutboundRecord $record): Pushed
     {
         $this->check($connection);
         $this->maybeFail();
+        if (($record->fields['full_name'] ?? '') === 'Always 500') {
+            throw ConnectorException::temporary('Fake CRM had an error.');
+        }
         if (($record->fields['full_name'] ?? '') === 'Refuse me') {
             throw ConnectorException::refused('Fake CRM needs a last name for this person.');
         }
+        if ($this->onPush !== null) {
+            ($this->onPush)('before');
+        }
+        $this->references[] = $record->reference;
         $this->pushed[] = ['id' => $record->externalId, 'fields' => $record->fields];
         $id = $record->externalId ?? 'p' . (count($this->people) + 100);
         $this->seq++;
-        $this->people[$id] = ['id' => $id, 'seq' => $this->seq, 'name' => (string) ($record->fields['full_name'] ?? ''), 'email' => (string) ($record->fields['email_address'] ?? ''), 'deleted' => false];
+        $this->people[$id] = ['id' => $id, 'seq' => $this->seq, 'name' => (string) ($record->fields['full_name'] ?? ''), 'email' => (string) ($record->fields['email_address'] ?? ''), 'deleted' => false, 'reference' => $record->reference];
+        if ($this->onPush !== null) {
+            ($this->onPush)('after');
+        }
 
         return new Pushed($id, 'v' . $this->seq);
     }

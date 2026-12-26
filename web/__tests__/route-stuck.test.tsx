@@ -8,6 +8,7 @@ jest.mock('@/lib/api/client', () =>
   jest.requireActual('./helpers/client-via-mock').clientVia(() => (url: string, options?: RequestInit) => mockApiClient(url, options))
 );
 const addToast = jest.fn();
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => true, loading: false }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7 } }) }));
 

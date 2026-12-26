@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useId, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '@whity/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
@@ -17,6 +18,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { useToast } from '@/lib/toast-context';
 import { useTakeBack, type RouteWhere } from './route-where';
 
@@ -77,7 +79,16 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
           </Button>
         )}
       </div>
-      {moving && <MoveTo routeId={routeId} stepId={stuck.step_id} toChange={stuck.sent_back} onClose={() => setMoving(false)} onChanged={onChanged} />}
+      {moving && <MoveTo routeId={routeId} stepId={stuck.step_id} toChange={stuck.sent_back} onClose={() => setMoving(false)} onChanged={onChanged}
+          onEnd={
+            stuck.can_end
+              ? () => {
+                  setMoving(false);
+                  setEnding(true);
+                }
+              : undefined
+          }
+        />}
       {ending && <EndIt routeId={routeId} withdraws={stuck.can_move} onClose={() => setEnding(false)} onChanged={onChanged} />}
     </div>
   );
@@ -161,6 +172,7 @@ export function MoveTo({
   from,
   onClose,
   onChanged,
+  onEnd,
 }: {
   routeId: number;
   stepId: number;
@@ -168,11 +180,14 @@ export function MoveTo({
   from?: { itemId: number; name: string };
   onClose: () => void;
   onChanged: () => void;
+  /** Where it can be ended instead, offered when nobody may take it. */
+  onEnd?: () => void;
 }) {
   const t = useTranslation('documents');
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
   const { user } = useAuth();
+  const { hasPermission } = useCapabilities();
   const itemId = from?.itemId;
   const id = useId();
   const [words, setWords] = useState('');
@@ -270,6 +285,24 @@ export function MoveTo({
               <p className="text-sm text-error-text" role="alert">{t('where.move.noList', 'The people could not be loaded. Close this and try again.')}</p>
             ) : choices === null ? (
               <p className="text-sm text-muted-foreground" role="status">{t('where.move.loading', 'Loading people')}</p>
+            ) : people.length === 0 && words.trim() === '' && !choices.more ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground" role="status">
+                  {t('where.move.nobodyHere', 'Nobody here may take it: the others sent it, dealt with it already, or are left out of this step. Somebody new can.')}
+                </p>
+                <div className="flex flex-wrap gap-2 max-sm:flex-col">
+                  {hasPermission('users:write') && (
+                    <Button variant="outline" className="max-sm:h-12" asChild>
+                      <Link href="/admin/users">{t('where.move.invite', 'Invite somebody')}</Link>
+                    </Button>
+                  )}
+                  {onEnd !== undefined && (
+                    <Button variant="outline" className="max-sm:h-12" onClick={onEnd}>
+                      {t('where.end', 'End it')}
+                    </Button>
+                  )}
+                </div>
+              </div>
             ) : people.length === 0 ? (
               <p className="text-sm text-muted-foreground" role="status">{t('where.move.nobody', 'Nobody found who can take it.')}</p>
             ) : (

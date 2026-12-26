@@ -40,20 +40,8 @@ final class RouteAdministrators
      *
      * @return list<int>
      */
-    public static function people(PDO $db, WorkspaceRecipients $recipients, int $tenantId, bool $form): array
+    public static function people(WorkspaceRecipients $recipients, int $tenantId, bool $form): array
     {
-        $owners = $db->prepare(
-            "SELECT o.profile_id FROM workspace_owners o
-              WHERE o.tenant_id = :tenant_id
-                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
-                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.profile_id AND m.status = 'active')
-              ORDER BY o.profile_id LIMIT 50"
-        );
-        $owners->execute([':tenant_id' => $tenantId]);
-
-        return array_values(array_unique([
-            ...$recipients->profilesHolding($tenantId, self::permission($form)),
-            ...array_map(intval(...), $owners->fetchAll(PDO::FETCH_COLUMN)),
-        ]));
+        return $recipients->ownersAndHolding($tenantId, self::permission($form));
     }
 }

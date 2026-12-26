@@ -394,7 +394,6 @@
         "mode.ask": "يسأل أولًا",
         "mode.off": "متوقف",
         "msg.actions": "إجراءات الرسالة",
-        "msg.approve": "موافقة",
         "msg.copy": "نسخ النص",
         "msg.decline": "رفض",
         "msg.delete": "حذف",
@@ -410,6 +409,7 @@
         "msg.more": "المزيد",
         "msg.moreReactions": "تفاعلات أخرى",
         "msg.oneReply": "رد واحد",
+        "msg.openToSee": "افتحه لترى كل ما سيفعله.",
         "msg.pin": "تثبيت في الأعلى",
         "msg.pinned": "مثبّتة",
         "msg.quoteOpen": "الانتقال إلى رسالة {name}",
@@ -974,6 +974,14 @@
         "voice.play": "تشغيل الرسالة الصوتية",
         "voice.record": "تسجيل رسالة صوتية",
         "voice.recording": "جارٍ تسجيل رسالة صوتية",
-        "voice.send": "إرسال الرسالة الصوتية"
+        "voice.send": "إرسال الرسالة الصوتية",
+        "website.call": "اتصل",
+        "website.channel": "نموذج الموقع",
+        "website.copied": "نُسخ",
+        "website.copy": "نسخ",
+        "website.copyFailed": "تعذّر النسخ. حدّد العنوان بنفسك.",
+        "website.email": "اكتب بريدًا",
+        "website.noReply": "الرد هنا لا يصل إلى {name}. كُتبت الرسالة من موقعك وتُرك هذا العنوان، ولم يُتحقق منه.",
+        "website.noReplyNoAddress": "الرد هنا لا يصل إلى {name}. كُتبت الرسالة من موقعك، والعنوان داخلها."
     }
 }

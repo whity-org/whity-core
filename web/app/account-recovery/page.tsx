@@ -8,6 +8,7 @@ import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { AuthCardPage } from '@/components/auth/auth-card-page';
+import { NothingCame } from '@/components/auth/nothing-came';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
@@ -196,14 +197,17 @@ function AccountRecoveryInner() {
           )}
 
           {requestSent ? (
-            <Alert data-testid="account-recovery-request-sent">
-              <AlertDescription>
-                {t(
-                  'accountRecovery.request.sent',
-                  'If that address has an account, a confirmation link is on its way. Check your inbox.'
-                )}
-              </AlertDescription>
-            </Alert>
+            <>
+              <Alert data-testid="account-recovery-request-sent">
+                <AlertDescription>
+                  {t(
+                    'accountRecovery.request.sent',
+                    'If that address has an account, a confirmation link is on its way. Check your inbox.'
+                  )}
+                </AlertDescription>
+              </Alert>
+              <NothingCame onAgain={() => setRequestSent(false)} />
+            </>
           ) : (
             <form onSubmit={handleRequestSubmit} className="space-y-4" data-testid="account-recovery-form">
               <p className="text-sm text-muted-foreground">

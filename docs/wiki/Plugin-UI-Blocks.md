@@ -393,6 +393,30 @@ navigates to `/admin/x/{featureId}/{recordId}`, and the page renders the record'
 — as a form when the caller may `PATCH` it, and as a description list, with the reason, when
 they may not.
 
+**Two people can have the same record open.** Since SDK 1.285 the later save can be refused
+instead of replacing the earlier one. The page then says who saved and when, shows what they
+changed, keeps everything that was typed, and offers "Save mine" and "Use their version". A
+field only the other person changed keeps their value, also with "Save mine". Your plugin takes
+part in two places:
+
+```php
+use Whity\Sdk\Http\RecordVersion;
+
+// Every record you hand out carries its version.
+$public += [RecordVersion::KEY => RecordVersion::of($public)];
+
+// Where you save: in one transaction, read the row with FOR UPDATE, then compare.
+$current = $this->toPublic($row);
+if (!RecordVersion::matches($request, $current[RecordVersion::KEY])) {
+    return RecordVersion::conflict($current, $savedByName, $savedAt); // null when you don't know
+}
+```
+
+The page sends the version in `If-Match`. A request without one is saved as before, so an app
+that doesn't know about versions keeps working, and a plugin that hands out none sees no change.
+A `form` block does the same when it saves to the address it loaded from. Tables on
+`Sync\SyncController` and the records of workspace plugins need nothing: they have versions.
+
 **An id the resource does not know keeps its URL and says so.** The host cannot answer
 "does this record exist?" — only the plugin's own endpoint can — so a record page never
 redirects and never 404s the address away. What renders is the page with a stated cause,

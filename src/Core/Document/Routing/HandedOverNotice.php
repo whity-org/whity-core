@@ -117,7 +117,7 @@ final class HandedOverNotice
         if ($to !== $by) {
             return;
         }
-        foreach (RouteAdministrators::people($this->db, $this->recipients, $tenantId, $form) as $administrator) {
+        foreach (RouteAdministrators::people($this->recipients, $tenantId, $form) as $administrator) {
             // Whoever had it or sent it has heard already.
             if ($administrator === $by || $administrator === $from || in_array($administrator, array_map(intval(...), (array) ($data['sent_by'] ?? [])), true)) {
                 continue;

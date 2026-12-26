@@ -12,6 +12,7 @@ use Whity\Core\Audit\SecretFields;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Text\SearchText;
 use Whity\Mcp\Auth\ConnectedApps;
+use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
@@ -67,6 +68,8 @@ final class DiscoveryTools
 
     private const DEFAULT_LIMIT = 10;
     private const MAX_LIMIT     = 50;
+    /** How many of the person's waiting proposals are read at a time to find the caller's own. */
+    private const WAITING_READ  = 100;
     private const SUMMARY_CHARS = 200;
 
     /**
@@ -92,6 +95,9 @@ final class DiscoveryTools
         // WHIT-825: where an agent's proposals are kept, for get_proposal.
         // Null: the tool is neither listed nor callable.
         private readonly ?AgentProposalRepository $proposals = null,
+        // WHIT-2034: the toolsets plugins declared (AuthoredToolRegistry::toolsets()),
+        // read at each call. Null: an area a plugin brought shows its id only.
+        private readonly ?\Closure $pluginToolsets = null,
     ) {}
 
     /** The most a bare list may hold, always-on tools included (design §5.6). */
@@ -380,15 +386,14 @@ final class DiscoveryTools
     {
         return [
             'name'        => self::GET_PROPOSAL,
-            'description' => 'Check on something you asked to do that needs approval: pass the proposal id a call returned. '
+            'description' => 'Check on something you asked to do that needs approval: pass the proposal id a call returned, or no id to list what you asked for that still waits. '
                 . 'People see it as your suggestion; it is not a proposal to a customer. '
                 . 'Says whether it is still waiting, was approved (whether it is done, with a reference), declined (with the reason, when the person gave one) or expired. Read-only.',
             'inputSchema' => [
                 'type'       => 'object',
                 'properties' => [
-                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The proposal id from the call that created it.'],
+                    'id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The proposal id from the call that created it. Leave it out to list your waiting ones.'],
                 ],
-                'required'             => ['id'],
                 'additionalProperties' => false,
             ],
             'annotations' => ['title' => 'Check a suggestion', 'readOnlyHint' => true, 'openWorldHint' => false],
@@ -494,18 +499,53 @@ final class DiscoveryTools
         $mine  = self::asksAboutSelf($query);
 
         if ($terms === [] && !$mine && $toolset === '') {
-            return self::result(['toolsets' => self::tableOfContents($tools)]);
+            return self::result(['toolsets' => $this->tableOfContents($tools)]);
         }
 
+        // WHIT-2034: areas whose everyday words are in the query. Their
+        // operations are the answer only when no operation matches by itself.
+        $areas  = $this->areasFor($tools, $terms);
+        $scored = $this->ranked($tools, $terms, $mine);
+        $byArea = $scored === [] && $areas !== [];
+        if ($byArea) {
+            $ids    = array_column($areas, 'id');
+            $scored = $this->ranked(array_values(array_filter($tools, static function (array $tool) use ($ids): bool {
+                foreach ($ids as $id) {
+                    if (ToolSurface::isWithin(self::toolsetOf($tool), $id)) {
+                        return true;
+                    }
+                }
+                return false;
+            })), $terms, $mine, false);
+        }
+
+        $hint = count($scored) > $limit ? 'More operations match; narrow the query, pick a toolset, or raise limit.' : null;
+        return self::result([
+            'matches' => array_map(static fn (array $entry): array => self::summary($entry[1]), array_slice($scored, 0, $limit)),
+            'total'   => count($scored),
+            'hint'    => $byArea ? 'No operation matches all of these words. These belong to the areas that say they help with this; read their descriptions first.' : $hint,
+        ] + ($areas === [] ? [] : ['areas' => $areas]));
+    }
+
+    /**
+     * The tools that match, best first, each with its score.
+     *
+     * @param list<array<string, mixed>> $tools
+     * @param list<string>               $terms
+     * @param bool $everyWord false: keep every tool and rank it by the words it does match
+     * @return list<array{0: int, 1: array<string, mixed>}>
+     */
+    private function ranked(array $tools, array $terms, bool $mine, bool $everyWord = true): array
+    {
         $scored = [];
         foreach ($tools as $tool) {
-            $score = $terms === [] ? 1 : self::score($tool, $terms);
+            $score = $terms === [] ? 1 : self::score($tool, $terms, $everyWord);
             if ($score > 0 && $mine) {
                 // "my notifications", "who am I": the caller's own operations
                 // are the ones under /api/me.
                 $score += in_array('me', self::nameWords($tool), true) ? 8 : 0;
             }
-            if ($score > 0) {
+            if ($score > 0 || !$everyWord) {
                 $scored[] = [$score, $tool];
             }
         }
@@ -513,17 +553,37 @@ final class DiscoveryTools
         // then the shorter name, which is the more general operation
         // (`get_api_documents` before `get_api_documents_id_routes`).
         $asksForAction = array_intersect($terms, array_keys(self::VERBS)) !== [];
-        $rank = static function (array $entry) use ($asksForAction): array {
+        $rank = static function (array $entry) use ($asksForAction, $everyWord): array {
             $name = (string) $entry[1]['name'];
-            return [-$entry[0], $asksForAction || str_starts_with($name, 'get_') ? 0 : 1, strlen($name), $name];
+            // A plugin's own tools aren't named by verb, so an area's list goes by what they
+            // say they do. A hint is enough here: it orders a list and allows nothing.
+            $first = $everyWord ? $asksForAction || str_starts_with($name, 'get_') : self::readOnly($entry[1]) || ($entry[1]['annotations']['readOnlyHint'] ?? false) === true;
+            return [-$entry[0], $first ? 0 : 1, strlen($name), $name];
         };
         usort($scored, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
 
-        return self::result([
-            'matches' => array_map(static fn (array $entry): array => self::summary($entry[1]), array_slice($scored, 0, $limit)),
-            'total'   => count($scored),
-            'hint'    => count($scored) > $limit ? 'More operations match; narrow the query, pick a toolset, or raise limit.' : null,
-        ]);
+        return $scored;
+    }
+
+    /**
+     * The plugin areas a query is about, among those the caller has a tool in
+     * ({@see EverydayWords}).
+     *
+     * @param list<array<string, mixed>> $tools the caller's visible tools
+     * @param list<string>               $terms
+     * @return list<array{id: string, title: string, titleAr: string, description: ?string, operations: int}>
+     */
+    private function areasFor(array $tools, array $terms): array
+    {
+        if ($terms === [] || $this->pluginToolsets === null) {
+            return [];
+        }
+        $reachable = array_column($this->tableOfContents($tools), null, 'id');
+        $areas     = [];
+        foreach (EverydayWords::areasFor(array_intersect_key(($this->pluginToolsets)(), $reachable), $terms) as $id) {
+            $areas[] = $reachable[$id];
+        }
+        return $areas;
     }
 
     /**
@@ -629,7 +689,7 @@ final class DiscoveryTools
         }
         $language = self::str($arguments, 'language') === 'ar' ? 'ar' : 'en';
 
-        return self::result($this->briefing->brief($principal, $this->visibleTools($bearerToken, $surface), $language));
+        return self::result($this->briefing->brief($principal, $this->visibleTools($bearerToken, $surface), $language, $this->pluginToolsets !== null ? ($this->pluginToolsets)() : []));
     }
 
     /**
@@ -651,15 +711,16 @@ final class DiscoveryTools
             return self::error('Approvals are not available here.');
         }
         $id = $arguments['id'] ?? null;
+        if ($id === null) {
+            return self::result($this->waitingOf($principal, $this->proposals));
+        }
         if (!is_int($id) || $id < 1) {
             return self::error('id must be the proposal id a call returned.');
         }
 
         $this->proposals->expireDue($principal->tenantId);
         $proposal = $this->proposals->find($id, $principal->tenantId);
-        if ($proposal === null
-            || $proposal['on_behalf_of_profile_id'] !== $principal->userId
-            || !AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal))) {
+        if ($proposal === null || !self::isTheirs($proposal, $principal)) {
             return self::error('No proposal of yours has that id.');
         }
 
@@ -684,6 +745,53 @@ final class DiscoveryTools
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
         ] + ($kept ? ['shownToPersonOnly' => true] : []) + ($proposal['preview_failed'] ? ['previewFailed' => true] : []) + self::listOutcome($proposal, $full)]);
+    }
+
+    /**
+     * Whether this caller asked for the proposal, for this person.
+     *
+     * @param array<string, mixed> $proposal
+     */
+    private static function isTheirs(array $proposal, McpPrincipal $principal): bool
+    {
+        return $proposal['on_behalf_of_profile_id'] === $principal->userId
+            && AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal));
+    }
+
+    /**
+     * What this caller asked for that still waits (WHIT-2061), for an app that
+     * no longer has the ids. Where each one stands and where the person decides
+     * it, never its arguments or preview, and nothing about what others asked.
+     *
+     * @return array<string, mixed>
+     */
+    private function waitingOf(McpPrincipal $principal, AgentProposalRepository $proposals): array
+    {
+        // Read on until there are enough of the caller's own: how many others
+        // wait must neither hide one of theirs nor show in the answer.
+        $mine = [];
+        $from = 0;
+        do {
+            $page = $proposals->newestFor($principal->tenantId, $principal->userId, true, self::WAITING_READ, $from);
+            $mine = [...$mine, ...array_values(array_filter($page, static fn (array $proposal): bool => self::isTheirs($proposal, $principal)))];
+            $from += self::WAITING_READ;
+        } while (count($page) === self::WAITING_READ && count($mine) <= self::MAX_LIMIT);
+        $url = $this->toolsCall->approvalsUrl();
+
+        return [
+            'waiting' => array_map(static fn (array $proposal): array => [
+                'id'        => $proposal['id'],
+                'status'    => $proposal['status'],
+                'tool'      => $proposal['tool'],
+                'summary'   => $proposal['summary'],
+                'createdAt' => $proposal['created_at'],
+                'expiresAt' => $proposal['expires_at'],
+                'approveAt' => $url . '?proposal=' . $proposal['id'],
+            ], array_slice($mine, 0, self::MAX_LIMIT)),
+            'message' => $mine === []
+                ? 'Nothing you asked for is waiting. This covers your own requests only: other things may wait for the person in Approvals.'
+                : 'These wait for the person you act for, newest first. Only they can approve or decline them, in Approvals. Do not ask for them again.',
+        ] + (count($mine) > self::MAX_LIMIT ? ['more' => true] : []);
     }
 
     /**
@@ -738,7 +846,7 @@ final class DiscoveryTools
      * @param list<array<string, mixed>> $tools
      * @return list<array{id: string, title: string, titleAr: string, description: ?string, operations: int}>
      */
-    private static function tableOfContents(array $tools): array
+    private function tableOfContents(array $tools): array
     {
         $counts = [];
         foreach ($tools as $tool) {
@@ -747,9 +855,10 @@ final class DiscoveryTools
         }
         ksort($counts);
 
-        $out = [];
+        $declared = $this->pluginToolsets !== null ? ($this->pluginToolsets)() : [];
+        $out      = [];
         foreach ($counts as $id => $count) {
-            $core  = CoreToolsets::TOOLSETS[$id] ?? null;
+            $core  = CoreToolsets::TOOLSETS[$id] ?? $declared[$id] ?? null;
             $out[] = [
                 'id'          => $id,
                 'title'       => $core['title'] ?? $id,
@@ -824,7 +933,7 @@ final class DiscoveryTools
      *
      * @return list<string>
      */
-    private static function terms(string $query): array
+    public static function terms(string $query): array
     {
         return array_values(array_map(
             self::singular(...),
@@ -846,8 +955,9 @@ final class DiscoveryTools
      *
      * @param array<string, mixed> $tool
      * @param list<string>         $terms
+     * @param bool $everyWord false: a term that matches nothing counts for nothing, instead of ruling the tool out
      */
-    private static function score(array $tool, array $terms): int
+    private static function score(array $tool, array $terms, bool $everyWord = true): int
     {
         $annotations = is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [];
         $name        = SearchText::fold(str_replace('_', ' ', (string) ($tool['name'] ?? '')));
@@ -882,7 +992,7 @@ final class DiscoveryTools
                 + (str_contains($area, $term) ? 2 : 0)
                 + (str_contains($description, $term) ? 1 : 0)
                 + (str_contains($arguments, $term) ? 1 : 0);
-            if ($hit === 0) {
+            if ($hit === 0 && $everyWord) {
                 return 0;
             }
             $score += $hit;

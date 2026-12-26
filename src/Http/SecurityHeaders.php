@@ -12,6 +12,8 @@ namespace Whity\Http;
  * single-request fallback, the OPTIONS/204 preflight path and the 500 error
  * path), so a client can never receive a response without them.
  *
+ * An answer with no `Cache-Control` of its own is sent `private, no-store`.
+ *
  * Header rationale — each is chosen for a JSON API surface:
  *
  *  - X-Content-Type-Options: nosniff
@@ -65,6 +67,19 @@ final class SecurityHeaders
      */
     private const FRAMED_SANDBOX = 'sandbox allow-scripts allow-forms';
 
+    /**
+     * The policy of a page the server writes itself, with a plain form and no
+     * script at all (WHIT-2117). Sent as it is, without the sandbox: that would
+     * take the page's origin, and with it the cookie its form needs. Nothing is
+     * lost, since no script can run under it. No `form-action`, on purpose:
+     * browsers hold every redirect after the form to it, and a phone app sends
+     * the person on from 127.0.0.1 to its own link (scheme://signed-in), which
+     * core can't know. The page's one form is written by core and leads to
+     * core; every name on the page is escaped, so nobody adds another.
+     */
+    public const SCRIPTLESS_FORM_PAGE = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
+
+    private const NOT_KEPT = 'private, no-store';
     private const NOSNIFF = 'nosniff';
     private const FRAME_OPTIONS = 'DENY';
     // JSON-only surface: lock everything down. frame-ancestors is the
@@ -151,13 +166,28 @@ final class SecurityHeaders
      * @param array<string, string> $responseHeaders The response's CURRENT
      *        headers (already normalized to lowercase-hyphenated keys by
      *        {@see \Whity\Sdk\Http\Response::getHeaders()}).
+     * @param string $path The path that was asked for.
      * @return array<string, string> The hardening headers to merge, with CSP
      *         (and, conditionally, X-Frame-Options) dropped as described above.
      */
-    public static function respectingHandlerCsp(array $securityHeaders, array $responseHeaders): array
+    public static function respectingHandlerCsp(array $securityHeaders, array $responseHeaders, string $path = ''): array
     {
+        // An answer that says nothing about being kept is not kept: most of
+        // them hold somebody's data, whatever their address ends in.
+        if (!isset($responseHeaders['cache-control'])) {
+            $securityHeaders['Cache-Control'] = self::NOT_KEPT;
+        }
+
         $handlerCsp = $responseHeaders[self::CSP_HEADER_KEY] ?? null;
         if (!is_string($handlerCsp)) {
+            return $securityHeaders;
+        }
+
+        // By where the page is, not by what it says: core answers that path itself,
+        // so no plugin's page gets out of the sandbox by sending the same words.
+        if ($handlerCsp === self::SCRIPTLESS_FORM_PAGE && parse_url($path, PHP_URL_PATH) === \Whity\Api\AppSignInHandler::PAGE) {
+            unset($securityHeaders[self::CSP_HEADER_NAME]);
+
             return $securityHeaders;
         }
 

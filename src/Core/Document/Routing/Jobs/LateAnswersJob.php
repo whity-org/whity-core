@@ -226,7 +226,7 @@ final class LateAnswersJob implements JobInterface
         // Each hears only of what they look after; an owner looks after both.
         $counts = [];
         foreach ([[true, $forms], [false, $documents]] as [$form, $count]) {
-            foreach ($count === 0 ? [] : RouteAdministrators::people($this->db, $this->recipients, $tenantId, $form) as $profileId) {
+            foreach ($count === 0 ? [] : RouteAdministrators::people($this->recipients, $tenantId, $form) as $profileId) {
                 $counts[$profileId] = ($counts[$profileId] ?? 0) + $count;
             }
         }

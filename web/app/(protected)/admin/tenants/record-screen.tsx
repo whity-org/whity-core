@@ -49,7 +49,9 @@ import {
   type RecordResource,
 } from '@whity/features/record';
 import { useDateDisplay } from '@whity/features/datetime';
+import { useToast } from '@/lib/toast-context';
 import { Button } from '@whity/ui/button';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Input } from '@/components/ui/input';
@@ -208,6 +210,7 @@ export function TenantRecordScreen({
   // behind their own permissions, so a 403 is a clean absence: an operator who
   // administers workspaces but not billing should see no billing section at
   // all, rather than a panel explaining a capability nobody gave them.
+  const [billingReads, setBillingReads] = useState(0);
   const subscription = useRecordResource<Subscription>(
     async () => {
       const { data, response } = await api.GET('/api/v1/tenants/{id}/subscription', {
@@ -219,7 +222,7 @@ export function TenantRecordScreen({
       }
       return data.data;
     },
-    [tenantId],
+    [tenantId, billingReads],
     t('tenants.record.billing.error', "Failed to load this workspace's plan")
   );
 
@@ -572,7 +575,7 @@ export function TenantRecordScreen({
       main={{ editor, readOnly }}
       side={
         <>
-          <BillingPanel subscription={subscription} />
+          <BillingPanel subscription={subscription} onEnded={() => setBillingReads((n) => n + 1)} />
           <AddonPacksPanel tenantId={tenantId} />
           <EntitlementOverridesPanel entitlements={entitlements} />
         </>
@@ -589,7 +592,7 @@ export function TenantRecordScreen({
  * for the panel's list primitives: one line per fact, rather than a table
  * pretending a subscription has rows.
  */
-function BillingPanel({ subscription }: { subscription: RecordResource<Subscription> }) {
+function BillingPanel({ subscription, onEnded }: { subscription: RecordResource<Subscription>; onEnded: () => void }) {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
 
@@ -649,10 +652,53 @@ function BillingPanel({ subscription }: { subscription: RecordResource<Subscript
                 />
               );
             })()}
+            {value.out_of_reach && <EndedElsewhere tenantId={value.tenant_id} onEnded={onEnded} />}
           </RecordList>
         );
       }}
     </RecordCollectionPanel>
+  );
+}
+
+/**
+ * The way out when the payment plugin is gone (WHIT-2130): Whity can't stop the
+ * subscription, so the operator does it at the provider and says so here.
+ */
+function EndedElsewhere({ tenantId, onEnded }: { tenantId: number; onEnded: () => void }) {
+  const t = useTranslation('admin');
+  const { addToast } = useToast();
+  const [asking, setAsking] = useState(false);
+
+  const save = async () => {
+    try {
+      const { response } = await api.POST('/api/v1/tenants/{id}/subscription/ended', { params: { path: { id: tenantId } } });
+      if (response.ok) {
+        addToast(t('tenants.record.billing.ended.done', 'Noted. The workspace can be deleted now.'), 'success');
+      } else {
+        addToast(t('tenants.record.billing.ended.error', 'That could not be noted. Look again at its plan and billing.'), 'error');
+      }
+    } catch {
+      addToast(t('tenants.record.billing.ended.error', 'That could not be noted. Look again at its plan and billing.'), 'error');
+    }
+    onEnded();
+  };
+
+  return (
+    <li className="space-y-2 py-3 text-sm">
+      <p>{t('tenants.record.billing.ended.text', 'No payment plugin is on, so Whity can’t stop this subscription. The workspace isn’t deleted until it is over. If the plugin is gone for good, end the subscription at the payment provider first, then say so here.')}</p>
+      <Button variant="outline" onClick={() => setAsking(true)}>
+        {t('tenants.record.billing.ended.button', 'I ended it at the provider')}
+      </Button>
+      <ConfirmAction
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('tenants.record.billing.ended.title', 'Is the subscription ended at the payment provider?')}
+        description={t('tenants.record.billing.ended.consequence', 'Whity can’t check this. If it still runs there, the customer goes on paying. The workspace counts as cancelled from now on and may lose what its plan gives. It is noted in the activity log with your name.')}
+        confirmLabel={t('tenants.record.billing.ended.confirm', 'Yes, it is ended')}
+        cancelLabel={t('tenants.delete.cancel', 'Cancel')}
+        onConfirm={save}
+      />
+    </li>
   );
 }
 

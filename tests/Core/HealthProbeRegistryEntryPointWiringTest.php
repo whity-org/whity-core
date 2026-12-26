@@ -110,7 +110,7 @@ final class HealthProbeRegistryEntryPointWiringTest extends TestCase
             . 'so a probe not registered here is never run.'
         );
         self::assertMatchesRegularExpression(
-            '/new HealthProbe\(\s*[^;]*?\$this->probeRegistry\(\)/s',
+            '/new HealthProbe\(\s*[^;]*?\$this->probeRegistry\(\$pdo\)/s',
             $source,
             'and must hand that catalogue to the probe it runs each pass.'
         );

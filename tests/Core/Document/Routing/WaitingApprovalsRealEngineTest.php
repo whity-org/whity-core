@@ -154,6 +154,9 @@ final class WaitingApprovalsRealEngineTest extends TestCase
         $route = $this->send('Plan', '-1 hour');
         $this->away(Flow::COORDINATOR, Flow::REVIEWER_TWO);
         $this->away(Flow::COORDINATOR_TWO, Flow::APPLICANT);
+        $people = array_column($this->read(Flow::MEMBER)['data'][0]['people'], 'stand_in', 'profile_id');
+        self::assertStringContainsString('Reviewer', (string) $people[Flow::COORDINATOR]);
+        self::assertNull($people[Flow::COORDINATOR_TWO], 'Whoever sent it answers for nobody.');
         self::assertTrue(Flow::body($this->remind($route, $this->item($route, Flow::COORDINATOR)))['data']['stands_in']);
         self::assertFalse(Flow::body($this->remind($route, $this->item($route, Flow::COORDINATOR_TWO)))['data']['stands_in']);
         self::assertSame([Flow::REVIEWER_TWO, Flow::COORDINATOR_TWO], array_column($this->flow->notices(), 'to'));

@@ -8,11 +8,13 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
+use Whity\Auth\CookieManager;
 use Whity\Auth\TotpService;
 use Whity\Auth\BackupCodesService;
 use Whity\Auth\LoginThrottleService;
 use Whity\Auth\TokenValidator;
 use Whity\Auth\TotpStepFloor;
+use Whity\Auth\TwoFactorSetupKeys;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\RateLimit\ClientIp;
@@ -75,6 +77,14 @@ class TwoFactorHandler
         $this->proofThrottle = $proofThrottle;
     }
 
+    /** Keeps one unfinished setup key per sign-in: set at boot. Without it each opening makes a new key. */
+    private ?TwoFactorSetupKeys $setupKeys = null;
+
+    public function setSetupKeys(TwoFactorSetupKeys $keys): void
+    {
+        $this->setupKeys = $keys;
+    }
+
     /** EM.1 `two-step-off`: set at boot once mail is wired. */
     private ?\Whity\Core\Mail\AccountSecurityMailer $securityMailer = null;
 
@@ -97,6 +107,9 @@ class TwoFactorHandler
      * two_factor_enabled=true (never true yet for an enrollment-token caller)
      * and status() merely reports the (still-false) state.
      *
+     * Last, the same token from the cookie the provider callback set
+     * (WHIT-2136): only when the request names nobody else.
+     *
      * @param Request $request The incoming HTTP request.
      * @return array<string, mixed>|null Decoded claims, or null when no valid token.
      */
@@ -112,8 +125,9 @@ class TwoFactorHandler
             return $this->tokenValidator->validateAccessTokenFromBearer($m[1])
                 ?? $this->tokenValidator->validateTwoFactorEnrollmentToken($m[1]);
         }
+        $fromSignIn = $authHeader === null ? CookieManager::getTwoFactorEnrollmentToken() : null;
 
-        return null;
+        return $fromSignIn !== null ? $this->tokenValidator->validateTwoFactorEnrollmentToken($fromSignIn) : null;
     }
 
         /**
@@ -395,8 +409,8 @@ class TwoFactorHandler
                 return Response::error('2FA is already enabled for this user', 400);
             }
 
-            // Generate new TOTP secret
-            $secret = $this->totpService->generateSecret();
+            // The same unfinished key for one sign-in, so the app never lists the account twice.
+            $secret = $this->setupKeys?->current($profileId, $claims) ?? $this->totpService->generateSecret();
 
             // Generate QR code URL
             $qrCodeUrl = $this->totpService->generateQrCodeUrl($user['email'], $secret);
@@ -493,6 +507,7 @@ class TwoFactorHandler
             // authoritative identity store that login challenges against. This
             // sets two_factor_enabled, the secret, and backup_codes_version = 1.
             $this->writeTwoFactorToProfile($profileId, $encryptedSecret, true, 1);
+            $this->setupKeys?->finish($profileId, $claims);
 
             // Generate 15 backup codes.
             $codes = $this->backupCodesService->generateCodes(15);
@@ -508,6 +523,7 @@ class TwoFactorHandler
             }
 
             $this->audit('auth.2fa.enabled', $profileId);
+            CookieManager::clearTwoFactorEnrollmentToken();
 
             return Response::json([
                 'backup_codes' => $codes,

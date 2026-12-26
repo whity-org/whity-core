@@ -7,6 +7,7 @@ namespace Tests\Core\Document\Routing;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\CoordinatorFlow as Flow;
+use Whity\Api\RoutesApiHandler;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob;
 use Whity\Core\Document\Routing\NobodyAtStepNotice;
@@ -19,6 +20,8 @@ use Whity\Core\Mail\WorkspaceRecipients;
 use Whity\Core\Response;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\McpCallerScope;
+use Whity\Mcp\Auth\McpPrincipal;
 
 /**
  * WHIT-2132: what was sent back for changes to somebody who has no access any
@@ -117,6 +120,26 @@ final class SentBackToSomebodyGoneRealEngineTest extends TestCase
         self::assertSame('completed', $this->state($id));
     }
 
+    /** WHIT-2139: nor for somebody who is away. Whoever wrote it last sent it too. */
+    public function testWhoeverChangedItDoesNotDecideOnItForSomebodyWhoIsAway(): void
+    {
+        [$id, $route] = $this->sentBack();
+        $this->access('suspended', Flow::APPLICANT);
+        self::assertSame(200, $this->move($route, Flow::MEMBER)->getStatusCode());
+        $this->resubmit($id, Flow::MEMBER, '90');
+        foreach ([Flow::MEMBER, Flow::REVIEWER] as $standIn) {
+            $this->flow->pdo->exec('DELETE FROM away_periods');
+            $this->flow->pdo->prepare(
+                "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+            )->execute([Flow::COORDINATOR, $standIn, gmdate('Y-m-d', time() - 2 * 86400), gmdate('Y-m-d', time() + 5 * 86400)]);
+            $held = $this->flow->recipients->coveredItems(Flow::TENANT, (int) $route['id'], $standIn);
+            self::assertCount($standIn === Flow::REVIEWER ? 1 : 0, $held);
+            self::assertSame($standIn === Flow::REVIEWER ? null : Flow::COORDINATOR, $this->flow->recipients->ownRequestHeldBy(Flow::TENANT, (int) $route['id'], $standIn));
+        }
+        $this->flow->pdo->exec('UPDATE away_periods SET delegate_profile_id = ' . Flow::MEMBER);
+        $this->assertRefused('You sent this yourself', fn () => $this->flow->router->act(Flow::TENANT, Flow::MEMBER, $route, RouteAction::FORWARDED, null));
+    }
+
     public function testWhoeverComesBackCanStillAnswerFirst(): void
     {
         [$id, $route] = $this->sentBack();
@@ -166,6 +189,43 @@ final class SentBackToSomebodyGoneRealEngineTest extends TestCase
             Flow::request('POST', '/api/routes/' . $route['id'] . '/end', Flow::MEMBER, ['reason' => 'No']),
             ['routeId' => (string) $route['id']],
         )->getStatusCode());
+    }
+
+    /** A private person, an AI app and an API key change neither who has it nor whether it goes on. */
+    public function testAPrivatePersonAnAppAndAKeyChangeNothing(): void
+    {
+        [$id, $route] = $this->sentBack();
+        $this->access('suspended', Flow::APPLICANT);
+        $params = ['routeId' => (string) $route['id']];
+        $step = $this->flow->recipients->stuckSteps(Flow::TENANT, (int) $route['id'])[0]['step_id'];
+        $try = static function (string $what, array $claims, RoutesApiHandler $may) use ($route, $params, $step): Response {
+            $body = $what === 'end' ? ['reason' => 'No'] : ['step_id' => $step, 'profile_id' => Flow::MEMBER, 'reason' => 'They left'];
+            $request = Flow::request('POST', '/api/routes/' . $route['id'] . '/' . $what, Flow::COORDINATOR, $body);
+            $request->user = (object) ($claims + ['profile_id' => Flow::COORDINATOR]);
+
+            return $what === 'end' ? $may->end($request, $params) : $may->moveTo($request, $params);
+        };
+        $everything = $this->flow->routesApi(true);
+
+        foreach (['move-to', 'end'] as $what) {
+            foreach ([['type' => 'api_key'], ['type' => 'mcp'], ['principal_kind' => McpPrincipal::KIND_AGENT]] as $claims) {
+                $said = $try($what, $claims, $everything);
+                self::assertSame([403, 'person_only'], [$said->getStatusCode(), Flow::body($said)['details']['code'] ?? Flow::body($said)['code'] ?? null], $what . ' ' . json_encode($claims));
+            }
+            $app = (object) ['type' => 'mcp', 'profile_id' => Flow::COORDINATOR];
+            self::assertSame(403, McpCallerScope::runAs($app, static fn (): Response => $try($what, [], $everything))->getStatusCode(), $what . ' through an AI app');
+        }
+
+        // They took part, so they may read the route; that is all.
+        $this->flow->pdo->exec("UPDATE roles SET private_set_by = 'admin' WHERE id = " . Flow::ROLE_COORDINATOR);
+        foreach (['move-to', 'end'] as $what) {
+            self::assertSame(403, $try($what, [], $this->flow->routesApi(false))->getStatusCode(), $what . ' by a private person');
+        }
+
+        self::assertTrue($this->flow->holds($route, Flow::APPLICANT));
+        self::assertFalse($this->flow->holds($route, Flow::MEMBER));
+        self::assertNotSame('withdrawn', $this->state($id));
+        self::assertSame(200, $this->end($route, 'No longer needed')->getStatusCode(), 'An administrator can.');
     }
 
     /** Nobody can send a document again in somebody else's place, so it is only ended: it stands, and is never approved. */

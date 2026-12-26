@@ -11,6 +11,7 @@
  */
 
 import { apiFetch } from '@/lib/api/client';
+import { conflictOf, versionHeader, type RecordConflict } from '@/lib/record-version';
 
 /** One issue from a server validation report (best-effort shape). */
 export interface ActionIssue {
@@ -45,7 +46,7 @@ export function extractError(body: unknown): string | null {
 /** The result shape returned by `submitPluginAction`. */
 export type SubmitResult =
   | { ok: true }
-  | { ok: false; issues?: ActionIssue[]; error?: string };
+  | { ok: false; issues?: ActionIssue[]; error?: string; conflict?: RecordConflict };
 
 /**
  * The one sentence a control with no room for a report (a row's button) shows:
@@ -73,12 +74,14 @@ export function submitErrorText(result: Extract<SubmitResult, { ok: false }>): s
 export async function submitPluginAction(
   endpoint: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  /** The record being edited, as it was loaded: its version goes along. */
+  edited: Record<string, unknown> | null = null
 ): Promise<SubmitResult> {
   try {
     const response = await apiFetch(endpoint, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...versionHeader(edited) },
       body: JSON.stringify(payload),
     });
 
@@ -87,6 +90,11 @@ export async function submitPluginAction(
     }
 
     const body: unknown = await response.json().catch(() => null);
+
+    const conflict = edited === null ? null : conflictOf(response.status, body);
+    if (conflict !== null) {
+      return { ok: false, conflict };
+    }
 
     const issues = extractIssues(body);
     if (issues !== null) {
