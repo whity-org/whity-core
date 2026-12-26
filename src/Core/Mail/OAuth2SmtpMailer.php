@@ -57,7 +57,12 @@ final class OAuth2SmtpMailer implements Mailer, ThreadedMailer
             }
         }
 
-        $this->tokens->recordConnected();
+        try {
+            $this->tokens->recordConnected();
+        } catch (\PDOException $e) {
+            // The email has gone: saying it failed would have it sent again.
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[OAuth2SmtpMailer] the connection state was not saved', $e);
+        }
     }
 
     private function sendWith(#[\SensitiveParameter] string $token, OutgoingEmail $email): void

@@ -420,8 +420,10 @@ TenantContext::setLogger($logger);
 // versions). Selection is config-driven so activation is a deploy-time env change.
 $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromEnv($_ENV);
 
-// 1. Initialize database connection
-$db = Database::connect();
+// 1. Initialize database connection. Only web requests get a limit on their
+// queries (WHIT-2032): the workers and the command line boot this same file
+// (WHITY_HOST_KERNEL_BOOT), and their work may rightly take long.
+$db = PHP_SAPI === 'cli' || defined('WHITY_HOST_KERNEL_BOOT') ? Database::connect() : Database::connectForWeb();
 // Expose the shared, lazy, self-healing Database service to plugin route
 // handlers (WC-169): plugins resolve it at request time via
 // \Whity\app(Database::class) — the same service container the HookManager
@@ -6408,7 +6410,8 @@ $decisionRecorder = new \Whity\Core\Convening\DecisionRecorder(
         $routeRepository,
         $routeStepRepository,
         $routeRecipientRepository
-    )
+    ),
+    $hookManager
 );
 
 $conveningBodiesHandler = new \Whity\Api\ConveningBodiesApiHandler($conveningBodyRepository);
@@ -9756,6 +9759,8 @@ $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
+// WHIT-2055: an approval to issue or send runs for the draft it was asked for.
+$mcpToolsCallHandler->setRecordVersion((new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
 // an agent must not be able to approve its own proposal.
@@ -10174,6 +10179,8 @@ $mcpDiscovery = new DiscoveryTools(
     $mcpEnabledPluginAlwaysOn,
     // WHIT-825: get_proposal reads an agent's own proposals.
     $agentProposals,
+    // WHIT-2034: the titles and everyday words plugins declared for their areas.
+    pluginToolsets: $authoredMcpTools->toolsets(...),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.

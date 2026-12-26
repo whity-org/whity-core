@@ -512,6 +512,22 @@ which makes the declaration required. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
+### A query has a time limit in a web request
+
+In a web request one query may run for 25 seconds and wait 5 seconds for a lock. Then Postgres
+stops it and you get a `PDOException` with SQLSTATE `57014` (too long) or `55P03` (lock). You
+don't have to catch it: the person reads "This took too long, so we stopped it. Try again in a
+moment." in their language, and the server's log names your route and the limit. If you do catch
+it and answer with a 5xx, they read the same sentence.
+
+If you answer with a file, read everything from the database before you return the response. A
+query that is stopped while a `StreamedResponse` is being sent leaves a file that looks complete.
+
+Work that takes longer belongs in a [background job](#step-10--run-work-in-the-background-async-jobs-sdk-128),
+which these limits don't touch. Your migrations have the command line's limits: 30 minutes for a
+statement, 5 seconds for a lock. Whoever runs the server sets both with `WEB_QUERY_TIMEOUT` and
+`WEB_LOCK_TIMEOUT`.
+
 ### Logs, errors, route limits and install callbacks (SDK 1.152)
 
 From the plugin context (#1686):
@@ -1405,11 +1421,14 @@ Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English an
 public function getMcpToolsets(): array
 {
     return [
-        ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close accounting periods and lock them.'],
+        ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close accounting periods and lock them.',
+            'everydayWords' => ['en' => ['close the month', 'finish the books'], 'ar' => ['إقفال الشهر']]],
         ['id' => 'locks', 'title' => 'Locks', 'titleAr' => 'الأقفال', 'description' => 'Lock and unlock closed periods.'],
     ];
 }
 ```
+
+`everydayWords` (SDK 1.281) holds what a person says when they need the toolset, in both languages. "I want to close the month" has all the words of `close the month`, so the search answers this area and its operations even though no operation is called that. Write what people really say, two to four words each. A single common word (`customers`) would bring your area up in searches that are about something else.
 
 The host refuses a name outside `[A-Za-z0-9_-]{1,64}`, a description over 500 characters, a toolset outside yours, an always-on tool that isn't read-only, and unknown visibility, policy or undo values. Each refusal is logged against your plugin, which still loads. An unprefixed name loads with a deprecation warning.
 

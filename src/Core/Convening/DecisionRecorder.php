@@ -7,6 +7,7 @@ namespace Whity\Core\Convening;
 use PDO;
 use Throwable;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\Hooks\HookManager;
 
 /**
  * Minuting a decision — the one act in this subsystem that can move somebody
@@ -132,6 +133,7 @@ final class DecisionRecorder
         private readonly DecisionRepository $decisions,
         private readonly DecisionNumbers $numbers,
         private readonly DecisionRouteBridge $bridge,
+        private readonly ?HookManager $hooks = null,
     ) {
     }
 
@@ -214,6 +216,8 @@ final class DecisionRecorder
         $owned = !$this->db->inTransaction();
         if ($owned) {
             $this->db->beginTransaction();
+            // The next person is only told once this can't be taken back (WHIT-2032).
+            $this->hooks?->hold();
         }
 
         try {
@@ -289,10 +293,16 @@ final class DecisionRecorder
                 $this->db->commit();
             }
         } catch (Throwable $e) {
-            if ($owned && $this->db->inTransaction()) {
-                $this->db->rollBack();
+            if ($owned) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                $this->hooks?->release(false);
             }
             throw $e;
+        }
+        if ($owned) {
+            $this->hooks?->release(true);
         }
 
         if ($decision === null) {

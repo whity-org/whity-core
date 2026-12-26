@@ -185,6 +185,44 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertSame('bytes 100-' . (strlen($whole) - 1) . '/' . strlen($whole), $response->getHeaders()['content-range']);
     }
 
+    /**
+     * WHIT-2032: the database may end a query of a web request. While a file is
+     * on its way nobody can be told, so sending it asks the database nothing,
+     * and the length given beforehand makes a file that broke off show.
+     */
+    public function testSendingTheFileAsksTheDatabaseNothing(): void
+    {
+        $id = $this->ready();
+        $response = $this->api->file($this->as($this->sara, 'GET'), $this->in() + ['id' => (string) $id]);
+        self::assertInstanceOf(\Whity\Sdk\Http\StreamedResponse::class, $response);
+        $silent = new class () extends \PDOStatement {
+            /** @param array<array-key, mixed>|null $params */
+            public function execute(?array $params = null): bool
+            {
+                throw new \LogicException('A query ran while the file was being sent.');
+            }
+        };
+        $this->pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [$silent::class]);
+
+        self::assertSame($response->getHeaders()['content-length'], (string) strlen($this->sent($response)));
+    }
+
+    /** Add a file here only when its stream asks the database nothing, as the two do. */
+    public function testOnlyTheseAnswersAreSentAfterTheRequestIsDone(): void
+    {
+        $src = dirname(__DIR__, 2) . '/src';
+        $streams = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php' && preg_match('/new StreamedResponse\(|StreamedResponse::fromFile\(/', (string) file_get_contents($file->getPathname())) === 1) {
+                $streams[] = $file->getFilename();
+            }
+        }
+        sort($streams);
+
+        // The audit log's file is written before the answer starts.
+        self::assertSame(['AuditLogApiHandler.php', 'WorkspaceExportsApiHandler.php'], $streams);
+    }
+
     public function testOnlyTheOwnersOfThatWorkspaceGetAnywhere(): void
     {
         $id = $this->ready();
@@ -339,20 +377,27 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     private function download(int $profileId, int $exportId, array $headers = []): array
     {
         $response = $this->api->file($this->as($profileId, 'GET', [], $headers), $this->in() + ['id' => (string) $exportId]);
-        $body = '';
-        if ($response instanceof \Whity\Sdk\Http\StreamedResponse) {
-            ob_start(static function (string $piece) use (&$body): string {
-                $body .= $piece;
 
-                return '';
-            });
+        return [$response, $response instanceof \Whity\Sdk\Http\StreamedResponse ? $this->sent($response) : ''];
+    }
+
+    private function sent(\Whity\Sdk\Http\StreamedResponse $response): string
+    {
+        $body = '';
+        ob_start(static function (string $piece) use (&$body): string {
+            $body .= $piece;
+
+            return '';
+        });
+        try {
             (function (): void {
                 ($this->streamer)();
             })->call($response);
+        } finally {
             ob_end_clean();
         }
 
-        return [$response, $body];
+        return $body;
     }
 
     private function unpack(string $zip): string
