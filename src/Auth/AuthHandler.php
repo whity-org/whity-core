@@ -502,7 +502,8 @@ class AuthHandler
                 'email'       => $email,
                 // A password change during the 5-minute window voids the
                 // pending second step (#2267).
-                'token_epoch' => $this->currentProfileTokenEpoch($profileId),
+                // The epoch read with the password that was just checked.
+                'token_epoch' => (int) ($profile['token_epoch'] ?? 0),
             ];
             if (count($memberships) === 1) {
                 $only = $memberships[0]['tenant_id'];
@@ -533,7 +534,7 @@ class AuthHandler
         $tokenMode = self::isTokenMode($request);
 
         if (count($memberships) > 1) {
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode);
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, (int) ($profile['token_epoch'] ?? 0));
         }
 
         // Exactly one selectable membership: issue the session directly.
@@ -677,9 +678,9 @@ class AuthHandler
             return CredentialRefusal::error('Invalid tenant selection');
         }
 
-        // Re-read the profile epoch (the selection token is short-lived but the
-        // session must carry the current epoch).
-        $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
+        // The epoch the step was checked at: a password changed since then ends
+        // this session too.
+        $tokenEpoch = self::claimedEpoch($claims);
 
         // Spend the token before minting. Losing the race means another request
         // already used it (#2267).
@@ -715,10 +716,10 @@ class AuthHandler
      * @param list<array{tenant_id:int, tenant_name:string, role:string}> $memberships
      * @param bool $tokenMode When true, return the selection token in the body.
      */
-    private function requireTenantSelection(int $profileId, string $email, array $memberships, bool $tokenMode = false): Response
+    private function requireTenantSelection(int $profileId, string $email, array $memberships, bool $tokenMode, int $tokenEpoch): Response
     {
         $selectionToken = $this->jwtParser->create(
-            ['profile_id' => $profileId, 'email' => $email, 'token_epoch' => $this->currentProfileTokenEpoch($profileId)],
+            ['profile_id' => $profileId, 'email' => $email, 'token_epoch' => $tokenEpoch],
             300,
             'tenant_select'
         );
@@ -833,7 +834,7 @@ class AuthHandler
         $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
 
         if (count($memberships) > 1) {
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode);
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $tokenEpoch);
         }
 
         return $this->issueSessionForProfile(
@@ -891,7 +892,7 @@ class AuthHandler
         }
 
         if ($only === null) {
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode);
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $epoch);
         }
 
         return $this->issueSessionForProfile(
@@ -1233,7 +1234,7 @@ class AuthHandler
         // native client's ephemeral access token is NOT tracked here (it lives in
         // the devices list instead).
         if ($recordNewSession || $rotateSessionFromJti !== null) {
-            $this->recordSession(
+            $recorded = $this->recordSession(
                 $accessTokenStr,
                 $refreshTokenStr,
                 $profileId,
@@ -1242,6 +1243,10 @@ class AuthHandler
                 $recordNewSession,
                 $rotateSessionFromJti
             );
+            // Another request moved this session on first: only its tokens count.
+            if (!$recorded && $auditAction === 'auth.tenant_switch') {
+                return self::refreshRetry();
+            }
         }
 
         if ($tokenMode) {
@@ -1825,9 +1830,19 @@ class AuthHandler
             ? $claims['email']
             : '';
 
-        // Re-read the current profile epoch so the freshly minted token
-        // reflects any post-login password changes.
-        $profileEpoch = $this->currentProfileTokenEpoch($profileId);
+        // Only a session that is still listed moves on. An access token whose
+        // session ended, or that never had one (a device's own), is not a way
+        // to a new one: the browser refreshes on a 401 and asks again.
+        $currentJti = isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
+        if ($currentJti === '' || !$this->accessHasLiveSession($currentJti)) {
+            $this->audit('auth.tenant_switch.failure', $request, $targetTenantId, $profileId, ['reason' => 'no_live_session']);
+
+            return Response::error('Unauthorized', 401);
+        }
+
+        // The epoch this token was checked at, never a newer one: a password
+        // changed in the meantime ends the new token as well.
+        $profileEpoch = self::claimedEpoch($claims);
 
         // Mint a new session for the chosen (profile, tenant) pair using the
         // same issueSessionForProfile() as the login path — identical claim
@@ -1843,7 +1858,7 @@ class AuthHandler
             ['to_tenant_id' => $targetTenantId],
             // Same device continuing under a new active tenant → rotate the
             // caller's existing session row (matched by its current access jti).
-            rotateSessionFromJti: isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : null
+            rotateSessionFromJti: $currentJti
         );
     }
 
@@ -1874,8 +1889,9 @@ class AuthHandler
         usort($others, static fn (int $a, int $b): int => [$a === 0, $a] <=> [$b === 0, $b]);
         $email = is_string($claims['email'] ?? null) ? $claims['email'] : '';
         $jti = is_string($claims['jti'] ?? null) ? $claims['jti'] : null;
+        $epoch = self::claimedEpoch($claims);
 
-        return new LeavingSession(isHere: true, move: function () use ($request, $profileId, $others, $email, $jti): ?int {
+        return new LeavingSession(isHere: true, move: function () use ($request, $profileId, $others, $email, $jti, $epoch): ?int {
             foreach ($others as $next) {
                 if ($this->twoStepBlocks($profileId, $next)) {
                     continue;
@@ -1884,7 +1900,7 @@ class AuthHandler
                     $profileId,
                     $next,
                     $email,
-                    $this->currentProfileTokenEpoch($profileId),
+                    $epoch,
                     $request,
                     false,
                     'auth.tenant_switch',
@@ -2151,7 +2167,9 @@ class AuthHandler
 
         // Re-issue the session with the fresh epoch so the caller is not logged
         // out by their own password change (the old tokens were just revoked).
-        $currentEpoch = $this->currentProfileTokenEpoch($profileId);
+        // Counted from the epoch this request was checked at: a second change
+        // made meanwhile ends this session too.
+        $currentEpoch = self::claimedEpoch($claims) + ($passwordChanged ? 1 : 0);
         $role = isset($claims['role']) ? (string) $claims['role'] : '';
 
         $newClaims = [
@@ -2276,11 +2294,25 @@ class AuthHandler
             $activeTenantId,
             $ouId,
             $email,
-            $this->currentProfileTokenEpoch($profileId),
+            self::claimedEpoch($claims),
             $request
         );
         if ($refusal !== null) {
             return $refusal;
+        }
+
+        // Bump the epoch → every OTHER token for this profile (access/refresh/device)
+        // is now epoch-stale and rejected on next use. Only from the epoch this
+        // token was checked at: when the password changed meanwhile, this
+        // session is one of those it ended.
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $tokenEpoch = self::claimedEpoch($claims);
+        $bump = $this->db->prepare(
+            'UPDATE profiles SET token_epoch = token_epoch + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_epoch = ?'
+        );
+        $bump->execute([$profileId, $tokenEpoch]);
+        if ($bump->rowCount() !== 1) {
+            return Response::error('Unauthorized', 401);
         }
 
         // Mark every OTHER session row revoked (list accuracy + blacklist), keeping
@@ -2293,13 +2325,6 @@ class AuthHandler
             }
         }
 
-        // Bump the epoch → every OTHER token for this profile (access/refresh/device)
-        // is now epoch-stale and rejected on next use.
-        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $this->db->prepare(
-            'UPDATE profiles SET token_epoch = token_epoch + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-        )->execute([$profileId]);
-
         // Re-mint the CURRENT session at the new epoch so THIS device stays signed
         // in, rotating its session row to the fresh jtis. issueSessionForProfile
         // re-resolves the role from an ACTIVE membership (fails closed if revoked),
@@ -2308,7 +2333,7 @@ class AuthHandler
             $profileId,
             $activeTenantId,
             $email,
-            $this->currentProfileTokenEpoch($profileId),
+            $tokenEpoch + 1,
             $request,
             $tokenMode,
             'auth.logout_others',
@@ -2539,6 +2564,29 @@ class AuthHandler
 
             return false;
         }
+    }
+
+    /** Whether an access jti is the current one of a live session row. Fails closed. */
+    private function accessHasLiveSession(string $accessJti): bool
+    {
+        try {
+            return $this->sessions()->isLiveAccess($accessJti);
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[sessions] live-session check failed', $e);
+
+            return false;
+        }
+    }
+
+    /**
+     * The epoch a validated token carries; one without counts as 0, as the
+     * validator reads it.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private static function claimedEpoch(array $claims): int
+    {
+        return is_int($claims['token_epoch'] ?? null) ? $claims['token_epoch'] : 0;
     }
 
     /** The session registry service (constructed per call; no ctor change). */
@@ -2858,13 +2906,9 @@ class AuthHandler
             return Response::error('Unauthorized', 401);
         }
 
-        // Re-read the CURRENT epoch rather than copying the refresh token's
-        // claim: if the epoch was bumped after this refresh token was minted,
-        // validateRefreshToken() would already have rejected it — but re-reading
-        // guarantees the new access token never carries a stale epoch that
-        // outlives the refresh token (WC-185).
-        //
-        // Always use profiles.token_epoch (post-cutover: no legacy users.token_epoch).
+        // The new tokens carry the epoch this one was checked at. Reading it
+        // again would let a refresh that is under way during a password change
+        // come out with the new epoch, and so outlive the change.
         //
         // FAIL CLOSED (WC-idcut-E): profile_id and active_tenant_id MUST both be
         // present as strict positive ints. Defaulting a missing/mistyped claim to
@@ -2888,7 +2932,7 @@ class AuthHandler
             return Response::error('Unauthorized', 401);
         }
 
-        $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
+        $tokenEpoch = self::claimedEpoch($claims);
         $email = isset($claims['email']) && is_string($claims['email']) ? $claims['email'] : '';
 
         // A DEACTIVATED PROFILE MUST NOT BE ABLE TO REFRESH, for exactly the
@@ -3125,9 +3169,8 @@ class AuthHandler
             }
         }
 
-        // Re-read the CURRENT epoch so the minted access token is never stale
-        // (same rationale as handleRefresh, WC-185).
-        $tokenEpoch = $this->currentProfileTokenEpoch($profileId);
+        // The epoch the credential was checked at (as in handleRefresh).
+        $tokenEpoch = self::claimedEpoch($claims);
 
         // WC-desktop-ttl: resolve + enforce the tenant's desktop-login TTL. The
         // credential's baked exp already reflects the policy at issue time
@@ -3522,13 +3565,13 @@ class AuthHandler
                     $profileId,
                     $memberships[0]['tenant_id'],
                     $email,
-                    $this->currentProfileTokenEpoch($profileId),
+                    self::claimedEpoch($claims),
                     $request,
                     $tokenMode,
                     recordNewSession: true
                 );
             }
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode);
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, self::claimedEpoch($claims));
         }
 
         // Single-membership 2FA: active_tenant_id already resolved.
@@ -3536,7 +3579,7 @@ class AuthHandler
             $profileId,
             (int) $claims['active_tenant_id'],
             $email,
-            $this->currentProfileTokenEpoch($profileId),
+            self::claimedEpoch($claims),
             $request,
             $tokenMode,
             recordNewSession: true

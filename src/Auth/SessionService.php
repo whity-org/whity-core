@@ -433,6 +433,20 @@ final class SessionService
         return $stmt->fetchColumn() !== false;
     }
 
+    /** The same for an access jti: switching workspace moves only a listed session on. */
+    public function isLiveAccess(string $accessJti): bool
+    {
+        // @tenant-guard-ignore: access_jti is a 128-bit random handle unique platform-wide, carried by the caller's own validated access token.
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM sessions
+              WHERE access_jti = ? AND revoked_at IS NULL AND expires_at > NOW()
+              LIMIT 1'
+        );
+        $stmt->execute([$accessJti]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     /** A sign-in older than this no longer has a moment after it. */
     public const AFTER_SIGN_IN_SECONDS = 600;
 
