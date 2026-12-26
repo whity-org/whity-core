@@ -6307,6 +6307,8 @@ $guidedDecision->subscribe($hookManager, $notificationDispatcher, $settingsServi
 (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 // WHIT-1373: administrators hear when a form was sent and nobody can do its first step.
 (new \Whity\Core\Document\Routing\NobodyAtStepNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
+// WHIT-2134: whoever is chosen to stand in for somebody hears of it.
+$awayHandler->notifyWith(new \Whity\Core\Delegation\StandInNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)));
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //

@@ -240,6 +240,29 @@ final class CoreJobs
                 ),
                 new \Whity\Core\Store\DatabaseSharedStore($pdo),
             ), false);
+            // WHIT-2134: somebody away, and their administrators, hear that their stand-in can't
+            // act any more. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Delegation\Jobs\StandInGoneJob::NAME, new \Whity\Core\Delegation\Jobs\StandInGoneJob(
+                $pdo,
+                new \Whity\Core\Delegation\StandInNotice(
+                    $pdo,
+                    new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                        null,
+                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+                    ),
+                    new \Whity\Core\Mail\WorkspaceRecipients(
+                        $pdo,
+                        new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $routePermissions, $calendarLogger),
+                    ),
+                ),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+            ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(

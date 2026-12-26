@@ -2369,6 +2369,8 @@
         "where.sentAt": "With them since {when}.",
         "where.sentTo": "Sent to {who}",
         "where.somebody": "Somebody",
+        "where.standsIn": "{name}, {standIn} stands in",
+        "where.standsInAmong": "{name} ({standIn} stands in)",
         "where.stuckAt": "Nobody can do \"{step}\" now. Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.",
         "where.stuckNext": "Nobody can do the next step now. Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.",
         "where.takeBack": "Take it back",

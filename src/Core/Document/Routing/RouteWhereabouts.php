@@ -23,7 +23,7 @@ use Whity\Core\Privacy\PrivatePeople;
  *
  * Stateless — worker-safe.
  *
- * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, since: ?string, outcome: ?string}
+ * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, stand_ins: list<array{for: string, name: string}>, since: ?string, outcome: ?string}
  */
 final class RouteWhereabouts
 {
@@ -62,6 +62,7 @@ final class RouteWhereabouts
         }
         $last = $this->lastMoves($tenantId, $ids);
         $verdicts = $this->verdicts($tenantId, $ids);
+        $away = $this->awayAmong($tenantId, array_map(intval(...), array_column(array_merge(...$items), 'profile_id')));
 
         $found = [];
         foreach ($ids as $id) {
@@ -74,6 +75,7 @@ final class RouteWhereabouts
                     'position' => null,
                     'people' => [],
                     'more' => 0,
+                    'stand_ins' => [],
                     'since' => isset($last[$id]) ? (string) $last[$id]['occurred_at'] : null,
                     'outcome' => $withdrawn ? null : ($verdicts[$id] ?? null),
                 ];
@@ -86,14 +88,16 @@ final class RouteWhereabouts
             foreach ($at as $row) {
                 $names[(int) $row['profile_id']] = trim((string) ($row['display_name'] ?? ''));
             }
-            $names = array_values(array_filter(PrivatePeople::names($this->db, $names, $tenantId), static fn (string $name): bool => $name !== ''));
+            $names = array_filter(PrivatePeople::names($this->db, $names, $tenantId), static fn (string $name): bool => $name !== '');
+            $shown = array_slice($names, 0, self::NAMES, true);
             $label = trim((string) ($at[0]['label'] ?? ''));
             $found[$id] = [
                 'state' => $at[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR ? self::WITH_AUTHOR : self::WAITING,
                 'stage' => $label !== '' ? $label : null,
                 'position' => $position,
-                'people' => array_slice($names, 0, self::NAMES),
+                'people' => array_values($shown),
                 'more' => max(0, count(array_unique(array_column($at, 'profile_id'))) - min(self::NAMES, count($names))),
+                'stand_ins' => $this->standIns($tenantId, $at, array_intersect_key($shown, $away)),
                 'since' => min(array_map(static fn (array $row): string => (string) $row['since'], $at)),
                 'outcome' => null,
             ];
@@ -476,7 +480,7 @@ final class RouteWhereabouts
     {
         $marks = implode(', ', array_fill(0, count($routeIds), '?'));
         $stmt = $this->db->prepare(
-            "SELECT r.route_id, r.profile_id, r.role, s.label, s.position, e.occurred_at AS since, p.display_name
+            "SELECT r.route_id, r.step_id, r.profile_id, r.role, s.label, s.position, e.occurred_at AS since, p.display_name
                FROM document_route_recipients r
                JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
                JOIN document_route_events e ON e.id = r.created_by_event_id AND e.tenant_id = r.tenant_id
@@ -488,6 +492,56 @@ final class RouteWhereabouts
         $stmt->execute([$tenantId, ...$routeIds]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Which of these people may be away: asked once for a whole page, so that who stands
+     * in ({@see RouteRecipientRepository::standInFor()}) is asked only for them.
+     *
+     * @param list<int> $profileIds
+     * @return array<int, true>
+     */
+    private function awayAmong(int $tenantId, array $profileIds): array
+    {
+        if ($profileIds === []) {
+            return [];
+        }
+        $ids = array_values(array_unique($profileIds));
+        $stmt = $this->db->prepare(
+            'SELECT DISTINCT profile_id FROM away_periods
+              WHERE tenant_id = ? AND ended_at IS NULL AND starts_on <= ? AND back_on > ?
+                AND profile_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
+        );
+        // No zone is more than a day from UTC.
+        $stmt->execute([$tenantId, gmdate('Y-m-d', time() + 86400), gmdate('Y-m-d', time() - 86400), ...$ids]);
+
+        return array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
+    }
+
+    /**
+     * Who decides for the people named while they are away (WHIT-2134).
+     *
+     * @param list<array<string, mixed>> $items
+     * @param array<int, string> $people who may be away, by profile id
+     * @return list<array{for: string, name: string}>
+     */
+    private function standIns(int $tenantId, array $items, array $people): array
+    {
+        $recipients = new RouteRecipientRepository($this->db);
+        $found = [];
+        foreach ($items as $item) {
+            $id = (int) $item['profile_id'];
+            if (!isset($people[$id]) || isset($found[$id]) || $item['role'] !== RouteRecipientRepository::ROLE_STEP) {
+                continue;
+            }
+            $standIn = $recipients->standInFor($tenantId, (int) $item['step_id'], $id);
+            $name = $standIn === null ? '' : $recipients->memberName($tenantId, $standIn);
+            if ($name !== '') {
+                $found[$id] = ['for' => $people[$id], 'name' => $name];
+            }
+        }
+
+        return array_values($found);
     }
 
     /**

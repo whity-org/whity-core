@@ -595,6 +595,8 @@ export interface RouteNow {
   /** The first few names; `more` counts the rest. */
   people: string[];
   more: number;
+  /** Who decides for one of `people` while they are away. */
+  stand_ins?: { for: string; name: string }[];
   since: string | null;
   outcome: RouteVerdictName | null;
 }

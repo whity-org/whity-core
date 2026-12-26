@@ -12572,9 +12572,10 @@ final class CoreApiSchemas
                 'position' => self::int(true),
                 'people' => ['type' => 'array', 'items' => self::str(), 'description' => 'Names of the people who have it, the first few.'],
                 'more' => self::int() + ['description' => 'How many more have it.'],
+                'stand_ins' => ['type' => 'array', 'items' => self::object(['for' => self::str(), 'name' => self::str()], ['for', 'name']), 'description' => 'Who decides for one of the people named while they are away.'],
                 'since' => self::str(true) + ['description' => 'When it got there (UTC).'],
                 'outcome' => ['type' => 'string', 'enum' => ['approved', 'rejected'], 'nullable' => true, 'description' => 'The last decision, once it is finished.'],
-            ], ['state', 'stage', 'position', 'people', 'more', 'since', 'outcome']),
+            ], ['state', 'stage', 'position', 'people', 'more', 'stand_ins', 'since', 'outcome']),
             'RouteWhereResponse' => self::dataEnvelope(self::object([
                 'next' => self::object([
                     'stage' => self::str(true),

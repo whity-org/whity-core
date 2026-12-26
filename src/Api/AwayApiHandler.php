@@ -6,6 +6,8 @@ namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Delegation\AwayService;
+use Whity\Core\Delegation\StandInNotice;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -24,10 +26,18 @@ use Whity\Http\JsonBody;
  */
 final class AwayApiHandler
 {
+    private ?StandInNotice $notice = null;
+
     public function __construct(
         private readonly AwayService $away,
         private readonly ?AuditLoggerInterface $audit = null,
     ) {
+    }
+
+    /** Whoever is chosen hears of it (WHIT-2134). Set later: the notifier is built after this. */
+    public function notifyWith(StandInNotice $notice): void
+    {
+        $this->notice = $notice;
     }
 
     public function show(Request $request): Response
@@ -57,6 +67,7 @@ final class AwayApiHandler
         $delegate = isset($body['delegateProfileId']) && is_numeric($body['delegateProfileId']) ? (int) $body['delegateProfileId'] : 0;
         $covers = is_array($body['covers'] ?? null) ? array_values(array_filter($body['covers'], 'is_string')) : [];
 
+        $before = $this->away->current($tenantId, $profileId);
         $result = $this->away->start(
             $tenantId,
             $profileId,
@@ -87,6 +98,11 @@ final class AwayApiHandler
                 'covers'              => $result['covers'],
             ],
         ]);
+        try {
+            $this->notice?->named($tenantId, $result, $before);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[away] telling a stand-in they were chosen failed', $e);
+        }
 
         return Response::json(['data' => $result], 200);
     }

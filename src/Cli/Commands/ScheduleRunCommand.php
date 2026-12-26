@@ -323,6 +323,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-2134: people away whose stand-in can't act any more, once an hour; told once.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Delegation\Jobs\StandInGoneJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'delegation-stand-in-gone-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {

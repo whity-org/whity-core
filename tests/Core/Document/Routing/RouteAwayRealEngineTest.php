@@ -124,6 +124,22 @@ final class RouteAwayRealEngineTest extends TestCase
         self::assertSame(0, $inbox->count(self::TENANT, self::AWSS, true));
     }
 
+    /** WHIT-2134: the item says who decides for whoever has it, only while that is so. */
+    public function testWhereItIsNamesWhoeverStandsIn(): void
+    {
+        $route = (int) $this->issueGate($this->seedDocument())['id'];
+        $now = fn (): array => $this->recipients->whereabouts()->now(self::TENANT, [$route])[$route];
+        self::assertSame([['Amro Saleh'], []], [$now()['people'], $now()['stand_ins']]);
+
+        $this->away(['documents']);
+        self::assertSame([], $now()['stand_ins'], 'approvals were not handed over');
+        $this->away(['flows']);
+        self::assertSame([['for' => 'Amro Saleh', 'name' => 'Awss Haddad']], $now()['stand_ins']);
+
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::AWSS);
+        self::assertSame([], $now()['stand_ins'], 'a stand-in who left decides nothing');
+    }
+
     /**
      * #2221: an away period only works while both people are still active
      * staff. Suspending the person away, or the delegate, stops the cover at

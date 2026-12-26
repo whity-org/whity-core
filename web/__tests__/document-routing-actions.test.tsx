@@ -563,6 +563,16 @@ describe('RouteActPanel says where it goes', () => {
 
   afterEach(() => mockWhere.mockReset());
 
+  it.each([
+    [{ stage: null, stand_ins: [{ for: 'Awss Haddad', name: 'Emad Nasser' }] }, /With Awss Haddad, Emad Nasser stands in, since/],
+    [{ stand_ins: [{ for: 'Awss Haddad', name: 'Emad Nasser' }] }, /With Awss Haddad \(Emad Nasser stands in\), Head, since/],
+    [{ stand_ins: [] }, /With Awss Haddad, Head, since/],
+  ])('says who stands in for whoever has it (%#)', async (more, said) => {
+    answer({ now: { ...now, ...more } });
+    show(false);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it('names the person, and sends only after the confirmation', async () => {
     answer({ next });
     mockApiClient.mockImplementation(() => jsonResponse(201, { data: {}, resolved: 1, delivered: 1 }));
