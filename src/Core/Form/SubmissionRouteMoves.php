@@ -62,7 +62,7 @@ final class SubmissionRouteMoves
     private const STEP_FACTS = [
         'position', 'rule_kind', 'rule_config', 'label', 'decision', 'decision_quorum', 'satisfied_by', 'kind',
         'allow_send_back', 'sign_capacity', 'sign_on_behalf_of', 'final_template_id', 'inputs', 'exclude_named_in',
-        'stamp_id', 'opinion_role_id', 'opinion_days', 'first_act_closes',
+        'stamp_id', 'opinion_role_id', 'opinion_days', 'first_act_closes', 'answer_days',
     ];
 
     private readonly RouteOpinionRepository $opinions;

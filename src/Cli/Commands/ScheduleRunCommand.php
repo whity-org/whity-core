@@ -323,6 +323,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-2133: what became late, once an hour; the job speaks only in the workspace's
+        // daytime, on its work days, and once about each item.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Document\Routing\Jobs\LateAnswersJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'documents-late-answers-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {

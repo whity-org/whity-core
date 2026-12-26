@@ -243,6 +243,18 @@ final class CoreJobs
                 router: static fn (): \Whity\Core\Document\Routing\DocumentRouter => \Whity\Core\Document\Routing\WorkerRouter::make($pdo, $calendarSettings, $stuckNotifications),
                 routes: new \Whity\Core\Document\Routing\RouteRepository($pdo),
             ), false);
+            // WHIT-2133: people hear once that an answer is late, and administrators how many.
+            // Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Document\Routing\Jobs\LateAnswersJob::NAME, new \Whity\Core\Document\Routing\Jobs\LateAnswersJob(
+                $pdo,
+                $calendarSettings,
+                $stuckNotifications,
+                new \Whity\Core\Mail\WorkspaceRecipients(
+                    $pdo,
+                    new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $routePermissions, $calendarLogger),
+                ),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+            ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Core\Form\FormDraftRemindersJob::NAME, new \Whity\Core\Form\FormDraftRemindersJob(

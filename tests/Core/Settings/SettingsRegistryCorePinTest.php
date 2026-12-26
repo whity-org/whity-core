@@ -186,7 +186,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             // WHIT-1688: whether people are offered the guided way (beta). Off.
             'forms.guided_mode',
             // WHIT-1874: one email on work days of what waits. Off.
-            'documents.waiting_email',
+            'documents.waiting_email', 'documents.answer_days',
             // WHIT-1812: easy mode's start and question. Full, and not asked.
             'easy_mode.start',
             'easy_mode.ask',
@@ -525,6 +525,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'forms.guided_mode' => 'false',
             // WHIT-1874: OFF. It emails people, so a workspace turns it on.
             'documents.waiting_email' => 'false',
+            'documents.answer_days' => '3',
             'easy_mode.start' => 'full',
             'easy_mode.ask' => 'false',
             // #1730: OFF. The public check shows capacities, not names.

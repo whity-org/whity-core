@@ -7792,6 +7792,8 @@ final class CoreApiSchemas
                 'opinion_role_id' => self::int(true),
                 'opinion_days' => ['type' => 'integer'],
                 'first_act_closes' => self::bool(),
+                // WHIT-2133: working days to answer here. Null follows the workspace's own setting.
+                'answer_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'nullable' => true],
                 // #1037. HOW MANY TIMES A REJECTION HAS SENT THE DOCUMENT BACK
                 // FROM HERE. A backwards reject edge - "to the author, to fix" -
                 // is the most common approval design there is, and nothing
@@ -7947,6 +7949,8 @@ final class CoreApiSchemas
                         'opinion_role_id' => self::int(true),
                         'opinion_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
                         'first_act_closes' => self::bool(),
+                        // WHIT-2133: working days to answer here. Null follows the workspace's own setting.
+                        'answer_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'nullable' => true],
                         // WHIT-922: `sign` makes the step a signing step, answered
                         // by signing or declining. Its quorum is `all` (the
                         // default) or `any`; it takes no edges.
@@ -10039,6 +10043,8 @@ final class CoreApiSchemas
                 'opinion_role_id' => self::int(true),
                 'opinion_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
                 'first_act_closes' => self::bool(),
+                // WHIT-2133: working days to answer here. Null follows the workspace's own setting.
+                'answer_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'nullable' => true],
                 'canvas_x' => self::int(),
                 'canvas_y' => self::int(),
                 // NOT in the required list, unlike `DocumentRouteStep` above.

@@ -146,13 +146,13 @@ final class WorkspaceExportColumns
         'document_route_edges' => 'id route_id from_step_id to_step_id verdict created_at',
         'document_route_events' => 'id document_id route_id step_id actor_profile_id action from_ou_id to_ou_id note occurred_at verdict withdrawal subject_version content_hash '
             . 'to_author resume_from prev_hash entry_hash entry_body on_behalf_of_profile_id',
-        'document_route_recipients' => 'id document_id route_id step_id profile_id ou_id parent_recipient_id created_by_event_id closed_by_event_id created_at role asked_by_event_id',
+        'document_route_recipients' => 'id document_id route_id step_id profile_id ou_id parent_recipient_id created_by_event_id closed_by_event_id created_at role asked_by_event_id late_told_at',
         'document_route_step_effects' => 'id step_id position effect_kind effect_config created_at',
         'document_route_steps' => 'id route_id position rule_kind rule_config label created_at decision decision_quorum satisfied_by kind allow_send_back sign_capacity '
-            . 'sign_on_behalf_of final_template_id inputs exclude_named_in left_out stamp_id opinion_role_id opinion_days first_act_closes',
+            . 'sign_on_behalf_of final_template_id inputs exclude_named_in left_out stamp_id opinion_role_id opinion_days first_act_closes answer_days',
         'document_route_template_edges' => 'id template_id from_step_id to_step_id verdict created_at',
         'document_route_template_steps' => 'id template_id position rule_kind rule_config label decision decision_quorum canvas_x canvas_y created_at satisfied_by allow_send_back kind '
-            . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes',
+            . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes answer_days',
         'document_route_templates' => 'id name description created_by created_at updated_at guided_review certificate_by_hand',
         'document_routes' => 'id document_id title created_by created_at template_id template_name subject_type subject_id superseded_by_route_id',
         'document_source_files' => 'id source_id uploaded_by_profile_id created_at stored_file_id',
