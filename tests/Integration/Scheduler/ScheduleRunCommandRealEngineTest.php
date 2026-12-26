@@ -51,6 +51,47 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         );
     }
 
+    /** Without the settings the hourly, daily and monthly jobs can't be kept, and stopping them must be seen (WHIT-2135). */
+    public function testAStartWithoutTheSettingsSaysThatTheDatedJobsStop(): void
+    {
+        $errors = [];
+        $logger = $this->createStub(\Psr\Log\LoggerInterface::class);
+        $logger->method('error')->willReturnCallback(static function (string $line) use (&$errors): void {
+            $errors[] = $line;
+        });
+        foreach ([null, new GlobalSettingsRepository($this->pdo)] as $globals) {
+            (new ScheduleRunCommand($this->schedules, new QueueService($this->jobs), new ArraySharedStore(), $this->jobs, $logger, static function (int $seconds): void {}, globals: $globals))->execute(['--once']);
+        }
+        self::assertSame(['[schedule:run] started without the global settings: no hourly, daily or monthly job will be queued'], $errors);
+    }
+
+    /** Both ways it is started, `whity-cli` and `public/index.php`, make it with no arguments: then it has the settings. */
+    public function testAsProductionStartsItItHasTheSettings(): void
+    {
+        $dsn = getenv('PHPUNIT_PG_DSN');
+        if (!is_string($dsn) || $dsn === '') {
+            self::markTestSkipped('The command connects to PostgreSQL by itself.');
+        }
+        $root = dirname(__DIR__, 3);
+        self::assertStringContainsString('new \\Whity\\Cli\\Commands\\ScheduleRunCommand();', (string) file_get_contents($root . '/public/index.php'));
+        self::assertStringContainsString("'schedule:run' => 'Whity\\Cli\\Commands\\ScheduleRunCommand'", (string) file_get_contents($root . '/src/Cli/CliRunner.php'));
+        self::assertStringContainsString('new $commandClass()', (string) file_get_contents($root . '/src/Cli/CliRunner.php'));
+        $before = $_ENV;
+        try {
+            foreach (['host' => 'DB_HOST', 'port' => 'DB_PORT', 'dbname' => 'DB_NAME'] as $part => $name) {
+                if (preg_match("/{$part}=([^;]+)/", $dsn, $m) === 1) {
+                    $_ENV[$name] = $m[1];
+                }
+            }
+            $_ENV['DB_USER'] = (string) getenv('PHPUNIT_PG_USER');
+            $_ENV['DB_PASSWORD'] = (string) getenv('PHPUNIT_PG_PASSWORD') ?: 'none';
+            $command = new ScheduleRunCommand();
+        } finally {
+            $_ENV = $before;
+        }
+        self::assertInstanceOf(GlobalSettingsRepository::class, (new \ReflectionProperty($command, 'globals'))->getValue($command));
+    }
+
     public function testTickEnqueuesDueScheduleUnderItsTenantAndAdvancesNextRun(): void
     {
         $id = $this->schedules->register(self::TENANT, 'demo.job', '*/5 * * * *', ['x' => 1]);
@@ -99,6 +140,22 @@ final class ScheduleRunCommandRealEngineTest extends TestCase
         );
 
         self::assertSame(0, $command->execute([]));
+    }
+
+    /** WHIT-2135: a pause of 60 seconds after the work made each round a little later, until a minute had none. */
+    public function testEachRoundStartsWithTheMinute(): void
+    {
+        $command = null;
+        $starts = [];
+        $command = new ScheduleRunCommand($this->schedules, new QueueService($this->jobs), $this->store, $this->jobs, null, static function (int $seconds) use (&$command, &$starts): void {
+            $starts[] = [$seconds, (time() + $seconds) % 60];
+            $command?->recycleAfterConnectionAge(0);
+        });
+        $command->execute([]);
+
+        self::assertCount(1, $starts);
+        self::assertContains($starts[0][1], [0, 1], 'a second may pass in between');
+        self::assertThat($starts[0][0], self::logicalAnd(self::greaterThan(0), self::lessThanOrEqual(60)));
     }
 
     public function testATickWithNothingDueStillRecordsTheHeartbeat(): void

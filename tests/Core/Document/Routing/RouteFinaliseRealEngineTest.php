@@ -96,6 +96,8 @@ use Whity\Storage\LocalStorageDriver;
  */
 final class RouteFinaliseRealEngineTest extends TestCase
 {
+    use \Tests\Support\TwoConnections;
+
     private const TENANT = 1;
     private const APPLICANT = 10;
     private const CLERK = 11;
@@ -849,7 +851,7 @@ final class RouteFinaliseRealEngineTest extends TestCase
         $this->forms->update(self::TENANT, (int) $fresh['form_id'], ['final_document_to_applicant' => false]);
         self::assertSame(['status' => 'waiting', 'can_open' => false, 'to_applicant' => false], $this->progress->forSubmission(self::TENANT, $fresh, self::APPLICANT)['final_document']);
         $this->forms->update(self::TENANT, (int) $fresh['form_id'], ['final_document_to_applicant' => true]);
-        self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM jobs WHERE name = '" . FinaliseRouteJob::NAME . "'"), 'a retry is queued');
+        self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM jobs WHERE name = '" . FinaliseRouteJob::NAME . "' AND idempotency_key NOT LIKE '%:watch-%'"), 'a retry is queued');
         self::assertCount(1, $this->numbered, 'the number is announced as soon as it is handed out, PDF or not');
         self::assertSame('SUP-001', $this->numbered[0]['number']);
 
@@ -1519,11 +1521,196 @@ final class RouteFinaliseRealEngineTest extends TestCase
         for ($i = 2; $i < RouteFinaliser::MAX_ATTEMPTS; $i++) {
             self::assertSame(RouteFinaliser::WAITING, $this->finaliser->finalise(self::TENANT, (int) $route['id']));
         }
-        self::assertSame(RouteFinaliser::MAX_ATTEMPTS - 1, $this->scalar("SELECT COUNT(*) FROM jobs WHERE name = '" . FinaliseRouteJob::NAME . "'"), 'a dead job never swallows the next retry');
+        self::assertSame(RouteFinaliser::MAX_ATTEMPTS - 1, $this->scalar("SELECT COUNT(*) FROM jobs WHERE name = '" . FinaliseRouteJob::NAME . "' AND idempotency_key NOT LIKE '%:watch-%'"), 'a dead job never swallows the next retry');
 
         self::assertSame(RouteFinaliser::FAILED, $this->finaliser->finalise(self::TENANT, (int) $route['id']));
         $row = $this->finalisations->findForRoute(self::TENANT, (int) $route['id']);
         self::assertSame(RouteFinaliser::REASON_GAVE_UP, $row['reason'] ?? null);
+    }
+
+    /**
+     * WHIT-2033: the process that makes the document is gone in the middle, at
+     * each place it can be. The queue goes on later, and there is one document,
+     * one number and one PDF.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('cutOffPlaces')]
+    public function testCutOffAnywhereItIsStillMadeOnce(string $place): void
+    {
+        $formId = $this->form($this->clerkThenFinalise(null), $this->letter);
+        $route = $this->routeOf((int) $this->send($formId, ['supplier' => 'Example Mill'])['id']);
+        $routeId = (int) $route['id'];
+
+        $cut = false;
+        $here = static function (array $event = []) use (&$cut): array {
+            if (!$cut) {
+                $cut = true;
+                \Fiber::suspend();
+            }
+
+            return $event;
+        };
+        match ($place) {
+            'render' => $this->render->onFlow = static function () use ($here): void {
+                $here();
+            },
+            Events::DOCUMENT_NUMBERED, Events::DOCUMENT_FINALISED => $this->hooks->listen($place, $here),
+            default => $this->editor->hooks->listen($place, $here),
+        };
+        $fiber = new \Fiber(fn () => $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED));
+        $fiber->start();
+        self::assertTrue($fiber->isSuspended(), 'cut off at ' . $place);
+        unset($fiber);
+        gc_collect_cycles();
+        if ($this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
+
+        self::assertTrue($this->finaliser->wasCutOff(self::TENANT, $routeId));
+        self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM jobs WHERE idempotency_key LIKE 'route-finalise:{$routeId}:watch-%'"), 'the queue looks after it');
+        $job = new FinaliseRouteJob(fn (): RouteFinaliser => $this->finaliser);
+        try {
+            $job->handle(['route_id' => $routeId, 'watch' => true]);
+            self::fail('the first may still be at it');
+        } catch (\RuntimeException) {
+        }
+        $this->pdo->exec("UPDATE route_finalisations SET attempt_started_at = '2026-12-25 20:00:00'");
+        self::assertSame(['outcome' => RouteFinaliser::DONE], $job->handle(['route_id' => $routeId, 'watch' => true]));
+
+        $row = $this->finalisations->findForRoute(self::TENANT, $routeId);
+        self::assertSame([RouteFinalisationRepository::DONE, false, false], [$row['status'] ?? null, $row['tell_owed'] ?? null, $row['number_owed'] ?? null]);
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM documents'));
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM document_artifacts'));
+        self::assertSame($this->scalar('SELECT id FROM document_artifacts'), $row['artifact_id'] ?? null);
+        self::assertSame('SUP-001', $this->documents->findById((int) ($row['document_id'] ?? 0), self::TENANT)['number'] ?? null);
+        self::assertCount($place === Events::DOCUMENT_NUMBERED ? 2 : 1, $this->numbered, 'the number is announced, again when nobody can know');
+        self::assertCount($place === Events::DOCUMENT_FINALISED ? 2 : 1, $this->firedOf(Events::DOCUMENT_FINALISED));
+
+        self::assertSame(['outcome' => 'looked'], $job->handle(['route_id' => $routeId, 'watch' => true]), 'and then nothing is left to do');
+        self::assertCount($place === Events::DOCUMENT_FINALISED ? 2 : 1, $this->firedOf(Events::DOCUMENT_FINALISED));
+    }
+
+    /** A request whose transaction failed can't let go itself: what ends every request and job does. */
+    public function testTheStepIsFreeAfterARequestThatFailedInItsTransaction(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Two connections need PostgreSQL.');
+        }
+        $db = \Whity\Database\Database::withFactory(fn (): PDO => $this->secondConnection($this->pdo));
+        $request = new RouteFinalisationRepository($db->getPdo());
+        $db->getPdo()->beginTransaction();
+        self::assertTrue($request->hold(7));
+        foreach ([fn () => $db->getPdo()->exec('SELECT no_such_column'), fn () => $request->letGo(7)] as $fails) {
+            try {
+                $fails();
+                self::fail('The transaction has failed.');
+            } catch (\PDOException) {
+            }
+        }
+        self::assertFalse($this->finalisations->hold(7), 'still held');
+
+        $db->resetSessionState();
+        self::assertTrue($this->finalisations->hold(7));
+        $still = $db->getPdo()->prepare('SELECT 1');
+        $still->execute();
+        self::assertSame('1', (string) $still->fetchColumn(), 'the same connection goes on');
+        $this->finalisations->letGo(7);
+        $db->disconnect();
+    }
+
+    /**
+     * WHIT-2033: a PDF that takes longer than the few minutes after which the
+     * queue looks. The first try is alive, so nothing else begins.
+     */
+    public function testTheLookAfterWaitsForASlowPdf(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Two connections need PostgreSQL.');
+        }
+        $formId = $this->form($this->clerkThenFinalise(null), $this->letter);
+        $route = $this->routeOf((int) $this->send($formId, ['supplier' => 'Example Mill'])['id']);
+        $routeId = (int) $route['id'];
+        $job = new FinaliseRouteJob(fn (): RouteFinaliser => $this->finaliser);
+        $elsewhere = new RouteFinalisationRepository($this->secondConnection($this->pdo));
+
+        // A real try holds the step while its PDF is made, and lets go after it.
+        $id = 0;
+        $free = null;
+        $this->render->onFlow = function () use ($elsewhere, $routeId, &$id, &$free): void {
+            $id = (int) ($this->finalisations->findForRoute(self::TENANT, $routeId)['id'] ?? 0);
+            $free = $elsewhere->hold($id);
+            throw new \RuntimeException('Gone.');
+        };
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertFalse($free, 'held while the PDF is made');
+        self::assertTrue($elsewhere->hold($id), 'and free after it');
+
+        // Now the other process is the first try, begun long ago and still busy.
+        $this->render->onFlow = null;
+        $calls = count($this->render->flowCalls);
+        $this->pdo->exec("UPDATE route_finalisations SET attempt_started_at = '2026-12-25 20:00:00'");
+        $before = $this->finalisations->findForRoute(self::TENANT, $routeId);
+        self::assertTrue($this->finaliser->wasCutOff(self::TENANT, $routeId), 'it looks cut off');
+        self::assertSame(RouteFinaliser::BUSY, $this->finaliser->finalise(self::TENANT, $routeId, false));
+        try {
+            $job->handle(['route_id' => $routeId, 'watch' => true]);
+            self::fail('the first is still at it');
+        } catch (\RuntimeException) {
+        }
+        self::assertCount($calls, $this->render->flowCalls);
+        self::assertSame($before, $this->finalisations->findForRoute(self::TENANT, $routeId), 'nothing is taken from it');
+
+        // It is gone: the database lets go, and the queue makes the document.
+        unset($elsewhere);
+        gc_collect_cycles();
+        $outcome = null;
+        for ($i = 0; $i < 50 && $outcome === null; $i++) {
+            try {
+                $outcome = $job->handle(['route_id' => $routeId, 'watch' => true]);
+            } catch (\RuntimeException) {
+                usleep(100_000);
+            }
+        }
+        self::assertSame(['outcome' => RouteFinaliser::DONE], $outcome);
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM document_artifacts'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function cutOffPlaces(): array
+    {
+        return [
+            'before the document' => [Events::DOCUMENT_ISSUING],
+            'with a document, not yet on the response' => [Events::DOCUMENT_ISSUED],
+            'with a number nobody heard of' => [Events::DOCUMENT_NUMBERED],
+            'while the PDF is made' => ['render'],
+            'with the PDF stored' => [Events::DOCUMENT_RENDERED],
+            'done, and nobody was told' => [Events::DOCUMENT_FINALISED],
+        ];
+    }
+
+    public function testAFailureNobodyWasToldOfIsToldLater(): void
+    {
+        $formId = $this->form($this->clerkThenFinalise(null), $this->letter);
+        $route = $this->routeOf((int) $this->send($formId, ['supplier' => 'A'])['id']);
+        $this->render->rejectWith = 'No.';
+        $told = 0;
+        $this->hooks->listen(RouteFinaliser::FINALISE_FAILED, static function (array $event) use (&$told): array {
+            if (++$told === 1) {
+                \Fiber::suspend();
+            }
+
+            return $event;
+        });
+        $fiber = new \Fiber(fn () => $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED));
+        $fiber->start();
+        unset($fiber);
+        gc_collect_cycles();
+        $this->pdo->exec("UPDATE route_finalisations SET attempt_started_at = '2026-12-25 20:00:00'");
+        $outcomes = [];
+        foreach ([1, 2] as $_) {
+            $outcomes[] = $this->finaliser->finalise(self::TENANT, (int) $route['id'], false);
+        }
+        self::assertSame([RouteFinaliser::FAILED, RouteFinaliser::FAILED], $outcomes);
+        self::assertSame(2, $told);
     }
 
     public function testReachingTwiceAtOnceAndAnOvertakenAttemptAreHarmless(): void
@@ -1549,6 +1736,7 @@ final class RouteFinaliseRealEngineTest extends TestCase
         $second = $this->finalisations->claim(self::TENANT, $row['id']);
         self::assertNotNull($second);
         $artifact = $this->seedArtifact();
+        self::assertFalse($this->finalisations->made(self::TENANT, $row['id'], $first, $artifact[0], $artifact[1]), 'nor is its PDF kept');
         self::assertFalse($this->finalisations->complete(self::TENANT, $row['id'], $first, $artifact[0], $artifact[1]), 'the overtaken attempt finishes nothing');
         $this->finalisations->release(self::TENANT, $row['id'], $first, 'error', null);
         self::assertSame(RouteFinalisationRepository::WAITING, $this->finalisations->findForRoute(self::TENANT, $routeId)['status'] ?? null);

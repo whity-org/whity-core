@@ -7,12 +7,14 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CutPdo;
 use Tests\Support\FullWorkspaces;
 use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
+use Whity\Core\Queue\StoppedJobWords;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -134,6 +136,164 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertGreaterThan(100, $runs, 'It did stop in between.');
         $this->assertNothingLeft($tables);
         self::assertSame($before, $this->others());
+    }
+
+    /**
+     * WHIT-2033: the worker is killed in the middle. The operator reads what is
+     * gone and what is left, and running it again finishes it: nothing of the
+     * other workspace changes, and it is written down once.
+     */
+    #[DataProvider('cutOffPlaces')]
+    public function testCutOffInTheMiddleItSaysWhatIsLeftAndFinishes(string $place, bool $begun, bool $rowsGone, bool $filesGone, bool $over = false): void
+    {
+        $this->fillBoth(['tenants' => ['name' => 'Example Bakery']]);
+        for ($i = 0; $i < 60; $i++) {
+            $this->files->put('tenants/' . self::GONE . "/documents/more/{$i}.pdf", 'OURS');
+        }
+        $before = $this->others();
+        $tables = $this->tables();
+        $purge = fn (PDO $pdo, StorageDriverInterface $files): WorkspacePurge => new WorkspacePurge($pdo, $files, fn (): array => $this->described, $this->hooks, new AuditLogger($pdo, new NullLogger()), null, 0);
+        $noted = fn (string $action): int => $this->scalar("SELECT COUNT(*) FROM audit_log WHERE action = '{$action}'");
+
+        $pdo = new CutPdo($this->pdo);
+        $files = $this->files;
+        $deletes = $commits = 0;
+        $cut = static function (): void {
+            \Fiber::suspend();
+        };
+        if ($place === 'files') {
+            $files = $this->createStub(StorageDriverInterface::class);
+            $files->method('list')->willReturnCallback($this->files->list(...));
+            $files->method('exists')->willReturnCallback($this->files->exists(...));
+            $files->method('get')->willReturnCallback($this->files->get(...));
+            $files->method('put')->willReturnCallback($this->files->put(...));
+            $files->method('delete')->willReturnCallback(function (string $key) use (&$deletes, $cut): void {
+                $this->files->delete($key);
+                if (++$deletes === 45) {
+                    $cut();
+                }
+            });
+        } elseif ($place === 'rows, before they are kept') {
+            $pdo->after = static function (string $sql) use (&$deletes, $cut): void {
+                if (str_starts_with($sql, 'DELETE') && str_contains($sql, 'LIMIT') && ++$deletes === 150) {
+                    $cut();
+                }
+            };
+        } elseif ($place === 'between two tables') {
+            $pdo->after = static function (string $sql) use (&$commits, $cut): void {
+                if ($sql === 'COMMIT' && ++$commits === 200) {
+                    $cut();
+                }
+            };
+        } else {
+            $when = str_starts_with($place, 'before') ? 'before' : 'after';
+            $state = str_contains($place, 'last') ? 'deleted' : 'purging';
+            $pdo->{$when} = function (string $sql) use ($cut, $state): void {
+                // Read on the same connection: the state it is about to keep, or has kept.
+                if ($sql === 'COMMIT' && $this->row('SELECT lifecycle FROM tenants WHERE id = ' . self::GONE)['lifecycle'] === $state) {
+                    $cut();
+                }
+            };
+        }
+
+        $worker = new \Fiber(static fn (): PurgeResult => $purge($pdo, $files)->run(self::GONE));
+        $worker->start();
+        self::assertTrue($worker->isSuspended(), 'cut off: ' . $place);
+        unset($worker);
+        gc_collect_cycles();
+        $pdo->killed();
+        $files = $this->files;
+
+        $again = $purge($this->pdo, $files);
+        $line = $again->soFar();
+        if ($over) {
+            self::assertSame([], $line);
+            self::assertSame('It has been finished since. Nothing is left to delete.', StoppedJobWords::deletions($line)['en']);
+        } else {
+            self::assertSame(['Example Bakery'], array_column($line, 'name'));
+            self::assertSame([$begun, $rowsGone, $filesGone], [$line[0]['begun'], $line[0]['rows'] > 0, $line[0]['files'] > 0]);
+            $listed = in_array($place, ['before it begins', 'just begun'], true) ? null : count($files->list('tenants/' . self::GONE . '/'));
+            $listed === null ? self::assertNull($line[0]['files_left']) : self::assertGreaterThanOrEqual($listed, $line[0]['files_left']);
+            self::assertSame($begun ? array_sum($again->preview(self::GONE)['rows']) : null, $line[0]['rows_left']);
+            foreach (StoppedJobWords::deletions($line) as $says) {
+                self::assertStringContainsString('Example Bakery', $says);
+                self::assertSame($begun, str_contains($says, (string) ($line[0]['rows_left'] ?? 'nobody counted')));
+            }
+            self::assertSame($begun ? 1 : 0, $noted('workspace.purge_started'));
+            if ($place === 'files') {
+                self::assertSame([40, $listed + 5], [$line[0]['files'], $line[0]['files_left']], 'both noted every 20 files');
+            }
+            $gone = DeletionProgress::of($this->pdo, self::GONE)->rows;
+            self::assertSame(PurgeResult::DELETED, $again->run(self::GONE)->state);
+            $total = json_decode((string) $this->row("SELECT metadata FROM audit_log WHERE action = 'workspace.deleted'")['metadata'], true)['rows'];
+            // The log leaves out tables whose name sounds like a secret.
+            foreach (array_intersect_key($gone, $total) as $table => $rows) {
+                self::assertGreaterThanOrEqual($rows, $total[$table], "{$table}: what went before the cut is counted too");
+            }
+        }
+
+        $this->assertNothingLeft($tables);
+        self::assertSame($before, $this->others());
+        self::assertSame('THEIRS', $files->get('tenants/' . self::STAYS . '/documents/a.pdf'));
+        self::assertSame([1, 1], [$noted('workspace.purge_started'), $noted('workspace.deleted')], 'written down once, whatever was cut off');
+        self::assertSame([], $again->due());
+    }
+
+    /** WHIT-2033: the page with the stopped jobs stays quick, however large the workspace is and however slow its storage. */
+    public function testHowFarItIsTakesAFewSecondsAtMost(): void
+    {
+        $this->fillBoth(['tenants' => ['name' => 'Example Bakery']]);
+        $asked = 0;
+        $slow = $this->createStub(StorageDriverInterface::class);
+        $slow->method('list')->willReturnCallback(static function () use (&$asked): array {
+            $asked++;
+
+            return [];
+        });
+        $progress = new DeletionProgress();
+        $progress->rows = ['kpis' => 7];
+        $progress->files = 1_000_000;
+        $progress->filesLeft = 3_000_000;
+        $this->pdo->exec("UPDATE tenants SET lifecycle = 'purging', deletion_purge_at = '2026-12-01 08:00:00' WHERE id = " . self::GONE);
+        $progress->save($this->pdo, self::GONE);
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            // Counting it never ends: another connection holds the table.
+            $here = $this->row('SELECT current_schema() AS place, current_database() AS base');
+            $schema = (string) $here['place'];
+            $other = new PDO(
+                // Each test has a database of its own.
+                (string) preg_replace('/dbname=[^;]*/', 'dbname=' . $here['base'], (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN'))),
+                (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'),
+                (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: ''),
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+            );
+            $other->beginTransaction();
+            $other->exec("LOCK TABLE \"{$schema}\".kpis IN ACCESS EXCLUSIVE MODE");
+        }
+        $purge = new WorkspacePurge($this->pdo, $slow, fn (): array => $this->described, $this->hooks);
+
+        $from = microtime(true);
+        $line = $purge->soFar($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? 2000 : 0);
+        self::assertLessThan(5, microtime(true) - $from);
+        self::assertSame(0, $asked, 'the storage is not asked');
+        self::assertSame(['Example Bakery', true, 7, 1_000_000, null, 3_000_000], array_values($line[0]));
+        self::assertFalse($this->pdo->inTransaction());
+        $other = null;
+        $says = StoppedJobWords::deletions($line);
+        self::assertStringContainsString('records deleted: 7, files deleted: at least 1000000. Still there: records: too many to count here, files: at most 3000000.', $says['en']);
+        self::assertStringContainsString('أكثر من أن تُعد هنا', $says['ar']);
+    }
+
+    /** @return iterable<string, array{0: string, 1: bool, 2: bool, 3: bool, 4?: bool}> place, begun, rows gone, files gone, all over */
+    public static function cutOffPlaces(): iterable
+    {
+        yield 'before it begins' => ['before it begins', false, false, false];
+        yield 'just begun' => ['just begun', true, false, false];
+        yield 'in the middle of the files' => ['files', true, false, true];
+        yield 'in the middle of the rows' => ['rows, before they are kept', true, true, true];
+        yield 'between two tables' => ['between two tables', true, true, true];
+        yield 'before the last step is kept' => ['before the last step is kept', true, true, true];
+        yield 'after the last step' => ['after the last step', true, true, true, true];
     }
 
     public function testItLooksAgainAnHourLater(): void

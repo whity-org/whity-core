@@ -7,7 +7,9 @@ namespace Tests\Integration\Queue;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Support\TwoConnections;
 use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\StoppedJobs;
 
 /**
  * Real-engine tests for {@see JobRepository} (WC-queue): idempotent enqueue, the
@@ -18,6 +20,8 @@ use Whity\Core\Queue\JobRepository;
  */
 final class JobRepositoryRealEngineTest extends TestCase
 {
+    use TwoConnections;
+
     private const TENANT_A = 1;
     private const TENANT_B = 2;
 
@@ -58,6 +62,112 @@ final class JobRepositoryRealEngineTest extends TestCase
         // Keyless enqueues are never deduped.
         self::assertNotNull($this->repo->enqueue(self::TENANT_A, 'x', []));
         self::assertNotNull($this->repo->enqueue(self::TENANT_A, 'x', []));
+    }
+
+    /** WHIT-2033: a job longer than its lease was started by a second worker while the first was on it. */
+    public function testAJobStaysWithItsWorkerForAsLongAsThatWorkerLives(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('The lock is PostgreSQL\'s.');
+        }
+        $id = (int) $this->repo->enqueue(self::TENANT_A, 'long', []);
+        $connection = $this->secondConnection($this->pdo);
+        $worker = new JobRepository($connection);
+        self::assertSame($id, $worker->reserve()['id'] ?? null);
+        self::assertTrue($worker->hold($id));
+        self::assertSame([], $this->repo->stopAbandoned(300), 'just taken');
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
+
+        self::assertSame([], $this->repo->stopAbandoned(300), 'its worker is still on it');
+        self::assertFalse($this->repo->hold($id));
+        self::assertNull($this->repo->reserve());
+
+        // The worker is gone: the database lets go by itself.
+        unset($worker, $connection);
+        $until = microtime(true) + 5;
+        while (($stopped = $this->repo->stopAbandoned(300)) === [] && microtime(true) < $until) {
+            usleep(50000);
+        }
+        self::assertSame([['id' => $id, 'name' => 'long']], $stopped);
+        self::assertNull($this->repo->reserve(), 'nobody runs it by itself');
+        self::assertTrue($this->repo->hold($id));
+        $this->repo->letGo($id);
+    }
+
+    /** The worker on the job is killed: the idle one never takes it by itself, and once when the operator says so. */
+    public function testAKilledWorkersJobStopsAndRunsAgainOnlyWhenAsked(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('The lock is PostgreSQL\'s.');
+        }
+        $id = (int) $this->repo->enqueue(self::TENANT_A, 'long', []);
+        $connection = $this->secondConnection($this->pdo);
+        $worker = new JobRepository($connection);
+        self::assertSame($id, $worker->reserve()['id'] ?? null);
+        self::assertTrue($worker->hold($id));
+        $own = $connection->prepare('SELECT pg_backend_pid()');
+        $own->execute();
+        $pid = (int) $own->fetchColumn();
+        $living = $this->pdo->prepare('SELECT COUNT(*) FROM pg_stat_activity WHERE pid = :pid');
+        $this->pdo->exec("SELECT pg_terminate_backend({$pid})");
+        $until = microtime(true) + 5;
+        do {
+            usleep(50000);
+            $living->execute([':pid' => $pid]);
+            $alive = (int) $living->fetchColumn();
+        } while ($alive > 0 && microtime(true) < $until);
+        self::assertSame(0, $alive);
+
+        self::assertSame([], $this->repo->stopAbandoned(300), 'the reservation still stands');
+        self::assertNull($this->repo->reserve(), 'so nobody gets it');
+
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
+        self::assertCount(1, $this->repo->stopAbandoned(300));
+        self::assertSame([], $this->repo->stopAbandoned(300));
+        self::assertNull($this->repo->reserve(), 'nor afterwards: the operator decides');
+        self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain((string) $id, 1));
+        $again = $this->repo->reserve();
+        self::assertNotNull($again);
+        self::assertSame([$id, 2], [$again['id'], $again['attempts']]);
+        self::assertTrue($this->repo->hold($id));
+        self::assertNull($this->repo->reserve(), 'once');
+        self::assertTrue($this->repo->markCompleted($id, [], 2));
+        $this->repo->letGo($id);
+    }
+
+    /** Taking a job another worker is still on is no try: it must not end dead through that alone. */
+    public function testAJobGivenBackKeepsItsTries(): void
+    {
+        $id = (int) $this->repo->enqueue(self::TENANT_A, 'long', [], ['max_attempts' => 2]);
+        for ($i = 0; $i < 5; $i++) {
+            self::assertSame(1, $this->repo->reserve()['attempts'] ?? null);
+            self::assertTrue($this->repo->giveBack($id, 1, 60));
+            self::assertFalse($this->repo->giveBack($id, 1, 60), 'only while it is ours');
+            self::assertNull($this->repo->reserve(), 'not before the minute is over');
+            $this->pdo->exec("UPDATE jobs SET available_at = '2020-01-01 00:00:00'");
+        }
+        self::assertSame(['id' => $id, 'attempts' => 1], array_intersect_key((new JobRepository($this->pdo))->reserve() ?? [], ['id' => 1, 'attempts' => 1]));
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
+        self::assertCount(1, $this->repo->stopAbandoned(300));
+        self::assertSame('stopped', $this->repo->find(self::TENANT_A, $id)['status'] ?? null);
+    }
+
+    public function testAWorkerThatLostItsJobCannotFinishIt(): void
+    {
+        $id = (int) $this->repo->enqueue(self::TENANT_A, 'long', [], ['retain_result' => true]);
+        self::assertSame(1, $this->repo->reserve()['attempts'] ?? null);
+        $this->pdo->exec("UPDATE jobs SET reserved_at = '2020-01-01 00:00:00'");
+        self::assertCount(1, $this->repo->stopAbandoned(300));
+        self::assertFalse($this->repo->markCompleted($id, [], 1), 'taken from it');
+        self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain((string) $id, 1));
+        self::assertSame(2, $this->repo->reserve()['attempts'] ?? null);
+
+        self::assertFalse($this->repo->markCompleted($id, [], 1));
+        self::assertFalse($this->repo->retry($id, 5, 'late', 1));
+        self::assertFalse($this->repo->deadLetter($id, 'late', 1));
+        self::assertSame('reserved', $this->repo->find(self::TENANT_A, $id)['status'] ?? null);
+        self::assertTrue($this->repo->markCompleted($id, ['ok' => true], 2));
+        self::assertSame('completed', $this->repo->find(self::TENANT_A, $id)['status'] ?? null);
     }
 
     public function testAStoppedJobGivesItsKeyFreeOnlyWhenAskedAndOnlyWhenDead(): void
@@ -230,24 +340,22 @@ final class JobRepositoryRealEngineTest extends TestCase
         self::assertSame('fatal', $row['last_error']);
     }
 
-    public function testReclaimExpiredReturnsStuckReservedJobsToPending(): void
+    public function testAJobWhoseWorkerIsGoneStaysStoppedWithItsKey(): void
     {
-        $id = (int) $this->repo->enqueue(self::TENANT_A, 'x', []);
+        $id = (int) $this->repo->enqueue(self::TENANT_A, 'x', [], ['idempotency_key' => 'x-2026122522']);
         $this->repo->reserve(); // reserved now
 
-        // A fresh lease is not reclaimed.
-        self::assertSame(0, $this->repo->reclaimExpired(60));
+        // A fresh lease is left alone.
+        self::assertSame([], $this->repo->stopAbandoned(60));
 
         // Simulate a crashed worker: age the lease well past the window.
         $this->pdo->prepare('UPDATE jobs SET reserved_at = :old WHERE id = :id')
             ->execute([':old' => date('Y-m-d H:i:s', time() - 7200), ':id' => $id]);
 
-        self::assertSame(1, $this->repo->reclaimExpired(3600));
-
-        $job = $this->repo->reserve();
-        self::assertNotNull($job, 'reclaimed job is claimable again');
-        self::assertSame($id, $job['id']);
-        self::assertSame(2, $job['attempts'], 'a re-claim consumes another attempt');
+        self::assertSame([['id' => $id, 'name' => 'x']], $this->repo->stopAbandoned(3600));
+        self::assertNull($this->repo->reserve(), 'nothing runs it by itself');
+        self::assertNull($this->repo->enqueue(self::TENANT_A, 'x', [], ['idempotency_key' => 'x-2026122522']), 'the scheduler asks again in the same hour');
+        self::assertNotNull($this->repo->enqueue(self::TENANT_A, 'x', [], ['idempotency_key' => 'x-2026122523']), 'the next hour has its own');
     }
 
     private function countJobs(): int

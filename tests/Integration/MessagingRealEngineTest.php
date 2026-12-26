@@ -58,6 +58,10 @@ final class MessagingRealEngineTest extends TestCase
     private const CUSTOMER_A = 12;
 
     private PDO $pdo;
+    use \Tests\Support\TwoConnections;
+
+    /** @var \Closure(PDO): MessagingService */
+    private \Closure $messagingOn;
     private MessagingService $messaging;
     private MessagingSettings $settings;
 
@@ -66,6 +70,8 @@ final class MessagingRealEngineTest extends TestCase
 
     /** @var list<array{0: string, 1: array<string, mixed>, 2: array<string, mixed>}> */
     private array $jobs = [];
+
+    private bool $queueBroken = false;
 
     protected function setUp(): void
     {
@@ -88,12 +94,15 @@ final class MessagingRealEngineTest extends TestCase
             }
         };
 
-        $this->messaging = CoreMessaging::build(
-            $this->pdo,
+        $this->messagingOn = fn (PDO $pdo): MessagingService => CoreMessaging::build(
+            $pdo,
             new MessageChannelRegistry(),
             $mailer,
             $secrets,
             function (string $name, array $payload, array $opts): int {
+                if ($this->queueBroken) {
+                    throw new \RuntimeException('The queue is not there.');
+                }
                 $this->jobs[] = [$name, $payload, $opts];
 
                 return count($this->jobs);
@@ -101,6 +110,7 @@ final class MessagingRealEngineTest extends TestCase
             null,
             'https://app.whity.test',
         );
+        $this->messaging = ($this->messagingOn)($this->pdo);
     }
 
     protected function tearDown(): void
@@ -162,6 +172,247 @@ final class MessagingRealEngineTest extends TestCase
         self::assertSame('Example Bakery', $reply->fromName, 'from the workspace itself');
         // The first message is the workspace writing, not replying.
         self::assertStringContainsString(' wrote:', (string) $mails[0]->htmlBody);
+    }
+
+    /** WHIT-2033: the worker was gone while it sent: nobody knows, so the writer is asked and it never goes twice. */
+    public function testAMessageCutOffWhileItWasSentIsNotSentAgainByItself(): void
+    {
+        $message = $this->messaging->send(self::A, Recipient::person(self::CUSTOMER_A), 'Your cake is ready.', new SendOptions());
+        $id = (int) $message['id'];
+        self::assertTrue($this->messaging->messages()->startSending(self::A, $id));
+
+        self::assertSame('failed', $this->messaging->deliver(self::A, $id));
+        self::assertSame('skipped', $this->messaging->deliver(self::A, $id));
+        self::assertSame([], $this->mail);
+        $shown = $this->messaging->messages()->find(self::A, $id);
+        self::assertSame(['failed', MessagingService::CUT_OFF], [$shown['status'] ?? null, $shown['status_detail'] ?? null]);
+
+        // Cut off before it began: it simply goes.
+        $next = $this->messaging->reply(self::A, (int) $message['conversation_id'], self::STAFF_A, 'Pick-up is at 5.');
+        self::assertSame('sent', $this->messaging->deliver(self::A, (int) $next['id']));
+        self::assertCount(1, $this->mail);
+    }
+
+    /** A customer never reads that we couldn't confirm a message, nor the message nobody confirmed. */
+    public function testACustomerNeverSeesThatAMessageWasCutOff(): void
+    {
+        $this->settings->save(self::A, true, null, null);
+        $me = new MeMessagesApiHandler($this->messaging);
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+        $started = $me->start($this->staffRequest(self::CUSTOMER_A, 'POST', '/api/me/messages', ['message' => 'Is it ready?']), []);
+        $cid = (int) json_decode($started->getBody(), true)['data']['conversation_id'];
+        $cut = $this->cutOff($cid, 'Almost ready.');
+
+        $customer = $me->show($this->staffRequest(self::CUSTOMER_A, 'GET', '/x'), ['id' => (string) $cid])->getBody();
+        self::assertSame(['Is it ready?'], array_column(json_decode($customer, true)['data']['messages'], 'body'));
+        self::assertStringNotContainsString(MessagingService::CUT_OFF, $customer);
+        $row = (array) $this->messaging->messages()->find(self::A, $cut);
+        self::assertSame(['id', 'from', 'author_name', 'body', 'created_at'], array_keys(\Whity\Core\Messaging\MessagesPresenter::customerMessage($row)), 'whoever builds the customer\'s view: no status in it');
+
+        // The team reads it, also those who may only read.
+        $staff = (new MessagesApiHandler($this->messaging, $this->settings))->show($this->staffRequest(self::STAFF_A, 'GET', '/x'), ['id' => (string) $cid]);
+        self::assertContains(MessagingService::CUT_OFF, array_column(json_decode($staff->getBody(), true)['data']['messages'], 'status_detail'));
+    }
+
+    public function testOnlySomebodyWhoMayWriteSendsItAgain(): void
+    {
+        $routes = array_values(array_filter(
+            \Whity\OpenAPI\CoreApiSchemas::routes(),
+            static fn (array $r): bool => $r['method'] === 'POST' && str_ends_with($r['path'], '/send-again') && str_contains($r['path'], '/api/messages/'),
+        ));
+        self::assertSame(['messages:reply'], array_column($routes, 'requiredPermission'));
+        self::assertStringContainsString(
+            "[\$messagesHandler, 'sendAgain'], null, null, \\Whity\\Core\\RBAC\\CorePermissions::MESSAGES_REPLY)",
+            (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php'),
+        );
+
+        $first = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
+        $cut = $this->cutOff((int) $first['conversation_id'], 'Ready.');
+        $handler = new MessagesApiHandler($this->messaging, $this->settings);
+        TenantContext::reset();
+        TenantContext::setTenantId(self::B);
+        self::assertSame(409, $handler->sendAgain($this->staffRequest(self::STAFF_B, 'POST', '/x'), ['id' => (string) $cut])->getStatusCode(), 'another workspace');
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+        $agent = $this->staffRequest(self::STAFF_A, 'POST', '/x');
+        $agent->setAttribute(Request::ATTR_ACTOR_KIND, Request::ACTOR_AGENT);
+        self::assertTrue($agent->isAgent());
+        self::assertSame(403, $handler->sendAgain($agent, ['id' => (string) $cut])->getStatusCode());
+        self::assertSame(2, $this->rows('messages'));
+    }
+
+    /** Two people press "Send again": one new message, sent once. */
+    public function testSendAgainPressedTwiceSendsOne(): void
+    {
+        $first = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
+        $cid = (int) $first['conversation_id'];
+        $cut = $this->cutOff($cid, 'Your cake is ready.');
+        $handler = new MessagesApiHandler($this->messaging, $this->settings);
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+        $press = fn (int $id): Response => $handler->sendAgain($this->staffRequest(self::STAFF_A, 'POST', '/x'), ['id' => (string) $id]);
+
+        $answer = $press($cut);
+        self::assertSame(201, $answer->getStatusCode());
+        $new = json_decode($answer->getBody(), true)['data'];
+        self::assertSame(['Your cake is ready.', 'queued', self::STAFF_A], [$new['body'], $new['status'], $new['author']['id']]);
+        self::assertSame(409, $press($cut)->getStatusCode());
+        self::assertSame(409, $press((int) $new['id'])->getStatusCode(), 'one on its way isn\'t sent again');
+        $old = (array) $this->messaging->messages()->find(self::A, $cut);
+        self::assertSame(['failed', MessagingService::SENT_AGAIN], [$old['status'], $old['status_detail']]);
+        self::assertSame(3, $this->rows('messages'));
+
+        self::assertSame('skipped', $this->messaging->deliver(self::A, $cut));
+        self::assertSame('sent', $this->messaging->deliver(self::A, (int) $new['id']));
+        self::assertCount(1, $this->mail);
+    }
+
+    /** The customer can't be reached that way now: the writer reads why, and may try again later. */
+    public function testSendAgainThatCannotGoLeavesTheFailedOneAsItWas(): void
+    {
+        $this->messaging->channels()->register('Test', [new class implements MessageChannel {
+            public function key(): string
+            {
+                return 'texts';
+            }
+
+            public function label(): array
+            {
+                return ['en' => 'Texts', 'ar' => 'رسائل'];
+            }
+
+            public function isEnabled(int $tenantId): bool
+            {
+                return true;
+            }
+
+            public function capabilities(): ChannelCapabilities
+            {
+                return new ChannelCapabilities(requiresTemplate: true, freeformWindowSeconds: 86400);
+            }
+
+            public function send(OutboundMessage $message): SendOutcome
+            {
+                return SendOutcome::sent('text-1');
+            }
+
+            public function receive(int $tenantId, string $rawBody, array $headers): array
+            {
+                return [];
+            }
+
+            public function templates(int $tenantId): array
+            {
+                return [];
+            }
+        }]);
+        $key = (string) array_values(array_filter($this->messaging->channels()->keys(), static fn (string $k): bool => str_ends_with($k, ':texts')))[0];
+        $handler = new MessagesApiHandler($this->messaging, $this->settings);
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+        $press = fn (int $id): Response => $handler->sendAgain($this->staffRequest(self::STAFF_A, 'POST', '/x'), ['id' => (string) $id]);
+        $failed = function (int $conversation) use ($key): int {
+            $id = $this->messaging->messages()->insert(self::A, $conversation, [
+                'kind' => 'outbound', 'status' => 'queued', 'body_text' => 'Ready.', 'author_profile_id' => self::STAFF_A, 'source' => 'staff.reply', 'channel' => $key,
+            ]);
+            $this->messaging->messages()->markFailed(self::A, $id, 'No signal');
+
+            return $id;
+        };
+        $asBefore = function (int $id, int $messages): void {
+            $row = (array) $this->messaging->messages()->find(self::A, $id);
+            self::assertSame(['failed', 'No signal'], [$row['status'], $row['status_detail']]);
+            self::assertSame($messages, $this->rows('messages'), 'no new one');
+            self::assertSame([], $this->jobs);
+        };
+
+        // It went by text once, and there is no number any more: the conversation is by email.
+        $byEmail = $this->messaging->conversations()->create(self::A, 'email', 'x@example.test', 'X', null, null);
+        $noAddress = $failed($byEmail);
+        $answer = $press($noAddress);
+        self::assertSame(422, $answer->getStatusCode());
+        self::assertStringContainsString('there is no address to send to', $answer->getBody());
+        $asBefore($noAddress, 1);
+
+        // They wrote two days ago: only a template may go.
+        $byText = $this->messaging->conversations()->create(self::A, $key, '+962790000000', 'X', null, null);
+        $wrote = function (int $ago) use ($byText): void {
+            $this->pdo->exec("UPDATE conversations SET last_inbound_at = '" . gmdate('Y-m-d H:i:s', time() - $ago) . "' WHERE id = {$byText}");
+        };
+        $wrote(2 * 86400);
+        $needsTemplate = $failed($byText);
+        $answer = $press($needsTemplate);
+        self::assertSame(422, $answer->getStatusCode());
+        self::assertStringContainsString('approved template', $answer->getBody());
+        $asBefore($needsTemplate, 2);
+
+        // They write again, and now it goes.
+        $wrote(60);
+        self::assertSame(201, $press($needsTemplate)->getStatusCode());
+        self::assertSame(3, $this->rows('messages'));
+    }
+
+    /** The queue can't take it: nothing half-made stays, and the next press sends one. */
+    public function testSendAgainThatBreaksHalfWayLeavesNothing(): void
+    {
+        $first = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
+        $cut = $this->cutOff((int) $first['conversation_id'], 'Ready.');
+        $before = $this->rows('messages');
+        $this->queueBroken = true;
+        try {
+            $this->messaging->sendAgain(self::A, $cut, self::STAFF_A);
+            self::fail('It went through.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('The queue is not there.', $e->getMessage());
+        }
+        self::assertFalse($this->pdo->inTransaction());
+        self::assertSame($before, $this->rows('messages'));
+        self::assertSame(MessagingService::CUT_OFF, ((array) $this->messaging->messages()->find(self::A, $cut))['status_detail']);
+
+        $this->queueBroken = false;
+        self::assertNotNull($this->messaging->sendAgain(self::A, $cut, self::STAFF_A));
+        self::assertSame($before + 1, $this->rows('messages'));
+    }
+
+    /** At the same instant, each on a connection of their own. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('bothWays')]
+    public function testTwoPeopleSendAgainAtOnce(bool $firstGoesThrough): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Two connections need PostgreSQL.');
+        }
+        $first = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
+        $cut = $this->cutOff((int) $first['conversation_id'], 'Ready.');
+        $other = $this->secondConnection($this->pdo);
+        $theirs = ($this->messagingOn)($other);
+
+        $this->pdo->beginTransaction();
+        self::assertNotNull($this->messaging->sendAgain(self::A, $cut, self::STAFF_A));
+        $this->waits($other, fn (): ?array => $theirs->sendAgain(self::A, $cut, self::STAFF_A));
+        $firstGoesThrough ? $this->pdo->commit() : $this->pdo->rollBack();
+
+        $second = $theirs->sendAgain(self::A, $cut, self::STAFF_A);
+        self::assertSame($firstGoesThrough, $second === null, 'the second sends only when the first didn\'t');
+        self::assertSame(3, $this->rows('messages'));
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function bothWays(): array
+    {
+        return ['the first goes through' => [true], 'the first fails' => [false]];
+    }
+
+    private function cutOff(int $conversationId, string $body): int
+    {
+        // As a worker that was gone while it sent leaves it, also in web chat.
+        $id = $this->messaging->messages()->insert(self::A, $conversationId, [
+            'kind' => 'outbound', 'status' => 'queued', 'body_text' => $body, 'author_profile_id' => self::STAFF_A, 'source' => 'staff.reply',
+        ]);
+        self::assertTrue($this->messaging->messages()->startSending(self::A, $id));
+        self::assertSame('failed', $this->messaging->deliver(self::A, $id));
+
+        return $id;
     }
 
     public function testSendQueuesThenDeliversWithThreadingHeaders(): void

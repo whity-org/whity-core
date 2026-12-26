@@ -302,6 +302,9 @@ For a compose-based deployment (the per-product deployment anatomy in
 
    (`--build` matters when the Dockerfile or PHP dependencies changed.)
 
+   Do the same for `queue-worker`. It finishes the job it has first, so this can
+   take up to five minutes (its `stop_grace_period`); without a job it is at once.
+
 7. **Verify BOTH tiers.** `/api/health` alone is not a success criterion —
    it reports the backend only, and has passed while the UI was hundreds of
    commits stale:

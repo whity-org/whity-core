@@ -56,6 +56,12 @@ use Whity\Sdk\Documents\BulkIssueStatus;
  *
  * CANCELLING ({@see cancel()}) marks the pending items `cancelled`; issued
  * documents stay.
+ *
+ * GIVING UP (SDK 1.282, WHIT-2145). When the job of a batch failed on every try,
+ * or was cut off, the batch reads as `failed`. That is not stored: it is what the
+ * queue says, so "Run again" by the operator makes it `running` again, and it goes
+ * on with the items still pending. Whoever sent it is told in their Inbox
+ * ({@see FailedBatchesInboxSource}).
  */
 final class BulkIssuing
 {
@@ -65,6 +71,15 @@ final class BulkIssuing
     public const PRIORITY = 100;
     private const PACE_SECONDS = 60;
     private const MAX_BACKOFF_STEPS = 4;
+
+    /**
+     * The job of this batch gave up, and no other one waits or runs. In a query over `document_issue_batches b`.
+     */
+    private const GAVE_UP = "b.status IN ('queued', 'running')
+        AND EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id = b.tenant_id AND j.name = '" . IssueBatchJob::NAME . "'
+                     AND j.status IN ('dead', 'stopped') AND CAST(j.payload->>'batch_id' AS TEXT) = CAST(b.id AS TEXT))
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id = b.tenant_id AND j.name = '" . IssueBatchJob::NAME . "'
+                     AND j.status IN ('pending', 'reserved') AND CAST(j.payload->>'batch_id' AS TEXT) = CAST(b.id AS TEXT))";
 
     private readonly int $rendersPerMinute;
 
@@ -496,7 +511,7 @@ final class BulkIssuing
         return new BulkIssueStatus(
             (int) $batch['id'],
             (string) $batch['batch_key'],
-            (string) $batch['status'],
+            $this->gaveUp($tenantId, $batch) ? BulkIssueStatus::FAILED : (string) $batch['status'],
             (int) $batch['total'],
             (int) $batch['issued'],
             (int) $batch['replayed'],
@@ -506,6 +521,38 @@ final class BulkIssuing
             false,
             (int) $batch['cancelled'],
         );
+    }
+
+    /**
+     * The batches this person sent that gave up since `$since`, newest first.
+     *
+     * @return list<array{id: int, total: int, made: int, at: string}>
+     */
+    public static function gaveUpOf(PDO $pdo, int $tenantId, int $profileId, string $since): array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT b.id, b.total, b.issued + b.replayed AS made, b.updated_at FROM document_issue_batches b
+              WHERE b.tenant_id = :tenant_id AND b.actor_profile_id = :profile AND b.updated_at > :since AND ' . self::GAVE_UP . '
+              ORDER BY b.updated_at DESC, b.id DESC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile' => $profileId, ':since' => $since]);
+
+        return array_map(
+            static fn (array $r): array => ['id' => (int) $r['id'], 'total' => (int) $r['total'], 'made' => (int) $r['made'], 'at' => (string) $r['updated_at']],
+            array_values($stmt->fetchAll(PDO::FETCH_ASSOC)),
+        );
+    }
+
+    /** @param array<string, mixed> $batch */
+    private function gaveUp(int $tenantId, array $batch): bool
+    {
+        if (!in_array($batch['status'], [BulkIssueStatus::QUEUED, BulkIssueStatus::RUNNING], true)) {
+            return false;
+        }
+        $stmt = $this->pdo->prepare('SELECT 1 FROM document_issue_batches b WHERE b.id = :id AND b.tenant_id = :tenant_id AND ' . self::GAVE_UP);
+        $stmt->execute([':id' => $batch['id'], ':tenant_id' => $tenantId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     /** @return array<string, mixed>|null */
