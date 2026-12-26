@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Messaging;
 
+use Whity\Http\Validation\Field;
+
 /**
  * A request from the website's contact form, as the Messages inbox keeps it
  * (WHIT-960, WHIT-2115).
@@ -91,6 +93,6 @@ final class WebsiteRequests
 
     public static function isEmail(string $contact): bool
     {
-        return filter_var($contact, FILTER_VALIDATE_EMAIL) !== false;
+        return Field::isEmail($contact);
     }
 }

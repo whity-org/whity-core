@@ -13,6 +13,7 @@ use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Plan\PlanValidationException;
+use Whity\Http\Validation\Field;
 
 /**
  * The code registry of known website-settings keys (Website Settings feature).
@@ -2501,7 +2502,7 @@ final class SettingsRegistry
                 ? null
                 : self::COMPANY_EMAIL . ' must be an email address.',
             self::WEBSITE_PLANS => \Whity\Core\Plan\WebsitePlans::problem($value),
-            self::WEBSITE_CONTACT_EMAIL => $value === '' || filter_var($value, FILTER_VALIDATE_EMAIL) !== false
+            self::WEBSITE_CONTACT_EMAIL => $value === '' || Field::isEmail($value)
                 ? null
                 : self::WEBSITE_CONTACT_EMAIL . ' must be a valid email address (or empty).',
             self::WEBSITE_CONTACT_CONFIRM => self::validateBoolean($value, self::WEBSITE_CONTACT_CONFIRM),
