@@ -10,6 +10,7 @@ use Psr\Log\NullLogger;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\PluginRecords;
+use Whity\Core\Plugin\PluginRemovalNotifier;
 use Whity\Core\Plugin\PluginStoredData;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginMigrationRollback;
@@ -37,6 +38,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
         private readonly ?AuditLogger $auditLogger = null,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly ?PluginStoredData $stored = null,
+        private readonly ?PluginRemovalNotifier $notices = null,
     ) {
     }
 
@@ -54,20 +56,29 @@ final class PurgeRemovedPluginsJob implements JobInterface
         return $this->purge($loader);
     }
 
-    /** @return array{purged: list<string>, failed: list<string>} */
-    public function purge(PluginLoader $loader, ?string $now = null): array
+    /**
+     * @param ?string $only Clean up this one uninstalled plugin now, whatever its date: the operator asked for it.
+     * @param bool $atOnce It was uninstalled in the same step, so its workspaces hear of both together.
+     * @return array{purged: list<string>, failed: list<string>, reasons: array<string, string>, removed: array<string, array{files: int, secrets: int, left: array<int, array{files: int, secrets: int}>}>}
+     */
+    public function purge(PluginLoader $loader, ?string $now = null, ?string $only = null, bool $atOnce = false): array
     {
         $records = new PluginRecords($this->pdo);
         $stored = $this->stored ?? PluginStoredData::forInstallation($this->pdo);
+        $notices = $this->notices ?? PluginRemovalNotifier::forInstallation($this->pdo);
         $purged = [];
         $failed = [];
+        $reasons = [];
+        $removed = [];
 
-        foreach ($records->dueRemovals($now) as $removal) {
+        foreach ($only === null ? $records->dueRemovals($now) : array_filter([$records->removal($only)]) as $removal) {
             $name = (string) $removal['plugin_name'];
             $key = (string) $removal['plugin_key'];
+            $audience = $notices->audience($removal, $atOnce);
 
             try {
                 $plugin = $loader->getPluginInstance($key);
+                $title = $loader->getDisplayNames()[$name] ?? null;
                 if ($plugin !== null) {
                     (new PluginMigrationRunner($this->pdo))->rollBackForPlugin($plugin);
                 }
@@ -83,6 +94,7 @@ final class PurgeRemovedPluginsJob implements JobInterface
                 $this->logger->error('[plugins] purge failed', ['plugin' => $name, 'error' => $e->getMessage()]);
                 $records->notePurgeError($name, 'The plugin could not remove its data.');
                 $failed[] = $name;
+                $reasons[$name] = $e->getMessage();
                 continue;
             }
 
@@ -96,10 +108,27 @@ final class PurgeRemovedPluginsJob implements JobInterface
             foreach ($gone['left'] as $workspace => $left) {
                 $this->logger->warning('[plugins] left in place: another plugin or Whity itself uses the same name', ['plugin' => $name, 'tenant_id' => $workspace] + $left);
             }
+            if ($plugin !== null) {
+                $notices->gone($audience, $removal, $title, $gone['left'], $atOnce);
+            } elseif ($audience !== []) {
+                // Its tables are still there, so "deleted" would not be true.
+                $this->logger->warning('[plugins] its code did not load, so its tables stay and its workspaces were not told', ['plugin' => $name]);
+            }
             $purged[] = $name;
+            $removed[$name] = $gone;
         }
 
-        return ['purged' => $purged, 'failed' => $failed];
+        return ['purged' => $purged, 'failed' => $failed, 'reasons' => $reasons, 'removed' => $removed];
+    }
+
+    /**
+     * What a clean-up would delete, without deleting it.
+     *
+     * @return array{files: int, secrets: int, left: array<int, array{files: int, secrets: int}>}
+     */
+    public function preview(PluginLoader $loader, string $name): array
+    {
+        return ($this->stored ?? PluginStoredData::forInstallation($this->pdo))->remove($name, $this->others($name, new PluginRecords($this->pdo), $loader), false);
     }
 
     /** @return list<string> every other plugin this installation has, also those off or uninstalled */

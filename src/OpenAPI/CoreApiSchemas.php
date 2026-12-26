@@ -4154,13 +4154,14 @@ final class CoreApiSchemas
                 ],
             ]),
             self::permissionRoute('POST', '/api/plugins/{id}/uninstall', 'plugins:uninstall', [
-                'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now',
+                'summary' => 'Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm',
                 'tags' => ['platform-ops'],
                 'responses' => [
                     200 => self::jsonResponse('Plugin uninstalled', 'PluginUninstallResponse'),
                     400 => self::errorResponse('Invalid plugin identifier'),
                     404 => self::errorResponse('Plugin not found'),
                     409 => self::jsonResponse('Migration rollback failed', 'SimpleMessageResponse'),
+                    422 => self::errorResponse('Removing at once needs the plugin\'s name in confirm; details.deletes says what would go'),
                     500 => self::errorResponse('Internal error'),
                     503 => self::errorResponse('Database connection unavailable'),
                 ],
@@ -14861,6 +14862,10 @@ final class CoreApiSchemas
                     'offline' => self::bool(),
                 ], ['host', 'reviewed_at', 'checked_at', 'offline']), ['nullable' => true]),
                 // Operators only.
+                'used_by' => self::object([
+                    'workspaces' => self::int(),
+                    'all' => self::bool(),
+                ], ['workspaces', 'all']) + ['description' => 'How many workspaces have it on, and whether it is on for all of them. Operators only.'],
                 'install' => self::object([
                     'source' => self::str(),
                     'store_host' => self::str(true),

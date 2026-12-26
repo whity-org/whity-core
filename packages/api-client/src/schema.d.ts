@@ -18438,7 +18438,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Uninstall a plugin: turned off and kept 30 days, or removed at once with now */
+        /** Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm */
         post: operations["post_api_v1_plugins_id_uninstall"];
         delete?: never;
         options?: never;
@@ -40677,6 +40677,11 @@ export interface components {
                 checked_at: string;
                 offline: boolean;
             } | null;
+            /** @description How many workspaces have it on, and whether it is on for all of them. Operators only. */
+            used_by?: {
+                workspaces: number;
+                all: boolean;
+            };
             install?: {
                 source: string;
                 store_host?: string | null;
@@ -147946,6 +147951,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleMessageResponse"];
+                };
+            };
+            /** @description Removing at once needs the plugin's name in confirm; details.deletes says what would go */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Internal error */
