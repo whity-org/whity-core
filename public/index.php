@@ -2731,7 +2731,7 @@ $healthHandler = new HealthApiHandler($db, $bootTimestamp, new \Whity\Core\Docum
     new \Whity\Core\Document\Render\RenderServiceClient($healthRenderUrl, $healthRenderSecret),
     static fn (): bool => ($settingsService->effective(\Whity\Core\Settings\SettingsService::SYSTEM_TENANT_ID)[\Whity\Core\Settings\SettingsRegistry::DOCUMENTS_RENDER_ENABLED] ?? 'true') === 'true',
     sys_get_temp_dir() . '/whity-printing-' . substr(hash('sha256', $healthRenderUrl . "\0" . $healthRenderSecret . "\0" . \Whity\Core\CoreVersion::VERSION), 0, 16) . '.json',
-));
+), $db->getPdo());
 $router->registerUnversioned('GET', '/api/health', [$healthHandler, 'handle']);
 
 // Build identity (#1049). The backend's equivalent of the web tier's

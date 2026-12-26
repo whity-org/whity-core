@@ -106,6 +106,34 @@ class HealthApiHandlerTest extends TestCase
     }
 
     /**
+     * The database was restarted: the wrapper has a new connection, the pages
+     * still hold the dead one. Health must not say ok while they all fail.
+     */
+    public function testADeadKeptConnectionIsReportedAlthoughTheWrapperWorks(): void
+    {
+        $dead = $this->createStub(PDO::class);
+        $dead->method('query')->willThrowException(new PDOException('SQLSTATE[HY000]: server closed the connection'));
+        $asked = 0;
+        $db = Database::withFactory(function () use (&$asked): PDO {
+            $asked++;
+
+            return $this->healthyPdo();
+        });
+
+        $response = (new HealthApiHandler($db, null, null, $dead))->handle(new Request('GET', '/api/health'));
+
+        $this->assertSame(503, $response->getStatusCode());
+        $body = json_decode($response->getBody(), true);
+        $this->assertIsArray($body);
+        $this->assertSame('degraded', $body['status']);
+        $this->assertFalse($body['db_connected']);
+        $this->assertSame(1, $asked, 'the wrapper was asked too, so the worker learns of the cut');
+
+        $alive = new HealthApiHandler($db, null, null, $this->healthyPdo());
+        $this->assertSame(200, $alive->handle(new Request('GET', '/api/health'))->getStatusCode());
+    }
+
+    /**
      * workers_active reflects the configured FRANKENPHP_WORKERS env value.
      */
     public function testWorkersActiveReflectsConfiguredEnv(): void
