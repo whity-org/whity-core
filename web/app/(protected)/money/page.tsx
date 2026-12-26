@@ -98,7 +98,7 @@ type Owed = Overview['to_collect'];
 type Due = NonNullable<Overview['ask_first']>[number];
 
 const TILE = 'flex min-w-0 flex-col gap-1 rounded-card border p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
-const BIG = 'text-2xl font-semibold whitespace-normal';
+const BIG = 'self-start text-2xl font-semibold whitespace-normal';
 
 /** An amount inside a sentence: it keeps its own direction. */
 const inline = (minor: number, currency: string) => `\u2066${moneyText(minor, currency)}\u2069`;
@@ -246,9 +246,9 @@ function ThisMonth({ o }: { o: Overview }) {
       <h2 className="text-base font-semibold">
         {now ? t('money.overview.monthSoFar', '{month} so far', { month: now }) : t('money.overview.thisMonth', 'This month so far')}
       </h2>
-      <div className="space-y-2">
+      <div className="grid justify-items-start gap-2">
         <p className="m-0 text-muted-foreground">{profit >= 0 ? t('money.report.profit', 'Profit') : t('money.report.loss', 'Loss')}</p>
-        <Money minor={Math.abs(profit)} currency={c} className={`block text-3xl font-semibold whitespace-normal ${profit < 0 ? 'text-error-text' : ''}`} />
+        <Money minor={Math.abs(profit)} currency={c} className={`text-3xl font-semibold whitespace-normal ${profit < 0 ? 'text-error-text' : ''}`} />
         {o.last_month && before && (
           <>
             <p className={`m-0 w-fit rounded-control px-3 py-1.5 font-medium ${more > 0 ? 'bg-primary-tint text-primary-tint-foreground' : 'bg-muted text-foreground'}`} data-testid="month-compared">
@@ -327,7 +327,9 @@ function DueList({ title, all, empty, rows, base, testId }: { title: string; all
                 className="-mx-2 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-control px-2 py-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span className="min-w-0 flex-1 basis-40">
-                  <UserText className="block truncate font-medium">{row.contact_name}</UserText>
+                  <span className="block truncate font-medium">
+                    <UserText>{row.contact_name}</UserText>
+                  </span>
                   {row.number && (
                     <bdi dir="ltr" className="font-mono text-xs text-muted-foreground">
                       {row.number}

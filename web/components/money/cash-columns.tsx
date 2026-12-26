@@ -49,7 +49,7 @@ export function CashColumns({ months, currency }: { months: Overview['cash_flow'
       </div>
 
       <div dir="ltr" aria-hidden className="mt-auto" data-testid="cash-columns">
-        <div className="flex h-48 items-end border-b border-input pt-6 sm:h-56">
+        <div className="flex h-40 items-end border-b border-input sm:h-56">
           {months.map((m) => (
             <div key={m.month} className="flex h-full min-w-0 flex-1 items-end justify-center gap-1 sm:gap-0">
               <Column minor={m.in_minor} peak={peak} fill={IN} currency={currency} />
@@ -66,7 +66,7 @@ export function CashColumns({ months, currency }: { months: Overview['cash_flow'
         </div>
       </div>
 
-      <Button variant="ghost" size="sm" className="self-start max-sm:hidden" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} data-testid="cash-amounts-toggle">
+      <Button variant="ghost" size="sm" className="-ms-3 self-start max-sm:hidden" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} data-testid="cash-amounts-toggle">
         {open ? t('money.overview.hideAmounts', 'Hide the full amounts') : t('money.overview.showAmounts', 'Show the full amounts')}
       </Button>
       <ul id={listId} className={`m-0 list-none divide-y divide-divider border-t border-divider p-0 ${open ? '' : 'sm:sr-only'}`} data-testid="cash-amounts">

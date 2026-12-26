@@ -519,9 +519,9 @@ function DeskCounts({ bookings }: { bookings: CalendarBooking[] }) {
   const t = useTranslation('calendar');
   const desk = useDeskWords();
   return (
-    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2 p-0 sm:gap-3" aria-label={t('desk.counts', 'Today’s bookings by state')} data-testid="desk-counts">
+    <ul className="flex list-none flex-wrap gap-2 p-0 sm:gap-3" aria-label={t('desk.counts', 'Today’s bookings by state')} data-testid="desk-counts">
       {deskCounts(bookings).map(({ state, count }) => (
-        <li key={state} className={`flex min-h-11 flex-wrap items-baseline gap-x-2 rounded-card border px-3 py-2 sm:px-4 sm:py-3 ${deskFill(state)}`} data-testid={`desk-count-${state}`}>
+        <li key={state} className={`flex min-h-11 grow basis-24 items-baseline gap-x-2 rounded-card border px-3 py-2 whitespace-nowrap sm:px-4 sm:py-3 ${deskFill(state)}`} data-testid={`desk-count-${state}`}>
           <span className="text-xl font-semibold tabular-nums">{count}</span> <span className="text-sm">{desk.status(state)}</span>
         </li>
       ))}
@@ -814,8 +814,9 @@ function DeskColumns({
         <div className={`relative isolate grid ${grid}`} style={{ ...count, height: px(last) }}>
           <div className="relative">
             {hours.map((h) => (
-              <span key={h} dir="ltr" className="absolute end-2 text-xs tabular-nums text-muted-foreground" style={{ top: px(h * 60) }}>
-                {String(h).padStart(2, '0')}:00
+              // The hour gives way to the time now where the two would stand on each other.
+              <span key={h} className={`absolute end-2 text-xs tabular-nums text-muted-foreground ${nowMinute !== null && h * 60 > nowMinute - 40 && h * 60 < nowMinute + 15 ? 'invisible' : ''}`} style={{ top: px(h * 60) }}>
+                <bdi dir="ltr">{String(h).padStart(2, '0')}:00</bdi>
               </span>
             ))}
           </div>
@@ -868,9 +869,10 @@ function DeskColumns({
             </div>
           ))}
           {nowMinute !== null && nowMinute >= first && nowMinute <= last && (
-            <span className="pointer-events-none absolute inset-x-0 border-t-2 border-destructive" style={{ top: px(nowMinute) }} data-testid="desk-now" aria-hidden>
-              <span dir="ltr" className="absolute start-1 -top-3 rounded-sm bg-destructive px-1 text-xs font-medium tabular-nums text-destructive-foreground">
-                {dates.time(new Date(nowMs).toISOString()) ?? ''}
+            // Behind the bookings, so it never crosses a name.
+            <span className="pointer-events-none absolute inset-x-0 -z-10 border-t-2 border-destructive" style={{ top: px(nowMinute) }} data-testid="desk-now" aria-hidden>
+              <span className="absolute start-1 -top-3 rounded-sm bg-destructive px-1 text-xs font-medium tabular-nums text-destructive-foreground">
+                <bdi dir="ltr">{dates.time(new Date(nowMs).toISOString()) ?? ''}</bdi>
               </span>
             </span>
           )}
