@@ -948,15 +948,22 @@ final class RouteRecipientRepository
     /**
      * Who finds this person's items at a step on their own list today (WHIT-2104):
      * the stand-in while they are away, unless the step leaves the stand-in out.
+     * Nobody once the person has decided it, or it moved on: it is on no list then.
      */
     public function standInFor(int $tenantId, int $stepId, int $profileId): ?int
     {
-        $away = new AwayService($this->db);
-        $day = gmdate('Y-m-d');
-        $standIn = (int) ($away->inForceOn($tenantId, $profileId, $day)['delegate']['id'] ?? 0);
+        $standIn = (new AwayService($this->db))->standInFor($tenantId, $profileId, AwayService::FLOWS);
+        if ($standIn === null || $this->leavesOut($tenantId, $stepId, $standIn)) {
+            return null;
+        }
+        $open = $this->db->prepare(
+            'SELECT 1 FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND step_id = :step_id AND profile_id = :profile_id
+                AND role = :role AND closed_by_event_id IS NULL LIMIT 1'
+        );
+        $open->execute([':tenant_id' => $tenantId, ':step_id' => $stepId, ':profile_id' => $profileId, ':role' => self::ROLE_STEP]);
 
-        return $standIn > 0 && $away->decidesFor($tenantId, $standIn, $profileId, AwayService::FLOWS, $day)
-            && !$this->leavesOut($tenantId, $stepId, $standIn) ? $standIn : null;
+        return $open->fetchColumn() !== false ? $standIn : null;
     }
 
     /**
