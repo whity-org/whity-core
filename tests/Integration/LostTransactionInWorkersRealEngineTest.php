@@ -84,7 +84,7 @@ final class LostTransactionInWorkersRealEngineTest extends TestCase
         $repo->enqueue(1, 'work', ['name' => 'first']);
         $repo->enqueue(1, 'work', ['name' => 'second']);
         // The database's clock may be a moment behind ours.
-        $this->pdo->exec(\"UPDATE jobs SET available_at = '2026-12-01 00:00:00'\");
+        $this->pdo->exec("UPDATE jobs SET available_at = '2026-12-01 00:00:00'");
         $command = new QueueWorkCommand(new JobRunner($repo, $registry), $repo, null, static function (int $seconds): void {});
         $command->resetAfterEach($this->db);
 
@@ -183,7 +183,7 @@ final class LostTransactionInWorkersRealEngineTest extends TestCase
             $repo->enqueue(1, 'work', ['name' => 'first']);
             $repo->enqueue(1, 'work', ['name' => 'second']);
             // The database's clock may be a moment behind ours.
-            $this->pdo->exec(\"UPDATE jobs SET available_at = '2026-12-01 00:00:00'\");
+            $this->pdo->exec("UPDATE jobs SET available_at = '2026-12-01 00:00:00'");
         } else {
             $store = new DomainEventStore($this->pdo);
             $store->append(1, 'work.async', ['name' => 'first']);
