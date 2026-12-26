@@ -116,6 +116,8 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   'forms.guided_mode',
   // WHIT-1874: one email on work days of what waits for each person.
   'documents.waiting_email',
+  // WHIT-2151: what the Inbox and a form's responses start with.
+  'lists.start_order',
 ];
 
 /**
@@ -277,6 +279,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.documents.waiting_email.help',
         'Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.'
+      ),
+    },
+    'lists.start_order': {
+      label: t('settings.meta.lists.start_order.label', 'What people see first in their work'),
+      help: t(
+        'settings.meta.lists.start_order.help',
+        'For the Inbox and the responses to a form. Each person can change it for themselves, and urgent items always come first. Oldest first puts whoever sent a form first at the top, also after changes or a move to another route.'
       ),
     },
     'easy_mode.start': {
@@ -1072,6 +1081,11 @@ export function isTruthyFlag(value: string): boolean {
 
 /** Common protocol acronyms shown uppercased in enum dropdowns. */
 const ENUM_ACRONYMS = new Set(['smtp', 'tls', 'ssl', 's3', 'oidc', 'mcp']);
+
+/** The choices of `lists.start_order` in words. */
+export function listOrderLabel(t: TranslateFn, order: string): string {
+  return order === 'oldest' ? t('settings.listOrder.oldest', 'Oldest first') : t('settings.listOrder.newest', 'Newest first');
+}
 
 /** Human-facing label for an enum option value (e.g. "smtp" → "SMTP"). */
 export function enumOptionLabel(option: string): string {

@@ -382,6 +382,9 @@ export interface UnfinishedSummary {
   can_remind: number
 }
 
+/** WHIT-2151: which response a form's Responses start with. */
+export type ResponsesOrder = "newest" | "oldest"
+
 export interface ResponsesSummary {
   total: number
   per_week: Array<{ week: string; count: number }>

@@ -139,6 +139,7 @@
         "dashboard.waiting.error": "تعذّر تحميل ما ينتظرك.",
         "dashboard.waiting.forYou": "لأجلك",
         "dashboard.waiting.hint": "العاجل أولًا ثم الأحدث. اقتراحات المساعدين بخط متقطع حتى تقرّر.",
+        "dashboard.waiting.hint.oldest": "العاجل أولًا ثم الأقدم. اقتراحات المساعدين بخط متقطع حتى تقرّر.",
         "dashboard.waiting.incomplete": "تعذّر تحميل جزء مما ينتظرك.",
         "dashboard.waiting.loading": "جارٍ تحميل ما ينتظرك",
         "dashboard.waiting.more": "و{count} أخرى",

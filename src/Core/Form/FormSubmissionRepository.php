@@ -281,7 +281,7 @@ final class FormSubmissionRepository
     }
 
     /**
-     * A page of the tenant's submissions, newest first, optionally narrowed to
+     * A page of the tenant's submissions, newest first unless asked otherwise, optionally narrowed to
      * one form and/or one submitter.
      *
      * The join to `forms` is what lets a list render "which form was this?"
@@ -299,6 +299,7 @@ final class FormSubmissionRepository
         int $limit = 50,
         int $offset = 0,
         ?array $onlyIds = null,
+        bool $oldestFirst = false,
     ): array {
         if ($onlyIds === []) {
             return [];
@@ -327,7 +328,9 @@ final class FormSubmissionRepository
         // tick cannot tie — a tie makes the boundary between two pages
         // non-deterministic, which shows up as a row appearing twice or not at
         // all while somebody pages through.
-        $sql .= ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
+        $sql .= $oldestFirst
+            ? ' ORDER BY s.submitted_at ASC, s.id ASC LIMIT :limit OFFSET :offset'
+            : ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
 
         $stmt = $this->db->prepare($sql);
         foreach ($params as $name => $value) {

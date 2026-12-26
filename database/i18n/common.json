@@ -138,6 +138,7 @@
         "dashboard.waiting.error": "What is waiting for you could not be loaded.",
         "dashboard.waiting.forYou": "for you",
         "dashboard.waiting.hint": "Urgent first, then newest. Agents’ suggestions are dashed until you decide.",
+        "dashboard.waiting.hint.oldest": "Urgent first, then oldest. Agents’ suggestions are dashed until you decide.",
         "dashboard.waiting.incomplete": "Some of what is waiting could not be loaded.",
         "dashboard.waiting.loading": "Loading what is waiting for you",
         "dashboard.waiting.more": "and {count} more",

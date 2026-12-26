@@ -10,6 +10,7 @@ use Tests\Support\RecipientProfiles;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\DisplayPreferencesApiHandler;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\EasyMode\EasyModeStart;
 use Whity\Core\EasyMode\HostEasyMode;
 use Whity\Core\Request;
@@ -32,7 +33,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
     private const ROLE = 9001;
 
     /** What every workspace starts with: full, and nobody asked. */
-    private const UNASKED = ['askAppMode' => true, 'appModeStart' => 'full', 'appModeAsked' => false, 'appModeOwn' => false];
+    private const UNASKED = ['askAppMode' => true, 'appModeStart' => 'full', 'appModeAsked' => false, 'appModeOwn' => false, 'inboxOrder' => null, 'responsesOrder' => null];
 
     private PDO $pdo;
     private SettingsService $settings;
@@ -53,7 +54,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $tv = $this->createMock(TokenValidator::class);
         $tv->method('validateAccessToken')->willReturn($claims);
 
-        return new DisplayPreferencesApiHandler($tv, $this->pdo, $this->easyModeStart());
+        return new DisplayPreferencesApiHandler($tv, $this->pdo, $this->easyModeStart(), new ListOrders($this->pdo, $this->settings));
     }
 
     private function easyModeStart(): EasyModeStart
@@ -99,6 +100,21 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $other = $this->handler(['profile_id' => self::OTHER, 'active_tenant_id' => 1])
             ->get(new Request('GET', '/api/me/display-preferences'));
         self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($other));
+    }
+
+    /** WHIT-2151: the order of their lists is the person's, in the workspace they chose it in. */
+    public function testTheOrderOfAListIsKeptForThisPersonInThisWorkspace(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        $data = $this->data($this->authed()->update($this->put('{"inboxOrder":"oldest"}')));
+        self::assertSame(['oldest', null], [$data['inboxOrder'], $data['responsesOrder']]);
+        $data = $this->data($this->authed()->update($this->put('{"inboxOrder":"newest","responsesOrder":"oldest"}')));
+        self::assertSame(['newest', 'oldest'], [$data['inboxOrder'], $data['responsesOrder']]);
+
+        self::assertSame(422, $this->authed()->update($this->put('{"textSize":"larger","inboxOrder":"sideways"}'))->getStatusCode());
+        self::assertSame('standard', $this->data($this->authed()->get(new Request('GET', '/api/me/display-preferences')))['textSize'], 'refused whole');
+        $other = $this->handler(['profile_id' => self::OTHER, 'active_tenant_id' => 1])->get(new Request('GET', '/api/me/display-preferences'));
+        self::assertNull($this->data($other)['inboxOrder']);
     }
 
     public function testChangingOneLeavesTheOther(): void

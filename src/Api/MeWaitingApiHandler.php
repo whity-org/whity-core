@@ -9,8 +9,10 @@ use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentProposalsInboxSource;
 use Whity\Core\Agent\ProposalSubjects;
+use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\Inbox\InboxAggregate;
 use Whity\Core\Inbox\InboxSourceRegistry;
+use Whity\Core\Inbox\OldestFirst;
 use Whity\Core\Inbox\VisibleInboxSources;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -23,25 +25,28 @@ use Whity\Sdk\Inbox\InboxItem;
  * inbox source and their agent proposals.
  *
  *   GET /api/me/waiting?limit=6         the oldest rows
- *   GET /api/me/waiting?order=newest    what the app shows: every row, a page at a time
+ *   GET /api/me/waiting?order=chosen    what the app shows: every row, a page at a time
  *
  * `GET /api/me/inbox` refuses an unsourced request until someone decides the three
  * questions #881 names for an aggregate. This route is that decision, and that
  * endpoint keeps its contract:
  *
  *  1. ORDER: oldest first, across every source, unless the caller asks for
- *     `order=newest`, as every screen of the app does.
+ *     a list in pages, as every screen of the app does.
  *  2. FAILURE: one source failing doesn't blank the list. Its key is named in
  *     `unavailable` and the rest is served, so a client can say the list is
  *     incomplete rather than show "nothing is waiting".
  *  3. PAGES: none. It answers with the oldest `limit` rows and the real totals. A
  *     person who wants the rest opens Inbox.
  *
- * WHAT THE APP SHOWS (`order=newest`, WHIT-1816, H.2, M.43): the Inbox, Home,
+ * WHAT THE APP SHOWS (`order=chosen`, WHIT-1816, H.2, M.43): the Inbox, Home,
  * easy mode and the command search
  * ---------------------------------------------------------------------------
  * The same rows, urgent first and then the newest, paged by an opaque `cursor`
- * ({@see InboxAggregate}). `source` keeps one kind; `state=done` lists what the
+ * ({@see InboxAggregate}), or for a person or workspace that chose so, urgent
+ * first and then the longest waiting (WHIT-2151, {@see ListOrders}); `order` in
+ * the answer says which. `order=newest` and `order=oldest` ask for one by name.
+ * What was dealt with is always newest first. `source` keeps one kind; `state=done` lists what the
  * person has dealt with instead. `types` says which kinds the list has and how
  * many of each, and `counts` is always what waits, so the menu, the tabs, the
  * filter and the list can't disagree. In both orders a person sees only the
@@ -74,6 +79,8 @@ final class MeWaitingApiHandler
         ?\Closure $hiddenPages = null,
         /** @var (\Closure(): array<string, mixed>)|null Each tool's plain name, for the Arabic screens (WHIT-867). */
         private readonly ?\Closure $toolInfo = null,
+        /** WHIT-2151: the order each person chose. Without it, newest first. */
+        private readonly ?ListOrders $orders = null,
     ) {
         $this->visible = new VisibleInboxSources($sources, $hiddenPages);
     }
@@ -90,8 +97,8 @@ final class MeWaitingApiHandler
 
         parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
         $query += $_GET;
-        if (($query['order'] ?? null) === 'newest') {
-            return $this->newest($tenantId, $profile, $query);
+        if (in_array($query['order'] ?? null, [ListOrders::CHOSEN, ...ListOrders::ORDERS], true)) {
+            return $this->inPages($tenantId, $profile, $query);
         }
         $requested = $query['limit'] ?? null;
         $limit = is_string($requested) && ctype_digit($requested)
@@ -139,20 +146,31 @@ final class MeWaitingApiHandler
     }
 
     /**
-     * The Inbox's list: urgent first, then the newest, a page at a time.
+     * The Inbox's list: urgent first, then the newest or the longest waiting, a page at a time.
      *
      * @param array<mixed> $query
      */
-    private function newest(int $tenantId, int $profile, array $query): Response
+    private function inPages(int $tenantId, int $profile, array $query): Response
     {
         $done = ($query['state'] ?? null) === 'done';
         $limit = is_string($query['limit'] ?? null) && ctype_digit($query['limit']) ? (int) $query['limit'] : self::PAGE_LIMIT;
 
+        $order = match (true) {
+            $done => ListOrders::NEWEST,
+            $query['order'] === ListOrders::CHOSEN => $this->orders?->of($tenantId, $profile, ListOrders::INBOX) ?? ListOrders::NEWEST,
+            default => $query['order'],
+        };
         $cursor = null;
+        $place = null;
         $rawCursor = $query['cursor'] ?? '';
         if ($rawCursor !== '') {
             $cursor = is_string($rawCursor) ? InboxCursor::decode($rawCursor) : null;
-            if ($cursor === null) {
+            $place = is_string($rawCursor) && !$done ? OldestFirst::decode($rawCursor) : null;
+            // A list goes on in the order it began, also when the person chose another one since.
+            if ($query['order'] === ListOrders::CHOSEN) {
+                $order = $place !== null ? ListOrders::OLDEST : ListOrders::NEWEST;
+            }
+            if (($order === ListOrders::OLDEST ? $place : $cursor) === null) {
                 return Response::error("'cursor' is not one this endpoint returned. Start again without it.", 422);
             }
         }
@@ -181,8 +199,10 @@ final class MeWaitingApiHandler
             }
         }
 
-        $page = (new InboxAggregate($only !== '' ? [$only => $all[$only]] : $all))
-            ->page($tenantId, $profile, !$done, $cursor, $limit, $done);
+        $aggregate = new InboxAggregate($only !== '' ? [$only => $all[$only]] : $all);
+        $page = $order === ListOrders::OLDEST
+            ? $aggregate->oldest($tenantId, $profile, $place, $limit)
+            : $aggregate->page($tenantId, $profile, !$done, $cursor, $limit, $done);
 
         $proposals = [];
         foreach ($page['items'] as $row) {
@@ -203,6 +223,7 @@ final class MeWaitingApiHandler
             ),
             'counts'      => ['inbox' => $total - $asked, 'proposals' => $asked, 'total' => $total],
             'types'       => $types,
+            'order'       => $order,
             'next_cursor' => $page['next'],
             'unavailable' => array_values(array_unique([...$failed, ...$page['unavailable']])),
             'truncated'   => $page['truncated'],

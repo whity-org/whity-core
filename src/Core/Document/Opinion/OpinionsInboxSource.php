@@ -35,13 +35,16 @@ final class OpinionsInboxSource implements InboxSource
     public function list(int $tenantId, int $profileId, bool $openOnly, int $limit, int $offset): array
     {
         $rows = $this->opinions->inbox($tenantId, $profileId, $openOnly, $limit, $offset);
-        $forms = $this->submissions?->forms($tenantId, array_column(
+        $formIds = array_column(
             array_filter($rows, static fn (array $row): bool => $row['subject_type'] === FormSubmissionRouteSubject::TYPE),
             'subject_id',
-        )) ?? [];
+        );
+        $forms = $this->submissions?->forms($tenantId, $formIds) ?? [];
+        $sent = $this->submissions?->sentAt($tenantId, $formIds) ?? [];
 
-        return array_map(static function (array $row) use ($forms): InboxItem {
-            $names = $row['subject_type'] === FormSubmissionRouteSubject::TYPE ? ($forms[$row['subject_id']] ?? []) : [];
+        return array_map(static function (array $row) use ($forms, $sent): InboxItem {
+            $isForm = $row['subject_type'] === FormSubmissionRouteSubject::TYPE;
+            $names = $isForm ? ($forms[$row['subject_id']] ?? []) : [];
             $asker = (string) ($row['asked_by'] ?? '');
 
             return new InboxItem(
@@ -58,6 +61,7 @@ final class OpinionsInboxSource implements InboxSource
                     'subject_id' => $row['subject_id'],
                     'due_at' => $row['due_at'],
                     'answered' => $row['answered_at'] !== null,
+                    'sent_at' => $isForm ? ($sent[$row['subject_id']] ?? null) : null,
                 ] + (in_array($row['route_title'], $names, true) ? ['names' => $names] : []),
                 sender: $asker !== '' && $row['requested_by'] !== null
                     ? ['kind' => 'person', 'profile_id' => (int) $row['requested_by'], 'name' => $asker]
