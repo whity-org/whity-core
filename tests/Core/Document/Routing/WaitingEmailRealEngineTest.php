@@ -153,6 +153,19 @@ final class WaitingEmailRealEngineTest extends TestCase
         self::assertSame('1 request waits for you', $this->to('zaid')[0]['subject']);
     }
 
+    public function testAStandInIsNotToldOfTheirOwnRequest(): void
+    {
+        $this->on();
+        $this->send('2026-12-14 08:00:00');
+        self::assertIsArray((new AwayService($this->flow->pdo))->start(
+            Flow::TENANT, Flow::COORDINATOR, Flow::APPLICANT, '2026-12-22', '2026-12-30', [AwayService::FLOWS], null, '2026-12-22'
+        ));
+        $this->hour();
+
+        self::assertSame('1 request waits for you', $this->to('rana')[0]['subject'], 'it still waits for whoever is away');
+        self::assertCount(2, $this->sent, 'the two coordinators and nobody else');
+    }
+
     public function testArabicCountsAsArabicDoes(): void
     {
         $this->on();

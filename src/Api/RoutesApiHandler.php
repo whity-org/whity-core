@@ -387,6 +387,8 @@ final class RoutesApiHandler
         $takeBack = $whereabouts->takeBack($tenantId, $callerId, $routeId);
         $sent = $whereabouts->sent($tenantId, $callerId, $routeId);
         $asked = $whereabouts->returnAsked($tenantId, $routeId);
+        // The caller stands in for whoever has it, but sent it themselves.
+        $ownRequestWith = $this->recipients->ownRequestHeldBy($tenantId, $routeId, $callerId);
         // Too late to take it back, and somebody at a stage has it: they can be asked.
         $mayAsk = $takeBack !== null && !$takeBack['can'] && $now !== null && $now['state'] === RouteWhereabouts::WAITING
             && !in_array($callerId, $this->recipients->holdersNow($tenantId, $routeId), true);
@@ -403,6 +405,7 @@ final class RoutesApiHandler
             'changed' => $whereabouts->changed($tenantId, $routeId),
             'return_asked' => $asked === null ? null : ['by' => $asked['by'], 'at' => $asked['at'], 'mine' => $asked['profile_id'] === $callerId],
             'can_ask_return' => $mayAsk && $whereabouts->returnAsked($tenantId, $routeId, $callerId) === null,
+            'own_request_with' => $ownRequestWith === null ? null : $this->recipients->memberName($tenantId, $ownRequestWith),
         ]]);
     }
 

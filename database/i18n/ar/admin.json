@@ -987,7 +987,7 @@
         "auditLogs.table.time": "الوقت",
         "auditLogs.title": "سجلات التدقيق",
         "away.above": "ما لا يستطيع الموافقة عليه",
-        "away.aboveHint": "ما يتجاوز صلاحياته: ينتظرك",
+        "away.aboveHint": "ما يتجاوز صلاحياته أو ما أرسله بنفسه: ينتظرك",
         "away.backOn": "العودة في",
         "away.comeBack": "لقد عدت",
         "away.cover.documents": "مستندات للتوقيع",

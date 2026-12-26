@@ -740,6 +740,11 @@ final class DocumentRouter
                     'The person who sent this to you took it back, so nothing is needed from you.'
                 );
             }
+            if ($this->recipients->ownRequestHeldBy($tenantId, $routeId, $actorId) !== null) {
+                throw RoutingRejectedException::because(
+                    'You sent this yourself, so you can\'t answer it for somebody who is away. It waits for them until they are back.'
+                );
+            }
             throw RoutingRejectedException::because(
                 'You have no open item on this route. An item you have already acted on cannot be acted on '
                 . 'again — add a note instead, which appends to the trail without changing what happened.'
@@ -2159,8 +2164,8 @@ final class DocumentRouter
 
     /**
      * Merge map A2: an open step item on this route held by someone the actor
-     * decides approvals for today, or null. Never one at a step that leaves the
-     * actor out ({@see RouteRecipientRepository::coveredItems()}).
+     * decides approvals for today, or null. Never the actor's own request, nor
+     * one at a step that leaves them out ({@see RouteRecipientRepository::coveredItems()}).
      *
      * @return array<string, mixed>|null
      */

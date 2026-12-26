@@ -246375,6 +246375,11 @@
                             "can_ask_return": {
                                 "type": "boolean",
                                 "description": "Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet."
+                            },
+                            "own_request_with": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Who has the caller\u2019s own request while the caller stands in for them: it waits until they are back. Null otherwise."
                             }
                         },
                         "required": [
@@ -246385,7 +246390,8 @@
                             "sent",
                             "changed",
                             "return_asked",
-                            "can_ask_return"
+                            "can_ask_return",
+                            "own_request_with"
                         ]
                     }
                 },

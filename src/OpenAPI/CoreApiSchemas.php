@@ -12618,7 +12618,8 @@ final class CoreApiSchemas
                 'return_asked' => self::object(['by' => self::str(true), 'at' => self::str(), 'mine' => self::bool()], ['by', 'at', 'mine'])
                     + ['nullable' => true, 'description' => 'Who asked the people who have it now to return it.'],
                 'can_ask_return' => self::bool() + ['description' => 'Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet.'],
-            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return'])),
+                'own_request_with' => self::str(true) + ['description' => 'Who has the caller’s own request while the caller stands in for them: it waits until they are back. Null otherwise.'],
+            ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return', 'own_request_with'])),
             'RouteOpinionsResponse' => self::dataEnvelope(self::object([
                 'can_ask' => self::bool(),
                 'default_days' => self::int(),

@@ -290,6 +290,8 @@ export function RouteWhereLine({
                   : null,
           ]
         : [];
+  const own = where.own_request_with ?? null;
+  if (own !== null) details.push(t('where.ownRequest', 'You sent this, so you can’t answer it for {name}. It waits for them until they are back.', { name: own || t('where.somebody', 'Somebody') }));
   const detail = details.filter(Boolean).join(' ');
 
   async function run() {

@@ -45159,6 +45159,8 @@ export interface components {
                 } | null;
                 /** @description Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet. */
                 can_ask_return: boolean;
+                /** @description Who has the caller’s own request while the caller stands in for them: it waits until they are back. Null otherwise. */
+                own_request_with: string | null;
             };
         };
         RoutesBySubjectResponse: {

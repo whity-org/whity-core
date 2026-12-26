@@ -986,7 +986,7 @@
         "auditLogs.table.time": "Time",
         "auditLogs.title": "Audit Logs",
         "away.above": "Anything they can’t approve",
-        "away.aboveHint": "More than their own permissions allow: waits for you",
+        "away.aboveHint": "More than their own permissions allow, or something they sent themselves: waits for you",
         "away.backOn": "Back on",
         "away.comeBack": "I’m back",
         "away.cover.documents": "Documents to sign",
