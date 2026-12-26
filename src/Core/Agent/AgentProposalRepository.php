@@ -543,6 +543,7 @@ final class AgentProposalRepository
     public function leftBehind(int $lateSeconds, int $limit): array
     {
         $late = gmdate('Y-m-d H:i:s', time() - $lateSeconds);
+        // @tenant-guard-ignore: the regular look for approvals left behind, over every workspace; it reads no content, and each one is run by a job bound to its own workspace
         $stmt = $this->db->prepare(
             'SELECT id, tenant_id, run_after FROM agent_proposals
               WHERE status = :approved AND run_after IS NOT NULL AND result IS NULL

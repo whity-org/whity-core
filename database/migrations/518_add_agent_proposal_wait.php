@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Migrations;
 
 use Whity\Database\Database;
+use Whity\Database\Migration\SafeIndex;
 
 /**
  * An approval that waits before it goes (WHIT-2154).
@@ -28,7 +29,7 @@ final class AddAgentProposalWait
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS held JSONB');
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS came_back VARCHAR(40)');
         // The few that wait or were left behind, for the look every five minutes.
-        $db->exec('CREATE INDEX IF NOT EXISTS idx_agent_proposals_held ON agent_proposals(run_after, id) WHERE run_after IS NOT NULL AND result IS NULL');
+        SafeIndex::create($db, 'idx_agent_proposals_held', 'agent_proposals', 'run_after, id', where: 'run_after IS NOT NULL AND result IS NULL');
     }
 
     public static function down(Database $db): void
